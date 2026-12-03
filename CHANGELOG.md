@@ -1,3 +1,13 @@
+## 20261203a: more lifelike people: combed hair, a beard that grows out of the skin, brows, lips, and skin lit like skin
+
+- Look only, all in `neptune/onum-characters.js`, which the game loads at run time, so every copy picks it up. No Engine, save, session, history or econ code is touched. The four main HTML copies and `src/lib/onum-build.ts` only change their build stamp. The game imports the module with `?v=<stamp>`, so the stamp change makes browsers load the new figures.
+- **Hair** is one combed mass: fine strand tone, darker roots, and a soft sheen band over the crown. Its hairline is clean, with no speckled holes in the body of the hair. The alpha-cut fuzz shell and the strand cards are off (`STRAND_LAYERS = false`). They read as torn paper and striped scraps up close. Each figure now has 92 meshes instead of 143 (49k triangles instead of 67k).
+- **Beards** (`short`, `full`): the shape's edge is continuous. The old step at `m = 0.05` left a stair-stepped block. A new `beardMat` gives downward strand tone and an alpha-broken edge, so the beard grows out of the skin instead of sitting on it like a mask.
+- **Brows** are drawn in the person's own hair colour (darkened 32%, not 55% toward black). They are matte, finer, and lie flatter on the skin.
+- **Lips** follow the skin's own tone: a soft sheen, not gloss. They are matched to the shaded head albedo, so they no longer show salmon-pink on darker skin.
+- **Skin shading** (`skinShade`): a gentle per-channel light wrap on the direct diffuse term, with red wrapping furthest. Light soaks in and the shadow edge is soft and warm, not the hard grey edge of painted plastic. It applies to the head, body skin, neck, lids, ears and lips. If the three.js build ever changes the chunk, the stock lighting is kept.
+- **QA:** `neptune/onum-characters-demo.html` (faces and lineup views) before and after. A headless new career (SwiftShader, 1280x720) boots to the office, House Floor, Statuary Corridor, East Steps and District with members placed in view. The only page error is `TAYLOR_LITURGY is not defined`, which the untouched baseline build also throws. The four main HTML copies stay byte-identical.
+
 ## 20261125n3: the map's View and Shade rows scroll clear of the room prompt; flat chart axes stop repeating a label (NEPTUNE, patch 11)
 
 - On combined tip `20261124g` (`8bfb706`) as branch `neptune-nov25-p11-map-b` (first cut on `1636c3f` as `neptune-nov25-p11-map`).
