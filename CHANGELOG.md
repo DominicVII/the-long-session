@@ -1,3 +1,60 @@
+## 20261204a: the Engine's science is real. Its conjectures are settled by computations that run in the page, every run is laid bare, and the machine stands in the Engine Room with its casing off
+
+- Two new files, loaded at run time with `?v=<stamp>`: `neptune/onum-engine-lab.js` (`window.ONUM_LAB`) and `neptune/onum-engine-machine.js` (`window.ONUM_ENGINE_MACHINE`). The four main HTML copies get a short bridge before the IIFE close, two one-line hooks and the stamp. `src/lib/onum-build.ts` gets the stamp only. Without the files the game runs as before. Ollama is not needed.
+- **Real science, no dice.** The Engine's conjectures used to be settled by a seeded roll. Now 12 experiments, gated by the Engine's stage, compute the answer in the browser:
+  - **Statistical (Monte Carlo):**
+    - Bell/CHSH: singlet pairs drawn from the Born rule.
+    - The quantum Zeno effect.
+    - Interference under phase noise.
+    - Kac's urn recurrence.
+    - Perihelion precession: an orbit under a 1/r^(2±ε) force, integrated by velocity Verlet.
+    - Fixation of a new gene: Wright–Fisher.
+    - Hopfield memory capacity.
+    - A repetition code over a noisy line.
+  - **Exact:**
+    - Busy beaver: every 2-state, 2-symbol Turing machine is run on a blank tape. From stage 5 it is every 3-state machine whose first move is 1RB.
+    - The prime number theorem: a sieve, against Li(x) and x/ln x.
+    - Goldbach: every even number up to the bound.
+    - Collatz.
+  - Each run has a seed (mulberry32) and keeps its sufficient statistics. Its stopping rule is fixed before the first trial: enough samples and 3 SE under half the gap between the two theories, or the exact range done. Its verdict is borne, refuted, neither or inconclusive.
+  - The Engine only chooses which of the two numbers it holds, from a separate random stream and its knowledge (`0.35 + p/220 + log10(1+beyond)/6`). It has no say in what the computation returns.
+  - A verdict settles the concept through the Academy's own `fndSettled` path. A "neither" or "inconclusive" verdict costs calibration. The lab owns its open concepts, so `fndDay`'s random walk skips them.
+- **Laid bare.**
+  - Every run has a record document (`onumDoc` kind `labrun`). It holds:
+    - the verdict, with the measured value, SE, distances and limit;
+    - a chart of the running estimate with its ±2 SE band and both theories' lines;
+    - the first and latest raw trials;
+    - the claim and the sealed prediction (a 64-bit FNV hash, re-checked live);
+    - the stopping rule, the method, and "what this cannot show";
+    - the exact code that ran, read back from the function.
+  - **Check it yourself:**
+    - "Replay from seed" re-runs the run in slices and compares parameters, totals and generator state to the last digit.
+    - "Export" downloads the run as JSON with its code. The player clicks it; the Engine cannot.
+  - An index document (`lab`) shows all runs, the Engine's calibration (Brier and log score, binned) and the frontier.
+  - The Academy card gets a laboratory section.
+- **The frontier.** When nothing is queued, idle time goes to an open-ended computation:
+  - Collatz descent is verified upward, switching to BigInt past 3e15.
+  - A segmented sieve keeps counting primes.
+  - Both run in idle-callback slices: 4 ms every 125 ms, and none while the tab is hidden.
+- **The machine, exposed.** The Engine Room's back wall now holds the hardware that does this work, with the casing off. It is driven by the lab's real activity: the LEDs, fan speed and CDU temperatures follow operations per second and the active runs. Two hanging screens show the runs, progress, ops/s and the frontier.
+  - **Stages 0–1:** four brass figure-wheel calculators on oak plinths. The wheels turn to the digits of the live numbers (frontier, run units, ops).
+  - **Stages 2–4:** 4, 6 or 8 open racks of 7, 10 or 14 sleds. Each sled has a PCB, IO strip, 4 fans, 2 CPU heatsinks and 16 DIMMs. Each rack has a power shelf, bus bar, top switch, fibre trough and cable managers.
+  - **Stage 4 and up:** liquid cooling with cold plates, hoses, manifolds, insulated mains and CDUs (heat exchanger, pumps, gauges).
+  - **Stage 5:** 10 racks.
+  - Instanced meshes throughout: 60 draw calls and 368k triangles at stage 5, 35 draws and 72k triangles at stage 2, 16 draws and 28k triangles at stage 0.
+  - A cached Engine Room kit built before the file arrived is rebuilt once.
+- **Saves.** The game's save rounds every fraction to four places (`saveRound`), which would break replays and seals after a reload. A run's fractional fields (`p`, `st`, `next`, `series`, `raw`, `tail`, `verdict`) are therefore written as one exact JSON string through `toJSON` and unpacked on first read. The save code is untouched. Old runs keep 20 runs, raw trials for the latest 6, and thinned series: about 32 KB after 400 days.
+- **The Engine gains nothing.** No power, access, saves, network, files or shutdown protection. The computations are the page's own; the Engine's only input is which theory it holds and its stated confidence.
+- **QA:**
+  - Node: 400 days with a rounded save and reload every 25 days. All 20 runs replay exactly and all seals match. The frontier's prime count matches an independent sieve, and its BigInt Collatz path matches the Number path.
+  - Headless game (SwiftShader, 1280x720), new career:
+    - Runs propose, compute and settle through the Academy.
+    - The record and index documents render.
+    - Save and reload keep the lab byte-for-byte, and every run replays with its seal intact afterwards.
+    - The Engine Room renders at stages 0, 2 and 5.
+    - No new page errors; `TAYLOR_LITURGY is not defined` is the baseline's own.
+  - The four main HTML copies are byte-identical.
+
 ## 20261203a: more lifelike people: combed hair, a beard that grows out of the skin, brows, lips, and skin lit like skin
 
 - Look only, all in `neptune/onum-characters.js`, which the game loads at run time, so every copy picks it up. No Engine, save, session, history or econ code is touched. The four main HTML copies and `src/lib/onum-build.ts` only change their build stamp. The game imports the module with `?v=<stamp>`, so the stamp change makes browsers load the new figures.
