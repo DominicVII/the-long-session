@@ -1,0 +1,254 @@
+diff --git a/session.html b/session.html
+index cd2994e..a4f6f2d 100644
+--- a/session.html
++++ b/session.html
+@@ -4,7 +4,7 @@
+ <meta charset="utf-8">
+ <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+ <meta http-equiv="Pragma" content="no-cache">
+-<meta name="onum-build" content="20261125j1">
++<meta name="onum-build" content="20261204j1">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <meta name="theme-color" content="#15181e">
+ <meta name="description" content="One Nation, Under, ME. A first-person political life simulator. You are one member of a legislature in an invented republic, and the only thing you accumulate is what other people think of you.">
+@@ -16,7 +16,7 @@
+   img{max-width:100%}
+   [hidden]:not([hidden="until-found"]){display:none!important}
+ </style>
+-<title>One Nation, Under, ME. · 20261125j1</title>
++<title>One Nation, Under, ME. · 20261204j1</title>
+ <link rel="icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>  <rect width='32' height='32' fill='#0D1014'/>  <polygon fill='#A45F27' points='16,2.8 19.04,9.69 26.32,7.77 22.82,14.44 28.87,18.94 21.47,20.36 21.73,27.89 16,23 10.27,27.89 10.53,20.36 3.13,18.94 9.18,14.44 5.68,7.77 12.96,9.69'/></svg>">
+ <meta property="og:title" content="One Nation, Under, ME.">
+ <!-- Standalone: system fonts. No CDN, no vendor folder. -->
+@@ -66,7 +66,7 @@ body.boot-menu #uiToolbar{z-index:70!important}
+   window.onumLimSet = function(k, v){ if(!(k in D)) return false; L[k] = fix(v); try{ var o = JSON.parse(localStorage.getItem("onum.limits") || "{}") || {}; o[k] = (L[k] === INF) ? null : L[k]; localStorage.setItem("onum.limits", JSON.stringify(o)); }catch(e){} return true; };
+   window.onumLimReset = function(){ try{ localStorage.removeItem("onum.limits"); }catch(e){} Object.keys(D).forEach(function(k){ L[k] = D[k]; }); L._eff = {}; L._gov = null; return true; };
+   var show = function(v){ return v === INF ? "inf" : (typeof v === "number" ? Math.round(v * 100) / 100 : v); };
+-  window.onumLimDump = function(){ var out = {build:"20261125j1", mode:L.mode || "scale"}; Object.keys(D).forEach(function(k){ out[k] = show(L[k]); });
++  window.onumLimDump = function(){ var out = {build:"20261204j1", mode:L.mode || "scale"}; Object.keys(D).forEach(function(k){ out[k] = show(L[k]); });
+     out.effective = {}; Object.keys(L._eff).forEach(function(k){ out.effective[k] = show(L._eff[k]); }); out.governor = L._gov;
+     try{ out.engineBudgetMs = window.onumEngine ? show(window.onumEngine.budget) : null; out.frameMs = window.onumEngine ? show(window.onumEngine.dtEma) : null; }catch(e){} return out; };
+   window.onumLimLine = function(){ var d = window.onumLimDump(), e = d.effective, g = function(k){ return e[k] != null ? e[k] + "*" : d[k]; };
+@@ -91,7 +91,7 @@ body.boot-menu #uiToolbar{z-index:70!important}
+ </script>
+ <script>
+ (function(){
+-  var STAMP = "20261125j1";
++  var STAMP = "20261204j1";
+   try{
+     if(navigator.serviceWorker){
+       navigator.serviceWorker.getRegistrations().then(function(rs){
+@@ -1022,7 +1022,7 @@ body.boot-menu .shell{grid-template-rows:minmax(0,1fr)}
+   <div class="grid">
+     <div>
+       <section class="stage">
+-        <div class="scene" id="scene"><div class="boot" id="boot">Building the chamber… · 20261125j1</div></div>
++        <div class="scene" id="scene"><div class="boot" id="boot">Building the chamber… · 20261204j1</div></div>
+         <div class="hud"><i id="whereTag">Location</i><b id="whereName">—</b></div>
+         <div class="aims" id="aimsHud" hidden tabindex="0" aria-label="Today's aims"><i>Today's aims</i><b id="aimsNext"></b><div class="aims__all" id="aimsAll"></div></div>
+         <div class="compass" id="compass" aria-hidden="true"><div class="compass__rail"></div><i class="compass__n">N</i><div id="compassTicks"></div></div>
+@@ -43665,6 +43665,7 @@ function loadSave(){
+     }
+     if(!d) return false;
+     Object.assign(G, d);
++    window.ONUM_SHARE_FROM_SAVE = true;   /* 20261204j1 JUPITER: an existing career; its share anchors are set from its saved prices */
+     if(G.histTier && G.histTier.v !== 1) G.histTier = null;
+     try{
+       const _cln = t => String(t || "").replace(/\b([A-Za-z]+)(?:\s+\1\b)+/gi, "$1").replace(/\s+/g, " ").trim();
+@@ -59668,6 +59669,7 @@ onumPhoneVox = function(){
+ 
+ { const _sc = saveCaptureBase; saveCaptureBase = function(){
+   const o = _sc.apply(this, arguments);
++  try{ if(typeof onumShareBook === "function" && G.mkt && Array.isArray(G.mkt.stocks) && G.mkt.stocks.length) onumShareBook(); }catch(e){}   /* 20261204j1: anchor the share book before it is written */
+   try{
+     o.mkt = G.mkt || null;
+     o.chronicle = G.chronicle || null;
+@@ -64696,7 +64698,8 @@ function onumShareBook(){
+         candles:(Array.isArray(old.candles) && old.candles.length ? old.candles.slice(-30) : onumSeedCandles(sp.k, hist, px, sp.lo, sp.hi, G.day || 1, old.vol || 12)),
+         lo:sp.lo, hi:sp.hi,
+         chief:old.chief || null, rev:old.rev || null, debt:old.debt || null,
+-        lastWhy:old.lastWhy || "", drivers:old.drivers || []
++        lastWhy:old.lastWhy || "", drivers:old.drivers || [],
++        anchorBase:old.anchorBase, anchorMult:old.anchorMult
+       };
+     });
+   }
+@@ -64714,71 +64717,125 @@ function onumShareBook(){
+     if(s.candles.length > 30) s.candles = s.candles.slice(-30);
+     if(Array.isArray(s.hist) && s.hist.length > 24) s.hist = s.hist.slice(-24);
+   });
++  try{ onumShareAnchorEnsure(M); }catch(e){}
+   return M.stocks;
+ }
++/* 20261204j1 JUPITER: share anchors. The storefronts price move pulls each share toward
++   ONUM_STOCK_SPEC.base * mult. Existing careers carry saved prices 2-3x that base, so they lost
++   about half their share value within minutes. Each share now remembers the base it is pulled
++   toward (anchorBase) and the economy multiplier at the moment that base was set (anchorMult):
++     fundamental = anchorBase * clamp(mult) / anchorMult
++   - New career (not loaded from a save): anchorBase = spec.base, anchorMult = 1. Exactly the 82418c5 behaviour.
++   - Existing career, first load on this build: anchorBase = saved px, anchorMult = clamp(mult) now,
++     so the pull target equals the saved price and there is no jump on the first tick.
++   One-time: M.shareAnchorV marks the book as anchored; later loads keep the stored anchors.
++   Prices and holdings are never rescaled. */
++
++const ONUM_SHARE_ANCHOR_V = 1;
++function onumShareEconCtx(E){
++  E = E || onumEconSignals();
++  const billAxis = (G.bill && !G.bill.done && typeof onumBillAxis === "function") ? onumBillAxis(G.bill) : "";
++  return {
++    E:E,
++    gFactor:Math.max(0.65, Math.min(1.65, 0.8 + (E.g - 100) / 260)),
++    indPull:(E.avgInd - 55) / 140,
++    unrestDrag:Math.max(0, (E.avgUnrest - 30) / 180),
++    heatPull:(E.worldHeat - 40) / 160,
++    treasPull:Math.max(-0.08, Math.min(0.08, E.treasuryDelta / 300)),
++    billAxis:billAxis,
++    billDir:(G.bill && !G.bill.done && G.bill.pos && billAxis) ? (G.bill.pos[billAxis] || 0) : 0
++  };
++}
++function onumShareStockMult(s, C, reason){
++  const E = C.E;
++  let mult = C.gFactor;
++  const drivers = [];
++  if(s.k === "dock"){
++    if(E.worldWar === "strait" || !E.convoy){ mult -= 0.12; drivers.push("Strait/convoy disruption hurts shipping"); }
++    if(E.tariffs > 0){ mult -= Math.min(0.14, E.tariffs * 0.035); drivers.push(E.tariffs + " tariff(s) slow port cargo"); }
++    if(E.shopSales > 0){ mult += Math.min(0.06, E.shopSales * 0.002); drivers.push("Retail goods volume lifts port traffic"); }
++  } else if(s.k === "line"){
++    mult += C.indPull * 0.85 + C.treasPull * 0.6;
++    if(E.avgInd >= 58) drivers.push("Industrial output (" + Math.round(E.avgInd) + ") boosts freight");
++    if(C.billAxis === "econ" && C.billDir > 15){ mult += 0.06; drivers.push("Pro-growth floor bill lifts rail outlook"); }
++    if(C.unrestDrag > 0.08){ mult -= C.unrestDrag * 0.4; drivers.push("State unrest slows rail lines"); }
++  } else if(s.k === "seam"){
++    mult += C.indPull * 0.55 - C.unrestDrag * 0.9;
++    if(E.worldSeason === "winter" || E.worldWar === "frost"){ mult += 0.12; drivers.push("Winter/frost lifts coal demand"); }
++    if(E.avgUnrest > 45) drivers.push("Pit unrest (" + Math.round(E.avgUnrest) + ") weighs on seams");
++  } else if(s.k === "grange"){
++    const breadLift = (E.breadPrice - 1.3) * 0.14;
++    mult += breadLift;
++    if(E.ration || E.worldWar === "grain"){ mult += 0.11; drivers.push("Tight grain supply lifts farm prices"); }
++    if(C.billAxis === "wel" && C.billDir > 15){ mult += 0.05; drivers.push("Relief measure supports grain book"); }
++  } else if(s.k === "ord"){
++    mult += Math.max(-0.06, C.heatPull * 0.9);
++    if(E.worldHeat >= 50 || E.worldWar === "fire" || E.worldWar === "levy" || G.conflict){
++      mult += 0.12;
++      drivers.push("Heightened tension (heat " + Math.round(E.worldHeat) + ") drives defense orders");
++    }
++    if(C.billAxis === "def" && C.billDir > 15){ mult += 0.07; drivers.push("Defense bill bids up works"); }
++  } else if(s.k === "press"){
++    const buzz = (E.events.length * 0.03) + C.unrestDrag * 0.5 + (G.bill && !G.bill.done ? 0.04 : 0);
++    mult += buzz;
++    if(E.events.length) drivers.push("Active public events (" + E.events.length + ") sell editions");
++  } else if(s.k === "isle"){
++    const isleRel = (E.rels && E.rels.isles) || 0;
++    mult += isleRel / 420;
++    if(E.worldWar === "strait" || !E.convoy){ mult -= 0.09; drivers.push("Sea lane delays squeeze catches"); }
++    else if(isleRel >= 10) drivers.push("Steady Salt Isles waters");
++  } else if(s.k === "silv"){
++    const hedge = (100 - E.g) / 240 + Math.max(0, C.heatPull * 0.6) - C.treasPull * 0.8;
++    mult += hedge;
++    if(E.g < 100) drivers.push("Guilder below par lifts silver hedge");
++    else if(E.worldHeat > 55) drivers.push("Conflict risk drives flight to bullion");
++    else drivers.push("Treasury & bullion steady");
++  }
++  if(reason && typeof reason === "string" && !drivers.length) drivers.push(reason);
++  if(!drivers.length) drivers.push("Guilder at " + E.g.toFixed(1) + ", industry " + Math.round(E.avgInd));
++  return {mult:mult, drivers:drivers};
++}
++function onumShareClampMult(mult){ return Math.max(0.55, Math.min(2.1, mult)); }
++function onumShareAnchorEnsure(M){
++  M = M || onumMkt();
++  if(!Array.isArray(M.stocks) || !M.stocks.length) return;
++  const anchored = M.shareAnchorV === ONUM_SHARE_ANCHOR_V;
++  /* A book already marked keeps the rule it was marked with; an unmarked book loaded from a save is an existing career. */
++  const legacy = anchored ? M.shareAnchorFrom === "saved-price" : !!window.ONUM_SHARE_FROM_SAVE;
++  let C = null;
++  M.stocks.forEach(function(s, i){
++    const sp = ONUM_STOCK_SPEC[i] || {base:s.open || 30};
++    const has = isFinite(s.anchorBase) && s.anchorBase > 0 && isFinite(s.anchorMult) && s.anchorMult > 0;
++    if(has) return;
++    if(legacy && isFinite(s.px) && s.px > 0){
++      if(!C) C = onumShareEconCtx();
++      s.anchorBase = s.px;
++      s.anchorMult = onumShareClampMult(onumShareStockMult(s, C).mult);
++    } else {
++      s.anchorBase = sp.base;
++      s.anchorMult = 1;
++    }
++  });
++  if(!anchored){ M.shareAnchorV = ONUM_SHARE_ANCHOR_V; M.shareAnchorFrom = legacy ? "saved-price" : "spec-base"; }
++}
+ function onumShareMove(reason){
+   const M = onumMkt();
+   const E = onumEconSignals();
+-  const gFactor = Math.max(0.65, Math.min(1.65, 0.8 + (E.g - 100) / 260));
+-  const indPull = (E.avgInd - 55) / 140;
+-  const unrestDrag = Math.max(0, (E.avgUnrest - 30) / 180);
+-  const heatPull = (E.worldHeat - 40) / 160;
+-  const treasPull = Math.max(-0.08, Math.min(0.08, E.treasuryDelta / 300));
+-  const billAxis = (G.bill && !G.bill.done && typeof onumBillAxis === "function") ? onumBillAxis(G.bill) : "";
+-  const billDir = (G.bill && !G.bill.done && G.bill.pos && billAxis) ? (G.bill.pos[billAxis] || 0) : 0;
++  const C = onumShareEconCtx(E);
+   let dayVol = 0;
+ 
+   onumShareBook().forEach(function(s, i){
+     const sp = ONUM_STOCK_SPEC[i] || {base:s.open || 30};
+-    let mult = gFactor;
+-    const drivers = [];
+-    if(s.k === "dock"){
+-      if(E.worldWar === "strait" || !E.convoy){ mult -= 0.12; drivers.push("Strait/convoy disruption hurts shipping"); }
+-      if(E.tariffs > 0){ mult -= Math.min(0.14, E.tariffs * 0.035); drivers.push(E.tariffs + " tariff(s) slow port cargo"); }
+-      if(E.shopSales > 0){ mult += Math.min(0.06, E.shopSales * 0.002); drivers.push("Retail goods volume lifts port traffic"); }
+-    } else if(s.k === "line"){
+-      mult += indPull * 0.85 + treasPull * 0.6;
+-      if(E.avgInd >= 58) drivers.push("Industrial output (" + Math.round(E.avgInd) + ") boosts freight");
+-      if(billAxis === "econ" && billDir > 15){ mult += 0.06; drivers.push("Pro-growth floor bill lifts rail outlook"); }
+-      if(unrestDrag > 0.08){ mult -= unrestDrag * 0.4; drivers.push("State unrest slows rail lines"); }
+-    } else if(s.k === "seam"){
+-      mult += indPull * 0.55 - unrestDrag * 0.9;
+-      if(E.worldSeason === "winter" || E.worldWar === "frost"){ mult += 0.12; drivers.push("Winter/frost lifts coal demand"); }
+-      if(E.avgUnrest > 45) drivers.push("Pit unrest (" + Math.round(E.avgUnrest) + ") weighs on seams");
+-    } else if(s.k === "grange"){
+-      const breadLift = (E.breadPrice - 1.3) * 0.14;
+-      mult += breadLift;
+-      if(E.ration || E.worldWar === "grain"){ mult += 0.11; drivers.push("Tight grain supply lifts farm prices"); }
+-      if(billAxis === "wel" && billDir > 15){ mult += 0.05; drivers.push("Relief measure supports grain book"); }
+-    } else if(s.k === "ord"){
+-      mult += Math.max(-0.06, heatPull * 0.9);
+-      if(E.worldHeat >= 50 || E.worldWar === "fire" || E.worldWar === "levy" || G.conflict){
+-        mult += 0.12;
+-        drivers.push("Heightened tension (heat " + Math.round(E.worldHeat) + ") drives defense orders");
+-      }
+-      if(billAxis === "def" && billDir > 15){ mult += 0.07; drivers.push("Defense bill bids up works"); }
+-    } else if(s.k === "press"){
+-      const buzz = (E.events.length * 0.03) + unrestDrag * 0.5 + (G.bill && !G.bill.done ? 0.04 : 0);
+-      mult += buzz;
+-      if(E.events.length) drivers.push("Active public events (" + E.events.length + ") sell editions");
+-    } else if(s.k === "isle"){
+-      const isleRel = (E.rels && E.rels.isles) || 0;
+-      mult += isleRel / 420;
+-      if(E.worldWar === "strait" || !E.convoy){ mult -= 0.09; drivers.push("Sea lane delays squeeze catches"); }
+-      else if(isleRel >= 10) drivers.push("Steady Salt Isles waters");
+-    } else if(s.k === "silv"){
+-      const hedge = (100 - E.g) / 240 + Math.max(0, heatPull * 0.6) - treasPull * 0.8;
+-      mult += hedge;
+-      if(E.g < 100) drivers.push("Guilder below par lifts silver hedge");
+-      else if(E.worldHeat > 55) drivers.push("Conflict risk drives flight to bullion");
+-      else drivers.push("Treasury & bullion steady");
+-    }
+-    if(reason && typeof reason === "string" && !drivers.length) drivers.push(reason);
+-    if(!drivers.length) drivers.push("Guilder at " + E.g.toFixed(1) + ", industry " + Math.round(E.avgInd));
++    const SM = onumShareStockMult(s, C, reason);
++    const mult = SM.mult;
++    const drivers = SM.drivers;
+ 
+     const salt = Math.abs(seedOf("sh:" + s.k + ":" + (G.day || 1) + ":" + Math.floor((G.minute || 0) / 3) + ":" + Math.round(E.worldHeat) + ":" + E.tariffs));
+     const pulse = ((salt % 41) - 20) / 1000;
+-    const fundamental = sp.base * Math.max(0.55, Math.min(2.1, mult));
++    const mNow = onumShareClampMult(mult);
++    const aBase = (isFinite(s.anchorBase) && s.anchorBase > 0) ? s.anchorBase : sp.base;
++    const aMult = (isFinite(s.anchorMult) && s.anchorMult > 0) ? s.anchorMult : 1;
++    const fundamental = aBase * (mNow / aMult);   /* 20261204j1: anchored; = sp.base * mNow for new careers */
+     const blended = s.px * 0.62 + fundamental * 0.38;
+     const next = Math.round(Math.max(s.lo, Math.min(s.hi, blended * (1 + pulse))) * 10) / 10;
+ 

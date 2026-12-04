@@ -1,3 +1,10 @@
+## 20261204j1: existing careers keep their share prices (JUPITER, storefronts fix)
+
+- On `jupiter-nov25-storefronts-on-main` (`82418c5`) as branch `jupiter-dec4-storefronts-fix`.
+- Blocker (MARS, Dec 4): the storefronts share move pulls every share toward `ONUM_STOCK_SPEC.base * mult` (0.62 / 0.38) on the 20 s tick, each new day and when the Exchange opens. Saved prices in existing careers are 2 to 3 times that base, so the day-540 copy lost about half its share value within a minute of idle time.
+- Fix: each share now keeps an anchor, the base it is pulled toward (`anchorBase`) and the economy multiplier when that base was set (`anchorMult`). The pull target is `anchorBase * clamp(mult) / anchorMult`. A career loaded from a save, the first time it opens on this build, anchors each share to its saved price with the multiplier of that moment, so the target equals the saved price and the first tick does not jump. A new career anchors to `spec.base` with multiplier 1, which is exactly the `82418c5` behaviour. `G.mkt.shareAnchorV` marks the book as anchored once, and later loads keep the stored anchors. The share book is anchored before it is written to a save. No price or holding is rescaled.
+- Build stamp `20261204j1` in all four HTML copies, `src/lib/onum-build.ts` and `qa/career-title-bu.mjs`.
+
 ## 20261125n3: the map's View and Shade rows scroll clear of the room prompt; flat chart axes stop repeating a label (NEPTUNE, patch 11)
 
 - On combined tip `20261124g` (`8bfb706`) as branch `neptune-nov25-p11-map-b` (first cut on `1636c3f` as `neptune-nov25-p11-map`).
