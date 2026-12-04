@@ -1,3 +1,10 @@
+## 20261204j2: seeded candles have no made-up highs or lows (JUPITER)
+
+- On `jupiter-dec4-storefronts-fix` (`fa9af7e` / `20261204j1`). Candle seeding only; the share-price anchors are untouched.
+- `onumSeedCandles` was adding synthetic wicks (about 0.4% to 1.8%) from a seed, so a series that never moved still showed a high and a low. On the day-540 copy the guilder had sat at 186.3, and the chart showed highs around 189.5 and lows around 184.4.
+- Fix: without an intraday book, a seeded candle's high and low are only what the series actually reached in that period, which is the open and the close. If those are the same, the candle is flat: open = high = low = close.
+- Build stamp `20261204j2` in all four HTML copies, `src/lib/onum-build.ts` and `qa/career-title-bu.mjs`.
+
 ## 20261204j1: existing careers keep their share prices (JUPITER, storefronts fix)
 
 - On `jupiter-nov25-storefronts-on-main` (`82418c5`) as branch `jupiter-dec4-storefronts-fix`.
