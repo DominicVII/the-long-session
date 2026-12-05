@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta name="onum-build" content="20261125n3">
+<meta name="onum-build" content="20261204a">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#15181e">
 <meta name="description" content="One Nation, Under, ME. A first-person political life simulator. You are one member of a legislature in an invented republic, and the only thing you accumulate is what other people think of you.">
@@ -16,7 +16,7 @@
   img{max-width:100%}
   [hidden]:not([hidden="until-found"]){display:none!important}
 </style>
-<title>One Nation, Under, ME. · 20261125n3</title>
+<title>One Nation, Under, ME. · 20261204a</title>
 <link rel="icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>  <rect width='32' height='32' fill='#0D1014'/>  <polygon fill='#A45F27' points='16,2.8 19.04,9.69 26.32,7.77 22.82,14.44 28.87,18.94 21.47,20.36 21.73,27.89 16,23 10.27,27.89 10.53,20.36 3.13,18.94 9.18,14.44 5.68,7.77 12.96,9.69'/></svg>">
 <meta property="og:title" content="One Nation, Under, ME.">
 <!-- Standalone: system fonts. No CDN, no vendor folder. -->
@@ -66,7 +66,7 @@ body.boot-menu #uiToolbar{z-index:70!important}
   window.onumLimSet = function(k, v){ if(!(k in D)) return false; L[k] = fix(v); try{ var o = JSON.parse(localStorage.getItem("onum.limits") || "{}") || {}; o[k] = (L[k] === INF) ? null : L[k]; localStorage.setItem("onum.limits", JSON.stringify(o)); }catch(e){} return true; };
   window.onumLimReset = function(){ try{ localStorage.removeItem("onum.limits"); }catch(e){} Object.keys(D).forEach(function(k){ L[k] = D[k]; }); L._eff = {}; L._gov = null; return true; };
   var show = function(v){ return v === INF ? "inf" : (typeof v === "number" ? Math.round(v * 100) / 100 : v); };
-  window.onumLimDump = function(){ var out = {build:"20261125n3", mode:L.mode || "scale"}; Object.keys(D).forEach(function(k){ out[k] = show(L[k]); });
+  window.onumLimDump = function(){ var out = {build:"20261204a", mode:L.mode || "scale"}; Object.keys(D).forEach(function(k){ out[k] = show(L[k]); });
     out.effective = {}; Object.keys(L._eff).forEach(function(k){ out.effective[k] = show(L._eff[k]); }); out.governor = L._gov;
     try{ out.engineBudgetMs = window.onumEngine ? show(window.onumEngine.budget) : null; out.frameMs = window.onumEngine ? show(window.onumEngine.dtEma) : null; }catch(e){} return out; };
   window.onumLimLine = function(){ var d = window.onumLimDump(), e = d.effective, g = function(k){ return e[k] != null ? e[k] + "*" : d[k]; };
@@ -91,7 +91,7 @@ body.boot-menu #uiToolbar{z-index:70!important}
 </script>
 <script>
 (function(){
-  var STAMP = "20261125n3";
+  var STAMP = "20261204a";
   try{
     if(navigator.serviceWorker){
       navigator.serviceWorker.getRegistrations().then(function(rs){
@@ -1022,7 +1022,7 @@ body.boot-menu .shell{grid-template-rows:minmax(0,1fr)}
   <div class="grid">
     <div>
       <section class="stage">
-        <div class="scene" id="scene"><div class="boot" id="boot">Building the chamber… · 20261125n3</div></div>
+        <div class="scene" id="scene"><div class="boot" id="boot">Building the chamber… · 20261204a</div></div>
         <div class="hud"><i id="whereTag">Location</i><b id="whereName">—</b></div>
         <div class="aims" id="aimsHud" hidden tabindex="0" aria-label="Today's aims"><i>Today's aims</i><b id="aimsNext"></b><div class="aims__all" id="aimsAll"></div></div>
         <div class="compass" id="compass" aria-hidden="true"><div class="compass__rail"></div><i class="compass__n">N</i><div id="compassTicks"></div></div>
@@ -37174,7 +37174,7 @@ function engRoomRich(w, d, h, hw){
     const lamp = (c, i) => { const k = c + "|" + i; let m = ENG_LAMPM.get(k); if(!m){ m = new THREE.MeshStandardMaterial({color:c, emissive:c, emissiveIntensity:i, roughness:0.35}); m._shared = true; ENG_LAMPM.set(k, m); } return m; };
     rgFlat(rgDiscTex(), 0, 0.006, 8.0, 5.2, 5.2);
     /* the machines along the back wall, as grown as the Engine is */
-    const bz = d - 0.55, units = [-3.6, -1.2, 1.2, 3.6];
+    const bz = d - 0.55, units = engMachineBuild(w, d, h, hw, s) ? [] : [-3.6, -1.2, 1.2, 3.6];   /* 20261204a: the machine itself, casing off, when neptune/onum-engine-machine.js has loaded */
     units.forEach((x, i) => {
       if(s <= 1){ addBox(oak, x, 0.4, bz, 1.4, 0.8, 0.7); addBox(brass, x, 0.86, bz - 0.05, 1.0, 0.1, 0.5, 0, true); for(let k = 0; k < 7; k++) addBox(brass, x - 0.45 + k * 0.15, 0.96, bz - 0.3, 0.07, 0.08, 0.06, 0, true); addCyl(brass, x, 1.0, bz, 0.2, 0.26); rgR(addCyl(dark, x + 0.6, 1.0, bz - 0.2, 0.03, 0.3), "x", Math.PI / 2); }
       else if(s <= 3){ addBox(oak, x, 1.05, bz, 1.5, 2.1, 0.7); addBox(dark, x, 1.35, bz - 0.36, 1.2, 1.1, 0.04, 0, true); for(let r = 0; r < 3; r++){ addCyl(brass, x - 0.35, 1.7 - r * 0.35, bz - 0.4, 0.1, 0.03); rgR(addCyl(brass, x - 0.35, 1.7 - r * 0.35, bz - 0.4, 0.1, 0.03), "x", Math.PI / 2); addBox(cream, x, 1.7 - r * 0.35, bz - 0.4, 0.8, 0.04, 0.01, 0, true); } addBox(lamp(0x6fd08a, 0.8), x - 0.5, 0.65, bz - 0.38, 0.06, 0.05, 0.03, 0, true); addBox(lamp(0xe8c24a, 0.6), x - 0.4, 0.65, bz - 0.38, 0.06, 0.05, 0.03, 0, true); }
@@ -38168,6 +38168,7 @@ function fndDay(){
   /* 2 · evidence: each experiment leans toward the truth, with noise, and only as well as the instruments allow */
   for(let i = F.open.length - 1; i >= 0; i--){
     const o = F.open[i], c = byId[o.k]; if(!c){ F.open.splice(i, 1); continue; }
+    if(labOwns(c)) continue;   /* 20261204a: a conjecture the Engine's laboratory owns is settled by its computation, not by this walk */
     const q = clamp(0.012 * (1 + P.total / 6) / Math.pow(c.effort, 0.8), 0.003, 0.12), t = fndTruth(c);
     o.ev += (t ? 1 : -1) * q + (Math.random() - 0.5) * q * 2.4; o.n++;
     if(Math.abs(o.ev) >= 1 && o.n >= 6){ const belief = o.ev > 0; F.res[c.id] = {belief, d:G.day, ev:o.ev, by:o.by}; F.open.splice(i, 1); fndSettled(c, belief, t, E); }
@@ -68377,6 +68378,53 @@ const onumDoc = (function(){
 })();
 try{ window.onumDoc = onumDoc; }catch(e){}
 /* ══ end 20261125n NEPTUNE patch 09 ══ */
+
+/* ══ 20261204a · THE ENGINE'S LABORATORY AND THE MACHINE ITSELF: host bridge ══
+   neptune/onum-engine-lab.js settles the Engine's conjectures by computations that really run here (window.ONUM_LAB), and
+   neptune/onum-engine-machine.js builds the machine in the Engine Room with its casing off (window.ONUM_ENGINE_MACHINE).
+   This block hands them what they need from the career and nothing more: the Academy's store, the day, the Engine's record
+   to read, and the Academy's own path for settling a conjecture. It gives the Engine no power, access, network, files or
+   say over its own shutdown. Without the two files the Academy and the Engine Room work exactly as before. ══ */
+function labOwns(c){ try{ return !!(c && c.lab && window.ONUM_LAB && window.ONUM_LAB.owns(c.id)); }catch(e){ return false; } }
+function engMachineBuild(w, d, h, hw, s){
+  try{ const M = window.ONUM_ENGINE_MACHINE; if(!M || typeof M.build !== "function") return false;
+    return !!M.build({THREE:THREE, group:roomGroup, stage:s, w:w, d:d, h:h, hw:hw, renderer:renderer, lab:window.ONUM_LAB || null}); }
+  catch(e){ try{ console.warn("engine machine", e); }catch(x){} return false; }
+}
+try{
+  window.ONUM_LAB_HOST = {
+    fnd:function(){ return fndStore(); },
+    eng:function(){ return (G && G.eng && G.eng.v === 1) ? G.eng : null; },
+    day:function(){ return (G && G.day) || 0; },
+    live:function(){ return !!(G && G.you && G.day); },
+    fx:function(dom){ return HY_FX[dom] || "none"; },
+    stageName:function(i){ try{ return engStageDef(i).t; }catch(e){ return "stage " + i; } },
+    hyp:function(h){ const E = (G.eng && G.eng.v === 1) ? G.eng : null; if(!E) return; if(!E.hyp) E.hyp = []; E.hyp.push(h); if(E.hyp.length > onumLim(40,"hist")) E.hyp.shift(); },
+    news:function(t, big){ fndNews(t, big); },
+    settle:function(cid, belief, how, r){
+      const F = fndStore(), c = fndConcepts().find(x => x.id === cid), E = (G.eng && G.eng.v === 1) ? G.eng : null;
+      F.open = (F.open || []).filter(o => o.k !== cid); if(!c) return;
+      F.res[cid] = {belief:!!belief, d:G.day, ev:belief ? 1 : -1, by:"the Engine", lab:r ? r.id : 1};
+      if(how === "borne" || how === "refuted"){ fndSettled(c, !!belief, !!belief, E); return; }
+      /* a run that fits neither number, or runs out of trials, settles nothing: it is recorded as such and the Engine is told so */
+      const h = E && (E.hyp || []).find(x => x.id === cid); if(h){ h.st = how === "neither" ? "fits neither number" : "undecided"; h.d2 = G.day; }
+      if(E){ E.cal = Math.max(0, (E.cal == null ? 50 : E.cal) - 1); try{ const S = engSelf(E); S.journal = S.journal || []; S.journal.push({d:G.day, t:"The laboratory could not settle my conjecture: " + c.claim.replace(/\.$/, "") + ". " + (how === "neither" ? "The measurement fits neither number I named, so the question was badly put." : "The trials ran out before the answer was clear.")}); if(S.journal.length > onumLim(30,"hist")) S.journal.shift(); }catch(e){} }
+      fndNews("The Engine's conjecture could not be settled: " + c.claim.replace(/\.$/, "").toLowerCase() + ".", false);
+    }
+  };
+}catch(e){}
+{ const _ft = fndTruth; fndTruth = function(c){ try{ if(c && c.lab && window.ONUM_LAB){ const t = window.ONUM_LAB.truth(c.id); if(t === true || t === false) return t; } }catch(e){} return _ft.apply(this, arguments); }; }
+{ const _fd = fndDay; fndDay = function(){ const r = _fd.apply(this, arguments); try{ if(window.ONUM_LAB) window.ONUM_LAB.day(); }catch(e){ try{ console.warn("ONUM_LAB day", e); }catch(x){} } return r; }; }
+{ const _ec = engConjecture; engConjecture = function(text){ const E = (G.eng && G.eng.v === 1) ? G.eng : null, last0 = E && E.hyp && E.hyp.length ? E.hyp[E.hyp.length - 1] : null; const r = _ec.apply(this, arguments);
+  try{ if(E && E.hyp && E.hyp.length && E.hyp[E.hyp.length - 1] !== last0 && window.ONUM_LAB){ const h = E.hyp[E.hyp.length - 1]; if(!h.lab) window.ONUM_LAB.adopt(h.id, h.claim); } }catch(e){} return r; }; }
+{ const _fh = fndHTML; fndHTML = function(){ let h = _fh.apply(this, arguments); try{ if(window.ONUM_LAB){ const x = window.ONUM_LAB.html(); if(x) h = (h || "") + x; } }catch(e){} return h; }; }
+/* a room kit built before the machine file arrived is rebuilt once it has */
+{ const _tk2 = takeRoomKit; takeRoomKit = function(id){ try{ if(id === "engine" && ROOM_KITS.engine && window.ONUM_ENGINE_MACHINE){ let has = false; ROOM_KITS.engine.traverse(o => { if(o.userData && o.userData.engMachine) has = true; }); if(!has){ delete ROOM_KITS.engine; return false; } } }catch(e){} return _tk2.apply(this, arguments); }; }
+try{
+  const base = (() => { try{ return new URL("neptune/", new URL(".", location.href)).href; }catch(e){ return "neptune/"; } })(), v = (function(){ try{ return document.querySelector('meta[name="onum-build"]').content; }catch(e){ return ""; } })();
+  ["onum-engine-lab.js", "onum-engine-machine.js"].forEach(f => { const sc = document.createElement("script"); sc.src = base + f + "?v=" + v; sc.onerror = () => { try{ console.warn("ENGINE: " + f + " not loaded"); }catch(e){} }; document.head.appendChild(sc); });
+}catch(e){}
+/* ══ end 20261204a bridge ══ */
 
 })(); /* 20261110bx: main IIFE close, moved below the ba block */
 </script>
