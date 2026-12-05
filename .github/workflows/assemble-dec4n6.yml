@@ -1,0 +1,30 @@
+name: assemble-dec4n6
+on:
+  push:
+    branches: [neptune-dec4-p13-on-c915892]
+    paths:
+      - "build/dec4n6/go.txt"
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.ref == 'refs/heads/neptune-dec4-p13-on-c915892'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: neptune-dec4-p13-on-c915892
+          fetch-depth: 0
+      - name: Who commits
+        run: |
+          git config user.name DominicVII
+          git config user.email DominicVII@users.noreply.github.com
+      - name: Apply the session.html patch, check the hash, copy the mirrors, remove the parts
+        run: |
+          if [ -f build/dec4n6/session.html.patch ]; then
+            bash build/dec4n6/assemble.sh
+            git add session.html index.html "One Nation, Under, ME.html" public/session.html
+            git rm -f .github/workflows/assemble-dec4n6.yml
+            git commit -m "20261204n6 NEPTUNE patch 14: market report (patches 12 and 13) on JUPITER's stack c915892"
+            git push origin HEAD:neptune-dec4-p13-on-c915892
+          fi
