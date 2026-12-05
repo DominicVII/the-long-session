@@ -638,6 +638,12 @@ function ruleText(r) {
   if (K.exact) return "Every case in the range is checked; there is no sampling error. The Engine's number is borne out if the result lies nearer it than the rival's, and within " + fv(K.tol(r.p)) + " of it.";
   return "The run stops at the first trial where at least " + K.minN.toLocaleString("en-US") + " " + K.unit + " are in and three standard errors are less than half the distance between the two numbers (" + fv(gap) + "); if it never gets there, it stops at " + K.maxN.toLocaleString("en-US") + ". The Engine's number is borne out if the estimate lies nearer it than the rival's and within the larger of three standard errors and " + fv(K.tol(r.p)) + " of it; refuted if the same holds for the rival's; otherwise neither fits.";
 }
+/* the same rule as ruleText, in everyday words, for the page (the exported record keeps the exact wording above) */
+function plainRule(r) {
+  const K = X[r.kind], T = K.theories(r.p), gap = Math.abs(T[0].v - T[1].v);
+  if (K.exact) return "Every case in the range is checked, so there is no guesswork in the count. The Engine’s number is borne out if the result lies nearer it than the rival’s number does, and within " + fv(K.tol(r.p)) + " of it.";
+  return "The run stops once at least " + K.minN.toLocaleString("en-US") + " " + K.unit + " are in and its margin of error has shrunk below a sixth of the gap between the two numbers (" + fv(gap) + "); if it never gets there, it stops at " + K.maxN.toLocaleString("en-US") + ". The Engine’s number is borne out if the result lies nearer it than the rival’s number does and close enough to it: within " + fv(K.tol(r.p)) + " of it, or within three times the margin of error if that is larger. It is refuted if the same holds for the rival’s number; otherwise the result fits neither.";
+}
 LAB.exportRun = function (id) {
   const r = runOf(id); if (!r || !X[r.kind]) return null; const K = X[r.kind], m = K.measure(r.p, r.st);
   return { format: "onum-engine-lab-run/1", build: LAB.build, experiment: { key: r.kind, title: K.title, field: K.field, quantity: K.qty, unit: K.unit, setup: K.label(r.p), method: K.what, limits: K.cannot, theories: K.theories(r.p) },
@@ -665,7 +671,13 @@ function labCss() {
     ".lab-res{font:13px/1.45 system-ui,sans-serif;color:#1f1c17;margin:4px 0}.lab-ok{color:#1f5f3a;font-weight:700}.lab-bad{color:#8b1a1a;font-weight:700}",
     ".lab-call--run{background:#3b362d}.lab-call--neither{background:#6f5a1a}.lab-call--inconclusive{background:#5b5447}",
     ".lab-bar{display:block;height:6px;background:#e6dfcf;margin:2px 0 8px}.lab-bar>i{display:block;height:100%;background:#1f4f7a}",
-    ".lab-th td,.lab-th th{font-size:12.5px}.lab-held{font-weight:700}"].join("\n");
+    ".lab-th td,.lab-th th{font-size:12.5px}.lab-held{font-weight:700}",
+    /* 20261204n6 NEPTUNE: the numbered hint badge sits inside the button, in padding made for it, instead of spilling past the edge and covering the text */
+    "#card .od-doc--lab [data-btn]::after,#card .od-doc--labrun [data-btn]::after{right:3px!important;top:-8px!important}",
+    ".od-doc--lab .od-link[data-btn],.od-doc--labrun .od-link[data-btn]{padding-right:24px;white-space:nowrap}",
+    ".od-doc--lab .lab-act[data-btn],.od-doc--labrun .lab-act[data-btn],.od-doc--lab .lab-act,.od-doc--labrun .lab-act{padding-right:28px}",
+    ".od-doc--lab details.od-more>summary[data-btn],.od-doc--labrun details.od-more>summary[data-btn]{padding-right:28px}",
+    ".lab-tech{margin:8px 0}.lab-tech>summary{cursor:pointer;font:600 13px/1.4 system-ui,sans-serif;color:#5b5447}.lab-tech .od-tiles{margin-top:6px}"].join("\n");
   document.head.appendChild(s);
 }
 function h3(t) { return '<h3 class="od-h">' + esc(t) + '</h3>'; }
@@ -679,8 +691,8 @@ function callBox(r, T, m, pr) {
   const K = X[r.kind], vh = T[r.held].v, vr = T[1 - r.held].v;
   if (r.verdict) { const v = r.verdict, cls = v.kind === "borne" ? "od-call--won" : v.kind === "refuted" ? "od-call--lost" : "lab-call--" + v.kind;
     return '<div class="od-call ' + cls + '"><span class="od-call__k">Verdict, day ' + v.d + '</span><span class="od-call__t">' + VWORD[v.kind] + '</span><span class="od-call__s">Measured ' + fv(v.m) + (v.se ? ' ± ' + fv(v.se) : ' (exact)') + ' over ' + v.n.toLocaleString("en-US") + ' ' + esc(K.unit) + '. The Engine held ' + fv(vh) + '; the rival, ' + fv(vr) + '.</span></div>'; }
-  return '<div class="od-call lab-call--run"><span class="od-call__k">' + (r.met ? 'Stopping rule met · the verdict is read at the turn of the day' : 'Running now, in this browser') + '</span><span class="od-call__t">' + fv(m.v) + (K.exact ? '' : ' ± ' + fv(m.se)) + '</span><span class="od-call__s">' + m.n.toLocaleString("en-US") + ' ' + esc(K.unit) + ' so far. The Engine holds ' + fv(vh) + '; the rival, ' + fv(vr) + '.</span></div>' +
-    '<span class="lab-bar" title="progress toward the stopping rule"><i style="width:' + Math.round(pr * 100) + '%"></i></span>';
+  return '<div class="od-call lab-call--run"><span class="od-call__k">' + (r.met ? 'Enough trials are in · the verdict is read at the turn of the day' : 'Running now, in this browser') + '</span><span class="od-call__t">' + fv(m.v) + (K.exact ? '' : ' ± ' + fv(m.se)) + '</span><span class="od-call__s">' + m.n.toLocaleString("en-US") + ' ' + esc(K.unit) + ' so far. The Engine holds ' + fv(vh) + '; the rival, ' + fv(vr) + '.</span></div>' +
+    '<span class="lab-bar" title="progress toward the end of the run"><i style="width:' + Math.round(pr * 100) + '%"></i></span>';
 }
 function chart(r, T) {
   const D = window.onumDoc, K = X[r.kind], S = r.series; if (!D || !D.chart || !S.length) return '<p class="od-cap">No points on the record yet.</p>';
@@ -694,9 +706,9 @@ function chart(r, T) {
         { pts: [[x0, vh], [x1, vh]], label: "the Engine's number (" + fv(vh) + ")", color: hc, dash: true },
         { pts: [[x0, vr], [x1, vr]], label: "the rival's number (" + fv(vr) + ")", color: rc, dash: true },
         { pts: P.map(x => [lx(x[0]), cl(x[1])]), label: "running estimate", color: mc, dots: P.length < 30 }],
-      band: P.map(x => [lx(x[0]), cl(x[1] - 2 * x[2]), cl(x[1] + 2 * x[2])]), bandLabel: "± 2 standard errors",
+      band: P.map(x => [lx(x[0]), cl(x[1] - 2 * x[2]), cl(x[1] + 2 * x[2])]), bandLabel: "likely range",
       xLabel: K.unit + " (log scale: 3 means 1,000)", yLabel: "estimate", yMin: lo, yMax: hi, h: 230, title: K.qty }) +
-      '<p class="od-cap">' + esc(cap(K.qty)) + ', recomputed from the running totals at each point. The shaded band is two standard errors either side.</p>';
+      '<p class="od-cap">' + esc(cap(K.qty)) + ', recomputed from the running totals at each point. The shaded band is the range the true value most likely lies in.</p>';
   }
   if (r.kind === "primes") {
     const P = S.filter(x => x[0] >= 2000); if (P.length < 2) return '<p class="od-cap">The sieve has not gone far enough to draw.</p>';
@@ -715,19 +727,21 @@ function chart(r, T) {
     (r.kind !== "beaver" ? '<p class="od-cap">Exceptions found so far: ' + fv(K.measure(r.p, r.st).v) + '. The line is the hardest case met on the way.</p>' : '');
 }
 function rawTable(r) {
-  const K = X[r.kind], H = ["unit"].concat(RAWH[r.kind] || []);
-  if (r.rawDropped) return '<p class="od-cap">The raw trials of older runs are not kept in the save; the running totals, the seed and the generator state are, so the whole run can be replayed below.</p>';
+  const K = X[r.kind], H = ["step"].concat(RAWH[r.kind] || []);
+  if (r.rawDropped) return '<p class="od-cap">The raw trials of older runs are not kept in the save; the running totals and the run code are, so the whole run can still be replayed below.</p>';
   if (!r.raw.length) return '<p class="od-cap">No trials yet.</p>';
   const cell = v => typeof v === "number" ? fv(v) : esc(v), rows = r.raw.map(x => x.map(cell));
   if (r.tail.length) { rows.push(H.map((h, i) => i ? '' : '…')); r.tail.forEach(x => rows.push(x.map(cell))); }
-  return table(H, rows, [0]) + '<p class="od-cap">The first ' + r.raw.length + (r.tail.length ? ' and the latest ' + r.tail.length : '') + ' ' + (K.exact ? 'notable results, in the order they were found' : 'trials, exactly as drawn') + '. "Unit" counts calls to the step function; replaying that many from the seed gives the same rows.</p>';
+  return table(H, rows, [0]) + '<p class="od-cap">The first ' + r.raw.length + (r.tail.length ? ' and the latest ' + r.tail.length : '') + ' ' + (K.exact ? 'notable results, in the order they were found' : 'trials, exactly as drawn') + '. The "step" column counts how far into the run each row came; replaying the same steps from the run code gives the same rows.</p>';
 }
 function live(r) {
   const K = X[r.kind], T = K.theories(r.p), m = K.measure(r.p, r.st), pr = progress(r, m);
   return callBox(r, T, m, pr) +
-    tiles([[K.exact ? "Checked" : "Trials", m.n.toLocaleString("en-US"), esc(K.unit)], ["Estimate", fv(m.v), K.exact ? "exact" : "± " + fv(m.se) + " (1 SE)"],
-      ["Work units", r.units.toLocaleString("en-US"), "calls to step()"], ["Operations", big(r.ops), "draws, steps, numbers"], ["CPU time", secs(r.ms), "on this machine"],
-      ["Seed", String(r.seed >>> 0), "mulberry32"], ["Generator now", hex8(r.R.s), "state after the last draw"]]) +
+    tiles([[K.exact ? "Checked" : "Trials", m.n.toLocaleString("en-US"), esc(K.unit)], ["Estimate", fv(m.v), K.exact ? "exact" : "give or take " + fv(m.se)],
+      ["Steps run", r.units.toLocaleString("en-US"), "one trial or check each"], ["Calculations", big(r.ops), "small sums done"], ["Computer time", secs(r.ms), "on this machine"]]) +
+    '<details class="od-more lab-tech" id="labTech"><summary>Technical details: the run code and the random-number state</summary>' +
+    tiles([["Run code (the seed)", String(r.seed >>> 0), "starts the random numbers; replaying from it repeats the run"], ["Random-number state now", hex8(r.R.s), "where the run’s random numbers stand after the last draw"]]) +
+    '<p class="od-cap">The random numbers are drawn by a generator called mulberry32.</p></details>' +
     (m.extra ? '<p class="od-cap">' + esc(m.extra) + '</p>' : '') +
     h3("How the estimate moved") + chart(r, T) + h3("The raw trials") + rawTable(r);
 }
@@ -742,18 +756,19 @@ function renderRun(id) {
   if (r.origin === "adopted") h += '<p>The Engine said, in its own words: <i>“' + esc(r.text || r.claim) + '”</i></p><p>A sentence cannot be computed, so the Academy put it to the experiment it matched' + (r.word ? ' (by the word “' + esc(r.word) + '”)' : ' (by its field)') + ', and made the Engine commit, before the first trial, to one of two numbers. The Academy judges that commitment, not the sentence.</p>';
   else h += '<p>' + (r.by === "the Engine" ? 'Proposed by the Engine itself' : 'Set by the people who work the Engine; the machine had to commit to an answer') + ' on day ' + r.d0 + ', when it stood at ' + esc(stageName) + '. Its claim: <i>' + esc(r.claim || cap(T[r.held].say)) + '</i></p>';
   h += table(["", "theory", "predicts", "what it says"], T.map((t, i) => [i === r.held ? '<span class="lab-held">the Engine holds</span>' : 'would prove it wrong', esc(t.name), '<b>' + fv(t.v) + '</b>', esc(cap(t.say))]), [2]);
-  h += '<p class="od-cap">The first row of the theories is the one established science holds. The Engine knew neither the seed nor the outcome. Which of the two it holds was decided by its state of knowledge (' + r.k + ' on a scale where 0.35 is a guess and 0.99 is near certainty); this models the Engine’s mind. The computation alone decides who was right.</p>';
-  h += h3("The sealed prediction") + '<div class="lab-mono">' + esc(r.seal.text) + '</div>' +
-    '<p class="lab-res">Sealed before trial 1 with FNV-1a, 64 bits: <b>' + esc(r.seal.hash) + '</b>. Recomputed now from the record: <b>' + esc(sNow.hash) + '</b> ' + (sNow.hash === r.seal.hash ? '<span class="lab-ok">✓ matches; the prediction has not been altered</span>' : '<span class="lab-bad">✗ does not match</span>') + '.</p>';
-  h += h3("The stopping rule, fixed before the first trial") + '<p>' + esc(ruleText(r)) + '</p>';
+  h += '<p class="od-cap">The first row of the theories is the one established science holds. The Engine knew neither the run code nor the outcome. Which of the two it holds was decided by its state of knowledge (' + r.k + ' on a scale where 0.35 is a guess and 0.99 is near certainty); this models the Engine’s mind. The computation alone decides who was right.</p>';
+  h += h3("The sealed prediction") + '<p class="lab-res">The Engine’s prediction was locked with a tamper-proof fingerprint before the first trial. Checked again just now against the record: ' + (sNow.hash === r.seal.hash ? '<span class="lab-ok">✓ matches; the prediction has not been altered</span>' : '<span class="lab-bad">✗ does not match</span>') + '.</p>' +
+    '<details class="od-more lab-tech"><summary>Show the sealed text and its fingerprint</summary><div class="lab-mono">' + esc(r.seal.text) + '</div>' +
+    '<p class="lab-res">Fingerprint taken before trial 1 (FNV-1a, 64 bits): <b>' + esc(r.seal.hash) + '</b>. Recomputed now from the record: <b>' + esc(sNow.hash) + '</b>.</p></details>';
+  h += h3("When the run stops, fixed before the first trial") + '<p>' + esc(plainRule(r)) + '</p>';
   h += h3("Method") + '<p>' + esc(K.what) + '</p><p><b>What this cannot show.</b> ' + esc(K.cannot) + '</p>';
   if (r.verdict) { const v = r.verdict; h += '<p class="od-cap">Distance from the Engine’s number: ' + fv(v.dh) + '; from the rival’s: ' + fv(v.dr) + '; allowed margin: ' + fv(v.lim) + '.</p>'; }
   const code = codeOf(r.kind);
-  h += h3("The code that ran") + '<details class="od-more"><summary>Show the exact source of this experiment, the random-number generator and the verdict (' + Object.keys(code).length + ' functions)</summary>' +
+  h += h3("The code that ran") + '<details class="od-more"><summary>Show the program text that ran this experiment and judged it (' + Object.keys(code).length + ' functions)</summary>' +
     Object.keys(code).map(k => '<div class="lab-code-h">' + esc(k) + '</div><pre class="lab-code">' + esc(code[k]) + '</pre>').join("") + '</details>' +
-    '<p class="od-cap">Read back from the running program with Function.prototype.toString: this is the text the browser executed, not a description of it.</p>';
-  h += h3("Check it yourself") + '<p>Replay the run from its seed: the same parameters, the same ' + r.units.toLocaleString("en-US") + ' units of work, and the same final totals must come out, to the last digit.</p>' +
-    '<button type="button" class="lab-act" data-lab-act="rep" data-lab-id="' + esc(r.id) + '">Replay from the seed</button><button type="button" class="lab-act" data-lab-act="export" data-lab-id="' + esc(r.id) + '">Export the full record (JSON)</button><button type="button" class="lab-act" data-oddoc="lab">The laboratory’s record</button>' +
+    '<p class="od-cap">This is read back from the running game: the text the browser actually ran, not a description of it.</p>';
+  h += h3("Check it yourself") + '<p>Replay the run from its run code: the same set-up, the same ' + r.units.toLocaleString("en-US") + ' steps of work and the same final totals must come out, to the last digit.</p>' +
+    '<button type="button" class="lab-act" data-lab-act="rep" data-lab-id="' + esc(r.id) + '">Replay this run</button><button type="button" class="lab-act" data-lab-act="export" data-lab-id="' + esc(r.id) + '">Download the full record</button><button type="button" class="lab-act" data-oddoc="lab">The laboratory’s record</button>' +
     '<div class="lab-res" id="labRep">' + repLine(r.rep) + '</div>';
   const cb = LAB.calib();
   h += h3("How well the Engine knows what it knows") + calibHTML(cb);
@@ -762,14 +777,15 @@ function renderRun(id) {
 }
 function repLine(p) {
   if (!p) return '';
-  return p.ok ? '<span class="lab-ok">✓ Reproduced</span> on day ' + p.d + ': ' + p.units.toLocaleString("en-US") + ' units replayed from the seed in ' + secs(p.ms) + '. Parameters, final totals and generator state are identical to the record.'
-    : '<span class="lab-bad">✗ Not reproduced</span> on day ' + p.d + ': parameters ' + (p.paramsOk ? '✓' : '✗') + ', totals ' + (p.stOk ? '✓' : '✗') + ', generator state ' + (p.rOk ? '✓' : '✗') + '.';
+  return p.ok ? '<span class="lab-ok">✓ Reproduced</span> on day ' + p.d + ': ' + p.units.toLocaleString("en-US") + ' steps replayed in ' + secs(p.ms) + '. The set-up, the final totals and the random-number state are identical to the record.'
+    : '<span class="lab-bad">✗ Not reproduced</span> on day ' + p.d + ': set-up ' + (p.paramsOk ? '✓' : '✗') + ', totals ' + (p.stOk ? '✓' : '✗') + ', random-number state ' + (p.rOk ? '✓' : '✗') + '.';
 }
 function calibHTML(cb) {
   if (!cb.n) return '<p class="od-cap">No run has been settled yet, so there is nothing to score the Engine’s confidence against.</p>';
-  return '<p>Over ' + cb.n + ' settled run' + (cb.n > 1 ? 's' : '') + ' its Brier score is <b>' + cb.brier.toFixed(3) + '</b> (0 is perfect; always saying 50% scores 0.25) and its mean log score ' + cb.logs.toFixed(3) + '.</p>' +
+  return '<p>Over ' + cb.n + ' settled run' + (cb.n > 1 ? 's' : '') + ', how close its forecasts came to what happened: <b>' + cb.brier.toFixed(3) + '</b> (lower is better; 0 is perfect, and always saying 50% scores 0.25). A second score that punishes confident misses harder: ' + cb.logs.toFixed(3) + ' (closer to 0 is better).</p>' +
     table(["stated confidence", "runs", "borne out", "it said"], cb.bins.filter(b => b.n).map(b => [Math.round(b.lo * 100) + '–' + Math.min(100, Math.round(b.hi * 100)) + '%', String(b.n), Math.round(b.hit / b.n * 100) + '%', Math.round(b.cs / b.n * 100) + '%']), [1, 2, 3]) +
-    '<p class="od-cap">A well-calibrated machine is borne out about as often as it says it will be.</p>';
+    '<p class="od-cap">A well-calibrated machine is borne out about as often as it says it will be.</p>' +
+    '<details class="od-more lab-tech"><summary>What these scores are called</summary><p class="od-cap">The first is the Brier score; the second is the mean log score.</p></details>';
 }
 let liveT = null;
 function liveLoop() {
@@ -779,25 +795,27 @@ function liveLoop() {
       const el = document.getElementById("labLive"); if (!el) { clearInterval(liveT); liveT = null; return; }
       const r = runOf(el.getAttribute("data-lab-id")); if (!r) return;
       if (r.verdict && el.getAttribute("data-lab-v") === "1") return;
+      const td = el.querySelector("#labTech"), wasOpen = !!(td && td.open);
       el.innerHTML = live(r); el.setAttribute("data-lab-v", r.verdict ? "1" : "0");
+      if (wasOpen) { const t2 = el.querySelector("#labTech"); if (t2) t2.open = true; }
     } catch (e) {}
   }, 1000);
 }
 function renderIndex() {
   labCss(); const L = lab(), H = HOST();
   let h = '<div class="od-mast"><span>The Engine’s laboratory</span><span>Day ' + (H ? H.day() : 0) + '</span></div><h2 class="od-title">Every run, with nothing left out</h2>';
-  h += '<p>The Engine’s conjectures are not settled by a hidden roll of the dice. Each is put to an experiment that really runs, in this browser, while the game is played: quantum amplitudes and the Born rule, a numerical orbit, a gas in two boxes, a population under selection, a network of neurons, a sieve of primes, every small Turing machine. Before the first trial the Engine commits to a number, names the number that would prove it wrong, and says how sure it is. The prediction is sealed with a hash. The verdict is wherever the computation lands.</p>';
+  h += '<p>The Engine’s conjectures are not settled by a hidden roll of the dice. Each is put to an experiment that really runs, in this browser, while the game is played: quantum amplitudes and the Born rule, a numerical orbit, a gas in two boxes, a population under selection, a network of neurons, a sieve of primes, every small Turing machine. Before the first trial the Engine commits to a number, names the number that would prove it wrong, and says how sure it is. The prediction is locked with a tamper-proof fingerprint before the first trial. The verdict is wherever the computation lands.</p>';
   if (!L || !L.runs.length) return '<article class="od-doc od-doc--lab">' + h + '<p class="od-cap">No run yet. The Engine proposes its first within days of being counted.</p></article>';
   const A = active();
-  h += tiles([["Runs on the record", String(L.runs.length), L.n + " since the career began"], ["Running now", String(A.length), ""], ["Operations", big(L.ops), "draws, steps, numbers"], ["CPU time", secs(L.ms), "spent on this machine"]]);
-  h += h3("The runs") + table(["run", "day", "experiment", "the Engine held", "conf.", "measured", "verdict"], L.runs.slice().reverse().map(r => {
+  h += tiles([["Runs on the record", String(L.runs.length), L.n + " since the career began"], ["Running now", String(A.length), ""], ["Calculations", big(L.ops), "small sums done"], ["Computer time", secs(L.ms), "spent on this machine"]]);
+  h += h3("The runs") + table(["run", "day", "experiment", "the Engine held", "how sure", "measured", "verdict"], L.runs.slice().reverse().map(r => {
     const K = X[r.kind]; if (!K) return ['No. ' + r.no, String(r.d0), esc(r.kind), '', '', '', 'unknown experiment'];
     const T = K.theories(r.p), m = K.measure(r.p, r.st);
     return ['<button type="button" class="od-link" style="white-space:nowrap" data-oddoc="labrun" data-odarg="' + esc(r.id) + '">No.\u00a0' + r.no + '</button>', String(r.d0), esc(K.title), fv(T[r.held].v) + ' <span class="od-small">(' + esc(T[r.held].name) + ')</span>', Math.round(r.c * 100) + '%',
       fv(m.v) + (K.exact ? '' : '<br><span class="od-small">± ' + fv(m.se) + '</span>'), r.verdict ? '<b style="white-space:nowrap">' + VWORD[r.verdict.kind] + '</b>' : (r.met ? 'rule met' : 'running')]; }), [1, 4, 5]);
   h += h3("How well the Engine knows what it knows") + calibHTML(LAB.calib());
   h += frontierHTML();
-  h += h3("What a computation is, and is not") + '<p>A computation shows what a model implies, exactly and repeatably. It is not a measurement of nature. Every record says what its model assumes and what it cannot show, keeps its seed and its generator state, and can be replayed by anyone to the last digit.</p>';
+  h += h3("What a computation is, and is not") + '<p>A computation shows what a model implies, exactly and repeatably. It is not a measurement of nature. Every record says what its model assumes and what it cannot show, keeps its run code, and can be replayed by anyone to the last digit.</p>';
   return '<article class="od-doc od-doc--lab">' + h + '</article>';
 }
 function frontierHTML() {
@@ -807,7 +825,7 @@ function frontierHTML() {
     table(["check", "how far", "what it found"], [
       ["Collatz: every start falls below itself", (C.next - 1).toLocaleString("en-US"), C.stuck ? '<b>' + C.stuck.toLocaleString("en-US") + ' did not fall within the step limit</b>' : 'every start from 2 to ' + (C.next - 1).toLocaleString("en-US") + ' falls, so each reaches 1. Slowest: ' + C.maxN.toLocaleString("en-US") + ' (' + C.maxT + ' steps); highest value on the way ' + (C.peakS || Math.round(C.peak).toLocaleString("en-US")) + (C.big ? '; ' + C.big + ' climbs past 3×10¹⁵ checked in exact big-integer arithmetic' : '')],
       ["Primes: an exact count", X.toLocaleString("en-US"), X > 2 ? 'π(' + X.toLocaleString("en-US") + ') = ' + P.count.toLocaleString("en-US") + '; Li(x) says ' + Math.round(li).toLocaleString("en-US") + ' (off by ' + Math.round(li - P.count).toLocaleString("en-US") + '), x / ln x says ' + Math.round(X / Math.log(X)).toLocaleString("en-US") : 'not started']], [1]) +
-    '<p class="od-cap">' + big(F.ops) + ' operations and ' + secs(F.ms) + ' of processor time so far. The first check goes as far as anyone has taken it only in principle: others have verified Collatz to about 2.95×10²⁰.</p>';
+    '<p class="od-cap">' + big(F.ops) + ' calculations and ' + secs(F.ms) + ' of processor time so far. The first check goes as far as anyone has taken it only in principle: others have verified Collatz to about 2.95×10²⁰.</p>';
 }
 LAB.renderRun = renderRun; LAB.renderIndex = renderIndex;
 
@@ -817,7 +835,7 @@ LAB.html = function () {
   const A = active(), S = L.runs.filter(r => r.verdict && X[r.kind]).slice(-4).reverse(), cb = LAB.calib();
   const link = (r, t) => '<a href="#" data-oddoc="labrun" data-odarg="' + esc(r.id) + '" style="color:inherit;text-decoration:underline">' + esc(t) + '</a>';
   let h = '<div class="eyebrow" style="margin-top:10px">The Engine’s laboratory</div><p class="muted" style="font-size:12px">The Engine’s conjectures are settled by computations that run in this machine while you play, not by a hidden roll. ' +
-    L.runs.length + ' run' + (L.runs.length > 1 ? 's' : '') + ' on the record; ' + big(L.ops) + ' operations, ' + secs(L.ms) + ' of processor time.' + (cb.n ? ' Calibration (Brier score; 0 is perfect, 0.25 is a coin): ' + cb.brier.toFixed(3) + ' over ' + cb.n + '.' : '') + '</p>';
+    L.runs.length + ' run' + (L.runs.length > 1 ? 's' : '') + ' on the record; ' + big(L.ops) + ' calculations, ' + secs(L.ms) + ' of processor time.' + (cb.n ? ' How close its forecasts came: ' + cb.brier.toFixed(3) + ' over ' + cb.n + ' (lower is better; 0.25 is no better than a coin toss).' : '') + '</p>';
   A.forEach(r => { const K = X[r.kind], T = K.theories(r.p), m = K.measure(r.p, r.st);
     h += '<div class="muted" style="font-size:12px">⟳ ' + link(r, "Run " + r.no + ": " + K.title) + ' · ' + m.n.toLocaleString("en-US") + ' ' + esc(K.unit) + ', now ' + fv(m.v) + (K.exact ? '' : ' ± ' + fv(m.se)) + ' (it holds ' + fv(T[r.held].v) + '; wrong if ' + fv(T[1 - r.held].v) + ')</div>'; });
   S.forEach(r => { const K = X[r.kind], T = K.theories(r.p);
@@ -839,8 +857,8 @@ if (typeof document !== "undefined") {
   document.addEventListener("click", ev => {
     const b = ev.target && ev.target.closest && ev.target.closest("[data-lab-act]"); if (!b) return; ev.preventDefault();
     const act = b.getAttribute("data-lab-act"), id = b.getAttribute("data-lab-id"), out = document.getElementById("labRep");
-    if (act === "rep") { b.disabled = true; if (out) out.textContent = "Replaying from the seed… 0%";
-      LAB.replicate(id, f => { if (out) out.textContent = "Replaying from the seed… " + Math.round(f * 100) + "%"; }).then(p => { b.disabled = false; if (out) out.innerHTML = p ? repLine(p) : "That run is not on the record."; }); }
+    if (act === "rep") { b.disabled = true; if (out) out.textContent = "Replaying… 0%";
+      LAB.replicate(id, f => { if (out) out.textContent = "Replaying… " + Math.round(f * 100) + "%"; }).then(p => { b.disabled = false; if (out) out.innerHTML = p ? repLine(p) : "That run is not on the record."; }); }
     if (act === "export") { try { const o = LAB.exportRun(id); if (!o) return; const blob = new Blob([JSON.stringify(o, null, 2)], { type: "application/json" }), a = document.createElement("a");
       a.href = URL.createObjectURL(blob); a.download = "engine-laboratory-run-" + o.run.no + ".json"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); } catch (e) {} }
   });

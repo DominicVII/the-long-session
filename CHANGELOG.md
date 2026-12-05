@@ -1,10 +1,22 @@
+## 20261204n6: the market report (patches 12 and 13) rebuilt on JUPITER's stack `c915892`, after PR #15 (NEPTUNE, patch 14)
+
+- On `jupiter-dec4-stack-on-59a97eb` (`c915892` / `20261204j3`) as branch `neptune-dec4-p13-on-c915892`. Display only: no market, shop, Engine, save or history logic touched, and all of PR #15's Engine laboratory code and JUPITER's code are kept unchanged. Conflicts were build stamps and CHANGELOG lines only.
+- Carries patch 12 (the Union Exchange market report, `onumDoc` kind `market`, listed in the documents index, "Market report" button on the Exchange panel) and patch 13 (below).
+- **Live redraw.** While the market report is open in the card it is redrawn in place when the exchange moves: on the game's own `onum-market` event and by a light check every 1.5 s that catches guilder or day changes made elsewhere. Listing, range, scroll position and focus are kept. A closed report does nothing, an idle check never redraws, moves prices or writes a save.
+- **Flat candles (renderer side).** In `odCandles`, a session whose open, high, low and close are the same price is drawn as a flat horizontal tick (`line.od-cflat`) instead of a 1-pixel body. The seeded-candle data fix is JUPITER's (`20261204j2`, inside `c915892`).
+- **QA:** `qa/nov25-docs.mjs` covers the market report (number match, no loose digit, sections, index), the live redraw after a forced tick, idle checks, flat candles and candles with a range. Run on copies of the day-535 and day-540 saves at 800x600, 1280x720, 1280x800, 1366x768 and 1920x1080, with the market doc probe, `nov17-dupfn` and a function-count check against `c915892`.
+- Build stamp `20261204n6` in all four HTML copies, `src/lib/onum-build.ts` and `qa/career-title-bu.mjs`.
+- **Engine laboratory, plain words and clean links (MARS notes on PR #15, presentation only, `neptune/onum-engine-lab.js`).** The lab's logic, calibration, seeds, seal, replay, bridge, hooks and loader are not touched; every real number is still shown.
+  - The numbered hint badge on the "No. 1" run links (and the lab buttons) no longer spills about 8 px past its button and covers the text: it sits inside padding made for it.
+  - Plain labels by default: the Brier score is "how close its forecasts came to what happened (lower is better)" with the technical name one click away; "Estimate ± SE" is "give or take"; "Work units / calls to step()" is "Steps run"; "Operations" and "CPU time" are "Calculations" and "Computer time"; the chart band is the "likely range"; the stopping rule is written in everyday words on the page (the exported JSON keeps the exact wording).
+  - The seed, the random-number state, the sealed text and its FNV-1a fingerprint are behind "Technical details" and "Show the sealed text and its fingerprint" toggles. The "✓ matches" seal check, "Replay this run" and "✓ Reproduced" are still on the page, and the toggle stays open while a live run refreshes.
+
 ## 20261204j3: JUPITER's risks + storefronts stack rebuilt on main `59a97eb` (after PR #15)
 
 - Branch `jupiter-dec4-stack-on-59a97eb`, one commit on `59a97eb`. It carries the content of `fa15e64` (risks) and `16fbacb..85cc68d` (storefronts `82418c5`, share-anchor fix `20261204j1`, flat seeded candles `20261204j2`), squashed. No behaviour change from `85cc68d`.
 - Kept from PR #15 unchanged: the Engine laboratory and machine host bridge before the main IIFE close, its two one-line hooks (`labOwns` in `fndDay`, `engMachineBuild` in `engRoomRich`), and the run-time load of `neptune/onum-engine-lab.js` and `neptune/onum-engine-machine.js` with `?v=<stamp>` (the stamp is read from the page, so they load as `?v=20261204j3`). `neptune/onum-characters.js` untouched.
 - Conflicts were build stamps and CHANGELOG only. All entries kept.
 - Build stamp `20261204j3` in all four HTML copies, `src/lib/onum-build.ts` and `qa/career-title-bu.mjs`.
-
 ## 20261204j2: seeded candles have no made-up highs or lows (JUPITER)
 
 - On `jupiter-dec4-storefronts-fix` (`fa9af7e` / `20261204j1`). Candle seeding only; the share-price anchors are untouched.
@@ -18,6 +30,7 @@
 - Blocker (MARS, Dec 4): the storefronts share move pulls every share toward `ONUM_STOCK_SPEC.base * mult` (0.62 / 0.38) on the 20 s tick, each new day and when the Exchange opens. Saved prices in existing careers are 2 to 3 times that base, so the day-540 copy lost about half its share value within a minute of idle time.
 - Fix: each share now keeps an anchor, the base it is pulled toward (`anchorBase`) and the economy multiplier when that base was set (`anchorMult`). The pull target is `anchorBase * clamp(mult) / anchorMult`. A career loaded from a save, the first time it opens on this build, anchors each share to its saved price with the multiplier of that moment, so the target equals the saved price and the first tick does not jump. A new career anchors to `spec.base` with multiplier 1, which is exactly the `82418c5` behaviour. `G.mkt.shareAnchorV` marks the book as anchored once, and later loads keep the stored anchors. The share book is anchored before it is written to a save. No price or holding is rescaled.
 - Build stamp `20261204j1` in all four HTML copies, `src/lib/onum-build.ts` and `qa/career-title-bu.mjs`.
+
 ## 20261204a: the Engine's science is real. Its conjectures are settled by computations that run in the page, every run is laid bare, and the machine stands in the Engine Room with its casing off
 
 - Two new files, loaded at run time with `?v=<stamp>`: `neptune/onum-engine-lab.js` (`window.ONUM_LAB`) and `neptune/onum-engine-machine.js` (`window.ONUM_ENGINE_MACHINE`). The four main HTML copies get a short bridge before the IIFE close, two one-line hooks and the stamp. `src/lib/onum-build.ts` gets the stamp only. Without the files the game runs as before. Ollama is not needed.
@@ -84,6 +97,14 @@
 - **Lips** follow the skin's own tone: a soft sheen, not gloss. They are matched to the shaded head albedo, so they no longer show salmon-pink on darker skin.
 - **Skin shading** (`skinShade`): a gentle per-channel light wrap on the direct diffuse term, with red wrapping furthest. Light soaks in and the shadow edge is soft and warm, not the hard grey edge of painted plastic. It applies to the head, body skin, neck, lids, ears and lips. If the three.js build ever changes the chunk, the stock lighting is kept.
 - **QA:** `neptune/onum-characters-demo.html` (faces and lineup views) before and after. A headless new career (SwiftShader, 1280x720) boots to the office, House Floor, Statuary Corridor, East Steps and District with members placed in view. The only page error is `TAYLOR_LITURGY is not defined`, which the untouched baseline build also throws. The four main HTML copies stay byte-identical.
+
+## 20261125n4: the Union Exchange market report, an exchange page drawn from ONUM.market (NEPTUNE, patch 12)
+
+- On `jupiter-nov25-storefronts-on-main` (`82418c5` / `20261125j1`) as branch `neptune-nov25-p12-market`. Display only: no market, shop, Engine, save or history logic touched. It reads `ONUM.market.snapshot(false)` and `ONUM.shops.list()` (never `snapshot(true)`, `tick` or `trade`), and the page is built when it is opened.
+- `onumDoc.render("market", "TICKER:N")` / `onumDoc.open("market")`: masthead; the chosen listing (the Union Guilder index by default, or any of the eight shares) with last price, change and % change, and the latest session's open, high, low and volume; listing and range pickers (ten or twenty sessions, or all on the book, offered only when the book is longer); the `odCandles` candlestick chart with its volume strip; a listings table (last, change, change %, session volume); historical performance (one day, a week, a month, all on the book; a dash where the book does not reach); foreign exchange; an analyst's note phrased from those numbers; company accounts (chief, revenue mark, debt mark); holdings and owned storefronts (price, markup, sales, till, unpaid).
+- Not on the record, and said so on the page: market capitalisation (no shares outstanding), quarterly periods (one undated revenue and debt mark per company), and a full month of history (the book keeps about thirty sessions).
+- Number match: every number on the page is a tagged `od-n` with an `=mkt:` source, and `onumDoc.check` recomputes it from `ONUM.market` / `ONUM.shops`. Listed in the documents index; the Exchange panel gets a "Market report" button.
+- **QA:** `qa/nov25-docs.mjs` covers the market report (number match, no loose digit, sections, index), plus the market doc probe, `nov25-made-scrub`, `sitstages`, map and `nov17-dupfn` on the day-535 and day-540 copies at 800x600, 1280x720, 1280x800, 1366x768, 1920x1080.
 
 ## 20261125n3: the map's View and Shade rows scroll clear of the room prompt; flat chart axes stop repeating a label (NEPTUNE, patch 11)
 
