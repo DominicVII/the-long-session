@@ -1,3 +1,23 @@
+## 20261204j3: JUPITER's risks + storefronts stack rebuilt on main `59a97eb` (after PR #15)
+
+- Branch `jupiter-dec4-stack-on-59a97eb`, one commit on `59a97eb`. It carries the content of `fa15e64` (risks) and `16fbacb..85cc68d` (storefronts `82418c5`, share-anchor fix `20261204j1`, flat seeded candles `20261204j2`), squashed. No behaviour change from `85cc68d`.
+- Kept from PR #15 unchanged: the Engine laboratory and machine host bridge before the main IIFE close, its two one-line hooks (`labOwns` in `fndDay`, `engMachineBuild` in `engRoomRich`), and the run-time load of `neptune/onum-engine-lab.js` and `neptune/onum-engine-machine.js` with `?v=<stamp>` (the stamp is read from the page, so they load as `?v=20261204j3`). `neptune/onum-characters.js` untouched.
+- Conflicts were build stamps and CHANGELOG only. All entries kept.
+- Build stamp `20261204j3` in all four HTML copies, `src/lib/onum-build.ts` and `qa/career-title-bu.mjs`.
+
+## 20261204j2: seeded candles have no made-up highs or lows (JUPITER)
+
+- On `jupiter-dec4-storefronts-fix` (`fa9af7e` / `20261204j1`). Candle seeding only; the share-price anchors are untouched.
+- `onumSeedCandles` was adding synthetic wicks (about 0.4% to 1.8%) from a seed, so a series that never moved still showed a high and a low. On the day-540 copy the guilder had sat at 186.3, and the chart showed highs around 189.5 and lows around 184.4.
+- Fix: without an intraday book, a seeded candle's high and low are only what the series actually reached in that period, which is the open and the close. If those are the same, the candle is flat: open = high = low = close.
+- Build stamp `20261204j2` in all four HTML copies, `src/lib/onum-build.ts` and `qa/career-title-bu.mjs`.
+
+## 20261204j1: existing careers keep their share prices (JUPITER, storefronts fix)
+
+- On `jupiter-nov25-storefronts-on-main` (`82418c5`) as branch `jupiter-dec4-storefronts-fix`.
+- Blocker (MARS, Dec 4): the storefronts share move pulls every share toward `ONUM_STOCK_SPEC.base * mult` (0.62 / 0.38) on the 20 s tick, each new day and when the Exchange opens. Saved prices in existing careers are 2 to 3 times that base, so the day-540 copy lost about half its share value within a minute of idle time.
+- Fix: each share now keeps an anchor, the base it is pulled toward (`anchorBase`) and the economy multiplier when that base was set (`anchorMult`). The pull target is `anchorBase * clamp(mult) / anchorMult`. A career loaded from a save, the first time it opens on this build, anchors each share to its saved price with the multiplier of that moment, so the target equals the saved price and the first tick does not jump. A new career anchors to `spec.base` with multiplier 1, which is exactly the `82418c5` behaviour. `G.mkt.shareAnchorV` marks the book as anchored once, and later loads keep the stored anchors. The share book is anchored before it is written to a save. No price or holding is rescaled.
+- Build stamp `20261204j1` in all four HTML copies, `src/lib/onum-build.ts` and `qa/career-title-bu.mjs`.
 ## 20261204a: the Engine's science is real. Its conjectures are settled by computations that run in the page, every run is laid bare, and the machine stands in the Engine Room with its casing off
 
 - Two new files, loaded at run time with `?v=<stamp>`: `neptune/onum-engine-lab.js` (`window.ONUM_LAB`) and `neptune/onum-engine-machine.js` (`window.ONUM_ENGINE_MACHINE`). The four main HTML copies get a short bridge before the IIFE close, two one-line hooks and the stamp. `src/lib/onum-build.ts` gets the stamp only. Without the files the game runs as before. Ollama is not needed.
