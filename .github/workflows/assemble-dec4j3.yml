@@ -1,0 +1,32 @@
+name: assemble-dec4j3
+on:
+  push:
+    branches: [jupiter-dec4-j3-parts]
+    paths:
+      - "build/dec4j3/go.txt"
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.ref == 'refs/heads/jupiter-dec4-j3-parts'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: jupiter-dec4-j3-parts
+          fetch-depth: 0
+      - name: Who commits
+        run: |
+          git config user.name DominicVII
+          git config user.email DominicVII@users.noreply.github.com
+      - name: Apply the hash-checked patch and push one commit onto jupiter-dec4-stack-on-59a97eb
+        run: |
+          bash build/dec4j3/assemble.sh
+          git add session.html index.html "One Nation, Under, ME.html" public/session.html
+          git fetch origin jupiter-dec4-stack-on-59a97eb
+          git reset --soft origin/jupiter-dec4-stack-on-59a97eb
+          git rm -r --cached -f build/dec4j3 .github/workflows/assemble-dec4j3.yml || true
+          git add session.html index.html "One Nation, Under, ME.html" public/session.html CHANGELOG.md src/lib/onum-build.ts qa/career-title-bu.mjs qa/nov24-map.mjs qa/nov24-market.mjs qa/nov24-shops.mjs qa/nov25-made-scrub.mjs
+          git status --short
+          git commit -m "20261204j3: JUPITER risks + storefronts stack (fa15e64, 82418c5, share anchors j1, flat candles j2) rebuilt on main 59a97eb"
+          git push origin HEAD:jupiter-dec4-stack-on-59a97eb
