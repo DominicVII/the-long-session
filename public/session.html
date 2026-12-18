@@ -435,7 +435,7 @@ body.help-held .keys{display:flex !important; opacity:1; visibility:visible}
 
 /* ── the overlay: tracking, telemetry, a continuous feed ── */
 .veilfade{position:absolute; inset:0; background:#0b0d10; opacity:0; pointer-events:none; z-index:6}
-/* 20261217j1 JUPITER: cinematic grade moved into the WebGL camera-finish pass (subtle in-shader vignette, linear bloom, final ACES tone mapping). Keep .grade transparent so .stage.is-spent .grade still works. */
+/* 20261217j2 JUPITER: cinematic grade moved into the WebGL camera-finish pass (subtle in-shader vignette, linear bloom, final ACES tone mapping). Keep .grade transparent so .stage.is-spent .grade still works. */
 .grade{position:absolute; inset:0; pointer-events:none; z-index:2; background:none}
 .grain{position:absolute; inset:0; pointer-events:none; z-index:3; opacity:.05;
   background-repeat:repeat; background-size:110px 110px}
@@ -5965,7 +5965,7 @@ renderer.domElement.addEventListener("webglcontextlost", ev => {
 }, false);
 renderer.domElement.addEventListener("webglcontextrestored", () => {
   try{ SSAO.rt = null; }catch(e){}   /* 20261111a */
-  try{ if(typeof postReset === "function") postReset(); }catch(e){}   /* 20261217j1 */
+  try{ if(typeof postReset === "function") postReset(); }catch(e){}   /* 20261217j2 */
   GL_LOST = false; GL_RECOVERING = true;
   try{
     renderer.shadowMap.needsUpdate = true;
@@ -47831,7 +47831,7 @@ const ONUM_PROF = (() => {
   return api;
 })();
 
-/* 20261217j1 (JUPITER) · 20261111b · 20261030ap:
+/* 20261217j2 (JUPITER) · 20261111b · 20261030ap:
    Real camera-finish post-processing chain on r128 (EffectComposer) + ambient-only SSAO.
    - Full/non-modest GPUs (GTX 1660 Super class, ?power=full, Best/Balanced):
        RenderPass (linear HDR HalfFloat when supported, + DepthTexture)
@@ -47932,7 +47932,7 @@ function postInit(sc, cm){
       magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat,
       type: rtType,
-      encoding: THREE.LinearEncoding,
+      encoding: useHF ? THREE.LinearEncoding : THREE.sRGBEncoding,   /* 20261217j2: 8-bit fallback stores sRGB so darks keep precision */
       depthBuffer: true,
       stencilBuffer: false
     };
@@ -47969,19 +47969,32 @@ function postInit(sc, cm){
           px: { value: new THREE.Vector2(1 / aw, 1 / ah) }
         },
         vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        defines: { LDR_SRGB: useHF ? 0 : 1 },
         fragmentShader: [
           'uniform sampler2D tDiffuse, tA; uniform vec2 px; varying vec2 v;',
+          'vec3 onumS2L(vec3 c){ return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, step(c, vec3(0.04045))); }',
+          'vec3 onumL2S(vec3 c){ c = max(c, vec3(0.0)); return mix(pow(c, vec3(1.0 / 2.4)) * 1.055 - 0.055, c * 12.92, step(c, vec3(0.0031308))); }',
           'void main(){',
           '  vec4 c = texture2D(tDiffuse, v);',
+          '#if LDR_SRGB == 1',
+          '  c.rgb = onumS2L(c.rgb);',
+          '#endif',
           '  vec2 crd = v / px; vec2 cell = floor(crd / 4.0) * 4.0;',
           '  float ao = 0.25 * (texture2D(tA, (cell + vec2(1.0, 1.0)) * px).r + texture2D(tA, (cell + vec2(3.0, 1.0)) * px).r',
           '                  + texture2D(tA, (cell + vec2(1.0, 3.0)) * px).r + texture2D(tA, (cell + vec2(3.0, 3.0)) * px).r);',
           '  float lum = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));',
           '  float peak = max(c.r, max(c.g, c.b));',
-          '  float lit = smoothstep(0.14, 0.58, max(lum, peak * 0.75));',
+          /* 20261217j2: judge "lit" by perceptual (sRGB) luminance so AO stays on midtones that look dark on screen */
+          '  float linL = max(lum, peak * 0.75);',
+          '  float percL = linL <= 0.0031308 ? linL * 12.92 : pow(linL, 1.0 / 2.4) * 1.055 - 0.055;',
+          '  float lit = smoothstep(0.42, 0.79, percL);',
           '  float aoWeight = mix(1.0, 0.10, lit);',
           '  float occ = mix(1.0, clamp(ao, 0.45, 1.0), aoWeight);',
-          '  gl_FragColor = vec4(c.rgb * occ, c.a);',
+          '  vec3 o = c.rgb * occ;',
+          '#if LDR_SRGB == 1',
+          '  o = onumL2S(o);',
+          '#endif',
+          '  gl_FragColor = vec4(o, c.a);',
           '}'].join('\n'),
         depthTest: false, depthWrite: false
       });
@@ -48011,11 +48024,69 @@ function postInit(sc, cm){
 
     const bloomPass = new THREE.UnrealBloomPass(
       new THREE.Vector2(w, h),
-      useHF ? 0.24 : 0.20,
-      useHF ? 0.45 : 0.40,
-      useHF ? 0.88 : 0.82
+      useHF ? 0.34 : 0.30,
+      useHF ? 0.55 : 0.50,
+      useHF ? 0.80 : 0.76
     );
+    /* 20261217j2: threshold is judged on post-exposure luminance (scene linear * exposure),
+       and the 8-bit fallback input is decoded from sRGB before the high pass. */
+    bloomPass.highPassUniforms.uExposure = { value: 1.0 };
+    bloomPass.materialHighPassFilter.uniforms = bloomPass.highPassUniforms;
+    bloomPass.materialHighPassFilter.defines = { LDR_SRGB: useHF ? 0 : 1 };
+    bloomPass.materialHighPassFilter.fragmentShader = [
+      'uniform sampler2D tDiffuse; uniform vec3 defaultColor; uniform float defaultOpacity;',
+      'uniform float luminosityThreshold; uniform float smoothWidth; uniform float uExposure; varying vec2 vUv;',
+      'vec3 onumS2L(vec3 c){ return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, step(c, vec3(0.04045))); }',
+      'void main(){',
+      '  vec4 texel = texture2D(tDiffuse, vUv);',
+      '#if LDR_SRGB == 1',
+      '  texel.rgb = onumS2L(texel.rgb);',
+      '#endif',
+      '  float v = dot(texel.xyz, vec3(0.2126, 0.7152, 0.0722)) * uExposure;',
+      '  vec4 outputColor = vec4(defaultColor.rgb, defaultOpacity);',
+      '  float alpha = smoothstep(luminosityThreshold, luminosityThreshold + smoothWidth, v);',
+      '  gl_FragColor = mix(outputColor, texel, alpha);',
+      '}'].join('\n');
+    bloomPass.materialHighPassFilter.needsUpdate = true;
     composer.addPass(bloomPass);
+    /* 20261217j2: in the 8-bit sRGB fallback, bloom must not be added onto sRGB-encoded values.
+       Keep the scene untouched by bloom's additive copy, then combine in linear light and re-encode. */
+    ONUM_POST.ldrCombine = null;
+    if(!useHF){
+      const cp = bloomPass.materialCopy;
+      cp.blending = THREE.CustomBlending;
+      cp.blendEquation = THREE.AddEquation;
+      cp.blendSrc = THREE.ZeroFactor;
+      cp.blendDst = THREE.OneFactor;
+      cp.blendSrcAlpha = THREE.ZeroFactor;
+      cp.blendDstAlpha = THREE.OneFactor;
+      const combMat = new THREE.ShaderMaterial({
+        uniforms: { tDiffuse: { value: null }, tBloom: { value: bloomPass.renderTargetsHorizontal[0].texture } },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: [
+          'uniform sampler2D tDiffuse, tBloom; varying vec2 vUv;',
+          'vec3 onumS2L(vec3 c){ return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, step(c, vec3(0.04045))); }',
+          'vec3 onumL2S(vec3 c){ c = max(c, vec3(0.0)); return mix(pow(c, vec3(1.0 / 2.4)) * 1.055 - 0.055, c * 12.92, step(c, vec3(0.0031308))); }',
+          'void main(){',
+          '  vec4 src = texture2D(tDiffuse, vUv);',
+          '  vec3 lin = onumS2L(src.rgb) + texture2D(tBloom, vUv).rgb;',
+          '  gl_FragColor = vec4(onumL2S(lin), src.a);',
+          '}'].join('\n'),
+        depthTest: false, depthWrite: false
+      });
+      const combQuad = new THREE.FullScreenQuad(combMat);
+      const combPass = new THREE.Pass();
+      combPass.needsSwap = true;
+      combPass.render = function(rend, writeBuffer, readBuffer){
+        combMat.uniforms.tDiffuse.value = readBuffer.texture;
+        combMat.uniforms.tBloom.value = bloomPass.renderTargetsHorizontal[0].texture;
+        rend.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+        if(this.clear) rend.clear();
+        combQuad.render(rend);
+      };
+      composer.addPass(combPass);
+      ONUM_POST.ldrCombine = combPass;
+    }
 
     const finishPass = new THREE.ShaderPass({
       uniforms: {
@@ -48024,8 +48095,10 @@ function postInit(sc, cm){
         uVignette: { value: 0.14 }
       },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      defines: { LDR_SRGB: useHF ? 0 : 1 },
       fragmentShader: [
         'uniform sampler2D tDiffuse; uniform float uExposure; uniform float uVignette; varying vec2 vUv;',
+        'vec3 onumS2L(vec3 c){ return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, step(c, vec3(0.04045))); }',
         'vec3 rrtOdt(vec3 v){',
         '  vec3 a = v * (v + 0.0245786) - 0.000090537;',
         '  vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;',
@@ -48047,7 +48120,11 @@ function postInit(sc, cm){
         '}',
         'void main(){',
         '  vec4 src = texture2D(tDiffuse, vUv);',
-        '  vec3 c = acesFilmic(max(src.rgb, vec3(0.0)));',
+        '  vec3 lin = max(src.rgb, vec3(0.0));',
+        '#if LDR_SRGB == 1',
+        '  lin = onumS2L(lin);',
+        '#endif',
+        '  vec3 c = acesFilmic(lin);',
         '  c = linToSRGB(c);',
         '  float d = length((vUv - 0.5) * vec2(1.12, 1.0));',
         '  float vig = 1.0 - smoothstep(0.52, 1.16, d) * uVignette;',
@@ -48061,6 +48138,7 @@ function postInit(sc, cm){
     composer.addPass(fxaaPass);
 
     ONUM_POST.hdr = useHF;
+    ONUM_POST.ldrSRGB = !useHF;
     ONUM_POST.composer = composer;
     ONUM_POST.renderPass = renderPass;
     ONUM_POST.ssaoPass = ssaoPass;
@@ -48135,7 +48213,9 @@ function ssaoRender(sc, cm){
     if(ONUM_POST.ssaoPass) ONUM_POST.ssaoPass.enabled = ssaoOn;
     const blOn = bloomEnabled();
     ONUM_POST.bloomPass.enabled = blOn;
+    if(ONUM_POST.ldrCombine) ONUM_POST.ldrCombine.enabled = blOn;
     ONUM_POST.finishPass.uniforms.uExposure.value = renderer.toneMappingExposure || 1.0;
+    if(ONUM_POST.bloomPass && ONUM_POST.bloomPass.highPassUniforms.uExposure) ONUM_POST.bloomPass.highPassUniforms.uExposure.value = renderer.toneMappingExposure || 1.0;
     ONUM_POST.fxaaPass.enabled = ONUM_POST.fxaaOn;
     ONUM_POST.ssaoEnabled = ssaoOn;
     ONUM_POST.bloomEnabled = blOn;
@@ -48237,7 +48317,7 @@ function drsTick(now){
   requestAnimationFrame(drsTick);
 }
 requestAnimationFrame(drsTick);
-window.onumGraphics = () => ({gpu:(window.ONUM_GPU || {}).name || "", modest:MODEST, full:FULLPOWER, gfx:G.gfx, pixelRatio:_lastPR, base:Math.min(devicePixelRatio || 1, GFX_PR), frameMs:+DRS.ema.toFixed(1), vsyncMs:+DRS.vs.toFixed(1), drawHz:_wantHz, changes:DRS.n, shadows:renderer.shadowMap.enabled ? (renderer.shadowMap.type === THREE.PCFShadowMap ? "filtered" : "basic") + " " + (sun && sun.shadow ? sun.shadow.mapSize.x : 0) : "off", post:ONUM_POST.active ? (ONUM_POST.hdr ? "composer-hdr" : "composer-ldr") : (SSAO.on && !SSAO.bad ? "ssao-lite" : "direct"), bloom:ONUM_POST.active && ONUM_POST.bloomEnabled, fxaa:ONUM_POST.active && ONUM_POST.fxaaEnabled});
+window.onumGraphics = () => ({gpu:(window.ONUM_GPU || {}).name || "", modest:MODEST, full:FULLPOWER, gfx:G.gfx, pixelRatio:_lastPR, base:Math.min(devicePixelRatio || 1, GFX_PR), frameMs:+DRS.ema.toFixed(1), vsyncMs:+DRS.vs.toFixed(1), drawHz:_wantHz, changes:DRS.n, shadows:renderer.shadowMap.enabled ? (renderer.shadowMap.type === THREE.PCFShadowMap ? "filtered" : "basic") + " " + (sun && sun.shadow ? sun.shadow.mapSize.x : 0) : "off", post:ONUM_POST.active ? (ONUM_POST.hdr ? "composer-hdr" : "composer-ldr") : (SSAO.on && !SSAO.bad ? "ssao-lite" : "direct"), hdr:!!ONUM_POST.hdr, ldrSRGB:!!ONUM_POST.ldrSRGB, bloom:ONUM_POST.active && ONUM_POST.bloomEnabled, fxaa:ONUM_POST.active && ONUM_POST.fxaaEnabled});
 function frameBody(now, draw){
   G._frameT0 = now;
   G._frameSpent = 0;
