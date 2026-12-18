@@ -70,7 +70,7 @@ function heightToNormal(W, H, h, str) { const n = new Float32Array(W * H * 4);
 // Cached per skin tone x sex x beard-shadow x quality (not per person) to keep memory flat.
 function headSkinMat(S, q) {
   const shadow = S.fem ? 0 : (S.beard === 'full' || S.beard === 'short') ? 0.6 : S.beard === 'stubble' ? 1 : 0.45;
-  const key = 'headskin9' + S.skin + (S.fem ? 'f' : 'm') + shadow + q + MODE;
+  const key = 'headskin9n3' + S.skin + (S.fem ? 'f' : 'm') + shadow + q + MODE;
   return cached(matCache, key, () => {
     const W = q === 'high' ? 512 : q === 'med' ? 256 : 128, H = W / 2, base = deepenSkin(new T.Color(S.skin));
     const dark = (base.r + base.g + base.b) / 3 < 0.45;
@@ -99,17 +99,17 @@ function headSkinMat(S, q) {
       const yao = G2(ax - 0.17, ny - 0.10, 0.05) * fr + 0.9 * G2(ax - 0.15, ny + 0.34, 0.045) * fr + sstep(-0.60, -0.90, ny) * sstep(-0.05, 0.42, nz) * 1.05 + G2(nx, ny + 0.60, 0.09) * fr * 0.65;
       /* 20261030ao: side/cheek face planes */ const ysh = 1 - 0.4 * sstep(0.42, 0.8, ax) * sstep(-0.45, 0.25, ny) - 0.18 * sstep(0.0, -0.3, ny) * sstep(0.22, 0.6, ax) - 0.5 * yao - 0.66 * ysk - 0.52 * ybr - 0.22 * G2(ax - 0.33, ny - 0.19, 0.075) * fr - 0.16 * ych - 0.16 * ytm - 0.5 * yjw - 0.22 * sstep(0.48, 0.66, ny) * sstep(-0.2, 0.4, nz) - 0.28 * G2(ax - 0.11, ny + 0.2, 0.05) * fr - 0.3 * G2(nx, ny + 0.33, 0.05) * fr;   /* 20261030ak: skin AO under brow, beside/under nose, hairline, under chin */ const ysv = 1 - 0.72 * (1 - ysh); /* 20261030av: planes kept, mud lifted */ r *= ysv; g *= ysv * 0.985; b *= ysv * 0.99; }
       { const E = (v, w) => Math.exp(-(v / w) * (v / w));   /* 20261030ae: painted feature marks in the head albedo itself, so they survive every LOD tier and 6-10 m */
-        const ybw = E(ny - 0.255 - 0.03 * (0.3 - Math.abs(ax - 0.3)), 0.05) * sstep(0.07, 0.13, ax) * sstep(0.5, 0.42, ax) * fr, yln = E(ny - 0.13, 0.038) * sstep(0.2, 0.25, ax) * sstep(0.45, 0.4, ax) * fr;
+        const ybw = E(ny - 0.255 - 0.03 * (0.3 - Math.abs(ax - 0.3)), 0.066) * sstep(0.07, 0.13, ax) * sstep(0.5, 0.42, ax) * fr, yln = E(ny - 0.13, 0.038) * sstep(0.2, 0.25, ax) * sstep(0.45, 0.4, ax) * fr;
         const yns = E(ax - 0.1, 0.03) * sstep(0.06, -0.04, ny) * sstep(-0.32, -0.22, ny) * fr, yun = G2(nx, ny + 0.32, 0.06) * fr, ylp = E(ny + 0.47, 0.02) * sstep(0.2, 0.12, ax) * fr, yul = G2(nx * 0.5, ny + 0.58, 0.05) * fr;
-        const yk = 1 - 0.90 * ybw - 0.45 * yln - 0.35 * G2(ax - 0.33, ny - 0.13, 0.09) * fr - 0.22 * yns - 0.22 * yun - 0.38 * ylp - 0.18 * yul; r *= yk; g *= yk * 0.97; b *= yk * 0.96;
+        const yk = 1 - 0.97 * ybw - 0.45 * yln - 0.35 * G2(ax - 0.33, ny - 0.13, 0.09) * fr - 0.22 * yns - 0.22 * yun - 0.38 * ylp - 0.18 * yul; r *= yk; g *= yk * 0.97; b *= yk * 0.96;
         /* 20261217n2: painted eye in the head albedo, so eye whites, iris and pupil still read at 6-10 m and on every LOD tier */
         const yew = sstep(1.0, 0.62, Math.hypot((ax - 0.33) / 0.088, (ny - 0.108) / 0.040)) * fr;
         const yir = sstep(0.034, 0.024, Math.hypot(ax - 0.33, ny - 0.108)) * fr, ypu = sstep(0.015, 0.009, Math.hypot(ax - 0.33, ny - 0.108)) * fr;
         const yls = E(ny - 0.150, 0.011) * sstep(0.235, 0.265, ax) * sstep(0.425, 0.395, ax) * fr;
         const wl = 0.80 * yew * (1 - yir);
-        r += (0.93 - r) * wl; g += (0.90 - g) * wl; b += (0.86 - b) * wl;
-        const il = 0.92 * yir; r += (0.07 - r) * il; g += (0.05 - g) * il; b += (0.035 - b) * il;
-        const ll = 0.55 * yls; r *= 1 - ll; g *= 1 - ll * 1.05; b *= 1 - ll * 1.05; }
+        r += (0.97 - r) * wl; g += (0.955 - g) * wl; b += (0.93 - b) * wl;
+        const il = 0.97 * yir; r += (0.035 - r) * il; g += (0.024 - g) * il; b += (0.016 - b) * il;
+        const ll = 0.82 * yls; r *= 1 - ll; g *= 1 - ll * 1.05; b *= 1 - ll * 1.05; }
       const m = 1 + mott * 0.04 - sstep(0.7, 0.9, freck) * 0.05 * (dark ? 0.3 : 1);
       r *= m; g *= m; b *= m;
       const bs = beard * (0.55 + 0.45 * sstep(0.35, 0.75, stub));

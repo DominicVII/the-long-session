@@ -1466,7 +1466,7 @@
   }
   function headSkinMat(S, q) {
     const shadow = S.fem ? 0 : S.beard === "full" || S.beard === "short" ? 0.6 : S.beard === "stubble" ? 1 : 0.45;
-    const key = "headskin9" + S.skin + (S.fem ? "f" : "m") + shadow + q + MODE;
+    const key = "headskin9n3" + S.skin + (S.fem ? "f" : "m") + shadow + q + MODE;
     return cached(matCache, key, () => {
       const W = q === "high" ? 512 : q === "med" ? 256 : 128, H = W / 2, base = deepenSkin(new T.Color(S.skin));
       const dark = (base.r + base.g + base.b) / 3 < 0.45;
@@ -1501,9 +1501,9 @@
         }
         {
           const E = (v, w) => Math.exp(-(v / w) * (v / w));
-          const ybw = E(ny - 0.255 - 0.03 * (0.3 - Math.abs(ax - 0.3)), 0.05) * sstep2(0.07, 0.13, ax) * sstep2(0.5, 0.42, ax) * fr, yln = E(ny - 0.13, 0.038) * sstep2(0.2, 0.25, ax) * sstep2(0.45, 0.4, ax) * fr;
+          const ybw = E(ny - 0.255 - 0.03 * (0.3 - Math.abs(ax - 0.3)), 0.066) * sstep2(0.07, 0.13, ax) * sstep2(0.5, 0.42, ax) * fr, yln = E(ny - 0.13, 0.038) * sstep2(0.2, 0.25, ax) * sstep2(0.45, 0.4, ax) * fr;
           const yns = E(ax - 0.1, 0.03) * sstep2(0.06, -0.04, ny) * sstep2(-0.32, -0.22, ny) * fr, yun = G2(nx, ny + 0.32, 0.06) * fr, ylp = E(ny + 0.47, 0.02) * sstep2(0.2, 0.12, ax) * fr, yul = G2(nx * 0.5, ny + 0.58, 0.05) * fr;
-          const yk = 1 - 0.9 * ybw - 0.45 * yln - 0.35 * G2(ax - 0.33, ny - 0.13, 0.09) * fr - 0.22 * yns - 0.22 * yun - 0.38 * ylp - 0.18 * yul;
+          const yk = 1 - 0.97 * ybw - 0.45 * yln - 0.35 * G2(ax - 0.33, ny - 0.13, 0.09) * fr - 0.22 * yns - 0.22 * yun - 0.38 * ylp - 0.18 * yul;
           r *= yk;
           g *= yk * 0.97;
           b *= yk * 0.96;
@@ -1511,14 +1511,14 @@
           const yir = sstep2(0.034, 0.024, Math.hypot(ax - 0.33, ny - 0.108)) * fr, ypu = sstep2(0.015, 9e-3, Math.hypot(ax - 0.33, ny - 0.108)) * fr;
           const yls = E(ny - 0.15, 0.011) * sstep2(0.235, 0.265, ax) * sstep2(0.425, 0.395, ax) * fr;
           const wl = 0.8 * yew * (1 - yir);
-          r += (0.93 - r) * wl;
-          g += (0.9 - g) * wl;
-          b += (0.86 - b) * wl;
-          const il = 0.92 * yir;
-          r += (0.07 - r) * il;
-          g += (0.05 - g) * il;
-          b += (0.035 - b) * il;
-          const ll = 0.55 * yls;
+          r += (0.97 - r) * wl;
+          g += (0.955 - g) * wl;
+          b += (0.93 - b) * wl;
+          const il = 0.97 * yir;
+          r += (0.035 - r) * il;
+          g += (0.024 - g) * il;
+          b += (0.016 - b) * il;
+          const ll = 0.82 * yls;
           r *= 1 - ll;
           g *= 1 - ll * 1.05;
           b *= 1 - ll * 1.05;
