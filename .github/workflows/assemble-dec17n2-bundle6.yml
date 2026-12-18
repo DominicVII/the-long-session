@@ -20,7 +20,7 @@ jobs:
           git fetch origin neptune-gfx-bodies-on-849920d
           CUR=$(git rev-parse origin/neptune-gfx-bodies-on-849920d)
           test "$CUR" = "0b562e4f56d396efe660f3a9699c7b684309adfe"
-          git fetch /tmp/n6.bundle refs/heads/neptune-gfx-bodies-on-849920d:refs/heads/ff-n6
+          git fetch /tmp/n6.bundle HEAD:refs/heads/ff-n6
           TIP=$(git rev-parse refs/heads/ff-n6)
           test "$TIP" = "cd09f209ee8492f231bfff5a89390480f524ced5"
           git push origin refs/heads/ff-n6:refs/heads/neptune-gfx-bodies-on-849920d
