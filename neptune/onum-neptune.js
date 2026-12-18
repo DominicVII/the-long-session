@@ -1457,7 +1457,7 @@
   }
   function headSkinMat(S, q) {
     const shadow = S.fem ? 0 : S.beard === "full" || S.beard === "short" ? 0.65 : S.beard === "stubble" ? 1 : 0.42;
-    const key = "headskin10n5b" + S.skin + (S.fem ? "f" : "m") + shadow + q + MODE;
+    const key = "headskin11n6" + S.skin + (S.fem ? "f" : "m") + shadow + q + MODE;
     return cached(matCache, key, () => {
       const W = q === "high" ? 512 : q === "med" ? 256 : 128, H = W / 2, base = deepenSkin(new T.Color(S.skin));
       const dark = (base.r + base.g + base.b) / 3 < 0.45;
@@ -1471,8 +1471,9 @@
         const red = cheekRed + noseRed + earRed + chinRed;
         const underEye = 0.48 * G2(ax - 0.35, ny + 0.075, 0.075) * fr;
         const beardZone = shadow * (sstep2(-0.24, -0.4, ny) * sstep2(-0.25, 0.15, nz) * sstep2(0.95, 0.66, ax) + 0.7 * G2(nx / 1.4, ny + 0.4, 0.085) * fr) * (1 - G2(nx * 1.15, (ny + 0.52) * 2.5, 0.19) * 0.92 * fr);
-        const mott = vn3(nx * 9, ny * 9, nz * 9, 3) - 0.5, freck = vn3(nx * 40, ny * 40, nz * 40, 5);
-        const pore = vn3(nx * 140, ny * 140, nz * 140, 7), pore2 = vn3(nx * 70, ny * 70, nz * 70, 8);
+        const mott = vn3(nx * 11, ny * 11, nz * 11, 3) - 0.5, mott2 = vn3(nx * 26, ny * 26, nz * 26, 4) - 0.5;
+        const freck = vn3(nx * 44, ny * 44, nz * 44, 5);
+        const pore = vn3(nx * 185, ny * 185, nz * 185, 7), pore2 = vn3(nx * 86, ny * 86, nz * 86, 8);
         const stub = vn3(nx * 220, ny * 220, nz * 220, 9);
         let r = base.r, g = base.g, b = base.b;
         const rk = dark ? 0.55 : 1 + 0.32 * clamp2(((base.r + base.g + base.b) / 3 - 0.45) / 0.3);
@@ -1487,34 +1488,36 @@
         b *= 1 - 0.08 * underEye;
         const E = (v, w) => Math.exp(-(v / w) * (v / w));
         const sockAO = G2((ax - 0.35) / 1.18, ny - 5e-3, 0.115) * fr;
-        const innerEye = G2(ax - 0.19, ny - 5e-3, 0.055) * fr;
-        const underBrow = E(ny - 0.095, 0.042) * sstep2(0.1, 0.16, ax) * sstep2(0.54, 0.44, ax) * fr;
-        const browTone = E(ny - 0.145 - 0.02 * (0.34 - Math.abs(ax - 0.34)), 0.045) * sstep2(0.1, 0.16, ax) * sstep2(0.54, 0.44, ax) * fr;
+        const innerEye = G2(ax - 0.19, ny - 5e-3, 0.052) * fr;
+        const outerEye = G2(ax - 0.51, ny - 5e-3, 0.048) * fr;
+        const underBrow = E(ny - 0.095, 0.04) * sstep2(0.1, 0.16, ax) * sstep2(0.54, 0.44, ax) * fr;
+        const browTone = E(ny - 0.142 - 0.018 * (0.34 - Math.abs(ax - 0.34)), 0.038) * sstep2(0.11, 0.17, ax) * sstep2(0.53, 0.43, ax) * fr;
         const noseSide = E(ax - 0.105, 0.032) * sstep2(0.02, -0.06, ny) * sstep2(-0.33, -0.24, ny) * fr;
         const underNose = G2(nx / 1.2, ny + 0.33, 0.058) * fr;
         const philtrum = E(nx, 0.028) * sstep2(-0.31, -0.36, ny) * sstep2(-0.49, -0.44, ny) * fr;
+        const mouthCorner = G2(ax - 0.165, ny + 0.495, 0.032) * fr;
         const underLip = G2(nx / 1.5, ny + 0.61, 0.055) * fr;
         const underChin = sstep2(-0.72, -0.96, ny) * sstep2(-0.1, 0.35, nz);
         const cheekHol = G2(ax - 0.46, ny + 0.32, 0.14) * fr;
         const templeAO = G2(ax - 0.76, ny - 0.14, 0.15);
         const sidePlane = sstep2(0.52, 0.88, ax) * sstep2(-0.55, 0.3, ny);
-        const sh = 1 - 0.34 * sockAO - 0.24 * innerEye - 0.24 * underBrow - 0.32 * browTone - 0.14 * noseSide - 0.28 * underNose - 0.1 * philtrum - 0.22 * underLip - 0.34 * underChin - 0.11 * cheekHol - 0.12 * templeAO - 0.16 * sidePlane;
+        const sh = 1 - 0.34 * sockAO - 0.28 * innerEye - 0.16 * outerEye - 0.22 * underBrow - 0.2 * browTone - 0.15 * noseSide - 0.28 * underNose - 0.11 * philtrum - 0.22 * mouthCorner - 0.22 * underLip - 0.34 * underChin - 0.11 * cheekHol - 0.12 * templeAO - 0.16 * sidePlane;
         const sv = clamp2(sh, 0.35, 1);
         r *= sv;
         g *= sv * 0.985;
         b *= sv * 0.985;
-        const lipMask = E(ny + 0.49, 0.036) * sstep2(0.2, 0.12, ax) * fr;
-        const lipCrease = E(ny + 0.49, 0.012) * sstep2(0.18, 0.1, ax) * fr;
-        r = mix2(r, r * 1.03 + 0.018, 0.45 * lipMask);
-        g *= 1 - 0.16 * lipMask;
-        b *= 1 - 0.14 * lipMask;
-        r *= 1 - 0.32 * lipCrease;
-        g *= 1 - 0.36 * lipCrease;
-        b *= 1 - 0.36 * lipCrease;
-        const m2 = 1 + mott * 0.055 - sstep2(0.7, 0.9, freck) * 0.04 * (dark ? 0.3 : 1);
-        r *= m2;
-        g *= m2;
-        b *= m2;
+        const lipMask = E(ny + 0.495, 0.034) * sstep2(0.19, 0.11, ax) * fr;
+        const lipCrease = E(ny + 0.495, 0.01) * sstep2(0.175, 0.095, ax) * fr;
+        r = mix2(r, r * 1.03 + 0.016, 0.42 * lipMask);
+        g *= 1 - 0.15 * lipMask;
+        b *= 1 - 0.13 * lipMask;
+        r *= 1 - 0.36 * lipCrease;
+        g *= 1 - 0.4 * lipCrease;
+        b *= 1 - 0.4 * lipCrease;
+        const m2 = 1 + mott * 0.068 + mott2 * 0.042 + (pore - 0.5) * 0.028 - sstep2(0.68, 0.9, freck) * 0.048 * (dark ? 0.32 : 1);
+        r *= m2 + mott2 * 0.014;
+        g *= m2 - mott2 * 6e-3;
+        b *= m2 - mott2 * 0.01;
         const bs = clamp2(beardZone) * (0.6 + 0.4 * sstep2(0.32, 0.72, stub));
         r = mix2(r, r * 0.56, bs * 0.55);
         g = mix2(g, g * 0.59, bs * 0.55);
@@ -1524,11 +1527,11 @@
         o[i + 1] = g * gain;
         o[i + 2] = b * gain;
         o[i + 3] = 1;
-        hgt[i / 4] = pore * 0.55 + pore2 * 0.45 - bs * stub * 0.25;
+        hgt[i / 4] = pore * 0.52 + pore2 * 0.36 + (mott2 + 0.5) * 0.12 - bs * stub * 0.28;
         const tz = Math.max(G2(nx, ny - 0.35, 0.28), G2(nx / 0.55, ny + 0.18, 0.16)) * fr;
-        rgh[i / 4] = clamp2(0.82 - tz * 0.1 + (pore - 0.5) * 0.06 + bs * 0.06, 0.68, 0.92);
+        rgh[i / 4] = clamp2(0.83 - tz * 0.11 + (pore - 0.5) * 0.09 + mott2 * 0.05 + bs * 0.06, 0.68, 0.94);
       });
-      const nrm = heightToNormal(W, H, hgt, W / 256 * 0.38);
+      const nrm = heightToNormal(W, H, hgt, W / 256 * 0.55);
       const orm = new Float32Array(W * H * 4);
       for (let i = 0; i < W * H; i++) {
         orm[i * 4] = 1;
@@ -1541,12 +1544,13 @@
         t.anisotropy = 4;
         return t;
       };
+      const ns = q === "low" ? 0.11 : 0.18;
       const m = new T.MeshStandardMaterial({
         map: texEnc(mk(toCanvas(W, H, col))),
         normalMap: mk(toCanvas(W, H, nrm)),
-        normalScale: new T.Vector2(0.11, 0.11),
+        normalScale: new T.Vector2(ns, ns),
         roughnessMap: mk(toCanvas(W, H, orm)),
-        roughness: 0.8,
+        roughness: 0.81,
         metalness: 0
       });
       gameSkin(m, S.skin);
@@ -1587,19 +1591,20 @@
     });
   }
   function scleraMat() {
-    return cached(matCache, "eyeW3n2" + MODE, () => {
+    return cached(matCache, "eyeW4n6" + MODE, () => {
       const S2 = 64, c = document.createElement("canvas");
       c.width = c.height = S2;
       const g = c.getContext("2d");
-      const gr = g.createRadialGradient(S2 * 0.5, S2 * 0.5, S2 * 0.1, S2 * 0.5, S2 * 0.5, S2 * 0.5);
-      gr.addColorStop(0, "#fbf8f3");
-      gr.addColorStop(0.7, "#f4efe8");
-      gr.addColorStop(1, "#d9cbc2");
+      const gr = g.createRadialGradient(S2 * 0.5, S2 * 0.5, S2 * 0.08, S2 * 0.5, S2 * 0.5, S2 * 0.5);
+      gr.addColorStop(0, "#f7f3ed");
+      gr.addColorStop(0.58, "#ede6de");
+      gr.addColorStop(0.84, "#d6c5bc");
+      gr.addColorStop(1, "#bfa49b");
       g.fillStyle = gr;
       g.fillRect(0, 0, S2, S2);
       const t = texEnc(new T.CanvasTexture(c));
-      const m = new T.MeshStandardMaterial({ map: t, color: 16777215, roughness: 0.08, metalness: 0 });
-      m.emissive = new T.Color(0.06, 0.058, 0.055);
+      const m = new T.MeshStandardMaterial({ map: t, color: 16777215, roughness: 0.09, metalness: 0 });
+      m.emissive = new T.Color(0.045, 0.043, 0.041);
       return m;
     });
   }
@@ -1642,23 +1647,25 @@
     });
   }
   function irisMat(hex) {
-    return cached(matCache, "iris" + hex + MODE, () => {
+    return cached(matCache, "iris2n6" + hex + MODE, () => {
       const S2 = 64, c = document.createElement("canvas");
       c.width = c.height = S2;
-      const g = c.getContext("2d"), base = deepen(new T.Color(hex)).multiplyScalar(0.55);
+      const g = c.getContext("2d"), base = deepen(new T.Color(hex)).multiplyScalar(0.52);
       const id = g.createImageData(S2, S2);
       for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
         const dx = (x + 0.5) / S2 * 2 - 1, dy = (y + 0.5) / S2 * 2 - 1, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
-        const fib = 0.75 + 0.25 * Math.sin(a * 37 + Math.sin(a * 11) * 2) * Math.sin(a * 23 + r * 7), ring = sstep2(0.82, 0.98, r), inner = 1 + 0.35 * (1 - sstep2(0.25, 0.6, r));
-        const k = fib * inner * (1 - ring * 0.88) * 0.82, p = (y * S2 + x) * 4;
-        id.data[p] = clamp2(base.r * k + (1 - sstep2(0.2, 0.5, r)) * 0.08) * 255;
-        id.data[p + 1] = clamp2(base.g * k + (1 - sstep2(0.2, 0.5, r)) * 0.06) * 255;
+        const fib = 0.7 + 0.3 * Math.sin(a * 41 + Math.sin(a * 13) * 2.2) * Math.sin(a * 29 + r * 9);
+        const ring = sstep2(0.74, 0.96, r), collarette = Math.exp(-(((r - 0.42) / 0.12) ** 2)) * 0.22;
+        const upperShade = 1 - 0.28 * sstep2(-0.15, -0.85, dy);
+        const k = (fib + collarette) * (1 - ring * 0.9) * 0.84 * upperShade, p = (y * S2 + x) * 4;
+        id.data[p] = clamp2(base.r * k + (1 - sstep2(0.18, 0.46, r)) * 0.07) * 255;
+        id.data[p + 1] = clamp2(base.g * k + (1 - sstep2(0.18, 0.46, r)) * 0.05) * 255;
         id.data[p + 2] = clamp2(base.b * k) * 255;
         id.data[p + 3] = 255;
       }
       g.putImageData(id, 0, 0);
       const t = texEnc(new T.CanvasTexture(c));
-      return new T.MeshStandardMaterial({ map: t, roughness: 0.2 });
+      return new T.MeshStandardMaterial({ map: t, roughness: 0.1, metalness: 0.03 });
     });
   }
   function hairCardMat(S) {
@@ -1699,18 +1706,19 @@
     });
   }
   function hairShellMat(S, q) {
-    return cached(matCache, "hairshell3" + S.style + S.hair + (S.fem ? 1 : 0) + q + MODE, () => {
+    return cached(matCache, "hairshell4n6" + S.style + S.hair + (S.fem ? 1 : 0) + q + MODE, () => {
       const W = q === "high" ? 512 : 256, H = W / 2, base = deepen(new T.Color(S.hair));
       if ((base.r + base.g + base.b) / 3 > 0.4) base.multiplyScalar(0.78);
       const hgt = new Float32Array(W * H);
       const col = eqPaint(W, H, (nx, ny, nz, o, i) => {
         const { m } = hairMask(S.style, nx, ny, nz, S.fem);
-        const sc = mix2(nx, ny, sstep2(0.55, 0.9, Math.abs(nx))), al = (nz + ny) * 0.5;
-        const strand = vn3(sc * 140, al * 5, 0, 11) * 0.5 + vn3(sc * 60, al * 2.5, 0, 12) * 0.3 + vn3(sc * 18, al * 1.5, 0, 14) * 0.2;
-        const brk = vn3(nx * 60, ny * 60, nz * 60, 13);
-        const a = sstep2(0.46, 0.54, m + (brk - 0.5) * 0.06 + (strand - 0.5) * 0.06);
-        const root = sstep2(0.5, 0.95, m), sheen = Math.exp(-(((ny - 0.62) / 0.16) ** 2)) * sstep2(-0.3, 0.4, nz + 0.3) * 0.16;
-        const k = (0.86 + strand * 0.24) * mix2(0.82, 1, root) + sheen;
+        const sc = mix2(nx, ny, sstep2(0.52, 0.88, Math.abs(nx))), al = (nz + ny) * 0.5;
+        const sFine = vn3(sc * 210, al * 6.5, 0.3, 11), sMed = vn3(sc * 92, al * 3.2, 0.7, 12), sClump = vn3(sc * 34, al * 2, 1.1, 14), sWide = vn3(sc * 14, al * 1.2, 1.9, 15);
+        const strand = sFine * 0.36 + sMed * 0.32 + sClump * 0.2 + sWide * 0.12;
+        const brk = vn3(nx * 64, ny * 64, nz * 64, 13);
+        const a = sstep2(0.45, 0.55, m + (brk - 0.5) * 0.07 + (strand - 0.5) * 0.07);
+        const root = sstep2(0.5, 0.95, m), sheen = Math.exp(-(((ny - 0.62) / 0.15) ** 2)) * sstep2(-0.3, 0.4, nz + 0.3) * (0.12 + 0.1 * sFine);
+        const k = (0.76 + strand * 0.44) * mix2(0.78, 1, root) + sheen;
         o[i] = base.r * k;
         o[i + 1] = base.g * k;
         o[i + 2] = base.b * k;
@@ -1724,7 +1732,7 @@
         alpha[i * 4 + 3] = 1;
         col[i * 4 + 3] = 1;
       }
-      const nrm = heightToNormal(W, H, hgt, W / 256 * 0.9);
+      const nrm = heightToNormal(W, H, hgt, W / 256 * 1.45);
       const mk = (cv) => {
         const t = new T.CanvasTexture(cv);
         t.anisotropy = 4;
@@ -1735,9 +1743,9 @@
         alphaMap: mk(toCanvas(W, H, alpha)),
         alphaTest: 0.5,
         normalMap: mk(toCanvas(W, H, nrm)),
-        normalScale: new T.Vector2(0.28, 0.28),
-        roughness: 0.62,
-        metalness: 0,
+        normalScale: new T.Vector2(0.48, 0.48),
+        roughness: 0.64,
+        metalness: 0.02,
         side: T.FrontSide
       });
     });
@@ -1772,19 +1780,19 @@
     });
   }
   function beardMat(S, q) {
-    return cached(matCache, "beard1" + S.hair + (S.beard || "") + q + MODE, () => {
+    return cached(matCache, "beard2n6" + S.hair + (S.beard || "") + q + MODE, () => {
       const W = q === "high" ? 512 : 256, H = W / 2, base = deepen(new T.Color(S.hair));
       if ((base.r + base.g + base.b) / 3 > 0.4) base.multiplyScalar(0.78);
       const full = S.beard === "full", hgt = new Float32Array(W * H);
       const col = eqPaint(W, H, (nx, ny, nz, o, i) => {
         const ax = Math.abs(nx);
-        let m2 = sstep2(-0.12, -0.32, ny) * sstep2(-0.35, 0.1, nz) * sstep2(0.98, 0.75, ax);
-        m2 = Math.max(m2, sstep2(-0.3, -0.36, ny) * sstep2(0.05, 0.12, ax) * sstep2(0.2, 0.6, nz));
-        m2 *= 1 - G2(nx * 1.1, (ny + 0.47) * 2.2, 0.22) * 0.97 * sstep2(0.4, 0.8, nz);
-        if (!full) m2 *= sstep2(-0.42, -0.6, ny) + G2(nx, ny + 0.37, 0.18);
-        const fine = vn3(nx * 260, ny * 30, nz * 260, 31) * 0.6 + vn3(nx * 90, ny * 14, nz * 90, 32) * 0.4, brk = vn3(nx * 150, ny * 150, nz * 150, 33);
+        let m2 = sstep2(-0.18, -0.36, ny) * sstep2(-0.35, 0.1, nz) * sstep2(0.96, 0.72, ax);
+        m2 = Math.max(m2, sstep2(-0.34, -0.4, ny) * sstep2(0.04, 0.11, ax) * sstep2(0.2, 0.6, nz));
+        m2 *= 1 - G2(nx * 1.1, (ny + 0.51) * 2.3, 0.21) * 0.97 * sstep2(0.4, 0.8, nz);
+        if (!full) m2 *= sstep2(-0.46, -0.64, ny) + G2(nx, ny + 0.42, 0.17);
+        const fine = vn3(nx * 280, ny * 34, nz * 280, 31) * 0.55 + vn3(nx * 110, ny * 16, nz * 110, 32) * 0.45, brk = vn3(nx * 160, ny * 160, nz * 160, 33);
         const a = sstep2(0.3, 0.5, m2 + (brk - 0.5) * 0.35);
-        const k = 0.78 + fine * 0.4;
+        const k = 0.68 + fine * 0.52;
         o[i] = base.r * k;
         o[i + 1] = base.g * k;
         o[i + 2] = base.b * k;
@@ -1807,12 +1815,53 @@
         map: texEnc(mk(toCanvas(W, H, col))),
         alphaMap: mk(toCanvas(W, H, alpha)),
         alphaTest: 0.5,
-        normalMap: mk(toCanvas(W, H, heightToNormal(W, H, hgt, W / 256 * 1.2))),
-        normalScale: new T.Vector2(0.4, 0.4),
-        roughness: 0.85,
+        normalMap: mk(toCanvas(W, H, heightToNormal(W, H, hgt, W / 256 * 1.4))),
+        normalScale: new T.Vector2(0.55, 0.55),
+        roughness: 0.86,
         metalness: 0
       });
       m.name = "onumc:beard";
+      return m;
+    });
+  }
+  function facialHairMat(hex, q, darken = 0.25) {
+    return cached(matCache, "fhair1n6" + hex + q + darken + MODE, () => {
+      const W = q === "high" ? 128 : 64, H = W, c = document.createElement("canvas");
+      c.width = W;
+      c.height = H;
+      const g = c.getContext("2d"), base = deepen(new T.Color(hexMix(hex, 0, darken)));
+      if ((base.r + base.g + base.b) / 3 > 0.42) base.multiplyScalar(0.8);
+      const id = g.createImageData(W, H), hgt = new Float32Array(W * H);
+      for (let y = 0; y < H; y++) {
+        const v = y / (H - 1);
+        const edge = 1 - 0.2 * Math.pow(Math.abs(v * 2 - 1), 2);
+        for (let x = 0; x < W; x++) {
+          const u = x / (W - 1);
+          const s1 = vn3(u * 12, v * 58, 0.5, 51), s2 = vn3(u * 26, v * 120, 1.4, 52);
+          const st = s1 * 0.58 + s2 * 0.42, k = (0.72 + st * 0.5) * edge;
+          const p = (y * W + x) * 4;
+          id.data[p] = clamp2(base.r * k) * 255;
+          id.data[p + 1] = clamp2(base.g * k) * 255;
+          id.data[p + 2] = clamp2(base.b * k) * 255;
+          id.data[p + 3] = 255;
+          hgt[y * W + x] = st;
+        }
+      }
+      g.putImageData(id, 0, 0);
+      const mk = (cv) => {
+        const t = new T.CanvasTexture(cv);
+        t.wrapS = t.wrapT = T.RepeatWrapping;
+        t.anisotropy = 4;
+        return t;
+      };
+      const m = new T.MeshStandardMaterial({
+        map: texEnc(mk(c)),
+        normalMap: mk(toCanvas(W, H, heightToNormal(W, H, hgt, 1.35))),
+        normalScale: new T.Vector2(0.55, 0.55),
+        roughness: 0.84,
+        metalness: 0
+      });
+      m.name = "onumc:fhair";
       return m;
     });
   }
@@ -2673,16 +2722,27 @@
       headPivot.add(eg);
       eyes.push(eg);
       const ebSeg = q === "low" ? [12, 8] : [18, 12];
-      add(eg, cached(geoCache, "eyeball5b" + q, () => weld(new T.SphereGeometry(0.0122, ebSeg[0], ebSeg[1]))), eyeW, 0, 0, 0, faceFine);
-      add(eg, cached(geoCache, "iris5b", () => new T.CircleGeometry(66e-4, 20)), irisM, 0, 0, 0.0118, faceFine);
-      add(eg, cached(geoCache, "pupil5b", () => new T.CircleGeometry(26e-4, 14)), pupM, 0, 0, 0.0121, faceFine);
+      add(eg, cached(geoCache, "eyeball6" + q, () => weld(new T.SphereGeometry(0.0122, ebSeg[0], ebSeg[1]))), eyeW, 0, 0, 0, faceFine);
+      add(eg, cached(geoCache, "iris6", () => new T.CircleGeometry(62e-4, 20)), irisM, 0, 0, 0.0118, faceFine);
+      add(eg, cached(geoCache, "pupil6", () => new T.CircleGeometry(22e-4, 14)), pupM, 0, 0, 0.0121, faceFine);
       if (q !== "low") {
         const shg = add(headPivot, cached(geoCache, "lidshadG", () => {
-          const g = new T.SphereGeometry(0.0121, 16, 6, 0, Math.PI * 2, 0.2, 0.42);
-          g.rotateX(0.32);
+          const g = new T.SphereGeometry(0.0121, 16, 6, 0, Math.PI * 2, 0.18, 0.46);
+          g.rotateX(0.36);
           return g;
         }), lidShadM, c.x, c.y, c.z, faceFine);
         shg.castShadow = false;
+        const td = add(
+          headPivot,
+          cached(geoCache, "tearduct6", () => new T.SphereGeometry(22e-4, 8, 6)),
+          stdMat("tearduct" + S.skin, { color: linSkin(hexMix(S.skin, 10241602, 0.42)), roughness: 0.42 }),
+          c.x - sx * 0.0102,
+          c.y - 11e-4,
+          c.z + 56e-4,
+          faceFine
+        );
+        td.scale.set(1.15, 0.72, 0.65);
+        td.castShadow = false;
       }
       for (const up of [1, -1]) {
         const lg = new T.Group();
@@ -2693,9 +2753,9 @@
         lg.add(lr);
         const lSeg = q === "low" ? [12, 6] : [20, 8];
         add(lr, cached(geoCache, "lid5b" + up + q, () => weld(new T.SphereGeometry(0.0129, lSeg[0], lSeg[1], 0, Math.PI * 2, up > 0 ? 0 : Math.PI * 0.5, Math.PI * 0.5))), lidMat(S), 0, 0, 0, faceFine);
-        const lash = add(lr, cached(geoCache, "lash5b" + up, () => {
-          const g = new T.TorusGeometry(0.013, up > 0 ? 22e-4 : 1e-3, 4, 18, Math.PI * 0.9);
-          g.rotateZ(Math.PI * 0.05);
+        add(lr, cached(geoCache, "lash6" + up, () => {
+          const g = new T.TorusGeometry(0.013, up > 0 ? 16e-4 : 8e-4, 4, 18, Math.PI * 0.88);
+          g.rotateZ(Math.PI * 0.06);
           g.rotateX(-Math.PI / 2);
           return g;
         }), lashM, 0, 0, 0, faceFine);
@@ -2703,61 +2763,68 @@
           const cr = add(
             lg,
             cached(geoCache, "crease5", () => {
-              const g = new T.TorusGeometry(0.0132, 7e-4, 4, 14, Math.PI * 0.68);
+              const g = new T.TorusGeometry(0.0132, 65e-5, 4, 14, Math.PI * 0.68);
               g.rotateZ(Math.PI * 0.16);
               return g;
             }),
-            stdMat("crease" + S.skin, { color: lin(hexMix(S.skin, 3809304, 0.36)), roughness: 0.78 }),
+            stdMat("crease" + S.skin, { color: lin(hexMix(S.skin, 3809304, 0.34)), roughness: 0.78 }),
             0,
             6e-4,
             14e-4,
             faceFine
           );
-          cr.rotation.x = -0.34;
+          cr.rotation.x = -0.32;
         }
         lr.userData.up = up;
         lids.push(lr);
       }
     }
-    const browM = cached(matCache, "brow5" + S.hair + q + MODE, () => {
-      const m = hairMat(hexMix(S.hair, 0, 0.52), q).clone();
-      m.roughness = 0.88;
-      m.normalScale = new T.Vector2(0.5, 0.5);
-      return m;
-    });
+    const browM = facialHairMat(S.hair, q, 0.32);
     const BR = S.face.browShape;
-    for (const sx of [-1, 1]) {
-      const by = (sx < 0 ? A.browL : A.browR) * 0.5;
-      const xs = [0.12 + BR.gap * 0.8, 0.25, 0.39, 0.49 + 0.07 * BR.len];
-      const ys = [0.115, 0.138 + 0.02 * BR.arch, 0.14 + 0.022 * BR.arch, 0.112 - 0.018 * BR.tail];
-      const pts = xs.map((x, idx) => surf(shape, sx * x, ys[idx] + by, Math.sqrt(Math.max(0.1, 1 - x * x - ys[idx] * ys[idx]))).add(new T.Vector3(0, 0, 14e-4)));
-      const curve = new T.CatmullRomCurve3(pts), tub = q === "low" ? 6 : 12, rad = 5, base = (fem ? 33e-4 : 44e-4) * BR.thick;
-      const tg = new T.TubeGeometry(curve, tub, base, rad);
-      const P = tg.attributes.position;
+    const makeHairStrip = (pts, radBase, tub, radSeg, zFlat, headTap, tailTap) => {
+      const curve = new T.CatmullRomCurve3(pts), tg = new T.TubeGeometry(curve, tub, radBase, radSeg), P = tg.attributes.position;
       for (let i = 0; i <= tub; i++) {
-        const cp = curve.getPointAt(i / tub), tt = i / tub, k = mix2(1, 0.28, Math.pow(tt, 1.5)) * (tt < 0.08 ? 0.78 : 1);
-        for (let j = 0; j <= rad; j++) {
-          const vi = i * (rad + 1) + j;
-          const ox = P.getX(vi) - cp.x, oy = P.getY(vi) - cp.y, oz = P.getZ(vi) - cp.z;
-          P.setXYZ(vi, cp.x + ox * k, cp.y + oy * k * 1.05, cp.z + oz * k * 0.26);
+        const cp = curve.getPointAt(i / tub), tt = i / tub;
+        const k = mix2(1, tailTap, Math.pow(tt, 1.45)) * mix2(headTap, 1, sstep2(0, 0.16, tt));
+        for (let j = 0; j <= radSeg; j++) {
+          const vi = i * (radSeg + 1) + j;
+          P.setXYZ(vi, cp.x + (P.getX(vi) - cp.x) * k, cp.y + (P.getY(vi) - cp.y) * k * 0.92, cp.z + (P.getZ(vi) - cp.z) * k * zFlat);
         }
       }
-      weld(tg);
-      const m = add(headPivot, tg, browM, 0, 0, 0, faceFine);
-      m.userData.browSide = sx;
+      return weld(tg);
+    };
+    for (const sx of [-1, 1]) {
+      const by = (sx < 0 ? A.browL : A.browR) * 0.5;
+      const xs = [0.125 + BR.gap * 0.75, 0.24, 0.37, 0.48 + 0.06 * BR.len];
+      const ys = [0.114, 0.135 + 0.018 * BR.arch, 0.136 + 0.02 * BR.arch, 0.11 - 0.016 * BR.tail];
+      const browGrp = new T.Group();
+      browGrp.userData.browSide = sx;
+      headPivot.add(browGrp);
+      const pts0 = xs.map((x, idx) => surf(shape, sx * x, ys[idx] + by, Math.sqrt(Math.max(0.1, 1 - x * x - ys[idx] * ys[idx]))).add(new T.Vector3(0, 0, 9e-4)));
+      const baseR = (fem ? 29e-4 : 38e-4) * BR.thick;
+      add(browGrp, makeHairStrip(pts0, baseR, q === "low" ? 6 : 12, 5, 0.24, 0.62, 0.22), browM, 0, 0, 0, faceFine);
+      if (q !== "low") {
+        const pts1 = xs.map((x, idx) => surf(shape, sx * (x + 0.012), ys[idx] + by + 0.01, Math.sqrt(Math.max(0.1, 1 - x * x - ys[idx] * ys[idx]))).add(new T.Vector3(0, 0, 13e-4)));
+        const pts2 = xs.slice(0, 3).map((x, idx) => surf(shape, sx * (x - 6e-3), ys[idx] + by - 8e-3, Math.sqrt(Math.max(0.1, 1 - x * x - ys[idx] * ys[idx]))).add(new T.Vector3(0, 0, 12e-4)));
+        add(browGrp, makeHairStrip(pts1, baseR * 0.68, 10, 4, 0.22, 0.55, 0.18), browM, 0, 0, 0, faceFine);
+        add(browGrp, makeHairStrip(pts2, baseR * 0.62, 8, 4, 0.22, 0.58, 0.24), browM, 0, 0, 0, faceFine);
+      }
     }
-    const lipCol = hexMix(hexMix(S.skin, 0, 0.14), fem ? 10240586 : 9065036, fem ? 0.3 : 0.2);
-    const lipM = stdMat("lip5" + lipCol + MODE, { color: linSkin(lipCol).multiplyScalar(0.76), roughness: 0.6 });
+    const lipCol = hexMix(hexMix(S.skin, 0, 0.14), fem ? 10240586 : 9065036, fem ? 0.3 : 0.19);
+    const lipM = stdMat("lip6" + lipCol + MODE, { color: linSkin(lipCol).multiplyScalar(0.76), roughness: 0.68 });
     gameSkin(lipM, S.skin);
-    const mp = surf(shape, 0, -0.49, 0.87);
-    const mouthIn = add(headPivot, cached(geoCache, "mouthIn", () => new T.SphereGeometry(1, 14, 8)), stdMat("mouthIn", { color: 1705991, roughness: 0.9 }), mp.x, mp.y - 16e-4, mp.z - 58e-4, faceFine);
-    mouthIn.scale.set(0.0185, 18e-4, 5e-3);
-    const teeth = add(headPivot, cached(geoCache, "teeth", () => new T.BoxGeometry(0.023, 52e-4, 9e-3)), stdMat("teeth", { color: lin(14735818), roughness: 0.3 }), mp.x, mp.y + 4e-4, mp.z - 82e-4, faceFine);
-    const lipU = add(headPivot, cached(geoCache, "lipU" + q, () => lipGeo(true)), lipM, mp.x, mp.y + 28e-4, mp.z - 38e-4, faceFine);
-    lipU.scale.set(0.0195 * S.face.mouthW, 42e-4 * S.face.lip, 6e-3);
+    const mp = surf(shape, 0, -0.492, 0.87);
+    const mouthIn = add(headPivot, cached(geoCache, "mouthIn6", () => {
+      const c = new T.CatmullRomCurve3([new T.Vector3(-1, -0.18, -0.45), new T.Vector3(-0.42, 0.08, -0.05), new T.Vector3(0, -0.04, 0.06), new T.Vector3(0.42, 0.08, -0.05), new T.Vector3(1, -0.18, -0.45)]);
+      return weld(new T.TubeGeometry(c, 14, 0.38, 6));
+    }), stdMat("mouthIn", { color: 2231306, roughness: 0.92 }), mp.x, mp.y - 5e-4, mp.z - 4e-3, faceFine);
+    mouthIn.scale.set(0.0185 * S.face.mouthW, 18e-4, 45e-4);
+    const teeth = add(headPivot, cached(geoCache, "teeth", () => new T.BoxGeometry(0.022, 48e-4, 9e-3)), stdMat("teeth", { color: lin(14735818), roughness: 0.3 }), mp.x, mp.y + 3e-4, mp.z - 86e-4, faceFine);
+    const lipU = add(headPivot, cached(geoCache, "lipU" + q, () => lipGeo(true)), lipM, mp.x, mp.y + 21e-4, mp.z - 38e-4, faceFine);
+    lipU.scale.set(0.0195 * S.face.mouthW, 4e-3 * S.face.lip, 58e-4);
     lipU.rotation.z = A.mouth;
-    const lipL = add(headPivot, cached(geoCache, "lipL" + q, () => lipGeo(false)), lipM, mp.x, mp.y - 3e-3, mp.z - 42e-4, faceFine);
-    lipL.scale.set(0.018 * S.face.mouthW, 48e-4 * S.face.lip, 64e-4);
+    const lipL = add(headPivot, cached(geoCache, "lipL" + q, () => lipGeo(false)), lipM, mp.x, mp.y - 23e-4, mp.z - 42e-4, faceFine);
+    lipL.scale.set(0.018 * S.face.mouthW, 45e-4 * S.face.lip, 62e-4);
     lipL.rotation.z = A.mouth;
     for (const sx of [-1, 1]) {
       const p = surf(shape, sx * 0.078, -0.305, 0.95);
@@ -2883,41 +2950,74 @@
       add(headPivot, bs, beardMat(S, q), 0, 0, 5e-4);
     }
     if (bd === "moustache" || bd === "kaiser") {
-      const kai = bd === "kaiser";
+      const kai = bd === "kaiser", mMat = facialHairMat(S.hair, q, 0.2);
       for (const sx of [-1, 1]) {
-        const raw = kai ? [[0.015, -0.39, 0], [0.11, -0.415, 2e-3], [0.24, -0.45, 4e-3], [0.37, -0.42, 0.011], [0.46, -0.31, 0.02], [0.49, -0.18, 0.027], [0.48, -0.09, 0.03]] : [[0.015, -0.39, 0], [0.11, -0.41, 1e-3], [0.22, -0.445, 2e-3], [0.28, -0.49, 2e-3]];
-        const pts = raw.map(([x, y, out]) => {
-          const p = surf(shape, sx * Math.min(x, 0.44), y, Math.sqrt(Math.max(0.1, 1 - Math.min(x, 0.44) ** 2 - y * y)));
-          if (x > 0.44) p.x += sx * (x - 0.44) * 0.065;
-          return p.add(new T.Vector3(sx * out * 0.2, 0, 25e-4 + out));
+        const raw = kai ? [[8e-3, -0.382, 12e-4], [0.095, -0.402, 22e-4], [0.195, -0.442, 26e-4], [0.275, -0.475, 28e-4], [0.335, -0.448, 52e-4]] : [[8e-3, -0.385, 12e-4], [0.095, -0.404, 2e-3], [0.19, -0.444, 22e-4], [0.255, -0.486, 18e-4]];
+        const mkPts = (dy, dz) => raw.map(([x, y, out]) => {
+          const ny = y + dy, p = surf(shape, sx * x, ny, Math.sqrt(Math.max(0.1, 1 - x * x - ny * ny)));
+          return p.add(new T.Vector3(sx * out * 0.15, 0, out + dz));
         });
-        const curve = new T.CatmullRomCurve3(pts), tub = kai ? 24 : 12, rad = 6, base = kai ? 5e-3 : 36e-4;
-        const tg = new T.TubeGeometry(curve, tub, base, rad);
-        const P = tg.attributes.position;
-        for (let i = 0; i <= tub; i++) {
-          const cp = curve.getPointAt(i / tub), tt = i / tub;
-          const k = kai ? mix2(0.75, 1, sstep2(0, 0.25, tt)) * mix2(1, 0.12, sstep2(0.25, 1, tt)) : mix2(1, 0.45, tt);
-          for (let j = 0; j <= rad; j++) {
-            const vi = i * (rad + 1) + j;
-            P.setXYZ(vi, cp.x + (P.getX(vi) - cp.x) * k, cp.y + (P.getY(vi) - cp.y) * k * 0.8, cp.z + (P.getZ(vi) - cp.z) * k);
-          }
+        add(headPivot, makeHairStrip(mkPts(0, 4e-4), kai ? 56e-4 : 48e-4, q === "low" ? 8 : 14, 6, 0.36, 0.72, kai ? 0.2 : 0.28), mMat, 0, 0, 0, faceFine);
+        if (q !== "low") {
+          add(headPivot, makeHairStrip(mkPts(-0.022, 12e-4), kai ? 44e-4 : 38e-4, 12, 5, 0.32, 0.65, 0.22), mMat, 0, 0, 0, faceFine);
+          add(headPivot, makeHairStrip(mkPts(0.014, 2e-4), kai ? 38e-4 : 32e-4, 10, 5, 0.28, 0.6, 0.25), mMat, 0, 0, 0, faceFine);
         }
-        weld(tg);
-        add(headPivot, tg, hairM, 0, 0, 0, faceFine);
       }
     }
     if (S.glasses) {
-      const gm = stdMat("frame", { color: 1381653, roughness: 0.3, metalness: 0.4 }), lens = stdMat("lens", { color: 16777215, roughness: 0.05, transparent: true, opacity: 0.12 });
+      const gm = stdMat("frame6", { color: 1907224, roughness: 0.28, metalness: 0.36 });
+      const lensM = stdMat("lens6", { color: 14214896, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.15 });
+      const padM = stdMat("glpad6", { color: 15130580, roughness: 0.35, transparent: true, opacity: 0.55 });
+      const pantoPath = (rx, ry, n = 24) => {
+        const pts = [];
+        for (let i = 0; i < n; i++) {
+          const a = i / n * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+          const sq = Math.pow(Math.abs(ca), 2.5) + Math.pow(Math.abs(sa), 2.5);
+          const r = Math.pow(sq, -1 / 2.5);
+          const bot = sa < 0 ? 1 - 0.1 * -sa : 1;
+          pts.push(new T.Vector2(ca * r * rx * bot, sa * r * ry));
+        }
+        return pts;
+      };
+      const rimGeo = cached(geoCache, "glRim6b", () => {
+        const sh = new T.Shape(pantoPath(0.0222, 0.0166, 24));
+        sh.holes.push(new T.Path(pantoPath(0.0198, 0.0142, 24).reverse()));
+        const g = new T.ExtrudeGeometry(sh, { depth: 25e-4, bevelEnabled: true, bevelThickness: 5e-4, bevelSize: 4e-4, bevelSegments: 1 });
+        g.translate(0, 0, -125e-5);
+        return weld(g);
+      });
+      const lensGeo = cached(geoCache, "glLens6b", () => new T.ShapeGeometry(new T.Shape(pantoPath(0.0199, 0.0143, 20))));
+      const padGeo = cached(geoCache, "glPad6", () => weld(new T.SphereGeometry(22e-4, 8, 6)));
+      const pL = surf(shape, -0.35, 0, 0.94), pR = surf(shape, 0.35, 0, 0.94), pNose = surf(shape, 0, 0.012, 1);
+      const frameZ = Math.max(Math.max(pL.z, pR.z) + 0.0105, pNose.z + 42e-4), frameY = (pL.y + pR.y) * 0.5 - 6e-4;
       for (const sx of [-1, 1]) {
-        const p2 = surf(shape, sx * 0.35, 0, 0.94);
-        const rg = add(headPivot, cached(geoCache, "gl", () => new T.TorusGeometry(0.0185, 12e-4, 6, 24)), gm, p2.x, p2.y, p2.z + 0.011, faceFine);
-        rg.scale.set(1.15, 0.85, 1);
-        const ln = add(headPivot, cached(geoCache, "lens", () => new T.CircleGeometry(0.0185, 20)), lens, p2.x, p2.y, p2.z + 0.011, faceFine);
-        ln.scale.set(1.15, 0.85, 1);
-        const arm = add(headPivot, cached(geoCache, "glarm", () => new T.BoxGeometry(18e-4, 18e-4, 0.1)), gm, surf(shape, sx, 0.01, 0.08).x + sx * 4e-3, p2.y + 2e-3, p2.z - 0.044, faceFine);
+        const rx = sx * Math.max(Math.abs(pL.x), Math.abs(pR.x));
+        const rg = add(headPivot, rimGeo, gm, rx, frameY, frameZ, faceFine);
+        rg.rotation.y = -sx * 0.08;
+        const ln = add(headPivot, lensGeo, lensM, rx, frameY, frameZ + 2e-4, faceFine);
+        ln.rotation.y = -sx * 0.08;
+        ln.castShadow = false;
+        const np = surf(shape, sx * 0.085, 2e-3, 0.98);
+        const pd = add(headPivot, padGeo, padM, np.x + sx * 15e-4, np.y, np.z + 2e-3, faceFine);
+        pd.scale.set(0.55, 1.35, 0.7);
+        pd.castShadow = false;
+        const earTop = surf(shape, sx, 0.025, -0.06);
+        const armPts = [
+          new T.Vector3(rx + sx * 0.0195, frameY + 3e-3, frameZ - 5e-4),
+          new T.Vector3(rx + sx * 0.0245, frameY + 32e-4, frameZ - 6e-3),
+          new T.Vector3(earTop.x + sx * 55e-4, earTop.y + 4e-3, earTop.z + 0.015),
+          new T.Vector3(earTop.x + sx * 45e-4, earTop.y + 2e-3, earTop.z - 6e-3),
+          new T.Vector3(earTop.x + sx * 3e-3, earTop.y - 0.016, earTop.z - 0.022)
+        ];
+        const armG = new T.TubeGeometry(new T.CatmullRomCurve3(armPts), q === "low" ? 8 : 14, 13e-4, 5);
+        add(headPivot, weld(armG), gm, 0, 0, 0, faceFine);
       }
-      const p = surf(shape, 0, 0.02, 1);
-      add(headPivot, cached(geoCache, "bridge", () => new T.BoxGeometry(0.016, 18e-4, 18e-4)), gm, 0, p.y, p.z + 9e-3, faceFine);
+      const brPts = [
+        new T.Vector3(-Math.abs(pL.x) + 0.0205, frameY + 26e-4, frameZ + 4e-4),
+        new T.Vector3(0, Math.max(frameY + 52e-4, pNose.y + 28e-4), Math.max(frameZ + 24e-4, pNose.z + 62e-4)),
+        new T.Vector3(Math.abs(pR.x) - 0.0205, frameY + 26e-4, frameZ + 4e-4)
+      ];
+      add(headPivot, weld(new T.TubeGeometry(new T.CatmullRomCurve3(brPts), 10, 14e-4, 6)), gm, 0, 0, 0, faceFine);
     }
     let skirt = null;
     const jlen = bottom === "dress" ? -0.06 : -0.17;
@@ -3006,37 +3106,60 @@
       }
       pl.userData.v = 1;
     } else {
+      const bp = tp.map((a) => ring(a, 1, 0));
+      const vp = vest ? tp.filter((a) => a[0] <= 0.46).map((a) => ring(a, 1.035, 65e-4)) : null;
+      const fzOf = (rings, y, dz) => {
+        let i = 0;
+        while (i < rings.length - 2 && rings[i + 1].y < y) i++;
+        const a = rings[i], b = rings[i + 1], t = clamp2((y - a.y) / (b.y - a.y || 1));
+        return mix2(a.z || 0, b.z || 0, t) + mix2(a.d, b.d, t) + dz;
+      };
       if (vest) {
-        const vp = tp.filter((a) => a[0] <= 0.42).map((a) => ring(a, 1.03, 6e-3));
-        add(torso, gb("vest", () => loft(vp, seg)), suitM);
+        add(torso, gb("vest6", () => loft(vp, seg)), suitM);
+        const vbot = 0.28, vtop = 0.46, vw = 0.068;
+        const vh = (y) => vw * clamp2((y - vbot) / (vtop - vbot));
+        add(torso, gb("vestV6", () => surfPatch(vp, 2.2, vbot, vtop, (y) => -vh(y), (y) => vh(y), 22e-4, 12, 4)), shirtM);
+        for (const by of [0.07, 0.14, 0.21, 0.27]) add(torso, cached(geoCache, "btn", () => new T.CylinderGeometry(8e-3, 8e-3, 4e-3, 10).rotateX(Math.PI / 2)), stdMat("btn", { color: 1118481, roughness: 0.3 }), 0, by, fzOf(vp, by, 28e-4), bodyFine);
       }
-      if (neck === "tie") add(torso, tieGeo(), tieM, 0, 0, 0.125);
+      if (neck === "tie") {
+        const tieSurf = vest ? vp : bp, ty0 = vest ? 0.285 : 0.1, ty1 = vest ? 0.456 : 0.468;
+        const tw = (y) => {
+          const t = clamp2((y - ty0) / (ty1 - ty0));
+          return mix2(0.017, 95e-4, t) * Math.min(1, (y - ty0) / 0.014 + 0.12);
+        };
+        add(torso, gb(vest ? "vTie6" : "sTie6", () => surfPatch(tieSurf, 2.2, ty0, ty1, (y) => -tw(y), (y) => tw(y), 42e-4, 14, 3)), tieM);
+        if (vest) add(torso, gb("vTieTop6", () => surfPatch(bp, 2.2, 0.445, 0.472, () => -0.01, () => 0.01, 55e-4, 6, 3)), tieM);
+        add(torso, cached(geoCache, "axknot2", () => loft([{ y: -0.012, w: 72e-4, d: 34e-4 }, { y: 0, w: 0.0115, d: 48e-4 }, { y: 0.01, w: 0.0128, d: 5e-3 }], 12, 2.6)), tieM, 0, 0.478, fzOf(bp, 0.478, 85e-4));
+      }
       if (neck === "scarf") {
         const b = add(torso, cached(geoCache, "scarf", () => new T.TorusGeometry(0.06, 0.016, 8, 20)), tieM, 0, 0.47, 0.01);
         b.rotation.x = 1.4;
       }
     }
-    add(torso, cached(geoCache, "collarBand3", () => loft([{ y: 0.502, w: 0.067, d: 0.063, z: -3e-3 }, { y: 0.526, w: 0.062, d: 0.059, z: -2e-3 }, { y: 0.536, w: 0.06, d: 0.057, z: -2e-3 }], 20, 2, false)), shirtM);
+    const cbKey = fem ? "collarBand6f" : "collarBand6m";
+    const cw0 = fem ? 0.066 : 0.075, cd0 = fem ? 0.062 : 0.07, cw1 = fem ? 0.06 : 0.066, cd1 = fem ? 0.057 : 0.063;
+    add(torso, cached(geoCache, cbKey, () => loft([{ y: 0.494, w: cw0, d: cd0, z: -4e-3 }, { y: 0.518, w: mix2(cw0, cw1, 0.65), d: mix2(cd0, cd1, 0.65), z: -4e-3 }, { y: 0.534, w: cw1, d: cd1, z: -4e-3 }], 20, 2, false)), shirtM);
     if (neck !== "mandarin") {
-      const wingG = cached(geoCache, "colWing3", () => {
+      const wingG = cached(geoCache, "colWing6", () => {
         const s = new T.Shape();
         s.moveTo(0, 0);
-        s.lineTo(0.044, -0.01);
-        s.lineTo(0.032, -0.046);
-        s.lineTo(3e-3, -0.024);
+        s.lineTo(0.042, -8e-3);
+        s.lineTo(0.03, -0.042);
+        s.lineTo(3e-3, -0.022);
         s.closePath();
-        const g = new T.ExtrudeGeometry(s, { depth: 35e-4, bevelEnabled: true, bevelThickness: 1e-3, bevelSize: 1e-3, bevelSegments: 1 });
+        const g = new T.ExtrudeGeometry(s, { depth: 3e-3, bevelEnabled: true, bevelThickness: 8e-4, bevelSize: 8e-4, bevelSegments: 1 });
         g.center();
         return weld(g);
       });
+      const wz = jacket ? fem ? 0.052 : 0.056 : fem ? 0.061 : 0.068, wy = jacket ? 0.508 : 0.503;
       for (const sx of [-1, 1]) {
-        const w = add(torso, wingG, shirtM, sx * 0.031, 0.505, 0.054);
-        w.scale.x = sx;
-        w.rotation.set(0.18, sx * 0.42, -sx * 0.14);
+        const w = add(torso, wingG, shirtM, sx * (fem ? 0.028 : 0.032), wy, wz);
+        w.scale.set(sx * (jacket ? 0.85 : 1), jacket ? 0.85 : 1, 1);
+        w.rotation.set(0.14, sx * 0.48, -sx * 0.14);
       }
     }
     if (jacket) {
-      add(torso, cached(geoCache, "jcollar4", () => loft([{ y: 0.494, w: 0.086, d: 0.08, z: -6e-3 }, { y: 0.516, w: 0.078, d: 0.073, z: -6e-3 }, { y: 0.53, w: 0.072, d: 0.067, z: -5e-3 }], 22, 2, false, (v, a) => {
+      add(torso, cached(geoCache, "jcollar6" + (fem ? "f" : "m"), () => loft([{ y: 0.49, w: fem ? 0.084 : 0.09, d: fem ? 0.078 : 0.084, z: -6e-3 }, { y: 0.514, w: fem ? 0.076 : 0.082, d: fem ? 0.071 : 0.077, z: -6e-3 }, { y: 0.53, w: fem ? 0.07 : 0.076, d: fem ? 0.065 : 0.071, z: -5e-3 }], 22, 2, false, (v, a) => {
         const ca = Math.cos(a);
         if (ca > 0.35) v[1] -= (ca - 0.35) * 0.048;
       })), suitM);
@@ -3526,7 +3649,7 @@
       for (const l of lids) {
         const up = l.userData.up > 0;
         l.scale.y = up ? mix2(1, 1.55, bl) : mix2(1, 1.22, bl);
-        l.rotation.x = up ? mix2(-0.56 + S.face.lidDrop, 0.32, bl) + st.lookPitch * 0.3 : mix2(0.42, 0.22, bl);
+        l.rotation.x = up ? mix2(-0.24 + S.face.lidDrop * 0.5, 0.34, bl) + st.lookPitch * 0.3 : mix2(0.27, 0.18, bl);
       }
       for (const e of eyes) {
         e.rotation.y = st.lookYaw * 0.3;
@@ -3540,12 +3663,12 @@
       }
       st.jaw += (jt - st.jaw) * Math.min(1, dt * 18);
       const j = st.jaw;
-      lipL.position.y = mp.y - 34e-4 - j * 65e-4;
-      lipU.position.y = mp.y + 3e-3 + j * 1e-3;
-      mouthIn.scale.y = 15e-4 + j * 6e-3;
-      teeth.position.y = mp.y + 4e-4 + j * 4e-4;
-      lipU.scale.x = 0.0205 * S.face.mouthW * (1 - j * 0.15);
-      lipL.scale.x = 0.0188 * S.face.mouthW * (1 - j * 0.12);
+      lipL.position.y = mp.y - 23e-4 - j * 65e-4;
+      lipU.position.y = mp.y + 21e-4 + j * 1e-3;
+      mouthIn.scale.y = 14e-4 + j * 62e-4;
+      teeth.position.y = mp.y + 3e-4 + j * 4e-4;
+      lipU.scale.x = 0.0195 * S.face.mouthW * (1 - j * 0.15);
+      lipL.scale.x = 0.018 * S.face.mouthW * (1 - j * 0.12);
       const bu = state.talking ? Math.max(0, Math.sin(st.talkT * 0.9)) * 25e-4 : 0;
       st.browUp += (bu - st.browUp) * Math.min(1, dt * 5);
       for (const b of browMeshes) b.position.y = st.browUp;
