@@ -97,11 +97,19 @@ function headSkinMat(S, q) {
       r *= 1 - 0.12 * under; g *= 1 - 0.14 * under; b *= 1 - 0.08 * under;
       { const ysk = G2(ax - 0.33, ny - 0.11, 0.11) * fr, ybr = G2(ax - 0.30, ny - 0.22, 0.055) * fr, ych = G2(ax - 0.55, ny + 0.28, 0.14) * fr, yjw = sstep(-0.48, -0.86, ny) * sstep(-0.25, 0.35, nz), ytm = G2(ax - 0.74, ny - 0.15, 0.13) * fr;
       const yao = G2(ax - 0.17, ny - 0.10, 0.05) * fr + 0.9 * G2(ax - 0.15, ny + 0.34, 0.045) * fr + sstep(-0.60, -0.90, ny) * sstep(-0.05, 0.42, nz) * 1.05 + G2(nx, ny + 0.60, 0.09) * fr * 0.65;
-      /* 20261030ao: side/cheek face planes */ const ysh = 1 - 0.4 * sstep(0.42, 0.8, ax) * sstep(-0.45, 0.25, ny) - 0.18 * sstep(0.0, -0.3, ny) * sstep(0.22, 0.6, ax) - 0.5 * yao - 0.52 * ysk - 0.42 * ybr - 0.16 * ych - 0.16 * ytm - 0.5 * yjw - 0.22 * sstep(0.48, 0.66, ny) * sstep(-0.2, 0.4, nz) - 0.28 * G2(ax - 0.11, ny + 0.2, 0.05) * fr - 0.3 * G2(nx, ny + 0.33, 0.05) * fr;   /* 20261030ak: skin AO under brow, beside/under nose, hairline, under chin */ const ysv = 1 - 0.72 * (1 - ysh); /* 20261030av: planes kept, mud lifted */ r *= ysv; g *= ysv * 0.985; b *= ysv * 0.99; }
+      /* 20261030ao: side/cheek face planes */ const ysh = 1 - 0.4 * sstep(0.42, 0.8, ax) * sstep(-0.45, 0.25, ny) - 0.18 * sstep(0.0, -0.3, ny) * sstep(0.22, 0.6, ax) - 0.5 * yao - 0.66 * ysk - 0.52 * ybr - 0.22 * G2(ax - 0.33, ny - 0.19, 0.075) * fr - 0.16 * ych - 0.16 * ytm - 0.5 * yjw - 0.22 * sstep(0.48, 0.66, ny) * sstep(-0.2, 0.4, nz) - 0.28 * G2(ax - 0.11, ny + 0.2, 0.05) * fr - 0.3 * G2(nx, ny + 0.33, 0.05) * fr;   /* 20261030ak: skin AO under brow, beside/under nose, hairline, under chin */ const ysv = 1 - 0.72 * (1 - ysh); /* 20261030av: planes kept, mud lifted */ r *= ysv; g *= ysv * 0.985; b *= ysv * 0.99; }
       { const E = (v, w) => Math.exp(-(v / w) * (v / w));   /* 20261030ae: painted feature marks in the head albedo itself, so they survive every LOD tier and 6-10 m */
         const ybw = E(ny - 0.255 - 0.03 * (0.3 - Math.abs(ax - 0.3)), 0.05) * sstep(0.07, 0.13, ax) * sstep(0.5, 0.42, ax) * fr, yln = E(ny - 0.13, 0.038) * sstep(0.2, 0.25, ax) * sstep(0.45, 0.4, ax) * fr;
         const yns = E(ax - 0.1, 0.03) * sstep(0.06, -0.04, ny) * sstep(-0.32, -0.22, ny) * fr, yun = G2(nx, ny + 0.32, 0.06) * fr, ylp = E(ny + 0.47, 0.02) * sstep(0.2, 0.12, ax) * fr, yul = G2(nx * 0.5, ny + 0.58, 0.05) * fr;
-        const yk = 1 - 0.78 * ybw - 0.9 * yln - 0.35 * G2(ax - 0.33, ny - 0.13, 0.09) * fr - 0.22 * yns - 0.22 * yun - 0.38 * ylp - 0.18 * yul; r *= yk; g *= yk * 0.97; b *= yk * 0.96; }
+        const yk = 1 - 0.90 * ybw - 0.45 * yln - 0.35 * G2(ax - 0.33, ny - 0.13, 0.09) * fr - 0.22 * yns - 0.22 * yun - 0.38 * ylp - 0.18 * yul; r *= yk; g *= yk * 0.97; b *= yk * 0.96;
+        /* 20261217n2: painted eye in the head albedo, so eye whites, iris and pupil still read at 6-10 m and on every LOD tier */
+        const yew = sstep(1.0, 0.62, Math.hypot((ax - 0.33) / 0.088, (ny - 0.108) / 0.040)) * fr;
+        const yir = sstep(0.034, 0.024, Math.hypot(ax - 0.33, ny - 0.108)) * fr, ypu = sstep(0.015, 0.009, Math.hypot(ax - 0.33, ny - 0.108)) * fr;
+        const yls = E(ny - 0.150, 0.011) * sstep(0.235, 0.265, ax) * sstep(0.425, 0.395, ax) * fr;
+        const wl = 0.80 * yew * (1 - yir);
+        r += (0.93 - r) * wl; g += (0.90 - g) * wl; b += (0.86 - b) * wl;
+        const il = 0.92 * yir; r += (0.07 - r) * il; g += (0.05 - g) * il; b += (0.035 - b) * il;
+        const ll = 0.55 * yls; r *= 1 - ll; g *= 1 - ll * 1.05; b *= 1 - ll * 1.05; }
       const m = 1 + mott * 0.04 - sstep(0.7, 0.9, freck) * 0.05 * (dark ? 0.3 : 1);
       r *= m; g *= m; b *= m;
       const bs = beard * (0.55 + 0.45 * sstep(0.35, 0.75, stub));
@@ -141,13 +149,15 @@ function gameSkin(m, hex) { skinShade(m); if (MODE === 'game') { const c = new T
 function lidMat(S) { return cached(matCache, 'lid' + S.skin + MODE, () => { const m = new T.MeshStandardMaterial({ color: linSkin(hexMix(S.skin, 0x6a3a30, 0.12)), roughness: 0.5 }); gameSkin(m, S.skin); return m; }); }
 function earMat(S) { return cached(matCache, 'ear' + S.skin + MODE, () => { const m = new T.MeshStandardMaterial({ color: linSkin(hexMix(S.skin, 0xc04a40, 0.16)), roughness: 0.55 }); gameSkin(m, S.skin); return m; }); }
 function scleraMat() {
-  return cached(matCache, 'eyeW2' + MODE, () => {
+  return cached(matCache, 'eyeW3n2' + MODE, () => {
     const S2 = 64, c = document.createElement('canvas'); c.width = c.height = S2; const g = c.getContext('2d');
     const gr = g.createRadialGradient(S2 * 0.5, S2 * 0.5, S2 * 0.1, S2 * 0.5, S2 * 0.5, S2 * 0.5);
-    gr.addColorStop(0, '#f3eee6'); gr.addColorStop(0.65, '#e8dfd5'); gr.addColorStop(1, '#c8afa4');
+    gr.addColorStop(0, '#fbf8f3'); gr.addColorStop(0.7, '#f4efe8'); gr.addColorStop(1, '#d9cbc2');   /* 20261217n2: eye whites read as whites at 6-10 m */
     g.fillStyle = gr; g.fillRect(0, 0, S2, S2);
     const t = texEnc(new T.CanvasTexture(c));
-    return new T.MeshStandardMaterial({ map: t, color: lin(0xf6f2ec), roughness: 0.05, metalness: 0.0 });
+    const m = new T.MeshStandardMaterial({ map: t, color: 0xffffff, roughness: 0.08, metalness: 0.0 });
+    m.emissive = new T.Color(0.16, 0.155, 0.15);   /* 20261217n2: the white of the eye stays light inside the socket shadow */
+    return m;
   });
 }
 function hairClumpMat(S, q) {
@@ -186,7 +196,7 @@ function irisMat(hex) { return cached(matCache, 'iris' + hex + MODE, () => {
   const id = g.createImageData(S2, S2);
   for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) { const dx = (x + 0.5) / S2 * 2 - 1, dy = (y + 0.5) / S2 * 2 - 1, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
     const fib = 0.75 + 0.25 * Math.sin(a * 37 + Math.sin(a * 11) * 2) * Math.sin(a * 23 + r * 7), ring = sstep(0.82, 0.98, r), inner = 1 + 0.35 * (1 - sstep(0.25, 0.6, r));
-    const k = fib * inner * (1 - ring * 0.7), p = (y * S2 + x) * 4;
+    const k = fib * inner * (1 - ring * 0.88) * 0.82, p = (y * S2 + x) * 4;   /* 20261217n2: dark limbal ring, deeper iris */
     id.data[p] = clamp(base.r * k + (1 - sstep(0.2, 0.5, r)) * 0.08) * 255; id.data[p + 1] = clamp(base.g * k + (1 - sstep(0.2, 0.5, r)) * 0.06) * 255; id.data[p + 2] = clamp(base.b * k) * 255; id.data[p + 3] = 255; }
   g.putImageData(id, 0, 0); const t = texEnc(new T.CanvasTexture(c));
   return new T.MeshStandardMaterial({ map: t, roughness: 0.2 }); }); }
@@ -775,7 +785,7 @@ export function makeCharacter(THREE, opts = {}) {
       const lg = new T.Group(); lg.position.copy(c); lg.rotation.z = -sx * (S.face.tilt + (up > 0 ? 0 : 0.05)); headPivot.add(lg);
       const lr = new T.Group(); lg.add(lr);
       add(lr, cached(geoCache, 'lid' + up, () => weld(new T.SphereGeometry(0.0136, 24, 10, 0, Math.PI * 2, up > 0 ? 0 : Math.PI * 0.5, Math.PI * 0.5))), lidMat(S), 0, 0, 0, faceFine);
-      const lash = add(lr, cached(geoCache, 'lash' + up, () => { const g = new T.TorusGeometry(0.0137, up > 0 ? 0.0025 : 0.0011, 4, 20, Math.PI * 0.9);
+      const lash = add(lr, cached(geoCache, 'lash2n2' + up, () => { const g = new T.TorusGeometry(0.0137, up > 0 ? 0.0033 : 0.0014, 4, 20, Math.PI * 0.92);   /* 20261217n2: upper-lid line / lash shadow reads at room distance */
         g.rotateZ(Math.PI * 0.05); g.rotateX(Math.PI / 2 * (up > 0 ? -1 : -1)); return g; }), lashM, 0, 0, 0, faceFine);
       // crease above upper lid
       if (up > 0) { const cr = add(lg, cached(geoCache, 'crease', () => { const g = new T.TorusGeometry(0.0144, 0.0008, 4, 16, Math.PI * 0.7); g.rotateZ(Math.PI * 0.15); return g; }),
@@ -784,18 +794,18 @@ export function makeCharacter(THREE, opts = {}) {
     }
   }
   // brows: tapered, seeded shape
-  const browM = cached(matCache, 'brow2' + S.hair + q + MODE, () => { const m = hairMat(hexMix(S.hair, 0x000000, 0.32), q).clone(); m.roughness = 0.9; m.normalScale = new T.Vector2(0.6, 0.6); return m; })   /* 20261203a: brows are hair, not black clay */   /* 20261030at: darker brows read at 8 m */;
+  const browM = cached(matCache, 'brow2' + S.hair + q + MODE, () => { const m = hairMat(hexMix(S.hair, 0x000000, 0.62), q).clone(); m.roughness = 0.92;   /* 20261217n2: brows darker so they read at 6-10 m */ m.normalScale = new T.Vector2(0.6, 0.6); return m; })   /* 20261203a: brows are hair, not black clay */   /* 20261030at: darker brows read at 8 m */;
   const BR = S.face.browShape;
   for (const sx of [-1, 1]) {
     const by = (sx < 0 ? A.browL : A.browR);
     const xs = [0.10 + BR.gap, 0.24, 0.38, 0.47 + 0.08 * BR.len];
     const ys = [0.235, 0.27 + 0.03 * BR.arch, 0.275 + 0.035 * BR.arch, 0.235 - 0.03 * BR.tail];
     const pts = xs.map((x, i) => { const y = ys[i] + by; const p = surf(shape, sx * x, y, Math.sqrt(Math.max(0.05, 1 - x * x - y * y))); return p.add(p.clone().normalize().multiplyScalar(0.0012)); });
-    const curve = new T.CatmullRomCurve3(pts), tub = 14, rad = 6, base = (fem ? 0.0042 : 0.0056) * BR.thick * 1.2; /* 20261030av: brows back from caterpillar */ /* 20261030au: heavier brow mass for rug distance */   /* 20261030aj: brows read across the rug */
+    const curve = new T.CatmullRomCurve3(pts), tub = 14, rad = 6, base = (fem ? 0.0056 : 0.0072) * BR.thick * 1.2;   /* 20261217n2: real brow thickness */ /* 20261030av: brows back from caterpillar */ /* 20261030au: heavier brow mass for rug distance */   /* 20261030aj: brows read across the rug */
     const tg = new T.TubeGeometry(curve, tub, base, rad); const P = tg.attributes.position;
     for (let i = 0; i <= tub; i++) { const cp = curve.getPointAt(i / tub), tt = i / tub, k = mix(1, 0.3, Math.pow(tt, 1.6)) * (tt < 0.08 ? 0.8 : 1);
       for (let j = 0; j <= rad; j++) { const vi = i * (rad + 1) + j; const ox = P.getX(vi) - cp.x, oy = P.getY(vi) - cp.y, oz = P.getZ(vi) - cp.z;
-        P.setXYZ(vi, cp.x + ox * k, cp.y + oy * k * 0.95, cp.z + oz * k * 0.26); } }   /* 20261203a: brows lie on the skin */
+        P.setXYZ(vi, cp.x + ox * k, cp.y + oy * k * 1.15, cp.z + oz * k * 0.34); } }   /* 20261217n2: brow keeps vertical body */   /* 20261203a: brows lie on the skin */
     weld(tg); const m = add(headPivot, tg, browM, 0, 0, 0, faceFine); m.userData.browSide = sx;
   }
   // lips + mouth
@@ -1226,7 +1236,7 @@ export function makeCharacter(THREE, opts = {}) {
     // blink
     st.nextBlink -= dt; if (st.nextBlink <= 0) { st.blink = 0.14; st.nextBlink = 2 + rr() * 4; }
     st.blink = Math.max(0, st.blink - dt); const bl = st.blink > 0 ? Math.sin((1 - st.blink / 0.14) * Math.PI) : 0;
-    for (const l of lids) l.rotation.x = l.userData.up > 0 ? mix(-0.24 + S.face.lidDrop, 0.4, bl) + st.lookPitch * 0.3 : mix(0.37, 0.3, bl);   // resting lids cover the top of the iris and meet the bottom of it: an almond, not a stare
+    for (const l of lids) l.rotation.x = l.userData.up > 0 ? mix(-0.50 + S.face.lidDrop, 0.4, bl) + st.lookPitch * 0.3 : mix(0.37, 0.3, bl);   // resting lids cover the top of the iris and meet the bottom of it: an almond, not a stare
     for (const e of eyes) { e.rotation.y = st.lookYaw * 0.3; e.rotation.x = st.lookPitch * 0.4; }
     // speech
     let jt = 0;

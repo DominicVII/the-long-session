@@ -22,7 +22,7 @@
       __defProp(target, name, { get: all[name], enumerable: true });
   };
 
-  // neptune/onum-materials.js
+  // onum-materials.js
   var onum_materials_exports = {};
   __export(onum_materials_exports, {
     MATERIAL_NAMES: () => MATERIAL_NAMES,
@@ -261,7 +261,7 @@
   }
   var MATERIAL_NAMES, QUALITY_SIZES, clamp, mix, sstep, fract, R, canvasCache, textureCache, onum_materials_default;
   var init_onum_materials = __esm({
-    "neptune/onum-materials.js"() {
+    "onum-materials.js"() {
       MATERIAL_NAMES = [
         "marble",
         "wood_panel",
@@ -547,7 +547,7 @@
     }
   });
 
-  // neptune/onum-flags.js
+  // onum-flags.js
   var onum_flags_exports = {};
   __export(onum_flags_exports, {
     GOV_TYPES: () => GOV_TYPES,
@@ -1267,7 +1267,7 @@
   }
   var GOV_TYPES, C, RULES, texCache, onum_flags_default;
   var init_onum_flags = __esm({
-    "neptune/onum-flags.js"() {
+    "onum-flags.js"() {
       init_onum_materials();
       GOV_TYPES = [
         "republic",
@@ -1349,7 +1349,7 @@
     }
   });
 
-  // neptune/onum-characters.js
+  // onum-characters.js
   var onum_characters_exports = {};
   __export(onum_characters_exports, {
     BEARDS: () => BEARDS,
@@ -1493,7 +1493,7 @@
         {
           const ysk = G2(ax - 0.33, ny - 0.11, 0.11) * fr, ybr = G2(ax - 0.3, ny - 0.22, 0.055) * fr, ych = G2(ax - 0.55, ny + 0.28, 0.14) * fr, yjw = sstep2(-0.48, -0.86, ny) * sstep2(-0.25, 0.35, nz), ytm = G2(ax - 0.74, ny - 0.15, 0.13) * fr;
           const yao = G2(ax - 0.17, ny - 0.1, 0.05) * fr + 0.9 * G2(ax - 0.15, ny + 0.34, 0.045) * fr + sstep2(-0.6, -0.9, ny) * sstep2(-0.05, 0.42, nz) * 1.05 + G2(nx, ny + 0.6, 0.09) * fr * 0.65;
-          const ysh = 1 - 0.4 * sstep2(0.42, 0.8, ax) * sstep2(-0.45, 0.25, ny) - 0.18 * sstep2(0, -0.3, ny) * sstep2(0.22, 0.6, ax) - 0.5 * yao - 0.52 * ysk - 0.42 * ybr - 0.16 * ych - 0.16 * ytm - 0.5 * yjw - 0.22 * sstep2(0.48, 0.66, ny) * sstep2(-0.2, 0.4, nz) - 0.28 * G2(ax - 0.11, ny + 0.2, 0.05) * fr - 0.3 * G2(nx, ny + 0.33, 0.05) * fr;
+          const ysh = 1 - 0.4 * sstep2(0.42, 0.8, ax) * sstep2(-0.45, 0.25, ny) - 0.18 * sstep2(0, -0.3, ny) * sstep2(0.22, 0.6, ax) - 0.5 * yao - 0.66 * ysk - 0.52 * ybr - 0.22 * G2(ax - 0.33, ny - 0.19, 0.075) * fr - 0.16 * ych - 0.16 * ytm - 0.5 * yjw - 0.22 * sstep2(0.48, 0.66, ny) * sstep2(-0.2, 0.4, nz) - 0.28 * G2(ax - 0.11, ny + 0.2, 0.05) * fr - 0.3 * G2(nx, ny + 0.33, 0.05) * fr;
           const ysv = 1 - 0.72 * (1 - ysh);
           r *= ysv;
           g *= ysv * 0.985;
@@ -1503,10 +1503,25 @@
           const E = (v, w) => Math.exp(-(v / w) * (v / w));
           const ybw = E(ny - 0.255 - 0.03 * (0.3 - Math.abs(ax - 0.3)), 0.05) * sstep2(0.07, 0.13, ax) * sstep2(0.5, 0.42, ax) * fr, yln = E(ny - 0.13, 0.038) * sstep2(0.2, 0.25, ax) * sstep2(0.45, 0.4, ax) * fr;
           const yns = E(ax - 0.1, 0.03) * sstep2(0.06, -0.04, ny) * sstep2(-0.32, -0.22, ny) * fr, yun = G2(nx, ny + 0.32, 0.06) * fr, ylp = E(ny + 0.47, 0.02) * sstep2(0.2, 0.12, ax) * fr, yul = G2(nx * 0.5, ny + 0.58, 0.05) * fr;
-          const yk = 1 - 0.78 * ybw - 0.9 * yln - 0.35 * G2(ax - 0.33, ny - 0.13, 0.09) * fr - 0.22 * yns - 0.22 * yun - 0.38 * ylp - 0.18 * yul;
+          const yk = 1 - 0.9 * ybw - 0.45 * yln - 0.35 * G2(ax - 0.33, ny - 0.13, 0.09) * fr - 0.22 * yns - 0.22 * yun - 0.38 * ylp - 0.18 * yul;
           r *= yk;
           g *= yk * 0.97;
           b *= yk * 0.96;
+          const yew = sstep2(1, 0.62, Math.hypot((ax - 0.33) / 0.088, (ny - 0.108) / 0.04)) * fr;
+          const yir = sstep2(0.034, 0.024, Math.hypot(ax - 0.33, ny - 0.108)) * fr, ypu = sstep2(0.015, 9e-3, Math.hypot(ax - 0.33, ny - 0.108)) * fr;
+          const yls = E(ny - 0.15, 0.011) * sstep2(0.235, 0.265, ax) * sstep2(0.425, 0.395, ax) * fr;
+          const wl = 0.8 * yew * (1 - yir);
+          r += (0.93 - r) * wl;
+          g += (0.9 - g) * wl;
+          b += (0.86 - b) * wl;
+          const il = 0.92 * yir;
+          r += (0.07 - r) * il;
+          g += (0.05 - g) * il;
+          b += (0.035 - b) * il;
+          const ll = 0.55 * yls;
+          r *= 1 - ll;
+          g *= 1 - ll * 1.05;
+          b *= 1 - ll * 1.05;
         }
         const m2 = 1 + mott * 0.04 - sstep2(0.7, 0.9, freck) * 0.05 * (dark ? 0.3 : 1);
         r *= m2;
@@ -1584,18 +1599,20 @@
     });
   }
   function scleraMat() {
-    return cached(matCache, "eyeW2" + MODE, () => {
+    return cached(matCache, "eyeW3n2" + MODE, () => {
       const S2 = 64, c = document.createElement("canvas");
       c.width = c.height = S2;
       const g = c.getContext("2d");
       const gr = g.createRadialGradient(S2 * 0.5, S2 * 0.5, S2 * 0.1, S2 * 0.5, S2 * 0.5, S2 * 0.5);
-      gr.addColorStop(0, "#f3eee6");
-      gr.addColorStop(0.65, "#e8dfd5");
-      gr.addColorStop(1, "#c8afa4");
+      gr.addColorStop(0, "#fbf8f3");
+      gr.addColorStop(0.7, "#f4efe8");
+      gr.addColorStop(1, "#d9cbc2");
       g.fillStyle = gr;
       g.fillRect(0, 0, S2, S2);
       const t = texEnc(new T.CanvasTexture(c));
-      return new T.MeshStandardMaterial({ map: t, color: lin(16184044), roughness: 0.05, metalness: 0 });
+      const m = new T.MeshStandardMaterial({ map: t, color: 16777215, roughness: 0.08, metalness: 0 });
+      m.emissive = new T.Color(0.16, 0.155, 0.15);
+      return m;
     });
   }
   function hairClumpMat(S, q) {
@@ -1645,7 +1662,7 @@
       for (let y = 0; y < S2; y++) for (let x = 0; x < S2; x++) {
         const dx = (x + 0.5) / S2 * 2 - 1, dy = (y + 0.5) / S2 * 2 - 1, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
         const fib = 0.75 + 0.25 * Math.sin(a * 37 + Math.sin(a * 11) * 2) * Math.sin(a * 23 + r * 7), ring = sstep2(0.82, 0.98, r), inner = 1 + 0.35 * (1 - sstep2(0.25, 0.6, r));
-        const k = fib * inner * (1 - ring * 0.7), p = (y * S2 + x) * 4;
+        const k = fib * inner * (1 - ring * 0.88) * 0.82, p = (y * S2 + x) * 4;
         id.data[p] = clamp2(base.r * k + (1 - sstep2(0.2, 0.5, r)) * 0.08) * 255;
         id.data[p + 1] = clamp2(base.g * k + (1 - sstep2(0.2, 0.5, r)) * 0.06) * 255;
         id.data[p + 2] = clamp2(base.b * k) * 255;
@@ -2628,8 +2645,8 @@
         const lr = new T.Group();
         lg.add(lr);
         add(lr, cached(geoCache, "lid" + up, () => weld(new T.SphereGeometry(0.0136, 24, 10, 0, Math.PI * 2, up > 0 ? 0 : Math.PI * 0.5, Math.PI * 0.5))), lidMat(S), 0, 0, 0, faceFine);
-        const lash = add(lr, cached(geoCache, "lash" + up, () => {
-          const g = new T.TorusGeometry(0.0137, up > 0 ? 25e-4 : 11e-4, 4, 20, Math.PI * 0.9);
+        const lash = add(lr, cached(geoCache, "lash2n2" + up, () => {
+          const g = new T.TorusGeometry(0.0137, up > 0 ? 33e-4 : 14e-4, 4, 20, Math.PI * 0.92);
           g.rotateZ(Math.PI * 0.05);
           g.rotateX(Math.PI / 2 * (up > 0 ? -1 : -1));
           return g;
@@ -2655,8 +2672,8 @@
       }
     }
     const browM = cached(matCache, "brow2" + S.hair + q + MODE, () => {
-      const m = hairMat(hexMix(S.hair, 0, 0.32), q).clone();
-      m.roughness = 0.9;
+      const m = hairMat(hexMix(S.hair, 0, 0.62), q).clone();
+      m.roughness = 0.92;
       m.normalScale = new T.Vector2(0.6, 0.6);
       return m;
     });
@@ -2670,7 +2687,7 @@
         const p = surf(shape, sx * x, y, Math.sqrt(Math.max(0.05, 1 - x * x - y * y)));
         return p.add(p.clone().normalize().multiplyScalar(12e-4));
       });
-      const curve = new T.CatmullRomCurve3(pts), tub = 14, rad = 6, base = (fem ? 42e-4 : 56e-4) * BR.thick * 1.2;
+      const curve = new T.CatmullRomCurve3(pts), tub = 14, rad = 6, base = (fem ? 56e-4 : 72e-4) * BR.thick * 1.2;
       const tg = new T.TubeGeometry(curve, tub, base, rad);
       const P = tg.attributes.position;
       for (let i = 0; i <= tub; i++) {
@@ -2678,7 +2695,7 @@
         for (let j = 0; j <= rad; j++) {
           const vi = i * (rad + 1) + j;
           const ox = P.getX(vi) - cp.x, oy = P.getY(vi) - cp.y, oz = P.getZ(vi) - cp.z;
-          P.setXYZ(vi, cp.x + ox * k, cp.y + oy * k * 0.95, cp.z + oz * k * 0.26);
+          P.setXYZ(vi, cp.x + ox * k, cp.y + oy * k * 1.15, cp.z + oz * k * 0.34);
         }
       }
       weld(tg);
@@ -3462,7 +3479,7 @@
       }
       st.blink = Math.max(0, st.blink - dt);
       const bl = st.blink > 0 ? Math.sin((1 - st.blink / 0.14) * Math.PI) : 0;
-      for (const l of lids) l.rotation.x = l.userData.up > 0 ? mix2(-0.24 + S.face.lidDrop, 0.4, bl) + st.lookPitch * 0.3 : mix2(0.37, 0.3, bl);
+      for (const l of lids) l.rotation.x = l.userData.up > 0 ? mix2(-0.5 + S.face.lidDrop, 0.4, bl) + st.lookPitch * 0.3 : mix2(0.37, 0.3, bl);
       for (const e of eyes) {
         e.rotation.y = st.lookYaw * 0.3;
         e.rotation.x = st.lookPitch * 0.4;
@@ -3850,7 +3867,7 @@
   }
   var OUTFITS, HAIR_STYLES, SKIN_TONES, SUITS, HAIRS, SHIRTS, TIES, EYES, Q, clamp2, mix2, sstep2, G2, T, STRAND_LAYERS, geoCache, texCache2, matCache, MODE, matCaches, DEEPEN, SKIN_WRAP_GLSL, surf, UNIFORM_BY_GOV, UNIFORM_STYLES, hexOf, lumOf, satOf, pinTexCache, BEARDS, UNI_WEAR, onum_characters_default;
   var init_onum_characters = __esm({
-    "neptune/onum-characters.js"() {
+    "onum-characters.js"() {
       init_onum_materials();
       init_onum_flags();
       OUTFITS = ["suit_tie", "three_piece", "suit_open", "shirt_vest", "skirt_suit", "trouser_suit", "dress_jacket", "blouse_skirt"];
@@ -3928,9 +3945,9 @@
     }
   });
 
-  // neptune/__entry_tmp.js
+  // __entry_tmp.js
   var require_entry_tmp = __commonJS({
-    "neptune/__entry_tmp.js"() {
+    "__entry_tmp.js"() {
       init_onum_characters();
       init_onum_flags();
       init_onum_materials();
