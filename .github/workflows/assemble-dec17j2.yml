@@ -1,0 +1,33 @@
+name: assemble-dec17j2
+on:
+  push:
+    branches: [jupiter-gfx-engine-on-2a57509]
+    paths:
+      - "build/dec17j2/go.txt"
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.ref == 'refs/heads/jupiter-gfx-engine-on-2a57509'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: jupiter-gfx-engine-on-2a57509
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Configure git
+        run: |
+          git config user.name DominicVII
+          git config user.email DominicVII@users.noreply.github.com
+      - name: Apply j2 post patch, verify sha256, sync mirrors, clean up
+        run: |
+          if [ -f build/dec17j2/apply.cjs ]; then
+            node build/dec17j2/apply.cjs
+            git add session.html index.html "One Nation, Under, ME.html" public/session.html
+            git rm -rf build/dec17j2 .github/workflows/assemble-dec17j2.yml
+            git commit -m "20261217j2 (2/2): post-exposure bloom threshold, perceptual AO weighting, sRGB 8-bit fallback"
+            git push origin HEAD:jupiter-gfx-engine-on-2a57509
+          fi
