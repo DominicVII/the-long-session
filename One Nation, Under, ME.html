@@ -435,7 +435,7 @@ body.help-held .keys{display:flex !important; opacity:1; visibility:visible}
 
 /* ── the overlay: tracking, telemetry, a continuous feed ── */
 .veilfade{position:absolute; inset:0; background:#0b0d10; opacity:0; pointer-events:none; z-index:6}
-/* 20261217j2 JUPITER: cinematic grade moved into the WebGL camera-finish pass (subtle in-shader vignette, linear bloom, final ACES tone mapping). Keep .grade transparent so .stage.is-spent .grade still works. */
+/* 20261217j3 JUPITER: cinematic grade moved into the WebGL camera-finish pass (subtle in-shader vignette, linear bloom, final ACES tone mapping). Keep .grade transparent so .stage.is-spent .grade still works. */
 .grade{position:absolute; inset:0; pointer-events:none; z-index:2; background:none}
 .grain{position:absolute; inset:0; pointer-events:none; z-index:3; opacity:.05;
   background-repeat:repeat; background-size:110px 110px}
@@ -5965,7 +5965,7 @@ renderer.domElement.addEventListener("webglcontextlost", ev => {
 }, false);
 renderer.domElement.addEventListener("webglcontextrestored", () => {
   try{ SSAO.rt = null; }catch(e){}   /* 20261111a */
-  try{ if(typeof postReset === "function") postReset(); }catch(e){}   /* 20261217j2 */
+  try{ if(typeof postReset === "function") postReset(); }catch(e){}   /* 20261217j3 */
   GL_LOST = false; GL_RECOVERING = true;
   try{
     renderer.shadowMap.needsUpdate = true;
@@ -47831,7 +47831,7 @@ const ONUM_PROF = (() => {
   return api;
 })();
 
-/* 20261217j2 (JUPITER) · 20261111b · 20261030ap:
+/* 20261217j3 (JUPITER) · 20261111b · 20261030ap:
    Real camera-finish post-processing chain on r128 (EffectComposer) + ambient-only SSAO.
    - Full/non-modest GPUs (GTX 1660 Super class, ?power=full, Best/Balanced):
        RenderPass (linear HDR HalfFloat when supported, + DepthTexture)
@@ -47844,6 +47844,7 @@ const ONUM_PROF = (() => {
 const SSAO = { on: true, n: 8, r: 0.9, k: 0.55, scale: 1, rt: null, ao: null, mA: null, mC: null, q: null, sc: null, oc: null, w: 0, h: 0, bad: false };
 const ONUM_POST = {
   on: true, force: false, active: false, bad: false, hdr: false,
+  exposureComp: 0.83,
   bloomOverride: null, fxaaOn: true,
   bloomEnabled: true, fxaaEnabled: true, ssaoEnabled: true,
   composer: null, renderPass: null, ssaoPass: null, bloomPass: null, finishPass: null, fxaaPass: null,
@@ -47856,6 +47857,7 @@ try{
   const q = sp.get('ssao');
   if(q === '0') SSAO.on = false; else if(q && +q > 0) SSAO.n = Math.min(16, +q | 0);
   if(sp.get('post') === '0') ONUM_POST.on = false;
+  if(sp.get('expcomp') && +sp.get('expcomp') > 0) ONUM_POST.exposureComp = +sp.get('expcomp');
   if(sp.get('post') === '1') ONUM_POST.force = true;
   if(sp.get('bloom') === '0') ONUM_POST.bloomOverride = false;
   else if(sp.get('bloom') === '1') ONUM_POST.bloomOverride = true;
@@ -47932,7 +47934,7 @@ function postInit(sc, cm){
       magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat,
       type: rtType,
-      encoding: useHF ? THREE.LinearEncoding : THREE.sRGBEncoding,   /* 20261217j2: 8-bit fallback stores sRGB so darks keep precision */
+      encoding: useHF ? THREE.LinearEncoding : THREE.sRGBEncoding,   /* 20261217j3: 8-bit fallback stores sRGB so darks keep precision */
       depthBuffer: true,
       stencilBuffer: false
     };
@@ -47984,7 +47986,7 @@ function postInit(sc, cm){
           '                  + texture2D(tA, (cell + vec2(1.0, 3.0)) * px).r + texture2D(tA, (cell + vec2(3.0, 3.0)) * px).r);',
           '  float lum = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));',
           '  float peak = max(c.r, max(c.g, c.b));',
-          /* 20261217j2: judge "lit" by perceptual (sRGB) luminance so AO stays on midtones that look dark on screen */
+          /* 20261217j3: judge "lit" by perceptual (sRGB) luminance so AO stays on midtones that look dark on screen */
           '  float linL = max(lum, peak * 0.75);',
           '  float percL = linL <= 0.0031308 ? linL * 12.92 : pow(linL, 1.0 / 2.4) * 1.055 - 0.055;',
           '  float lit = smoothstep(0.42, 0.79, percL);',
@@ -48028,7 +48030,7 @@ function postInit(sc, cm){
       useHF ? 0.55 : 0.50,
       useHF ? 0.80 : 0.76
     );
-    /* 20261217j2: threshold is judged on post-exposure luminance (scene linear * exposure),
+    /* 20261217j3: threshold is judged on post-exposure luminance (scene linear * exposure),
        and the 8-bit fallback input is decoded from sRGB before the high pass. */
     bloomPass.highPassUniforms.uExposure = { value: 1.0 };
     bloomPass.materialHighPassFilter.uniforms = bloomPass.highPassUniforms;
@@ -48049,7 +48051,7 @@ function postInit(sc, cm){
       '}'].join('\n');
     bloomPass.materialHighPassFilter.needsUpdate = true;
     composer.addPass(bloomPass);
-    /* 20261217j2: in the 8-bit sRGB fallback, bloom must not be added onto sRGB-encoded values.
+    /* 20261217j3: in the 8-bit sRGB fallback, bloom must not be added onto sRGB-encoded values.
        Keep the scene untouched by bloom's additive copy, then combine in linear light and re-encode. */
     ONUM_POST.ldrCombine = null;
     if(!useHF){
@@ -48214,7 +48216,9 @@ function ssaoRender(sc, cm){
     const blOn = bloomEnabled();
     ONUM_POST.bloomPass.enabled = blOn;
     if(ONUM_POST.ldrCombine) ONUM_POST.ldrCombine.enabled = blOn;
-    ONUM_POST.finishPass.uniforms.uExposure.value = renderer.toneMappingExposure || 1.0;
+    /* 20261217j3: composer-only exposure compensation so settled brightness matches the pre-composer look.
+       Applied to the finish pass only; bloom keeps the uncompensated exposure so lamp glow stays visible. */
+    ONUM_POST.finishPass.uniforms.uExposure.value = (renderer.toneMappingExposure || 1.0) * ONUM_POST.exposureComp;
     if(ONUM_POST.bloomPass && ONUM_POST.bloomPass.highPassUniforms.uExposure) ONUM_POST.bloomPass.highPassUniforms.uExposure.value = renderer.toneMappingExposure || 1.0;
     ONUM_POST.fxaaPass.enabled = ONUM_POST.fxaaOn;
     ONUM_POST.ssaoEnabled = ssaoOn;
