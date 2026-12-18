@@ -1,0 +1,33 @@
+name: assemble-dec17n1
+on:
+  push:
+    branches: [neptune-gfx-bodies-on-849920d]
+    paths:
+      - "build/dec17n1/go.txt"
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.ref == 'refs/heads/neptune-gfx-bodies-on-849920d'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: neptune-gfx-bodies-on-849920d
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Configure git
+        run: |
+          git config user.name DominicVII
+          git config user.email DominicVII@users.noreply.github.com
+      - name: Stamp 20261217n1 across mirrors, verify sha256, clean up
+        run: |
+          if [ -f build/dec17n1/stamp.cjs ]; then
+            node build/dec17n1/stamp.cjs
+            git add session.html index.html "One Nation, Under, ME.html" public/session.html
+            git rm -rf build/dec17n1 .github/workflows/assemble-dec17n1.yml
+            git commit -m "20261217n1 (2/2) NEPTUNE: bump build stamp across HTML mirrors for cache-bust"
+            git push origin HEAD:neptune-gfx-bodies-on-849920d
+          fi
