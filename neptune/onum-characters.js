@@ -12,7 +12,7 @@ const HAIRS = [0x14100d, 0x2f2318, 0x4a3728, 0x6b5540, 0x8b7355, 0x5c3218, 0x1f1
 const SHIRTS = [0xf2f0ea, 0xdfe6ef, 0xf3ece0, 0xe9e4f0, 0xffffff];
 const TIES = [0x7a1f2b, 0x1f3a6b, 0x2c4a32, 0x5a4a1a, 0x3a2a4a, 0x8a2a1a];
 const EYES = [0x5a3d24, 0x3d2a18, 0x6b4a2a, 0x4a6070, 0x556b4a, 0x2f2018, 0x7a6a4a, 0x3a4a5c];
-const Q = { low: { seg: 20, head: [84, 64], fingers: true, tex: 'low' }, med: { seg: 24, head: [92, 70], fingers: true, tex: 'med' }, high: { seg: 28, head: [100, 76], fingers: true, tex: 'high' } };
+const Q = { low: { seg: 20, head: [32, 24], fingers: true, tex: 'low' }, med: { seg: 24, head: [56, 42], fingers: true, tex: 'med' }, high: { seg: 28, head: [76, 56], fingers: true, tex: 'high' } };
 
 // ---------- utils ----------
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
@@ -69,66 +69,77 @@ function heightToNormal(W, H, h, str) { const n = new Float32Array(W * H * 4);
 // Head skin: colour zones (cheeks, nose, ears, lips, under-eye), beard shadow on men, pores + fine normal, T-zone sheen.
 // Cached per skin tone x sex x beard-shadow x quality (not per person) to keep memory flat.
 function headSkinMat(S, q) {
-  const shadow = S.fem ? 0 : (S.beard === 'full' || S.beard === 'short') ? 0.6 : S.beard === 'stubble' ? 1 : 0.45;
-  const key = 'headskin9n4' + S.skin + (S.fem ? 'f' : 'm') + shadow + q + MODE;
+  const shadow = S.fem ? 0 : (S.beard === 'full' || S.beard === 'short') ? 0.65 : S.beard === 'stubble' ? 1.0 : 0.42;
+  const key = 'headskin10n5b' + S.skin + (S.fem ? 'f' : 'm') + shadow + q + MODE;
   return cached(matCache, key, () => {
     const W = q === 'high' ? 512 : q === 'med' ? 256 : 128, H = W / 2, base = deepenSkin(new T.Color(S.skin));
     const dark = (base.r + base.g + base.b) / 3 < 0.45;
     const hgt = new Float32Array(W * H), rgh = new Float32Array(W * H);
     const col = eqPaint(W, H, (nx, ny, nz, o, i) => {
-      const ax = Math.abs(nx), fr = sstep(0.05, 0.7, nz);
-      const red = 0.75 * G2(ax - 0.45, ny + 0.12, 0.2) * fr + 0.8 * G2(nx / 0.7, ny + 0.14, 0.16) * fr + 0.7 * G2(ax - 0.98, ny + 0.02, 0.3) * sstep(0.45, -0.2, nz)
-        + 0.45 * G2(nx, ny + 0.47, 0.2) * fr + 0.25 * G2(nx, ny - 0.55, 0.3) * fr * 0;
-      const under = 0.5 * G2(ax - 0.32, ny + 0.0, 0.07) * fr;
-      const beard = shadow * sstep(-0.18, -0.34, ny) * sstep(-0.3, 0.1, nz) * sstep(0.98, 0.72, ax) * (1 - G2(nx * 1.1, (ny + 0.47) * 2.4, 0.2) * 0.85 * fr)
-        + shadow * sstep(-0.3, -0.36, ny) * sstep(0.04, 0.1, ax) * sstep(0.2, 0.6, nz) * sstep(-0.42, -0.36, ny) * 0;
+      const ax = Math.abs(nx), fr = sstep(0.05, 0.68, nz);
+      // 20261217n5: subtle anatomical skin tone gradient — redder ears, nose, cheeks; warm forehead; cooler olive/umber jaw & temples
+      const cheekRed = 0.72 * G2(ax - 0.44, ny + 0.14, 0.21) * fr;
+      const noseRed  = 0.85 * G2(nx / 0.65, ny + 0.22, 0.14) * fr;
+      const earRed   = 0.82 * G2(ax - 0.96, ny + 0.08, 0.28) * sstep(0.45, -0.25, nz);
+      const chinRed  = 0.32 * G2(nx, ny + 0.80, 0.18) * fr;
+      const red = cheekRed + noseRed + earRed + chinRed;
+      const underEye = 0.48 * G2(ax - 0.35, ny + 0.075, 0.075) * fr;
+      // Beard shadow zone on masc frames: lower cheeks, jaw, chin, upper lip (clearing mouth at ny=-0.52)
+      const beardZone = shadow * (
+        sstep(-0.24, -0.40, ny) * sstep(-0.25, 0.15, nz) * sstep(0.95, 0.66, ax)
+        + 0.70 * G2(nx / 1.4, ny + 0.40, 0.085) * fr
+      ) * (1 - G2(nx * 1.15, (ny + 0.52) * 2.5, 0.19) * 0.92 * fr);
       const mott = vn3(nx * 9, ny * 9, nz * 9, 3) - 0.5, freck = vn3(nx * 40, ny * 40, nz * 40, 5);
       const pore = vn3(nx * 140, ny * 140, nz * 140, 7), pore2 = vn3(nx * 70, ny * 70, nz * 70, 8);
       const stub = vn3(nx * 220, ny * 220, nz * 220, 9);
       let r = base.r, g = base.g, b = base.b;
-      const rk = dark ? 0.55 : 1 + 0.35 * clamp(((base.r + base.g + base.b) / 3 - 0.45) / 0.3);
-      // 20261217n1: anatomical colour zones — warm capillary flush on cheeks/nose/ears/chin, cooler olive/umber on lower jaw & temples
-      const foreWarm = G2(nx * 0.65, ny - 0.46, 0.26) * fr;
-      const jawCool = sstep(-0.28, -0.72, ny) * sstep(-0.15, 0.45, nz);
-      const cheekHi = G2(ax - 0.44, ny + 0.02, 0.15) * fr;
-      r *= 1 + 0.075 * red * rk + 0.022 * foreWarm + 0.025 * cheekHi;
-      g *= 1 - 0.088 * red * rk + 0.008 * foreWarm - 0.015 * jawCool;
-      b *= 1 - 0.075 * red * rk - 0.018 * foreWarm + 0.012 * jawCool;
-      r *= 1 - 0.12 * under; g *= 1 - 0.14 * under; b *= 1 - 0.08 * under;
-      { const ysk = G2(ax - 0.33, ny - 0.11, 0.11) * fr, ybr = G2(ax - 0.30, ny - 0.22, 0.055) * fr, ych = G2(ax - 0.55, ny + 0.28, 0.14) * fr, yjw = sstep(-0.48, -0.86, ny) * sstep(-0.25, 0.35, nz), ytm = G2(ax - 0.74, ny - 0.15, 0.13) * fr;
-      const yao = G2(ax - 0.17, ny - 0.10, 0.05) * fr + 0.9 * G2(ax - 0.15, ny + 0.34, 0.045) * fr + sstep(-0.60, -0.90, ny) * sstep(-0.05, 0.42, nz) * 1.05 + G2(nx, ny + 0.60, 0.09) * fr * 0.65;
-      /* 20261030ao: side/cheek face planes */ const ysh = 1 - 0.4 * sstep(0.42, 0.8, ax) * sstep(-0.45, 0.25, ny) - 0.18 * sstep(0.0, -0.3, ny) * sstep(0.22, 0.6, ax) - 0.72 * yao - 0.85 * ysk - 0.52 * ybr - 0.22 * G2(ax - 0.33, ny - 0.19, 0.075) * fr - 0.16 * ych - 0.16 * ytm - 0.5 * yjw - 0.22 * sstep(0.48, 0.66, ny) * sstep(-0.2, 0.4, nz) - 0.28 * G2(ax - 0.11, ny + 0.2, 0.05) * fr - 0.3 * G2(nx, ny + 0.33, 0.05) * fr;   /* 20261030ak: skin AO under brow, beside/under nose, hairline, under chin */ const ysv = 1 - 0.72 * (1 - ysh); /* 20261030av: planes kept, mud lifted */ r *= ysv; g *= ysv * 0.985; b *= ysv * 0.99; }
-      { const E = (v, w) => Math.exp(-(v / w) * (v / w));   /* 20261030ae: painted feature marks in the head albedo itself, so they survive every LOD tier and 6-10 m */
-        const ybw = E(ny - 0.255 - 0.03 * (0.3 - Math.abs(ax - 0.3)), 0.080) * sstep(0.07, 0.13, ax) * sstep(0.5, 0.42, ax) * fr, yln = E(ny - 0.13, 0.038) * sstep(0.2, 0.25, ax) * sstep(0.45, 0.4, ax) * fr;
-        const yns = E(ax - 0.1, 0.03) * sstep(0.06, -0.04, ny) * sstep(-0.32, -0.22, ny) * fr, yun = G2(nx, ny + 0.32, 0.06) * fr, ylp = E(ny + 0.47, 0.02) * sstep(0.2, 0.12, ax) * fr, yul = G2(nx * 0.5, ny + 0.58, 0.05) * fr;
-        const yk = 1 - 0.995 * ybw - 0.45 * yln - 0.35 * G2(ax - 0.33, ny - 0.13, 0.09) * fr - 0.26 * yns - 0.42 * yun - 0.38 * ylp - 0.18 * yul; r *= yk; g *= yk * (1 - 0.10 * ybw) * 0.97; b *= yk * (1 - 0.16 * ybw) * 0.96;
-        /* 20261217n2: painted eye in the head albedo, so eye whites, iris and pupil still read at 6-10 m and on every LOD tier */
-        const yew = sstep(1.0, 0.62, Math.hypot((ax - 0.33) / 0.088, (ny - 0.108) / 0.040)) * fr;
-        const yir = sstep(0.034, 0.024, Math.hypot(ax - 0.33, ny - 0.108)) * fr, ypu = sstep(0.015, 0.009, Math.hypot(ax - 0.33, ny - 0.108)) * fr;
-        const yls = E(ny - 0.150, 0.015) * sstep(0.235, 0.265, ax) * sstep(0.425, 0.395, ax) * fr;
-        const wl = 0.80 * yew * (1 - yir);
-        r += (0.97 - r) * wl; g += (0.955 - g) * wl; b += (0.93 - b) * wl;
-        const il = 0.97 * yir; r += (0.035 - r) * il; g += (0.024 - g) * il; b += (0.016 - b) * il;
-        const ll = 0.94 * yls; r *= 1 - ll; g *= 1 - ll * 1.05; b *= 1 - ll * 1.05;
-        /* 20261217n4: lip tone, muted rose, plus a soft socket ring around the painted eye */
-        const ylip = E(ny + 0.475, 0.040) * sstep(0.22, 0.15, ax) * fr * (1 - 0.6 * ylp);
-        r = mix(r, r * 1.02 + 0.02, 0.55 * ylip); g *= 1 - 0.20 * ylip; b *= 1 - 0.17 * ylip;
-        const ysck = E(Math.hypot((ax - 0.33) / 1.25, ny - 0.10) - 0.075, 0.035) * fr;
-        r *= 1 - 0.16 * ysck; g *= 1 - 0.19 * ysck; b *= 1 - 0.20 * ysck; }
-      const m = 1 + mott * 0.07 - sstep(0.7, 0.9, freck) * 0.05 * (dark ? 0.3 : 1);
+      const rk = dark ? 0.55 : 1 + 0.32 * clamp(((base.r + base.g + base.b) / 3 - 0.45) / 0.3);
+      const foreWarm = G2(nx * 0.65, ny - 0.38, 0.28) * fr;
+      const jawCool = sstep(-0.34, -0.78, ny) * sstep(-0.15, 0.45, nz);
+      const cheekHi = G2(ax - 0.45, ny + 0.08, 0.15) * fr;
+      r *= 1 + 0.085 * red * rk + 0.018 * foreWarm + 0.022 * cheekHi;
+      g *= 1 - 0.082 * red * rk + 0.006 * foreWarm - 0.016 * jawCool;
+      b *= 1 - 0.078 * red * rk - 0.016 * foreWarm + 0.014 * jawCool;
+      r *= 1 - 0.11 * underEye; g *= 1 - 0.13 * underEye; b *= 1 - 0.08 * underEye;
+      // Anatomical AO & soft feature shading aligned to mid-head eyes (ny=0.00), brow (+0.14), nose base (-0.30), mouth (-0.52), chin (-0.95)
+      const E = (v, w) => Math.exp(-(v / w) * (v / w));
+      const sockAO = G2((ax - 0.35) / 1.18, ny - 0.005, 0.115) * fr;
+      const innerEye = G2(ax - 0.19, ny - 0.005, 0.055) * fr;
+      const underBrow = E(ny - 0.095, 0.042) * sstep(0.10, 0.16, ax) * sstep(0.54, 0.44, ax) * fr;
+      const browTone = E(ny - 0.145 - 0.02 * (0.34 - Math.abs(ax - 0.34)), 0.045) * sstep(0.10, 0.16, ax) * sstep(0.54, 0.44, ax) * fr;
+      const noseSide = E(ax - 0.105, 0.032) * sstep(0.02, -0.06, ny) * sstep(-0.33, -0.24, ny) * fr;
+      const underNose = G2(nx / 1.2, ny + 0.33, 0.058) * fr;
+      const philtrum = E(nx, 0.028) * sstep(-0.31, -0.36, ny) * sstep(-0.49, -0.44, ny) * fr;
+      const underLip = G2(nx / 1.5, ny + 0.61, 0.055) * fr;
+      const underChin = sstep(-0.72, -0.96, ny) * sstep(-0.1, 0.35, nz);
+      const cheekHol = G2(ax - 0.46, ny + 0.32, 0.14) * fr;
+      const templeAO = G2(ax - 0.76, ny - 0.14, 0.15);
+      const sidePlane = sstep(0.52, 0.88, ax) * sstep(-0.55, 0.30, ny);
+      const sh = 1 - 0.34 * sockAO - 0.24 * innerEye - 0.24 * underBrow - 0.32 * browTone - 0.14 * noseSide - 0.28 * underNose - 0.10 * philtrum - 0.22 * underLip - 0.34 * underChin - 0.11 * cheekHol - 0.12 * templeAO - 0.16 * sidePlane;
+      const sv = clamp(sh, 0.35, 1.0);
+      r *= sv; g *= sv * 0.985; b *= sv * 0.985;
+      // Soft natural vermilion lip tone & mouth line at ny = -0.52
+      const lipMask = E(ny + 0.49, 0.036) * sstep(0.20, 0.12, ax) * fr;
+      const lipCrease = E(ny + 0.49, 0.012) * sstep(0.18, 0.10, ax) * fr;
+      r = mix(r, r * 1.03 + 0.018, 0.45 * lipMask); g *= 1 - 0.16 * lipMask; b *= 1 - 0.14 * lipMask;
+      r *= 1 - 0.32 * lipCrease; g *= 1 - 0.36 * lipCrease; b *= 1 - 0.36 * lipCrease;
+      // Subtle mottling + freckles
+      const m = 1 + mott * 0.055 - sstep(0.7, 0.9, freck) * 0.04 * (dark ? 0.3 : 1);
       r *= m; g *= m; b *= m;
-      const bs = beard * (0.55 + 0.45 * sstep(0.35, 0.75, stub));
-      r = mix(r, r * 0.62, bs * 0.55); g = mix(g, g * 0.64, bs * 0.55); b = mix(b, b * 0.72, bs * 0.55);
-      const gain = 1.07; o[i] = r * gain; o[i + 1] = g * gain; o[i + 2] = b * gain; o[i + 3] = 1;
-      hgt[i / 4] = pore * 0.6 + pore2 * 0.4 - bs * stub * 0.3;
-      const tz = Math.max(G2(nx, ny - 0.45, 0.3), G2(nx / 0.6, ny + 0.1, 0.18)) * fr;
-      rgh[i / 4] = clamp(0.70 - tz * 0.14 + (pore - 0.5) * 0.1 + bs * 0.12);
+      // Beard shadow (cooler grey-blue stubble cast on lower face for masc)
+      const bs = clamp(beardZone) * (0.60 + 0.40 * sstep(0.32, 0.72, stub));
+      r = mix(r, r * 0.56, bs * 0.55); g = mix(g, g * 0.59, bs * 0.55); b = mix(b, b * 0.68, bs * 0.55);
+      const gain = 1.06; o[i] = r * gain; o[i + 1] = g * gain; o[i + 2] = b * gain; o[i + 3] = 1;
+      hgt[i / 4] = pore * 0.55 + pore2 * 0.45 - bs * stub * 0.25;
+      // Roughness ~0.80 with subtle T-zone variation (0.72..0.86)
+      const tz = Math.max(G2(nx, ny - 0.35, 0.28), G2(nx / 0.55, ny + 0.18, 0.16)) * fr;
+      rgh[i / 4] = clamp(0.82 - tz * 0.10 + (pore - 0.5) * 0.06 + bs * 0.06, 0.68, 0.92);
     });
-    const nrm = heightToNormal(W, H, hgt, W / 256 * 0.42) /* 20261030av: pores read as skin, not orange peel */;
+    const nrm = heightToNormal(W, H, hgt, W / 256 * 0.38);
     const orm = new Float32Array(W * H * 4); for (let i = 0; i < W * H; i++) { orm[i * 4] = 1; orm[i * 4 + 1] = rgh[i]; orm[i * 4 + 2] = 0; orm[i * 4 + 3] = 1; }
     const mk = (cv) => { const t = new T.CanvasTexture(cv); t.anisotropy = 4; return t; };
-    const m = new T.MeshStandardMaterial({ map: texEnc(mk(toCanvas(W, H, col))), normalMap: mk(toCanvas(W, H, nrm)), normalScale: new T.Vector2(0.12, 0.12),
-      roughnessMap: mk(toCanvas(W, H, orm)), roughness: 0.86, metalness: 0 });   /* 20261030at: skin sheen, not matte clay */
+    const m = new T.MeshStandardMaterial({ map: texEnc(mk(toCanvas(W, H, col))), normalMap: mk(toCanvas(W, H, nrm)), normalScale: new T.Vector2(0.11, 0.11),
+      roughnessMap: mk(toCanvas(W, H, orm)), roughness: 0.80, metalness: 0 });
     gameSkin(m, S.skin); m.name = 'onumc:headskin'; return m;
   });
 }
@@ -151,8 +162,8 @@ function skinShade(m) { if (!T.ShaderChunk || !T.ShaderChunk.lights_physical_par
   m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', chunk); };
   m.customProgramCacheKey = () => 'onumSkinWrap1'; return m; }
 function gameSkin(m, hex) { skinShade(m); if (MODE === 'game') { const c = new T.Color(hex); m.emissive = new T.Color(c.r * 0.09, c.g * 0.03, c.b * 0.02); } else m.emissive = lin(hexMix(hex, 0xff3020, 0.5)).multiplyScalar(0.025); }
-function lidMat(S) { return cached(matCache, 'lid' + S.skin + MODE, () => { const m = new T.MeshStandardMaterial({ color: linSkin(hexMix(S.skin, 0x6a3a30, 0.12)), roughness: 0.5 }); gameSkin(m, S.skin); return m; }); }
-function earMat(S) { return cached(matCache, 'ear' + S.skin + MODE, () => { const m = new T.MeshStandardMaterial({ color: linSkin(hexMix(S.skin, 0xc04a40, 0.16)), roughness: 0.55 }); gameSkin(m, S.skin); return m; }); }
+function lidMat(S) { return cached(matCache, 'lid2n5' + S.skin + MODE, () => { const m = new T.MeshStandardMaterial({ color: linSkin(hexMix(S.skin, 0x5c3028, 0.16)), roughness: 0.78 }); gameSkin(m, S.skin); return m; }); }
+function earMat(S) { return cached(matCache, 'ear2n5' + S.skin + MODE, () => { const m = new T.MeshStandardMaterial({ color: linSkin(hexMix(S.skin, 0xb8483c, 0.20)), roughness: 0.78 }); gameSkin(m, S.skin); return m; }); }
 function scleraMat() {
   return cached(matCache, 'eyeW3n2' + MODE, () => {
     const S2 = 64, c = document.createElement('canvas'); c.width = c.height = S2; const g = c.getContext('2d');
@@ -161,7 +172,7 @@ function scleraMat() {
     g.fillStyle = gr; g.fillRect(0, 0, S2, S2);
     const t = texEnc(new T.CanvasTexture(c));
     const m = new T.MeshStandardMaterial({ map: t, color: 0xffffff, roughness: 0.08, metalness: 0.0 });
-    m.emissive = new T.Color(0.16, 0.155, 0.15);   /* 20261217n2: the white of the eye stays light inside the socket shadow */
+    m.emissive = new T.Color(0.06, 0.058, 0.055);   /* 20261217n5: subtle sclera lift without glowing eyes */
     return m;
   });
 }
@@ -409,51 +420,74 @@ function leatherMat(hex, q) { return cached(matCache, 'leather' + hex + q, () =>
 // ---------- head ----------
 // unit-sphere direction -> sculpted human head point (head-local metres) — 20261217n1
 function headShape(f) {
-  const hw = 0.078 * f.faceW, hh = 0.114, hd = 0.099;
+  // 20261217n5: adult human cranial/facial proportions — eyes at mid-head (ny=0.00), face-to-cranium 1:1, real skull/jaw silhouette
+  const hw = 0.077 * f.faceW, hh = 0.114, hd = 0.098;
   return (nx, ny, nz, out) => {
     const fr = sstep(0.04, 0.68, nz), ax = Math.abs(nx), age = f.age;
     let r = 1;
-    const A = f.asym, eyY = nx < 0 ? A.eyeL : A.eyeR, nxs = nx - A.nose * sstep(0.25, -0.3, ny);
-    // deep orbital eye sockets + inner canthus recess so eyes genuinely sit inside bony sockets
-    r -= 0.068 * G2(ax - 0.33, ny - 0.11 - eyY, 0.145) * fr;
-    r -= 0.048 * G2(ax - 0.31, ny - 0.10 - eyY, 0.072) * fr;
-    // supraorbital brow ridge + subtle glabella dip between brows
-    r += 0.068 * Math.exp(-(((ny - 0.265) / 0.072) ** 2)) * sstep(0.66, 0.10, ax) * fr * f.brow;
-    r += 0.032 * G2(ax - 0.28, ny - 0.255, 0.095) * fr * f.brow;
-    r -= 0.018 * G2(nx, ny - 0.21, 0.07) * fr;
-    // sculpted nose: defined bridge planes, tip bulb, columella & flared nostril wings
-    const nw = 0.095 * f.bridge + 0.088 * sstep(0.10, -0.24, ny) * f.wing;
-    const na = ny > -0.24 ? mix(0.015, 0.175 * f.nose, sstep(0.22, -0.20, ny)) : 0.175 * f.nose * sstep(-0.34, -0.24, ny);
-    r += (na + 0.038 * f.hook * G2(0, ny + 0.02, 0.11)) * Math.exp(-((nxs / nw) ** 2)) * fr;
-    r += 0.066 * f.tip * G2(nxs / 1.15, ny + 0.195 - f.up, 0.082) * fr;
-    r += 0.046 * f.wing * G2(Math.abs(nxs) - 0.125 * f.wing, ny + 0.225, 0.068) * fr;
-    r -= 0.018 * G2(nxs, ny + 0.35, 0.055) * fr;
-    // zygomatic cheekbones + sub-malar hollow + temporal side plane
-    r += 0.145 * f.cheek * (1 + (nx < 0 ? -A.cheek : A.cheek)) * G2(ax - 0.45, ny + 0.02, 0.185) * fr;
-    r -= 0.042 * G2(ax - 0.30, ny + 0.18, 0.12) * fr * (1 - age * 0.28);
-    r -= 0.068 * sstep(0.48, 0.86, ax) * sstep(-0.55, 0.32, ny) * fr;
-    // sculpted perioral muzzle, lip shelves, mentolabial crease & balanced chin/jaw
-    r += 0.056 * G2(nx * 0.90, (ny + 0.46) * 1.35, 0.24) * fr;
-    r += 0.020 * G2(nx * 1.25, (ny + 0.43) * 3.2, 0.17) * fr;
-    r += 0.022 * G2(nx * 1.30, (ny + 0.51) * 3.2, 0.17) * fr;
-    r -= 0.030 * G2(nx * 0.9, ny + 0.62, 0.085) * fr;
-    r += 0.105 * f.chin * G2(nx * 0.90, ny + 0.77, 0.23) * fr;
-    // temples, mandibular jaw angle (gonion), nasolabial plane
-    r -= 0.046 * G2(ax - 0.84, ny - 0.22, 0.22);
-    r += 0.058 * G2(ax - 0.76, ny + 0.42, 0.165) * sstep(-0.5, 0.22, nz);
-    r += 0.028 * G2(ax - 0.62, ny + 0.07, 0.15) * fr - 0.024 * G2(ax - 0.17, ny + 0.35, 0.055) * fr;
-    // age
-    r -= age * 0.020 * G2(ax - 0.30, ny + 0.02, 0.07) * fr;
-    r -= age * 0.026 * G2((ax - 0.2 - (-(ny + 0.3)) * 0.35) * 2.4, (ny + 0.32), 0.14) * fr * sstep(0.1, 0.16, ax);
-    r += age * 0.032 * G2(ax - 0.5, ny + 0.62, 0.16);
-    if (ny > 0.38 && ny < 0.75) r -= age * 0.006 * Math.pow(Math.abs(Math.sin(ny * 48)), 6) * fr;
+    const A = f.asym, eyY = nx < 0 ? A.eyeL : A.eyeR, nxs = nx - A.nose * sstep(0.20, -0.35, ny);
+    // 1. Cranium & forehead planes (parietal fullness, subtle flat temples, occipital dome)
+    r += 0.042 * G2(ax - 0.72, ny - 0.44, 0.34) * sstep(0.35, -0.35, nz);   // parietal breadth
+    r -= 0.058 * G2(ax - 0.80, ny - 0.18, 0.24) * sstep(-0.20, 0.40, nz);  // flat temporal fossa
+    r -= 0.024 * G2(nx * 0.7, ny - 0.44, 0.26) * fr;                        // subtle forehead plane
+    // 2. Deep recessed orbital eye sockets at mid-head (ny = 0.00, ax = 0.35)
+    r -= 0.088 * G2((ax - 0.35) / 1.15, ny - eyY, 0.135) * fr;
+    r -= 0.058 * G2(ax - 0.34, ny - eyY, 0.072) * fr;
+    // 3. Supraorbital brow ridge & glabella / nasion saddle
+    r += 0.056 * Math.exp(-(((ny - 0.135) / 0.062) ** 2)) * sstep(0.64, 0.12, ax) * fr * f.brow;
+    r += 0.026 * G2(ax - 0.30, ny - 0.13, 0.085) * fr * f.brow;
+    r -= 0.020 * G2(nx, ny - 0.07, 0.065) * fr;                             // glabella / nasion dip
+    // 4. Sculpted nose: crisp bridge (ny=+0.02..-0.25), natural tip (-0.265), nostril wings (-0.285), columella recess (-0.34)
+    const nw = 0.082 * f.bridge + 0.074 * sstep(0.02, -0.28, ny) * f.wing;
+    const na = ny > -0.28 ? mix(0.018, 0.148 * f.nose, sstep(0.06, -0.25, ny)) : 0.148 * f.nose * sstep(-0.36, -0.28, ny);
+    r += (na + 0.024 * f.hook * G2(0, ny + 0.10, 0.10)) * Math.exp(-((nxs / nw) ** 2)) * fr;
+    r += 0.044 * f.tip * G2(nxs / 1.05, ny + 0.265 - f.up * 0.6, 0.068) * fr;
+    r += 0.036 * f.wing * G2(Math.abs(nxs) - 0.112 * f.wing, ny + 0.285, 0.056) * fr;
+    r -= 0.024 * G2(nxs, ny + 0.345, 0.052) * fr;
+    // 5. Zygomatic cheekbones + arch + buccal/sub-malar hollow + side plane
+    r += 0.082 * f.cheek * (1 + (nx < 0 ? -A.cheek : A.cheek)) * G2(ax - 0.49, ny + 0.10, 0.16) * fr;
+    r += 0.028 * G2(ax - 0.72, ny + 0.08, 0.14) * sstep(-0.35, 0.35, nz);   // zygomatic arch toward ear
+    r -= 0.038 * G2(ax - 0.40, ny + 0.32, 0.12) * fr * (1 - age * 0.22);    // sub-malar hollow
+    r -= 0.052 * sstep(0.54, 0.88, ax) * sstep(-0.55, 0.22, ny) * fr;
+    // 6. Philtrum, perioral muzzle, lip shelves (ny=-0.52), mentolabial crease (-0.67), chin (-0.85)
+    r += 0.044 * G2(nx * 0.92, (ny + 0.49) * 1.35, 0.22) * fr;              // dental/perioral cylinder
+    r -= 0.020 * G2(nx / 0.55, ny + 0.38, 0.046) * fr;                      // philtrum furrow
+    r += 0.010 * G2((ax - 0.046) / 0.65, ny + 0.39, 0.038) * fr;            // philtral columns
+    r += 0.018 * G2(nx * 1.25, (ny + 0.46) * 3.4, 0.16) * fr;               // upper lip shelf
+    r += 0.020 * G2(nx * 1.30, (ny + 0.53) * 3.4, 0.16) * fr;               // lower lip shelf
+    r -= 0.028 * G2(nx * 0.92, ny + 0.64, 0.075) * fr;                      // mentolabial sulcus
+    r += 0.052 * f.chin * G2(nx * 0.68, ny + 0.82, 0.22) * fr;              // rounded chin prominence
+    // 7. Mandibular jaw angle (gonion) & age lines
+    r += (f.fem ? 0.036 : 0.062) * G2(ax - 0.72, ny + 0.46, 0.15) * sstep(-0.45, 0.20, nz);
+    r -= age * 0.018 * G2(ax - 0.34, ny + 0.09, 0.065) * fr;
+    r -= age * 0.022 * G2((ax - 0.18 - (-(ny + 0.35)) * 0.34) * 2.4, (ny + 0.38), 0.13) * fr * sstep(0.08, 0.14, ax);
+    r += age * 0.024 * G2(ax - 0.48, ny + 0.68, 0.15);
+    // 8. Skull/jaw silhouette transform (tapered mandible, crisp jawline, occipital dome, submental & nape tuck)
     let x = nx * r, y = ny * r, z = nz * r;
-    const jaw = ny < 0 ? mix(1, f.jaw * 0.92, sstep(-0.15, -0.9, ny)) : 1;
-    x *= jaw;
-    if (ny < -0.3) { const sq = sstep(-0.3, -0.75, ny) * (1 - 0.42 * sstep(-0.86, -1.0, ny)); x *= 1 + (f.fem ? 0.07 : 0.15) * sq; }
-    if (ny < -0.8) y *= mix(1, 0.94, sstep(-0.8, -1.0, ny));
-    if (nz < 0) z *= 1.08 - 0.25 * sstep(-0.2, -0.8, ny);
-    if (ny < -0.55 && nz < 0.3) z *= mix(1, 0.72, sstep(-0.55, -0.95, ny) * sstep(0.3, -0.4, nz));
+    if (ny < 0) {
+      // Taper cleanly from cheekbones (ny=0) through jaw angle (-0.46) to rounded chin (-0.95)
+      const jawT = sstep(-0.08, -0.92, ny);
+      const jawW = mix(1.0, (f.fem ? 0.82 : 0.91) * f.jaw, jawT);
+      x *= jawW;
+      // Jaw corner fullness around gonion (-0.42..-0.66) + rounded chin breadth (avoid pointy V)
+      const gon = Math.exp(-(((ny + 0.52) / 0.22) ** 2)) * sstep(-0.4, 0.35, nz);
+      const chinPad = sstep(-0.68, -0.96, ny) * (f.fem ? 0.10 : 0.16);
+      x *= 1 + (f.fem ? 0.04 : 0.09) * gon + chinPad;
+      // Pull chin slightly forward for natural facial angle
+      z += 0.042 * sstep(-0.55, -0.90, ny) * sstep(0.15, 0.75, nz);
+    }
+    if (ny < -0.78) y *= mix(1, 0.90, sstep(-0.78, -1.0, ny));
+    // Occipital dome (back of cranium) + nape tuck below
+    if (nz < 0) {
+      const occ = 1.09 * sstep(-0.35, 0.25, ny) + 0.84 * sstep(0.25, -0.55, ny);
+      z *= mix(1.0, occ, sstep(0.0, -0.55, nz));
+    }
+    // Clean submental (under-chin) plane separating jaw from neck
+    if (ny < -0.58 && nz < 0.32) {
+      const sub = sstep(-0.58, -0.95, ny) * sstep(0.32, -0.35, nz);
+      z *= mix(1.0, 0.64, sub);
+      y *= mix(1.0, 0.90, sub);
+    }
     out[0] = x * hw; out[1] = y * hh; out[2] = z * hd; return out;
   };
 }
@@ -772,87 +806,113 @@ export function makeCharacter(THREE, opts = {}) {
   add(neckG, gb('neck3', () => loft(neckRings, seg, 2.0, true, neckSculpt)), cached(matCache, 'neckskin' + S.skin + q + MODE, () => { const m = skinShade(skinM.clone()); m.color.multiplyScalar(0.84); return m; }));
   const head = new T.Group(); head.position.set(0, 0.07, 0.012); neckG.add(head);
   const headPivot = new T.Group(); headPivot.position.set(0, 0.10, 0); head.add(headPivot); headPivot.scale.set((S.face.headS || 1) * (S.face.headX || 1), (S.face.headS || 1) * (S.face.headY || 1), S.face.headS || 1);   /* 20261030as: per-person head size + shape (not identical ovals) */
-  const shape = headShape(Object.assign({ fem }, S.face));
+  // 20261217n5: shared head geometry per quantized face variant (GTX 1660 Super budget) + low-tier fallback
+  const qB = (v, lo, hi) => (v > (lo + hi) * 0.5 ? 1 : 0);
+  const vFace = Object.assign({}, S.face, {
+    fem,
+    faceW: q === 'low' ? (fem ? 0.96 : 1.02) : (qB(S.face.faceW, 0.92, 1.06) ? (fem ? 0.99 : 1.05) : (fem ? 0.93 : 0.99)),
+    jaw:   q === 'low' ? (fem ? 0.85 : 0.98) : (qB(S.face.jaw, 0.80, 1.06) ? (fem ? 0.89 : 1.04) : (fem ? 0.81 : 0.93)),
+    brow:  q === 'low' ? (fem ? 0.72 : 1.05) : (qB(S.face.brow, 0.65, 1.25) ? (fem ? 0.82 : 1.18) : (fem ? 0.62 : 0.92)),
+    nose:  q === 'low' ? (fem ? 0.92 : 1.08) : (qB(S.face.nose, 0.85, 1.25) ? (fem ? 1.02 : 1.20) : (fem ? 0.86 : 0.98)),
+    age:   q === 'low' ? 0.25 : (S.face.age > 0.55 ? 0.72 : 0.22),
+    asym:  { eyeL: 0, eyeR: 0, browL: 0, browR: 0, nose: 0, mouth: 0, cheek: 0 },
+  });
+  const headKey = q === 'low'
+    ? ('head5blow' + (fem ? 'f' : 'm'))
+    : ('head5b' + q + (fem ? 'f' : 'm') + qB(S.face.faceW, 0.92, 1.06) + qB(S.face.jaw, 0.80, 1.06) + qB(S.face.nose, 0.85, 1.25) + qB(S.face.brow, 0.65, 1.25) + (S.face.age > 0.55 ? 1 : 0));
+  const shape = headShape(vFace);
   const headMat = headSkinMat(S, q);
-  const headGeo = sphereGeo(QQ.head[0], QQ.head[1], shape);
-  /* 20261217n4: baked form shading (vertex colour) — eye sockets, under nose, under chin/jaw, cheek hollow, temple/side plane.
-     Multiplies the albedo, so it reads at 6-10 m on every tier and costs no extra draw or texture. */
-  { const hp = headGeo.attributes.position, hc = new Float32Array(hp.count * 3);
+  const headGeo = cached(geoCache, headKey, () => {
+    const g = sphereGeo(QQ.head[0], QQ.head[1], shape);
+    // Baked form shading (vertex colour) aligned to mid-head eyes (ny=0.00), nose base (-0.30), mouth (-0.52), chin (-0.95)
+    const hp = g.attributes.position, hc = new Float32Array(hp.count * 3);
     for (let vi = 0; vi < hp.count; vi++) {
-      const vx = hp.getX(vi), vy = hp.getY(vi) - 0.0, vz = hp.getZ(vi);
+      const vx = hp.getX(vi), vy = hp.getY(vi), vz = hp.getZ(vi);
       const vl = Math.hypot(vx, vy, vz) || 1, nx = vx / vl, ny = vy / vl, nz = vz / vl, ax = Math.abs(nx), fr = sstep(0.0, 0.6, nz);
-      const sock = G2(ax - 0.33, ny - 0.10, 0.13) * fr;
-      const unose = G2(nx, ny + 0.33, 0.07) * fr;
-      const chin = sstep(-0.62, -0.95, ny) * sstep(-0.1, 0.4, nz);
-      const hollow = G2(ax - 0.50, ny + 0.26, 0.13) * fr;
-      const side = sstep(0.55, 0.95, ax) * sstep(-0.5, 0.3, ny);
-      const jaw = sstep(-0.35, -0.75, ny) * sstep(0.45, 0.85, ax);
-      const k = 1 - 0.30 * sock - 0.26 * unose - 0.34 * chin - 0.12 * hollow - 0.14 * side - 0.12 * jaw;
-      const hi = 0.05 * G2(ax - 0.46, ny + 0.0, 0.10) * fr + 0.03 * G2(nx, ny - 0.42, 0.22) * fr;
-      hc[vi * 3] = clamp(k + hi); hc[vi * 3 + 1] = clamp(k * (1 - 0.03 * (sock + chin)) + hi); hc[vi * 3 + 2] = clamp(k * (1 - 0.04 * (sock + chin)) + hi);
+      const sock = G2((ax - 0.35) / 1.15, ny, 0.13) * fr;
+      const unose = G2(nx, ny + 0.34, 0.068) * fr;
+      const chin = sstep(-0.68, -0.96, ny) * sstep(-0.1, 0.38, nz);
+      const hollow = G2(ax - 0.48, ny + 0.32, 0.13) * fr;
+      const side = sstep(0.56, 0.94, ax) * sstep(-0.55, 0.28, ny);
+      const jaw = sstep(-0.42, -0.80, ny) * sstep(0.45, 0.85, ax);
+      const k = 1 - 0.28 * sock - 0.24 * unose - 0.32 * chin - 0.10 * hollow - 0.12 * side - 0.11 * jaw;
+      const hi = 0.045 * G2(ax - 0.46, ny + 0.08, 0.10) * fr + 0.025 * G2(nx, ny - 0.38, 0.22) * fr;
+      hc[vi * 3] = clamp(k + hi); hc[vi * 3 + 1] = clamp(k * (1 - 0.025 * (sock + chin)) + hi); hc[vi * 3 + 2] = clamp(k * (1 - 0.035 * (sock + chin)) + hi);
     }
-    headGeo.setAttribute('color', new T.BufferAttribute(hc, 3));
-    if (!headMat.vertexColors) { headMat.vertexColors = true; headMat.needsUpdate = true; }
-  }
+    g.setAttribute('color', new T.BufferAttribute(hc, 3));
+    return g;
+  });
+  if (!headMat.vertexColors) { headMat.vertexColors = true; headMat.needsUpdate = true; }
   add(headPivot, headGeo, headMat);
-  // eyes — set inside deepened orbital sockets with shaded sclera
+  // Real eyeballs set into mid-head orbital sockets (ny = 0.00), sclera sphere + iris + pupil disc, upper/lower lids + lid shadow
   const eyeW = scleraMat(), irisM = irisMat(S.eye), pupM = stdMat('pupil', { color: 0x050505, roughness: 0.06 });
-  const lashM = stdMat('lash', { color: 0x0c0907, roughness: 0.7 });
+  const lashM = stdMat('lash', { color: 0x0e0a08, roughness: 0.72 });
+  const lidShadM = cached(matCache, 'lidshad2', () => new T.MeshBasicMaterial({ color: 0x1a0e0c, transparent: true, opacity: 0.18, depthWrite: false }));
   const lids = [], eyes = [], A = S.face.asym;
   for (const sx of [-1, 1]) {
-    const ey = 0.11 + (sx < 0 ? A.eyeL : A.eyeR);
-    const sp = surf(shape, sx * 0.33, ey, 0.94); const c = new T.Vector3(sp.x, sp.y, sp.z - 0.0089);
+    const ey = 0.00 + (sx < 0 ? A.eyeL : A.eyeR) * 0.5;
+    const sp = surf(shape, sx * 0.35, ey, 0.94); const c = new T.Vector3(sp.x, sp.y, sp.z - 0.0052);
     const eg = new T.Group(); eg.position.copy(c); headPivot.add(eg); eyes.push(eg);
-    add(eg, cached(geoCache, 'eyeball' + q, () => weld(new T.SphereGeometry(0.0127, 20, 14))), eyeW, 0, 0, 0, faceFine);
-    add(eg, cached(geoCache, 'iris2', () => new T.CircleGeometry(0.0088, 24)), irisM, 0, 0, 0.0122, faceFine);
-    add(eg, cached(geoCache, 'pupil2', () => new T.CircleGeometry(0.0034, 14)), pupM, 0, 0, 0.0125, faceFine);
-    for (const up of [1, -1]) {   // eyelids: skin shells that hug the eyeball, with a lash line on the edge
-      const lg = new T.Group(); lg.position.copy(c); lg.rotation.z = -sx * (S.face.tilt + (up > 0 ? 0 : 0.05)); headPivot.add(lg);
+    const ebSeg = q === 'low' ? [12, 8] : [18, 12];
+    add(eg, cached(geoCache, 'eyeball5b' + q, () => weld(new T.SphereGeometry(0.0122, ebSeg[0], ebSeg[1]))), eyeW, 0, 0, 0, faceFine);
+    add(eg, cached(geoCache, 'iris5b', () => new T.CircleGeometry(0.0066, 20)), irisM, 0, 0, 0.0118, faceFine);
+    add(eg, cached(geoCache, 'pupil5b', () => new T.CircleGeometry(0.0026, 14)), pupM, 0, 0, 0.0121, faceFine);
+    // Slight cast shadow from upper lid across top of sclera/iris
+    if (q !== 'low') {
+      const shg = add(headPivot, cached(geoCache, 'lidshadG', () => { const g = new T.SphereGeometry(0.0121, 16, 6, 0, Math.PI * 2, 0.20, 0.42); g.rotateX(0.32); return g; }), lidShadM, c.x, c.y, c.z, faceFine);
+      shg.castShadow = false;
+    }
+    for (const up of [1, -1]) {   // upper & lower lid geometry hugging eyeball, with lash rim; blink scales the lids
+      const lg = new T.Group(); lg.position.copy(c); lg.rotation.z = -sx * (S.face.tilt + (up > 0 ? 0 : 0.04)); headPivot.add(lg);
       const lr = new T.Group(); lg.add(lr);
-      add(lr, cached(geoCache, 'lid' + up, () => weld(new T.SphereGeometry(0.0136, 24, 10, 0, Math.PI * 2, up > 0 ? 0 : Math.PI * 0.5, Math.PI * 0.5))), lidMat(S), 0, 0, 0, faceFine);
-      const lash = add(lr, cached(geoCache, 'lash2n2' + up, () => { const g = new T.TorusGeometry(0.0137, up > 0 ? 0.0033 : 0.0014, 4, 20, Math.PI * 0.92);   /* 20261217n2: upper-lid line / lash shadow reads at room distance */
-        g.rotateZ(Math.PI * 0.05); g.rotateX(Math.PI / 2 * (up > 0 ? -1 : -1)); return g; }), lashM, 0, 0, 0, faceFine);
-      // crease above upper lid
-      if (up > 0) { const cr = add(lg, cached(geoCache, 'crease', () => { const g = new T.TorusGeometry(0.0144, 0.0008, 4, 16, Math.PI * 0.7); g.rotateZ(Math.PI * 0.15); return g; }),
-        stdMat('crease' + S.skin, { color: lin(hexMix(S.skin, 0x3a2018, 0.35)), roughness: 0.7 }), 0, 0.0005, 0.0015, faceFine); cr.rotation.x = -0.35; }
+      const lSeg = q === 'low' ? [12, 6] : [20, 8];
+      add(lr, cached(geoCache, 'lid5b' + up + q, () => weld(new T.SphereGeometry(0.0129, lSeg[0], lSeg[1], 0, Math.PI * 2, up > 0 ? 0 : Math.PI * 0.5, Math.PI * 0.5))), lidMat(S), 0, 0, 0, faceFine);
+      const lash = add(lr, cached(geoCache, 'lash5b' + up, () => { const g = new T.TorusGeometry(0.0130, up > 0 ? 0.0022 : 0.0010, 4, 18, Math.PI * 0.90);
+        g.rotateZ(Math.PI * 0.05); g.rotateX(-Math.PI / 2); return g; }), lashM, 0, 0, 0, faceFine);
+      if (up > 0 && q !== 'low') {
+        const cr = add(lg, cached(geoCache, 'crease5', () => { const g = new T.TorusGeometry(0.0132, 0.0007, 4, 14, Math.PI * 0.68); g.rotateZ(Math.PI * 0.16); return g; }),
+          stdMat('crease' + S.skin, { color: lin(hexMix(S.skin, 0x3a2018, 0.36)), roughness: 0.78 }), 0, 0.0006, 0.0014, faceFine);
+        cr.rotation.x = -0.34;
+      }
       lr.userData.up = up; lids.push(lr);
     }
   }
-  // brows: tapered, seeded shape
-  const browM = cached(matCache, 'brow2' + S.hair + q + MODE, () => { const m = hairMat(hexMix(S.hair, 0x000000, 0.62), q).clone(); m.roughness = 0.92;   /* 20261217n2: brows darker so they read at 6-10 m */ m.normalScale = new T.Vector2(0.6, 0.6); return m; })   /* 20261203a: brows are hair, not black clay */   /* 20261030at: darker brows read at 8 m */;
+  // Brows along supraorbital ridge (ny = 0.125..0.155), natural hair thickness
+  const browM = cached(matCache, 'brow5' + S.hair + q + MODE, () => { const m = hairMat(hexMix(S.hair, 0x000000, 0.52), q).clone(); m.roughness = 0.88; m.normalScale = new T.Vector2(0.5, 0.5); return m; });
   const BR = S.face.browShape;
   for (const sx of [-1, 1]) {
-    const by = (sx < 0 ? A.browL : A.browR);
-    const xs = [0.10 + BR.gap, 0.24, 0.38, 0.47 + 0.08 * BR.len];
-    const ys = [0.235, 0.27 + 0.03 * BR.arch, 0.275 + 0.035 * BR.arch, 0.235 - 0.03 * BR.tail];
-    const pts = xs.map((x, i) => { const y = ys[i] + by; const p = surf(shape, sx * x, y, Math.sqrt(Math.max(0.05, 1 - x * x - y * y))); return p.add(p.clone().normalize().multiplyScalar(0.0012)); });
-    const curve = new T.CatmullRomCurve3(pts), tub = 14, rad = 6, base = (fem ? 0.0056 : 0.0072) * BR.thick * 1.2;   /* 20261217n2: real brow thickness */ /* 20261030av: brows back from caterpillar */ /* 20261030au: heavier brow mass for rug distance */   /* 20261030aj: brows read across the rug */
+    const by = (sx < 0 ? A.browL : A.browR) * 0.5;
+    const xs = [0.12 + BR.gap * 0.8, 0.25, 0.39, 0.49 + 0.07 * BR.len];
+    const ys = [0.115, 0.138 + 0.020 * BR.arch, 0.140 + 0.022 * BR.arch, 0.112 - 0.018 * BR.tail];
+    const pts = xs.map((x, idx) => surf(shape, sx * x, ys[idx] + by, Math.sqrt(Math.max(0.1, 1 - x * x - ys[idx] * ys[idx]))).add(new T.Vector3(0, 0, 0.0014)));
+    const curve = new T.CatmullRomCurve3(pts), tub = q === 'low' ? 6 : 12, rad = 5, base = (fem ? 0.0033 : 0.0044) * BR.thick;
     const tg = new T.TubeGeometry(curve, tub, base, rad); const P = tg.attributes.position;
-    for (let i = 0; i <= tub; i++) { const cp = curve.getPointAt(i / tub), tt = i / tub, k = mix(1, 0.3, Math.pow(tt, 1.6)) * (tt < 0.08 ? 0.8 : 1);
+    for (let i = 0; i <= tub; i++) { const cp = curve.getPointAt(i / tub), tt = i / tub, k = mix(1, 0.28, Math.pow(tt, 1.5)) * (tt < 0.08 ? 0.78 : 1);
       for (let j = 0; j <= rad; j++) { const vi = i * (rad + 1) + j; const ox = P.getX(vi) - cp.x, oy = P.getY(vi) - cp.y, oz = P.getZ(vi) - cp.z;
-        P.setXYZ(vi, cp.x + ox * k, cp.y + oy * k * 1.15, cp.z + oz * k * 0.34); } }   /* 20261217n2: brow keeps vertical body */   /* 20261203a: brows lie on the skin */
+        P.setXYZ(vi, cp.x + ox * k, cp.y + oy * k * 1.05, cp.z + oz * k * 0.26); } }
     weld(tg); const m = add(headPivot, tg, browM, 0, 0, 0, faceFine); m.userData.browSide = sx;
   }
-  // lips + mouth
-  const lipCol = hexMix(hexMix(S.skin, 0x000000, 0.14), fem ? 0x9a4048 : 0x88504a, fem ? 0.3 : 0.2);   /* 20261203a: lips close to the skin's own tone, a soft sheen not gloss */
-  const lipM = stdMat('lip3' + lipCol + MODE, { color: linSkin(lipCol).multiplyScalar(0.74), roughness: 0.55 });   /* the head albedo carries painted shade; flat lips matched to it, not to the raw tone */ gameSkin(lipM, S.skin);
-  const mp = surf(shape, 0, -0.47, 0.88);
-  const mouthIn = add(headPivot, cached(geoCache, 'mouthIn', () => new T.SphereGeometry(1, 16, 10)), stdMat('mouthIn', { color: 0x1a0807, roughness: 0.9 }), mp.x, mp.y - 0.0025, mp.z - 0.007, faceFine);
-  mouthIn.scale.set(0.021, 0.0024, 0.006);
-  const teeth = add(headPivot, cached(geoCache, 'teeth', () => new T.BoxGeometry(0.026, 0.006, 0.01)), stdMat('teeth', { color: lin(0xe0d9ca), roughness: 0.3 }), mp.x, mp.y + 0.0005, mp.z - 0.0095, faceFine);
-  const lipU = add(headPivot, cached(geoCache, 'lipU' + q, () => lipGeo(true)), lipM, mp.x, mp.y + 0.0036, mp.z - 0.0048, faceFine);
-  lipU.scale.set(0.0225 * S.face.mouthW, 0.0058 * S.face.lip, 0.0088); lipU.rotation.z = A.mouth;
-  const lipL = add(headPivot, cached(geoCache, 'lipL' + q, () => lipGeo(false)), lipM, mp.x, mp.y - 0.0042, mp.z - 0.0054, faceFine);
-  lipL.scale.set(0.0205 * S.face.mouthW, 0.0072 * S.face.lip, 0.0096); lipL.rotation.z = A.mouth;
-  // nostrils
-  for (const sx of [-1, 1]) { const p = surf(shape, sx * 0.085 + A.nose, -0.265, 0.95); const m = add(headPivot, mouthIn.geometry, stdMat('nostril', { color: 0x2a1410, roughness: 1 }), p.x, p.y + 0.002, p.z - 0.008, faceFine); m.scale.set(0.0035, 0.0018, 0.0045); m.rotation.y = sx * 0.4; }
-  // ears
-  const earG = cached(geoCache, 'ear', () => { const g = new T.TorusGeometry(0.016, 0.0058, 8, 18, Math.PI * 1.55); g.rotateZ(-Math.PI * 0.28); return weld(g); });
+  // Lips with volume & Cupid's bow at ny = -0.52
+  const lipCol = hexMix(hexMix(S.skin, 0x000000, 0.14), fem ? 0x9c424a : 0x8a524c, fem ? 0.30 : 0.20);
+  const lipM = stdMat('lip5' + lipCol + MODE, { color: linSkin(lipCol).multiplyScalar(0.76), roughness: 0.60 }); gameSkin(lipM, S.skin);
+  const mp = surf(shape, 0, -0.49, 0.87);
+  const mouthIn = add(headPivot, cached(geoCache, 'mouthIn', () => new T.SphereGeometry(1, 14, 8)), stdMat('mouthIn', { color: 0x1a0807, roughness: 0.9 }), mp.x, mp.y - 0.0016, mp.z - 0.0058, faceFine);
+  mouthIn.scale.set(0.0185, 0.0018, 0.005);
+  const teeth = add(headPivot, cached(geoCache, 'teeth', () => new T.BoxGeometry(0.023, 0.0052, 0.009)), stdMat('teeth', { color: lin(0xe0d9ca), roughness: 0.3 }), mp.x, mp.y + 0.0004, mp.z - 0.0082, faceFine);
+  const lipU = add(headPivot, cached(geoCache, 'lipU' + q, () => lipGeo(true)), lipM, mp.x, mp.y + 0.0028, mp.z - 0.0038, faceFine);
+  lipU.scale.set(0.0195 * S.face.mouthW, 0.0042 * S.face.lip, 0.0060); lipU.rotation.z = A.mouth;
+  const lipL = add(headPivot, cached(geoCache, 'lipL' + q, () => lipGeo(false)), lipM, mp.x, mp.y - 0.0030, mp.z - 0.0042, faceFine);
+  lipL.scale.set(0.0180 * S.face.mouthW, 0.0048 * S.face.lip, 0.0064); lipL.rotation.z = A.mouth;
+  // Nostrils under alar wings (ny = -0.305)
+  for (const sx of [-1, 1]) { const p = surf(shape, sx * 0.078, -0.305, 0.95); const m = add(headPivot, mouthIn.geometry, stdMat('nostril', { color: 0x26120e, roughness: 1 }), p.x, p.y + 0.0015, p.z - 0.0065, faceFine); m.scale.set(0.0032, 0.0016, 0.0040); m.rotation.y = sx * 0.4; }
+  // Ears placed at eye level (top near ny=+0.06, bottom near nose base ny=-0.26, centered ny=-0.08)
+  const earG = cached(geoCache, 'ear5', () => { const g = new T.TorusGeometry(0.014, 0.0044, 8, 16, Math.PI * 1.55); g.rotateZ(-Math.PI * 0.28); return weld(g); });
   const earB = cached(geoCache, 'earb', () => weld(new T.SphereGeometry(1, 14, 10)));
   const earM = earMat(S);
-  for (const sx of [-1, 1]) { const p = surf(shape, sx, -0.02, -0.08);
-    const eg = new T.Group(); eg.position.set(p.x + sx * 0.002, p.y, p.z); eg.rotation.y = sx * 1.1; headPivot.add(eg);
-    const e1 = add(eg, earG, earM); e1.scale.set(1.15, 1.6 * S.face.ear, 1.15); const e2 = add(eg, earB, earM, -0.002 * sx, -0.001, -0.004); e2.scale.set(0.015, 0.034 * S.face.ear, 0.006); }
+  for (const sx of [-1, 1]) { const p = surf(shape, sx, -0.08, -0.08);
+    const eg = new T.Group(); eg.position.set(p.x + sx * 0.001, p.y, p.z); eg.rotation.set(0, sx * 1.18, -sx * 0.10); headPivot.add(eg);
+    const e1 = add(eg, earG, earM); e1.scale.set(0.96, 1.32 * S.face.ear, 0.90);
+    const e2 = add(eg, earB, earM, -0.002 * sx, -0.001, -0.0035); e2.scale.set(0.012, 0.025 * S.face.ear, 0.005); }
   // hair shell: geometry gives volume, a painted alpha mask gives a clean, strand-broken hairline
   let hairShell = null;
   if (S.style !== 'bald') {
@@ -892,27 +952,26 @@ export function makeCharacter(THREE, opts = {}) {
     if (S.style === 'long') { const lg = gb('longhair', () => loft([{ y: 0, w: .085, d: .03 }, { y: -0.08, w: .095, d: .03 }, { y: -0.2, w: .1, d: .025 }, { y: -0.25, w: .085, d: .015 }], seg));
       add(headPivot, lg, hairM, 0, -0.04, -0.07).rotation.x = 0.1; }
   }
-  // facial hair: 'stubble' (painted), 'moustache', 'kaiser', 'short', 'full'
+  // facial hair: 'stubble' (painted), 'moustache', 'kaiser', 'short', 'full' — aligned to nose (-0.30) & mouth (-0.52)
   const bd = S.beard;
   if (bd === 'short' || bd === 'full') {
     const full = bd === 'full';
     const bs = sphereGeo(QQ.head[0], QQ.head[1], (nx, ny, nz, o) => { shape(nx, ny, nz, o); const ax = Math.abs(nx);
-      let m = sstep(-0.12, -0.32, ny) * sstep(-0.35, 0.1, nz) * sstep(0.98, 0.75, ax);
-      m = Math.max(m, sstep(-0.3, -0.36, ny) * sstep(0.05, 0.12, ax) * sstep(0.2, 0.6, nz));
-      m *= 1 - G2(nx * 1.1, (ny + 0.47) * 2.2, 0.22) * 0.97 * sstep(0.4, 0.8, nz);
-      if (!full) m *= sstep(-0.42, -0.6, ny) + G2(nx, ny + 0.37, 0.18);
-      /* 20261203a: a continuous edge (the old step at m = 0.05 left a stair-stepped block of a beard); below the edge it sinks into the skin */
-      const k = mix(0.985, 1 + (full ? 0.045 : 0.026), sstep(0.02, 0.5, m)); o[0] *= k; o[1] *= k; o[2] *= k; return o; });
+      let m = sstep(-0.20, -0.38, ny) * sstep(-0.35, 0.1, nz) * sstep(0.96, 0.72, ax);
+      m = Math.max(m, sstep(-0.34, -0.40, ny) * sstep(0.04, 0.11, ax) * sstep(0.2, 0.6, nz));
+      m *= 1 - G2(nx * 1.1, (ny + 0.52) * 2.3, 0.21) * 0.97 * sstep(0.4, 0.8, nz);
+      if (!full) m *= sstep(-0.46, -0.64, ny) + G2(nx, ny + 0.42, 0.17);
+      const k = mix(0.985, 1 + (full ? 0.040 : 0.022), sstep(0.02, 0.5, m)); o[0] *= k; o[1] *= k; o[2] *= k; return o; });
     add(headPivot, bs, beardMat(S, q), 0, 0, 0.0005);
   }
   if (bd === 'moustache' || bd === 'kaiser') {
     const kai = bd === 'kaiser';
     for (const sx of [-1, 1]) {
-      const raw = kai ? [[0.015, -0.33, 0], [0.12, -0.355, 0.002], [0.26, -0.39, 0.004], [0.40, -0.36, 0.012], [0.50, -0.24, 0.022], [0.53, -0.10, 0.03], [0.52, 0.0, 0.034]]
-        : [[0.015, -0.33, 0], [0.12, -0.35, 0.001], [0.24, -0.39, 0.002], [0.30, -0.44, 0.002]];
-      const pts = raw.map(([x, y, out]) => { const p = surf(shape, sx * Math.min(x, 0.45), y, Math.sqrt(Math.max(0.1, 1 - Math.min(x, 0.45) ** 2 - y * y)));
-        if (x > 0.45) p.x += sx * (x - 0.45) * 0.07; return p.add(new T.Vector3(sx * out * 0.2, 0, 0.003 + out)); });
-      const curve = new T.CatmullRomCurve3(pts), tub = kai ? 28 : 12, rad = 7, base = kai ? 0.0058 : 0.004;
+      const raw = kai ? [[0.015, -0.39, 0], [0.11, -0.415, 0.002], [0.24, -0.45, 0.004], [0.37, -0.42, 0.011], [0.46, -0.31, 0.020], [0.49, -0.18, 0.027], [0.48, -0.09, 0.030]]
+        : [[0.015, -0.39, 0], [0.11, -0.41, 0.001], [0.22, -0.445, 0.002], [0.28, -0.49, 0.002]];
+      const pts = raw.map(([x, y, out]) => { const p = surf(shape, sx * Math.min(x, 0.44), y, Math.sqrt(Math.max(0.1, 1 - Math.min(x, 0.44) ** 2 - y * y)));
+        if (x > 0.44) p.x += sx * (x - 0.44) * 0.065; return p.add(new T.Vector3(sx * out * 0.2, 0, 0.0025 + out)); });
+      const curve = new T.CatmullRomCurve3(pts), tub = kai ? 24 : 12, rad = 6, base = kai ? 0.0050 : 0.0036;
       const tg = new T.TubeGeometry(curve, tub, base, rad); const P = tg.attributes.position;
       for (let i = 0; i <= tub; i++) { const cp = curve.getPointAt(i / tub), tt = i / tub;
         const k = kai ? mix(0.75, 1, sstep(0, 0.25, tt)) * mix(1, 0.12, sstep(0.25, 1, tt)) : mix(1, 0.45, tt);
@@ -922,11 +981,11 @@ export function makeCharacter(THREE, opts = {}) {
   }
   if (S.glasses) {
     const gm = stdMat('frame', { color: 0x151515, roughness: 0.3, metalness: 0.4 }), lens = stdMat('lens', { color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.12 });
-    for (const sx of [-1, 1]) { const p = surf(shape, sx * 0.33, 0.1, 0.94);
-      const rg = add(headPivot, cached(geoCache, 'gl', () => new T.TorusGeometry(0.019, 0.0013, 6, 24)), gm, p.x, p.y, p.z + 0.012, faceFine); rg.scale.set(1.15, 0.85, 1);
-      const ln = add(headPivot, cached(geoCache, 'lens', () => new T.CircleGeometry(0.019, 20)), lens, p.x, p.y, p.z + 0.012, faceFine); ln.scale.set(1.15, 0.85, 1);
-      const arm = add(headPivot, cached(geoCache, 'glarm', () => new T.BoxGeometry(0.0018, 0.0018, 0.1)), gm, surf(shape, sx, 0.1, 0.1).x + sx * 0.004, p.y, p.z - 0.045, faceFine); }
-    const p = surf(shape, 0, 0.12, 1); add(headPivot, cached(geoCache, 'bridge', () => new T.BoxGeometry(0.016, 0.0018, 0.0018)), gm, 0, p.y, p.z + 0.008, faceFine);
+    for (const sx of [-1, 1]) { const p = surf(shape, sx * 0.35, 0.00, 0.94);
+      const rg = add(headPivot, cached(geoCache, 'gl', () => new T.TorusGeometry(0.0185, 0.0012, 6, 24)), gm, p.x, p.y, p.z + 0.011, faceFine); rg.scale.set(1.15, 0.85, 1);
+      const ln = add(headPivot, cached(geoCache, 'lens', () => new T.CircleGeometry(0.0185, 20)), lens, p.x, p.y, p.z + 0.011, faceFine); ln.scale.set(1.15, 0.85, 1);
+      const arm = add(headPivot, cached(geoCache, 'glarm', () => new T.BoxGeometry(0.0018, 0.0018, 0.10)), gm, surf(shape, sx, 0.01, 0.08).x + sx * 0.004, p.y + 0.002, p.z - 0.044, faceFine); }
+    const p = surf(shape, 0, 0.02, 1); add(headPivot, cached(geoCache, 'bridge', () => new T.BoxGeometry(0.016, 0.0018, 0.0018)), gm, 0, p.y, p.z + 0.009, faceFine);
   }
   let skirt = null;
   // --- clothing on torso ---
@@ -1261,7 +1320,7 @@ export function makeCharacter(THREE, opts = {}) {
     // blink
     st.nextBlink -= dt; if (st.nextBlink <= 0) { st.blink = 0.14; st.nextBlink = 2 + rr() * 4; }
     st.blink = Math.max(0, st.blink - dt); const bl = st.blink > 0 ? Math.sin((1 - st.blink / 0.14) * Math.PI) : 0;
-    for (const l of lids) l.rotation.x = l.userData.up > 0 ? mix(-0.50 + S.face.lidDrop, 0.4, bl) + st.lookPitch * 0.3 : mix(0.37, 0.3, bl);   // resting lids cover the top of the iris and meet the bottom of it: an almond, not a stare
+    for (const l of lids) { const up = l.userData.up > 0; l.scale.y = up ? mix(1.0, 1.55, bl) : mix(1.0, 1.22, bl); l.rotation.x = up ? mix(-0.56 + S.face.lidDrop, 0.32, bl) + st.lookPitch * 0.3 : mix(0.42, 0.22, bl); }
     for (const e of eyes) { e.rotation.y = st.lookYaw * 0.3; e.rotation.x = st.lookPitch * 0.4; }
     // speech
     let jt = 0;
@@ -1269,9 +1328,9 @@ export function makeCharacter(THREE, opts = {}) {
       jt = clamp(0.45 + 0.35 * s1 * s2 + 0.25 * s3) * (Math.sin(st.talkT * 1.3) > -0.85 ? 1 : 0); }
     st.jaw += (jt - st.jaw) * Math.min(1, dt * 18);
     const j = st.jaw;
-    lipL.position.y = mp.y - 0.0042 - j * 0.007; lipU.position.y = mp.y + 0.0036 + j * 0.0012;
-    mouthIn.scale.y = 0.0015 + j * 0.0065; teeth.position.y = mp.y + 0.0005 + j * 0.0004;
-    lipU.scale.x = 0.0225 * S.face.mouthW * (1 - j * 0.15); lipL.scale.x = 0.0205 * S.face.mouthW * (1 - j * 0.12);
+    lipL.position.y = mp.y - 0.0034 - j * 0.0065; lipU.position.y = mp.y + 0.0030 + j * 0.0010;
+    mouthIn.scale.y = 0.0015 + j * 0.0060; teeth.position.y = mp.y + 0.0004 + j * 0.0004;
+    lipU.scale.x = 0.0205 * S.face.mouthW * (1 - j * 0.15); lipL.scale.x = 0.0188 * S.face.mouthW * (1 - j * 0.12);
     const bu = state.talking ? Math.max(0, Math.sin(st.talkT * 0.9)) * 0.0025 : 0;
     st.browUp += (bu - st.browUp) * Math.min(1, dt * 5); for (const b of browMeshes) b.position.y = st.browUp;
   }
