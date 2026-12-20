@@ -1,0 +1,675 @@
+// NPC life: the people in the save keep their own day. Schedules by the clock, routes over the
+// navigation graph, polite avoidance, seats, knots of conversation, greetings and levels of detail;
+// and a seated House that fills for the five o'clock vote.
+import * as THREE from 'three';
+import { buildCharacter, characterGeometry, characterMaterial, randomLook } from './rig.js';
+import { Animator } from './anim.js';
+import { insideCapitol } from '../world/capitol.js';
+import { clamp, damp, dampAngle, lerp, rng, hashStr, bus } from '../util.js';
+
+const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _sph = new THREE.Sphere(), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s3 = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+const ABSENT = new Set(['away', 'govoffice', 'pale']);
+const Y = 3, YB = -2;
+const PARTY_TIE = { FED: 0xa45f27, COM: 0x1c5f66, IND: 0x5b6670, OWN: 0x6b3fa0 };
+
+// ------------------------------------------------------------------ navigation graph
+export class Nav {
+  constructor(B, phys) {
+    this.B = B; this.phys = phys; this.N = B.nodes;
+    this.list = [...B.nodes.values()];
+    for (const n of this.list) if (!n.room) n.room = B.roomAt(n.x, n.y + 0.5, n.z)?.key || null;
+    this.cache = new Map();
+    this.adj = new Map();
+    const link = (a, b) => { if (!a || !b || a === b) return; if (!this.adj.has(a)) this.adj.set(a, new Set()); if (!this.adj.has(b)) this.adj.set(b, new Set()); this.adj.get(a).add(b); this.adj.get(b).add(a); };
+    for (const n of this.list) for (const id of n.adj) link(n.room, this.N.get(id)?.room);
+    link('steps', 'portico'); link('portico', 'corridor'); link('steps', 'plaza');
+    this.visCache = new Map();
+  }
+  // rooms you can plausibly see from a room: it, its neighbours and theirs
+  visible(room) {
+    if (!this.adj.has(room)) return null;
+    if (this.visCache.has(room)) return this.visCache.get(room);
+    const out = new Set([room]);
+    for (const a of this.adj.get(room) || []) { out.add(a); for (const b of this.adj.get(a) || []) out.add(b); }
+    this.visCache.set(room, out); return out;
+  }
+  // clear line at chest height (low furniture doesn't block)
+  los(ax, ay, az, bx, by, bz) {
+    _v.set(ax, ay + 1.05, az); _d.set(bx - ax, by - ay, bz - az);
+    const L = _d.length(); if (L < 0.05) return true;
+    _d.multiplyScalar(1 / L);
+    return this.phys.raycast(_v, _d, L) >= L - 0.2;
+  }
+  nearest(x, y, z) {
+    const c = [];
+    for (const n of this.list) { const dy = Math.abs(n.y - y); if (dy > 2.4) continue; c.push([(n.x - x) ** 2 + (n.z - z) ** 2 + dy * dy * 6, n]); }
+    c.sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < Math.min(6, c.length); i++) if (this.los(x, y, z, c[i][1].x, c[i][1].y, c[i][1].z)) return c[i][1];
+    return c[0]?.[1] || null;
+  }
+  path(a, b) {
+    const key = a.id + '>' + b.id; if (this.cache.has(key)) return this.cache.get(key);
+    const N = this.N, g = new Map([[a.id, 0]]), f = new Map(), from = new Map(), open = new Set([a.id]);
+    const h = (n) => Math.hypot(n.x - b.x, (n.y - b.y) * 2, n.z - b.z);
+    f.set(a.id, h(a));
+    let out = null;
+    while (open.size) {
+      let cur = null, bf = Infinity; for (const id of open) { const v = f.get(id); if (v < bf) { bf = v; cur = id; } }
+      if (cur === b.id) { out = [b]; let c = b.id; while (from.has(c)) { c = from.get(c); out.push(N.get(c)); } out.reverse(); break; }
+      open.delete(cur); const cn = N.get(cur);
+      for (const nid of cn.adj) {
+        const nn = N.get(nid), tg = g.get(cur) + Math.hypot(nn.x - cn.x, (nn.y - cn.y) * 1.5, nn.z - cn.z);
+        if (tg < (g.get(nid) ?? Infinity)) { from.set(nid, cur); g.set(nid, tg); f.set(nid, tg + h(nn)); open.add(nid); }
+      }
+    }
+    this.cache.set(key, out); return out;
+  }
+  // points from p to q: string-pulled at both ends
+  route(p, q) {
+    const dist = Math.hypot(q.x - p.x, q.z - p.z);
+    if (Math.abs(p.y - q.y) < 0.6 && dist < 16 && this.los(p.x, p.y, p.z, q.x, q.y, q.z)) return [{ x: q.x, y: q.y, z: q.z }];
+    const a = this.nearest(p.x, p.y, p.z), b = this.nearest(q.x, q.y, q.z);
+    if (!a || !b) return [{ x: q.x, y: q.y, z: q.z }];
+    const ids = this.path(a, b) || [a, b];
+    const pts = ids.map(n => ({ x: n.x, y: n.y, z: n.z }));
+    if (pts.length > 1 && Math.abs(pts[1].y - p.y) < 0.6 && this.los(p.x, p.y, p.z, pts[1].x, pts[1].y, pts[1].z)) pts.shift();
+    if (pts.length > 1) { const s = pts[pts.length - 2]; if (Math.abs(s.y - q.y) < 0.6 && this.los(s.x, s.y, s.z, q.x, q.y, q.z)) pts.pop(); }
+    pts.push({ x: q.x, y: q.y, z: q.z });
+    return pts;
+  }
+}
+
+// where to stand before sitting down: behind a chair at a desk, in front of a sofa
+export function approach(s) { const k = s.kind === 'sofa' ? 0.75 : -0.62; return { x: s.x + Math.sin(s.yaw) * k, y: s.y - 0.46, z: s.z + Math.cos(s.yaw) * k }; }
+
+// ------------------------------------------------------------------ one person
+class NPC {
+  constructor(cast, d) {
+    this.cast = cast; this.id = d.id ?? null; this.p = d.p || null; this.name = d.name; this.role = d.role; this.kind = d.kind || d.role;
+    this.look = d.look; this.gait = d.gait ?? 0.5; this.seed = d.seed; this.tie = d.tie ?? 0x2a2d33; this.party = d.party || 'IND';
+    this.pos = new THREE.Vector3(d.x, d.y, d.z); this.yaw = d.yaw ?? 0; this.vel = new THREE.Vector3();
+    const r = rng(d.seed * 31 + 7); this.r = r;
+    this.speed = 1.22 + r() * 0.26 - (this.look[18] ?? 0.4) * 0.12;
+    this.state = 'idle'; this.goal = null; this.goalKey = ''; this.path = null; this.pi = 0; this.segFrom = { x: 0, y: 0, z: 0 };
+    this.seat = null; this.knot = null; this.wait = 0; this.stuck = 0; this.lastD = 0;
+    this.rig = null; this.anim = null; this.lvl = -1; this.geos = [null, null, null]; this.shown = false; this.onScreen = false; this.active = false;
+    this.inside = insideCapitol(d.x, d.y + 0.5, d.z); this.insideT = 0; this.roomKey = null;
+    this.barkT = 0; this.lookW = 0; this.talking = 0; this.mouthT = 0; this.writing = 0; this.writeT = r() * 10;
+    this.homeGoal = null; this.dist = 1e9; this.focus = false; this.script = null; this.talkPlayer = 0;
+    this.ctx = { vel: this.vel, grounded: true, ground: null, look: null, mouth: 0, sit: 0, talk: 0, seatTop: null, desk: false, write: 0, clap: 0, wave: 0, point: 0, kneel: 0, drive: 0, accel: 0 };
+    this.lookV = new THREE.Vector3();
+  }
+  // eye level: from the head bone when the body is drawn (so a seated or turning head is right), else estimated
+  get head() {
+    if (this.rig && this.shown) { const k = this.rig.dims.eyeY / 1.684; return this.rig.bones.head.localToWorld(_s3.set(0, 0.111 * k, 0.035 * k)); }
+    return _s3.set(this.pos.x, this.pos.y + (this.rig ? this.rig.dims.eyeY : 1.62) * (this.state === 'sit' ? 0.74 : 1), this.pos.z);
+  }
+
+  ensureRig() {
+    if (this.rig) return;
+    const r = buildCharacter(this.look, { detail: 2, seed: this.seed, tie: this.tie, material: characterMaterial() });
+    r.mesh.position.copy(this.pos); this.pos = r.mesh.position; r.mesh.rotation.y = this.yaw;
+    r.mesh.visible = false; r.mesh.castShadow = false;
+    this.rig = r; this.geos[2] = r.mesh.geometry; this.lvl = 2;
+    this.anim = new Animator(r, { gait: this.gait, seed: this.seed }); this.anim.lod = 2;
+    this.ctx.ground = (x, z, y) => this.cast.phys.groundAt(x, z, y, 0);
+    if (this.state === 'sit' && this.seat) { this.ctx.sit = 1; this.ctx.seatTop = this.seat.y; this.ctx.desk = this.seat.kind === 'desk' || this.seat.kind === 'cab'; }
+    for (let i = 0; i < 12; i++) this.anim.update(1 / 15, this.ctx);
+    this.cast.scene.add(r.mesh);
+  }
+  setLevel(l) {
+    if (!this.rig || l === this.lvl) return;
+    let fresh = false;
+    if (!this.geos[l]) { if (!this.cast.mayBuild(l)) return; this.geos[l] = characterGeometry(this.look, { detail: l, seed: this.seed, tie: this.tie }).geo; fresh = true; }
+    // switch to the new mesh before the cache trims: built() drops levels nobody is using, and this one is now in use
+    this.rig.mesh.geometry = this.geos[l]; this.lvl = l;
+    if (fresh) this.cast.built(this, l);
+    this.rig.mesh.castShadow = l <= 1;
+  }
+  dropLevel(l) { if (this.geos[l] && this.lvl !== l) { this.geos[l].dispose(); this.geos[l] = null; } }
+  show(v) { if (this.shown === v) return; this.shown = v; if (this.rig) this.rig.mesh.visible = v; }
+
+  // ---- plans
+  setGoal(g) {
+    this.goal = g; this.goalKey = g.key;
+    if (this.knot) { this.knot.members.delete(this); this.knot = null; }
+    if (g.type === 'gone' && this.state === 'gone') return;
+    if (this.state === 'gone') { const e = g.enter || this.cast.exitFor(this); this.pos.set(e.x, e.y, e.z); this.state = 'idle'; this.inside = insideCapitol(e.x, e.y + 0.5, e.z); }
+    const tgt = this.targetOf(g);
+    const from = { x: this.pos.x, y: this.pos.y, z: this.pos.z };
+    let pts;
+    if (this.seat) {   // stand up first: step back out of the seat
+      const ap = approach(this.seat); this.seat.taken = null; this.seat = null;
+      from.x = ap.x; from.y = ap.y; from.z = ap.z;
+      pts = [{ x: ap.x, y: ap.y, z: ap.z }, ...this.cast.nav.route(from, tgt)];
+    } else pts = this.cast.nav.route(from, tgt);
+    if (g.type === 'seat') g.seat.taken = this;
+    this.path = pts; this.pi = 0; this.segFrom = { x: this.pos.x, y: this.pos.y, z: this.pos.z }; this.state = 'walk'; this.stuck = 0;
+  }
+  targetOf(g) {
+    if (g.type === 'seat') return approach(g.seat);
+    if (g.type === 'gone') return g.exit || this.cast.exitFor(this);
+    return { x: g.x, y: g.y, z: g.z };
+  }
+  // put straight at the goal (start of day, or teleports while nobody is looking)
+  placeAt(g) {
+    this.goal = g; this.goalKey = g.key; this.path = null; this.vel.set(0, 0, 0);
+    if (g.type === 'seat') { const s = g.seat; s.taken = this; this.seat = s; this.pos.set(s.x, s.y - 0.46, s.z); this.yaw = s.yaw; this.state = 'sit'; if (this.anim) this.anim.sit = 1; }
+    else if (g.type === 'gone') { this.state = 'gone'; this.show(false); }
+    else { this.pos.set(g.x, g.y, g.z); this.yaw = g.yaw ?? this.yaw; this.state = 'idle'; if (g.knot) this.joinKnot(g.knot); }
+    this.where();
+    if (this.rig) this.rig.mesh.rotation.y = this.yaw;
+  }
+  joinKnot(k) { this.knot = k; k.members.add(this); }
+  // a conversation with you: stop, turn, listen; speak(sec) moves the mouth
+  hold(on) {
+    if (on) { if (this.held) return; this.held = { state: this.state, goal: this.goal }; if (this.state === 'walk') { this.path = null; this.state = 'idle'; this.vel.set(0, 0, 0); } }
+    else if (this.held) { const h = this.held; this.held = null; this.talkPlayer = 0; if (h.state === 'walk' && h.goal) this.setGoal(h.goal); }
+  }
+  speak(sec) { this.talkPlayer = sec; }
+  where() { this.inside = insideCapitol(this.pos.x, this.pos.y + 0.5, this.pos.z); this.roomKey = this.cast.B.roomAt(this.pos.x, this.pos.y + 0.6, this.pos.z)?.key || null; }
+  arrive() {
+    const g = this.goal; this.path = null; this.vel.set(0, 0, 0);
+    if (!g) { this.state = 'idle'; return; }
+    if (g.type === 'seat') { this.state = 'sit'; this.seat = g.seat; g.seat.taken = this; }
+    else if (g.type === 'gone') { this.state = 'gone'; this.show(false); }
+    else { this.state = 'idle'; if (g.knot) this.joinKnot(g.knot); if (g.type === 'wander') this.wait = 8 + this.r() * 26; }
+  }
+
+  // ---- movement along the route
+  follow(dt, C) {
+    const P = this.path; if (!P || this.pi >= P.length) { this.arrive(); return; }
+    const t = P[this.pi], last = this.pi === P.length - 1;
+    let dx = t.x - this.pos.x, dz = t.z - this.pos.z; const dist = Math.hypot(dx, dz);
+    if (dist < (last ? 0.16 : 0.55)) { this.segFrom = t; this.pi++; if (this.pi >= P.length) this.arrive(); return; }
+    dx /= dist; dz /= dist;
+    let sp = this.speed * (last ? clamp(dist / 0.9, 0.4, 1) : 1);
+    if (this.active) {
+      const av = this.cast.avoid(this, dx, dz);
+      dx += av.x; dz += av.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; sp *= av.slow;
+    }
+    const k = this.active ? 6 : 30;
+    this.vel.x = damp(this.vel.x, dx * sp, k, dt); this.vel.z = damp(this.vel.z, dz * sp, k, dt);
+    this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
+    // height: on the floor when someone can see; along the segment otherwise
+    const f = this.segFrom, segL = Math.hypot(t.x - f.x, t.z - f.z) || 1, u = clamp(1 - dist / segL, 0, 1), yLine = lerp(f.y, t.y, u);
+    if (this.active) {
+      const gy = this.cast.phys.groundAt(this.pos.x, this.pos.z, this.pos.y + 0.36, 0);
+      this.pos.y = gy > -1e8 && gy > this.pos.y - 0.9 ? damp(this.pos.y, gy, 16, dt) : damp(this.pos.y, yLine, 6, dt);
+    } else this.pos.y = yLine;
+    const vs = Math.hypot(this.vel.x, this.vel.z);
+    if (vs > 0.08) this.yaw = dampAngle(this.yaw, Math.atan2(this.vel.x, this.vel.z), 7, dt);
+    // stuck: no progress toward the waypoint for a while
+    if (dist > this.lastD - 0.002) this.stuck += dt; else this.stuck = Math.max(0, this.stuck - dt * 2);
+    this.lastD = dist;
+    if (this.stuck > (this.onScreen ? 6 : 1.5)) { this.pos.x = t.x; this.pos.z = t.z; this.pos.y = t.y; this.stuck = 0; }
+    this.insideT -= dt; if (this.insideT < 0) { this.insideT = 0.4; this.where(); }
+  }
+
+  tick(dt, C) {
+    const ctx = this.ctx;
+    ctx.sit = 0; ctx.seatTop = null; ctx.desk = false; ctx.write = 0; ctx.talk = 0; ctx.mouth = 0; ctx.look = null; ctx.wave = 0; ctx.point = 0; ctx.clap = 0; ctx.hand = 0;
+    if (this.state === 'gone') return;
+    if (this.handUp > 0) { this.handUp = Math.max(0, this.handUp - dt); ctx.hand = 1; } // a hand up for a question
+    if (this.state === 'walk') this.follow(dt, C);
+    else {
+      this.vel.x = damp(this.vel.x, 0, 10, dt); this.vel.z = damp(this.vel.z, 0, 10, dt);
+      if (this.state === 'sit' && this.seat) {
+        const s = this.seat;
+        this.pos.x = damp(this.pos.x, s.x, 8, dt); this.pos.z = damp(this.pos.z, s.z, 8, dt); this.pos.y = damp(this.pos.y, s.y - 0.46, 8, dt);
+        this.yaw = dampAngle(this.yaw, s.yaw, 6, dt);
+        ctx.sit = 1; ctx.seatTop = s.y; ctx.desk = s.kind === 'desk' || s.kind === 'cab';
+        if (s.kind === 'desk') { this.writeT -= dt; if (this.writeT < 0) { this.writing = this.writing ? 0 : 1; this.writeT = this.writing ? 4 + this.r() * 10 : 6 + this.r() * 16; } ctx.write = this.writing; }
+      } else if (this.state === 'idle') {
+        const g = this.goal;
+        if (this.knot) { const k = this.knot; this.yaw = dampAngle(this.yaw, Math.atan2(k.x - this.pos.x, k.z - this.pos.z), 4, dt); }
+        else if (g && g.yaw != null) this.yaw = dampAngle(this.yaw, g.yaw, 3, dt);
+        if (g && g.type === 'wander' && !this.held) { this.wait -= dt; if (this.wait <= 0) this.cast.reWander(this); }
+      }
+    }
+    // conversation in a knot
+    if (this.knot && this.state === 'idle') {
+      const k = this.knot;
+      if (k.speaker === this) { ctx.talk = 1; this.mouthT += dt; ctx.mouth = Math.max(0, Math.sin(this.mouthT * 13) * Math.sin(this.mouthT * 3.7 + 1)) * 0.8; }
+      else if (k.speaker && k.speaker.shown) { ctx.look = this.lookV.copy(k.speaker.head); }
+    }
+    // the player draws the eye
+    if (this.talkPlayer > 0 || this.held) {
+      this.talkPlayer = Math.max(0, this.talkPlayer - dt); ctx.look = this.lookV.copy(C.playerHead); ctx.talk = this.talkPlayer > 0.4 ? 1 : 0;
+      this.mouthT += dt; ctx.mouth = ctx.talk ? Math.max(0, Math.sin(this.mouthT * 12) * Math.sin(this.mouthT * 3.1)) * 0.85 : 0;
+      if (this.state === 'idle') this.yaw = dampAngle(this.yaw, Math.atan2(C.playerPos.x - this.pos.x, C.playerPos.z - this.pos.z), 5, dt);
+    } else if (this.dist < 5 && this.state !== 'walk') {
+      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), px = C.playerPos.x - this.pos.x, pz = C.playerPos.z - this.pos.z, pl = Math.hypot(px, pz) || 1;
+      if ((fx * px + fz * pz) / pl > -0.1 && (this.dist < 2.6 || C.playerSpeed > 0.4)) ctx.look = this.lookV.copy(C.playerHead);
+    }
+    if (this.rig) this.rig.mesh.rotation.y = this.yaw;
+  }
+}
+
+// ------------------------------------------------------------------ the House, seated
+class HouseCrowd {
+  constructor(scene, cap, parties) {
+    this.seats = cap.seats.house.slice().sort((a, b) => a.ang - b.ang || a.row - b.row);
+    const n = this.seats.length, byParty = [];
+    // west to east as the Speaker sees it: Federalists, the Second Order in the middle, the Commonwealth
+    const fed = parties.FED ?? 80, own = parties.OWN ?? 19;
+    this.seats.forEach((s, i) => { s.party = i < fed ? 'FED' : i < fed + own ? 'OWN' : 'COM'; byParty.push(s.party); });
+    this.meshes = []; this.slots = [];
+    const mat = characterMaterial();
+    const variants = {};
+    for (const party of ['FED', 'OWN', 'COM']) {
+      variants[party] = [];
+      for (let v = 0; v < 3; v++) {
+        const seed = hashStr(party + v) % 100000;
+        const look = randomLook(seed, { fem: v === 1 });
+        const g = bakeSeated(look, seed, PARTY_TIE[party]);
+        const list = this.seats.filter((s, i) => s.party === party && (hashStr(s.id || ('h' + i)) % 3) === v);
+        const im = new THREE.InstancedMesh(g, mat, Math.max(1, list.length));
+        im.castShadow = false; im.receiveShadow = true; im.userData.zone = 'in'; im.userData.rooms = ['floor'];
+        im.count = list.length;
+        list.forEach((s, j) => { this.slots.push({ im, j, s }); _q.setFromAxisAngle(UP, s.yaw); im.setMatrixAt(j, _m4.compose(_v.set(s.x, s.y - 0.46, s.z), _q, _s3.set(1, 1, 1))); });
+        im.computeBoundingSphere();
+        scene.add(im); this.meshes.push(im);
+      }
+    }
+    for (const sl of this.slots) { const s = sl.s; const h = hashStr(String(s.id)); sl.arrive = (h % 997) / 997; sl.stay = ((h >> 3) % 991) / 991; }
+    this.lastKey = '';
+  }
+  // fill: share of the House present; reserved seats are left to named members
+  update(minute) {
+    const h = minute / 60;
+    let fill = 0;
+    if (h >= 9 && h < 16.3) fill = 0.34;
+    else if (h >= 16.3 && h < 16.9) fill = lerp(0.34, 0.97, (h - 16.3) / 0.6);
+    else if (h >= 16.9 && h < 17.75) fill = 0.97;
+    else if (h >= 17.75 && h < 18.4) fill = lerp(0.97, 0.12, (h - 17.75) / 0.65);
+    else if (h >= 18.4 && h < 19.5) fill = 0.12;
+    const key = Math.round(fill * 60) + '|' + this.seats.filter(s => s.taken).length;
+    if (key === this.lastKey) return; this.lastKey = key;
+    for (const sl of this.slots) {
+      const s = sl.s, on = !s.taken && !s.res && sl.arrive < fill;
+      if (on) { _q.setFromAxisAngle(UP, s.yaw); _m4.compose(_v.set(s.x, s.y - 0.46, s.z), _q, _s3.set(1, 1, 1)); }
+      else _m4.makeScale(0, 0, 0);
+      sl.im.setMatrixAt(sl.j, _m4);
+    }
+    for (const im of this.meshes) im.instanceMatrix.needsUpdate = true;
+  }
+}
+
+// pose a crowd figure in a seat and freeze it into plain geometry
+function bakeSeated(look, seed, tie) {
+  const rig = buildCharacter(look, { detail: 2, seed, tie });
+  const anim = new Animator(rig, { seed });
+  const ctx = { vel: new THREE.Vector3(), grounded: true, sit: 1, seatTop: 0.46, desk: true, ground: () => 0 };
+  for (let i = 0; i < 90; i++) anim.update(1 / 30, ctx);
+  rig.mesh.updateMatrixWorld(true);
+  const src = rig.mesh.geometry, pos = src.attributes.position, out = new Float32Array(pos.count * 3), v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); rig.mesh.applyBoneTransform(i, v); out[i * 3] = v.x; out[i * 3 + 1] = v.y; out[i * 3 + 2] = v.z; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(out, 3));
+  for (const k of ['color', 'aRough', 'aStr']) g.setAttribute(k, src.attributes[k]);
+  g.setIndex(src.index); g.computeVertexNormals(); g.computeBoundingSphere();
+  return g;
+}
+
+// ------------------------------------------------------------------ the cast
+export class Cast {
+  constructor({ scene, phys, B, cap, seed, nav, wet = false }) {
+    this.scene = scene; this.phys = phys; this.B = B; this.cap = cap; this.seed = seed; this.wet = wet;
+    this.nav = nav || new Nav(B, phys);
+    this.list = []; this.byId = new Map(); this.knots = [];
+    this.lvl1 = []; this.lvl0 = []; this.budget = 0; this.lastMin = -1;
+    this.grid = new Map(); this.barkCool = 0; this.minute = seed.clock.minute;
+    this.exits = ['plE', 'plNE', 'plSE'].map(id => B.nodes.get(id)).filter(Boolean);
+    this.roster();
+    this.crowd = cap.seats.house?.length ? new HouseCrowd(scene, cap, seed.seats?.by || {}) : null;
+    this.crowd?.update(((this.minute % 1440) + 1440) % 1440);
+  }
+  // build the people a camera at p would see first (boot), yielding now and then
+  async prebuild(p, inside, maxN = 70, yieldFn = null) {
+    const near = this.list.filter(n => n.state !== 'gone' && n.inside === inside).sort((a, b) => a.pos.distanceToSquared(p) - b.pos.distanceToSquared(p)).slice(0, maxN);
+    let t0 = performance.now();
+    for (const n of near) { n.ensureRig(); if (yieldFn && performance.now() - t0 > 40) { await yieldFn(); t0 = performance.now(); } }
+  }
+
+  // ---- who is in the building, and where they belong
+  roster() {
+    const S = this.seed, cap = this.cap, seats = cap.seats, R = rng(5410);
+    const add = (d) => { const n = new NPC(this, d); this.list.push(n); if (d.id != null) this.byId.set(d.id, n); return n; };
+    const knot = (x, y, z) => { const k = { x, y, z, members: new Set(), speaker: null, t: 0 }; this.knots.push(k); return k; };
+    const knotSpot = (k, i, n) => { const a = (i / Math.max(1, n)) * Math.PI * 2 + (k.x * 0.37 % 1), rr = n <= 2 ? 0.6 : 0.72; const x = k.x + Math.sin(a) * rr, z = k.z + Math.cos(a) * rr; return { type: 'spot', key: 'k' + this.knots.indexOf(k) + ':' + i, x, y: k.y, z, yaw: Math.atan2(k.x - x, k.z - z), knot: k }; };
+    const seatGoal = (s) => (s ? { type: 'seat', key: 'seat:' + (s.id || (s.x.toFixed(1) + ',' + s.z.toFixed(1))), seat: s } : null);
+    const spotGoal = (x, y, z, yaw, key) => ({ type: 'spot', key: key || ('spot:' + x.toFixed(1) + ',' + z.toFixed(1)), x, y, z, yaw });
+    const free = (list, pred) => (list || []).find(s => !s.res && (!pred || pred(s)));
+    const reserve = (s) => { if (s) s.res = true; return s; };
+
+    // knots by room (the steps have a wet set under the portico and a dry set on the plaza)
+    const K = {
+      corridor: [[17.4, Y, -3.3], [18.2, Y, 3.3], [28.2, Y, -3.3], [31, Y, 3.2]],
+      exec: [[-31.6, Y, -7.6], [-31.6, Y, 7.6]],
+      engine: [[-19.6, YB, -18.4]],
+      district: [[975, 0.15, -17]],
+      committee: [[31.2, Y, -21.5]],
+      press: [[31.6, Y, 21.6]],
+      wet: [[36.2, Y, -12], [36.2, Y, -6.8], [36.2, Y, 6.8], [36.2, Y, 12], [39.6, Y, -10.4], [39.6, Y, -5.2], [39.6, Y, 5.2], [39.6, Y, 10.4], [37.9, Y, -3.4]],
+      dry: [[55.5, 0.15, -6], [55.5, 0.15, 6], [58, 0.15, -13], [58, 0.15, 13], [61.5, 0.15, -3.2], [61.5, 0.15, 3.2], [64, 0.15, -9.5], [64, 0.15, 9.5], [38.6, Y, -9]],
+    };
+    const knots = {}; for (const [k, list] of Object.entries(K)) knots[k] = list.map(([x, y, z]) => knot(x, y, z));
+    const fill = {}; const nextKnot = (room, cap2 = 4) => { const L = knots[room]; if (!L?.length) return null; fill[room] = fill[room] || 0; const k = L[fill[room] % L.length]; fill[room]++; return k; };
+
+    const people = S.people.filter(p => !ABSENT.has(p.room) && p.look);
+    const roleOf = (p) => {
+      const r = p.role || '';
+      if (p.kind === 'member') return 'member';
+      if (p.kind === 'press') return 'press';
+      if (p.kind === 'envoy') return 'envoy';
+      if (/Speaker of the House/.test(r)) return 'speaker';
+      if (/Justice/.test(r)) return 'justice';
+      if (/Marshal/.test(r)) return 'marshal';
+      if (p.room === 'senate') return 'senator';
+      if (p.room === 'exec') return 'cabinet';
+      if (p.room === 'steps') return 'public';
+      return 'civ';
+    };
+    // the House seats for the vote: named members take seats in their party's section
+    const houseSeat = (party) => { const list = seats.house || []; const own = list.filter(s => s.party === party && !s.res); const s = own[Math.floor(R() * own.length)] || list.find(s2 => !s2.res); return reserve(s); };
+    // the crowd assigns sections later; mark parties now so members can pick theirs
+    { const by = S.seats?.by || {}; const sorted = (seats.house || []).slice().sort((a, b) => a.ang - b.ang || a.row - b.row); const fed = by.FED ?? 80, own = by.OWN ?? 19; sorted.forEach((s, i) => { s.party = i < fed ? 'FED' : i < fed + own ? 'OWN' : 'COM'; }); }
+    const galleryBench = (i) => { const fl = this.B.rooms.find(r => r.key === 'floor'); const west = i % 2 === 0; const z = 36 + 3 * (Math.floor(i / 2) % 8) + (i % 4 < 2 ? -0.45 : 0.45); return { type: 'seat', key: 'gal:' + i, seat: { x: west ? fl.x0 + 1.6 : fl.x1 - 1.6, y: Y + 0.46, z, yaw: west ? Math.PI / 2 : -Math.PI / 2, kind: 'bench', room: 'floor', id: 'gal' + i } }; };
+
+    let gal = 0;
+    for (const p of people) {
+      const role = roleOf(p);
+      const d = { id: p.id, p, name: p.name, role, look: p.look, gait: p.gait ?? 0.5, seed: (p.id * 7919) % 100003, tie: PARTY_TIE[p.party] ?? 0x2a2d33, party: p.party, x: 0, y: Y, z: 0 };
+      if (role === 'public' || role === 'press') d.tie = [0x3a2a2a, 0x2a3a4a, 0x4a3a2a, 0x22262c][p.id % 4];
+      const n = add(d);
+      let home = null;
+      const room = p.room;
+      if (role === 'senator') home = seatGoal(reserve(free(seats.senate)));
+      else if (role === 'justice') { const b = seats.court || []; const s = /Chief/.test(p.role) ? b[Math.floor(b.length / 2)] : free(b, s2 => s2 !== b[Math.floor(b.length / 2)]); home = seatGoal(reserve(s)); }
+      else if (role === 'marshal') home = spotGoal(-19.2, Y, -34.4, Math.PI * 0.85);
+      else if (role === 'speaker' && cap.speakerSeat) home = seatGoal(reserve(cap.speakerSeat));
+      else if (room === 'press' && role === 'press') home = seatGoal(reserve(free(seats.press)));
+      else if (room === 'committee' && role !== 'press') home = seatGoal(reserve(free(seats.committee)));
+      else if (room === 'cloak') home = seatGoal(reserve(free(seats.cloak)));
+      else if (role === 'cabinet') { const sofa = free(seats.cabinet, s => s.room === 'exec' && s.kind === 'sofa'); home = sofa ? seatGoal(reserve(sofa)) : null; }
+      if (!home || (home.type === 'seat' && !home.seat)) {
+        const kroom = room === 'steps' ? (this.wetNow() ? 'wet' : 'dry') : (knots[room] ? room : 'corridor');
+        const k = nextKnot(kroom);
+        home = knotSpot(k, k.members.size + [...this.list].filter(m => m.homeGoal?.knot === k).length, 4);
+      }
+      n.homeGoal = home;
+      if (role === 'public') { const kd = nextKnot('dry'), kw = nextKnot('wet'); n.dryGoal = knotSpot(kd, this.list.filter(m => m.dryGoal?.knot === kd).length, 4); n.wetGoal = knotSpot(kw, this.list.filter(m => m.wetGoal?.knot === kw).length, 4); n.homeGoal = this.wetNow() ? n.wetGoal : n.dryGoal; }
+      if (role === 'member') { n.voteGoal = seatGoal(houseSeat(p.party)); n.afterGoal = seatGoal(reserve(free(p.party === 'OWN' ? seats.caucus : seats.cloak))); }
+      if (role === 'press') n.voteGoal = galleryBench(gal++);
+    }
+    // the rest of the press corps, waiting on a briefing
+    const NP = S.namePool || {}, first = NP.first || ['Anna', 'Pieter'], lastN = (NP.last || ['Visser', 'Kelly']).filter(l => !/Taylor/.test(l));
+    for (let i = 0; i < 10; i++) {
+      const rr = rng(3100 + i * 7), look = randomLook(3100 + i * 7);
+      const n = add({ id: 'reporter:' + i, name: rr.pick(first) + ' ' + rr.pick(lastN), role: 'press', look, gait: 0.5, seed: 3100 + i, tie: [0x3a2a2a, 0x2a3a4a, 0x4a3a2a][i % 3], party: 'IND', x: 20, y: Y, z: 10 });
+      const st = free(seats.press); n.homeGoal = st ? seatGoal(reserve(st)) : knotSpot(nextKnot('press'), i, 4); n.voteGoal = galleryBench(gal++);
+    }
+    // your staff at their desks in the anteroom
+    (S.staff || []).forEach((st, i) => {
+      const look = randomLook(hashStr(st.name) % 100000, { suit: [0x23262b, 0x2e3a4a, 0x1d2330, 0x3a3f47, 0x2f2a3a, 0x21262e][i % 6] });
+      const n = add({ id: 'staff:' + st.k, name: st.name, role: 'staff', kind: 'staff', look, gait: 0.5, seed: 900 + i * 37, tie: 0x6b3fa0, party: 'OWN', x: -39, y: Y, z: -18, staff: st });
+      n.staff = st; n.title = st.title;
+      const desk = cap.staffDesks?.[i]; n.homeGoal = desk ? seatGoal(reserve(desk)) : knotSpot(nextKnot('exec'), 0, 3);
+    });
+    // the Capitol police
+    for (const [i, [x, z, yaw, y]] of [[35.6, -2.6, Math.PI / 2, Y], [35.6, 2.6, Math.PI / 2, Y], [7.6, 7.6, -Math.PI * 0.75, Y], [-26.7, -2.9, Math.PI / 2, Y], [-12, -16.4, 0, YB]].entries()) {
+      const look = randomLook(4400 + i * 13, { suit: 0x161b26, fem: i === 2 }); look[2] = 0xc9d6e6;
+      const n = add({ id: 'guard:' + i, name: 'Capitol Police', role: 'guard', look, gait: 0.6, seed: 4400 + i, tie: 0x0d0d10, party: 'IND', x, y, z, yaw });
+      n.homeGoal = spotGoal(x, y, z, yaw, 'guard' + i);
+    }
+    // pages and staffers on errands inside; visitors outside when it is dry
+    const inside = ['rot', 'rotE', 'rotW', 'rotN', 'rotS', 'cor1', 'cor3', 'wh1', 'wh2', 'nh1', 'xc', 'xcE', 'xcW', 'sh1', 'gN', 'por'].filter(id => this.B.nodes.has(id));
+    const outside = ['pl', 'plN', 'plS', 'poolN', 'poolS', 'plNE', 'plSE', 'st1', 'st1n', 'st1s'].filter(id => this.B.nodes.has(id));
+    const esop = ['esW', 'esM', 'esE', 'esElm', 'esW2', 'esM2', 'esE2', 'elm1', 'elm2', 'wharf'].filter(id => this.B.nodes.has(id));
+    this.wanderSets = { in: inside, out: outside, esopus: esop };
+    for (let i = 0; i < (esop.length ? 10 : 0); i++) {
+      const look = randomLook(9100 + i * 29), nd = this.B.nodes.get(esop[i % esop.length]);
+      const n = add({ id: 'town:' + i, name: 'A neighbour', role: 'town', look, gait: 0.48 + (i % 3) * 0.05, seed: 9100 + i, tie: [0x3a2a2a, 0x2a3a4a, 0x4a3a2a][i % 3], party: 'IND', x: nd.x + (i % 3) - 1, y: nd.y, z: nd.z });
+      n.wset = 'esopus';
+    }
+    for (let i = 0; i < 9; i++) {
+      const look = randomLook(7000 + i * 17);
+      const nd = this.B.nodes.get(inside[(i * 5) % inside.length]);
+      const n = add({ id: 'page:' + i, name: ['A page', 'A staffer', 'A clerk'][i % 3], role: 'wander', look, gait: 0.5 + (i % 3) * 0.1, seed: 7000 + i, tie: [0x2a2d33, 0x6b3fa0, 0xa45f27, 0x1c5f66][i % 4], party: 'IND', x: nd.x + (i % 2) * 0.6, y: nd.y, z: nd.z });
+      n.wset = 'in';
+    }
+    for (let i = 0; i < 8; i++) {
+      const look = randomLook(8100 + i * 23);
+      const nd = this.B.nodes.get(outside[(i * 3) % outside.length]);
+      const n = add({ id: 'visitor:' + i, name: 'A visitor', role: 'tourist', look, gait: 0.45, seed: 8100 + i, tie: 0x3a2a2a, party: 'IND', x: nd.x, y: nd.y, z: nd.z });
+      n.wset = 'out';
+    }
+    // lay out each knot as a ring facing inward, sized to the people who use it
+    const byKnot = new Map();
+    for (const n of this.list) for (const g of new Set([n.homeGoal, n.dryGoal, n.wetGoal])) if (g?.knot) { if (!byKnot.has(g.knot)) byKnot.set(g.knot, []); byKnot.get(g.knot).push(g); }
+    for (const [k, gs] of byKnot) {
+      const c = gs.length, rr = c <= 2 ? 0.55 : c <= 4 ? 0.72 : 0.62 + c * 0.06, ph = (k.x * 1.37 + k.z) % 6.28;
+      gs.forEach((g, i) => { const a = ph + (i / c) * Math.PI * 2; g.x = k.x + Math.sin(a) * rr; g.z = k.z + Math.cos(a) * rr; g.y = k.y; g.yaw = Math.atan2(k.x - g.x, k.z - g.z); });
+    }
+    // everyone starts where the hour puts them
+    const m = this.minute;
+    for (const n of this.list) { const g = this.goalFor(n, m); n.placeAt(g.type === 'wander' ? this.wanderGoal(n, true) : g); }
+  }
+
+  wetNow() { return !!this.wet; }
+  exitFor(n) { const e = this.exits[(n.seed >>> 0) % Math.max(1, this.exits.length)] || { x: 128, y: 0.15, z: 0 }; return { x: e.x + ((n.seed % 7) - 3) * 0.8, y: e.y, z: e.z + ((n.seed % 5) - 2) * 0.8 }; }
+  wanderGoal(n, place = false) {
+    const set = this.wanderSets[n.wset] || this.wanderSets.in, id = set[Math.floor(n.r() * set.length)], nd = this.B.nodes.get(id);
+    const g = { type: 'wander', key: 'w:' + id + ':' + Math.floor(n.r() * 1e6), x: nd.x + (n.r() - 0.5) * 2.4, y: nd.y, z: nd.z + (n.r() - 0.5) * 2.4, yaw: n.r() * 6.28 };
+    return g;
+  }
+  reWander(n) { n.setGoal(this.wanderGoal(n)); }
+
+  // ---- the day, by the clock
+  goalFor(n, m) {
+    if (n.script) return n.script;
+    const h = ((m % 1440) + 1440) % 1440 / 60;
+    const GONE = { type: 'gone', key: 'gone' };
+    const home = n.homeGoal || GONE;
+    switch (n.role) {
+      case 'member': if (h < 8.5 || h >= 19.5) return GONE; if (h >= 16.6 && h < 17.7 && n.voteGoal?.seat) return n.voteGoal; if (h >= 17.7 && n.afterGoal) return n.afterGoal; return home;
+      case 'senator': return h < 8.5 || h >= 18.6 ? GONE : home;
+      case 'justice': case 'marshal': return h < 9 || h >= 17.5 ? GONE : home;
+      case 'speaker': return h < 9 || h >= 18.2 ? GONE : home;
+      case 'press': if (h < 8 || h >= 20.5) return GONE; if (h >= 16.6 && h < 17.7 && n.voteGoal) return n.voteGoal; return home;
+      case 'public': if (h < 9 || h >= 18.5) return GONE; return this.wet ? n.wetGoal : n.dryGoal;
+      case 'cabinet': case 'envoy': case 'civ': return h < 8 || h >= 20 ? GONE : home;
+      case 'staff': return h < 7.75 || h >= 21 ? GONE : home;
+      case 'guard': return home;
+      case 'wander': return h < 8 || h >= 19.5 ? GONE : (n.goal?.type === 'wander' ? n.goal : { type: 'wander', key: 'wander' });
+      case 'tourist': return this.wet || h < 9 || h >= 18 ? GONE : (n.goal?.type === 'wander' ? n.goal : { type: 'wander', key: 'wander' });
+      case 'town': return n.goal?.type === 'wander' ? n.goal : { type: 'wander', key: 'wander' };
+    }
+    return home;
+  }
+  // gameplay can send someone somewhere (null hands them back to the clock)
+  summon(n, g) { n.script = g; if (g) n.setGoal(g); else this.lastMin = -1; }
+  // someone new for a scene (a delegation); they keep to their script until removed
+  spawn(d) {
+    const n = new NPC(this, { gait: 0.5, tie: 0x2a2d33, ...d, look: d.look || randomLook(d.seed ?? 1) });
+    n.homeGoal = { type: 'gone', key: 'gone' }; this.list.push(n); if (d.id != null) this.byId.set(d.id, n);
+    return n;
+  }
+  remove(n) {
+    const i = this.list.indexOf(n); if (i >= 0) this.list.splice(i, 1);
+    if (n.seat) n.seat.taken = null; if (n.knot) n.knot.members.delete(n);
+    if (n.rig) { this.scene.remove(n.rig.mesh); for (const g of n.geos) g?.dispose(); }
+    for (const L of [this.lvl0, this.lvl1]) { const j = L.indexOf(n); if (j >= 0) L.splice(j, 1); }
+    if (n.id != null) this.byId.delete(n.id);
+  }
+  // a new morning: everyone where the clock says, at once
+  resetDay(minute) {
+    for (const st of this.B.seats) st.taken = null;
+    for (const k of this.knots) { k.members.clear(); k.speaker = null; }
+    for (const n of this.list) {
+      n.script = null; n.held = null; n.talkPlayer = 0; n.seat = null; n.knot = null; n.path = null;
+      const g = this.goalFor(n, minute);
+      if (g.key === 'wander') { if (n.wset) { const w = this.wanderGoal(n); n.placeAt(w); } else n.placeAt({ type: 'gone', key: 'gone' }); }
+      else n.placeAt(g);
+    }
+    this.minute = minute; this.lastMin = Math.floor(minute);
+    this.crowd?.update(((minute % 1440) + 1440) % 1440);
+  }
+
+  // ---- levels of detail: detail-1 meshes are built a few per frame and kept for the nearest people
+  mayBuild(l) { const cost = l === 0 ? 26 : 9; if (this.budget < cost && this.budget < 16) return false; this.budget -= cost; return true; }
+  built(n, l) {
+    const L = l === 0 ? this.lvl0 : this.lvl1, max = l === 0 ? 3 : 36;
+    L.push(n);
+    if (L.length > max) { L.sort((a, b) => (a.lvl === l) - (b.lvl === l) || b.dist - a.dist); for (let i = 0; i < L.length && L.length > max; i++) { const o = L[i]; if (o.lvl !== l) { o.dropLevel(l); L.splice(i, 1); i--; } } }
+  }
+
+  // ---- steering around other people and you
+  avoid(n, dx, dz) {
+    const out = this._av || (this._av = { x: 0, z: 0, slow: 1 }); out.x = 0; out.z = 0; out.slow = 1;
+    const cx = Math.floor(n.pos.x / 2), cz = Math.floor(n.pos.z / 2);
+    const push = (ox, oz, r0, solid) => {
+      const rx = n.pos.x - ox, rz = n.pos.z - oz, d = Math.hypot(rx, rz); if (d > r0 || d < 1e-4) return;
+      const ahead = (-rx * dx - rz * dz) / d;           // the other is in front of us
+      const w = (r0 - d) / r0;
+      out.x += rx / d * w * 1.4; out.z += rz / d * w * 1.4;
+      if (ahead > 0.3) { out.x += -dz * w * 0.9; out.z += dx * w * 0.9; if (solid && d < 1.0) out.slow = Math.min(out.slow, 0.35 + d * 0.4); }
+    };
+    for (let ix = cx - 1; ix <= cx + 1; ix++) for (let iz = cz - 1; iz <= cz + 1; iz++) {
+      const cell = this.grid.get(ix * 4099 + iz); if (!cell) continue;
+      for (const o of cell) if (o !== n && Math.abs(o.pos.y - n.pos.y) < 1.2) push(o.pos.x, o.pos.z, 1.15, o.state !== 'walk');
+    }
+    const P = this.C?.playerPos; if (P && Math.abs(P.y - n.pos.y) < 1.2) push(P.x, P.z, 1.5, true);
+    return out;
+  }
+
+  // the person you are facing, close enough to speak to
+  facing(pos, yaw, maxD = 2.3) {
+    let best = null, bs = -Infinity; const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    for (const n of this.list) {
+      if (!n.shown || n.state === 'gone' || n.dist > 9) continue;
+      const dx = n.pos.x - pos.x, dz = n.pos.z - pos.z, d = Math.hypot(dx, dz);
+      if (d > maxD || Math.abs(n.pos.y - pos.y) > 1.2) continue;
+      const dot = (dx * fx + dz * fz) / (d || 1); if (dot < 0.35) continue;
+      const sc = dot * 2 - d; if (sc > bs) { bs = sc; best = n; }
+    }
+    return best;
+  }
+
+  // ---- per frame
+  update(dt, C) {
+    this.C = C; this.budget = Math.min(30, this.budget + 9);
+    this.wet = C.wet;
+    // schedules: once a game minute
+    const mm = Math.floor(C.minute);
+    if (mm !== this.lastMin) {
+      this.lastMin = mm; this.minute = C.minute;
+      for (const n of this.list) {
+        if (n.held) continue;
+        const g = this.goalFor(n, C.minute);
+        if (g.key === 'wander') { if (n.state === 'gone' || n.goal?.type !== 'wander') n.setGoal(this.wanderGoal(n)); continue; }
+        if (g.key !== n.goalKey) n.setGoal(g);
+      }
+      this.crowd?.update(((C.minute % 1440) + 1440) % 1440);
+    }
+    // spatial grid of people on their feet nearby
+    this.grid.clear();
+    const cam = C.camPos;
+    for (const n of this.list) {
+      if (n.state === 'gone') { n.dist = 1e9; continue; }
+      n.dist = Math.hypot(n.pos.x - cam.x, n.pos.y - cam.y, n.pos.z - cam.z);
+      if (n.dist < 50) { const k = Math.floor(n.pos.x / 2) * 4099 + Math.floor(n.pos.z / 2); let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(n); }
+    }
+    // knots take turns speaking
+    for (const k of this.knots) {
+      k.t -= dt; if (k.t > 0) continue;
+      const here = [...k.members].filter(m => m.state === 'idle' && m.dist < 60);
+      k.speaker = here.length > 1 ? here[Math.floor(Math.random() * here.length)] : null; k.t = 2.5 + Math.random() * 5;
+    }
+    const pp = C.playerPos, visRooms = C.camRoom ? this.nav.visible(C.camRoom) : null;
+    if (!visRooms) C.camRoom = null;
+    for (const n of this.list) {
+      if (n.state === 'gone') { n.show(false); continue; }
+      const zoneOK = n.inside ? C.showIn : C.showOut;
+      let vis = zoneOK && n.dist < (n.inside ? 75 : 150);
+      if (vis && n.inside && n.dist > 9 && C.camRoom && n.roomKey && !visRooms.has(n.roomKey)) vis = false;
+      if (vis && !n.rig) { if (this.budget > 3 || n.dist < 12) { n.ensureRig(); this.budget -= 3.5; } else vis = false; }
+      n.show(vis);
+      _sph.center.set(n.pos.x, n.pos.y + 0.9, n.pos.z); _sph.radius = 1.3;
+      n.onScreen = vis && C.frustum.intersectsSphere(_sph);
+      n.active = vis && n.dist < 45;
+      n.tick(dt, C);
+      if (!vis) continue;
+      // level of geometry and of animation
+      const want = n.focus && n.dist < 6 ? 0 : n.dist < 19 ? 1 : 2;
+      if (want !== n.lvl) { if (want < n.lvl || n.dist > (n.lvl === 1 ? 21 : 8)) n.setLevel(want); }
+      if (n.onScreen || n.dist < 4) {
+        n.anim.lod = n.dist < 11 ? 0 : n.dist < 28 ? 1 : 2;
+        n.anim.ik = n.state === 'walk' && n.dist < 11;
+        n.anim.update(dt, n.ctx);
+      }
+      // you can't walk through people; a hard shove staggers them
+      if (n.dist < 30 && n.state !== 'sit') {
+        const dx = pp.x - n.pos.x, dz = pp.z - n.pos.z, d = Math.hypot(dx, dz), R2 = 0.56;
+        if (d < R2 && d > 1e-4 && Math.abs(pp.y - n.pos.y) < 1.4) {
+          const k = (R2 - d) / d; pp.x += dx * k * 0.85; pp.z += dz * k * 0.85;
+          if (n.state === 'idle') { n.pos.x -= dx * k * 0.15; n.pos.z -= dz * k * 0.15; }
+          if (C.playerSpeed > 2.6 && n.anim.stag < 0.2) { n.anim.stagger(_v.set(-dx, 0, -dz), 0.9); this.bark(n, 'bump', true); }
+        }
+      }
+    }
+    // greetings as you pass
+    this.barkCool -= dt;
+    if (this.barkCool <= 0) {
+      let best = null;
+      for (const n of this.list) { if (!n.shown || n.dist > 8 || n.barkT > C.time) continue; const d = Math.hypot(n.pos.x - pp.x, n.pos.z - pp.z); if (d < 2.4 && Math.abs(n.pos.y - pp.y) < 1.2) { if (!best || d < best.d) best = { n, d }; } }
+      if (best) this.bark(best.n, 'pass');
+    }
+  }
+
+  bark(n, why, force = false) {
+    const C = this.C; if (!C) return;
+    if (!force && this.barkCool > 0) return;
+    const text = barkLine(n, why, C.minute, this.seed, this.day || {});
+    if (!text) { n.barkT = C.time + 60; return; }
+    n.barkT = C.time + (why === 'bump' ? 8 : 70 + Math.random() * 60); this.barkCool = why === 'bump' ? 2 : 7;
+    n.talkPlayer = Math.min(3.2, 0.9 + text.length * 0.045);
+    bus.emit('bark', { npc: n, name: n.p?.name || n.name, text, why });
+  }
+
+  // positions of people near doors, for the doors to open
+  doorActors(out, camPos) { for (const n of this.list) if (n.shown && n.state === 'walk' && n.dist < 40) out.push(n.pos); }
+}
+
+// ------------------------------------------------------------------ what people say in passing
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+function barkLine(n, why, minute, seed, D) {
+  const h = ((minute % 1440) + 1440) % 1440 / 60;
+  const tod = h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
+  const rel = n.p?.rel?.[0] ?? 30;
+  if (why === 'talk') { const L = n.p?.lines; const opts = [L?.say, L?.now && L.now.length < 160 ? L.now : null, L?.want, L?.hope].filter(Boolean); if (opts.length && n.role !== 'guard' && n.role !== 'staff') return pick(opts); }
+  if (why === 'bump') return pick(n.role === 'guard' ? ['Easy, sir.', 'Sir — mind yourself.'] : rel < -30 ? ['Watch it, Taylor.', 'Do you mind?'] : ['Oh — Mr. President.', 'Excuse me, sir.', 'Careful, sir.', 'Sorry — sir.']);
+  const vh = D.voteHour ?? 17, bill = D.bill || 'the land bill';
+  const vote = D.voted ? null : h < vh ? `${bill[0].toUpperCase() + bill.slice(1)} comes up at ${vh > 12 ? vh - 12 : vh}, sir.` : h < vh + 0.8 ? 'They are calling the roll, sir.' : null;
+  const trip = D.trip, deleg = D.deleg, desk = D.desk;
+  switch (n.role) {
+    case 'guard': return pick(['Sir.', 'Mr. President.', `Good ${tod}, sir.`]);
+    case 'staff': {
+      const st = n.staff?.k;
+      const L = { chief: [vote, trip && h < trip.hour ? `${trip.t}, sir — the car is ready when you are.` : deleg && h < deleg.hour + 1.5 ? `${deleg.t} at ${deleg.hour > 12 ? deleg.hour - 12 : deleg.hour}, sir.` : null, 'Whatever you can leave to me, leave to me.'], polit: [vote, D.sponsor ? `${D.sponsor} has the votes she has, sir. Not one more.` : null, `Count twice before ${vh > 12 ? vh - 12 : vh}, sir.`], econ: ['The guilder held this morning, sir.', 'Relief costs what it costs. The treasury can bear it.'], legal: [desk ? `The ${desk} is on your desk, sir. It is clean.` : 'Your desk is clear, sir.', 'Sign or veto — either will stand.'], foreign: [deleg ? `${deleg.t}, sir. Mind the letter they bring.` : 'The cables are quiet, sir.', 'Every concession buys a week, sir.'], press: ['The desks want a line on the storm, sir.', 'Say nothing you would not say twice, sir.'] }[st] || ['Sir.'];
+      return pick(L.filter(Boolean));
+    }
+    case 'press': return pick([`Mr. President! A word on ${bill}?`, desk ? `Sir — will you sign the ${desk}?` : 'Sir — anything for tonight?', trip ? 'Mr. President, are you going down to the river?' : 'Sir, a line on the count?', deleg ? `Anything on ${deleg.realm || 'the Reach'}, sir?` : 'Sir! The Clarion would like a line.']);
+    case 'town': return pick(['Mr. President! The water came up to the second step.', 'Sir — Elm Street flooded at the bottom.', 'You came. Good.', 'The wharf is under, sir.', `Good ${tod}, Mr. President.`, 'Is the bridge on Mill Road coming, sir?']);
+    case 'public': return pick(['Mr. President!', 'God keep you, sir.', 'Sir — the river road is out past Esopus.', 'We voted for you, sir!', 'Sir, the levee!', `Good ${tod}, Mr. President.`]);
+    case 'tourist': return pick(['Is that — it is. Mr. President!', `Good ${tod}, sir!`, 'Sir, a photograph?']);
+    case 'wander': return pick(['Sir.', 'Mr. President.', `${tod === 'morning' ? 'Morning' : 'Afternoon'}, sir.`]);
+  }
+  if (rel < -40) return pick(['Taylor.', 'President.', 'Not now, sir.', 'Mr. President.']);
+  if (rel < 10) return pick(['Mr. President.', 'President Taylor.', 'Sir.']);
+  const say = n.p?.lines?.say;
+  if (say && Math.random() < 0.3) return say;
+  return pick([`Good ${tod}, Mr. President.`, 'Mr. President.', 'Sir — good to see you.', vote].filter(Boolean));
+}

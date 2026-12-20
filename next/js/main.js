@@ -1,0 +1,548 @@
+// One Nation, Under, ME. — Next Gen. Boot, world assembly and the frame loop.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Renderer } from './render/renderer.js';
+import { buildMaterials } from './world/materials.js';
+import { Sky } from './world/sky.js';
+import { Physics, Props } from './physics.js';
+import { Builder } from './world/kit.js';
+import { buildCapitol, insideCapitol } from './world/capitol.js';
+import { buildCity } from './world/city.js';
+import { buildTrees, buildFlags, updateFlags, updateDoors, buildBronze, buildNicheStatues, LightPool } from './world/dressing.js';
+import { buildCharacter } from './actors/rig.js';
+import { Animator } from './actors/anim.js';
+import { Player } from './actors/controller.js';
+import { Cast, Nav } from './actors/npc.js';
+import { CameraRig } from './camera.js';
+import { Input } from './input.js';
+import { Car, Traffic, carMesh } from './vehicle.js';
+import { Career } from './game/state.js';
+import { Director } from './game/director.js';
+import { talkTo, shortBill } from './game/talk.js';
+import { delegationScene } from './game/scenes.js';
+import { UI } from './ui/ui.js';
+import { Saver } from './game/save.js';
+import { seedFromSave, freshSeed, harden, worldKey } from './game/seed.js';
+import { Phone } from './ui/phone.js';
+import { Menu } from './ui/menu.js';
+import { Minimap } from './ui/minimap.js';
+import { Sound } from './audio.js';
+import { $, el, clear, sleep, clamp, bus, wrapAngle, fmtTime, dateOf } from './util.js';
+
+const G = (window.__onu = { ready: false, errors: [], trace: new URLSearchParams(location.search).has('trace') ? [] : null });
+const store = { get(k, d) { try { const v = localStorage.getItem('onu-next:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('onu-next:' + k, JSON.stringify(v)); } catch (e) { /* storage off */ } } };
+G.store = store;
+window.addEventListener('error', (e) => { G.errors.push(String(e.message || e)); });
+window.addEventListener('unhandledrejection', (e) => { G.errors.push(String(e.reason?.stack || e.reason)); });
+
+const RATE = 840 / 1800; // game minutes per real second at 1x (8:00–22:00 in thirty minutes)
+const SPEEDS = [1, 3, 8];
+const START = { x: 21.2, y: 3.35, z: 20.2, yaw: Math.PI }; // the press room dais, just after the eleven o'clock briefing
+
+async function boot() {
+  const bar = $('#boot-bar'), stage = $('#boot-stage');
+  const step = async (p, s) => { bar.style.width = Math.round(p * 100) + '%'; stage.textContent = s; await sleep(0); };
+  await step(0.02, 'Reading the record…');
+  // the world: one you brought in from the original game or began anew, else the bundled day-541 record
+  const res = await fetch('data/aurelis-541.json');
+  const base = await res.json();
+  const saver = G.saver = new Saver(G);
+  const own = await saver.loadWorld();
+  const seed = own ? harden(own) : base;
+  G.seed = seed; G.baseSeed = base; saver.worldKey = worldKey(seed);
+  G.title = seed.you.office && seed.you.office !== 'pres' ? (seed.you.role || 'Member of the House') : 'President';
+  // a different world needs the building filled again, so these start the page over
+  G.setWorld = async (w) => { await G.ui?.fade?.(true, 400); await saver.wipe(); await saver.storeWorld(w); location.reload(); };
+  G.importOriginal = async (d) => G.setWorld(seedFromSave(d));
+  G.newCareer = async (name) => G.setWorld(freshSeed(base, { name }));
+  // the saved career, if there is one (local copy first, the account copy when it answers)
+  const savedP = saver.load().catch((e) => { console.warn(e); return null; });
+
+  // ---- renderer and scene
+  const canvas = $('#view');
+  const coarse = G.coarse = matchMedia('(pointer: coarse)').matches;
+  const q = store.get('quality', coarse ? 'medium' : 'high');
+  const R = G.R = new Renderer(canvas, q);
+  // a device that can't keep up even at the lowest resolution gets the next tier down, unless you picked one yourself
+  R.canDrop = () => G.running && !G.testing && !document.hidden && !store.get('qualityPinned', false);
+  R.onDrop = (name) => { store.set('quality', name); G.ui?.toast(`Graphics set to ${name[0].toUpperCase() + name.slice(1)} to keep the game smooth. You can change it in Settings.`, '', 7000); };
+  R.r.info.autoReset = false;
+  const scene = G.scene = new THREE.Scene();
+  const camera = G.camera = new THREE.PerspectiveCamera(62, 1, 0.08, 2600);
+  await step(0.08, 'Mixing the marble…');
+  const M = G.M = buildMaterials();
+  await step(0.3, 'Raising the sky…');
+  const sky = G.sky = new Sky(R.r, scene);
+  sky.season = seed.wx?.s || 'summer';
+  sky.setWeather(seed.wx?.k || 'storm', true);
+
+  // ---- world
+  await step(0.36, 'Laying the Capitol…');
+  const phys = G.phys = new Physics();
+  const B = G.B = new Builder(phys, M);
+  const cap = G.cap = buildCapitol(B, M, 541);
+  await step(0.55, 'Paving the capital…');
+  const city = G.city = buildCity(B, M);
+  city.homeBed = { x: 225.6, y: 0.15, z: -38.4, yaw: Math.PI / 2 };
+  city.carHome = { x: 233, y: 0.2, z: -8.2, yaw: Math.PI / 2 };
+  // parked cars along the kerbs, solid to walk into
+  const paints = [0x5b1c1c, 0x23344f, 0x8d8a82, 0x2a3b2a, 0x34302c];
+  city.parked = city.parking.map((pk, i) => {
+    const m = carMesh(paints[i % paints.length]); m.position.set(pk.x, 0.15, pk.z); m.rotation.y = pk.yaw; scene.add(m);
+    const along = Math.abs(Math.sin(pk.yaw)) > 0.5;
+    phys.addBox(pk.x - (along ? 2.6 : 0.95), 0.15, pk.z - (along ? 0.95 : 2.6), pk.x + (along ? 2.6 : 0.95), 1.45, pk.z + (along ? 0.95 : 2.6), 'car');
+    return m;
+  });
+  await step(0.68, 'Setting the stone…');
+  const staticMeshes = B.finish(scene);
+  const props = G.props = new Props(phys, scene);
+  G.trees = buildTrees(scene, city.trees, M);
+  G.flags = buildFlags(scene, M, seed.nation.flag, city.flags, cap, Object.fromEntries(Object.entries(seed.parties).map(([k, v]) => [k, v.color])));
+  await step(0.78, 'Casting the bronze…');
+  G.bronze = buildBronze(scene, seed.you.look, cap.bronze);
+  G.niche = buildNicheStatues(scene, cap.statues || [], M);
+  G.lights = new LightPool(scene, B.lights, R.q.lights);
+  // interior/exterior culling: the Capitol's inside is hidden from outside unless the bronze doors stand open, and vice versa
+  const zoneIn = [], zoneOut = [];
+  for (const m of staticMeshes) if (m.userData.zone !== 'both') (m.userData.zone === 'in' ? zoneIn : zoneOut).push(m);
+  if (G.trees) zoneOut.push(...G.trees.meshes);
+  for (const f of G.flags) (f.outdoor ? zoneOut : zoneIn).push(f.cloth.mesh);
+  zoneIn.push(G.bronze.mesh, ...G.niche.map(n => n.mesh));
+  zoneOut.push(...city.parked);
+  // crates the storm knocked about on the Esopus wharf: kick them, drive into them
+  if (city.flood) {
+    const box = new THREE.BoxGeometry(0.62, 0.62, 0.62), bat = [];
+    for (const a of [-0.29, 0.29]) for (const b of [-0.29, 0.29]) { bat.push(new THREE.BoxGeometry(0.07, 0.64, 0.07).translate(a, 0, b)); bat.push(new THREE.BoxGeometry(0.64, 0.07, 0.07).translate(0, a, b)); bat.push(new THREE.BoxGeometry(0.07, 0.07, 0.64).translate(a, b, 0)); }
+    const batGeo = mergeGeometries(bat, false);
+    for (const c of city.flood.crates) {
+      const m = new THREE.Group(); m.add(new THREE.Mesh(box, M.wood), new THREE.Mesh(batGeo, M.woodDark));
+      for (const ch of m.children) { ch.castShadow = true; ch.receiveShadow = true; }
+      m.position.set(c.x, c.y + 0.31, c.z); m.rotation.y = c.ry; scene.add(m); zoneOut.push(m);
+      const b = props.add(m, 0.31, 6, { bounce: 0.2 });
+      b.onHit = (k) => G.sound?.thump(120 + Math.random() * 50, 0.16, Math.min(0.3, 0.06 + k * 0.04));
+    }
+  }
+  G.zones = { zoneIn, zoneOut, showIn: true, showOut: true };
+  const mainDoor = B.doors.find(d => Math.abs(d.x - 34.2) < 0.5 && Math.abs(d.z) < 0.5);
+
+  // ---- the state car and the traffic
+  const car = G.car = new Car({ scene, phys, props, nationFlag: seed.nation.flag, spawn: city.carSpawn });
+  const traffic = G.traffic = new Traffic(scene, city.traffic, coarse ? 5 : 8);
+  zoneOut.push(car.root, ...traffic.list.map(c => c.m));
+
+  // ---- you
+  await step(0.84, 'Finding you…');
+  const saved = await savedP;
+  G.career = new Career(seed, saved?.career || null);
+  saver.loadedAt = saved?.at || 0;
+  city.flood?.set(G.career.s.flood);
+  const rig = buildCharacter(seed.you.look, { seed: 0, tie: 0x6b3fa0 });
+  scene.add(rig.mesh);
+  const anim = new Animator(rig, { gait: 0.55, seed: 3 });
+  const player = G.player = new Player(rig, anim, phys, props);
+  const at = saved?.player;
+  if (at && Number.isFinite(at.x)) player.place(at.x, at.y, at.z, at.yaw ?? 0); else player.place(START.x, START.y, START.z, START.yaw);
+  if (saved?.car && Number.isFinite(saved.car.x)) car.place(saved.car.x, saved.car.y, saved.car.z, saved.car.yaw ?? 0);
+  // ---- the clock
+  const clock = G.clock = { day: G.career.s.day, minute: G.career.s.minute, speed: 1, paused: false };
+  // ---- everyone else
+  await step(0.87, 'Calling the members…');
+  const nav = G.nav = new Nav(B, phys);
+  const wx0 = saved?.wx || seed.wx?.k || 'storm';
+  if (wx0 !== (seed.wx?.k || 'storm')) sky.setWeather(wx0, true);
+  const cast = G.cast = new Cast({ scene, phys, B, cap, seed, nav, wet: wx0 === 'rain' || wx0 === 'storm' });
+  if (cast.crowd) zoneIn.push(...cast.crowd.meshes);
+  for (const m of zoneIn) if (m.userData.rooms === undefined && m.userData.zone !== 'in') { m.updateMatrixWorld(true); m.userData.rooms = B.roomsOfObject(m); }
+  if (Math.abs(clock.minute - seed.clock.minute) > 1 || clock.day !== seed.clock.day) cast.resetDay(clock.minute);
+  await cast.prebuild(player.body.pos, true, 70, () => sleep(0));
+  const camRig = G.camRig = new CameraRig(camera, phys);
+  camRig.people = cast.list;
+  camRig.yaw = player.yaw; camRig.pitch = 0.12; camRig.fovBase = camRig.fov = store.get('fov', 62);
+  const input = G.input = new Input(canvas);
+  input.sens = store.get('sens', 1); input.invertY = store.get('invertY', false);
+  const ui = G.ui = new UI(input);
+  G.talkHead = new THREE.Vector3();
+  const director = G.director = new Director(G);
+  const sound = G.sound = new Sound(G);
+  const phone = G.phone = new Phone(G);
+  const menu = G.menu = new Menu(G);
+  const minimap = G.minimap = new Minimap(G, $('#minimap'));
+
+  R.buildComposer(scene, camera);
+  const onResize = () => { R.resize(); camera.aspect = Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight); camera.updateProjectionMatrix(); };
+  window.addEventListener('resize', onResize); onResize();
+
+  // warm up: compile shaders before the doors open
+  await step(0.93, 'Lighting the lamps…');
+  sky.update(0.016, clock.minute, player.body.pos, 0, true);
+  R.r.compile(scene, camera);
+  await step(1, 'Ready.');
+  G.ready = true;
+
+  // ---- start screen
+  const start = $('#boot-start');
+  start.classList.remove('hide'); clear(start);
+  const btn = el('button', { class: 'btn primary' }, saved ? 'Continue' : 'Enter the Capitol');
+  start.append(btn);
+  if (saved) start.append(el('button', { class: 'btn small', onclick: async () => { await saver.wipe(); location.reload(); } }, `Begin again from day ${seed.clock.day}`));
+  if (own) start.append(el('button', { class: 'btn small', onclick: () => G.setWorld(null) }, `Go back to the day-${base.clock.day} record`));
+  const d = dateOf(clock.day, seed.clock.year0 || 1812);
+  $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
+  $('#boot-meta').style.whiteSpace = 'pre-line';
+  const go = () => {
+    if (G.running) return;
+    $('#boot').classList.add('hide'); $('#hud').classList.remove('hide');
+    if (coarse) { input.setupTouch($('#touch')); $('#hud-tl').addEventListener('click', () => $('#goals').classList.toggle('flip')); } else input.requestLock();
+    sound.start();
+    G.running = true;
+    intro(!!saved);
+  };
+  btn.addEventListener('click', go);
+  canvas.addEventListener('click', () => { if (G.running && !coarse && !ui.busy) input.requestLock(); });
+  if (new URLSearchParams(location.search).has('autostart')) go();
+
+  function intro(resumed) {
+    const s = G.career.s;
+    if (!resumed) bus.emit('notify', { from: seed.staff?.find(x => x.k === 'chief')?.name || 'Your Chief of Staff', text: `Mr. President. The ${s.bill.title} is called at ${fmtTime(s.bill.voteHour * 60)} — ${G.career.house.count().aye} aye on the count, ${G.career.house.count().need} carries it. ${s.desk.length ? `The ${s.desk[0].title} is on your desk.` : ''}` });
+    else ui.toast(`Day ${s.day} · ${fmtTime(clock.minute % 1440)}. Where you left it.`, 'gold');
+    if (!store.get('hinted', false)) {
+      store.set('hinted', true);
+      setTimeout(() => ui.toast(coarse ? 'Left stick to walk · drag to look · E to talk or use · Car to drive · Phone for mail and the map · tap the clock for the day’s list' : 'WASD walk · Shift run · E talk or use · F car · Tab phone · M map · T time · V view · Esc menu', '', 9000), 2200);
+    }
+  }
+
+  // ---- the car: in and out
+  const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+  function enterCar() {
+    if (car.driving || ui.busy) return;
+    player.state = 'drive'; player.car = car; car.driving = true;
+    camRig.carPiv = null; camRig.yaw = car.yaw; camRig.pitch = 0.18; camRig.setMode('car', 0.7);
+    $('#speedo').classList.remove('hide');
+    bus.emit('sfx', 'door'); bus.emit('car', true);
+  }
+  function freeAt(x, z, y) {
+    const gy = phys.groundAt(x, z, y + 1.2, 0); if (!(gy > -1e8) || Math.abs(gy - y) > 1.2 || gy < -0.5) return null;
+    const q = { x, y: gy, z }; phys.resolve(q, 0.32, 1.7, 0.45);
+    if (Math.hypot(q.x - x, q.z - z) > 0.05) return null;
+    return gy;
+  }
+  function exitCar(force) {
+    if (!car.driving) return false;
+    if (!force && Math.abs(car.vF) > 3.5) { ui.toast('Slow down first.'); return false; }
+    const p = car.body.pos, s = Math.sin(car.yaw), c = Math.cos(car.yaw);
+    const tries = [[1.55, 0.25], [-1.55, 0.25], [0, -3.4], [0, 3.4], [2.6, 0]];
+    let spot = null;
+    for (const [side, fwd] of tries) { const x = p.x + c * side + s * fwd, z = p.z - s * side + c * fwd, gy = freeAt(x, z, p.y); if (gy != null) { spot = [x, gy, z]; break; } }
+    if (!spot) { if (!force) { ui.toast('No room to open the door.'); return false; } spot = [p.x + c * 1.6, p.y, p.z - s * 1.6]; }
+    car.driving = false; player.car = null; player.state = 'walk';
+    player.place(spot[0], spot[1], spot[2], car.yaw); camRig.pivotInit = false; camRig.yaw = car.yaw;
+    camRig.setMode('third', 0.6);
+    $('#speedo').classList.add('hide');
+    bus.emit('sfx', 'door'); bus.emit('car', false);
+    return true;
+  }
+  car.exit = exitCar; G.enterCar = enterCar;
+  // bring the car round to wherever you are (the phone, or the morning)
+  G.bringCar = (where) => {
+    if (car.driving) return false;
+    const pp = player.body.pos;
+    let best = null;
+    const opts = where ? [where] : [city.carSpawn, city.carHome, ...city.parking.map(pk => ({ ...pk, y: 0.2 })), { x: 960, y: 0.2, z: 3.2, yaw: Math.PI / 2 }, { x: 1040, y: 0.2, z: 3.2, yaw: -Math.PI / 2 }];
+    for (const o of opts) { if (city.parking.includes(o)) continue; const dd = Math.hypot(o.x - pp.x, o.z - pp.z); if (!best || dd < best.d) best = { o, d: dd }; }
+    const o = best.o; car.place(o.x, o.y ?? 0.2, o.z, o.yaw ?? 0);
+    return o;
+  };
+  // keep walkers out of a standing car (yours and the traffic)
+  function pushOut(pp, pos, yaw, hl, hw, top) {
+    if (pp.y > top || pp.y < pos.y - 1) return false;
+    const s = Math.sin(yaw), c = Math.cos(yaw), dx = pp.x - pos.x, dz = pp.z - pos.z;
+    const f = dx * s + dz * c, r = -dx * c + dz * s, pf = hl + 0.3 - Math.abs(f), pr = hw + 0.3 - Math.abs(r);
+    if (pf <= 0 || pr <= 0) return false;
+    if (pr < pf) { const k = Math.sign(r || 1) * pr; pp.x += -c * k; pp.z += s * k; } else { const k = Math.sign(f || 1) * pf; pp.x += s * k; pp.z += c * k; }
+    return true;
+  }
+
+  // ---- the frame loop
+  let last = -1, t = 0;
+  const actorsNear = [];
+  const frustum = new THREE.Frustum(), projView = new THREE.Matrix4();
+  const castCtx = { minute: 0, camPos: camera.position, frustum, playerPos: player.body.pos, playerHead: player.head, playerSpeed: 0, showIn: true, showOut: true, wet: false, time: 0 };
+  const ZERO = { x: 0, y: 0, mag: 0 };
+  const carIn = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+  const carEnv = { wet: 0, night: 0, people: cast.list, traffic: traffic.list };
+  const carT = { pos: car.body.pos, yaw: 0, speed: 0 };
+  const camTarget = { pos: player.body.pos, eyeY: rig.dims.eyeY, vel: player.body.vel, sprint: false, head: player.head, facing: 0, indoor: false, autoCenter: false, car: null };
+  const blocks = [car.body.pos, player.body.pos];
+  const safe = { x: player.body.pos.x, y: player.body.pos.y, z: player.body.pos.z, t: 0 };
+  let focus = null, promptT = 0, lastMin = -1, sunkT = 0;
+  const promptEl = $('#prompt');
+  G.focus = () => focus;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    // rAF stamps can run behind performance.now(): never let a frame step backwards
+    if (last < 0 || now < last) last = now;
+    const ms = Math.min(250, now - last); last = now;
+    const dt = Math.max(0.001, Math.min(1 / 20, ms / 1000));
+    t += dt;
+    R.track(ms, now);
+    R.r.info.reset();
+    const busy = ui.busy, live = G.running && !busy;
+    const freeze = ui.layers.has('sheet') || ui.layers.has('menu');
+    if (G.running && !clock.paused && !freeze) clock.minute += dt * RATE * clock.speed;
+    const inp0 = input.poll();
+    const look = input.consumeLook();
+    const inp = live ? inp0 : ZERO;
+    if (live) camRig.addLook(look.x, look.y);
+    const wheel = input.consumeWheel(); if (wheel && live) camRig.distWant = clamp(camRig.distWant + wheel * 0.4, 1.4, 7);
+
+    // ---- buttons
+    if (G.running) {
+      if (director.rolling && (input.hit('interact') || input.hit('jump'))) bus.emit('skip');
+      if (live) {
+        if (input.hit('view') && !car.driving && player.state === 'walk') camRig.setMode(camRig.mode === 'first' ? 'third' : 'first', 0.35);
+        if (input.hit('speed')) { const i = (SPEEDS.indexOf(clock.speed) + 1) % SPEEDS.length; clock.speed = SPEEDS[i]; ui.toast(clock.speed === 1 ? 'Time at its own pace' : `Time ×${clock.speed}`); }
+        if (input.hit('phone')) phone.open();
+        else if (input.hit('map')) phone.open('map');
+        else if (input.hit('pause')) menu.open();
+        if (input.hit('wave') && player.state === 'walk') { player.waveT = 1.4; const n = cast.facing(player.body.pos, player.yaw, 9); if (n) cast.bark(n, 'pass', true); }
+        if (input.hit('horn') && car.driving) bus.emit('horn', car.body.pos, true);
+        if (input.hit('car')) { if (car.driving) exitCar(false); else if (focus?.kind === 'car') enterCar(); }
+        if (input.hit('interact') && focus) act(focus);
+      }
+    }
+
+    // ---- the car
+    if (car.driving && live) {
+      let thr = Math.max(0, inp.y), brk = Math.max(0, -inp.y);
+      const pad = input.gpad; if (pad) { thr = Math.max(thr, pad.buttons[7]?.value || 0); brk = Math.max(brk, pad.buttons[6]?.value || 0); }
+      carIn.throttle = thr; carIn.brake = brk; carIn.steer = -inp.x; carIn.handbrake = input.is('jump');
+    } else { carIn.throttle = 0; carIn.brake = car.driving ? 1 : 0; carIn.steer = 0; carIn.handbrake = false; }
+    carEnv.wet = sky.w.rain; carEnv.night = sky.night ?? 0;
+    const carNear = car.body.pos.distanceToSquared(camera.position) < 250 * 250;
+    if (car.driving || carNear) car.update(dt, carIn, carEnv);
+    if (player.state === 'drive') { car.seatPoint(tmp); player.body.pos.set(tmp.x, car.seatTop() - 0.5, tmp.z); player.yaw = car.yaw; }
+
+    // ---- you
+    const room = B.roomAt(player.body.pos.x, player.body.pos.y + 0.5, player.body.pos.z);
+    G.room = room;
+    player.indoor = room ? room.indoor : false; player.surface = room?.surface || 'stone';
+    if (city.flood?.wet(player.body.pos)) player.surface = 'water';
+    player.update(dt, inp, camRig.yaw, { sprint: input.is('sprint'), slow: input.is('walk'), jump: live && input.hit('jump') && !car.driving, firstPerson: camRig.mode === 'first', analog: input.lastDevice !== 'kb' });
+    if (G.talking?.head) G.talkHead.copy(G.talking.head);
+    if (G.trace && G.trace.length < 80) G.trace.push([+player.body.pos.x.toFixed(2), +player.body.pos.y.toFixed(2), +player.body.pos.z.toFixed(2), +player.body.vel.x.toFixed(2), +player.body.vel.y.toFixed(2), +player.body.vel.z.toFixed(2), player.state, player.body.grounded ? 1 : 0, live ? 1 : 0, inp.mag]);
+    if (player.state === 'walk') {
+      const pp = player.body.pos;
+      if (pushOut(pp, car.body.pos, car.yaw, 2.62, 0.95, car.body.pos.y + 1.4)) player.body.vel.multiplyScalar(0.6);
+      for (const tc of traffic.list) if (Math.abs(tc.pos.x - pp.x) < 4 && Math.abs(tc.pos.z - pp.z) < 4) pushOut(pp, tc.pos, tc.yaw, 2.62, 0.95, tc.pos.y + 1.4);
+      // the canal and the river: fished out and set back on the bank
+      if (pp.y < -0.9) { sunkT += dt; if (sunkT > 1.4) { sunkT = 0; player.place(safe.x, safe.y, safe.z, player.yaw); camRig.pivotInit = false; ui.toast('A boatman fishes you out of the water. Nobody saw. Probably.'); bus.emit('splash'); } }
+      else { sunkT = 0; if (player.body.grounded && pp.y > -0.4) { safe.t += dt; if (safe.t > 0.5) { safe.t = 0; safe.x = pp.x; safe.y = pp.y; safe.z = pp.z; } } }
+    }
+
+    // ---- camera
+    camTarget.sprint = input.is('sprint') && player.state === 'walk'; camTarget.facing = player.yaw; camTarget.indoor = player.indoor; camTarget.autoCenter = input.lastDevice !== 'kb';
+    carT.yaw = car.yaw; carT.speed = car.vF; camTarget.car = car.driving ? carT : null;
+    camRig.update(dt, camTarget);
+    sky.dome.position.copy(camera.position);
+    const camRoom = B.roomAt(camera.position.x, camera.position.y, camera.position.z);
+    G.camIndoor = camRoom ? camRoom.indoor : false;
+    const camIn = insideCapitol(camera.position.x, camera.position.y, camera.position.z);
+    if (camIn) G.camIndoor = true;
+    const doorOpen = mainDoor && mainDoor.open > 0.02;
+    const nearDoor = (camera.position.x - 34) ** 2 + camera.position.z ** 2 < 90 * 90;
+    setZones(camIn || (doorOpen && nearDoor), !camIn || doorOpen, camIn ? camRoom?.key : 'portico');
+    windowGlow(G.camIndoor);
+    camera.updateMatrixWorld(); projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(projView);
+
+    // ---- everyone else
+    const mm = Math.floor(clock.minute);
+    if (mm !== lastMin) { lastMin = mm; cast.day = dayInfo(); }
+    castCtx.minute = clock.minute; castCtx.playerSpeed = player.lastSpeed; castCtx.showIn = G.zones.showIn; castCtx.showOut = G.zones.showOut; castCtx.wet = sky.w.rain > 0.3; castCtx.time = t; castCtx.camRoom = camRoom?.key || null;
+    cast.update(dt, castCtx);
+    traffic.update(dt, blocks);
+    if (G.running) director.tick(dt);
+
+    // ---- what you could do here
+    promptT -= dt;
+    if (promptT <= 0) { promptT = 0.12; setFocus(live ? findFocus() : null); }
+
+    // ---- the world ticks on
+    const flash = sky.update(dt, ((clock.minute % 1440) + 1440) % 1440, player.body.pos, t, G.camIndoor);
+    R.grade.uniforms.uFlash.value = flash * (G.camIndoor ? 0.25 : 1);
+    if (flash > 0.6 && !G._thunder) { G._thunder = true; bus.emit('thunder', G.camIndoor); } else if (flash < 0.2) G._thunder = false;
+    if (G.trees) { G.trees.sway.uWind.value = sky.wind; G.trees.sway.uDir.value.copy(sky.windDir); }
+    G.lights.update(dt, camera.position, sky.night ?? 0, sky.w.rain);
+    actorsNear.length = 0; actorsNear.push(player.body.pos); cast.doorActors(actorsNear, camera.position);
+    updateDoors(B.doors, dt, actorsNear);
+    updateFlags(G.flags, dt, sky, camera.position, t);
+    props.update(dt);
+    sound.update(dt);
+    hud(dt);
+    minimap.update(dt);
+    R.render(dt, t);
+    input.endFrame();
+  }
+
+  // the day as the people in the building know it, for what they say in passing
+  function dayInfo() {
+    const s = G.career.s, ev = s.events;
+    const trip = ev.find(e => (e.key === 'esopus' || e.key === 'visit') && (e.state === 'pending' || e.state === 'active'));
+    const dl = ev.find(e => e.key === 'reach' && (e.state === 'pending' || e.state === 'active'));
+    return { voteHour: s.bill.voteHour, bill: shortBill(s.bill), voted: !!s.whip.result, trip: trip ? { t: trip.t, hour: trip.hour } : null, deleg: dl ? { t: dl.t, hour: dl.hour, realm: dl.realm } : null, desk: s.desk[0]?.title || null, sponsor: s.bill.sponsor };
+  }
+
+  // ---- focus: the person, the place or the car in front of you
+  function findFocus() {
+    if (car.driving) return Math.abs(car.vF) < 3.5 ? { kind: 'exit', key: 'F', verb: 'Leave the car', who: '' } : null;
+    if (player.state !== 'walk') return null;
+    const pp = player.body.pos;
+    let n = cast.facing(pp, player.yaw);
+    if (n?.deleg) {
+      // the envoys are received together, through the ambassador, and only while they are expected
+      const live = G.career.s.events.some(e => e.key === 'reach' && e.state === 'active');
+      n = live ? (cast.list.find(x => x.deleg && x.id === 'deleg:0' && x.state !== 'gone') || n) : null;
+    }
+    if (n) return { kind: 'npc', npc: n, verb: n.deleg ? 'Receive' : 'Talk to', who: n.p?.name || n.name };
+    const dp = car.doorPoint(tmp2);
+    if (Math.hypot(dp.x - pp.x, dp.z - pp.z) < 2.2 || Math.hypot(car.body.pos.x - pp.x, car.body.pos.z - pp.z) < 2.9) if (Math.abs(car.body.pos.y - pp.y) < 1.5) return { kind: 'car', key: 'F', verb: 'Drive', who: 'the state car' };
+    const sp = director.near(pp);
+    if (sp) return { kind: 'spot', spot: sp, verb: director.label(sp), who: '' };
+    return null;
+  }
+  function setFocus(f) {
+    const same = f && focus && f.kind === focus.kind && f.npc === focus.npc && f.spot === focus.spot && f.verb === focus.verb;
+    if (same) return;
+    if (focus?.npc) focus.npc.focus = false;
+    focus = f; if (f?.npc) f.npc.focus = true;
+    if (!f) { promptEl.classList.add('hide'); return; }
+    clear(promptEl);
+    const dev = input.lastDevice, k = f.key === 'F' ? (dev === 'pad' ? 'X' : dev === 'touch' || input.touchOn ? 'Car' : 'F') : (dev === 'pad' ? 'A' : input.touchOn ? 'E' : 'E');
+    promptEl.append(el('kbd', null, k), ' ' + f.verb + (f.who ? ' ' : ''), f.who ? el('span', { class: 'who' }, f.who) : '');
+    promptEl.classList.remove('hide');
+  }
+  async function act(f) {
+    if (f.kind === 'exit') return exitCar(false);
+    if (f.kind === 'car') return enterCar();
+    setFocus(null);
+    if (f.kind === 'npc') {
+      const n = f.npc;
+      if (n.deleg) { await delegationScene(G, n); return; }
+      return talkTo(G, n);
+    }
+    if (f.kind === 'spot') {
+      try { await director.use(f.spot); } catch (e) { console.error(e); G.errors.push(String(e?.stack || e)); ui.endTalk(); player.state = player.state === 'locked' ? 'walk' : player.state; }
+    }
+  }
+
+  // the inside is drawn room by room: the room you are in, the rooms through its doors, and theirs
+  let visKey = '';
+  function setZones(inV, outV, roomKey) {
+    const Z = G.zones, vk = inV ? (roomKey || '*') : '-';
+    if (Z.showIn !== inV || vk !== visKey) {
+      Z.showIn = inV; visKey = vk;
+      const vis = inV && roomKey ? nav.visible(roomKey) : null;
+      for (const m of Z.zoneIn) { const rr = m.userData.rooms; m.visible = inV && (!vis || !rr || rr.some(r => vis.has(r))); }
+    }
+    if (Z.showOut !== outV) { Z.showOut = outV; for (const m of Z.zoneOut) m.visible = outV; }
+  }
+  const winDay = new THREE.Color(0xd6e4ff), winDusk = new THREE.Color(0xffb27a), winNight = new THREE.Color(0x0e1a33), winWarm = new THREE.Color(0xffd29a);
+  function windowGlow(indoorCam) {
+    const W = M.window, day = sky.dayLight ?? 1, night = sky.night ?? 0, dim = sky.w.dim;
+    if (indoorCam) { W.emissive.copy(winNight).lerp(winDusk, clamp(day * 2, 0, 1) * (1 - day)).lerp(winDay, day); W.emissiveIntensity = (0.08 + day * 1.35) * (1 - dim * 0.45) + (R.grade.uniforms.uFlash.value * 2); }
+    else { W.emissive.copy(winWarm); W.emissiveIntensity = 0.04 + night * 0.85; }
+  }
+
+  // ---- what the screen says
+  const subEl = $('#subtitle'); let subT = 0;
+  bus.on('bark', ({ name, text }) => {
+    clear(subEl); if (name) subEl.append(el('span', { class: 'who' }, name + ': '));
+    subEl.append(text); subEl.style.opacity = 1; clearTimeout(subT); subT = setTimeout(() => { subEl.style.opacity = 0; }, 1800 + text.length * 55);
+  });
+  bus.on('notify', (n) => { ui.toast(el('span', null, n.from ? el('b', { class: 'from' }, n.from + ' · ') : '', n.text), 'gold', Math.min(9000, 3500 + (n.text || '').length * 45)); phone.push(n); });
+  bus.on('ui', (on) => { $('#app').classList.toggle('busy', !!on); if (!on) { input.edge.clear(); if (G.running && !coarse && !menu.isOpen) input.requestLock(); } });
+  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.running && !coarse && !ui.busy && !menu.isOpen && !G.testing) menu.open(); });
+  bus.on('crash', (imp) => { camRig.shake(clamp(imp / 14, 0.15, 0.8)); });
+  bus.on('ped', (n) => { cast.bark(n, 'bump', true); G.career.nudge('approval', -0.05, 0, 100); });
+  bus.on('sunk', () => { ui.toast('The state car went into the water. Your driver has it fished out and waiting on the bank.'); G.career.nudge('approval', -0.3, 0, 100); });
+  bus.on('newday', () => { if (!car.driving) car.place(city.carHome.x, city.carHome.y, city.carHome.z, city.carHome.yaw); clock.speed = 1; props.tidy(); saver.save('morning'); });
+  bus.on('goal', () => { goalKey = ''; });
+
+  const hTime = $('#h-time'), hDate = $('#h-date'), hWx = $('#h-wx'), hSpd = $('#h-spd'), placeN = $('#place-n'), placeS = $('#place-s');
+  const trEl = $('#hud-tr'), goalEl = $('#goal-list'), wpEl = $('#waypoint'), wpArrow = $('#wp-arrow'), wpText = $('#wp-text'), speedo = $('#speedo'), reticle = $('#reticle');
+  let lastRoom = null, hudT = 0, goalKey = '', statKey = '';
+  const camDir = new THREE.Vector3();
+  function hud(dt) {
+    // fast: the speedometer and the waypoint arrow
+    if (car.driving) { const kmh = Math.round(Math.abs(car.vF) * 3.6); if (speedo._k !== kmh) { speedo._k = kmh; clear(speedo); speedo.append(String(kmh), el('small', null, `km/h · ${car.vF < -0.3 ? 'R' : car.gear}`)); } }
+    const o = director.obj;
+    if (o && G.running && !ui.busy && o.d > 4) {
+      camera.getWorldDirection(camDir);
+      const rel = wrapAngle(Math.atan2(o.x - camera.position.x, o.z - camera.position.z) - Math.atan2(camDir.x, camDir.z));
+      wpArrow.style.transform = `rotate(${(-rel).toFixed(3)}rad)`;
+      const dd = o.d > 1000 ? (o.d / 1000).toFixed(1) + ' km' : Math.round(o.d) + ' m';
+      const txt = `${o.label} · ${dd}`; if (wpText.textContent !== txt) wpText.textContent = txt;
+      wpEl.classList.remove('hide');
+    } else wpEl.classList.add('hide');
+    reticle.classList.toggle('hide', camRig.mode !== 'first' || ui.busy);
+    hudT -= dt; if (hudT > 0) return; hudT = 0.25;
+    const s = G.career.s;
+    const m = ((clock.minute % 1440) + 1440) % 1440;
+    hTime.textContent = fmtTime(m);
+    hDate.textContent = `Day ${clock.day} · ${dateOf(clock.day, seed.clock.year0 || 1812).weekday}`;
+    hWx.textContent = `${sky.label} · ${seed.wx?.t ?? 75}°`;
+    hSpd.textContent = clock.speed > 1 ? `×${clock.speed}` : '';
+    const rk = G.room?.key || null;
+    if (rk !== lastRoom) { lastRoom = rk; placeN.textContent = G.room?.name || ''; placeS.textContent = G.room?.sub || ''; const pl = $('#place'); pl.classList.remove('show'); void pl.offsetWidth; if (G.room) pl.classList.add('show'); }
+    // the numbers that matter
+    const c = G.career.house.count();
+    const stats = [['Approval', Math.round(s.approval) + '%'], ['The country', (s.mood > 0 ? '+' : '') + s.mood.toFixed(1)], ['Standing', Math.round(s.standing)], s.whip.result ? ['The vote', `${s.whip.result.aye}–${s.whip.result.no}`] : ['Whip', `${c.aye} / ${c.need}`], ['Purse', '¤' + Math.round(s.cash).toLocaleString('en-US'), 'wide'], ['Bread', s.bread.toFixed(2), 'wide']];
+    const sk = JSON.stringify(stats);
+    if (sk !== statKey) { statKey = sk; clear(trEl); for (const [k, v, cls] of stats) trEl.append(el('span', { class: cls || null }, k), el('b', { class: cls || null }, String(v))); }
+    // today
+    const evs = s.events.filter(e => e.state === 'pending' || e.state === 'active');
+    const list = [...s.goals.map(g => ({ t: g.key === 'mail' && G.career.unread() ? `${g.t} (${G.career.unread()})` : g.t, done: g.done, failed: g.failed })), ...evs.map(e => ({ t: `${fmtTime(e.hour * 60)} · ${e.t}`, done: false, now: e.state === 'active' }))];
+    const gk = JSON.stringify(list);
+    if (gk !== goalKey) {
+      goalKey = gk; clear(goalEl);
+      for (const g of list) goalEl.append(el('li', { class: (g.done ? 'done' : '') + (g.failed ? ' failed' : '') + (g.now ? ' now' : '') }, el('i'), el('span', null, g.t)));
+    }
+  }
+  requestAnimationFrame(frame);
+
+  // ---- saving: on the hour of the game, when the tab hides, and at the start of each day
+  setInterval(() => { if (G.running && !ui.busy && !director.ending) saver.save('auto'); }, 45000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && G.running) saver.save('hidden'); });
+  window.claude?.hot?.snapshot?.(() => ({ save: saver.snapshot() }));
+
+  // ---- a different term: from a file, the account, or day one again
+  G.applySave = async (sv, why) => {
+    await ui.fade(true, 500);
+    if (car.driving) exitCar(true);
+    if (why === 'fresh') { await saver.wipe(); phone.notes.length = 0; }
+    G.career = new Career(seed, sv?.career || null);
+    saver.loadedAt = sv?.at || Date.now();
+    clock.day = G.career.s.day; clock.minute = sv?.career?.minute ?? G.career.s.minute; clock.speed = 1; clock.paused = false;
+    director.last = clock.minute; director.rolling = null; director.ending = false; director.boardKey = ''; director.drawBoard();
+    const wx = sv?.wx || seed.wx?.k || 'storm'; sky.setWeather(wx, true); cast.wet = wx === 'rain' || wx === 'storm';
+    city.flood?.set(G.career.s.flood); props.tidy();
+    for (const n of cast.list.slice()) if (n.deleg) cast.remove(n);
+    cast.resetDay(clock.minute); lastMin = -1; goalKey = ''; statKey = ''; G.waypoint = null;
+    const at = sv?.player; if (at && Number.isFinite(at.x)) G.teleport(at.x, at.y, at.z, at.yaw ?? 0); else G.teleport(START.x, START.y, START.z, START.yaw);
+    const cp = sv?.car && Number.isFinite(sv.car.x) ? sv.car : city.carSpawn; car.place(cp.x, cp.y ?? 0.2, cp.z, cp.yaw ?? 0);
+    if (why !== 'fresh') await saver.save('manual');
+    await sleep(300); await ui.fade(false, 700);
+    ui.toast(why === 'fresh' ? `Day ${clock.day}. From the beginning.` : `Day ${clock.day} · ${fmtTime(clock.minute % 1440)}. Picked up where that record left off.`, 'gold');
+  };
+
+  // debug hooks for testing
+  G.teleport = (x, y, z, yaw) => { if (car.driving) exitCar(true); if (player.state === 'seat' || player.state === 'kneel') player.stand(); player.place(x, y, z, yaw ?? player.yaw); camRig.pivotInit = false; if (yaw != null) camRig.yaw = yaw; safe.x = x; safe.y = y; safe.z = z; };
+  G.setTime = (m) => { clock.minute = m; director.last = m; };
+  G.setWeather = (k) => { sky.setWeather(k, true); cast.wet = k === 'rain' || k === 'storm'; };
+  G.stats = () => ({ calls: R.r.info.render.calls, tris: R.r.info.render.triangles, geos: R.r.info.memory.geometries, tex: R.r.info.memory.textures, ft: R.ft, scale: R.scale, room: G.room?.key, pos: player.body.pos.toArray().map(v => +v.toFixed(2)), state: player.state, focus: focus ? focus.verb + ' ' + (focus.who || '') : null, cam: camRig.mode });
+}
+
+boot().catch((e) => {
+  console.error(e);
+  G.errors.push(String(e?.stack || e));
+  const el2 = $('#boot-err'); el2.classList.remove('hide'); el2.textContent = 'The doors would not open: ' + (e?.message || e);
+});

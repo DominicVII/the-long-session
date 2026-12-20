@@ -1,0 +1,138 @@
+// Sound, made as it plays: rain and wind beds, the murmur of a full hall, footsteps on marble, wood and grass,
+// thunder after the flash, the gavel, the pen, the state car's engine and horn, the phone. No recordings.
+import { clamp, bus } from './util.js';
+
+export class Sound {
+  constructor(G) {
+    this.G = G; this.volume = G.store.get('vol', 0.7); this.ctx = null; this.t = 0;
+    bus.on('step', (e) => e.player && this.step(e));
+    bus.on('thunder', (indoor) => this.thunder(indoor));
+    bus.on('sfx', (k) => this.sfx(k));
+    bus.on('horn', (pos, mine) => this.horn(pos, mine));
+    bus.on('crash', (imp) => this.crash(imp));
+    bus.on('ui-pick', () => this.blip(1100, 0.035, 0.05));
+    bus.on('notify', () => this.chime());
+    bus.on('land', (v) => this.thump(70, 0.12, clamp(v / 12, 0.1, 0.5)));
+    bus.on('splash', () => this.splash());
+  }
+  start() {
+    if (this.ctx) { this.ctx.resume?.(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    let c; try { c = this.ctx = new AC(); } catch (e) { return; }
+    this.master = c.createGain(); this.master.gain.value = this.volume;
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
+    this.master.connect(comp).connect(c.destination);
+    // a second of noise, used by everything
+    const n = c.sampleRate * 2, buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    this.noise = buf;
+    // a room: a decaying noise tail
+    const rl = Math.floor(c.sampleRate * 1.8), ir = c.createBuffer(2, rl, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const a = ir.getChannelData(ch); for (let i = 0; i < rl; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / rl, 3.2); }
+    this.verb = c.createConvolver(); this.verb.buffer = ir; this.verbIn = c.createGain(); this.verbIn.gain.value = 0.4; this.verbIn.connect(this.verb).connect(this.master);
+    // beds
+    const bed = (type, f, q) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.loopStart = Math.random(); const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(this.master); s.start(); return { s, fl, g }; };
+    this.rain = bed('lowpass', 5000, 0.4); this.rainHi = c.createBiquadFilter(); this.rainHi.type = 'highpass'; this.rainHi.frequency.value = 350; this.rain.fl.disconnect(); this.rain.fl.connect(this.rainHi).connect(this.rain.g);
+    this.wind = bed('bandpass', 320, 0.6);
+    this.murmur = bed('bandpass', 620, 0.9);
+    this.hum = bed('lowpass', 160, 0.5);
+    // the engine
+    const o1 = c.createOscillator(), o2 = c.createOscillator(); o1.type = 'sawtooth'; o2.type = 'square';
+    const ef = c.createBiquadFilter(); ef.type = 'lowpass'; ef.frequency.value = 500; ef.Q.value = 2;
+    const eg = c.createGain(); eg.gain.value = 0; this.engPan = c.createStereoPanner ? c.createStereoPanner() : null;
+    o1.connect(ef); const og2 = c.createGain(); og2.gain.value = 0.5; o2.connect(og2).connect(ef);
+    if (this.engPan) ef.connect(eg).connect(this.engPan).connect(this.master); else ef.connect(eg).connect(this.master);
+    o1.start(); o2.start(); this.eng = { o1, o2, ef, eg };
+  }
+  setVolume(v) { this.volume = v; this.G.store.set('vol', v); if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
+  get now() { return this.ctx.currentTime; }
+  set(p, v, tc = 0.25) { p.setTargetAtTime(v, this.ctx.currentTime, tc); }
+
+  update(dt) {
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    this.t -= dt; if (this.t > 0) return; this.t = 0.1;
+    const G = this.G, sky = G.sky, indoor = G.camIndoor, rain = sky.w.rain;
+    this.set(this.rain.g.gain, rain * (indoor ? 0.07 : 0.32));
+    this.set(this.rain.fl.frequency, indoor ? 700 : 5200);
+    this.set(this.wind.g.gain, (indoor ? 0.01 : 0.05 + 0.12 * (sky.wind || 0)));
+    this.set(this.wind.fl.frequency, 220 + 220 * Math.sin(performance.now() / 2300) ** 2);
+    // a full room hums
+    let near = 0; const cp = G.camera.position;
+    for (const n of G.cast.list) if (n.shown && n.state !== 'gone' && n.dist < 16) near++;
+    const crowd = indoor ? clamp(near / 22, 0, 1) : clamp(near / 40, 0, 0.5);
+    this.set(this.murmur.g.gain, crowd * 0.09 * (0.75 + 0.25 * Math.sin(performance.now() / 900)));
+    // traffic far off, when outside
+    let td = 1e9; for (const t of G.traffic?.list || []) td = Math.min(td, Math.hypot(t.pos.x - cp.x, t.pos.z - cp.z));
+    this.set(this.hum.g.gain, indoor ? 0 : clamp(1 - td / 90, 0, 1) * 0.12 + 0.015);
+    // the engine
+    const car = G.car, dc = car ? car.body.pos.distanceTo(cp) : 1e9;
+    const on = car && (car.driving || Math.abs(car.vF) > 0.5) && dc < 60;
+    const rpm = car?.rpm || 0.15, thr = car?.throttle || 0;
+    this.set(this.eng.o1.frequency, 34 + rpm * 120, 0.08); this.set(this.eng.o2.frequency, 17 + rpm * 60, 0.08);
+    this.set(this.eng.ef.frequency, 300 + thr * 900 + rpm * 400, 0.08);
+    this.set(this.eng.eg.gain, on ? (car.driving ? 0.06 + thr * 0.05 : 0.05) * clamp(1 - dc / 60, 0, 1) : 0, 0.1);
+  }
+
+  // ---- one-shots
+  burst(dur, type, f, q, gain, { delay = 0, verb = 0, pan = 0, decay = dur } = {}) {
+    const c = this.ctx; if (!c) return;
+    const s = c.createBufferSource(); s.buffer = this.noise; s.loop = decay > 0.4; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+    const g = c.createGain(), t0 = c.currentTime + delay;
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(gain, t0 + 0.004); g.gain.exponentialRampToValueAtTime(0.0008, t0 + decay);
+    let out = g; if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); out = p; }
+    s.connect(fl).connect(g); out.connect(this.master); if (verb) { const v = c.createGain(); v.gain.value = verb; out.connect(v).connect(this.verbIn); }
+    s.start(t0, Math.random() * 1.5, decay + 0.05);
+    return { s, fl, g };
+  }
+  tone(f, dur, gain, { type = 'sine', delay = 0, verb = 0, to = null } = {}) {
+    const c = this.ctx; if (!c) return;
+    const o = c.createOscillator(); o.type = type; const g = c.createGain(), t0 = c.currentTime + delay;
+    o.frequency.setValueAtTime(f, t0); if (to) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(gain, t0 + 0.005); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+    o.connect(g).connect(this.master); if (verb) { const v = c.createGain(); v.gain.value = verb; g.connect(v).connect(this.verbIn); }
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  thump(f, dur, gain, o = {}) { this.tone(f, dur, gain, { ...o, to: f * 0.55 }); }
+  blip(f, dur, gain) { this.tone(f, dur, gain); }
+  step(e) {
+    if (!this.ctx) return;
+    const sp = clamp(e.speed / 6, 0.15, 1), surf = e.surface || 'stone', verb = e.indoor ? (this.G.room?.reverb ?? 0.3) : 0.02;
+    if (surf === 'water') { this.burst(0.24, 'lowpass', 800 + Math.random() * 400, 0.7, 0.07 + 0.1 * sp, { verb }); this.burst(0.12, 'bandpass', 2300 + Math.random() * 500, 0.9, 0.03 + 0.05 * sp); return; }
+    const k = surf === 'marble' ? [2600, 1.4, 0.05, 95] : surf === 'wood' ? [900, 1.1, 0.06, 120] : surf === 'grass' ? [1300, 0.5, 0.09, 0] : surf === 'carpet' ? [600, 0.6, 0.05, 80] : [1800, 0.9, 0.06, 90];
+    this.burst(k[2], surf === 'grass' ? 'lowpass' : 'bandpass', k[0] * (0.9 + Math.random() * 0.2), k[1], 0.05 + 0.09 * sp, { verb });
+    if (k[3]) this.thump(k[3], 0.07, 0.06 * sp, { verb: verb * 0.5 });
+    if ((this.G.sky?.w?.rain ?? 0) > 0.3 && !e.indoor) this.burst(0.08, 'highpass', 2500, 0.5, 0.03 * sp);
+  }
+  thunder(indoor) {
+    if (!this.ctx) return;
+    const d = 0.25 + Math.random() * 1.6, g = indoor ? 0.22 : 0.55;
+    const b = this.burst(4.5, 'lowpass', indoor ? 180 : 320, 0.7, g, { delay: d, decay: 4.5 });
+    if (b) { const t = this.now + d; b.g.gain.setValueAtTime(g, t + 0.05); for (let i = 1; i < 5; i++) b.g.gain.linearRampToValueAtTime(g * (0.35 + Math.random() * 0.65) * (1 - i / 6), t + i * 0.6); b.g.gain.exponentialRampToValueAtTime(0.0008, t + 4.4); }
+    this.burst(0.25, 'bandpass', 1400, 0.6, indoor ? 0.03 : 0.12, { delay: d });
+  }
+  horn(pos, mine) {
+    if (!this.ctx) return;
+    const cp = this.G.camera.position, d = pos ? Math.hypot(pos.x - cp.x, pos.z - cp.z) : 0;
+    const g = (mine ? 0.09 : 0.07) * clamp(1 - d / 120, 0, 1); if (g < 0.003) return;
+    this.tone(392, 0.45, g, { type: 'square' }); this.tone(494, 0.45, g * 0.8, { type: 'square' });
+  }
+  crash(imp) { if (!this.ctx) return; const g = clamp(imp / 16, 0.1, 0.8); this.burst(0.5, 'lowpass', 1600, 0.6, g * 0.5); this.thump(60, 0.3, g * 0.5); this.burst(0.25, 'highpass', 3000, 0.4, g * 0.15, { delay: 0.04 }); }
+  chime() { if (!this.ctx) return; this.tone(880, 0.35, 0.035); this.tone(1320, 0.45, 0.03, { delay: 0.12 }); }
+  splash() { if (!this.ctx) return; this.burst(0.9, 'lowpass', 1400, 0.5, 0.25); this.burst(0.4, 'bandpass', 3200, 0.6, 0.08, { delay: 0.1 }); }
+  sfx(k) {
+    if (!this.ctx) return;
+    const room = this.G.room?.reverb ?? 0.35;
+    switch (k) {
+      case 'gavel': for (const t of [0, 0.32]) { this.thump(210, 0.12, 0.25, { delay: t, verb: room + 0.3 }); this.burst(0.04, 'bandpass', 2600, 1, 0.12, { delay: t, verb: room }); } break;
+      case 'pen': for (let i = 0; i < 16; i++) this.burst(0.03 + Math.random() * 0.03, 'bandpass', 3800 + Math.random() * 1500, 2, 0.025, { delay: i * 0.075 + Math.random() * 0.03 }); break;
+      case 'stamp': this.thump(85, 0.18, 0.3, { verb: room }); this.burst(0.08, 'lowpass', 900, 0.6, 0.2); break;
+      case 'door': this.thump(120, 0.14, 0.18); this.burst(0.07, 'bandpass', 1200, 0.8, 0.08, { delay: 0.02 }); break;
+      case 'phone': this.blip(1500, 0.04, 0.04); this.blip(1900, 0.05, 0.035); break;
+      case 'tick': this.blip(1200, 0.03, 0.04); break;
+      case 'send': { const b = this.burst(0.3, 'bandpass', 600, 1.2, 0.07); if (b) b.fl.frequency.exponentialRampToValueAtTime(3200, this.now + 0.28); break; }
+      case 'ring': for (const t of [0, 0.45]) { this.tone(440, 0.35, 0.03, { delay: t }); this.tone(480, 0.35, 0.03, { delay: t }); } break;
+      case 'chime': this.chime(); break;
+      case 'hangup': this.blip(480, 0.12, 0.05); this.tone(480, 0.12, 0.05, { delay: 0.2 }); break;
+    }
+  }
+}

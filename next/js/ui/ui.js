@@ -1,0 +1,89 @@
+// Screen furniture shared by every system: toasts, the conversation panel, paper sheets, fades and letterbox bars.
+// Opening any of them frees the mouse and pauses the walker; number keys, a pad or a tap pick a choice.
+import { $, el, clear, sleep, bus } from '../util.js';
+
+export class UI {
+  constructor(input) {
+    this.input = input;
+    this.dEl = $('#dialog'); this.sEl = $('#sheet'); this.tEl = $('#toasts'); this.fEl = $('#fade'); this.lb = $('#letterbox');
+    this.layers = new Set(); this.choices = null; this.hl = 0;
+    window.addEventListener('keydown', (e) => {
+      if (!this.choices || this.typing()) return;
+      const n = /^Digit([1-9])$/.exec(e.code);
+      if (n) { const i = +n[1] - 1; if (i < this.choices.length) { e.preventDefault(); this.pick(i); } return; }
+      if (e.code === 'ArrowDown' || e.code === 'ArrowRight') { this.move(1); e.preventDefault(); }
+      else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') { this.move(-1); e.preventDefault(); }
+      else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); this.pick(this.hl); }
+    });
+  }
+  typing() { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); }
+  get busy() { return this.layers.size > 0; }
+  open(k) { this.layers.add(k); this.input.releaseLock(); bus.emit('ui', true); }
+  close(k) { this.layers.delete(k); if (!this.busy) bus.emit('ui', false); }
+
+  toast(text, cls = '', ms = 4200) {
+    const t = el('div', { class: 'toast pill ' + cls }, text);
+    this.tEl.appendChild(t);
+    while (this.tEl.children.length > 3) this.tEl.firstChild.remove();
+    setTimeout(() => { t.style.transition = 'opacity .5s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 520); }, ms);
+    return t;
+  }
+  async fade(on, ms = 460) { this.fEl.style.transitionDuration = ms + 'ms'; this.fEl.style.opacity = on ? '1' : '0'; await sleep(ms + 30); }
+  bars(on) { this.lb.classList.toggle('on', !!on); }
+
+  // the conversation panel. o: {name, role, rel, line, you, choices:[{t, dis, sub}]} → resolves with the index picked
+  say(o) {
+    const d = this.dEl; clear(d); this.open('dialog');
+    const hd = el('div', { class: 'hd' }, el('span', { class: 'nm' }, o.name || ''), o.role ? el('span', { class: 'rl' }, o.role) : null, o.rel != null ? el('span', { class: 'rel' }, o.rel) : null);
+    d.append(hd);
+    if (o.you) d.append(el('div', { class: 'you' }, o.you));
+    const line = el('div', { class: 'line' }); d.append(line);
+    this.typeLine(line, o.line || '');
+    const ch = el('div', { class: 'ch' });
+    const list = o.choices && o.choices.length ? o.choices : [{ t: 'Go on' }];
+    const btns = list.map((c, i) => {
+      const b = el('button', { class: 'btn', disabled: c.dis ? true : null, onclick: () => this.pick(i) }, el('kbd', null, String(i + 1)), c.t);
+      if (c.sub) b.append(el('div', { style: { fontSize: '12px', color: 'var(--dim)', marginTop: '2px' } }, c.sub));
+      ch.append(b); return b;
+    });
+    d.append(ch); d.classList.remove('hide');
+    this.btns = btns; this.choices = list; this.hl = list.findIndex(c => !c.dis); if (this.hl < 0) this.hl = 0;
+    this.mark();
+    return new Promise((res) => { this._res = res; });
+  }
+  typeLine(elx, text) {
+    clearInterval(this._tw); elx.textContent = '';
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || text.length > 420) { elx.textContent = text; return; }
+    let i = 0; this._tw = setInterval(() => { i = Math.min(text.length, i + 3); elx.textContent = text.slice(0, i); if (i >= text.length) clearInterval(this._tw); }, 16);
+  }
+  mark() { this.btns?.forEach((b, i) => b.classList.toggle('hl', i === this.hl)); }
+  move(k) { if (!this.choices) return; const n = this.choices.length; for (let j = 0; j < n; j++) { this.hl = (this.hl + k + n) % n; if (!this.choices[this.hl].dis) break; } this.mark(); }
+  pick(i) {
+    const c = this.choices?.[i]; if (!c || c.dis) return;
+    const res = this._res; this.choices = null; this._res = null;
+    bus.emit('ui-pick');
+    res?.(i);
+  }
+  endTalk() { clearInterval(this._tw); this.dEl.classList.add('hide'); clear(this.dEl); this.choices = null; this.close('dialog'); }
+
+  // a paper (or dark) sheet: build(doc, done) fills it; resolves with what done() was given
+  sheet(build, { dark = false, closable = true } = {}) {
+    const s = this.sEl; clear(s); this.open('sheet');
+    const doc = el('div', { class: 'doc' + (dark ? ' dark' : ''), role: 'document' });
+    s.append(doc); s.classList.remove('hide');
+    return new Promise((res) => {
+      const done = (v) => { if (!this.layers.has('sheet')) return; s.classList.add('hide'); clear(s); this.close('sheet'); window.removeEventListener('keydown', esc, true); res(v); };
+      const esc = (e) => { if (e.code === 'Escape' && closable) { e.stopPropagation(); e.preventDefault(); done(null); } };
+      window.addEventListener('keydown', esc, true);
+      if (closable) s.onclick = (e) => { if (e.target === s) done(null); };
+      build(doc, done);
+    });
+  }
+}
+
+// helpers for building sheets
+export const h2 = (t) => el('h2', null, t);
+export const kick = (t) => el('div', { class: 'kick' }, t);
+export const p = (t, style) => el('p', style ? { style } : null, t);
+export const acts = (...b) => el('div', { class: 'acts' }, ...b);
+export const btn = (t, fn, cls = '') => el('button', { class: 'btn ' + cls, onclick: fn }, t);
