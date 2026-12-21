@@ -43,11 +43,13 @@ export function buildCity(B, M) {
     const bx2 = (xa, xb, ya, yb, d0, d1, m) => { const [da, db] = D(d0, d1); if (ax === 'z') B.box(xa, ya, da, xb, yb, db, m, { collide: false, cast: false }); else B.box(da, ya, xa, db, yb, xb, m, { collide: false, cast: false }); };
     const w = x1 - x0, mid = (x0 + x1) / 2, stone = opt.stone || 'ashlar', y0 = opt.y0 ?? 0.15;
     bx2(x0, x0 + 0.45, y0, h, 0, 0.22, stone); bx2(x1 - 0.45, x1, y0, h, 0, 0.22, stone);                                  // pilasters
-    bx2(x0 + 0.45, x1 - 0.45, y0, 0.8, 0, 0.12, 'woodDark');                                                                // stall riser
-    bx2(x0 + 0.45, x1 - 0.45, 0.8, 3.0, 0.02, 0.05, 'window');                                                              // display glass
-    for (let x = x0 + 0.45; x <= x1 - 0.44; x += Math.max(1.4, (w - 0.9) / Math.max(1, Math.round((w - 0.9) / 1.7)))) bx2(x - 0.05, x + 0.05, 0.8, 3.0, 0, 0.1, 'woodDark');
-    bx2(x0 + 0.45, x1 - 0.45, 2.35, 2.45, 0, 0.1, 'woodDark'); bx2(x0 + 0.45, x1 - 0.45, 0.8, 0.88, 0, 0.16, 'woodDark');  // transom and sill
-    if (door) { bx2(mid - 0.75, mid + 0.75, y0, 2.9, -0.02, 0.06, 'woodDark'); bx2(mid - 0.55, mid + 0.55, 1.4, 2.6, 0.06, 0.08, 'window'); }
+    const span = (a, b, f) => { if (opt.open) { if (mid - 0.85 > a) f(a, mid - 0.85); if (b > mid + 0.85) f(mid + 0.85, b); } else f(a, b); };
+    span(x0 + 0.45, x1 - 0.45, (a, b) => bx2(a, b, y0, 0.8, 0, 0.12, 'woodDark'));                                         // stall riser
+    span(x0 + 0.45, x1 - 0.45, (a, b) => bx2(a, b, 0.8, 3.0, 0.02, 0.05, 'window'));                                         // display glass
+    for (let x = x0 + 0.45; x <= x1 - 0.44; x += Math.max(1.4, (w - 0.9) / Math.max(1, Math.round((w - 0.9) / 1.7)))) { if (!(opt.open && Math.abs(x - mid) < 0.85)) bx2(x - 0.05, x + 0.05, 0.8, 3.0, 0, 0.1, 'woodDark'); }
+    span(x0 + 0.45, x1 - 0.45, (a, b) => bx2(a, b, 2.35, 2.45, 0, 0.1, 'woodDark')); span(x0 + 0.45, x1 - 0.45, (a, b) => bx2(a, b, 0.8, 0.88, 0, 0.16, 'woodDark'));  // transom and sill
+    if (opt.open) { bx2(mid - 0.95, mid - 0.8, y0, 3.0, 0, 0.14, 'woodDark'); bx2(mid + 0.8, mid + 0.95, y0, 3.0, 0, 0.14, 'woodDark'); }   // an open doorway: jambs only
+    else if (door) { bx2(mid - 0.75, mid + 0.75, y0, 2.9, -0.02, 0.06, 'woodDark'); bx2(mid - 0.55, mid + 0.55, 1.4, 2.6, 0.06, 0.08, 'window'); }
     bx2(x0 + 0.2, x1 - 0.2, 3.0, 4.6, 0, 0.2, 'woodDark'); bx2(x0, x1, 4.6, 4.82, 0, 0.38, stone);                       // fascia and cornice
     if (!opt.noUpper) for (let y = 5.5; y + 1.6 < h - 0.5; y += 3.0) for (let x = x0 + 1.6; x < x1 - 1.2; x += 2.6) { bx2(x - 0.6, x + 0.6, y, y + 1.6, 0.01, 0.04, 'window'); bx2(x - 0.72, x + 0.72, y - 0.12, y, 0, 0.18, stone); bx2(x - 0.72, x + 0.72, y + 1.6, y + 1.78, 0, 0.12, stone); }
     if (!opt.noTop) bx2(x0 - 0.1, x1 + 0.1, h - 0.55, h, 0, 0.45, stone);                                                  // top cornice
@@ -204,6 +206,24 @@ export function buildCity(B, M) {
     B.box(238, Y0, -41.6, 241.6, Y0 + 0.9, -39.6, 'white'); B.box(238, Y0 + 0.9, -41.6, 241.6, Y0 + 0.95, -39.6, 'marbleWall', { collide: false });
     B.box(221, Y0, -41.5, 224.5, Y0 + 0.55, -37.5, 'fabricBlue'); B.box(221, Y0, -41.6, 224.6, Y0 + 1.2, -41.3, 'woodDark', { collide: false });
     B.spot({ kind: 'pantry', x: 239.8, y: Y0 + 1, z: -40.2, r: 2.2, room: 'home', label: 'The pantry shelf' });
+    // the residence furnished as a home: a rug, a fireplace with a mantel, a dining table, a writing desk by the window,
+    // a wardrobe and nightstand by the bed, pictures, a reading lamp, and the flag
+    B.box(228.2, Y0, -33, 235.8, Y0 + 0.02, -24.8, 'carpetRed', { collide: false, cast: false });
+    B.box(228.8, Y0 + 0.02, -32.4, 235.2, Y0 + 0.025, -25.4, 'carpetGreen', { collide: false, cast: false });
+    B.box(241.0, Y0, -31.4, 241.6, 2.6, -28.6, 'ashlar'); B.box(240.96, Y0 + 0.2, -30.5, 241.02, 1.2, -29.5, 'black', { collide: false, cast: false });
+    B.box(240.7, 1.5, -31.6, 241.6, 1.62, -28.4, 'woodDark', { collide: false }); B.box(240.6, Y0, -31.5, 241.0, Y0 + 0.12, -28.5, 'marbleWall');
+    B.light(240.5, 0.7, -30, 0xff8a3a, 8, 7, 'home');
+    for (const z of [-30.9, -29.1]) B.box(240.9, 1.62, z - 0.06, 241.02, 1.95, z + 0.06, 'brass', { collide: false });
+    B.instance('table', G.table, 'wood', 225, Y0, -27.5, 0, 1.4, 1, 1.4); P.addBox(224.2, Y0, -28.3, 225.8, Y0 + 0.8, -26.7, 'table');
+    for (const [dx, dz, ry] of [[-1.1, 0, Math.PI / 2], [1.1, 0, -Math.PI / 2], [0, -1.1, 0], [0, 1.1, Math.PI]]) B.instance('chair', G.chair, 'leather', 225 + dx, Y0, -27.5 + dz, ry);
+    B.instance('desk', G.desk, 'woodDark', 238.8, Y0, -21.4, Math.PI); B.instance('chair', G.chair, 'leather', 238.8, Y0, -22.3, 0); P.addBox(238.2, Y0, -21.8, 239.4, Y0 + 0.8, -21.0, 'desk');
+    B.box(238.4, Y0 + 0.8, -21.6, 238.7, Y0 + 0.82, -21.2, 'paper', { collide: false, cast: false }); B.light(239.2, 1.3, -21.4, 0xffd6a0, 4, 5, 'home');
+    B.box(226.4, Y0, -41.6, 228.4, 2.3, -40.9, 'woodDark'); B.box(227.38, 0.4, -40.9, 227.42, 2.1, -40.86, 'brass', { collide: false });
+    B.box(224.7, Y0, -41.4, 225.3, Y0 + 0.6, -40.8, 'woodDark'); B.light(225, 0.9, -41.1, 0xffd6a0, 3, 4, 'home');
+    for (const [x, z, ry] of [[231.5, -41.55, 0], [236, -41.55, 0]]) { B.instance('frame', G.frame, 'gold', x, 1.0, z, ry); B.instance('canvas', G.canvas, 'paint', x, 1.0, z - 0.02, ry); }
+    B.instance('frame', G.frame, 'gold', 220.45, 1.0, -27.5, Math.PI / 2); B.instance('canvas', G.canvas, 'paint', 220.47, 1.0, -27.5, Math.PI / 2);
+    { const g = new THREE.CylinderGeometry(0.03, 0.12, 1.6, 10); g.translate(237.6, Y0 + 0.8, -26); B.addGeo(g, 'brass'); const sh = new THREE.CylinderGeometry(0.14, 0.26, 0.3, 14, 1, true); sh.translate(237.6, Y0 + 1.7, -26); B.addGeo(sh, 'paper'); B.light(237.6, 1.6, -26, 0xffd6a0, 5, 6, 'home'); }
+    B.light(225, 3.8, -27.5, 0xffd6a0, 14, 10, 'home'); B.light(223, 3.8, -38, 0xffd6a0, 10, 8, 'home');
     B.spot({ kind: 'bed', x: 222.8, y: Y0 + 0.6, z: -39.5, r: 2.2, room: 'home', label: 'Turn in for the night' });
     B.light(231, 3.8, -31, 0xffd6a0, 22, 14, 'home');
     B.room('home', 'Your Residence', 'Canal side', X0, Z0, X1, Z1, 0, 4.5, { reverb: 0.2, surface: 'wood' });
@@ -267,18 +287,70 @@ export function buildCity(B, M) {
   {
     const E = ESOPUS;
     walk(E.x0, -18, E.river0 - 2, -6); walk(E.x0, 6, E.river0 - 2, 18);
+    const kindOf = (nm) => /bak/i.test(nm) ? 'bakery' : /barber/i.test(nm) ? 'barber' : /apoth/i.test(nm) ? 'apothecary' : /tailor/i.test(nm) ? 'tailor' : /caf/i.test(nm) ? 'cafe' : /iron/i.test(nm) ? 'iron' : /courier/i.test(nm) ? 'courier' : /hotel/i.test(nm) ? 'hotel' : /grocer/i.test(nm) ? 'grocer' : /chandl/i.test(nm) ? 'chandlery' : 'shop';
     const infill = (x0, x1, side, h, mat, name, sub) => {
       const z0 = side < 0 ? -40 : 18, z1 = side < 0 ? -18 : 40, front = side < 0 ? z1 : z0;
-      B.box(x0, 0.15, z0, x1, h, z1, mat, { tag: 'building' }); B.box(x0 - 0.2, h, z0 - 0.2, x1 + 0.2, h + 0.6, z1 + 0.2, 'roofSlate', { collide: false });
-      facade(x0, x1, side, h, front, awnI++);
+      hollow(x0, x1, side, h, mat, kindOf(name) + ':' + x0, name); B.box(x0 - 0.2, h, z0 - 0.2, x1 + 0.2, h + 0.6, z1 + 0.2, 'roofSlate', { collide: false });
+      facade(x0, x1, side, h, front, awnI++, true, 'z', { open: true });
       const sgn = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(8, x1 - x0 - 0.8), 1.0), new THREE.MeshStandardMaterial({ map: signTexture([name, sub || ''].filter(Boolean), { w: 1024, h: 150, size: 64, bg: '#2a2016', fg: '#f0dfb5' }), roughness: 0.6 }));
       sgn.position.set((x0 + x1) / 2, 3.8, front + (side < 0 ? 0.22 : -0.22)); if (side > 0) sgn.rotation.y = Math.PI; B.extra.push(sgn);
     };
+    // ---- inside every shop: a ground floor you can walk into, lined and lit, furnished for its trade; the storeys
+    // above stay solid. u runs along the street, w is depth from the front wall inward
+    const hollow = (x0, x1, side, h, mat, key, name) => {
+      const z0 = side < 0 ? -40 : 18, z1 = side < 0 ? -18 : 40, front = side < 0 ? z1 : z0, mid = (x0 + x1) / 2, H1 = 4.3;
+      B.roomShell(x0, z0, x1, z1, 0.15, H1, mat, side < 0 ? { s: [D(mid, 1.6, 2.95)] } : { n: [D(mid, 1.6, 2.95)] }, { floor: 'woodFloor', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
+      B.box(x0, 0.15 + H1 + 0.35, z0, x1, h, z1, mat, { tag: 'building' });
+      const back = side < 0 ? z0 + 0.4 : z1 - 0.4, fz = side < 0 ? z1 - 0.4 : z0 + 0.4, dir = Math.sign(back - fz), ix0 = x0 + 0.45, ix1 = x1 - 0.45;
+      const Z = (w) => fz + dir * w, face = dir > 0 ? 0 : Math.PI;            // ry that faces the street from the back
+      const rk = 'shop:' + key;
+      B.room(rk, name, 'Esopus, Main Street', x0, z0, x1, z1, 0.15, 0.15 + H1, { reverb: 0.25, surface: 'wood', pri: 2 });
+      B.light(mid, 3.7, Z(5), 0xffd9a8, 14, 12, rk); if (x1 - x0 > 16) B.light(mid, 3.7, Z(15), 0xffd9a8, 12, 12, rk);
+      const w = x1 - x0, dp = Math.abs(back - fz);
+      const fur = (k, fn, m, u, wd, ry = 0, sc = 1) => B.instance(k, fn, m, u, 0.15, Z(wd), ry, sc, sc, sc);
+      const counter = (wd, a = ix0 + 0.6, b = Math.min(ix1 - 0.6, ix0 + Math.max(3, w * 0.55))) => { const [za, zb] = [Z(wd), Z(wd + 0.7)].sort((q, r2) => q - r2); B.box(a, 0.15, za, b, 1.05, zb, 'woodDark'); B.box(a - 0.05, 1.05, za - 0.05, b + 0.05, 1.12, zb + 0.05, 'wood', { collide: false }); };
+      const shelves = (n = Math.floor((w - 1) / 2)) => { for (let i = 0; i < n; i++) { const u = ix0 + 1.1 + i * 2.0; if (u > ix1 - 0.9) break; B.instance('shelf', G.shelf, 'woodDark', u, 0.15, back + dir * -0.35, face); B.instance('books', G.books, i % 2 ? 'fabricRed' : 'fabricBlue', u, 0.15, back + dir * -0.35, face); P.addBox(u - 0.95, 0.15, Math.min(back, back - dir * 0.7), u + 0.95, 2.5, Math.max(back, back - dir * 0.7), 'shelf'); } };
+      const crates = (u, wd, n = 3) => { for (let i = 0; i < n; i++) { fur('crate', G.crate, 'wood', u + (i % 2) * 0.65, wd + Math.floor(i / 2) * 0.65); } P.addBox(u - 0.35, 0.15, Math.min(Z(wd - 0.35), Z(wd + 1.0)), u + 1.0, 0.8, Math.max(Z(wd - 0.35), Z(wd + 1.0)), 'crate'); };
+      const tables = (n, wd0 = 3.5) => { let k = 0; for (let wd = wd0; wd < dp - 3 && k < n; wd += 3.4) for (let u = ix0 + 1.6; u < ix1 - 1.4 && k < n; u += 3.2, k++) { if (Math.abs(u - mid) < 1.2 && wd < 5) continue; fur('table', G.table, 'wood', u, wd); fur('chair', G.chair, 'leather', u - 0.85, wd, Math.PI / 2); fur('chair', G.chair, 'leather', u + 0.85, wd, -Math.PI / 2); P.addBox(u - 0.55, 0.15, Math.min(Z(wd - 0.55), Z(wd + 0.55)), u + 0.55, 0.8, Math.max(Z(wd - 0.55), Z(wd + 0.55)), 'table'); } };
+      const rug = (m = 'carpetRed') => { const [za, zb] = [Z(2.5), Z(Math.min(dp - 2, 12))].sort((q, r2) => q - r2); B.box(mid - Math.min(3, w / 2 - 1), 0.15, za, mid + Math.min(3, w / 2 - 1), 0.17, zb, m, { collide: false, cast: false }); };
+      const frame = (u, y = 2.1) => { B.instance('frame', G.frame, 'gold', u, y - 0.87, back + dir * -0.06, face); B.instance('canvas', G.canvas, 'paint', u, y - 0.87, back + dir * -0.08, face); };
+      const sacks = (u, wd, n = 4) => { for (let i = 0; i < n; i++) { const g = new THREE.CapsuleGeometry(0.28, 0.35, 3, 8); g.rotateZ(Math.PI / 2); g.translate(u + (i % 2) * 0.62, 0.42 + Math.floor(i / 2) * 0.42, Z(wd)); B.addGeo(g, 'burlap'); } };
+      const kind = key.split(':')[0];
+      if (kind === 'parish') {
+        for (let wd = 3; wd < dp - 5; wd += 1.5) for (const u of [mid - 3, mid + 3]) { fur('benchSt', G.bench, 'woodDark', u, wd, face + Math.PI); P.addBox(u - 1, 0.15, Math.min(Z(wd - 0.3), Z(wd + 0.3)), u + 1, 0.9, Math.max(Z(wd - 0.3), Z(wd + 0.3)), 'bench'); }
+        { const [za, zb] = [Z(1), Z(dp - 2)].sort((q, r2) => q - r2); B.box(mid - 0.9, 0.15, za, mid + 0.9, 0.17, zb, 'carpetRed', { collide: false, cast: false }); }
+        { const [za, zb] = [Z(dp - 2.2), Z(dp - 1.2)].sort((q, r2) => q - r2); B.box(mid - 1.6, 0.15, za, mid + 1.6, 1.05, zb, 'marbleWall'); B.box(mid - 1.7, 1.05, za - 0.05, mid + 1.7, 1.1, zb + 0.05, 'white', { collide: false }); for (const du of [-1.2, 1.2]) B.box(mid + du - 0.04, 1.1, (za + zb) / 2 - 0.04, mid + du + 0.04, 1.5, (za + zb) / 2 + 0.04, 'gold', { collide: false }); }
+        fur('lectern', G.lectern, 'woodDark', mid + 3, dp - 3.5, face); frame(mid, 2.6); B.light(mid, 3.6, Z(dp - 2), 0xffe2b0, 16, 10, rk);
+      } else if (kind === 'union' || kind === 'campaign') {
+        for (let wd = 4; wd < dp - 5; wd += 1.4) for (let u = ix0 + 1.2; u < ix1 - 1; u += 1.0) if (Math.abs(u - mid) > 0.8) fur('chair', G.chair, 'leather', u, wd, face + Math.PI);
+        { const [za, zb] = [Z(dp - 3), Z(dp - 2)].sort((q, r2) => q - r2); B.box(mid - 2.2, 0.15, za, mid + 2.2, 0.95, zb, 'wood'); }
+        fur('lectern', G.lectern, 'woodDark', mid, dp - 4, face); frame(mid - 3); frame(mid + 3);
+        if (kind === 'campaign') { crates(ix0 + 1, 2, 4); tables(2, dp - 6); } else rug('carpetRed');
+      } else if (kind === 'counter' || kind === 'townhall' || kind === 'courier') {
+        counter(4, ix0 + 0.6, ix1 - 0.6); for (let u = ix0 + 2; u < ix1 - 1.5; u += 3.4) { fur('desk', G.desk, 'woodDark', u, 8, face); fur('chair', G.chair, 'leather', u, 8.9, face + Math.PI); P.addBox(u - 0.6, 0.15, Math.min(Z(7.6), Z(8.4)), u + 0.6, 0.9, Math.max(Z(7.6), Z(8.4)), 'desk'); }
+        shelves(); frame(mid); for (let u = ix0 + 1.2; u < mid - 1.2; u += 2.2) { fur('benchSt', G.bench, 'woodDark', u, 1.4, face + Math.PI, 0.7); }
+        if (kind === 'courier') { const [za, zb] = [Z(12), Z(14)].sort((q, r2) => q - r2); B.box(ix1 - 3.4, 0.15, za, ix1 - 0.8, 1.6, zb, 'iron'); }
+      } else if (kind === 'market' || kind === 'grocer' || kind === 'wharf' || kind === 'chandlery' || kind === 'iron') {
+        counter(2.2); shelves(); for (let u = ix0 + 1; u < ix1 - 2; u += 3.4) crates(u, 6 + ((u | 0) % 2) * 3, 3 + ((u | 0) % 2));
+        if (kind === 'wharf' || kind === 'market' || kind === 'grocer') { sacks(ix1 - 2.2, 4, 6); sacks(ix1 - 2.2, 9, 4); }
+        if (kind === 'chandlery') for (let i = 0; i < 5; i++) { const g = new THREE.CylinderGeometry(0.3, 0.3, 0.25, 14); g.translate(ix1 - 1.2, 0.3 + i * 0.26, Z(5)); B.addGeo(g, 'burlap'); }
+      } else if (kind === 'cafe' || kind === 'bakery' || kind === 'hotel') {
+        counter(dp - 4, ix0 + 0.6, ix1 - 0.6); tables(kind === 'hotel' ? 0 : 6); frame(mid);
+        if (kind === 'hotel') { rug('carpetGreen'); fur('sofa', G.sofa, 'fabricRed', mid, 5, face + Math.PI); fur('armchair', G.armchair, 'leather', mid - 2.4, 7, face + Math.PI / 2); fur('armchair', G.armchair, 'leather', mid + 2.4, 7, face - Math.PI / 2); B.box(mid - 0.6, 0.15, Math.min(Z(6.6), Z(7.6)), mid + 0.6, 0.6, Math.max(Z(6.6), Z(7.6)), 'woodDark'); }
+        if (kind === 'bakery') crates(ix0 + 0.8, 2.2, 2);
+      } else if (kind === 'barber') {
+        for (let i = 0; i < 2; i++) { const u = ix0 + 1.2 + i * 1.8; fur('armchair', G.armchair, 'leather', u, dp - 2.6, face + Math.PI); B.box(u - 0.6, 1.2, back + dir * -0.06, u + 0.6, 2.4, back + dir * -0.02, 'glass', { collide: false }); }
+        fur('benchSt', G.bench, 'woodDark', mid, 1.4, face + Math.PI, 0.7);
+      } else if (kind === 'apothecary' || kind === 'tailor') {
+        counter(3.5, ix0 + 0.6, ix1 - 0.6); shelves();
+        if (kind === 'tailor') { const [za, zb] = [Z(7), Z(8.4)].sort((q, r2) => q - r2); B.box(ix0 + 0.8, 0.15, za, ix1 - 0.8, 0.9, zb, 'wood'); for (let i = 0; i < 5; i++) { const g = new THREE.CylinderGeometry(0.14, 0.14, 1.2, 12); g.rotateZ(Math.PI / 2); g.translate(ix0 + 1.6 + i * 0.32, 1.05, (za + zb) / 2); B.addGeo(g, i % 2 ? 'fabricRed' : 'fabricBlue'); } fur('armchair', G.armchair, 'fabricBlue', ix1 - 1.3, 12, face + Math.PI); }
+      } else { counter(3); shelves(); crates(ix1 - 2, 6); }
+    };
     const shop = (x0, x1, side, h, mat, name, sub, key, enter = false) => {
       const z0 = side < 0 ? -40 : 18, z1 = side < 0 ? -18 : 40, front = side < 0 ? z1 : z0;
-      B.box(x0, 0.15, z0, x1, h, z1, mat, { tag: 'building' });
+      hollow(x0, x1, side, h, mat, key, name);
       B.box(x0 - 0.3, h, z0 - 0.3, x1 + 0.3, h + 0.8, z1 + 0.3, 'roofSlate', { collide: false });
-      if (key !== 'parish') facade(x0, x1, side, h, front, awnI++); else for (let x = x0 + 2; x < x1 - 1.5; x += 3.2) B.box(x - 0.8, 1.0, front + side * -0.04, x + 0.8, 3.0, front + side * 0.04, 'window', { collide: false, cast: false });
+      if (key !== 'parish') facade(x0, x1, side, h, front, awnI++, true, 'z', { open: true }); else for (let x = x0 + 2; x < x1 - 1.5; x += 3.2) if (Math.abs(x - (x0 + x1) / 2) > 1.8) B.box(x - 0.8, 1.0, front + side * -0.04, x + 0.8, 3.0, front + side * 0.04, 'window', { collide: false, cast: false });
       const sgn = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(10, x1 - x0 - 1), 1.2), new THREE.MeshStandardMaterial({ map: signTexture([name, sub || ''].filter(Boolean), { w: 1024, h: 150, size: 64, bg: '#2a2016', fg: '#f0dfb5' }), roughness: 0.6 }));
       sgn.position.set((x0 + x1) / 2, 3.8, front + side * -0.24); if (side < 0) sgn.rotation.y = 0; else sgn.rotation.y = Math.PI; B.extra.push(sgn);
       const door = { x: (x0 + x1) / 2, z: front + side * -0.8 };
@@ -326,11 +398,26 @@ export function buildCity(B, M) {
     for (let i = 0; i < 7; i++) {
       const side = hhSide[i], z = -32 - i * 16, x0 = side < 0 ? 996 : 1040, x1 = side < 0 ? 1010 : 1054;
       const mat = ['plasterRed', 'plaster', 'brick', 'plasterBlue', 'plasterSage', 'brick', 'plaster'][i];
-      B.box(x0, 0.15, z - 5, x1, 6.5, z + 5, mat, { tag: 'building' });
+      // the ground floor is a home you can walk into: a parlour at the front, a table, a stove, a bed at the back
+      const fxw = side < 0 ? x1 : x0, rk = 'house:' + i, Y = 0.15, H1 = 3.1;
+      B.roomShell(x0, z - 5, x1, z + 5, Y, H1, mat, side < 0 ? { e: [D(z, 1.5, 2.5)] } : { w: [D(z, 1.5, 2.5)] }, { floor: 'woodFloor', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
+      B.box(x0, Y + H1 + 0.35, z - 5, x1, 6.5, z + 5, mat, { tag: 'building' });
+      B.room(rk, 'A house on Elm Street', 'Esopus', x0, z - 5, x1, z + 5, Y, Y + H1, { reverb: 0.2, surface: 'wood', pri: 2 });
+      { const inw = side < 0 ? -1 : 1, X = (d) => fxw + inw * d, rot = side < 0 ? -Math.PI / 2 : Math.PI / 2;   // d: depth in from the front door
+        B.box(Math.min(X(1.5), X(6)), Y, z - 2.2, Math.max(X(1.5), X(6)), Y + 0.02, z + 2.2, ['carpetRed', 'carpetGreen', 'carpetBlue'][i % 3], { collide: false, cast: false });
+        B.instance('sofa', G.sofa, i % 2 ? 'fabricBlue' : 'fabricRed', X(4), Y, z - 3.9, 0); P.addBox(X(4) - 1, Y, z - 4.4, X(4) + 1, Y + 0.8, z - 3.4, 'sofa');
+        B.instance('armchair', G.armchair, 'leather', X(4), Y, z + 3.6, Math.PI); P.addCyl(X(4), z + 3.6, 0.5, Y, Y + 0.9, 'chair');
+        B.box(X(3.4) - 0.5, Y + 0.38, z - 2.4, X(3.4) + 0.5, Y + 0.44, z - 1.6, 'woodDark', { collide: false });
+        B.instance('table', G.table, 'wood', X(8), Y, z + 2.6, 0); B.instance('chair', G.chair, 'woodDark', X(8) - 0.8, Y, z + 2.6, Math.PI / 2); B.instance('chair', G.chair, 'woodDark', X(8) + 0.8, Y, z + 2.6, -Math.PI / 2); P.addBox(X(8) - 0.55, Y, z + 2.05, X(8) + 0.55, Y + 0.8, z + 3.15, 'table');
+        B.box(Math.min(X(7.2), X(8.6)), Y, z - 4.6, Math.max(X(7.2), X(8.6)), Y + 0.95, z - 3.9, 'iron'); B.light(X(7.9), Y + 0.7, z - 4.1, 0xff9a4a, 3, 4, rk);   // the stove, warm
+        B.instance('shelf', G.shelf, 'woodDark', X(10.5), Y, z - 4.55, 0); B.instance('books', G.books, 'fabricRed', X(10.5), Y, z - 4.55, 0); P.addBox(X(10.5) - 0.95, Y, z - 4.6, X(10.5) + 0.95, Y + 2.4, z - 4.0, 'shelf');
+        B.box(Math.min(X(11), X(13.4)), Y, z + 2.4, Math.max(X(11), X(13.4)), Y + 0.55, z + 4.5, 'fabricBlue'); B.box(Math.min(X(13.2), X(13.5)), Y, z + 2.4, Math.max(X(13.2), X(13.5)), Y + 1.1, z + 4.5, 'woodDark', { collide: false });   // the bed
+        B.instance('frame', G.frame, 'gold', X(4), Y + 1.3, z - 4.55, 0); B.instance('canvas', G.canvas, 'paint', X(4), Y + 1.3, z - 4.57, 0);
+        B.light(X(4.5), Y + 2.7, z, 0xffd6a0, 10, 9, rk); }
       const g = new THREE.CylinderGeometry(0, 8.6, 3.8, 4, 1); g.rotateY(Math.PI / 4); g.scale(1, 1, 0.8); g.translate((x0 + x1) / 2, 8.4, z); B.addGeo(g, 'roofSlate');
       const fx = side < 0 ? x1 : x0;
       B.box(fx + (side < 0 ? 0 : -2.6), 0.15, z - 2.5, fx + (side < 0 ? 2.6 : 0), 0.45, z + 2.5, 'woodDark', { tag: 'porch' });
-      B.box(fx + (side < 0 ? 0.02 : -0.06), 0.45, z - 0.7, fx + (side < 0 ? 0.06 : -0.02), 2.6, z + 0.7, 'woodDark', { collide: false });
+      for (const dz of [-0.85, 0.85]) B.box(fx + (side < 0 ? 0.02 : -0.12), 0.45, z + dz - 0.08, fx + (side < 0 ? 0.12 : -0.02), 2.75, z + dz + 0.08, 'woodDark', { collide: false });
       for (const dz of [-3, 3]) B.box(fx + (side < 0 ? 0.02 : -0.06), 1.4, z + dz - 0.8, fx + (side < 0 ? 0.06 : -0.02), 3.0, z + dz + 0.8, 'window', { collide: false, cast: false });
       const door = { x: fx + (side < 0 ? 2.0 : -2.0), z };
       out.houses.push({ i, x: door.x, z: door.z, side });
