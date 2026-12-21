@@ -120,3 +120,76 @@ export function signTexture(lines, { w = 512, h = 128, bg = '#1c140d', fg = '#e8
   L.forEach((l, i) => { x.font = `${i === 0 ? size : Math.round(size * 0.5)}px ${font}`; x.fillText(l, w / 2, h / 2 + (i - (L.length - 1) / 2) * size * 0.9); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
+
+// ------------------------------------------------------------------ the dome mural
+// Painted as seen from the floor looking up: Christ enthroned at the crown of the dome in a mandorla of light,
+// Saint Michael with the sword over the dragon, a ring of angels, and the creed on a band of gold.
+export function muralTexture(size = 2048) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'), R = size / 2, r = rng(1813);
+  x.translate(R, R);
+  // the heavens: deep blue at the rim rising to gold light at the crown
+  let g = x.createRadialGradient(0, 0, R * 0.1, 0, 0, R); g.addColorStop(0, '#fff3c4'); g.addColorStop(0.22, '#f0cf7a'); g.addColorStop(0.42, '#7fa6cf'); g.addColorStop(0.75, '#35588f'); g.addColorStop(1, '#1b2c55');
+  x.fillStyle = g; x.beginPath(); x.arc(0, 0, R, 0, Math.PI * 2); x.fill();
+  // rays
+  for (let i = 0; i < 72; i++) { const a = i / 72 * Math.PI * 2; x.save(); x.rotate(a); const gr = x.createLinearGradient(0, R * 0.25, 0, R * 0.95); gr.addColorStop(0, 'rgba(255,236,170,.5)'); gr.addColorStop(1, 'rgba(255,236,170,0)'); x.fillStyle = gr; x.beginPath(); x.moveTo(-R * 0.004, R * 0.25); x.lineTo(R * 0.004, R * 0.25); x.lineTo(R * (i % 2 ? 0.02 : 0.035), R * 0.95); x.lineTo(-R * (i % 2 ? 0.02 : 0.035), R * 0.95); x.fill(); x.restore(); }
+  // clouds
+  const cloud = (cx, cy, s, col) => { x.fillStyle = col; for (let i = 0; i < 7; i++) { x.beginPath(); x.ellipse(cx + (i - 3) * s * 0.42, cy + Math.sin(i * 1.7) * s * 0.14, s * 0.42, s * 0.26, 0, 0, Math.PI * 2); x.fill(); } };
+  for (let i = 0; i < 40; i++) { const a = r() * Math.PI * 2, d = R * (0.5 + r() * 0.42); x.save(); x.rotate(a); cloud(0, d, R * (0.03 + r() * 0.035), `rgba(255,${238 + Math.floor(r() * 14)},${215 + Math.floor(r() * 30)},${0.35 + r() * 0.35})`); x.restore(); }
+  const halo = (cx, cy, rad, cross) => { const h = x.createRadialGradient(cx, cy, rad * 0.3, cx, cy, rad); h.addColorStop(0, '#fff6cf'); h.addColorStop(0.8, '#f1c552'); h.addColorStop(1, '#b8862a'); x.fillStyle = h; x.beginPath(); x.arc(cx, cy, rad, 0, Math.PI * 2); x.fill(); x.strokeStyle = '#8a5f16'; x.lineWidth = rad * 0.06; x.stroke();
+    if (cross) { x.strokeStyle = '#a2361f'; x.lineWidth = rad * 0.16; x.beginPath(); x.moveTo(cx - rad * 0.92, cy); x.lineTo(cx + rad * 0.92, cy); x.moveTo(cx, cy - rad * 0.92); x.lineTo(cx, cy + rad * 0.1); x.stroke(); } };
+  const face = (cx, cy, s, beard) => { x.fillStyle = '#e2b58c'; x.beginPath(); x.ellipse(cx, cy, s * 0.62, s * 0.8, 0, 0, Math.PI * 2); x.fill();
+    x.fillStyle = '#4a2f1c'; x.beginPath(); x.ellipse(cx, cy - s * 0.42, s * 0.7, s * 0.52, 0, Math.PI, 0); x.fill(); x.fillRect(cx - s * 0.7, cy - s * 0.45, s * 0.2, s * 1.3); x.fillRect(cx + s * 0.5, cy - s * 0.45, s * 0.2, s * 1.3);
+    if (beard) { x.beginPath(); x.ellipse(cx, cy + s * 0.55, s * 0.42, s * 0.42, 0, 0, Math.PI); x.fill(); }
+    x.fillStyle = '#2a1a10'; x.fillRect(cx - s * 0.3, cy - s * 0.08, s * 0.16, s * 0.07); x.fillRect(cx + s * 0.14, cy - s * 0.08, s * 0.16, s * 0.07); x.fillRect(cx - s * 0.03, cy, s * 0.06, s * 0.3); x.fillRect(cx - s * 0.14, cy + s * (beard ? 0.42 : 0.46), s * 0.28, s * 0.05); };
+  const wing = (cx, cy, s, dir, col = '#f4ecd8') => { x.save(); x.translate(cx, cy); x.scale(dir, 1); for (let i = 0; i < 9; i++) { x.fillStyle = i % 2 ? col : '#d9cba8'; x.beginPath(); x.ellipse(s * (0.25 + i * 0.1), -s * (0.15 + i * 0.1) + i * i * s * 0.02, s * 0.5, s * 0.13, -0.5 - i * 0.07, 0, Math.PI * 2); x.fill(); } x.restore(); };
+  // an angel with a trumpet, feet to the rim, head to the crown
+  const angel = (s, robe) => { wing(0, -s * 0.2, s, 1); wing(0, -s * 0.2, s, -1);
+    x.fillStyle = robe; x.beginPath(); x.moveTo(-s * 0.3, -s * 0.5); x.lineTo(s * 0.3, -s * 0.5); x.lineTo(s * 0.62, s * 1.1); x.lineTo(-s * 0.62, s * 1.1); x.closePath(); x.fill();
+    x.strokeStyle = 'rgba(0,0,0,.18)'; x.lineWidth = s * 0.03; for (let i = -2; i <= 2; i++) { x.beginPath(); x.moveTo(i * s * 0.1, -s * 0.3); x.lineTo(i * s * 0.22, s * 1.05); x.stroke(); }
+    halo(0, -s * 0.85, s * 0.34); face(0, -s * 0.82, s * 0.26, false);
+    x.strokeStyle = '#d6a93a'; x.lineWidth = s * 0.07; x.beginPath(); x.moveTo(s * 0.12, -s * 0.72); x.lineTo(s * 0.95, -s * 1.25); x.stroke(); x.fillStyle = '#d6a93a'; x.beginPath(); x.arc(s * 0.98, -s * 1.27, s * 0.11, 0, Math.PI * 2); x.fill(); };
+  const robes = ['#a23a2b', '#2f5d8a', '#6d8a3c', '#8a5a9c', '#c98a2b', '#2f7a78'];
+  for (let i = 0; i < 10; i++) { if (i === 0) continue; const a = i / 10 * Math.PI * 2; x.save(); x.rotate(a); x.translate(0, R * 0.66); angel(R * 0.085, robes[i % robes.length]); x.restore(); }
+  // Saint Michael: armour, great wings, the sword raised, the dragon underfoot
+  x.save(); x.translate(0, R * 0.62); { const s = R * 0.15;
+    x.fillStyle = '#243018'; x.beginPath(); x.ellipse(0, s * 1.5, s * 1.5, s * 0.34, 0, 0, Math.PI * 2); x.fill();            // the dragon, cast down
+    x.beginPath(); x.moveTo(s * 1.2, s * 1.5); x.quadraticCurveTo(s * 2.1, s * 1.1, s * 1.9, s * 0.6); x.lineWidth = s * 0.16; x.strokeStyle = '#243018'; x.stroke();
+    x.fillStyle = '#3d4a22'; x.beginPath(); x.ellipse(-s * 1.45, s * 1.42, s * 0.36, s * 0.24, -0.3, 0, Math.PI * 2); x.fill(); x.fillStyle = '#c6402a'; x.beginPath(); x.arc(-s * 1.55, s * 1.36, s * 0.05, 0, Math.PI * 2); x.fill();
+    for (let i = 0; i < 6; i++) { x.fillStyle = '#3d4a22'; x.beginPath(); x.moveTo(-s * 0.9 + i * s * 0.36, s * 1.2); x.lineTo(-s * 0.75 + i * s * 0.36, s * 0.98); x.lineTo(-s * 0.6 + i * s * 0.36, s * 1.2); x.fill(); }
+    wing(0, -s * 0.25, s * 1.5, 1, '#fbf6e6'); wing(0, -s * 0.25, s * 1.5, -1, '#fbf6e6');
+    x.fillStyle = '#9c2a22'; x.beginPath(); x.moveTo(-s * 0.5, -s * 0.5); x.quadraticCurveTo(-s * 1.2, s * 0.6, -s * 0.8, s * 1.25); x.lineTo(s * 0.2, s * 1.2); x.lineTo(s * 0.3, -s * 0.5); x.fill();   // cloak
+    let a2 = x.createLinearGradient(-s * 0.4, 0, s * 0.4, 0); a2.addColorStop(0, '#8d97a6'); a2.addColorStop(0.5, '#e9eef5'); a2.addColorStop(1, '#7c8696'); x.fillStyle = a2;
+    x.beginPath(); x.moveTo(-s * 0.36, -s * 0.55); x.lineTo(s * 0.36, -s * 0.55); x.lineTo(s * 0.3, s * 0.28); x.lineTo(-s * 0.3, s * 0.28); x.closePath(); x.fill();                                    // breastplate
+    x.fillStyle = '#c9a23c'; for (let i = 0; i < 6; i++) x.fillRect(-s * 0.3 + i * s * 0.1, s * 0.28, s * 0.09, s * 0.3);                                                                              // pteruges
+    x.fillStyle = a2; x.fillRect(-s * 0.26, s * 0.58, s * 0.2, s * 0.72); x.fillRect(s * 0.06, s * 0.58, s * 0.2, s * 0.72);                                                                           // greaves, feet on the beast
+    x.strokeStyle = '#e2b58c'; x.lineWidth = s * 0.14; x.lineCap = 'round'; x.beginPath(); x.moveTo(s * 0.34, -s * 0.42); x.lineTo(s * 0.72, -s * 0.95); x.stroke();                                    // sword arm
+    x.strokeStyle = '#f4f7fb'; x.lineWidth = s * 0.07; x.beginPath(); x.moveTo(s * 0.72, -s * 0.95); x.lineTo(s * 0.9, -s * 2.0); x.stroke(); x.strokeStyle = '#c9a23c'; x.lineWidth = s * 0.07; x.beginPath(); x.moveTo(s * 0.55, -s * 1.0); x.lineTo(s * 0.9, -s * 0.93); x.stroke();
+    x.strokeStyle = '#e2b58c'; x.lineWidth = s * 0.14; x.beginPath(); x.moveTo(-s * 0.34, -s * 0.42); x.lineTo(-s * 0.62, s * 0.05); x.stroke();
+    x.fillStyle = '#b8332a'; x.beginPath(); x.ellipse(-s * 0.7, s * 0.2, s * 0.3, s * 0.4, 0, 0, Math.PI * 2); x.fill(); x.strokeStyle = '#e8cf7a'; x.lineWidth = s * 0.04; x.stroke(); x.fillStyle = '#f4ecd8'; x.fillRect(-s * 0.73, -s * 0.02, s * 0.06, s * 0.44); x.fillRect(-s * 0.86, s * 0.14, s * 0.32, s * 0.06);   // shield with a cross
+    halo(0, -s * 0.9, s * 0.4); face(0, -s * 0.87, s * 0.3, false);
+    x.fillStyle = '#c9a23c'; x.beginPath(); x.ellipse(0, -s * 1.1, s * 0.3, s * 0.12, 0, Math.PI, 0); x.fill(); }
+  x.restore();
+  // the gold band with the creed
+  x.lineWidth = R * 0.075; x.strokeStyle = '#c99a2e'; x.beginPath(); x.arc(0, 0, R * 0.345, 0, Math.PI * 2); x.stroke();
+  x.lineWidth = R * 0.006; x.strokeStyle = '#7a5514'; for (const k of [0.308, 0.382]) { x.beginPath(); x.arc(0, 0, R * k, 0, Math.PI * 2); x.stroke(); }
+  { const text = 'CHRISTUS  REX  \u2726  DEUS  ALTISSIMUS  \u2726  SUB  DEO  \u2726  '; x.fillStyle = '#3a2408'; x.font = `700 ${Math.round(R * 0.05)}px Georgia, 'Times New Roman', serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (let i = 0; i < text.length; i++) { x.save(); x.rotate(i / text.length * Math.PI * 2 + Math.PI); x.translate(0, -R * 0.345); x.fillText(text[i], 0, 0); x.restore(); } }
+  // Christ enthroned, at the crown
+  { const s = R * 0.105;
+    g = x.createRadialGradient(0, 0, s * 0.3, 0, 0, s * 2.7); g.addColorStop(0, '#fffbe6'); g.addColorStop(0.7, '#f7d977'); g.addColorStop(1, '#d9a53a'); x.fillStyle = g; x.beginPath(); x.ellipse(0, 0, s * 1.9, s * 2.7, 0, 0, Math.PI * 2); x.fill();
+    x.strokeStyle = '#b3832a'; x.lineWidth = s * 0.07; x.stroke(); x.strokeStyle = 'rgba(255,255,255,.7)'; x.lineWidth = s * 0.03; x.beginPath(); x.ellipse(0, 0, s * 1.72, s * 2.5, 0, 0, Math.PI * 2); x.stroke();
+    x.fillStyle = '#8a6a2e'; x.fillRect(-s * 1.05, s * 0.2, s * 2.1, s * 1.5); x.fillStyle = '#c99a2e'; x.fillRect(-s * 1.15, s * 0.1, s * 2.3, s * 0.16); x.fillRect(-s * 1.05, -s * 0.9, s * 0.2, s * 1.1); x.fillRect(s * 0.85, -s * 0.9, s * 0.2, s * 1.1);   // throne
+    x.fillStyle = '#9e2f2a'; x.beginPath(); x.moveTo(-s * 0.55, -s * 0.75); x.lineTo(s * 0.55, -s * 0.75); x.lineTo(s * 0.95, s * 1.95); x.lineTo(-s * 0.95, s * 1.95); x.closePath(); x.fill();                                      // tunic
+    x.fillStyle = '#28508f'; x.beginPath(); x.moveTo(s * 0.55, -s * 0.75); x.quadraticCurveTo(s * 1.2, s * 0.3, s * 0.95, s * 1.95); x.lineTo(-s * 0.2, s * 1.95); x.quadraticCurveTo(s * 0.5, s * 0.6, -s * 0.1, -s * 0.75); x.fill();        // mantle
+    x.strokeStyle = 'rgba(255,225,150,.6)'; x.lineWidth = s * 0.035; for (let i = 0; i < 5; i++) { x.beginPath(); x.moveTo(s * (0.1 + i * 0.1), -s * 0.5); x.quadraticCurveTo(s * (0.7 + i * 0.05), s * 0.6, s * (0.1 + i * 0.16), s * 1.9); x.stroke(); }
+    x.strokeStyle = '#e2b58c'; x.lineWidth = s * 0.17; x.lineCap = 'round'; x.beginPath(); x.moveTo(-s * 0.5, -s * 0.45); x.lineTo(-s * 0.95, -s * 0.95); x.stroke();                                                         // the hand raised in blessing
+    x.lineWidth = s * 0.06; x.beginPath(); x.moveTo(-s * 0.95, -s * 0.95); x.lineTo(-s * 0.99, -s * 1.3); x.moveTo(-s * 0.9, -s * 0.97); x.lineTo(-s * 0.88, -s * 1.32); x.stroke();
+    x.fillStyle = '#7a2a1c'; x.fillRect(s * 0.2, s * 0.05, s * 0.62, s * 0.8); x.fillStyle = '#f4ecd8'; x.fillRect(s * 0.26, s * 0.1, s * 0.5, s * 0.7); x.fillStyle = '#c99a2e'; x.fillRect(s * 0.48, s * 0.2, s * 0.06, s * 0.5); x.fillRect(s * 0.34, s * 0.36, s * 0.34, s * 0.06);   // the book
+    halo(0, -s * 1.2, s * 0.62, true); face(0, -s * 1.15, s * 0.4, true);
+    x.fillStyle = '#e2b58c'; x.fillRect(-s * 0.4, s * 1.85, s * 0.3, s * 0.16); x.fillRect(s * 0.1, s * 1.85, s * 0.3, s * 0.16); }
+  // stars, and a rim of gold
+  for (let i = 0; i < 160; i++) { const a = r() * Math.PI * 2, d = R * (0.4 + r() * 0.55); x.fillStyle = `rgba(255,240,190,${0.4 + r() * 0.5})`; x.beginPath(); x.arc(Math.cos(a) * d, Math.sin(a) * d, R * 0.0025 * (1 + r() * 2), 0, Math.PI * 2); x.fill(); }
+  x.lineWidth = R * 0.05; x.strokeStyle = '#b8862a'; x.beginPath(); x.arc(0, 0, R * 0.972, 0, Math.PI * 2); x.stroke();
+  x.fillStyle = '#f1d37a'; for (let i = 0; i < 64; i++) { const a = i / 64 * Math.PI * 2; x.beginPath(); x.arc(Math.cos(a) * R * 0.972, Math.sin(a) * R * 0.972, R * 0.009, 0, Math.PI * 2); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
