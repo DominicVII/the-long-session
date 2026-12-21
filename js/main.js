@@ -20,6 +20,7 @@ import { Career } from './game/state.js';
 import { Director } from './game/director.js';
 import { talkTo, shortBill } from './game/talk.js';
 import { delegationScene } from './game/scenes.js';
+import { housePanels } from './game/scenes.js';
 import { UI } from './ui/ui.js';
 import { Saver } from './game/save.js';
 import { seedFromSave, freshSeed, harden, worldKey } from './game/seed.js';
@@ -146,7 +147,7 @@ async function boot() {
   const saved = await savedP;
   G.career = new Career(seed, saved?.career || null);
   saver.loadedAt = saved?.at || 0;
-  G.livetalk = new LiveTalk(G); G.livetalk.probe().catch(() => {});
+  G.livetalk = new LiveTalk(G); G.housePanels = (t) => housePanels(G, t); G.livetalk.probe().catch(() => {});
   city.flood?.set(G.career.s.flood);
   const rig = buildCharacter(seed.you.look, { seed: 0, tie: 0x6b3fa0 });
   scene.add(rig.mesh);
@@ -333,6 +334,7 @@ async function boot() {
         if (input.hit('speed')) { const i = (SPEEDS.indexOf(clock.speed) + 1) % SPEEDS.length; clock.speed = SPEEDS[i]; ui.toast(clock.speed === 1 ? 'Time at its own pace' : `Time ×${clock.speed}`); }
         if (input.hit('phone')) phone.open();
         else if (input.hit('map')) phone.open('map');
+        else if (input.hit('panels') && !car.driving && !ui.busy && !G.talking) housePanels(G);
         else if (input.hit('pause')) menu.open();
         if (input.hit('wave') && player.state === 'walk') { player.waveT = 1.4; const n = cast.facing(player.body.pos, player.yaw, 9); if (n) cast.bark(n, 'pass', true); }
         if (input.hit('horn') && car.driving) bus.emit('horn', car.body.pos, true);

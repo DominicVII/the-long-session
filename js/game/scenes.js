@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { el, clamp, rng, bus, sleep, lastName, firstName, fmtTime } from '../util.js';
 import { h2, kick, p, acts, btn } from '../ui/ui.js';
-import { REALMS } from './state.js';
+import { REALMS, fit } from './state.js';
 import { brief, nextThing, shortBill } from './talk.js';
-import { marketView } from './market.js';
+import { marketView, graph } from './market.js';
 
 const Y = 3;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -496,7 +496,13 @@ export async function presserScene(G) {
 // ------------------------------------------------------------------ the desk computer
 // Everything the office knows, on one screen. The phone's own pages are shown here too, so they read the same.
 const PC_TABS = [['inbox', 'Inbox'], ['bills', 'Bills'], ['schedule', 'Schedule'], ['wire', 'The wire'], ['polls', 'Polls'], ['money', 'Money'], ['market', 'Stock book'], ['party', 'Parties'], ['staff', 'Staff'], ['lore', 'Lore'], ['record', 'Statutes'], ['journal', 'Journal']];
-export async function deskComputer(G, tab = 'inbox') {
+// The house panels (H): the day in panes, with the things only you can do to a bill. The same screens as the desk
+// computer, opened wherever you stand, with the Floor first.
+const HOUSE_TABS = [['floor', 'Floor'], ['party', 'Members'], ['inbox', 'Inbox'], ['vox', 'Vox'], ['record', 'Book'], ['polls', 'Union'], ['risks', 'Risks'], ['journal', 'Journal'], ['career', 'Career'], ['schedule', 'Schedule'], ['market', 'Stock book'], ['lore', 'Lore']];
+export const housePanels = (G, tab = 'floor') => deskComputer(G, tab, { tabs: HOUSE_TABS, title: 'House panels' });
+const AXIS = { econ: ['the economy', 'toward the market', 'toward the state'], lib: ['liberty', 'toward liberty', 'toward order'], def: ['defence', 'toward a strong hand', 'toward a light one'], wel: ['welfare', 'toward relief', 'toward thrift'] };
+
+export async function deskComputer(G, tab = 'inbox', opt = {}) {
   const C = G.career, s = C.s, seed = G.seed, ph = G.phone;
   const head = (t) => el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, t);
   const item = (m, h, ...body) => el('div', { class: 'item' }, m ? el('div', { class: 'm' }, m) : null, h ? el('div', { class: 'h' }, h) : null, ...body.filter(Boolean).map((t) => (typeof t === 'string' ? el('div', null, t) : t)));
@@ -508,7 +514,72 @@ export async function deskComputer(G, tab = 'inbox') {
       `${b.stakes ? 'Stakes: ' + b.stakes + '. ' : ''}${b.cost != null ? 'Cost: ' + b.cost + '. ' : ''}${today ? 'Called at ' + fmtTime(b.voteHour * 60) + '.' : ''}`,
       cnt ? `The count now: ${cnt.aye} aye, ${cnt.no} no, ${cnt.und} undecided. ${cnt.aye > cnt.no + cnt.und ? 'It carries as it stands.' : 'It turns on the undecided: speak to them before the roll.'}` : today && s.whip.result ? `It ${s.whip.result.passed ? 'passed' : 'failed'}, ${s.whip.result.aye} to ${s.whip.result.no}.` : null);
   };
+  if (!Number.isFinite(s.influence)) s.influence = Math.round(seed.you.influence ?? 40);
+  const voteOpen = () => !s.whip.result && (G.clock.minute % 1440) < s.bill.voteHour * 60;
+  const spendT = (min) => { G.clock.minute += min; };
+  const act = (b, t, sub, cost, off, run) => b.append(el('div', { class: 'item' }, el('div', { class: 'acts' }, el('button', { class: 'btn', disabled: off ? true : null, onclick: () => { const r = run(); if (r) G._pcMsg = r; redrawPc(); } }, t), el('span', { class: 'm', style: { alignSelf: 'center' } }, cost)), el('div', null, sub)));
   const tabs = {
+    floor(b) {
+      const cnt = C.house.count(), H = C.house;
+      b.append(head('Before the House today'), billBlock(s.bill, true));
+      if ((s.bill.amended || []).length) { b.append(head('Amendments you have filed')); for (const a of s.bill.amended) b.append(item(`Day ${a.d} · ${a.at}`, null, a.t)); }
+      b.append(head(`What you can do · influence ${Math.round(s.influence)} · standing ${Math.round(s.standing)}`));
+      if (G._pcMsg) { b.append(el('p', { class: 'note', 'aria-live': 'polite', style: { color: 'var(--gold2)' } }, G._pcMsg)); G._pcMsg = ''; }
+      if (!voteOpen()) { b.append(el('p', { class: 'note' }, s.whip.result ? 'The roll has been called. Nothing more can be done to this bill today.' : 'The House is voting. It is too late to move it.')); }
+      else {
+        const you = seed.you.pos || [0, 0, 0, 0];
+        Object.keys(AXIS).forEach((k, ai) => {
+          const cur = s.bill.pos?.[k] || 0, want = you[ai] || 0, dir = want >= cur ? 1 : 2;
+          act(b, `File a floor amendment on ${AXIS[k][0]}`, `Moves the bill ${AXIS[k][dir]}, toward where you stand (${cur} now, you ${want}). Members who like that come to it; those who do not, leave. The leadership will read it as a message.`, '55 minutes · 9 influence · 3 standing', s.influence < 9 || Math.abs(want - cur) < 4, () => {
+            const before = H.count(), np = { ...s.bill.pos, [k]: Math.round(cur + (want - cur) * 0.4) };
+            H.seats.forEach((st, i) => { const d = (fit(st.party, np) - fit(st.party, s.bill.pos)) * 0.8; if (d) H.push(i, d); });
+            s.influence -= 9; C.nudge('standing', -3, 0, 100); spendT(55);
+            const after = H.count(), line = `Filed at the clerk\u2019s table: on ${AXIS[k][0]}, ${AXIS[k][dir]}. The count went from ${before.aye}\u2013${before.no} to ${after.aye}\u2013${after.no}, ${after.und} undecided.`;
+            (s.bill.amended = s.bill.amended || []).push({ d: s.day, at: C.time(), t: line }); C.note(`Filed a floor amendment on the ${s.bill.title}.`); C.log(line, 'vote'); bus.emit('whip');
+            return line;
+          });
+        });
+        for (const [pk, pn] of Object.entries(seed.parties || {})) {
+          const und = H.seats.map((st, i) => i).filter((i) => H.seats[i].party === pk && H.vote(i) === 'u'); if (!und.length) continue;
+          act(b, `Promise ${pn.name} an amendment`, `\u201cI\u2019ll get you an amendment.\u201d Cover for their ${und.length} undecided: most of them come over. You will owe it.`, '20 minutes · 6 influence', s.influence < 6, () => {
+            let n = 0; for (const i of und) { H.push(i, 0.07); if (H.vote(i) === 'y') n++; const id = H.seats[i].id; if (id != null) C.bumpRel(id, 3, 1); }
+            s.influence -= 6; spendT(20); s.flags.owed = (s.flags.owed || 0) + 1; const line = `You promised ${pn.name} an amendment. ${n} of their ${und.length} undecided came over.`; C.note(line); bus.emit('whip'); return line;
+          });
+        }
+        act(b, 'Take the well and speak for it', 'Twenty minutes at the lectern. A popular Sovereign moves the undecided; an unpopular one hardens them.', '20 minutes', !!s.asked['well:' + s.day], () => {
+          s.asked['well:' + s.day] = 1; spendT(20); const k = (s.approval - 55) / 600; let n = 0; H.seats.forEach((st, i) => { if (H.vote(i) === 'u') { H.push(i, k); if (H.vote(i) !== 'u') n++; } });
+          const line = k >= 0 ? `You spoke from the well. ${n} undecided made up their minds.` : `You spoke from the well, and the room cooled. ${n} undecided made up their minds, not all your way.`; C.note('Spoke for the bill from the well.'); bus.emit('whip'); return line;
+        });
+        act(b, 'Lean on the leadership', 'Tell the Speaker what you will remember. It moves the Speaker\u2019s party a little and costs you with them later.', '10 minutes · 4 influence', s.influence < 4 || !!s.asked['lean:' + s.day], () => {
+          s.asked['lean:' + s.day] = 1; s.influence -= 4; spendT(10); const sp = seed.people.find((x) => /Speaker of the House/.test(x.role || '')), pk = sp?.party; let n = 0;
+          H.seats.forEach((st, i) => { if (st.party === pk && H.vote(i) !== 'y') { H.push(i, 0.035); n++; } }); if (sp) C.bumpRel(sp.id, -4);
+          const line = `You leaned on the leadership. ${n} of the Speaker\u2019s members felt it.`; C.note(line); bus.emit('whip'); return line;
+        });
+      }
+      b.append(el('p', { class: 'note' }, 'Influence is what you have to spend inside the building. It comes back slowly: a little each morning, more when a bill you backed carries.'));
+    },
+    risks(b) {
+      const R = [];
+      if (s.approval < 45) R.push(['Approval', `At ${Math.round(s.approval)} percent you are below the line where members stop fearing you.`]);
+      if (s.mood < -15) R.push(['The country', `The national mood is ${Number(s.mood).toFixed(1)}. Bread at ${Number(s.bread).toFixed(2)} and the storm are most of it.`]);
+      if (s.bread > 2.4) R.push(['Bread', `A loaf is ${Number(s.bread).toFixed(2)}. Above two and a half, towns begin to count it aloud.`]);
+      for (const [k, v] of Object.entries(s.realms || {})) if (v < -40) R.push([REALMS[k] || k, `Relations are at ${Math.round(v)}. A hostile realm sends harder letters and dearer grain.`]);
+      for (const st of (seed.states || []).filter((x) => (x.unrest || 0) > 18).sort((a, c) => c.unrest - a.unrest).slice(0, 5)) R.push([st.n, `Unrest ${Math.round(st.unrest)}. ${st.note || ''}`]);
+      const cnt = C.house.count(); if (voteOpen() && cnt.aye < cnt.need) R.push([`The ${s.bill.title}`, `${cnt.aye} aye and ${cnt.need} carries it. ${cnt.und} are undecided.`]);
+      for (const pr of (s.flags.promises || []).filter((x) => !x.kept && !x.broken)) R.push(['A promise on the record', pr.t || String(pr)]);
+      if (s.flood > 0.3) R.push(['The river', 'It is over the wharf at Esopus. Home is waiting to see whether you come.']);
+      for (const r of seed.rivals || []) if (!r.out) R.push([`A rival: ${r.name}`, r.why || 'They are watching for a mistake.']);
+      if (!R.length) b.append(el('p', { class: 'note' }, 'Nothing is burning this hour.'));
+      for (const [h, t] of R) b.append(item(null, h, t));
+    },
+    career(b) {
+      b.append(head(`${seed.you.name} · ${G.title} of ${seed.nation.name}`), item(null, null, `Day ${s.day}${seed.clock.congress ? ' of the ' + seed.clock.congress + 'th Congress' : ''}${seed.clock.term ? ' · term ' + seed.clock.term : ''}. ${(seed.lawCount || 0) + s.statute.filter((x) => x.fate === 'signed').length} laws carry your signature.`));
+      if ((seed.career || []).length) { b.append(head('The ladder')); for (const c of seed.career) b.append(item(`Term ${c.term}`, c.post, c.note)); }
+      if ((seed.races || []).length) { b.append(head('Your races')); for (const r of seed.races.slice().reverse()) b.append(item(`Day ${r.d} · Congress ${r.congress}`, `${r.seeking === 'pres' ? 'For the chair itself' : 'The midterm'}: ${r.won ? 'won' : 'lost'} by ${r.margin}`, `Polled at ${r.poll} in ${r.paper || 'the papers'}; approval ${r.approval}; swing ${r.swing > 0 ? '+' : ''}${r.swing}.`)); }
+      if ((seed.raceBook || []).length) { b.append(head('The race book')); for (const r of seed.raceBook.slice().reverse()) b.append(item(`Congress ${r.c} · day ${r.d}`, null, `${{ pres: 'The chair', house: 'House', gov: 'Governor', senate: 'Senate' }[r.k] || r.k}${r.st ? ' · ' + r.st : ''}: ${r.w} (${seed.parties?.[r.p]?.name || r.p}) by ${r.m}.`)); }
+      if ((seed.polls || []).length) { b.append(head('The polls')); b.append(graph(seed.polls.map((q) => q.v), { label: 'approval in the polls' })); for (const q of seed.polls.slice().reverse().slice(0, 6)) b.append(item(`Day ${q.d}${q.paper ? ' · ' + q.paper : ''}`, null, `${q.v} percent${q.ask ? ', asked about ' + q.ask : ''}.`)); }
+      const fam = seed.you.family || {}; if ((fam.parents || []).length || (fam.siblings || []).length) { b.append(head('Your people')); for (const x of [...(fam.parents || []), ...(fam.siblings || [])]) b.append(item(null, null, x)); }
+    },
     bills(b) {
       b.append(head('Before the House today'), billBlock(s.bill, true));
       if (s.desk.length) { b.append(head('On your desk, passed by both chambers')); for (const a of s.desk) b.append(item(a.house ? `House ${a.house[0]}–${a.house[1]}${a.senate ? ' · Senate ' + a.senate[0] + '–' + a.senate[1] : ''}` : null, a.title, a.clauses?.length ? el('ol', { style: { margin: '6px 0', paddingLeft: '20px' } }, ...a.clauses.map((c) => el('li', null, c))) : null, a.note || null)); }
@@ -550,13 +621,13 @@ export async function deskComputer(G, tab = 'inbox') {
     // the phone's pages, drawn here: a stand-in phone whose redraw is this screen
     const proxy = Object.create(ph); proxy.sub = null; proxy.stack = [];
     const draw = () => {
-      nav.replaceChildren(...PC_TABS.map(([k, n]) => el('button', { class: 'btn small' + (k === tab ? ' primary' : ''), onclick: () => { tab = k; proxy.sub = null; draw(); } }, k === 'inbox' && C.unread() ? `${n} (${C.unread()})` : n)));
+      nav.replaceChildren(...(opt.tabs || PC_TABS).map(([k, n]) => el('button', { class: 'btn small' + (k === tab ? ' primary' : ''), onclick: () => { tab = k; proxy.sub = null; draw(); } }, k === 'inbox' && C.unread() ? `${n} (${C.unread()})` : n)));
       body.replaceChildren();
       if (tabs[tab]) tabs[tab](body); else { const fn = ph['app_' + (tab === 'inbox' ? 'mail' : tab)]; if (fn) fn.call(proxy, body); }
     };
     redrawPc = draw; proxy.render = draw; proxy.go = (k, sub = null) => { proxy.sub = sub; draw(); }; proxy.back = () => { proxy.sub = null; draw(); }; proxy.close = () => {};
     Object.defineProperty(proxy, 'app', { get: () => (tab === 'inbox' ? 'mail' : tab), set: () => {} });
-    doc.append(kick(`The desk computer · day ${s.day} · ${C.time()}`), nav, body, acts(btn('Close the screen', () => done(), 'primary')));
+    doc.append(kick(`${opt.title || 'The desk computer'} · day ${s.day} · ${C.time()}`), nav, body, acts(btn(opt.title ? 'Put the panels away' : 'Close the screen', () => done(), 'primary')));
     draw();
   }, { dark: true });
 }

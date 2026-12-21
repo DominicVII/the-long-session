@@ -103,6 +103,7 @@ export class Career {
   // ------------------------------------------------- a new day
   newDay() {
     const s = this.s, r = rng('day' + (s.day + 1));
+    if (Number.isFinite(s.influence)) s.influence = Math.min(100, s.influence + 3 + (s.whip?.result?.passed ? 4 : 0));   // influence comes back a little each morning
     s.day += 1; s.minute = 8 * 60 + 5; s.log = []; s.asked = {}; s.talked = {}; s.hunger = 0.3; s.riteSince += 1;
     // yesterday's act goes to the desk if both chambers carried it
     const res = s.whip.result;
