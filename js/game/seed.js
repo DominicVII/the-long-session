@@ -220,6 +220,12 @@ export function seedFromSave(d) {
       tape: A(O(d.mkt).tape).slice(0, 8),
     },
     races: A(d.races).slice(-6), raceBook: A(O(d.raceBook).hist).slice(-18), termLength: d.termLength,
+    // the constitution as you left it, and every office in the Republic with everyone who has held it
+    law: { limits: { house: 0, senate: 2, gov: 2, pres: 2, bench: 0, ...O(O(d.law).limits) }, amended: A(d.amended), electedCourt: !!d.electedCourt, noLimits: !!d.noLimits },
+    register: Object.values(O(O(d.ofh).seats)).map((x) => [x.key, tx(x.title, 60), A(x.holders).slice(-4).map((h) => ({ n: h.name, i: h.personId, f: h.from, t: h.to, h: tx(h.how, 40) }))]),
+    heads: A(d.presidents).map((x) => ({ name: x.name, party: x.party, since: x.since, until: x.until, end: tx(x.end, 60) })),
+    execRec: d.exec ? { terms: d.exec.terms, since: d.exec.since, vetoes: d.exec.vetoes, temper: O(d.exec.temper).t } : null,
+    youTerms: y.terms, youDist: y.dist, youFunds: num(y.funds) ? Math.round(y.funds) : null, sittingDay: d.sittingDay,
     polls: A(d.polls).slice(-14).map((q) => ({ d: q.d, v: q.v, paper: q.paper, ask: q.ask })),
     wardrobe: O(y.wardrobe), dress: d.app && typeof d.app === 'object' ? d.app : null,
     purseLog: A(O(y.purse).log).slice(0, 10).map((x) => ({ d: x.d, t: tx(x.t, 80), a: r2(x.a) })),
