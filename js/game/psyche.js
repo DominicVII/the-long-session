@@ -55,7 +55,7 @@ export function wrong(G, n, t, w) { const st = stateOf(G, n); st.g.unshift({ t, 
 
 // who else is close enough to hear: a person's face matters most in front of other people
 export function audience(G, n) {
-  const list = G.cast?.list || [], P = G.player?.pos; if (!P || !n.pos) return 0;   // a telephone has no audience let c = 0;
+  const list = G.cast?.list || [], P = G.player?.body?.pos; if (!P || !n.pos) return 0;   // a telephone has no audience let c = 0;
   for (const m of list) { if (m === n || m.visible === false || m.goal?.type === 'gone' || !m.pos) continue; const dx = m.pos.x - P.x, dz = m.pos.z - P.z, dy = Math.abs(m.pos.y - P.y); if (dy < 2.5 && dx * dx + dz * dz < 36) c++; if (c > 4) break; }
   return c;
 }
@@ -222,5 +222,5 @@ export function heard(G, n, u) {
   const k = { praise: 'praise', apology: 'apology', insult: 'insult', threat: 'threat', request: 'vote', offer: 'vote', question: u.aboutThem ? 'person' : null, greet: 'person' }[u.intent];
   if (k) notice(G, n, k);
 }
-export const PERSONAL = new Set(['life', 'home', 'faith', 'now', 'academy', 'trade', 'realm', 'think', 'town', 'watch', 'order', 'know', 'before', 'advice', 'again', 'race']);
+export const PERSONAL = new Set(['life', 'home', 'faith', 'now', 'academy', 'theory', 'engine', 'trade', 'realm', 'think', 'town', 'watch', 'order', 'know', 'before', 'advice', 'again', 'race']);
 export { lastName, hashStr };

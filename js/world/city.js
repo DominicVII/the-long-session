@@ -728,7 +728,7 @@ function buildAcademy(B, P, out) {
   // the blackboard, with the morning's working still on it
   B.box(sh.ix0 + 0.02, Y + 1.0, -5.5, sh.ix0 + 0.1, Y + 3.6, 5.5, 'woodDark', { collide: false });
   { const tex = signTexture(['∇·E = ρ/ε₀     S = k log W     iħ ∂ψ/∂t = Ĥψ', 'P(A|B) = P(B|A)P(A)/P(B)     e^{iπ} + 1 = 0', 'What is a measurement?   —   Can experience be measured?'], { w: 2048, h: 512, bg: '#1f2a24', fg: '#e8e6dc', size: 64, font: 'Georgia, serif' });
-    const pl = new THREE.Mesh(new THREE.PlaneGeometry(10.6, 2.4), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 })); pl.position.set(sh.ix0 + 0.12, Y + 2.3, 0); pl.rotation.y = Math.PI / 2; B.extra.push(pl); }
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(10.6, 2.4), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 })); pl.position.set(sh.ix0 + 0.12, Y + 2.3, 0); pl.rotation.y = Math.PI / 2; B.extra.push(pl); out.academyBoard = pl; }
   // the Academy's desk, before the blackboard
   B.instance('bureau', G.desk, 'woodDark', X0 + 4.2, Y, 0, -Math.PI / 2, 1.6, 1, 1.4); P.addBox(X0 + 3.6, Y, -0.9, X0 + 4.8, Y + 0.8, 0.9, 'desk');
   B.box(X0 + 4.0, Y + 0.8, -0.5, X0 + 4.4, Y + 0.84, 0.2, 'paper', { collide: false, cast: false });

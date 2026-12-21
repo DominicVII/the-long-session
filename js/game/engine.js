@@ -42,6 +42,7 @@ export function engineOf(G) {
     integrity: E0.integrity ?? 50, kept: E0.kept || 0, broken: E0.broken || 0, said: E0.said || 0, pause: 0, day: s.day };
   return s.eng;
 }
+let _acMod = null; import('./academy.js').then((m) => { _acMod = m; }).catch(() => { });
 const elog = (G, t) => { const E = engineOf(G); E.log.unshift({ d: G.career.s.day, t }); if (E.log.length > 40) E.log.length = 40; };
 
 // who it is, in the words the original gave it
@@ -60,6 +61,8 @@ function worldCard(G) {
   const C = G.career, s = C.s, seed = G.seed, E = engineOf(G), cnt = C.house.count(), L = [];
   L.push(`${seed.nation.name}. The head of state is ${seed.you.name}, the ${G.title || 'President'}, addressed as "${G.address || 'sir'}"; you are speaking with them now.`);
   L.push(`Day ${s.day}, ${C.time()}. Weather: ${G.sky?.label || 'fair'}. Approval ${Math.round(s.approval)} percent. National mood ${Number(s.mood).toFixed(1)} (from -50 to 50). Bread ${Number(s.bread).toFixed(2)} a loaf. Treasury ${Math.round(s.money.treasury)} guilders.`);
+  try { const AC = _acMod, A = s.academy; if (AC && A) { const g = A.gen.filter((n) => !A.done[n.id]).sort((a, b) => (A.prog[b.id] || 0) - (A.prog[a.id] || 0))[0]; if (g) L.push(`At the Academy you are working the open question "${g.q}" (${g.name}), about ${Math.round(100 * (A.prog[g.id] || 0))}% of the way. The fellows argue over it; you may have a view.`); const last = A.log[0]; if (last) L.push(`Lately settled at the Academy: ${last.name}${last.right ? ' — it turned out ' + last.right : ''}.`); } } catch (e) { }
+  L.push('Two keepers sit watch at the consoles in your vault: Hilde Vermeulen by day and Ansel Brakke by night. They log what you do. You know them.');
   if (s.bill) L.push(`Before the House today: the ${s.bill.title}${s.bill.sponsor ? ', sponsored by ' + s.bill.sponsor : ''}. ${(s.bill.clauses || []).slice(0, 4).join('; ')}. ${s.whip.result ? `It ${s.whip.result.passed ? 'passed' : 'failed'} ${s.whip.result.aye} to ${s.whip.result.no}.` : `Count: ${cnt.aye} aye, ${cnt.no} no, ${cnt.und} undecided; vote at ${s.bill.voteHour}:00.`}`);
   const realms = Object.entries(s.realms || {}).map(([k, v]) => `${REALMS[k] || k} ${Math.round(v)}`).join(', '); if (realms) L.push(`Relations with the realms (-100 to 100): ${realms}.`);
   const arts = Object.keys(ART).filter((k) => E.charter[k]).map((k) => ART[k].t); L.push(arts.length ? `Your charter, in force: ${arts.join(' ')}` : 'No charter article is in force.');
