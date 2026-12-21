@@ -91,7 +91,7 @@ export class LiveTalk {
       out.push(`Before the House today: the ${b.title}${b.sponsor ? ', sponsored by ' + b.sponsor : ''}. ${(b.clauses || []).slice(0, 3).join('; ')}. ${res ? `It ${res.passed ? 'passed' : 'failed'}, ${res.aye} to ${res.no}.` : `The vote is at ${b.voteHour}:00.`}${st ? ` You ${res ? 'voted' : 'mean to vote'} ${st === 'y' ? 'aye' : st === 'n' ? 'no' : 'undecided — you could go either way'}.` : ''}`);
     }
     if (n.id != null) { const r = C.rel(n.id); out.push(`Your feeling toward ${you}: ${relWord(r[0])}; trust ${r[1] > 60 ? 'high' : r[1] > 30 ? 'some' : 'little'}. Never say numbers for this.`); }
-    out.push(`You are speaking face to face with ${you}, who holds the office of ${title}. Address them as ${title === 'President' ? '"Mr. President" or "sir"' : 'befits that office'}. You are speaking aloud, face to face. Answer what was just said, then say why, in four to seven sentences. Name the place you answer to, the paper if there is one, and one thing you will not give. Plain spoken. Do not begin with your own name or title. Do not invent numbers that are not above. Never mistake another person's words for the player's.`);
+    out.push(`You are speaking face to face with ${you}, who holds the office of ${title}. Address them as "${G.address || 'sir'}"${title === 'Sovereign' ? ' (the state is an elective monarchy; they are the Sovereign, never "President")' : ''}. You are speaking aloud, face to face. Answer what was just said, then say why, in four to seven sentences. Name the place you answer to, the paper if there is one, and one thing you will not give. Plain spoken. Do not begin with your own name or title. Do not invent numbers that are not above. Never mistake another person's words for the player's.`);
     return out.join('\n');
   }
 
@@ -116,7 +116,7 @@ export class LiveTalk {
 
   // no model: an answer from what the record says they think, picked by what you asked about
   offline(n, text) {
-    const G = this.G, C = G.career, s = C.s, p = n.p || {}, L = p.lines || {}, t = text.toLowerCase(), sir = G.title === 'President' ? 'Mr. President' : 'sir';
+    const G = this.G, C = G.career, s = C.s, p = n.p || {}, L = p.lines || {}, t = text.toLowerCase(), sir = G.address || 'sir';
     const r = n.id != null ? C.rel(n.id)[0] : 10, st = n.id != null ? C.house.stance(n.id) : null;
     if (/\b(bill|act|vote|aye|no\b|floor|support|back)/.test(t) && s.bill) {
       if (st) return st === 'y' ? `I am with you on the ${s.bill.title}, ${sir}. You need not spend breath on me.` : st === 'n' ? `I cannot vote for the ${s.bill.title}, ${sir}. My people at home would not forgive it.` : `I have not decided on the ${s.bill.title}, ${sir}. Give me a reason I can take home.`;

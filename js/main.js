@@ -51,7 +51,17 @@ async function boot() {
   const own = await saver.loadWorld();
   const seed = own ? harden(own) : base;
   G.seed = seed; G.baseSeed = base; saver.worldKey = worldKey(seed);
-  G.title = seed.you.office && seed.you.office !== 'pres' ? (seed.you.role || 'Member of the House') : 'President';
+  // what you are called follows the form of the state in the record: under the Crown you are the Sovereign
+  const crown = /monarch|crown|king/i.test(seed.nation.form || '');
+  G.title = seed.you.office && seed.you.office !== 'pres' ? (seed.you.role || 'Member of the House') : crown ? 'Sovereign' : 'President';
+  G.address = G.title === 'Sovereign' ? 'Your Majesty' : G.title === 'President' ? 'Mr. President' : 'sir';
+  if (G.title !== 'President') {
+    // every line on screen is written for a President; put the right style on it as it appears
+    const fix = (t) => t.replace(/(Mr\.|Madam) President/g, G.address).replace(/\bPresident(?= [A-Z])/g, G.title).replace(/\b([Tt]he|a) President\b/g, `$1 ${G.title}`).replace(/\bPresident\b/g, G.title);
+    const walk = (n) => { if (n.nodeType === 3) { if (n.nodeValue.includes('President')) { const v = fix(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } } else if (n.nodeType === 1 && n.tagName !== 'SCRIPT' && n.tagName !== 'STYLE') for (const c of n.childNodes) walk(c); };
+    new MutationObserver((ms) => { for (const m of ms) { if (m.type === 'characterData') walk(m.target); else for (const n of m.addedNodes) walk(n); } }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    G.styleText = fix;
+  }
   // a different world needs the building filled again, so these start the page over
   G.setWorld = async (w) => { await G.ui?.fade?.(true, 400); await saver.wipe(); await saver.storeWorld(w); location.reload(); };
   G.importOriginal = async (d) => G.setWorld(seedFromSave(d));
