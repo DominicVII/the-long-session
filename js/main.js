@@ -28,6 +28,7 @@ import { LiveTalk } from './game/livetalk.js';
 import { Minds } from './game/minds.js';
 import { Voices } from './game/voices.js';
 import { startPadNav } from './ui/padnav.js';
+import { liveTalkPanel } from './ui/ltpanel.js';
 import { Phone } from './ui/phone.js';
 import { Menu } from './ui/menu.js';
 import { Minimap } from './ui/minimap.js';
@@ -53,7 +54,7 @@ async function boot() {
   // the Live talk light: is the model on this machine answering, and which one
   { const pill = el('button', { id: 'ltpill', type: 'button', title: 'Live talk: click to test the connection to Ollama', style: { position: 'fixed', left: '12px', bottom: '12px', zIndex: '40', font: '12px system-ui,sans-serif', padding: '5px 10px', borderRadius: '999px', border: '1px solid rgba(255,255,255,.25)', background: 'rgba(10,13,19,.82)', color: '#e8e2d2', cursor: 'pointer', display: 'none' } });
     const paint = () => { const LT = G.livetalk; if (!LT || !G.running) return; pill.style.display = ''; const on = LT.up === true; pill.textContent = `${on ? '\u25cf' : '\u25cb'} Live talk: ${!LT.cfg.on ? 'off' : LT.busy ? 'speaking\u2026 ' + LT.model : on ? 'connected \u00b7 ' + LT.model : LT.up === false ? 'offline' : 'checking\u2026'}`; pill.style.borderColor = on ? '#7fc98f' : LT.up === false ? '#c98a7f' : 'rgba(255,255,255,.25)'; pill.firstChild && (pill.style.color = on ? '#cfeed6' : '#e8e2d2'); };
-    pill.addEventListener('click', async () => { const LT = G.livetalk; if (!LT) return; pill.textContent = '\u25cb Live talk: checking\u2026'; await LT.probe(true); paint(); G.ui?.toast(LT.up ? `Live talk is connected. Model: ${LT.model}.` : (LT.why || 'Ollama did not answer.'), 6000); });
+    pill.addEventListener('click', () => { if (G.ui && !G.ui.layers.has('sheet')) liveTalkPanel(G).then(paint); });
     document.body.append(pill); setInterval(paint, 1500); G.ltPaint = paint; }
   const res = await fetch('data/aurelis-541.json');
   const base = await res.json();
@@ -231,7 +232,7 @@ async function boot() {
   $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261221h'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261221i'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
