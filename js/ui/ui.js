@@ -46,7 +46,17 @@ export class UI {
       if (c.sub) b.append(el('div', { style: { fontSize: '12px', color: 'var(--dim)', marginTop: '2px' } }, c.sub));
       ch.append(b); return b;
     });
-    d.append(ch); d.classList.remove('hide');
+    d.append(ch);
+    // your own words: resolves with {text}
+    if (o.ask) {
+      const inp = el('input', { type: 'text', maxlength: '300', placeholder: o.ask, 'aria-label': 'Say something in your own words', autocomplete: 'off' });
+      const send = () => { const v = inp.value.trim(); if (!v || !this._res) return; const res = this._res; this.choices = null; this._res = null; bus.emit('ui-pick'); res({ text: v }); };
+      inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); send(); } else if (e.key === 'Escape') inp.blur(); });
+      d.append(el('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); send(); } }, inp, el('button', { class: 'btn', type: 'submit' }, 'Say it')));
+    }
+    if (o.note) d.append(el('div', { class: 'asknote' }, o.note));
+    this.lineEl = line;
+    d.classList.remove('hide');
     this.btns = btns; this.choices = list; this.hl = list.findIndex(c => !c.dis); if (this.hl < 0) this.hl = 0;
     this.mark();
     return new Promise((res) => { this._res = res; });
@@ -56,6 +66,8 @@ export class UI {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || text.length > 420) { elx.textContent = text; return; }
     let i = 0; this._tw = setInterval(() => { i = Math.min(text.length, i + 3); elx.textContent = text.slice(0, i); if (i >= text.length) clearInterval(this._tw); }, 16);
   }
+  // words arriving as they are spoken
+  setLine(text) { clearInterval(this._tw); if (this.lineEl) { this.lineEl.textContent = text; this.lineEl.scrollTop = this.lineEl.scrollHeight; } }
   mark() { this.btns?.forEach((b, i) => b.classList.toggle('hl', i === this.hl)); }
   move(k) { if (!this.choices) return; const n = this.choices.length; for (let j = 0; j < n; j++) { this.hl = (this.hl + k + n) % n; if (!this.choices[this.hl].dis) break; } this.mark(); }
   pick(i) {

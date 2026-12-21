@@ -1,0 +1,132 @@
+// Live talk: say anything to anyone in your own words, answered by a model running on your own machine
+// through Ollama (the same arrangement the original game uses). Nothing is sent anywhere else. When Ollama
+// is not there, people answer from what the record says they think.
+import { REALMS } from './state.js';
+
+const LS = 'onu-next:livetalk';
+const BRIDGE = 'http://127.0.0.1:11435', DIRECT = 'http://127.0.0.1:11434';
+const PREF = ['llama3.2:3b', 'llama3.2:latest', 'llama3.2', 'qwen2.5:3b', 'phi3:mini', 'gemma3:4b', 'llama3.2:1b', 'qwen2.5:1.5b'];
+const relWord = (a) => (a >= 60 ? 'warm, an ally' : a >= 20 ? 'friendly' : a > -20 ? 'neutral' : a > -60 ? 'cool' : 'hostile');
+const cut = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) : s; };
+
+export class LiveTalk {
+  constructor(G) {
+    this.G = G; this.up = null; this.why = ''; this.models = []; this.at = 0; this.downUntil = 0; this.refused = 0; this.busy = false; this.base = null;
+    let c = {}; try { c = JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { /* none */ }
+    this.cfg = { on: true, url: '', model: '', ...c };
+  }
+  save() { try { localStorage.setItem(LS, JSON.stringify(this.cfg)); } catch (e) { /* off */ } }
+  set(patch) { Object.assign(this.cfg, patch); this.up = null; this.base = null; this.downUntil = 0; this.refused = 0; this.save(); }
+  get status() { return !this.cfg.on ? 'Switched off' : this.up ? `Connected · ${this.model}` : this.up === false ? (this.why || 'Not connected') : 'Not checked yet'; }
+  get model() { return this.cfg.model || this.picked || ''; }
+
+  // is Ollama there? the address in Settings first, then the game's bridge window, then Ollama itself
+  async probe(force = false) {
+    if (!this.cfg.on) { this.up = false; this.why = 'Live talk is switched off in Settings.'; return false; }
+    if (!force && this.up !== null && Date.now() - this.at < 30000) return this.up;
+    if (!force && this.downUntil > Date.now()) return false;
+    this.at = Date.now();
+    const urls = [...new Set([this.cfg.url, BRIDGE, DIRECT].filter(Boolean).map((u) => u.replace(/\/$/, '')))];
+    for (const u of urls) {
+      try {
+        const c = new AbortController(), t = setTimeout(() => c.abort(), 2500);
+        const r = await fetch(u + '/api/tags', { signal: c.signal }); clearTimeout(t);
+        if (!r.ok) continue;
+        const j = await r.json(); this.models = (j.models || []).map((x) => x.name).filter((n) => !/embed/i.test(n));
+        if (!this.models.length) { this.why = 'Ollama is running but has no model. Run: ollama pull llama3.2:3b'; continue; }
+        const sz = (n) => { const m = /:(\d+(?:\.\d+)?)b/i.exec(n); return m ? +m[1] : 99; };
+        this.picked = PREF.find((x) => this.models.includes(x)) || this.models.slice().sort((a, b) => sz(a) - sz(b))[0];
+        if (this.cfg.model && !this.models.includes(this.cfg.model)) this.why = `The model "${this.cfg.model}" is not on this machine; using ${this.picked}.`, this.cfg.model = '';
+        this.base = u; this.up = true; this.refused = 0; this.downUntil = 0; if (!this.why.startsWith('The model')) this.why = '';
+        return true;
+      } catch (e) { /* try the next address */ }
+    }
+    this.up = false; this.refused++; this.downUntil = Date.now() + Math.min(600000, 15000 * 2 ** (this.refused - 1));
+    if (!this.why || !this.why.startsWith('Ollama is running')) this.why = 'Ollama did not answer on this machine. Start it (on Windows, run "Fix Ollama.bat" and leave its window open), then press Test.';
+    return false;
+  }
+
+  async chat(messages, { max = 260, temp = 0.85, onText = null, ms = 60000 } = {}) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+    try {
+      const r = await fetch(this.base + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: c.signal,
+        body: JSON.stringify({ model: this.model, messages, stream: true, think: false, options: { temperature: temp, num_predict: max, repeat_penalty: 1.18 } }) });
+      if (!r.ok) { let em = ''; try { em = cut((await r.json()).error, 160); } catch (e) { /* */ } throw new Error('Ollama answered with an error' + (em ? ': ' + em : '')); }
+      const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', out = '';
+      for (;;) {
+        const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true });
+        let i; while ((i = buf.indexOf('\n')) >= 0) {
+          const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!ln) continue;
+          try { const j = JSON.parse(ln); if (j.message?.content) { out += j.message.content; onText?.(out); } } catch (e) { /* a partial line */ }
+        }
+      }
+      return out.trim();
+    } finally { clearTimeout(t); }
+  }
+
+  // who they are and what they know, from the record and from today
+  system(n) {
+    const G = this.G, C = G.career, s = C.s, seed = G.seed, p = n.p || {}, L = p.lines || {}, out = [];
+    const name = p.name || n.name, you = seed.you.name, title = G.title || 'President';
+    out.push(`You are role-playing ${name} in a fictional national capital. Stay in character completely; never mention AI, models, games or prompts.`);
+    const role = n.title || p.role || n.role; if (role) out.push(`Role: ${role}${p.outlet ? ' for ' + p.outlet : ''}.`);
+    if (p.party && seed.parties?.[p.party]?.name) out.push(`Party: ${seed.parties[p.party].name}.`);
+    if (p.state) out.push(`Home: ${p.state}${p.dist ? ', ' + p.dist : ''}.`);
+    if (p.creed) out.push(`Creed: ${p.creed}.`);
+    if (p.bg) out.push(`Background: ${p.bg}.`);
+    for (const [k, lab] of [['bio', 'About you'], ['i', 'How you see yourself'], ['now', 'On your mind now'], ['want', 'What you want'], ['hope', 'What you hope for'], ['good', 'What you think is good'], ['wound', 'An old hurt'], ['say', 'A thing you say']]) if (L[k]) out.push(`${lab}: ${L[k]}`);
+    if (p.voice?.register) out.push(`Manner of speaking: ${p.voice.register}${p.voice.candor ? ', ' + p.voice.candor : ''}.`);
+    if (p.kin?.spouse) out.push(`Family: married to ${p.kin.spouse}${p.kin.kids ? '; children ' + p.kin.kids.join(', ') : ''}.`);
+    for (const m of (p.mem || []).slice(0, 2)) out.push(`You remember (day ${m.d}): ${m.t}`);
+    const lore = seed.lore || {}; const tale = (lore.public || [])[(n.seed || 0) % Math.max(1, (lore.public || []).length)]; if (tale?.t) out.push(`Something said in public that you know: ${tale.t}`);
+    if (lore.note) out.push(`The civic creed: ${lore.note}`);
+    if (p.cult?.custom) out.push(`A custom of your people: ${p.cult.custom}${p.cult.phrase ? ' A phrase from home: ' + p.cult.phrase : ''}`);
+    if (p.life) out.push(`Your own life: ${Object.entries(p.life).map(([k, v]) => k + ' — ' + v).join('; ')}.`);
+    if (p.traits) out.push(`Temperament: ${Array.isArray(p.traits) ? p.traits.join(', ') : Object.keys(p.traits).join(', ')}.`);
+    out.push(`WORLD: ${seed.nation.name}, a republic whose public life keeps the precepts of the First Consul (a man under God, not God). God is the Most High. Money is guilders. The House, the Senate, governors and the courts are real institutions here. Never mention the real world.`);
+    const realms = Object.entries(s.realms || {}).map(([k, v]) => `${REALMS[k] || k} ${v > 30 ? 'friendly' : v < -30 ? 'hostile' : 'wary'}`).join(', '); if (realms) out.push(`Foreign powers: ${realms}.`);
+    out.push(`Today: day ${s.day}, ${C.time()}, weather ${G.sky?.label || 'fair'}. Approval of ${you} is ${Math.round(s.approval)} percent. Bread costs ${Number(s.bread).toFixed(2)}.`);
+    const b = s.bill; if (b) {
+      const st = n.id != null ? C.house.stance(n.id) : null, res = s.whip.result;
+      out.push(`Before the House today: the ${b.title}${b.sponsor ? ', sponsored by ' + b.sponsor : ''}. ${(b.clauses || []).slice(0, 3).join('; ')}. ${res ? `It ${res.passed ? 'passed' : 'failed'}, ${res.aye} to ${res.no}.` : `The vote is at ${b.voteHour}:00.`}${st ? ` You ${res ? 'voted' : 'mean to vote'} ${st === 'y' ? 'aye' : st === 'n' ? 'no' : 'undecided — you could go either way'}.` : ''}`);
+    }
+    if (n.id != null) { const r = C.rel(n.id); out.push(`Your feeling toward ${you}: ${relWord(r[0])}; trust ${r[1] > 60 ? 'high' : r[1] > 30 ? 'some' : 'little'}. Never say numbers for this.`); }
+    out.push(`You are speaking face to face with ${you}, who holds the office of ${title}. Address them as ${title === 'President' ? '"Mr. President" or "sir"' : 'befits that office'}. You are speaking aloud, face to face. Answer what was just said, then say why, in four to seven sentences. Name the place you answer to, the paper if there is one, and one thing you will not give. Plain spoken. Do not begin with your own name or title. Do not invent numbers that are not above. Never mistake another person's words for the player's.`);
+    return out.join('\n');
+  }
+
+  // their answer to what you typed. → {live, text, why}
+  async reply(n, text, onText) {
+    const s = this.G.career.s, key = String(n.id ?? n.name);
+    s.talkMem = s.talkMem || {}; const mem = s.talkMem[key] = s.talkMem[key] || [];
+    const done = (r) => { mem.push({ r: 'u', c: cut(text, 300), d: s.day }, { r: 'a', c: cut(r.text, 500), d: s.day }); if (mem.length > 12) mem.splice(0, mem.length - 12); const ks = Object.keys(s.talkMem); if (ks.length > 60) delete s.talkMem[ks[0]]; return r; };
+    if (this.busy) return { live: false, text: this.offline(n, text), why: 'The model is already speaking.' };
+    if (!(await this.probe())) return done({ live: false, text: this.offline(n, text), why: this.why });
+    this.busy = true;
+    try {
+      const msgs = [{ role: 'system', content: this.system(n) }, ...mem.slice(-8).map((m) => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.c })), { role: 'user', content: cut(text, 600) }];
+      const out = await this.chat(msgs, { onText });
+      if (!out) return done({ live: false, text: this.offline(n, text), why: 'The model returned no words.' });
+      return done({ live: true, text: out });
+    } catch (e) {
+      this.up = false; this.at = Date.now(); this.why = e?.name === 'AbortError' ? 'The model took too long to answer.' : cut(e?.message || 'The model did not answer.', 200);
+      return done({ live: false, text: this.offline(n, text), why: this.why });
+    } finally { this.busy = false; }
+  }
+
+  // no model: an answer from what the record says they think, picked by what you asked about
+  offline(n, text) {
+    const G = this.G, C = G.career, s = C.s, p = n.p || {}, L = p.lines || {}, t = text.toLowerCase(), sir = G.title === 'President' ? 'Mr. President' : 'sir';
+    const r = n.id != null ? C.rel(n.id)[0] : 10, st = n.id != null ? C.house.stance(n.id) : null;
+    if (/\b(bill|act|vote|aye|no\b|floor|support|back)/.test(t) && s.bill) {
+      if (st) return st === 'y' ? `I am with you on the ${s.bill.title}, ${sir}. You need not spend breath on me.` : st === 'n' ? `I cannot vote for the ${s.bill.title}, ${sir}. My people at home would not forgive it.` : `I have not decided on the ${s.bill.title}, ${sir}. Give me a reason I can take home.`;
+      return `The ${s.bill.title} is the House's business, ${sir}. I only watch how it falls.`;
+    }
+    if (/\b(family|wife|husband|child|kids?|son|daughter|home)\b/.test(t) && (p.kin?.spouse || L.town)) return p.kin?.spouse ? `${p.kin.spouse.split(',')[0]} is well, ${sir}, and asks after the country more than after me.` : `Home is ${L.town}, ${sir}. I think of it more than I say.`;
+    if (/\b(want|need|ask|help|favor|favour)\b/.test(t) && (L.want || L.hope)) return L.want || L.hope;
+    if (/\b(think|feel|mind|worry|afraid|hope|believe)\b/.test(t) && (L.now || L.thought || L.hope)) return L.now || L.thought || L.hope;
+    if (/\b(storm|flood|river|rain|weather|bread|price)\b/.test(t)) return s.flood > 0.3 ? `The river is what everyone is talking about, ${sir}. Bread is at ${Number(s.bread).toFixed(2)} and it will not come down until the roads are open.` : `Bread is at ${Number(s.bread).toFixed(2)}, ${sir}. People count it every morning.`;
+    if (r < -30) return `I heard you, ${sir}. I have nothing to add to it.`;
+    return L.say || L.thought || L.now || `I will think on that, ${sir}.`;
+  }
+}

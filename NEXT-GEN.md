@@ -411,9 +411,25 @@ Outside claude.ai there is no account slot and no download button, so saves stay
 
 ---
 
+## Live talk (Ollama)
+
+In any conversation there is a box under the choices: **Or say something in your own words…** Type and press Enter.
+
+- With **Ollama** running on your computer, a local model answers as that person. It is told who they are, their party and home, what is on their mind, how they feel about you, how they mean to vote today and what you said to them before. The words appear as they are spoken. Nothing is sent anywhere but your own machine.
+- Without Ollama, the person answers from the record instead, and a note says so once.
+- **Setup on Windows:** run `Fix Ollama.bat` from the game folder and leave its window open. It starts Ollama, downloads `llama3.2:3b` if needed and opens the bridge the game talks to. Then open **Pause → Settings → Live talk** and press **Test**.
+- Settings also has an on/off switch, the address and the model name. The game tries the address you give, then the bridge (`127.0.0.1:11435`), then Ollama itself (`127.0.0.1:11434`).
+- It doesn't work inside claude.ai, which blocks pages from reaching your computer. Use the GitHub Pages address or a local server.
+- The phone has a **Lore** page: the civic creed, what is said in public, the tales of the Consular Rite, the precepts kept at the bronze, earlier Congresses and the relics you have read.
+- Typed conversation is face to face only. The original game's other channels (letters, texts, cables, sittings) and its shared memory of who heard what are not in this edition.
+
+---
+
 ## Bringing a save in, and starting again
 
-Open the pause menu and choose **Save**:
+The opening screen has three choices: **Enter the Capitol** (or **Continue**), **Begin a new career** and **Load a save**. So anyone can start their own term rather than playing the bundled day-541 record.
+
+The same choices are in the pause menu under **Save**:
 
 - **Load a save from a file** takes either kind of save.
   - A save from this edition picks up that term where it stopped.

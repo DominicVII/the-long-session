@@ -23,6 +23,7 @@ import { delegationScene } from './game/scenes.js';
 import { UI } from './ui/ui.js';
 import { Saver } from './game/save.js';
 import { seedFromSave, freshSeed, harden, worldKey } from './game/seed.js';
+import { LiveTalk } from './game/livetalk.js';
 import { Phone } from './ui/phone.js';
 import { Menu } from './ui/menu.js';
 import { Minimap } from './ui/minimap.js';
@@ -135,6 +136,7 @@ async function boot() {
   const saved = await savedP;
   G.career = new Career(seed, saved?.career || null);
   saver.loadedAt = saved?.at || 0;
+  G.livetalk = new LiveTalk(G); G.livetalk.probe().catch(() => {});
   city.flood?.set(G.career.s.flood);
   const rig = buildCharacter(seed.you.look, { seed: 0, tie: 0x6b3fa0 });
   scene.add(rig.mesh);
@@ -186,6 +188,24 @@ async function boot() {
   start.append(btn);
   if (saved) start.append(el('button', { class: 'btn small', onclick: async () => { await saver.wipe(); location.reload(); } }, `Begin again from day ${seed.clock.day}`));
   if (own) start.append(el('button', { class: 'btn small', onclick: () => G.setWorld(null) }, `Go back to the day-${base.clock.day} record`));
+  // anyone can start their own: a new career, or a save brought in
+  {
+    const msg = el('div', { class: 'meta', 'aria-live': 'polite', style: { width: '100%' } });
+    const nm = el('input', { type: 'text', placeholder: 'Your name', maxlength: 40, 'aria-label': 'Name for a new career', style: { display: 'none', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(255,255,255,.3)', background: 'rgba(0,0,0,.35)', color: '#f1ead9', font: '15px var(--serif)' } });
+    const fresh = el('button', { class: 'btn small', onclick: () => { if (!fresh.dataset.sure) { fresh.dataset.sure = '1'; nm.style.display = ''; nm.focus(); fresh.textContent = saved ? 'Start it — the term in this browser will be replaced' : 'Start on day 1'; return; } msg.textContent = 'Filling the building…'; G.newCareer(nm.value); } }, 'Begin a new career');
+    nm.addEventListener('keydown', (e) => { if (e.key === 'Enter') fresh.click(); });
+    const file = el('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' } });
+    file.addEventListener('change', async () => {
+      const f = file.files?.[0]; if (!f) return;
+      msg.textContent = 'Reading the file…';
+      const r = saver.parse(await f.text());
+      if (!r.ok) { msg.textContent = r.why; return; }
+      if (r.original) { msg.textContent = `A save from the original game, day ${r.original.day}. Bringing that world in…`; G.importOriginal(r.original); return; }
+      if ((r.save.world || saver.worldKey) !== saver.worldKey) { msg.textContent = 'That term was played in a different world. Load the original save it began from first, then this file.'; return; }
+      try { localStorage.setItem('onu-next:save', JSON.stringify({ ...r.save, at: Date.now() })); location.reload(); } catch (e) { msg.textContent = 'This browser would not store the file.'; }
+    });
+    start.append(fresh, nm, el('button', { class: 'btn small', onclick: () => file.click() }, 'Load a save'), file, msg);
+  }
   const d = dateOf(clock.day, seed.clock.year0 || 1812);
   $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
