@@ -238,7 +238,7 @@ async function boot() {
   $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261221n'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261221o'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -362,6 +362,11 @@ async function boot() {
         else if (input.hit('pause')) menu.open();
         if (input.hit('wave') && player.state === 'walk') { player.waveT = 1.4; const n = cast.facing(player.body.pos, player.yaw, 9); if (n) cast.bark(n, 'pass', true); }
         if (input.hit('horn') && car.driving) bus.emit('horn', car.body.pos, true);
+        // the A button: a press acts on what is in front of you; held down, you speak aloud (as with V)
+        { const gp = input.gpad, down = !!(gp && (gp.buttons[0]?.pressed || gp.buttons[0]?.value > 0.5)); input.padHoldA = true;
+          if (down && !G._aDown) { G._aDown = performance.now(); G._aHeard = false; }
+          if (G._aDown && down && !G._aHeard && performance.now() - G._aDown > 350) { G._aHeard = true; speakAloud(); }
+          if (G._aDown && !down) { if (!G._aHeard) { if (focus) act(focus); } else G._sr?.stop(); G._aDown = 0; } }
         if (input.hit('car')) { if (car.driving) exitCar(false); else if (focus?.kind === 'car') enterCar(); }
         if (input.hit('interact') && focus) act(focus);
       }
