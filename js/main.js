@@ -110,7 +110,7 @@ async function boot() {
   await step(0.36, 'Laying the Capitol…');
   const phys = G.phys = new Physics();
   const B = G.B = new Builder(phys, M);
-  const cap = G.cap = buildCapitol(B, M, 541);
+  const cap = G.cap = buildCapitol(B, M, 541, { royal: /monarch|crown|king|sovereign/i.test(String(seed.nation?.form || '') + ' ' + String(seed.nation?.name || '')) });
   await step(0.55, 'Paving the capital…');
   const city = G.city = buildCity(B, M);
   city.homeBed = { x: 225.6, y: 0.15, z: -38.4, yaw: Math.PI / 2 };
@@ -246,7 +246,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261221z'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261221aa'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -557,6 +557,24 @@ async function boot() {
   // the original's own panels on this career: docket, phone, statutes, gallery, ledgers, purse, family, world, offices
   try { startClassic(G); } catch (e) { console.warn('classic', e); }
   // the offices of the Union: holders, duties, your powers, the Capitol Police and the uniform
+  // every meeting is live chat: wherever someone speaks to you in a scene (the cabinet, a delegation, a hearing, a
+  // caucus), you may answer in your own words, and they answer you live, then the meeting goes on where it was
+  { const say0 = G.ui.say.bind(G.ui);
+    G.ui.say = async (o) => {
+      if (!o || 'ask' in o || !o.name || o.live === false || (G.talking && !G.talking.deleg)) return say0(o);
+      const who = G.cast?.list.find((n) => (n.p?.name || n.name) === o.name) || { name: o.name, p: { name: o.name, role: o.role, lines: {} }, speak() {}, seed: 0 };
+      let cur = { ...o, ask: 'Or say something in your own words\u2026' };
+      for (let k = 0; k < 12; k++) {
+        const r = await say0(cur);
+        if (!r || typeof r !== 'object') return r;
+        const LT = G.livetalk; who._ctx = `${o.role ? o.role + '. ' : ''}You are in the middle of a meeting with ${G.seed.you.name}. You had just said: "${String(o.line || '').slice(0, 400)}"`;
+        say0({ name: o.name, role: o.role, you: `You: ${r.text}`, line: '\u2026', choices: [{ t: 'Stop waiting' }] }).then(() => LT?.abort?.());
+        const a = LT ? ((await LT.reply(who, r.text, (t) => G.ui.setLine(t))) || { text: LT.offline(who, r.text) }) : { text: 'Let us keep to the matter in hand.' };
+        who._ctx = null; try { who.speak?.(Math.min(5, 0.8 + a.text.length * 0.02)); G.voices?.say(who, a.text); } catch (e) { }
+        cur = { ...o, you: `You: ${r.text}`, line: a.text, note: a.live ? `Live \u00b7 ${LT.model}` : 'Answered from the record, not live.', ask: 'Or say something in your own words\u2026' };
+      }
+      return say0({ ...o, ask: undefined });
+    }; }
   try { startOffices(G); } catch (e) { console.warn('offices', e); }
   try { startLives(G); } catch (e) { console.warn('lives', e); }
   bus.on('newday', () => { if (!car.driving) car.place(city.carHome.x, city.carHome.y, city.carHome.z, city.carHome.yaw); clock.speed = 1; props.tidy(); saver.save('morning'); });

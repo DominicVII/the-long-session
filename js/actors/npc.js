@@ -587,7 +587,9 @@ export class Cast {
   }
 
   // ---- levels of detail: detail-1 meshes are built a few per frame and kept for the nearest people
-  mayBuild(l) { const cost = l === 0 ? 26 : 9; if (this.budget < cost && this.budget < 16) return false; this.budget -= cost; return true; }
+  // building a body or a finer level is the costly thing: at most one a frame, and none once this frame has spent 2.5 ms on it,
+  // so a crowd coming into view arrives over a few frames instead of stalling one
+  mayBuild() { if (this.builds > 0 && (this.builds >= 2 || performance.now() - this.frameT > 2.5)) return false; this.builds++; return true; }
   built(n, l) {
     const L = l === 0 ? this.lvl0 : this.lvl1, max = l === 0 ? 3 : 36;
     L.push(n);
@@ -628,7 +630,7 @@ export class Cast {
 
   // ---- per frame
   update(dt, C) {
-    this.C = C; this.budget = Math.min(30, this.budget + 9);
+    this.C = C; this.budget = Math.min(30, this.budget + 9); this.builds = 0; this.frameT = performance.now();
     this.wet = C.wet;
     // schedules: once a game minute
     const mm = Math.floor(C.minute);
@@ -663,7 +665,7 @@ export class Cast {
       const zoneOK = n.inside ? C.showIn : C.showOut;
       let vis = zoneOK && n.dist < (n.inside ? 75 : 150);
       if (vis && n.inside && n.dist > 9 && C.camRoom && n.roomKey && !visRooms.has(n.roomKey)) vis = false;
-      if (vis && !n.rig) { if (this.budget > 3 || n.dist < 12) { n.ensureRig(); this.budget -= 3.5; } else vis = false; }
+      if (vis && !n.rig) { if (n.dist < 5 || this.mayBuild()) n.ensureRig(); else vis = false; }
       n.show(vis);
       _sph.center.set(n.pos.x, n.pos.y + 0.9, n.pos.z); _sph.radius = 1.3;
       n.onScreen = vis && C.frustum.intersectsSphere(_sph);
@@ -671,7 +673,7 @@ export class Cast {
       n.tick(dt, C);
       if (!vis) continue;
       // level of geometry and of animation
-      const want = n.focus && n.dist < 6 ? 0 : n.dist < 19 ? 1 : 2;
+      const want = n.focus && n.held && n.dist < 6 ? 0 : n.dist < 19 ? 1 : 2;   // the close-up face is built when a conversation starts, under the camera's move
       if (want !== n.lvl) { if (want < n.lvl || n.dist > (n.lvl === 1 ? 21 : 8)) n.setLevel(want); }
       if (n.onScreen || n.dist < 4) {
         n.anim.lod = n.dist < 11 ? 0 : n.dist < 28 ? 1 : 2;

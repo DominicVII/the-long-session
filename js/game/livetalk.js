@@ -87,6 +87,7 @@ export class LiveTalk {
     const name = p.name || n.name, you = seed.you.name, title = G.title || 'President';
     out.push(`You are role-playing ${name} in a fictional national capital. Stay in character completely; never mention AI, models, games or prompts.`);
     const role = n.title || p.role || n.role; if (role) out.push(`Role: ${role}${p.outlet ? ' for ' + p.outlet : ''}.`);
+    if (n._ctx) out.push(`Right now: ${n._ctx}`);
     if (p.party && seed.parties?.[p.party]?.name) out.push(`Party: ${seed.parties[p.party].name}.`);
     if (p.state) out.push(`Home: ${p.state}${p.dist ? ', ' + p.dist : ''}.`);
     if (p.creed) out.push(`Creed: ${p.creed}.`);
