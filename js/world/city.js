@@ -1,0 +1,489 @@
+// The capital around the Capitol, the road out, and Esopus.
+import * as THREE from 'three';
+import { G, signTexture, partyFlagTexture } from './furniture.js';
+import { weather } from './materials.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { rng } from '../util.js';
+
+export const CANAL = { x0: 196, x1: 212, water: -1.7 };
+export const ESOPUS = { x0: 880, x1: 1110, river0: 1080, river1: 1112 };
+
+export function buildCity(B, M) {
+  const P = B.phys, r = rng(1813);
+  const out = { lamps: [], trees: [], flags: [], traffic: [], parking: [], peds: [], houses: [], blocks: [] };
+  const road = (x0, z0, x1, z1, mat = 'asphalt') => B.box(x0, -0.3, z0, x1, 0.02, z1, mat, { tag: 'road', cast: false });
+  const walk = (x0, z0, x1, z1, mat = 'concrete') => B.box(x0, -0.3, z0, x1, 0.15, z1, mat, { tag: 'walk', cast: false });
+  // painted lines: cut into short pieces (a single kilometre-long sliver of a box gets its depth wrong and shows through
+  // the wharf), merged back into one mesh
+  const line = (x0, z0, x1, z1, col = 'white') => {
+    if (x0 > x1) [x0, x1] = [x1, x0]; if (z0 > z1) [z0, z1] = [z1, z0];
+    const nx = Math.ceil((x1 - x0) / 30), nz = Math.ceil((z1 - z0) / 30), parts = [];
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      const a0 = x0 + (x1 - x0) * i / nx, a1 = x0 + (x1 - x0) * (i + 1) / nx, b0 = z0 + (z1 - z0) * j / nz, b1 = z0 + (z1 - z0) * (j + 1) / nz;
+      parts.push(new THREE.BoxGeometry(a1 - a0, 0.006, b1 - b0).translate((a0 + a1) / 2, 0.023, (b0 + b1) / 2));
+    }
+    B.addGeo(parts.length > 1 ? mergeGeometries(parts, false) : parts[0], col, false);
+  };
+  const lamp = (x, z, y = 0) => {
+    B.instance('lampPost', G.lampPost, 'iron', x, y, z, 0); B.instance('lampHead', G.lampHead, 'lampGlow', x, y, z, 0, 1, 1, 1, false);
+    P.addCyl(x, z, 0.16, y, y + 4, 'post'); out.lamps.push({ x, y: y + 3.7, z }); B.light(x, y + 3.6, z, 0xffcf8a, 18, 16, 'street');
+  };
+  const tree = (x, z, s = 1, y = 0) => { out.trees.push({ x, y, z, s }); P.addCyl(x, z, 0.28 * s, y, y + 3, 'tree'); };
+
+  // ---------------- ground layers ----------------
+  // the ground west of the canal, with the Capitol's footprint cut out (its House pit and the Engine sit below grade)
+  {
+    const holes = [[-51, -27, 35, 27], [-39.2, -57.2, 25.2, -26], [-41.2, 26, 29.2, 63.2]];
+    const xs = [...new Set([-300, CANAL.x0 - 4, ...holes.flatMap(h => [h[0], h[2]])])].sort((a, b) => a - b);
+    for (let i = 0; i < xs.length - 1; i++) {
+      const xa = xs[i], xb = xs[i + 1], xm = (xa + xb) / 2;
+      const cover = holes.filter(h => xm > h[0] && xm < h[2]).map(h => [h[1], h[3]]).sort((a, b) => a[0] - b[0]);
+      let z = -300;
+      for (const [z0, z1] of cover) { if (z0 > z) B.box(xa, -1, z, xb, 0, z0, 'grass', { tag: 'ground', cast: false }); z = Math.max(z, z1); }
+      if (z < 300) B.box(xa, -1, z, xb, 0, 300, 'grass', { tag: 'ground', cast: false });
+    }
+  }
+  B.box(CANAL.x1 + 4, -1, -300, 330, 0, 300, 'grass', { tag: 'ground', cast: false });
+  B.box(330, -1, -300, 880, 0, 300, 'field', { tag: 'ground', cast: false });
+  B.box(880, -1, -300, ESOPUS.river0, 0, 300, 'grass', { tag: 'ground', cast: false });
+  B.box(ESOPUS.river1, -1, -300, 1400, 0, 300, 'field', { tag: 'ground', cast: false });
+  // the horizon: four big fields around the playable rectangle (x -300..1400, z -300..300)
+  for (const [x0, z0, x1, z1] of [[-4000, -4000, 5000, -300], [-4000, 300, 5000, 4000], [-4000, -300, -300, 300], [1400, -300, 5000, 300]]) {
+    const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, -0.02, (z0 + z1) / 2);
+    const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (x1 - x0) / 12, uv.getY(i) * (z1 - z0) / 12);
+    const m = new THREE.Mesh(g, M.field); m.receiveShadow = true; B.extra.push(m);
+  }
+
+  // ---------------- the Capitol grounds ----------------
+  walk(51.6, -42, 132, 42, 'pavers');
+  walk(-62, -72, 46, -60, 'pavers'); walk(-62, 70, 46, 82, 'pavers'); walk(-66, -72, -54, 82, 'pavers'); walk(34, -72, 46, -16, 'pavers'); walk(34, 16, 46, 82, 'pavers');
+  // reflecting pool
+  B.box(74, 0.15, -9, 116, 0.6, -8.4, 'ashlar'); B.box(74, 0.15, 8.4, 116, 0.6, 9, 'ashlar'); B.box(74, 0.15, -9, 74.6, 0.6, 9, 'ashlar'); B.box(115.4, 0.15, -9, 116, 0.6, 9, 'ashlar');
+  { const g = new THREE.PlaneGeometry(40.8, 16.8); g.rotateX(-Math.PI / 2); g.translate(95, 0.42, 0); B.addGeo(g, 'water', false); P.addBox(74.6, -0.4, -8.4, 115.4, 0.3, 8.4, 'water'); }
+  out.pool = { x0: 74.6, x1: 115.4, z0: -8.4, z1: 8.4, y: 0.42 };
+  for (let x = 58; x <= 128; x += 10) { lamp(x, -38); lamp(x, 38); }
+  for (let x = 56; x <= 130; x += 12) { tree(x, -48, 1.1); tree(x, 48, 1.1); }
+  for (let z = -60; z <= 60; z += 12) { tree(-80, z, 1.2); tree(150, z, 1.0); }
+  for (let x = -60; x <= 30; x += 12) { tree(x, -90, 1.15); tree(x, 96, 1.15); }
+  for (let x = 62; x <= 124; x += 12) { for (const z of [-30, 30]) { B.instance('bench', G.bench, 'woodDark', x, 0.15, z, z < 0 ? 0 : Math.PI); P.addBox(x - 1, 0.15, z - 0.3, x + 1, 1, z + 0.3, 'bench'); } }
+  // flags: the Crown in the centre, party standards on the steps' foot
+  out.flags.push({ x: 66, z: 0, h: 18, w: 5.2, kind: 'nation' });
+  out.flags.push({ x: 56, z: -24, h: 12, w: 3.2, kind: 'nation' }, { x: 56, z: 24, h: 12, w: 3.2, kind: 'nation' });
+  out.flags.push({ x: -8, z: 62.9, h: 9, w: 3.6, kind: 'nation', y: 16.6, roof: true }, { x: 6, z: -56.9, h: 9, w: 3.6, kind: 'nation', y: 16.6, roof: true });
+  for (const f of out.flags) P.addCyl(f.x, f.z, 0.2, f.y || 0, (f.y || 0) + f.h, 'pole');
+  // state car and a few parked
+  out.carSpawn = { x: 62, y: 0.2, z: 33.2, yaw: 0 };
+  out.parking.push({ x: 72, z: 33.2, yaw: 0 }, { x: 82, z: 33.2, yaw: 0 }, { x: 102, z: -33.2, yaw: Math.PI });
+  B.room('plaza', 'The East Plaza', 'The Capitol grounds', 46, -60, 140, 60, -1, 30, { indoor: false, reverb: 0.05, surface: 'stone' });
+  B.room('grounds', 'The Capitol Grounds', '', -130, -130, 160, 130, -1, 30, { indoor: false, reverb: 0.05, surface: 'grass', pri: -1 });
+  B.node('pl', 60, 0.15, 0); B.node('plN', 60, 0.15, -30); B.node('plS', 60, 0.15, 30); B.node('plE', 128, 0.15, 0); B.node('plNE', 120, 0.15, -30); B.node('plSE', 120, 0.15, 30);
+  B.node('poolN', 95, 0.15, -14); B.node('poolS', 95, 0.15, 14);
+  B.link('st1', 'pl', 'plN', 'poolN', 'plNE', 'plE', 'plSE', 'poolS', 'plS', 'pl'); B.link('st1n', 'plN'); B.link('st1s', 'plS');
+  B.node('gNWp', 40, 0.15, -66); B.node('gSWp', 40, 0.15, 76); B.node('gWW', -60, 0.15, 0); B.node('gNWW', -60, 0.15, -66); B.node('gSWW', -60, 0.15, 76);
+  B.link('plN', 'gNWp', 'gNWW', 'gWW', 'gSWW', 'gSWp', 'plS');
+
+  // ---------------- ring road and city grid ----------------
+  const RX0 = -136, RX1 = 166, RZ0 = -136, RZ1 = 136, RW = 12;
+  road(RX0, RZ0, RX1, RZ0 + RW); road(RX0, RZ1 - RW, RX1, RZ1); road(RX0, RZ0, RX0 + RW, RZ1); road(RX1 - RW, RZ0, RX1, RZ1);
+  for (const [x0, z0, x1, z1] of [[RX0 + RW, RZ0 + RW, RX1 - RW, RZ0 + RW + 4], [RX0 + RW, RZ1 - RW - 4, RX1 - RW, RZ1 - RW], [RX0 + RW, RZ0 + RW, RX0 + RW + 4, RZ1 - RW], [RX1 - RW - 4, RZ0 + RW, RX1 - RW, RZ1 - RW]]) walk(x0, z0, x1, z1);
+  line(RX0 + 6, RZ0 + 5.95, RX1 - 6, RZ0 + 6.05, 'gold'); line(RX0 + 6, RZ1 - 6.05, RX1 - 6, RZ1 - 5.95, 'gold');
+  line(RX0 + 5.95, RZ0 + 6, RX0 + 6.05, RZ1 - 6, 'gold'); line(RX1 - 6.05, RZ0 + 6, RX1 - 5.95, RZ1 - 6, 'gold');
+  // driveway from the plaza to the ring
+  road(132, -6, RX1 - RW, 6); walk(132, -10, RX1 - RW, -6); walk(132, 6, RX1 - RW, 10);
+  // avenue east to Esopus
+  road(RX1, -6, 1240, 6); line(RX1, -0.05, CANAL.x0, 0.05, 'gold'); line(CANAL.x1, -0.05, 1240, 0.05, 'gold');
+  walk(RX1, -10, CANAL.x0, -6); walk(RX1, 6, CANAL.x0, 10); walk(CANAL.x1, -10, 330, -6); walk(CANAL.x1, 6, 330, 10);
+  // traffic loop (clockwise, keep right) and the avenue
+  const ringPath = [[RX0 + 3, RZ1 - 3], [RX0 + 3, RZ0 + 3], [RX1 - 3, RZ0 + 3], [RX1 - 3, RZ1 - 3]];
+  out.traffic.push({ loop: true, pts: ringPath.map(([x, z]) => new THREE.Vector3(x, 0.02, z)) });
+  out.traffic.push({ loop: true, pts: [[RX1 - 3, 3], [600, 3], [600, -3], [RX1 - 3, -3]].map(([x, z]) => new THREE.Vector3(x, 0.02, z)) });
+  // city blocks outside the ring
+  const facades = ['facade', 'facadeRed', 'facadeGrey', 'brick'];
+  const blockAt = (bx0, bz0, bx1, bz1) => {
+    walk(bx0, bz0, bx1, bz1);
+    const inset = 3, w = bx1 - bx0 - inset * 2, d = bz1 - bz0 - inset * 2;
+    const nx = r() < 0.5 ? 1 : 2, nz = r() < 0.5 ? 1 : 2;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      const x0 = bx0 + inset + w * i / nx + 0.4, x1 = bx0 + inset + w * (i + 1) / nx - 0.4, z0 = bz0 + inset + d * j / nz + 0.4, z1 = bz0 + inset + d * (j + 1) / nz - 0.4;
+      const h = Math.round((12 + r() * 30) / 3.5) * 3.5, mat = facades[Math.floor(r() * facades.length)];
+      B.box(x0, 0.15, z0, x1, h, z1, mat, { tag: 'building' });
+      B.box(x0 - 0.3, h, z0 - 0.3, x1 + 0.3, h + 0.8, z1 + 0.3, 'ashlar', { collide: false });
+      B.box(x0 - 0.15, 0.15, z0 - 0.15, x1 + 0.15, 3.6, z1 + 0.15, mat === 'brick' ? 'ashlar' : 'facadeGrey', { collide: false });
+      if (r() < 0.4) B.box((x0 + x1) / 2 - 2, h + 0.8, (z0 + z1) / 2 - 2, (x0 + x1) / 2 + 2, h + 3.4, (z0 + z1) / 2 + 2, 'roofSlate', { collide: false });
+    }
+  };
+  const step = 64, half = 26;
+  for (let gx = -256; gx <= 320; gx += step) for (let gz = -256; gz <= 256; gz += step) {
+    const cx = gx, cz = gz;
+    if (cx + half > RX0 - 8 && cx - half < RX1 + 8 && cz + half > RZ0 - 8 && cz - half < RZ1 + 8) continue; // the grounds
+    if (cx + half > CANAL.x0 - 6 && cx - half < CANAL.x1 + 6) continue; // canal
+    if (Math.abs(cz) < half + 12 && cx > RX1) continue; // the avenue
+    if (cx > 214 && cx < 250 && cz < 0 && cz > -70) continue; // the Residence block
+    if (cz > 120 && cz < 200 && cx > -70 && cx < 50) continue; // the Cannon building
+    blockAt(cx - half, cz - half, cx + half, cz + half);
+    road(cx - half - 6, cz - half - 6, cx + half + 6, cz - half);
+    road(cx - half - 6, cz - half, cx - half, cz + half + 6);
+  }
+
+  // ---------------- the canal ----------------
+  {
+    const { x0, x1, water } = CANAL;
+    B.box(x0 - 4, -6, -300, x0, 0.15, 300, 'ashlar', { tag: 'quay' }); B.box(x1, -6, -300, x1 + 4, 0.15, 300, 'ashlar', { tag: 'quay' });
+    // carve: the ground boxes overlap; the channel floor and water sit below
+    B.box(x0, -6, -300, x1, -4.5, 300, 'concrete', { tag: 'canalbed', cast: false });
+    const g = new THREE.PlaneGeometry(x1 - x0, 600, 1, 1); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, water, 0); B.addGeo(g, 'water', false);
+    for (const z of [-120, 0, 120]) { B.box(x0 - 4, -0.4, z - 7, x1 + 4, 0.15, z + 7, 'ashlar', { tag: 'bridge' }); B.box(x0 - 4, -2.2, z - 7, x1 + 4, -0.4, z + 7, 'ashlar', { collide: false }); road(x0 - 4, z - 6, x1 + 4, z + 6); }
+    for (const x of [x0 - 0.5, x1 + 0.5]) { for (const [za, zb] of [[-300, -127], [-113, -7], [7, 113], [127, 300]]) { B.box(x - 0.08, 0.15, za, x + 0.08, 1.1, zb, 'iron', { tag: 'rail' }); } }
+    for (const z of [-120, 0, 120]) for (const zz of [z - 7.1, z + 7.1]) B.box(x0 - 4, 0.15, zz - 0.1, x1 + 4, 1.0, zz + 0.1, 'ashlar', { tag: 'rail' });
+    B.room('canal', 'The Canal', 'Water under the avenue', x0 - 4, -300, x1 + 4, 300, -6, 20, { indoor: false, surface: 'stone' });
+  }
+
+  // ---------------- the Residence (home) ----------------
+  {
+    const X0 = 220, X1 = 242, Z0 = -42, Z1 = -20, Y0 = 0.15;
+    B.roomShell(X0, Z0, X1, Z1, Y0, 4.2, 'plaster', { s: [D(229, 1.6, 2.6)] }, { floor: 'woodFloor', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
+    B.box(X0 - 0.6, 0.15, Z0 - 0.6, X1 + 0.6, 12, Z0, 'brick'); B.box(X0 - 0.6, 0.15, Z1, X1 + 0.6, 12, Z1 + 0.6, 'brick', { collide: false });
+    B.box(X0 - 0.6, 0.15, Z0, X0, 12, Z1, 'brick'); B.box(X1, 0.15, Z0, X1 + 0.6, 12, Z1, 'brick');
+    B.box(X0 - 0.6, 4.35, Z1, X1 + 0.6, 12, Z1 + 0.6, 'brick', { collide: false });
+    B.box(X0 - 0.6, 0.15, Z1, 228.2, 4.35, Z1 + 0.6, 'brick', { collide: false }); B.box(229.8, 0.15, Z1, X1 + 0.6, 4.35, Z1 + 0.6, 'brick', { collide: false });
+    B.box(X0 - 1, 12, Z0 - 1, X1 + 1, 12.6, Z1 + 1, 'roofSlate', { collide: false });
+    for (const x of [223.5, 235, 239]) B.box(x - 0.8, 1.2, Z1 + 0.6, x + 0.8, 3.4, Z1 + 0.66, 'window', { collide: false, cast: false });
+    B.stairs('z', -16.4, Z1 + 0.6, 228, 230, 0.15, Y0 + 0.01, 'ashlar', 1);
+    B.instance('sofa', G.sofa, 'fabricBlue', 232, Y0, -30, 0); P.addBox(231, Y0, -30.45, 233, Y0 + 0.8, -29.55, 'sofa');
+    B.instance('armchair', G.armchair, 'leather', 236, Y0, -27, -Math.PI / 2); P.addCyl(236, -27, 0.5, Y0, Y0 + 0.9, 'chair');
+    B.box(230.5, Y0 + 0.42, -28.4, 233.5, Y0 + 0.48, -27.2, 'woodDark', { collide: false });
+    B.instance('shelf', G.shelf, 'woodDark', 224, Y0, -41.4, 0); B.instance('books', G.books, 'fabricRed', 224, Y0, -41.4, 0); P.addBox(223, Y0, -41.7, 225, Y0 + 2.4, -41.1, 'shelf');
+    B.box(238, Y0, -41.6, 241.6, Y0 + 0.9, -39.6, 'white'); B.box(238, Y0 + 0.9, -41.6, 241.6, Y0 + 0.95, -39.6, 'marbleWall', { collide: false });
+    B.box(221, Y0, -41.5, 224.5, Y0 + 0.55, -37.5, 'fabricBlue'); B.box(221, Y0, -41.6, 224.6, Y0 + 1.2, -41.3, 'woodDark', { collide: false });
+    B.spot({ kind: 'pantry', x: 239.8, y: Y0 + 1, z: -40.2, r: 2.2, room: 'home', label: 'The pantry shelf' });
+    B.spot({ kind: 'bed', x: 222.8, y: Y0 + 0.6, z: -39.5, r: 2.2, room: 'home', label: 'Turn in for the night' });
+    B.light(231, 3.8, -31, 0xffd6a0, 22, 14, 'home');
+    B.room('home', 'Your Residence', 'Canal side', X0, Z0, X1, Z1, 0, 4.5, { reverb: 0.2, surface: 'wood' });
+    B.node('homeD', 229, 0.15, -16.6); B.node('home', 229, 0.15, -24); B.link('homeD', 'home');
+    out.homeDoor = { x: 229, z: -18 };
+  }
+
+  // ---------------- the Cannon House Office Building ----------------
+  {
+    const X0 = -44, X1 = 24, Z0 = 142, Z1 = 176, H = 24;
+    // ground floor shell with entrance on the north side
+    B.box(X0, 0.15, Z0, -12, H, Z0 + 0.8, 'facadeGrey'); B.box(-8, 0.15, Z0, X1, H, Z0 + 0.8, 'facadeGrey'); B.box(-12, 4.4, Z0, -8, H, Z0 + 0.8, 'facadeGrey');
+    B.box(X0, 0.15, Z1 - 0.8, X1, H, Z1, 'facadeGrey'); B.box(X0, 0.15, Z0, X0 + 0.8, H, Z1, 'facadeGrey'); B.box(X1 - 0.8, 0.15, Z0, X1, H, Z1, 'facadeGrey');
+    B.box(X0 - 0.4, H, Z0 - 0.4, X1 + 0.4, H + 1, Z1 + 0.4, 'ashlar', { collide: false });
+    const sgn = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.3), new THREE.MeshStandardMaterial({ map: signTexture('CANNON HOUSE OFFICE BUILDING', { w: 1024, h: 140, bg: '#e9e1cf', fg: '#2a2116', size: 70 }), roughness: 0.7 }));
+    sgn.position.set(-10, 5.6, Z0 - 0.02); sgn.rotation.y = Math.PI; B.extra.push(sgn);
+    B.roomShell(X0 + 0.8, Z0 + 0.8, X1 - 0.8, 158, 0.15, 5, 'marbleWall', { n: [D(-10, 3.4, 4.2)] }, { floor: 'marble', ceiling: 'ceiling', cornice: 'white', trim: 'marbleWall' });
+    B.box(-2, 0.15, 156.6, 4, 3.6, 157.2, 'brass', { collide: false });
+    B.spot({ kind: 'elevator', x: 1, y: 1.2, z: 156, r: 2.2, room: 'cannon', label: 'Take the lift to the fourth floor', to: 4 });
+    B.light(-10, 4.6, 150, 0xffe6c4, 20, 14, 'cannon');
+    B.room('cannon', 'Cannon Building', 'Lobby', X0, Z0, X1, 158, 0, 5.2);
+    // fourth floor: corridor + Office 416
+    const F = 13.5;
+    B.roomShell(X0 + 0.8, 146, X1 - 0.8, 152, F, 3.6, 'plaster', { s: [D(-2, 1.4, 2.6)] }, { floor: 'carpetGreen', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
+    B.box(-1, F, 151.4, 3.6, F + 3, 151.6, 'brass', { collide: false });
+    B.spot({ kind: 'elevator', x: 1, y: F + 1.2, z: 148, r: 2.2, room: 'cannon4', label: 'Take the lift down to the lobby', to: 0 });
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.3), new THREE.MeshStandardMaterial({ map: signTexture(['416', 'Office of the Member'], { w: 256, h: 128, size: 60 }) }));
+    sg.position.set(-3.4, F + 2.1, 151.5); sg.rotation.y = Math.PI; B.extra.push(sg);
+    B.room('cannon4', 'Cannon Building, fourth floor', 'Corridor', X0, 146, X1, 152, F - 0.5, F + 3.8);
+    B.roomShell(-10, 152, 8, 166, F, 3.6, 'plasterSage', { n: [D(-2, 1.4, 2.6)] }, { floor: 'woodFloor', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
+    B.box(-7, F + 0.76, 160, -2, F + 0.84, 162, 'woodDark', { collide: false }); P.addBox(-7, F, 160, -2, F + 0.84, 162, 'desk');
+    B.instance('chair', G.chair, 'leather', -4.5, F, 163, Math.PI);
+    B.instance('shelf', G.shelf, 'woodDark', 5, F, 165.4, Math.PI); B.instance('books', G.books, 'fabricBlue', 5, F, 165.4, Math.PI);
+    for (const x of [-6, 0, 6]) B.box(x - 1, F + 1, 165.58, x + 1, F + 3, 165.62, 'window', { collide: false, cast: false });
+    B.spot({ kind: 'pantry', x: 6.5, y: F + 1, z: 154, r: 2, room: 'office', label: 'The pantry shelf' });
+    B.light(-1, F + 3.3, 159, 0xffe0b8, 16, 10, 'office');
+    B.room('office', 'Office 416', 'Cannon Building — your old suite', -10, 152, 8, 166, F - 0.5, F + 3.8, { reverb: 0.15, surface: 'wood' });
+    out.cannon = { lobby: { x: 1, y: 0.15, z: 154.5 }, floor4: { x: 1, y: F, z: 149 } };
+    B.node('canD', -10, 0.15, 140); B.node('canL', -10, 0.15, 150); B.link('canD', 'canL');
+  }
+
+  // ---------------- the country road ----------------
+  for (let x = 340; x < 870; x += 22) { tree(x + r() * 6, -16 - r() * 8, 0.9 + r() * 0.5); tree(x + r() * 6, 16 + r() * 8, 0.9 + r() * 0.5); }
+  for (let i = 0; i < 70; i++) { const x = 340 + r() * 530, z = (r() < 0.5 ? -1 : 1) * (40 + r() * 240); tree(x, z, 1 + r() * 0.8); }
+  for (let x = 340; x < 870; x += 40) { B.instance('pole', () => { const g = new THREE.CylinderGeometry(0.09, 0.13, 8, 6); g.translate(0, 4, 0); return g; }, 'bark', x, 0, -12, 0); }
+  for (const [x, z] of [[450, -70], [620, 85], [760, -110]]) { B.box(x - 6, 0, z - 9, x + 6, 6, z + 9, 'plasterRed'); B.box(x - 6.6, 6, z - 9.6, x + 6.6, 7, z + 9.6, 'roofSlate', { collide: false }); }
+  B.room('road', 'The River Road', 'Between the capital and home', 330, -300, 880, 300, -1, 40, { indoor: false, reverb: 0, surface: 'grass', pri: -1 });
+
+  // ---------------- Esopus ----------------
+  {
+    const E = ESOPUS;
+    walk(E.x0, -18, E.river0 - 2, -6); walk(E.x0, 6, E.river0 - 2, 18);
+    const shop = (x0, x1, side, h, mat, name, sub, key, enter = false) => {
+      const z0 = side < 0 ? -40 : 18, z1 = side < 0 ? -18 : 40, front = side < 0 ? z1 : z0;
+      B.box(x0, 0.15, z0, x1, h, z1, mat, { tag: 'building' });
+      B.box(x0 - 0.3, h, z0 - 0.3, x1 + 0.3, h + 0.8, z1 + 0.3, 'roofSlate', { collide: false });
+      for (let x = x0 + 2; x < x1 - 1.5; x += 3.2) B.box(x - 0.8, 1.0, front + side * -0.04, x + 0.8, 3.0, front + side * 0.04, 'window', { collide: false, cast: false });
+      const sgn = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(10, x1 - x0 - 1), 1.2), new THREE.MeshStandardMaterial({ map: signTexture([name, sub || ''].filter(Boolean), { w: 1024, h: 150, size: 64, bg: '#2a2016', fg: '#f0dfb5' }), roughness: 0.6 }));
+      sgn.position.set((x0 + x1) / 2, 4.0, front + side * -0.06); if (side < 0) sgn.rotation.y = 0; else sgn.rotation.y = Math.PI; B.extra.push(sgn);
+      const door = { x: (x0 + x1) / 2, z: front + side * -0.8 };
+      out.blocks.push({ key, name, x: door.x, z: door.z });
+      B.spot({ kind: 'block', key, x: door.x, y: 1.1, z: front + side * -0.6, r: 2.4, room: 'district', label: name });
+      return door;
+    };
+    shop(900, 922, -1, 9, 'ashlar', 'Klein Oranje Parish', 'Sunday 10 and 6', 'parish');
+    // steeple
+    B.box(906, 9, -34, 914, 17, -26, 'ashlar'); { const g = new THREE.ConeGeometry(5.6, 12, 4); g.rotateY(Math.PI / 4); g.translate(910, 23, -30); B.addGeo(g, 'roofSlate'); }
+    shop(928, 950, -1, 8, 'brick', 'Kings Bend Union Hall', 'Local 7', 'union');
+    shop(956, 972, -1, 7, 'plasterRed', 'TAYLOR — Esopus', 'Your counter. Open.', 'counter');
+    shop(978, 998, -1, 9, 'brick', 'Campaign Block', 'Volunteers welcome', 'campaign');
+    shop(900, 935, 1, 6, 'facadeGrey', 'Market Row', 'Bread · Fish · Cloth', 'market');
+    shop(941, 962, 1, 10, 'ashlar', 'Esopus Town Hall', 'County of Nieuw Oranje', 'townhall');
+    shop(968, 990, 1, 7, 'brick', 'The Grain Exchange', 'Wharf and weights', 'wharf');
+    // the press kiosk on the sidewalk
+    B.box(1004, 0.15, 8, 1008, 2.8, 11, 'fabricRed'); B.box(1003.6, 2.8, 7.6, 1008.4, 3.1, 11.4, 'roofSlate', { collide: false });
+    out.blocks.push({ key: 'kiosk', name: 'The press kiosk', x: 1006, z: 7 });
+    B.spot({ kind: 'block', key: 'kiosk', x: 1006, y: 1.2, z: 7.4, r: 2.4, room: 'district', label: 'The press kiosk' });
+    for (let x = 892; x <= 1070; x += 14) { lamp(x, -8.5); lamp(x + 7, 8.5); }
+    for (let x = 896; x <= 1060; x += 18) { tree(x, -44, 1.1); tree(x + 9, 44, 1.1); }
+    // Elm Street: north from Main Street
+    road(1018, -150, 1030, -6); walk(1012, -150, 1018, -18); walk(1030, -150, 1036, -18);
+    const hhSide = [-1, 1, -1, 1, -1, 1, -1];
+    for (let i = 0; i < 7; i++) {
+      const side = hhSide[i], z = -32 - i * 16, x0 = side < 0 ? 996 : 1040, x1 = side < 0 ? 1010 : 1054;
+      const mat = ['plasterRed', 'plaster', 'brick', 'plasterBlue', 'plasterSage', 'brick', 'plaster'][i];
+      B.box(x0, 0.15, z - 5, x1, 6.5, z + 5, mat, { tag: 'building' });
+      const g = new THREE.CylinderGeometry(0, 8.6, 3.8, 4, 1); g.rotateY(Math.PI / 4); g.scale(1, 1, 0.8); g.translate((x0 + x1) / 2, 8.4, z); B.addGeo(g, 'roofSlate');
+      const fx = side < 0 ? x1 : x0;
+      B.box(fx + (side < 0 ? 0 : -2.6), 0.15, z - 2.5, fx + (side < 0 ? 2.6 : 0), 0.45, z + 2.5, 'woodDark', { tag: 'porch' });
+      B.box(fx + (side < 0 ? 0.02 : -0.06), 0.45, z - 0.7, fx + (side < 0 ? 0.06 : -0.02), 2.6, z + 0.7, 'woodDark', { collide: false });
+      for (const dz of [-3, 3]) B.box(fx + (side < 0 ? 0.02 : -0.06), 1.4, z + dz - 0.8, fx + (side < 0 ? 0.06 : -0.02), 3.0, z + dz + 0.8, 'window', { collide: false, cast: false });
+      const door = { x: fx + (side < 0 ? 2.0 : -2.0), z };
+      out.houses.push({ i, x: door.x, z: door.z, side });
+      B.spot({ kind: 'house', i, x: door.x, y: 1.2, z, r: 2.3, room: 'district', label: 'Knock' });
+      if (i % 2 === 0) tree(fx + (side < 0 ? 6 : -6), z + 6, 1.0);
+      lamp(side < 0 ? 1016 : 1032, z + 8);
+    }
+    // the river and the wharf
+    B.box(E.river0 - 2, -4, -300, E.river0, 0.15, 300, 'ashlar', { tag: 'quay' });
+    B.box(E.river0, -5, -300, E.river1, -3.5, 300, 'concrete', { tag: 'riverbed', cast: false });
+    // the river is its own mesh so the storm can raise it (see buildFlood)
+    { const g = new THREE.PlaneGeometry(E.river1 - E.river0, 600); g.rotateX(-Math.PI / 2); g.translate((E.river0 + E.river1) / 2, 0, 0);
+      const river = out.river = new THREE.Mesh(g, M.water); river.position.y = -1.4; river.receiveShadow = true; river.userData.zone = 'out'; B.extra.push(river); }
+    B.box(E.river0 - 14, 0.15, -14, E.river0 + 6, 0.6, 14, 'woodDark', { tag: 'wharf' });
+    for (let z = -13; z <= 13; z += 3.25) B.column(E.river0 + 5.6, z, -3.5, 4.1, 0.2, 'bark', false);
+    B.box(E.river0 + 5.9, 0.6, -14, E.river0 + 6.1, 1.6, 14, 'woodDark', { tag: 'rail' });
+    B.box(E.river0 - 0.1, 0.15, -300, E.river0 + 0.1, 1.2, -14, 'iron', { tag: 'rail' }); B.box(E.river0 - 0.1, 0.15, 14, E.river0 + 0.1, 1.2, 300, 'iron', { tag: 'rail' });
+    out.wharf = { x: E.river0 - 4, z: 0 };
+    out.flood = buildFlood(B, M, E, out.river);
+    B.room('district', 'Esopus', 'Nieuw Oranje, seventh district', E.x0 - 20, -300, E.river1, 300, -6, 60, { indoor: false, reverb: 0.05, surface: 'stone' });
+    B.node('esW', 892, 0.15, -12); B.node('esM', 980, 0.15, -12); B.node('esE', 1060, 0.15, -12); B.node('esElm', 1024, 0.15, -12);
+    B.node('esW2', 892, 0.15, 12); B.node('esM2', 980, 0.15, 12); B.node('esE2', 1060, 0.15, 12);
+    B.node('elm1', 1024, 0.15, -60); B.node('elm2', 1024, 0.15, -110); B.node('wharf', E.river0 - 6, 0.6, 0);
+    B.link('esW', 'esM', 'esElm', 'esE', 'wharf', 'esE2', 'esM2', 'esW2'); B.link('esElm', 'elm1', 'elm2'); B.link('esW', 'esW2');
+    out.esopusSpawn = { x: 960, y: 0.15, z: 0 };
+    out.parking.push({ x: 935, z: 3.2, yaw: Math.PI / 2 }, { x: 1040, z: -3.2, yaw: -Math.PI / 2 });
+  }
+
+  // street lights along the avenue
+  for (let x = 176; x < 330; x += 24) { lamp(x, -8.5); lamp(x + 12, 8.5); }
+  for (let x = RX0 + 10; x < RX1 - 10; x += 26) { lamp(x, RZ0 + 14); lamp(x, RZ1 - 14); }
+  for (let z = RZ0 + 24; z < RZ1 - 20; z += 26) { lamp(RX0 + 14, z); lamp(RX1 - 14, z); }
+
+  // pedestrian routes (sidewalk loops)
+  out.peds.push([[RX0 + 14, RZ0 + 14], [RX1 - 14, RZ0 + 14], [RX1 - 14, RZ1 - 14], [RX0 + 14, RZ1 - 14]]);
+  out.peds.push([[60, -36], [128, -36], [128, 36], [60, 36]]);
+  out.peds.push([[892, -12], [1070, -12], [1070, 12], [892, 12]]);
+  out.peds.push([[176, -8], [320, -8], [320, 8], [176, 8]]);
+  return out;
+}
+const D = (at, w = 2.2, h = 3.4) => ({ at, w, h });
+
+// ---------------- the storm at Esopus ----------------
+// High water over the wharf, a swollen river, sandbags along the quay, a pump, a fallen tree and loose planks.
+// flood.set(k): k from 1 (the morning after the storm) down to 0 (the river back in its banks).
+function floodMaterial() {
+  const m = new THREE.MeshStandardMaterial({ color: 0x6a6450, roughness: 0.035, metalness: 0, transparent: true, vertexColors: true, depthWrite: false, envMapIntensity: 1.7 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uFT = weather.uTime; sh.uniforms.uFW = weather.uWet;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFW;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvFW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform float uFT; uniform float uFW; varying vec3 vFW;
+      float fh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      // a line of dirty foam where the water thins out
+      float fFoam = smoothstep(0.05, 0.26, vColor.a) * (1.0 - smoothstep(0.26, 0.6, vColor.a));
+      fFoam = clamp(fFoam * (0.35 + 0.9 * fn(vFW.xz * 3.1 + vec2(uFT * 0.35, 0.0)) * fn(vFW.xz * 1.2 - uFT * 0.12)), 0.0, 1.0);
+      diffuseColor.rgb = mix(diffuseColor.rgb * 0.92, vec3(0.74, 0.71, 0.63), fFoam * 0.7);
+      diffuseColor.a = max(diffuseColor.a, fFoam * 0.75 * opacity);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.75, fFoam);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      {
+        vec2 p = vFW.xz; float t = uFT; vec2 g = vec2(0.0);
+        g += vec2(0.9, 0.44) * cos(dot(p, vec2(0.9, 0.44)) * 2.2 - t * 1.6) * 0.08;
+        g += vec2(-0.3, 0.95) * cos(dot(p, vec2(-0.3, 0.95)) * 3.7 - t * 2.4) * 0.05;
+        g += vec2(0.6, -0.8) * cos(dot(p, vec2(0.6, -0.8)) * 8.3 - t * 4.1) * 0.03;
+        vec2 q = p * 1.7;
+        vec2 cell = floor(q);
+        vec2 f = fract(q) - 0.5;
+        float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+        float ph = fract(t * 0.9 + h);
+        vec2 d = f - (vec2(fract(h * 7.31), fract(h * 3.17)) - 0.5) * 0.4;
+        float rr = length(d);
+        float R = ph * 0.42;
+        g += d / max(rr, 1e-3) * sin((rr - R) * 70.0) * (1.0 - ph) * smoothstep(0.06, 0.0, abs(rr - R)) * 0.25 * uFW;
+        normal = normalize((viewMatrix * vec4(normalize(vec3(-g.x, 1.0, -g.y)), 0.0)).xyz);
+      }`);
+  };
+  m.customProgramCacheKey = () => 'flood';
+  return m;
+}
+
+function stripeTexture() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 32; const x = c.getContext('2d');
+  x.fillStyle = '#efe9dc'; x.fillRect(0, 0, 128, 32); x.fillStyle = '#b3261e';
+  for (let i = -2; i < 10; i++) { x.beginPath(); x.moveTo(i * 16, 32); x.lineTo(i * 16 + 8, 32); x.lineTo(i * 16 + 24, 0); x.lineTo(i * 16 + 16, 0); x.closePath(); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function buildFlood(B, M, E, river) {
+  const P = B.phys, r = rng(541), cols = [], grp = new THREE.Group(), holder = new THREE.Group();
+  holder.add(grp); holder.userData.zone = 'out'; B.extra.push(holder);
+  const surf = (x, z) => Math.max(0, P.groundAt(x, z, 2));
+
+  // water standing on the river end of the wharf, with a ragged landward edge
+  const edge = (z) => E.river0 - 6.4 + 1.3 * Math.sin(0.55 * z + 0.4) + 0.7 * Math.sin(1.6 * z + 1.1);
+  const fx0 = E.river0 - 9, fx1 = E.river0 + 6, fz = 14;
+  const sheetMat = floodMaterial();
+  {
+    const g = new THREE.PlaneGeometry(fx1 - fx0, fz * 2, 36, 56); g.rotateX(-Math.PI / 2);
+    const A = g.attributes.position, col = new Float32Array(A.count * 4);
+    for (let i = 0; i < A.count; i++) {
+      const x = A.getX(i) + (fx0 + fx1) / 2, z = A.getZ(i);
+      const a = Math.min(1, Math.max(0, (x - edge(z)) / 2.4));
+      col.set([1, 1, 1, a * a * (3 - 2 * a)], i * 4);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    const sheet = new THREE.Mesh(g, sheetMat); sheet.position.set((fx0 + fx1) / 2, 0.628, 0); sheet.renderOrder = 2; sheet.receiveShadow = true;
+    grp.add(sheet);
+  }
+
+  // sandbags: courses of bags, wider at the bottom
+  const bags = [];
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+  const bag = (x, y, z, ry) => {
+    _q.setFromEuler(_e.set((r() - 0.5) * 0.08, ry + (r() - 0.5) * 0.16, (r() - 0.5) * 0.08));
+    const k = 0.94 + r() * 0.12; bags.push(_m.compose(_p.set(x, y, z), _q, _s.set(k, 0.9 + r() * 0.2, k)).clone());
+  };
+  const wall = (axis, at, a0, a1, y0, courses) => {
+    const len = Math.abs(a1 - a0), dir = Math.sign(a1 - a0), pitch = 0.58, n = Math.max(1, Math.floor(len / pitch));
+    courses.forEach((w, k) => {
+      const y = y0 + 0.08 + k * 0.145;
+      for (let j = 0; j < w; j++) {
+        const off = (j - (w - 1) / 2) * 0.31;
+        for (let i = 0; i < n - (k % 2); i++) {
+          const a = a0 + dir * (pitch / 2 + i * pitch + (k % 2) * pitch / 2);
+          if (axis === 'z') bag(at + off, y, a, Math.PI / 2); else bag(a, y, at + off, 0);
+        }
+      }
+    });
+    const h = y0 + 0.17 + (courses.length - 1) * 0.145, hw = Math.max(...courses) * 0.155 + 0.02;
+    cols.push(axis === 'z' ? P.addBox(at - hw, y0, Math.min(a0, a1), at + hw, h, Math.max(a0, a1), 'sandbag') : P.addBox(Math.min(a0, a1), y0, at - hw, Math.max(a0, a1), h, at + hw, 'sandbag'));
+  };
+  wall('z', E.river0 - 1.3, -15.6, -34, 0.15, [2, 2, 1]);
+  wall('z', E.river0 - 1.3, 15.6, 34, 0.15, [2, 2, 1]);
+  wall('x', 17.55, 969.4, 976.6, 0.15, [1, 1]);   // the Grain Exchange, either side of its door
+  wall('x', 17.55, 981.4, 988.6, 0.15, [1, 1]);
+  {
+    const g = new THREE.CapsuleGeometry(0.15, 0.3, 3, 8); g.rotateZ(Math.PI / 2); g.scale(1, 0.55, 1);
+    const im = new THREE.InstancedMesh(g, M.burlap, bags.length);
+    bags.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere();
+    grp.add(im);
+  }
+
+  // loose planks and broken branches left by the water
+  const planks = [], sticks = [];
+  for (const [x, z, ry, len] of [[E.river0 - 9.8, -9.5, 0.4, 2.4], [E.river0 - 2.5, -6.2, 1.3, 1.8], [E.river0 + 2, 3.5, 2.6, 2.2], [E.river0 - 7.2, 8.8, -0.7, 1.6],
+    [E.river0 + 4, -11, 0.15, 2.6], [E.river0 - 1, 10.8, 1.9, 2.0], [E.river0 - 13.5, -16, 0.9, 2.0], [E.river0 - 19, 15.2, 2.2, 1.7], [E.river0 - 5.8, -22.5, 1.6, 2.3], [E.river0 - 9.5, 24, 0.3, 1.9]]) {
+    const g = new THREE.BoxGeometry(0.22, 0.035, len); g.rotateZ((r() - 0.5) * 0.06); g.rotateY(ry); g.translate(x, surf(x, z) + 0.02, z); planks.push(g);
+  }
+  for (const [x, z, ry, len] of [[E.river0 - 15.5, -19.5, 0.5, 1.4], [E.river0 - 12, -24, 2.1, 1.1], [E.river0 - 21, -13, 1.2, 0.9], [E.river0 - 8, 4.2, 0.8, 1.0], [E.river0 - 25, 9.5, 2.6, 1.2], [E.river0 - 3.6, -27, 0.2, 1.6]]) {
+    const g = new THREE.CylinderGeometry(0.022, 0.04, len, 5); g.rotateX(Math.PI / 2); g.rotateY(ry); g.translate(x, surf(x, z) + 0.04, z); sticks.push(g);
+  }
+
+  // a tree down on the green north of the street, roots in the air
+  const bark = [], leaves = [], mud = [];
+  {
+    const bx = E.river0 - 6, bz = -41, yaw = -Math.PI / 2 + 0.2, s = Math.sin(yaw), c = Math.cos(yaw);
+    const L = (lx, ly, lz) => new THREE.Vector3(bx + lx * c + lz * s, ly, bz - lx * s + lz * c);
+    const piece = (g, list) => { g.rotateY(yaw); g.translate(bx, 0, bz); list.push(g); };
+    { const g = new THREE.CylinderGeometry(0.12, 0.24, 6.4, 9); g.rotateX(Math.PI / 2 - 0.07); g.translate(0, 0.3 + 0.224, 3.2); piece(g, bark); }
+    const limb = (at, d, len, r0) => {
+      const g = new THREE.CylinderGeometry(r0 * 0.4, r0, len, 6), dir = new THREE.Vector3(...d).normalize();
+      g.translate(0, len / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
+      g.translate(0, 0.3 + 0.07 * at, at); piece(g, bark);
+    };
+    limb(2.8, [-0.6, 0.25, 0.25], 1.1, 0.06); limb(3.6, [0.7, 0.5, 0.5], 1.6, 0.07); limb(4.6, [-0.8, 0.45, 0.45], 1.4, 0.06); limb(5.4, [0.3, 0.9, 0.3], 1.2, 0.05);
+    for (const [x, y, z, rad] of [[0.5, 0.9, 6.7, 1.25], [-1.0, 0.7, 5.7, 1.05], [1.3, 0.75, 5.2, 0.95], [-0.3, 1.45, 7.6, 1.0], [0.1, 0.55, 4.7, 0.85], [1.6, 1.1, 7.2, 0.9], [-1.5, 1.1, 7.0, 0.85], [0.6, 1.7, 5.9, 0.8], [-0.7, 0.5, 8.3, 0.8]]) {
+      const g = new THREE.IcosahedronGeometry(rad, 1), A = g.attributes.position, sd = r() * 10, v = new THREE.Vector3();
+      for (let i = 0; i < A.count; i++) {
+        v.set(A.getX(i), A.getY(i), A.getZ(i)); const n = v.clone().normalize();
+        v.multiplyScalar(1 + 0.16 * Math.sin(n.x * 5.1 + sd) * Math.sin(n.y * 4.3 + sd * 2) * Math.sin(n.z * 6.7 + sd));
+        A.setXYZ(i, v.x, v.y * 0.75, v.z);
+      }
+      g.computeVertexNormals(); g.translate(x, y, z); piece(g, leaves);
+    }
+    { const g = new THREE.CylinderGeometry(1.25, 1.35, 0.4, 11); g.rotateX(Math.PI / 2); g.translate(0, 0.9, -0.15); piece(g, mud); }
+    { const g = new THREE.CircleGeometry(1.4, 14); g.rotateX(-Math.PI / 2); g.translate(0, 0.012, -1.3); piece(g, mud); }
+    for (const t of [0.7, 1.9, 3.1, 4.3, 5.5]) { const p = L(0, 0, t); cols.push(P.addBox(p.x - 0.28, 0, p.z - 0.28, p.x + 0.28, 0.5 + 0.07 * t, p.z + 0.28, 'tree')); }
+    { const p = L(0, 0, -0.15); cols.push(P.addCyl(p.x, p.z, 1.0, 0, 2.2, 'tree')); }
+  }
+
+  // a pump on the wharf, its hose over the rail into the river
+  const red = [], iron = [], rubber = [];
+  const px = E.river0 - 6.5, pz = 12.3;
+  { const g = new THREE.BoxGeometry(0.95, 0.5, 0.6); g.translate(px, 0.6 + 0.37, pz); red.push(g); }
+  { const g = new THREE.CylinderGeometry(0.17, 0.17, 0.5, 12); g.rotateZ(Math.PI / 2); g.translate(px - 0.05, 0.6 + 0.78, pz); red.push(g); }
+  for (const [dx, dz] of [[-0.5, -0.33], [0.5, -0.33], [-0.5, 0.33], [0.5, 0.33]]) { const g = new THREE.BoxGeometry(0.04, 0.62, 0.04); g.translate(px + dx, 0.6 + 0.31, pz + dz); iron.push(g); }
+  for (const dz of [-0.33, 0.33]) { const g = new THREE.BoxGeometry(1.04, 0.04, 0.04); g.translate(px, 0.6 + 0.62, pz + dz); iron.push(g); }
+  { const g = new THREE.CylinderGeometry(0.03, 0.03, 0.42, 6); g.translate(px - 0.32, 0.6 + 0.95, pz - 0.12); iron.push(g); }
+  {
+    const pts = [[px + 0.48, 0.72, pz], [px + 1.6, 0.64, pz + 0.55], [E.river0, 0.645, pz + 0.75], [E.river0 + 4.6, 0.66, pz + 0.6], [E.river0 + 5.7, 1.2, pz + 0.6],
+      [E.river0 + 6.0, 1.68, pz + 0.6], [E.river0 + 6.35, 1.2, pz + 0.6], [E.river0 + 6.6, 0.2, pz + 0.6], [E.river0 + 6.8, -0.8, pz + 0.6]].map(a => new THREE.Vector3(...a));
+    rubber.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.05, 6, false));
+  }
+  cols.push(P.addBox(px - 0.55, 0.6, pz - 0.38, px + 0.55, 1.6, pz + 0.38, 'prop'));
+
+  // sawhorses at the landward end: HIGH WATER
+  const stripes = new THREE.MeshStandardMaterial({ map: stripeTexture(), roughness: 0.6 });
+  const signM = new THREE.MeshStandardMaterial({ map: signTexture(['HIGH WATER', 'County of Nieuw Oranje'], { w: 512, h: 160, size: 66, bg: '#d9b62c', fg: '#16130e', font: 'Arial, sans-serif' }), roughness: 0.55 });
+  const wood = [], bars = [], boards = [];
+  for (const sz of [-12.6, 12.6]) {
+    const sx = E.river0 - 13.2;
+    { const g = new THREE.BoxGeometry(0.08, 0.16, 1.5); g.translate(sx, 0.6 + 0.98, sz); bars.push(g); }
+    for (const dz of [-0.62, 0.62]) for (const side of [-1, 1]) { const g = new THREE.BoxGeometry(0.05, 1.02, 0.05); g.rotateZ(side * 0.22); g.translate(sx + side * 0.11, 0.6 + 0.48, sz + dz); wood.push(g); }
+    for (const face of [-1, 1]) { const g = new THREE.PlaneGeometry(1.3, 0.42); g.rotateY(face * Math.PI / 2); g.translate(sx + face * 0.045, 0.6 + 1.35, sz); boards.push(g); }
+    { const g = new THREE.BoxGeometry(0.06, 0.46, 1.34); g.translate(sx, 0.6 + 1.35, sz); wood.push(g); }
+    cols.push(P.addBox(sx - 0.3, 0.6, sz - 0.75, sx + 0.3, 1.8, sz + 0.75, 'prop'));
+  }
+
+  const mudMat = new THREE.MeshStandardMaterial({ color: 0x3b2f23, roughness: 1 });
+  const rubberMat = new THREE.MeshStandardMaterial({ color: 0x1b1a19, roughness: 0.65 });
+  const pumpMat = new THREE.MeshStandardMaterial({ color: 0xa63a24, roughness: 0.45, metalness: 0.25 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x587c3e, roughness: 0.85 });
+  for (const [list, mat] of [[planks, M.wood], [sticks, M.bark], [bark, M.bark], [leaves, leafMat], [mud, mudMat], [red, pumpMat], [iron, M.iron], [rubber, rubberMat], [wood, M.woodDark], [bars, stripes], [boards, signM]]) {
+    if (!list.length) continue;
+    const g = mergeGeometries(list, false); if (!g) continue;
+    const mesh = new THREE.Mesh(g, mat); mesh.castShadow = mat !== signM; mesh.receiveShadow = true; grp.add(mesh);
+  }
+
+  // crates from the Grain Exchange, knocked about by the water: main.js makes them props you can kick
+  const crates = [[-11, -11.6, 0.2], [-9.7, -12.3, 0.75], [-2.4, -9.8, 1.1], [1.5, -4.2, 0.4], [3.2, 6.6, 1.3], [-1.6, 9.4, 0.1], [-10.4, 10.6, 0.5], [4.4, -12.4, 0.9]]
+    .map(([dx, z, ry]) => ({ x: E.river0 + dx, y: 0.6, z, ry }));
+
+  let level = -1;
+  return {
+    crates, edge,
+    get level() { return level; },
+    set(k) {
+      k = Math.max(0, Math.min(1, k)); level = k;
+      river.position.y = -1.4 + 1.2 * k;
+      grp.visible = k > 0.12;
+      sheetMat.opacity = 0.9 * Math.min(1, k * 1.6);
+      for (const c of cols) c.on = k > 0.12;
+    },
+    // is a point standing in the water on the wharf?
+    wet(p) { return level > 0.3 && Math.abs(p.z) < fz && p.x > edge(p.z) + 0.8 && p.x < fx1 && p.y > 0.45 && p.y < 0.9; },
+  };
+}

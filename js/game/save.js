@@ -1,0 +1,180 @@
+// Saving the career: a copy in this browser at once, and one private slot in the account (the page's own
+// per-person store) when something real has happened. Export and import as a file. Nothing is saved on load.
+import { bus, sleep } from '../util.js';
+import { isOriginalSave } from './seed.js';
+
+const LS = 'onu-next:save';
+const LSW = 'onu-next:world', BUNDLED = 'o|541|Dominic Z. Taylor';
+const VERSION = 1;
+const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+const caps = (name) => (window.claude?.use ? window.claude.use(name) : Promise.resolve(null));
+
+export class Saver {
+  constructor(G) {
+    this.G = G; this.db = null; this.uid = null; this.ref = null; this.writing = false; this.queued = null;
+    this.lastDb = ''; this.status = 'local'; this.newer = null; this.dbAt = 0; this.readDone = false;
+    // something real happened: save to the account a few seconds later (coalesced)
+    let tm = 0; const soon = () => { clearTimeout(tm); tm = setTimeout(() => this.save('event'), 4000); };
+    bus.on('goal', soon); bus.on('whip', soon); bus.on('relic', soon); bus.on('families', soon);
+  }
+
+  // ---- loading: the local copy, the account copy (if it answers in time), and the hot-reload copy
+  async load() {
+    const cands = [];
+    try { const raw = localStorage.getItem(LS); if (raw) { const v = JSON.parse(raw); if (valid(v)) cands.push(v); } } catch (e) { /* no storage */ }
+    const hot = window.claude?.hot;
+    if (hot) {
+      try { const data = await timeout(new Promise((res) => (hot.ready ? hot.ready(res) : res(hot.data ?? {}))), 1500); if (valid(data?.save)) cands.push(data.save); } catch (e) { /* none */ }
+    }
+    // the account slot: up to ten seconds, then carry on without it and look again later
+    const acct = this.connect().then(() => this.readSlot()).catch(() => null);
+    let fromDb = null;
+    try { fromDb = await timeout(acct, cands.length ? 6000 : 10000); } catch (e) { acct.then((v) => this.late(v)); }
+    if (valid(fromDb)) cands.push(fromDb);
+    cands.sort((a, b) => (b.at || 0) - (a.at || 0));
+    // a term belongs to the world it was played in
+    const best = cands.find((v) => (v.world || BUNDLED) === (this.worldKey || BUNDLED)) || null;
+    if (best && fromDb && best === fromDb) this.lastDb = careerKey(fromDb);
+    return best;
+  }
+  // ---- the world itself, when it is not the bundled one: this browser first, then the account
+  async loadWorld() {
+    try { const raw = localStorage.getItem(LSW); if (raw) { const v = JSON.parse(raw); if (v && v.people && v.you) return v; } } catch (e) { /* none */ }
+    try {
+      const ref = await timeout(this.connect(), 4000); if (!ref) return null;
+      const snap = await timeout(this.db.doc('data/users/' + this.uid + '/world').get(), 5000);
+      const v = snap.exists ? snap.data() : null;
+      if (v && v.json) { const w = JSON.parse(v.json); try { localStorage.setItem(LSW, v.json); } catch (e) { /* full */ } return w; }
+    } catch (e) { /* carry on with the bundled record */ }
+    return null;
+  }
+  async storeWorld(w) {
+    const json = w ? JSON.stringify(w) : null;
+    try { if (json) localStorage.setItem(LSW, json); else localStorage.removeItem(LSW); } catch (e) { /* full or off */ }
+    try {
+      const ref = await timeout(this.connect(), 4000); if (!ref) return;
+      const doc = this.db.doc('data/users/' + this.uid + '/world');
+      await timeout(json ? doc.set({ at: Date.now(), json }) : doc.delete(), 10000);
+    } catch (e) { /* this browser has it */ }
+  }
+  async connect() {
+    if (this.ref) return this.ref;
+    const [db, user] = await Promise.all([caps('db'), caps('user')]);
+    if (!db || !user) { this.status = 'local'; return null; }
+    const uid = await user.id?.();
+    if (!uid) { this.status = 'local'; return null; }
+    this.db = db; this.uid = uid; this.ref = db.doc('data/users/' + uid + '/career');
+    this.status = 'account';
+    bus.emit('save-status', this.status);
+    return this.ref;
+  }
+  async readSlot() {
+    if (!this.ref) return null;
+    const snap = await this.ref.get();
+    this.readDone = true;
+    if (!snap.exists) return null;
+    const v = snap.data(); this.dbAt = v?.at || 0;
+    return valid(v) ? JSON.parse(JSON.stringify(v)) : null;
+  }
+  // the account answered after the game had started: offer its copy if it is newer
+  late(v) {
+    if (!valid(v)) return;
+    const cur = this.G.career?.s;
+    if (!cur || (v.at || 0) <= (this.loadedAt || 0)) { this.lastDb = careerKey(v); return; }
+    this.newer = v;
+    bus.emit('notify', { from: 'Your Chief of Staff', text: `There is a later record of your term in your account — day ${v.career.day}. Open the menu to pick it up.` });
+  }
+
+  // ---- what gets written
+  snapshot() {
+    const G = this.G, C = G.career; if (!C) return null;
+    const s = C.s;
+    trim(s);
+    const p = G.player?.body?.pos, car = G.car;
+    return {
+      v: VERSION, at: Date.now(), game: 'onu-next', world: this.worldKey || BUNDLED, day: s.day, minute: G.clock?.minute ?? s.minute,
+      career: { ...s, minute: G.clock?.minute ?? s.minute },
+      player: p ? { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +(G.player.yaw || 0).toFixed(3), drive: !!car?.driving } : null,
+      car: car ? { x: +car.body.pos.x.toFixed(2), y: +car.body.pos.y.toFixed(2), z: +car.body.pos.z.toFixed(2), yaw: +car.yaw.toFixed(3) } : null,
+      wx: G.sky?.wKey || null,
+    };
+  }
+  async save(reason = 'auto') {
+    const G = this.G;
+    if (!G.career || !G.running && reason !== 'manual') return false;
+    if (G.director?.ending || G.director?.rolling) return false;
+    const snap = this.snapshot(); if (!snap) return false;
+    let json;
+    try { json = JSON.stringify(snap); } catch (e) { return false; }
+    try { localStorage.setItem(LS, json); } catch (e) { /* full or off */ }
+    this.loadedAt = snap.at;
+    // the account: only when the career itself changed (not the clock or where you stand), or when asked
+    const key = careerKey(snap);
+    const toDb = reason === 'manual' || reason === 'morning' || ((reason === 'event' || reason === 'hidden') && key !== this.lastDb);
+    if (toDb) return this.write(snap, key);
+    return true;
+  }
+  async write(snap, key) {
+    if (this.writing) { this.queued = [snap, key]; return true; }
+    const ref = await this.connect().catch(() => null);
+    if (!ref) return false;
+    // never write over the account copy before it has been read
+    if (!this.readDone) { try { const v = await timeout(this.readSlot(), 10000); if (valid(v) && (v.at || 0) > snap.at) { this.late(v); return false; } } catch (e) { return false; } }
+    this.writing = true;
+    try {
+      const body = JSON.parse(JSON.stringify(snap));
+      if (JSON.stringify(body).length > 240000) { body.career.journal = body.career.journal.slice(0, 40); body.career.wire = body.career.wire.slice(0, 20); }
+      Object.defineProperty(snap, '__body', { value: body, enumerable: false, configurable: true });
+      await timeout(ref.set(body), 15000);
+      this.lastDb = key; this.status = 'account'; this.dbAt = snap.at;
+      bus.emit('save-status', 'saved');
+      return true;
+    } catch (e) {
+      const code = e?.code;
+      if (code === 'unavailable') { await sleep(1200 + Math.random() * 1500); try { await timeout(ref.set(JSON.parse(JSON.stringify(snap.__body || snap))), 15000); this.lastDb = key; this.dbAt = snap.at; bus.emit('save-status', 'saved'); return true; } catch (e2) { /* give up for now */ } }
+      this.status = code === 'invalid_argument' || code === 'not_granted' || code === 'revoked' ? 'local' : this.status;
+      bus.emit('save-status', 'failed', code || String(e?.message || e));
+      return false;
+    } finally {
+      this.writing = false;
+      if (this.queued) { const [s2, k2] = this.queued; this.queued = null; if (k2 !== this.lastDb) this.write(s2, k2); }
+    }
+  }
+  async wipe() {
+    try { localStorage.removeItem(LS); } catch (e) { /* */ }
+    try { const ref = await timeout(this.connect(), 6000); if (ref) await timeout(ref.delete(), 8000); } catch (e) { /* the account copy stays; the next save replaces it */ }
+    this.lastDb = '';
+  }
+
+  // ---- files
+  async exportFile() {
+    const snap = this.snapshot(); if (!snap) return { ok: false, why: 'nothing to save' };
+    const dl = await timeout(caps('downloads'), 8000).catch(() => null);
+    const name = `one-nation-next-day-${snap.day}.json`;
+    const data = JSON.stringify(snap, null, 1);
+    if (dl) {
+      try { await dl.save({ filename: name, data }); return { ok: true }; }
+      catch (e) { return { ok: false, why: e?.message || 'the download was not saved' }; }
+    }
+    return { ok: false, why: 'downloads are not available in this view', data, name };
+  }
+  parse(text) {
+    let v; try { v = JSON.parse(text); } catch (e) { return { ok: false, why: 'That file is not a saved term (it is not JSON).' }; }
+    if (valid1(v)) return { ok: true, save: v };
+    if (isOriginalSave(v)) return { ok: true, original: v };
+    if (v && (v.state || v.career || v.pol) && !v.game) return { ok: false, why: 'That looks like a save from the original game. This edition starts from your day-541 record instead; its own saves load here.' };
+    return { ok: false, why: 'That file is not a saved term from this game.' };
+  }
+}
+
+const valid1 = (v) => valid(v);
+function valid(v) { return !!(v && v.v === VERSION && v.career && v.career.v === 1 && Number.isFinite(v.career.day) && v.career.bill && Array.isArray(v.career.goals)); }
+// the career without the clock, for "did anything happen"
+function careerKey(snap) { const c = snap.career; return JSON.stringify([c.day, c.approval, c.mood, c.standing, c.cash, c.goals, c.events?.map(e => e.state), c.whip, c.desk?.length, c.relics?.length, c.mail?.map(m => m.answered), c.flags, c.journal?.length]); }
+function trim(s) {
+  if (s.journal.length > 160) s.journal.length = 160;
+  if (s.wire.length > 60) s.wire.length = 60;
+  if (s.statute.length > 80) s.statute.length = 80;
+  if (s.mail.length > 40) s.mail.length = 40;
+  if (s.log.length > 60) s.log.splice(0, s.log.length - 60);
+}

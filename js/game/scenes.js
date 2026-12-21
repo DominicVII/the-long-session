@@ -1,0 +1,480 @@
+// The set pieces you walk into: the Desk, the cabinet, the Reach at six, the bronze, the relic cases, the Engine,
+// Esopus doors and shops, food, the lift and the bed.
+import * as THREE from 'three';
+import { el, clamp, rng, bus, sleep, lastName, firstName, fmtTime } from '../util.js';
+import { h2, kick, p, acts, btn } from '../ui/ui.js';
+import { REALMS } from './state.js';
+import { brief, nextThing, shortBill } from './talk.js';
+
+const Y = 3;
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// ------------------------------------------------------------------ helpers
+function shot(G, pos, look, fov = 46, dur = 0.9) { G.camRig._resume = G.camRig._resume || 'third'; G.camRig.setShot({ pos, look, fov }, dur); }
+function unshot(G) { G.camRig.clearShot(0.8); }
+async function lines(G, who, list, choicesLast = null) {
+  let out = 0;
+  for (let i = 0; i < list.length; i++) {
+    const last = i === list.length - 1;
+    out = await G.ui.say({ name: who.name, role: who.role, line: list[i], choices: last && choicesLast ? choicesLast : [{ t: last ? 'Go on' : 'Go on' }] });
+    who.npc?.speak(Math.min(5, 0.8 + list[i].length * 0.04));
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ the Desk
+export async function deskScene(G) {
+  const { ui, player, career: C } = G, s = C.s;
+  const seat = { x: -47.0, y: Y + 0.46, z: 0, yaw: Math.PI / 2, kind: 'desk', room: 'exec', taken: null };
+  await ui.fade(true, 260);
+  player.place(-47.0, Y, 0, Math.PI / 2); player.sitOn(seat); player._seatFrom.set(-47.4, Y, 1.5);
+  shot(G, V(-48.3, Y + 1.85, 1.15), V(-45.3, Y + 0.85, -0.25), 48, 0.01);
+  await sleep(120); await ui.fade(false, 300);
+  if (!s.desk.length) {
+    await ui.sheet((doc, done) => {
+      doc.append(kick('The Desk'), h2('Your desk is clear.'), p('Nothing waits on your hand tonight. The last of it:'));
+      const ul = el('ul'); for (const a of s.statute.slice(0, 5).concat((G.seed.lastActs || []).slice(0, 5)).slice(0, 6)) ul.append(el('li', null, `${a.title}${a.fate ? ' — ' + a.fate : a.signed ? ' — signed' : ''}`)); doc.append(ul);
+      doc.append(acts(btn('Stand up', () => done(), 'primary')));
+    });
+  } else {
+    while (s.desk.length) { const r = await actSheet(G, s.desk[0]); if (!r) break; }
+    if (!s.desk.length) C.done('desk');
+  }
+  player.stand(); unshot(G);
+}
+
+function actSheet(G, a) {
+  const { career: C } = G, s = C.s, you = G.seed.you;
+  const need = Math.ceil((a.house[0] + a.house[1]) * 2 / 3);
+  return G.ui.sheet((doc, done) => {
+    doc.append(kick('Enrolled act · for the signature of the President'), h2(a.title));
+    doc.append(p(`Passed the House ${a.house[0]} to ${a.house[1]}, the Senate ${a.senate[0]} to ${a.senate[1]}.${a.sponsor ? ' Carried by ' + a.sponsor + '.' : ''}`));
+    const ol = el('ol'); for (const c of a.clauses || []) ol.append(el('li', null, c)); doc.append(ol);
+    if (a.note) doc.append(p(a.note, { fontSize: '14px', fontStyle: 'italic', opacity: '0.8' }));
+    if (G.seed.exec?.note) doc.append(p(`In your own hand, in the margin of the last one: “${G.seed.exec.note}.”`, { fontSize: '14px', opacity: '0.75' }));
+    const sig = el('div', { class: 'sig', 'aria-live': 'polite' }); doc.append(sig);
+    const row = acts();
+    const fin = async (kind) => {
+      row.querySelectorAll('button').forEach(b => b.disabled = true);
+      if (kind === 'sign' || kind === 'trade') { await writeSig(sig, you.name); bus.emit('sfx', 'pen'); }
+      else if (kind === 'veto') { sig.style.color = '#8a2a1a'; await writeSig(sig, 'Returned without signature — D.Z.T.'); bus.emit('sfx', 'stamp'); }
+      decide(G, a, kind, need);
+      await sleep(900); done(kind);
+    };
+    row.append(btn('Sign it', () => fin('sign'), 'primary'), btn('Veto it', () => fin('veto')), btn('Sign it for two appointments', () => fin('trade')), btn('Leave it on the desk', () => done(null)));
+    doc.append(row);
+  });
+}
+async function writeSig(elx, text) { elx.textContent = ''; for (let i = 1; i <= text.length; i++) { elx.textContent = text.slice(0, i); await sleep(38); } }
+function decide(G, a, kind, need) {
+  const C = G.career, s = C.s, yourParty = G.seed.you.party;
+  s.desk.shift();
+  C.keep('desk', kind !== 'veto');
+  if (kind === 'sign' || kind === 'trade') {
+    C.nudge('approval', a.party === yourParty ? 1.5 : 1, 0, 100); C.nudge('mood', /Relief/.test(a.title) ? 4 : 1.5);
+    if (/Relief/.test(a.title)) { s.money.treasury -= 420; s.bread = Math.max(1, s.bread - 0.25); }
+    s.statute.unshift({ title: a.title, day: s.day, aye: a.house[0], no: a.house[1], fate: 'signed' });
+    if (kind === 'trade') { s.standing = clamp(s.standing + 3, 0, 100); C.nudge('approval', -0.8, 0, 100); C.note(`Signed the ${a.title} — and named two of your own to the bench and the board.`); C.wire(`Two appointments and a signature: the ${a.title} is law`, 'The Commonwealth Courier'); }
+    else { C.note(`Signed the ${a.title}.`); C.wire(`The President signs the ${a.title}`, 'The Republic Record'); }
+    C.log(`You signed the ${a.title}${kind === 'trade' ? ', for two appointments' : ''}.`, 'desk');
+  } else {
+    C.nudge('approval', -1.5, 0, 100); C.nudge('mood', -2);
+    const over = a.house[0] >= need;
+    s.statute.unshift({ title: a.title, day: s.day, aye: a.house[0], no: a.house[1], fate: over ? 'law over your veto' : 'vetoed' });
+    C.note(`Vetoed the ${a.title}. ${over ? 'They overrode you.' : 'The veto stands.'}`);
+    C.wire(over ? `Congress overrides the President on the ${a.title}` : `The President vetoes the ${a.title}; the veto stands`, 'The Oranje Tribune');
+    C.log(`You vetoed the ${a.title}. ${over ? 'Overridden.' : 'It stood.'}`, 'desk');
+  }
+}
+
+// ------------------------------------------------------------------ the cabinet
+export async function cabinetScene(G) {
+  const { ui, player, career: C, cast, cap } = G, s = C.s;
+  if (C.goal('cabinet')?.done) { ui.toast('The cabinet has met today.'); return; }
+  const staff = cast.list.filter(n => n.role === 'staff' && n.state !== 'gone');
+  if (staff.length < 3) { ui.toast('Your staff have gone home.'); return; }
+  await ui.fade(true); ui.bars(true);
+  const chairs = (cap.seats.cabinet || []).filter(x => x.kind === 'cab');
+  const order = ['chief', 'polit', 'econ', 'legal', 'foreign', 'press'];
+  staff.sort((a, b) => order.indexOf(a.staff?.k) - order.indexOf(b.staff?.k));
+  staff.forEach((n, i) => { const seat = chairs[i < 3 ? i * 2 : (i - 3) * 2 + 1] || chairs[i]; if (seat) { seat.taken = null; const g = { type: 'seat', key: 'cab:' + i, seat }; cast.summon(n, g); n.placeAt(g); } });
+  player.place(cap.cabinetHead.x + 0.6, Y, cap.cabinetHead.z, Math.PI / 2); player.sitOn(cap.cabinetHead);
+  shot(G, V(-48.9, Y + 1.95, 20.6), V(-38.5, Y + 0.85, 18.7), 50, 0.01);
+  await sleep(300); await ui.fade(false);
+  const who = (k) => { const n = staff.find(x => x.staff?.k === k); return n ? { name: n.name, role: n.staff.title, npc: n } : null; };
+  const say = async (k, line, choices) => { const w = who(k); if (!w) return 0; w.npc.speak(Math.min(5, 0.8 + line.length * 0.04)); return ui.say({ name: w.name, role: w.role, line, choices: choices || [{ t: 'Go on' }] }); };
+  await say('chief', `The cabinet is in session, Mr. President. ${nextThing(G)}`);
+  if (!s.whip.result) {
+    const i = await say('polit', brief(G, 'polit'), [{ t: 'Put the whole staff on the phones.' }, { t: 'Go on' }]);
+    if (i === 0) { const m = C.house.swing(2, { d: 0.1 }); bus.emit('whip'); await say('polit', m ? `I will have the interns ringing districts by the hour. Call it ${m}.` : 'We will ring them all. I would not count on it.'); C.log(`The staff worked the phones: ${m} came over.`, 'whip'); }
+  }
+  {
+    const i = await say('econ', brief(G, 'econ') + ' The grain reserve is ours to open.', [{ t: 'Release the grain reserve.', sub: 'bread falls, the treasury pays' }, { t: 'Hold it for the winter.' }]);
+    C.keep('reserve', i === 0);
+    if (i === 0) { s.money.treasury -= 380; s.bread = Math.max(1, +(s.bread - 0.3).toFixed(2)); C.nudge('mood', 4); C.nudge('approval', 0.8, 0, 100); C.log('You opened the grain reserve. Bread fell.', 'cabinet'); C.wire('The reserve opens: bread falls in the capital', 'The Republic Record'); await say('econ', 'Then the price falls by Friday. The Pale will notice.'); }
+    else { C.nudge('mood', -1); await say('econ', 'Held. The winter will thank you, if anyone does.'); }
+  }
+  await say('legal', brief(G, 'legal'));
+  {
+    const ev = s.events.find(e => e.key === 'reach' && e.state !== 'done' && e.state !== 'missed');
+    if (ev) {
+      const realm = REALMS[ev.realm || 'reach'];
+      const i = await say('foreign', brief(G, 'foreign') + ` How do you want to meet ${realm}?`, [{ t: 'We hold firm today.' }, { t: 'Find me something to give them.' }]);
+      s.flags.reachStance = i === 0 ? 'firm' : 'give';
+      await say('foreign', i === 0 ? 'Firm, then. I will tell them to bring their patience.' : 'I will find something that costs us less than it looks.');
+    } else await say('foreign', brief(G, 'foreign'));
+  }
+  {
+    const ev = s.events.find(e => (e.key === 'esopus' || e.key === 'visit') && e.state === 'pending');
+    const i = await say('press', brief(G, 'press'), ev ? [{ t: 'Put me in the picture at the river.' }, { t: 'Keep the cameras off me.' }] : [{ t: 'Adjourn.' }]);
+    if (ev) { s.flags.cameras = i === 0; await say('press', i === 0 ? 'Then wear the old coat, sir. The good one photographs badly in rain.' : 'Then you were never there. Understood.'); }
+  }
+  await say('chief', 'The cabinet stands adjourned.', [{ t: 'Adjourn' }]);
+  ui.endTalk();
+  C.done('cabinet'); C.note('The cabinet stands adjourned.'); C.log('You convened the cabinet.', 'cabinet');
+  await ui.fade(true);
+  for (const n of staff) cast.summon(n, null);
+  player.stand(); unshot(G); ui.bars(false);
+  await sleep(200); await ui.fade(false);
+}
+
+// ------------------------------------------------------------------ a delegation at six
+export async function delegationScene(G, amb) {
+  const { ui, career: C, cast } = G, s = C.s;
+  const ev = s.events.find(e => e.key === 'reach'); if (!ev || ev.state !== 'active') return false;
+  const realmK = ev.realm || 'reach', realm = REALMS[realmK];
+  amb.hold(true); G.player.state = 'talk'; G.player.talkTo = amb.pos;
+  G.camRig.talk = { me: G.player.head, them: G.talkHead.copy(amb.head), side: 1, npc: amb }; G.camRig._resume = 'third'; G.camRig.setMode('talk', 0.6); G.talking = amb;
+  const name = amb.name, role = `Envoy of ${realm}`;
+  const speak = (t) => { amb.speak(Math.min(5, 0.8 + t.length * 0.04)); return t; };
+  await ui.say({ name, role, line: speak(ev.d || 'We have brought a letter.'), choices: [{ t: 'Read the letter.' }] });
+  ui.endTalk();
+  const lean = s.flags.reachStance;
+  const pick = await ui.sheet((doc, done) => {
+    doc.append(kick(`A letter from ${realm}`), h2('To the President of the Crown of Aurelis'));
+    const wl = (G.seed.warLog || []).filter(w => w.k === realmK).length;
+    doc.append(p(`We write in a dry month with a wet harvest behind us. ${wl ? `Six times since the spring your Republic has found a way to give a little. We do not forget it, and we do not mistake it for friendship.` : 'We would like the border to be a line on a map again.'}`));
+    doc.append(p(`We ask for grain — ten thousand measures, at your ration price — and for your patrols to keep to their side of the frost line. In return we will keep to ours. ${realmK === 'reach' ? 'The dead are counted on both sides. Let them stay counted.' : 'We are not asking twice.'}`));
+    doc.append(p('— for the Council, with respect', { fontStyle: 'italic' }));
+    doc.append(acts(
+      btn('Grain for a quiet border', () => done(0), 'primary'),
+      btn('A quiet border — the grain stays', () => done(1)),
+      btn('Neither. Tell them to stop asking.', () => done(2)),
+    ));
+  }, { closable: false });
+  let reply, effects;
+  if (pick === 0) { s.realms[realmK] = clamp(s.realms[realmK] + 25, -100, 100); s.bread = +(s.bread + 0.2).toFixed(2); C.nudge('mood', -1.5); reply = 'Then the frost line stays a line. You will have our quiet, Mr. President.'; effects = `You traded grain for a quiet border with ${realm}.`; }
+  else if (pick === 1) { const ok = lean === 'firm' || rng('d' + s.day)() < 0.5; s.realms[realmK] = clamp(s.realms[realmK] + (ok ? 6 : -8), -100, 100); reply = ok ? 'A border without bread. We will take it home and see if it keeps.' : 'You ask us to keep the peace on an empty stomach. We will tell the Council you said so.'; effects = `You offered ${realm} a quiet border and kept the grain. ${ok ? 'They took it.' : 'They did not like it.'}`; }
+  else { s.realms[realmK] = clamp(s.realms[realmK] - 20, -100, 100); C.nudge('mood', 2); C.nudge('approval', 0.6, 0, 100); reply = 'Then we will stop asking, Mr. President. You will not like what we do instead.'; effects = `You sent ${realm} away with nothing.`; }
+  await ui.say({ name, role, line: speak(reply), choices: [{ t: 'Good evening.' }] });
+  ui.endTalk();
+  ev.state = 'done'; C.keep('peace', pick !== 2); C.log(effects, 'foreign'); C.note(effects); C.wire(pick === 0 ? `Grain for the frost line: a bargain with ${realm}` : pick === 1 ? `The President offers ${realm} a quiet border, and no grain` : `The President sends ${realm} home empty-handed`, 'The Wire');
+  amb.hold(false); G.player.state = 'walk'; G.player.talkTo = null; G.camRig.setMode('third', 0.6); G.talking = null;
+  for (const n of cast.list) if (n.deleg) cast.summon(n, { type: 'gone', key: 'gone' });
+  return true;
+}
+
+// ------------------------------------------------------------------ Esopus
+export async function houseScene(G, spot) {
+  const { ui, career: C } = G, s = C.s, hh = G.seed.town?.hh?.[spot.i];
+  if (!hh) return;
+  const fx = s.flags.hh || (s.flags.hh = {}), st = fx[spot.i] || (fx[spot.i] = { mood: hh.mood, seen: 0 });
+  const ev = s.events.find(e => (e.key === 'esopus' || e.key === 'visit') && e.state === 'active');
+  G.player.state = 'locked';
+  shot(G, V(spot.x + (spot.x < 1024 ? 2.4 : -2.4), 2.0, spot.z + 1.6), V(spot.x + (spot.x < 1024 ? -1.4 : 1.4), 1.3, spot.z - 0.2), 44);
+  await sleep(500);
+  const who = hh.people[st.seen % hh.people.length];
+  const storm = (G.sky?.w?.rain ?? 0) > 0.3;
+  let line = `${who} opens the door${storm ? ', a towel over one shoulder' : ''}. “Mr. President. ${hh.kid} ${hh.kidNews}. ${st.seen ? 'You came back.' : `We need ${hh.need} — you know that.`}”`;
+  st.seen++;
+  const done = new Set();
+  for (let t = 0; t < 4; t++) {
+    const ch = [];
+    if (!done.has('promise')) ch.push({ t: `I will see to ${hh.need} myself.`, k: 'promise' });
+    if (!done.has('give') && s.cash >= 50) ch.push({ t: 'Here — for the week.', k: 'give', sub: '50 from your own pocket' });
+    if (!done.has('listen')) ch.push({ t: 'Tell me what the storm took.', k: 'listen' });
+    ch.push({ t: 'Good night. Keep dry.', k: 'bye' });
+    const i = await ui.say({ name: `The ${hh.fam} house`, role: `${hh.street}, Esopus`, line, choices: ch });
+    const k = ch[i].k; done.add(k);
+    if (k === 'bye') break;
+    if (k === 'promise') { st.mood = Math.min(100, st.mood + 8); C.nudge('mood', 0.5); C.note(`Promised the ${hh.fam}s of ${hh.street}: ${hh.need}.`); line = `“We will hold you to it.” ${firstName(who)} almost smiles.`; }
+    if (k === 'give') { s.cash -= 50; st.mood = Math.min(100, st.mood + 5); C.nudge('approval', 0.3, 0, 100); line = `“We do not need—” and then, quieter: “Thank you.” The door stays open a moment longer.`; }
+    if (k === 'listen') { st.mood = Math.min(100, st.mood + 4); line = `The cellar, the coal, ${rng(hh.fam)() < 0.5 ? 'and the photographs in the bottom drawer' : 'and the dog’s nerve'}. ${hh.last ? `They still talk about ${hh.last}.` : ''}`; }
+  }
+  ui.endTalk(); G.player.state = 'walk'; unshot(G);
+  if (ev) {
+    if (!s.flags.families.includes(spot.i)) s.flags.families.push(spot.i);
+    bus.emit('families', s.flags.families.length);
+    if (s.flags.families.length >= 2 && ev.state === 'active') {
+      ev.state = 'done'; C.keep('trip', true); const cam = s.flags.cameras !== false;
+      C.nudge('approval', cam ? 2.5 : 1, 0, 100); C.nudge('mood', 1.5);
+      C.log(`You walked Elm Street in Esopus${cam ? ' with the cameras behind you' : ''}.`, 'trip');
+      C.wire(cam ? 'The President in Esopus, at the doors on Elm Street' : 'The President went home to Esopus, and said nothing about it', 'The Commonwealth Courier');
+      ui.toast('Esopus will remember you came.', 'gold');
+    }
+  }
+}
+
+const BLOCKS = {
+  counter: (G) => ({ line: 'Your counter. Three people waiting with letters, and Okafor’s handwriting on the sign-up sheet.', ch: [['Take the letters yourself.', (C) => { C.nudge('approval', 0.5, 0, 100); C.nudge('mood', 0.5); G.clock.minute += 20; return 'Twenty minutes, three letters, one pension found in a drawer at the county office.'; }], ['Leave it to the counter.', () => 'They know what they are doing.']] }),
+  parish: (G) => ({ line: 'Klein Oranje Parish. The back pews are stacked with sandbags.', ch: [['Kneel a minute.', (C) => { C.s.standing = clamp(C.s.standing + 0.5, 0, 100); return G.seed.you.lines?.prayer || 'You pray where nobody is scoring it.'; }], ['Leave quietly.', () => 'The door sighs shut behind you.']] }),
+  union: () => ({ line: 'Kings Bend Union Hall, Local 7. Tonight it is a shelter: cots, a kettle, a radio.', ch: [['Carry a cot in.', (C) => { C.nudge('mood', 0.6); return 'Somebody takes a photograph. Nobody makes a speech.'; }], ['Not tonight.', () => 'Local 7 keeps the light on anyway.']] }),
+  campaign: () => ({ line: 'The campaign block. Two phones, a kettle, and volunteers who still believe it.', ch: [['Thank them.', (C) => { C.nudge('approval', 0.2, 0, 100); return '“We would knock for you in the rain,” one says. “We have.”'; }], ['Keep walking.', () => 'The kettle goes on without you.']] }),
+  market: (G) => ({ line: `Market Row. Bread is ${G.career.s.bread.toFixed(2)} a loaf and the fish came in wet.`, ch: [['Buy a loaf.', (C) => { if (C.s.cash < 3) return 'Your pockets are empty.'; C.s.cash -= 3; C.s.hunger = 0; return 'Still warm. You eat half of it before the corner.'; }], ['Just looking.', () => 'The baker knows you were just looking.']] }),
+  townhall: () => ({ line: 'Esopus Town Hall. The county clerk has a list of roads out and a pencil behind one ear.', ch: [['Promise the county a crew.', (C) => { C.s.money.treasury -= 20; C.nudge('approval', 0.3, 0, 100); return 'The clerk writes your name at the top of the list, and underlines it.'; }], ['Ask for the list.', () => 'Mill Road, the river road past the wharf, and the bridge nobody fixed.']] }),
+  wharf: (G) => ({ line: `The Grain Exchange. ${G.seed.world?.last ? G.seed.world.last.replace(/^./, c => c.toUpperCase()) + '.' : 'Weights and chalk.'}`, ch: [['Read the board.', (C) => `Bread ${C.s.bread.toFixed(2)}, the guilder ${C.s.money.index.toFixed(1)}, and a note in chalk: NO CREDIT TO THE PALE.`], ['Leave.', () => 'The weights clack behind you.']] }),
+  kiosk: (G) => ({ line: 'The press kiosk. Today’s papers, damp at the edges.', ch: [['Buy the evening paper.', (C) => { C.s.cash -= 1; const w = C.s.wire[0]?.h || (G.seed.wire?.[0]?.heads?.[0]?.h) || 'Storm on the river.'; return `Front page: “${w}”`; }], ['Not today.', () => 'The vendor shrugs.']] }),
+};
+export async function blockScene(G, spot) {
+  const B = BLOCKS[spot.key]; if (!B) return;
+  const { ui, career: C } = G, s = C.s, b = B(G);
+  const key = 'block:' + spot.key; const once = s.flags[key];
+  const i = await ui.say({ name: spot.label, role: 'Esopus', line: b.line, choices: b.ch.map(([t]) => ({ t, dis: once && t !== b.ch[b.ch.length - 1][0] })) });
+  const res = b.ch[i][1](C); if (i < b.ch.length - 1) s.flags[key] = 1;
+  await ui.say({ name: spot.label, role: 'Esopus', line: res, choices: [{ t: 'Go on' }] });
+  ui.endTalk();
+}
+
+// ------------------------------------------------------------------ the bronze, the relics, the Engine
+export async function riteScene(G) {
+  const { ui, player, career: C, cap } = G, s = C.s, L = G.seed.lore || {};
+  const k = cap.bronzeKneel;
+  player.kneelLocked = true; player.kneelAt({ x: k.x, y: k.y, z: k.z, yaw: k.yaw });
+  ui.bars(true); shot(G, V(k.x - 2.6, Y + 1.3, 1.9), V(k.x + 1.6, Y + 2.2, 0), 42, 1.4);
+  const words = (L.rite || []).filter(r => r.t).map(r => r.t);
+  const tales = (L.tales || []).slice(0, 6);
+  const seq = [s.riteSince > 30 ? `${s.riteSince} days since you last knelt here.` : 'The bronze is warm where the hands go.', ...(words.length ? [words[s.day % words.length]] : []), tales.length ? `They say ${tales[s.day % tales.length]}.` : '', L.note || ''].filter(Boolean);
+  for (const t of seq) { bus.emit('bark', { name: '', text: t, why: 'rite' }); await sleep(Math.max(2400, t.length * 55)); }
+  s.riteSince = 0; s.standing = clamp(s.standing + 1, 0, 100); C.log('You knelt at the bronze of the First Consul.', 'rite');
+  ui.bars(false); unshot(G); player.kneelLocked = false; player.stand();
+}
+
+export function relicsFor(G, room) {
+  const map = { govoffice: 'office', visit: 'district' };
+  return (G.seed.relics || []).map((r, i) => ({ ...r, i })).filter(r => (map[r.room] || r.room) === room);
+}
+export async function relicScene(G, spot) {
+  const { career: C } = G, s = C.s, list = relicsFor(G, spot.room);
+  if (!list.length) return;
+  let i = 0;
+  await G.ui.sheet((doc, done) => {
+    const draw = () => {
+      doc.textContent = '';
+      const r = list[i];
+      if (!s.relics.includes(r.i)) { s.relics.push(r.i); bus.emit('relic', s.relics.length); }
+      doc.append(kick(`Relic ${i + 1} of ${list.length} · ${G.B.rooms.find(x => x.key === spot.room)?.name || ''}`), h2(r.t), p(r.d));
+      if (r.day) doc.append(p(`Entered on day ${r.day}.`, { fontSize: '13px', opacity: '0.7' }));
+      doc.append(acts(btn('Previous', () => { i = (i - 1 + list.length) % list.length; draw(); }), btn('Next', () => { i = (i + 1) % list.length; draw(); }), btn('Close', () => done(), 'primary')));
+    };
+    draw();
+  });
+}
+
+export async function engineScene(G) {
+  const { career: C } = G, s = C.s, E = G.seed.engine || {};
+  const made = E.made || [];
+  await G.ui.sheet((doc, done) => {
+    doc.append(kick('Sub-basement · the Engine'), h2(`Day ${(E.agiDay ?? 0) + (s.day - G.seed.clock.day)} since it woke`));
+    doc.append(p(`Posture: ${s.flags.posture || E.posture || 'open'}. The House relies on it for ${E.reliance ?? 0} of every hundred answers.`));
+    const em = E.emerge || {}; const ul = el('ul');
+    for (const [k, d] of Object.entries(em)) ul.append(el('li', null, `${{ tongues: 'Tongues', selfmodel: 'A model of itself', tools: 'Tools', persuasion: 'Persuasion', hypotheses: 'Hypotheses', foresight: 'Foresight' }[k] || k} — ${d <= (E.agiDay ?? 0) ? 'since day ' + d : 'expected by day ' + d}`));
+    doc.append(ul);
+    const out = el('p', { style: { fontFamily: 'ui-monospace,Menlo,monospace', fontSize: '14px', minHeight: '3em' } }, made[s.day % Math.max(1, made.length)] || '');
+    doc.append(out);
+    doc.append(acts(
+      btn('Ask it about five o’clock', () => { const c = C.house.count(); out.textContent = s.whip.result ? `It has the roll already: ${s.whip.result.aye} to ${s.whip.result.no}. It does not comment.` : `It reads the count as ${c.aye} to ${c.no}, ${c.und} open, ${c.need} needed. It will not call it. It notes that you asked.`; }),
+      btn('Another line', () => { out.textContent = made[Math.floor(Math.random() * made.length)] || ''; }),
+      btn(s.flags.posture === 'guarded' ? 'Open it again' : 'Guard it tonight', () => { s.flags.posture = s.flags.posture === 'guarded' ? 'open' : 'guarded'; C.log(`You set the Engine's posture: ${s.flags.posture}.`, 'engine'); done(); }),
+      btn('Leave it humming', () => done(), 'primary'),
+    ));
+  }, { dark: true });
+}
+
+// ------------------------------------------------------------------ food, the lift, the gallery, the count
+export async function eatScene(G, spot) {
+  const C = G.career, s = C.s, you = G.seed.you;
+  const food = spot.kind === 'buffet' ? 'a plate from the steam tray' : (you.cult?.food || you.life?.dish || 'bread and cheese');
+  s.hunger = 0; G.clock.minute += 10;
+  G.ui.toast(spot.kind === 'buffet' ? `You eat ${food} standing up, like everyone else in the Cloakroom.` : `${food[0].toUpperCase() + food.slice(1)}, from the shelf. It will do.`);
+}
+export async function liftScene(G, spot) {
+  const c = G.city?.cannon; if (!c) return;
+  await G.ui.fade(true);
+  const to = spot.to === 4 ? c.floor4 : c.lobby;
+  G.teleport(to.x, to.y, to.z, spot.to === 4 ? Math.PI : 0);
+  await sleep(250); await G.ui.fade(false);
+}
+export async function galleryScene(G) {
+  const { ui, career: C } = G;
+  ui.bars(true); shot(G, V(2, Y + 4.6, 30.5), V(2, 2.4, 56), 52, 1.2);
+  const c = C.house.count(), s = C.s;
+  await ui.say({ name: 'The House Floor', role: 'From the gallery rail', line: s.whip.result ? `The roll is done: ${s.whip.result.aye} to ${s.whip.result.no}.` : `The board has it at ${c.aye} aye, ${c.no} no, ${c.und} open. ${c.need} carries it. The roll is called at ${s.bill.voteHour - 12} o'clock.`, choices: [{ t: 'Step back from the rail' }] });
+  ui.endTalk(); ui.bars(false); unshot(G);
+}
+export async function tallyScene(G) {
+  const { career: C } = G, h = C.house, c = h.count(), s = C.s;
+  await G.ui.sheet((doc, done) => {
+    doc.append(kick('The whip count'), h2(s.bill.title));
+    const t = el('div', { class: 'tally' }, el('div', null, el('b', null, String(c.aye)), 'aye'), el('div', null, el('b', null, String(c.no)), 'no'), el('div', null, el('b', null, String(c.und)), 'open'), el('div', null, el('b', null, String(c.need)), 'to carry'));
+    doc.append(t);
+    const by = {}; h.seats.forEach((st, i) => { const v = h.vote(i); const o = by[st.party] || (by[st.party] = { y: 0, n: 0, u: 0 }); o[v]++; });
+    const parties = G.seed.parties;
+    doc.append(p(Object.entries(by).map(([k, o]) => `${parties[k]?.name || k}: ${o.y} aye, ${o.n} no, ${o.u} open`).join(' · '), { fontFamily: 'var(--sans)', fontSize: '14px' }));
+    const grid = el('div', { class: 'grid' });
+    h.seats.forEach((st, i) => { if (st.id == null) return; const v = h.vote(i); grid.append(el('span', { class: v }, `${st.name} — ${v === 'y' ? 'aye' : v === 'n' ? 'no' : 'open'}`)); });
+    doc.append(p('Your party’s members:', { fontFamily: 'var(--sans)', fontSize: '13px', marginBottom: '4px' }), grid);
+    doc.append(acts(btn('Close', () => done(), 'primary')));
+  }, { dark: true });
+}
+export async function bedScene(G) {
+  const h = (G.clock.minute % 1440) / 60;
+  if (h < 19) {
+    const i = await G.ui.say({ name: 'Your bed', role: 'The Residence', line: 'It is early. The day is still running without you.', choices: [{ t: 'Sleep anyway.' }, { t: 'Not yet.' }] });
+    G.ui.endTalk(); if (i === 1) return;
+  }
+  await G.director.dayEnd('bed');
+}
+
+// ------------------------------------------------------------------ questions at the lectern
+// What the press corps wants to know today, most pressing first. Every answer moves something and makes a
+// headline in the asker's paper; the boldest are promises the rest of the day keeps or breaks.
+function pressQuestions(G) {
+  const C = G.career, s = C.s, W = G.seed.world || {}, bill = s.bill, sb = shortBill(bill);
+  const std = (d) => (C2) => { C2.s.standing = clamp(C2.s.standing + d, 0, 100); };
+  const Q = [];
+  if (!s.whip.result) {
+    const c = C.house.count();
+    Q.push({ topic: sb, q: `The ${bill.title} is called at ${fmtTime(bill.voteHour * 60)}. Your count has ${c.aye} aye, and ${c.need} carries it. Will it pass?`, a: [
+      { t: 'It will pass. You can print that.', sub: 'A promise: it pays if the House carries it, and costs if it falls', pk: 'bill', promise: `${sb.charAt(0).toUpperCase() + sb.slice(1)} will pass`, fx: (C2) => C2.nudge('approval', 0.3, 0, 100) },
+      { t: 'That is the House’s business, and it does it well.', sub: 'Measured: a little standing', fx: std(0.6) },
+      { t: 'Ask me at five o’clock.', sub: 'A dodge: nothing at stake, a little approval lost', fx: (C2) => C2.nudge('approval', -0.3, 0, 100) },
+    ] });
+  } else {
+    const r = s.whip.result;
+    Q.push({ topic: sb, q: `The House ${r.passed ? 'carried' : 'rejected'} the ${bill.title}, ${r.aye} to ${r.no}. Your reaction?`, a: r.passed ? [
+      { t: 'The House did its job. So will I.', sub: 'Gracious: approval', fx: (C2) => C2.nudge('approval', 0.6, 0, 100) },
+      { t: 'I said it would carry. It carried.', sub: 'Triumphant: standing, and the country notices', fx: (C2) => { std(1)(C2); C2.nudge('mood', -0.4); } },
+      { t: 'Ask the Senate.', sub: 'A dodge', fx: () => {} },
+    ] : [
+      { t: 'We bring it back, and we win it.', sub: 'Defiant: standing', fx: std(0.8) },
+      { t: 'The House has spoken. I accept it.', sub: 'Gracious: approval', fx: (C2) => C2.nudge('approval', 0.5, 0, 100) },
+      { t: 'Some members will answer for it.', sub: 'Blame: standing up, the country uneasy', fx: (C2) => { std(0.6)(C2); C2.nudge('mood', -0.8); } },
+    ] });
+  }
+  if (s.desk.length) {
+    const a = s.desk[0], six = (a.clauses || []).some(x => /section 6/i.test(x));
+    Q.push({ topic: `the ${a.title}`, q: `The ${a.title} is on your desk.${six ? ' Section 6 lets the relief convoys cross private land.' : ''} Will you sign it?`, a: [
+      { t: 'I will sign it today.', sub: 'A promise: kept if you sign it before you sleep', pk: 'desk', promise: `I will sign the ${a.title} today`, fx: (C2) => C2.nudge('mood', 0.4) },
+      { t: 'I am reading it. Every clause.', sub: 'Measured: a little standing', fx: std(0.3) },
+      { t: six ? 'Section 6 troubles me.' : 'I have concerns.', sub: 'Doubt: your party approves, the country frets', fx: (C2) => { std(0.7)(C2); C2.nudge('mood', -0.6); } },
+    ] });
+  }
+  const dl = s.events.find(e => e.key === 'reach' && (e.state === 'pending' || e.state === 'active'));
+  if (W.war && (W.heat ?? 0) > 40) {
+    const realm = REALMS[dl?.realm || W.foe || 'reach'] || 'the Reach';
+    Q.push({ topic: 'the frost war', q: `${(W.dead || 0).toLocaleString('en-US')} dead in the frost war${dl ? `, and ${realm} has a delegation here at ${fmtTime(dl.hour * 60)}` : ''}. Is peace coming?`, a: [
+      { t: 'We hold the line until they stop.', sub: 'Hawkish: approval up, the country weary', fx: (C2) => { C2.nudge('approval', 0.5, 0, 100); C2.nudge('mood', -0.6); } },
+      dl ? { t: 'If they want peace, they can have it tonight.', sub: 'A promise: kept if the delegation leaves with a bargain', pk: 'peace', promise: `There will be a bargain with ${realm} tonight`, fx: (C2) => C2.nudge('mood', 0.8) }
+        : { t: 'Peace is the only thing I want from them.', sub: 'Dovish: the country breathes', fx: (C2) => C2.nudge('mood', 0.6) },
+      { t: 'Not from this lectern.', sub: 'Guarded: a little standing', fx: std(0.3) },
+    ] });
+  }
+  const opened = C.goal('cabinet')?.done;
+  Q.push({ topic: 'bread', q: `Bread is ¤${s.bread.toFixed(2)} a loaf${W.ration ? ', and the ration holds' : ''}. When does it come down?`, a: [
+    !opened ? { t: 'I am opening the grain reserve.', sub: 'A promise: kept if the cabinet opens it today', pk: 'reserve', promise: 'I am opening the grain reserve', fx: (C2) => C2.nudge('mood', 0.6) }
+      : { t: 'It is coming down. Watch the price.', sub: 'Reassuring: approval', fx: (C2) => C2.nudge('approval', 0.3, 0, 100) },
+    { t: `When ${REALMS.pale} stops buying everything.`, sub: 'Blunt: the country frets', fx: (C2) => C2.nudge('mood', -0.3) },
+    { t: 'The ration is working.', sub: 'Firm: standing, a little approval lost', fx: (C2) => { std(0.3)(C2); C2.nudge('approval', -0.3, 0, 100); } },
+  ] });
+  const trip = s.events.find(e => (e.key === 'esopus' || e.key === 'visit') && (e.state === 'pending' || e.state === 'active'));
+  if (trip) Q.push({ topic: 'Esopus', q: `The river is over the wharf at Esopus${trip.state === 'pending' ? `, and you are expected at ${fmtTime(trip.hour * 60)}` : ''}. Will you go down there?`, a: [
+    { t: 'This afternoon. I will knock on the doors myself.', sub: 'A promise: kept if you visit two households', pk: 'trip', promise: 'I will be in Esopus today', fx: (C2) => C2.nudge('approval', 0.3, 0, 100) },
+    { t: 'The county has what it needs.', sub: 'Distant: approval lost', fx: (C2) => C2.nudge('approval', -0.4, 0, 100) },
+    { t: 'Leave the cameras at home on this one.', sub: 'Private: no pictures from the river', fx: (C2) => { C2.s.flags.cameras = false; std(0.2)(C2); } },
+  ] });
+  Q.push({ topic: 'the Engine', q: 'They say the House takes its answers from the Engine in the basement. Who governs here?', a: [
+    { t: 'I do. The Engine counts. It does not vote.', sub: 'Assertive: standing and approval', fx: (C2) => { std(0.5)(C2); C2.nudge('approval', 0.2, 0, 100); } },
+    { t: 'It is a tool, and it is ours.', sub: 'Plain: the country calms', fx: (C2) => C2.nudge('mood', 0.3) },
+    { t: 'No comment.', sub: 'Approval lost', fx: (C2) => C2.nudge('approval', -0.2, 0, 100) },
+  ] });
+  if (s.approval >= 85) Q.push({ topic: 'his numbers', q: `You are at ${Math.round(s.approval)} percent. What will you spend it on?`, a: [
+    { t: 'Bread first. Then the border.', sub: 'The country likes it', fx: (C2) => C2.nudge('mood', 0.5) },
+    { t: 'One bill that is actually mine.', sub: 'Your own ambition: standing', fx: std(0.5) },
+    { t: 'Nothing. I keep it.', sub: 'Cold: standing up, approval down', fx: (C2) => { std(0.4)(C2); C2.nudge('approval', -0.3, 0, 100); } },
+  ] });
+  // today's bill leads; the rest come in a different order each day
+  const r = rng('press' + s.day), rest = Q.slice(1);
+  for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+  return [Q[0], ...rest];
+}
+
+export async function presserScene(G) {
+  const { ui, player, career: C, cast, cap } = G, s = C.s;
+  if (s.flags.presser) { ui.toast('You have taken their questions today. They will want more tomorrow.'); return; }
+  const h = G.director.min() / 60;
+  if (h < 9 || h >= 20) { ui.toast('The press corps keeps its own hours: nine until eight.'); return; }
+  if (!s.whip.result && h >= s.bill.voteHour - 0.6 && h < s.bill.voteHour + 0.3) { ui.toast('Not now. The House is about to vote.'); return; }
+  const named = cast.list.filter(n => n.role === 'press' && n.p?.outlet && n.state !== 'gone' && !n.held);
+  if (named.length < 2) { ui.toast('The seats are empty. The press corps is elsewhere.'); return; }
+  const lec = cap.lectern;
+  const seats = (cap.seats.press || []).filter(st => !st.taken || named.includes(st.taken));
+  seats.sort((a, b) => b.z - a.z || Math.abs(a.x - lec.x) - Math.abs(b.x - lec.x));
+  const corps = named.slice(0, Math.min(6, seats.length));
+  const Q = pressQuestions(G), heads = [], made = [];
+
+  await ui.fade(true, 500); ui.bars(true);
+  const was = player.state; player.place(lec.x, lec.y, lec.z, lec.yaw); player.state = 'locked';
+  corps.forEach((n, i) => { const g = { type: 'seat', key: 'presser:' + i, seat: seats[i] }; cast.summon(n, g); n.placeAt(g); });
+  const sec = cast.list.find(n => n.role === 'staff' && n.staff?.k === 'press' && n.state !== 'gone' && !n.held);
+  if (sec) { const g = { type: 'spot', key: 'presser:sec', x: lec.x + 2.3, y: lec.y, z: lec.z + 0.5, yaw: Math.PI + 0.4 }; cast.summon(sec, g); sec.placeAt(g); }
+  shot(G, V(lec.x, Y + 2.7, 6.4), V(lec.x, Y + 1.5, 20), 48, 0.01);
+  await sleep(300); await ui.fade(false, 600);
+  bus.emit('sfx', 'gavel');
+  if (sec) { sec.speak(2.4); await ui.say({ name: sec.name, role: sec.staff.title, line: 'The President will take a few questions.', choices: [{ t: 'Go on' }] }); }
+
+  const asked = new Set();
+  for (let round = 0; round < 3 && Q.length; round++) {
+    const up = corps.filter(n => !asked.has(n)).slice(0, 4);
+    if (!up.length) break;
+    for (const n of up) n.handUp = 60;
+    shot(G, V(lec.x + 0.6, lec.y + 1.95, lec.z + 0.95), V(lec.x - 0.3, Y + 1.0, lec.z - 7), 52, round ? 0.5 : 0.9);
+    const pick = await ui.say({ name: 'The Press Room', role: round ? 'More hands go up' : 'Hands go up', line: round ? 'Sir! Mr. President, over here!' : 'Mr. President! Mr. President!', choices: [...up.map(n => ({ t: n.name, sub: n.p.outlet })), { t: round ? 'That will be all.' : 'Not today, after all.' }] });
+    for (const n of corps) n.handUp = 0;
+    if (pick >= up.length) break;
+    const n = up[pick], q = Q.shift(); asked.add(n);
+    if (n.id != null) C.bumpRel(n.id, 3);
+    // on the reporter, from the lectern side
+    const hd = n.head.clone(), dx = lec.x - hd.x, dz = lec.z - hd.z, dd = Math.hypot(dx, dz) || 1, fx = dx / dd, fz = dz / dd;
+    shot(G, V(hd.x + fx * 1.5 - fz * 0.32, hd.y + 0.36, hd.z + fz * 1.5 + fx * 0.32), V(hd.x, hd.y - 0.14, hd.z), 40, 0.01);
+    n.speak(Math.min(5, 0.8 + q.q.length * 0.04));
+    const i = await ui.say({ name: n.name, role: n.p.outlet, line: q.q, choices: q.a.map(a => ({ t: a.t, sub: a.sub })) });
+    const a = q.a[i];
+    a.fx?.(C);
+    if (a.promise) { C.promise(a.pk, a.promise, n.p.outlet); made.push(a.promise); }
+    const head = `The President on ${q.topic}: “${a.t.replace(/\.$/, '')}”`;
+    C.wire(head, n.p.outlet); heads.push([n.p.outlet, head]);
+    // on you, at the lectern
+    shot(G, V(lec.x - 0.75, lec.y + 1.5, lec.z - 2.5), V(lec.x, lec.y + 1.42, lec.z), 38, 0.01);
+    player.waveT = 0;
+    await ui.say({ name: G.seed.you.name, role: 'At the lectern', line: `“${a.t}”`, choices: [{ t: round < 2 && Q.length ? 'Next question' : 'Go on' }] });
+  }
+  if (sec) { sec.speak(2); await ui.say({ name: sec.name, role: sec.staff.title, line: asked.size ? 'Thank you, everyone. That is all for today.' : 'Nothing today, everyone. Thank you.', choices: [{ t: 'Step down' }] }); }
+  ui.endTalk();
+
+  s.flags.presser = 1;
+  if (asked.size) { C.done('press'); C.log(`You took ${asked.size} question${asked.size > 1 ? 's' : ''} in the Press Room.`, 'press'); C.note(`Took questions in the Press Room: ${heads.map(x => x[1]).join(' · ')}`); }
+  else C.log('You stood at the lectern and took no questions. That is a story too.', 'press');
+  await ui.fade(true, 500);
+  for (const n of corps) { n.handUp = 0; cast.summon(n, null); }
+  if (sec) cast.summon(sec, null);
+  player.state = was === 'locked' ? 'walk' : 'walk'; unshot(G); ui.bars(false);
+  await sleep(200); await ui.fade(false, 600);
+  bus.emit('goal');
+  if (!heads.length) { ui.toast('The papers will say you had nothing to say.'); return; }
+  await ui.sheet((doc, done) => {
+    doc.append(kick('Tomorrow’s papers'), h2('What they will print'));
+    const ul = el('ul'); for (const [paper, hh] of heads) ul.append(el('li', null, el('b', null, paper + ': '), hh)); doc.append(ul);
+    if (made.length) doc.append(p(`You promised: ${made.map(t => `“${t}”`).join('; ')}. Keep it today and it counts for you; break it and they will print that too.`, { fontSize: '14px', opacity: '0.85' }));
+    doc.append(acts(btn('Back to work', () => done(), 'primary')));
+  });
+}

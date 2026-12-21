@@ -14,6 +14,7 @@ God is the Most High. Christ is King. The First Consul is a man under God, not G
 | **GitHub Pages** | https://dominicvii.github.io/the-long-session/ |
 | **raw.githack** | https://raw.githack.com/DominicVII/the-long-session/main/index.html |
 | **jsDelivr** | https://cdn.jsdelivr.net/gh/DominicVII/the-long-session@main/index.html |
+| **Original game** | https://dominicvii.github.io/the-long-session/session.html |
 
 **Build stamp: `20261113b`.** Saves live in the browser (`localStorage`, with a copy in IndexedDB that takes over if a long career outgrows it). Continue never deletes a career. Sleep is a clock, not a 3D rebuild.
 
@@ -22,6 +23,20 @@ God is the Most High. Christ is King. The First Consul is a man under God, not G
 **Grok bot:** paste [GROKBOT-HANDOFF.md](GROKBOT-HANDOFF.md) in full. Do not summarize it.
 
 This is the working log of the published HTML — not a Claude artifact. There is no Claude in the game.
+
+---
+
+## The main page is now the Next Gen edition
+
+`index.html` is the real-time 3D edition: the Capitol, the River Road and Esopus as one continuous world, with weather, physics, a drivable car and procedurally animated people. Its code is in `js/` and its day-541 record in `data/`. Full notes: [NEXT-GEN.md](NEXT-GEN.md).
+
+- It opens on the day-541 record.
+- **Pause → Save → Load a save from a file** takes a save from the original game (any day) and restarts in that world, where the save left off. It also loads its own saves.
+- **Begin a new career** starts on day 1 with new people in every seat.
+- It needs a web server and a connection (three.js loads from jsDelivr), so it doesn't run from a double-clicked file. `StartLocal.bat` serves it; `Play.bat` opens the original game instead.
+- It doesn't yet play every system of the original (elections, the Consular Rite, the stock book, family events).
+
+**The original game is unchanged at [`session.html`](session.html)** (also `One Nation, Under, ME.html` and `session.standalone.html`). Everything below this section describes the original.
 
 ---
 

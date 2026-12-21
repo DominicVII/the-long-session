@@ -1,0 +1,143 @@
+// The pause menu: resume, the save (account, this browser, a file), how to play, settings, the controls, and a word about the game.
+import { $, el, clear, bus, fmtTime, dateOf } from '../util.js';
+
+const TABS = [['save', 'Save'], ['guide', 'How to play'], ['settings', 'Settings'], ['controls', 'Controls'], ['about', 'About']];
+
+export class Menu {
+  constructor(G) {
+    this.G = G; this.el = $('#menu'); this.isOpen = false; this.tab = 'save'; this.status = '';
+    window.addEventListener('keydown', (e) => {
+      if (!this.isOpen) return;
+      if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); this.close(); }
+    }, true);
+    bus.on('save-status', (st, why) => { this.status = st === 'saved' ? `Saved to your account at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : st === 'failed' ? `The account copy could not be written (${why}). This browser still has it.` : ''; if (this.isOpen && this.tab === 'save') this.render(); });
+  }
+  open(tab) {
+    const G = this.G;
+    if (this.isOpen) { if (tab) { this.tab = tab; this.render(); } return; }
+    if (G.phone?.isOpen) G.phone.close();
+    if (G.ui.layers.has('dialog') || G.ui.layers.has('sheet')) return;
+    this.isOpen = true; if (tab) this.tab = tab;
+    G.ui.open('menu'); this.el.classList.remove('hide'); this.render();
+  }
+  close() { if (!this.isOpen) return; this.isOpen = false; this.el.classList.add('hide'); clear(this.el); this.G.ui.close('menu'); }
+
+  render() {
+    const G = this.G, s = G.career.s, E = this.el; clear(E);
+    const card = el('div', { class: 'card' });
+    const d = dateOf(s.day, G.seed.clock.year0 || 1812);
+    card.append(el('div', { class: 'kick', style: { fontSize: '11px', letterSpacing: '.2em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'Paused'),
+      el('h2', null, 'One Nation, Under, ME.'),
+      el('div', { class: 'note' }, `Day ${s.day} · ${d.text} · ${fmtTime(((G.clock.minute % 1440) + 1440) % 1440)} · approval ${Math.round(s.approval)}%`));
+    const tabs = el('div', { class: 'tabs' }, el('button', { class: 'btn primary', onclick: () => this.close() }, 'Resume'));
+    for (const [k, t] of TABS) tabs.append(el('button', { class: 'btn' + (this.tab === k ? ' on' : ''), onclick: () => { this.tab = k; this.render(); } }, t));
+    card.append(tabs);
+    const body = el('div'); card.append(body);
+    this['tab_' + this.tab]?.(body);
+    E.append(card);
+  }
+
+  tab_save(b) {
+    const G = this.G, sv = G.saver;
+    const where = sv.status === 'account' ? 'Your term is kept in your account, privately, and in this browser.' : 'Your term is kept in this browser. (Your account copy is not reachable from this view.)';
+    b.append(el('p', { class: 'note' }, where + ' It saves itself every morning, after anything that counts, and when you leave.'));
+    if (this.status) b.append(el('p', { class: 'note', 'aria-live': 'polite' }, this.status));
+    const col = el('div', { class: 'col' });
+    const msg = el('div', { class: 'note', 'aria-live': 'polite' });
+    col.append(el('button', { class: 'btn', onclick: async () => { msg.textContent = 'Saving…'; const ok = await sv.save('manual'); msg.textContent = ok ? (sv.status === 'account' ? 'Saved.' : 'Saved in this browser.') : 'Not saved: wait for the current scene to end.'; } }, 'Save now'));
+    const dlBtn = el('button', { class: 'btn', onclick: async () => { msg.textContent = 'Preparing the file…'; const r = await sv.exportFile(); msg.textContent = r.ok ? 'Downloaded.' : `Not downloaded: ${r.why}.`; } }, 'Download a copy of this term');
+    col.append(dlBtn);
+    window.claude?.use?.('downloads').then((dl) => { if (!dl) dlBtn.remove(); }).catch(() => dlBtn.remove());
+    if (!window.claude?.use) dlBtn.remove();
+    const file = el('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' } });
+    file.addEventListener('change', async () => {
+      const f = file.files?.[0]; if (!f) return;
+      if (f.size > 120e6) { msg.textContent = 'That file is too large to be a save.'; return; }
+      msg.textContent = 'Reading the file…';
+      const r = sv.parse(await f.text());
+      if (!r.ok) { msg.textContent = r.why; return; }
+      if (r.original) { msg.textContent = `A save from the original game, day ${r.original.day}. Bringing that world in…`; this.close(); await G.importOriginal(r.original); return; }
+      if ((r.save.world || 'o|541|Dominic Z. Taylor') !== (sv.worldKey || 'o|541|Dominic Z. Taylor')) { msg.textContent = 'That term was played in a different world from this one. Load the original save it began from first, then this file.'; return; }
+      this.close(); await G.applySave(r.save, 'file');
+    });
+    col.append(el('button', { class: 'btn', onclick: () => file.click() }, 'Load a save from a file (this edition or the original game)'), file);
+    if (sv.newer) col.append(el('button', { class: 'btn', onclick: async () => { const v = sv.newer; sv.newer = null; this.close(); await G.applySave(v, 'account'); } }, `Pick up the later copy from your account (day ${sv.newer.career.day})`));
+    // beginning again takes two presses
+    const again = el('button', { class: 'btn', onclick: async () => {
+      if (!again.dataset.sure) { again.dataset.sure = '1'; again.textContent = `Press again to begin again from day ${G.seed.clock.day} — this term will be lost`; return; }
+      this.close(); await G.applySave(null, 'fresh');
+    } }, `Begin again from day ${G.seed.clock.day}`);
+    const nm = el('input', { type: 'text', placeholder: 'Your name', maxlength: 40, 'aria-label': 'Name for a new career', style: { display: 'none' } });
+    const fresh = el('button', { class: 'btn', onclick: async () => {
+      if (!fresh.dataset.sure) { fresh.dataset.sure = '1'; nm.style.display = ''; nm.focus(); fresh.textContent = 'Press again to begin a new career on day 1 — this term will be lost'; return; }
+      this.close(); await G.newCareer(nm.value);
+    } }, 'Begin a new career');
+    col.append(again, nm, fresh);
+    if (G.seed !== G.baseSeed) col.append(el('button', { class: 'btn', onclick: () => { this.close(); G.setWorld(null); } }, `Go back to the day-${G.baseSeed.clock.day} record`));
+    col.append(msg);
+    b.append(col);
+  }
+
+  tab_guide(b) {
+    const G = this.G, bill = G.career.s.bill?.title || 'the bill', touch = G.coarse;
+    const sec = (h, ...items) => el('section', null, el('h3', null, h), el('ul', null, ...items.map(t => el('li', null, t))));
+    b.append(el('div', { class: 'guide' },
+      sec('A day',
+        'The list at the top left holds your goals and the timed events. The gold arrow at the top of the screen points to whatever needs you next.',
+        `The big one is the roll call on the House Floor at 5 pm: today, the ${bill}.`,
+        'The day ends at 10 pm, or when you go to bed at the Residence. A summary shows how your numbers moved, and the next morning brings a new bill, new mail and new weather.'),
+      sec('Carrying the vote',
+        'Whip, at the top right, is the ayes against the number needed. Members lean by their party, how they feel about you, your approval and the mood of the country.',
+        'Talk to members (E) in the halls and on the floor and ask about the bill. One you win over can bring others from their state.',
+        'Calls, on the phone, rings members who are not with you yet. It is harder than a word in person.',
+        'At the cabinet you can put the whole staff on the phones before five.',
+        'Stand on the House Floor at 5 pm to watch the count. Anywhere else, it is called without you.'),
+      sec('The press and promises',
+        'Take questions at the lectern in the Press Room: once a day, between 9 am and 8 pm, but not while the House is voting.',
+        'You choose who to call on. Every answer makes a headline, and the reporter you pick warms to you.',
+        'Some answers are promises, such as “I will be in Esopus today”. Your Journal keeps a note of each.',
+        'Keep a promise the same day and your approval and standing rise. Break it, or let the day end with it unkept, and approval falls by twice as much.'),
+      sec('Your numbers',
+        'Approval is what the country thinks of you. Nearly everything moves it.',
+        'Standing is your weight in your party and the building. Kneel at the bronze of the First Consul in the Statuary Corridor.',
+        'Purse is your own money. Bread is the price of a loaf: the grain reserve and the delegations move it. The country is the national mood.'),
+      sec('Esopus',
+        `Your home town, about a kilometre east along the River Road. Drive there in the state car (${touch ? 'the Car button' : 'F'}) or take a ride from the phone.`,
+        'The storm has put the river over the wharf. Sandbags line the quay, and you can knock the crates on the wharf about. The water goes down over a few dry days.'),
+      sec('Tips',
+        'Mail is quick: every answer moves something.',
+        'Brass plaques mark the relics: 33 of them, with the lore of the Crown.',
+        touch ? 'The clock, in Settings, runs time faster while you wait for five o’clock.' : 'Press T to run the clock faster while you wait for five o’clock.',
+        'The game saves by itself: to this browser, and to your account when you play inside claude.ai.')));
+  }
+
+  tab_settings(b) {
+    const G = this.G, st = G.store, set = el('div', { class: 'set' });
+    const sel = el('select', { 'aria-label': 'Graphics' }, ...['low', 'medium', 'high', 'ultra'].map(q => el('option', { value: q, selected: G.R.qualityName === q ? true : null }, q[0].toUpperCase() + q.slice(1))));
+    sel.addEventListener('change', () => { st.set('quality', sel.value); st.set('qualityPinned', true); G.R.setQuality(sel.value); G.R.resize(); });
+    const sens = el('input', { type: 'range', min: '0.3', max: '2.5', step: '0.05', value: String(G.input.sens), 'aria-label': 'Look sensitivity' });
+    sens.addEventListener('input', () => { G.input.sens = +sens.value; st.set('sens', G.input.sens); });
+    const inv = el('input', { type: 'checkbox', checked: G.input.invertY ? true : null, 'aria-label': 'Invert look' });
+    inv.addEventListener('change', () => { G.input.invertY = inv.checked; st.set('invertY', inv.checked); });
+    const vol = el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(G.sound.volume), 'aria-label': 'Volume' });
+    vol.addEventListener('input', () => G.sound.setVolume(+vol.value));
+    const spd = el('select', { 'aria-label': 'Clock speed' }, ...[[1, 'Its own pace'], [3, '×3'], [8, '×8']].map(([v, t]) => el('option', { value: String(v), selected: G.clock.speed === v ? true : null }, t)));
+    spd.addEventListener('change', () => { G.clock.speed = +spd.value; });
+    const fov = el('input', { type: 'range', min: '50', max: '80', step: '1', value: String(G.camRig.fovBase), 'aria-label': 'Field of view' });
+    fov.addEventListener('input', () => { G.camRig.fovBase = +fov.value; st.set('fov', +fov.value); });
+    set.append(el('span', null, 'Graphics'), sel, el('span', null, 'Look sensitivity'), sens, el('span', null, 'Invert look'), inv, el('span', null, 'Field of view'), fov, el('span', null, 'Volume'), vol, el('span', null, 'The clock'), spd);
+    b.append(set, el('p', { class: 'note', style: { marginTop: '14px' } }, 'Graphics changes the resolution and the post-processing at once; shadow detail and the size of the crowd follow next time the game opens. The frame rate is held by lowering the resolution when it must; if that is not enough, the game steps Graphics down a level by itself until you choose one here.'));
+  }
+
+  tab_controls(b) {
+    const rows = [['W A S D / left stick', 'Walk · steer the car'], ['Shift / RT', 'Run · hold to sprint'], ['C / Alt', 'Walk slowly'], ['Space / B', 'Jump · handbrake'], ['E / A', 'Talk, sit, sign, use'], ['F / X', 'Into and out of the car'], ['H', 'Horn'], ['G', 'Wave'], ['Mouse / right stick', 'Look'], ['Wheel', 'Camera distance'], ['V', 'First or third person'], ['Tab / Y', 'Phone'], ['M / LB', 'Map'], ['T / RB', 'Speed up the clock'], ['1 – 9', 'Choose a reply'], ['Esc / Start', 'This menu']];
+    const k = el('div', { class: 'keys' }); for (const [a, t] of rows) k.append(el('kbd', null, a), el('span', null, t));
+    b.append(k, el('p', { class: 'note', style: { marginTop: '12px' } }, 'On a touch screen: the left pad walks and drives, drag the right side to look, and the buttons do the rest.'));
+  }
+
+  tab_about(b) {
+    const G = this.G, seed = G.seed;
+    b.append(el('p', null, `Your own term, picked up where your save left it: day ${seed.clock.day}, ${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}, with ${seed.people.length} people who remember you and ${(seed.relics || []).length} relics in the cases.`),
+      el('p', { class: 'note' }, 'Everything you see is made in the browser as it runs — the marble, the faces, the weather, the walking. There are no recordings and no photographs. The House counts its votes from what each member wants, and they remember what you said to them.'));
+  }
+}
