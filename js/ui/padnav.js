@@ -8,7 +8,7 @@ export function startPadNav(G) {
   const st = document.createElement('style');
   st.textContent = '.padfocus{outline:3px solid #e8cf96 !important;outline-offset:2px;box-shadow:0 0 0 6px rgba(232,207,150,.18)}';
   document.head.append(st);
-  let prev = [], rep = 0, cur = null, lastDir = 0;
+  let prev = [], rep = 0, cur = null, lastDir = 0, aT = 0, aHeard = false;
   const vis = (e) => e && !e.classList.contains('hide') && e.offsetParent !== null;
   const top = () => { for (const s of LAYERS) { const e = document.querySelector(s); if (vis(e) && (s !== '#boot' || document.querySelector('#boot-start button'))) return e; } return null; };
   const all = (L) => [...L.querySelectorAll('button, summary, select, input[type=checkbox], input[type=range], a[href]')].filter((e) => !e.disabled && e.offsetParent !== null);
@@ -42,7 +42,13 @@ export function startPadNav(G) {
       else move(L, dir > 0 ? 1 : -1);
     }
     lastDir = dir;
-    if (hit(0)) { if (!cur) move(L, 1); else if (cur.tagName === 'SUMMARY') cur.parentElement.open = !cur.parentElement.open; else cur.click(); }
+    // A: a press chooses; in a conversation, holding it speaks aloud instead
+    const pressA = () => { if (!cur) move(L, 1); else if (cur.tagName === 'SUMMARY') cur.parentElement.open = !cur.parentElement.open; else cur.click(); };
+    if (L.id === 'dialog' && G.ui?._listen) {
+      if (hit(0)) aT = performance.now(), aHeard = false;
+      if (now[0] && aT && !aHeard && performance.now() - aT > 350) { aHeard = true; G.ui._listen(); }
+      if (!now[0] && prev[0] && aT) { if (!aHeard) pressA(); else G.ui._rec?.stop(); aT = 0; }
+    } else if (hit(0)) pressA();
     if (hit(1)) back(L);
     if (hit(4) || hit(5)) { if (!bump(L, hit(5) ? 1 : -1)) move(L, hit(5) ? 1 : -1); }
     const ry = g.axes[3] || 0; if (Math.abs(ry) > 0.25) scroller(L).scrollTop += ry * 22;
