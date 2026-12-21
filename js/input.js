@@ -3,7 +3,7 @@ import { clamp } from './util.js';
 
 export const DEFAULT_KEYS = {
   forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-  sprint: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], interact: ['KeyE', 'Enter'], car: ['KeyF'], view: ['KeyV'],
+  sprint: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], interact: ['KeyE', 'Enter', 'Mouse0'], car: ['KeyF'], view: ['KeyV'],
   phone: ['Tab', 'KeyP'], pause: ['Escape'], map: ['KeyM'], speed: ['KeyT'], walk: ['AltLeft', 'KeyC'], wave: ['KeyG'], horn: ['KeyH'], panels: ['KeyH'],
   c1: ['Digit1'], c2: ['Digit2'], c3: ['Digit3'], c4: ['Digit4'], c5: ['Digit5'], c6: ['Digit6'], c7: ['Digit7'], c8: ['Digit8'], c9: ['Digit9'],
 };
@@ -35,7 +35,7 @@ export class Input {
     window.addEventListener('pointerup', () => { drag = null; });
     canvas.addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); e.preventDefault(); }, { passive: false });
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; });
-    canvas.addEventListener('mousedown', (e) => { if (e.button === 0) this.edge.add('Mouse0'); });
+    canvas.addEventListener('mousedown', (e) => { if (e.button === 0 && this.locked) this.edge.add('Mouse0'); });   // the left button does what E and A do, once the mouse is in the game
     window.addEventListener('gamepadconnected', () => { this.lastDevice = 'pad'; });
   }
 

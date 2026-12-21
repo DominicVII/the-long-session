@@ -42,9 +42,11 @@ export async function talkTo(G, n) {
 }
 
 // one line from them, with the mouth going
-function speak(n, text) { n.speak(Math.min(5, 0.8 + text.length * 0.04)); return text; }
+let _G = null;
+function speak(n, text) { n.speak(Math.min(5, 0.8 + text.length * 0.04)); _G?.voices?.say(n, text); return text; }
 
 async function converse(G, n) {
+  _G = G;
   const { ui, career: C } = G, s = C.s, p = n.p, house = C.house;
   const name = p?.name || n.name, role = roleLabel(G, n);
   const rel = () => (n.id != null ? C.rel(n.id) : [20, 30, 0, 0]);
@@ -57,7 +59,9 @@ async function converse(G, n) {
   const L = p?.lines || {};
   const said = new Set();
   const lineOf = (...keys) => { for (const k of keys) if (L[k] && !said.has(k)) { said.add(k); return L[k]; } return null; };
-  let line = speak(n, greeting(G, n));
+  // their own mind: how they feel this minute, and whether they are even listening
+  const M = G.minds, feel = p && M ? M.feel(p) : null, inner = p && M ? (M.of(p).brain.inner || M.innerLine(p)) : null;
+  let line = speak(n, (feel && feel.attend < -0.2 && inner ? `(${inner}.) ` : '').replace(/\.\.\) /, '.) ') + greeting(G, n));
   let youSaid = null, talkNote = null;
   for (let turn = 0; turn < 14; turn++) {
     const ch = [];
@@ -68,7 +72,7 @@ async function converse(G, n) {
     if (n.role === 'staff') { ch.push({ t: 'Brief me.', k: 'brief' }); if (n.staff?.k === 'chief') ch.push({ t: 'What should I see to next?', k: 'next' }); }
     if (n.role === 'press' && !s.asked['press:' + (n.id ?? n.name)]) ch.push({ t: `A line for your readers on ${shortBill(s.bill)}…`, k: 'press' });
     if ((n.role === 'public' || n.role === 'tourist') && !s.asked['hand:' + n.name]) ch.push({ t: 'Shake their hand.', k: 'hand' });
-    if (p?.lines && (L.thought || L.now || L.want || L.hope) && said.size < 4) ch.push({ t: n.role === 'press' ? 'Off the record — how is it out there?' : 'What is on your mind?', k: 'mind' });
+    if (p?.lines && (L.thought || L.now || L.want || L.hope) && said.size < 6) ch.push({ t: n.role === 'press' ? 'Off the record — how is it out there?' : 'What is on your mind?', k: 'mind' });
     if (p?.life && !s.talked[n.id + ':life']) ch.push({ t: smallTalkQ(p.life), k: 'life' });
     ch.push({ t: n.role === 'guard' ? 'Carry on.' : 'Goodbye.', k: 'bye' });
     const i = await ui.say({ name, role, rel: header(), line, you: youSaid, note: talkNote, choices: ch.map(c => ({ t: c.t, sub: c.sub })), ask: n.role === 'guard' ? null : 'Or say something in your own words…' });
@@ -77,8 +81,10 @@ async function converse(G, n) {
       const LT = G.livetalk; turn--;
       ui.say({ name, role, rel: header(), you: `You: ${i.text}`, line: '…', choices: [{ t: '…', dis: true }] });
       n.speak(30);
+      const u = p && M ? M.intentOf(i.text) : null;
+      if (u) { M.train(p, u); M.remember(p, 'experience', `${G.title === 'President' ? 'The President' : 'The ' + G.title} said to me: \u201c${i.text.slice(0, 120)}\u201d`); if (n.id != null) { const d = { praise: 3, apology: 2, agree: 2, offer: 2, insult: -6, threat: -7, disagree: -1 }[u.intent] || 0; if (d) C.bumpRel(n.id, d, d > 0 ? 1 : -1); } }
       const r = await LT.reply(n, i.text, (t) => ui.setLine(t));
-      n.speak(Math.min(5, 0.8 + r.text.length * 0.02));
+      n.speak(Math.min(5, 0.8 + r.text.length * 0.02)); G.voices?.say(n, r.text);
       line = r.text; youSaid = `You: ${i.text}`;
       if (!r.live && !G._ltHint) { G._ltHint = 1; talkNote = `Answered from the record, not live. ${r.why || ''} Live talk is in Settings.`; }
       if (n.id != null && !s.talked[n.id + ':own:' + s.day]) { s.talked[n.id + ':own:' + s.day] = 1; C.met(n.id); C.bumpRel(n.id, 1); }
@@ -86,7 +92,7 @@ async function converse(G, n) {
     }
     const k = ch[i].k;
     if (k === 'bye') { const bye = farewell(n); speak(n, bye); ui.say({ name, role, rel: header(), line: bye, choices: [] }); await waitShort(G, 900); return; }
-    if (k === 'mind') { line = speak(n, lineOf('thought', 'now', 'want', 'hope', 'vision') || 'Nothing I would say in a hallway, sir.'); continue; }
+    if (k === 'mind') { const told = lineOf('thought', 'now', 'want', 'hope', 'vision'); const mm = p && M ? M.of(p) : null; line = speak(n, told || (mm && (mm.thoughts[0]?.t || mm.brain.inner)) || 'Nothing I would say in a hallway, sir.'); if (p && M) M.train(p, { intent: 'question', aboutThem: true }); continue; }
     if (k === 'life') { line = speak(n, smallTalkA(p)); s.talked[n.id + ':life'] = 1; if (n.id != null) C.bumpRel(n.id, 4); continue; }
     if (k === 'brief') { line = speak(n, brief(G, n.staff?.k)); continue; }
     if (k === 'next') { line = speak(n, nextThing(G)); continue; }

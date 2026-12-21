@@ -123,6 +123,7 @@ export class Saver {
     this.writing = true;
     try {
       const body = JSON.parse(JSON.stringify(snap));
+      delete body.career.minds;   // the nets are large: they stay in this browser's copy, and start again from the record elsewhere
       if (JSON.stringify(body).length > 240000) { body.career.journal = body.career.journal.slice(0, 40); body.career.wire = body.career.wire.slice(0, 20); }
       Object.defineProperty(snap, '__body', { value: body, enumerable: false, configurable: true });
       await timeout(ref.set(body), 15000);
