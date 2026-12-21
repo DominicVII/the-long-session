@@ -30,15 +30,28 @@ export async function deskScene(G) {
   player.place(-47.0, Y, 0, Math.PI / 2); player.sitOn(seat); player._seatFrom.set(-47.4, Y, 1.5);
   shot(G, V(-48.3, Y + 1.85, 1.15), V(-45.3, Y + 0.85, -0.25), 48, 0.01);
   await sleep(120); await ui.fade(false, 300);
-  if (!s.desk.length) {
-    await ui.sheet((doc, done) => {
-      doc.append(kick('The Desk'), h2('Your desk is clear.'), p('Nothing waits on your hand tonight. The last of it:'));
-      const ul = el('ul'); for (const a of s.statute.slice(0, 5).concat((G.seed.lastActs || []).slice(0, 5)).slice(0, 6)) ul.append(el('li', null, `${a.title}${a.fate ? ' — ' + a.fate : a.signed ? ' — signed' : ''}`)); doc.append(ul);
-      doc.append(acts(btn('Stand up', () => done(), 'primary')));
+  // at the desk: what waits for your hand, the bills to read, the computer, a rest, or the end of the day
+  for (;;) {
+    const late = (G.clock.minute % 1440) >= 17 * 60;
+    const pick = await ui.sheet((doc, done) => {
+      doc.append(kick('The Desk · the Sovereign\u2019s Office'), h2(s.desk.length ? (s.desk.length > 1 ? `${s.desk.length} acts wait for your hand.` : `The ${s.desk[0].title} waits for your hand.`) : 'Your desk is clear.'));
+      doc.append(p(s.desk.length ? 'An act that has passed both chambers becomes law when you sign it, or goes back when you refuse. Read it first.' : 'Nothing waits on your signature. The papers, the computer and the chair are yours.'));
+      const col = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '14px' } });
+      const row = (t, sub, k, primary) => col.append(el('button', { class: 'btn' + (primary ? ' primary' : ''), style: { textAlign: 'left' }, onclick: () => done(k) }, t, el('div', { style: { fontSize: '12px', opacity: '.75', marginTop: '2px' } }, sub)));
+      if (s.desk.length) row(`Read and sign or veto: ${s.desk[0].title}`, 'The text, the votes it passed by, and what each choice does.', 'sign', true);
+      row('Read the bills', `Today: the ${s.bill.title}, called at ${fmtTime(s.bill.voteHour * 60)}. Then what is coming to the floor.`, 'bills');
+      row('Wake the desk computer', 'Inbox, bills, schedule, the wire, polls, money, the parties, your staff, the lore, the statute book and your journal.', 'pc');
+      row('Sit a while', 'Ten minutes. No paper, no telephone, nobody\u2019s name in your mouth.', 'rest');
+      if (late) row('Finish here for the day', 'Put the pen down in your own chair. The day ends and the night passes.', 'night');
+      row('Stand up', 'Back to the room.', null);
+      doc.append(col);
     });
-  } else {
-    while (s.desk.length) { const r = await actSheet(G, s.desk[0]); if (!r) break; }
-    if (!s.desk.length) C.done('desk');
+    if (!pick) break;
+    if (pick === 'sign') { while (s.desk.length) { const r = await actSheet(G, s.desk[0]); if (!r) break; } if (!s.desk.length) C.done('desk'); }
+    else if (pick === 'bills') await deskComputer(G, 'bills');
+    else if (pick === 'pc') await deskComputer(G, 'inbox');
+    else if (pick === 'rest') { G.clock.minute += 10; C.log('You sat ten minutes at your desk and did nothing.'); ui.toast('Ten minutes. The building goes on without you, and is still there after.'); }
+    else if (pick === 'night') { player.stand(); unshot(G); await G.director.dayEnd('desk'); return; }
   }
   player.stand(); unshot(G);
 }
@@ -477,4 +490,70 @@ export async function presserScene(G) {
     if (made.length) doc.append(p(`You promised: ${made.map(t => `“${t}”`).join('; ')}. Keep it today and it counts for you; break it and they will print that too.`, { fontSize: '14px', opacity: '0.85' }));
     doc.append(acts(btn('Back to work', () => done(), 'primary')));
   });
+}
+
+// ------------------------------------------------------------------ the desk computer
+// Everything the office knows, on one screen. The phone's own pages are shown here too, so they read the same.
+const PC_TABS = [['inbox', 'Inbox'], ['bills', 'Bills'], ['schedule', 'Schedule'], ['wire', 'The wire'], ['polls', 'Polls'], ['money', 'Money'], ['party', 'Parties'], ['staff', 'Staff'], ['lore', 'Lore'], ['record', 'Statutes'], ['journal', 'Journal']];
+export async function deskComputer(G, tab = 'inbox') {
+  const C = G.career, s = C.s, seed = G.seed, ph = G.phone;
+  const head = (t) => el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, t);
+  const item = (m, h, ...body) => el('div', { class: 'item' }, m ? el('div', { class: 'm' }, m) : null, h ? el('div', { class: 'h' }, h) : null, ...body.filter(Boolean).map((t) => (typeof t === 'string' ? el('div', null, t) : t)));
+  const bar = (v, col = 'var(--gold)') => el('div', { style: { height: '7px', background: 'rgba(255,255,255,.1)', borderRadius: '4px', margin: '4px 0', overflow: 'hidden' } }, el('div', { style: { width: clamp(v, 0, 100) + '%', height: '100%', background: col } }));
+  const billBlock = (b, today) => {
+    const cnt = today && !s.whip.result ? C.house.count() : null;
+    return item(`${b.domain || 'A bill'}${b.sponsor ? ' · ' + b.sponsor : ''}${b.state ? ' of ' + b.state : ''}${b.town ? ' (' + b.town + ')' : ''}`, b.title,
+      b.why || null, b.clauses?.length ? el('ol', { style: { margin: '6px 0', paddingLeft: '20px' } }, ...b.clauses.map((c) => el('li', null, c))) : null,
+      `${b.stakes ? 'Stakes: ' + b.stakes + '. ' : ''}${b.cost != null ? 'Cost: ' + b.cost + '. ' : ''}${today ? 'Called at ' + fmtTime(b.voteHour * 60) + '.' : ''}`,
+      cnt ? `The count now: ${cnt.aye} aye, ${cnt.no} no, ${cnt.und} undecided. ${cnt.aye > cnt.no + cnt.und ? 'It carries as it stands.' : 'It turns on the undecided: speak to them before the roll.'}` : today && s.whip.result ? `It ${s.whip.result.passed ? 'passed' : 'failed'}, ${s.whip.result.aye} to ${s.whip.result.no}.` : null);
+  };
+  const tabs = {
+    bills(b) {
+      b.append(head('Before the House today'), billBlock(s.bill, true));
+      if (s.desk.length) { b.append(head('On your desk, passed by both chambers')); for (const a of s.desk) b.append(item(a.house ? `House ${a.house[0]}–${a.house[1]}${a.senate ? ' · Senate ' + a.senate[0] + '–' + a.senate[1] : ''}` : null, a.title, a.clauses?.length ? el('ol', { style: { margin: '6px 0', paddingLeft: '20px' } }, ...a.clauses.map((c) => el('li', null, c))) : null, a.note || null)); }
+      if (s.hopper.length) { b.append(head('Coming to the floor')); s.hopper.forEach((h, i) => { const x = billBlock(h, false); x.prepend(el('div', { class: 'm' }, i === 0 ? 'Tomorrow' : `In ${i + 1} days`)); b.append(x); }); }
+    },
+    polls(b) {
+      b.append(head('You'), item(null, `Approval ${Math.round(s.approval)} percent`, bar(s.approval), 'How the country answers when asked if you are doing the job. Votes carried, promises kept and being seen at home raise it.'),
+        item(null, `Standing ${Math.round(s.standing)}`, bar(s.standing, '#8fb7d9'), 'Your weight inside the building: what members think crossing you would cost.'),
+        item(null, `The country ${Number(s.mood).toFixed(1)}`, bar(50 + s.mood, s.mood < 0 ? '#f0a08c' : '#8fd19e'), 'The national mood, from -50 to +50. Bread, weather, the dead of the frost and the border all move it.'),
+        item(null, `${Math.round(s.followers || 0).toLocaleString()} follow you on Vox`));
+      if ((seed.states || []).length) { b.append(head('The states')); for (const st of seed.states) b.append(item(`${st.seats ?? '?'} seats · lean ${st.lean ?? '?'} · unrest ${st.unrest != null ? Math.round(st.unrest) : '?'}${st.creed ? ' · ' + st.creed : ''}`, st.n, bar(st.unrest ?? 0, '#f0a08c'), st.note || null, st.bill ? `Its bill: ${st.bill}` : null)); }
+    },
+    money(b) {
+      b.append(head('Your purse'), item(null, `\u00a4${Math.round(s.cash).toLocaleString()}`, 'Guilders in your own pocket, for bread, a loaf at Market Row, a coat.'),
+        head('The Republic'), item(null, `Treasury \u00a4${Math.round(s.money.treasury).toLocaleString()}`, 'What the state holds. Relief, the grain reserve and bargains with the realms are paid from it.'),
+        item(null, `Price index ${Number(s.money.index).toFixed(1)}`, 'One hundred was the first day of the Republic.'),
+        item(null, `Bread ${Number(s.bread).toFixed(2)} a loaf`, 'Storm, flood, the ration and grain sold abroad all move it. People count it every morning.'),
+        head('The realms'));
+      for (const [k, v] of Object.entries(s.realms || {})) b.append(item(null, `${REALMS[k] || k}: ${Number(v).toFixed(0)}`, bar(50 + v / 2, v < 0 ? '#f0a08c' : '#8fd19e')));
+      b.append(el('p', { class: 'note' }, 'The stock book of the original game is not in this edition yet.'));
+    },
+    party(b) {
+      const by = seed.seats?.by || {}, tot = seed.seats?.total || 1;
+      b.append(head(`The House · ${tot} seats`));
+      for (const [k, n] of Object.entries(by)) if (n) b.append(item(null, `${seed.parties?.[k]?.name || k}: ${n}`, bar(n / tot * 100, seed.parties?.[k]?.color || 'var(--gold)'), k === seed.you.party ? 'Your own.' : null));
+      const cnt = C.house.count(); b.append(item(null, s.whip.result ? `Today\u2019s vote: ${s.whip.result.aye} to ${s.whip.result.no}` : `Today\u2019s count: ${cnt.aye} aye · ${cnt.no} no · ${cnt.und} undecided`));
+      const sen = {}; for (const x of seed.senate || []) sen[x[1]] = (sen[x[1]] || 0) + 1;
+      if (Object.keys(sen).length) { b.append(head(`The Senate · ${(seed.senate || []).length} seats`)); for (const [k, n] of Object.entries(sen)) b.append(item(null, `${seed.parties?.[k]?.name || k}: ${n}`)); }
+      const mem = seed.people.filter((x) => x.kind === 'member').slice().sort((a, c) => C.rel(c.id)[0] - C.rel(a.id)[0]);
+      if (mem.length) { b.append(head('Members who know you, warmest first')); for (const m of mem.slice(0, 40)) { const st = C.house.stance(m.id); b.append(item(`${seed.parties?.[m.party]?.name || m.party || ''}${m.state ? ' · ' + m.state : ''}${m.cmte ? ' · ' + m.cmte : ''}`, m.name, `Warmth ${C.rel(m.id)[0]} · trust ${C.rel(m.id)[1]}${st && !s.whip.result ? ' · today: ' + (st === 'y' ? 'aye' : st === 'n' ? 'no' : 'undecided') : ''}`)); } }
+    },
+    staff(b) { for (const st of seed.staff || []) b.append(item(`${st.title}${st.beat ? ' · ' + st.beat : ''}`, st.name, brief(G, st.k))); if (!(seed.staff || []).length) b.append(el('p', { class: 'note' }, 'You have no staff yet.')); },
+  };
+  await G.ui.sheet((doc, done) => {
+    doc.style.width = 'min(880px,100%)';
+    const nav = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '8px 0 10px' } }), body = el('div', { class: 'pc', style: { minHeight: '50vh' } });
+    // the phone's pages, drawn here: a stand-in phone whose redraw is this screen
+    const proxy = Object.create(ph); proxy.sub = null; proxy.stack = [];
+    const draw = () => {
+      nav.replaceChildren(...PC_TABS.map(([k, n]) => el('button', { class: 'btn small' + (k === tab ? ' primary' : ''), onclick: () => { tab = k; proxy.sub = null; draw(); } }, k === 'inbox' && C.unread() ? `${n} (${C.unread()})` : n)));
+      body.replaceChildren();
+      if (tabs[tab]) tabs[tab](body); else { const fn = ph['app_' + (tab === 'inbox' ? 'mail' : tab)]; if (fn) fn.call(proxy, body); }
+    };
+    proxy.render = draw; proxy.go = (k, sub = null) => { proxy.sub = sub; draw(); }; proxy.back = () => { proxy.sub = null; draw(); }; proxy.close = () => {};
+    Object.defineProperty(proxy, 'app', { get: () => (tab === 'inbox' ? 'mail' : tab), set: () => {} });
+    doc.append(kick(`The desk computer · day ${s.day} · ${C.time()}`), nav, body, acts(btn('Close the screen', () => done(), 'primary')));
+    draw();
+  }, { dark: true });
 }
