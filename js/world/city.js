@@ -7,6 +7,8 @@ import { rng } from '../util.js';
 
 export const CANAL = { x0: 196, x1: 212, water: -1.7 };
 export const ESOPUS = { x0: 880, x1: 1110, river0: 1080, river1: 1112 };
+// is this point in open water? Only the canal and the river hold water; rooms and pits below ground do not
+export const inWater = (p) => (p.x > CANAL.x0 - 0.2 && p.x < CANAL.x1 + 0.2) || (p.x > ESOPUS.river0 - 0.2 && p.x < ESOPUS.river1 + 0.2);
 
 export function buildCity(B, M) {
   const P = B.phys, r = rng(1813);

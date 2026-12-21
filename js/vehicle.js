@@ -2,6 +2,7 @@
 // four-wheel ground sampling for pitch and roll, collisions against the city, props and people stepping aside.
 // Also the traffic that circles the ring road and the avenue.
 import * as THREE from 'three';
+import { inWater } from './world/city.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, damp, dampAngle, wrapAngle, lerp, bus, rng } from './util.js';
 import { flagTexture } from './world/furniture.js';
@@ -181,7 +182,7 @@ export class Car {
     this.spin += vF * dt / R_WHEEL;
     this.wheels.forEach((w, i) => { w.g.rotation.set(0, w.front ? this.steer : 0, 0); w.m.rotation.x = this.spin; w.g.position.y = R_WHEEL + clamp(hs[i] - p.y, -0.25, 0.25); });
     // water: the canal and the river take the car; a minute later it is back on the road
-    if (p.y < -0.9) { this.sunk += dt; this.vel.multiplyScalar(Math.exp(-3 * dt)); if (this.sunk > 1.6) { bus.emit('sunk'); this.place(this.safe.x, this.safe.y, this.safe.z, this.safeYaw); this.sunk = 0; } }
+    if (p.y < -0.9 && inWater(p)) { this.sunk += dt; this.vel.multiplyScalar(Math.exp(-3 * dt)); if (this.sunk > 1.6) { bus.emit('sunk'); this.place(this.safe.x, this.safe.y, this.safe.z, this.safeYaw); this.sunk = 0; } }
     else { this.sunk = 0; if (!hit && this.air < 0.1 && Math.abs(this.vel.length()) > 3) { this.safe.copy(p); this.safeYaw = this.yaw; } }
     // things in the way
     this.props?.pushFrom(_v.set(p.x + _f.x * 1.5, p.y, p.z + _f.z * 1.5), this.vel, 1.0, 2.2);
