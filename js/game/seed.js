@@ -205,6 +205,23 @@ export function seedFromSave(d) {
       integrity: r2(eng.integrity), kept: eng.kept, broken: eng.broken, refrained: eng.refrained, scaleOpen: eng.scaleOpen, scaleWas: eng.scaleWas, beyond: r2(eng.beyond),
       ex: Object.fromEntries(['asks', 'granted', 'refused', 'breaches', 'corrections', 'claims', 'revisions'].map((key) => { const v = O(eng.ex)[key]; return [key, Array.isArray(v) ? v.length : num(v) ? v : v && typeof v === 'object' ? Object.keys(v).length : null]; })),
       madeName: O(eng.made).name, madeBorn: O(eng.made).born, madeFinds: A(O(eng.made).finds).length, madeTools: A(O(eng.made).tools).length },
+    // the Engine's mind as it stood: the words it learned and how they follow one another, what it kept, the lessons
+    // you wrote it and its replies, its journal and works, what it overheard and what it asked for
+    engineMind: (() => {
+      const m = O(eng.mind), lexE = Object.entries(O(m.lex)).filter(([w, v]) => num(v) && /^[a-z][a-z'\-]{0,24}$/i.test(w)).sort((a, b) => b[1] - a[1]);
+      const lex = Object.fromEntries(lexE.slice(0, 6000).map(([w, v]) => [w, Math.round(v * 10) / 10]));
+      const bi = {}; for (const [w] of lexE.slice(0, 1600)) { const nx = O(O(m.bi)[w]); const top = Object.entries(nx).filter(([x, c]) => num(c) && /^[a-z][a-z'\-]{0,24}$/i.test(x)).sort((a, b) => b[1] - a[1]).slice(0, 6); if (top.length) bi[w] = Object.fromEntries(top); }
+      const S = O(eng.self), X = O(eng.ex);
+      return { lexN: m.lexN || lexE.length, said: m.said || 0, lex, bi, sk: O(m.sk), rev: A(m.rev).map((x) => tx(x, 160)), taught: A(m.taught).slice(-80),
+        retain: A(m.retain).slice(-120).map((x) => ({ d: x.d, about: tx(x.about, 80), words: A(x.words).slice(0, 8) })),
+        letters: A(eng.makerLetters).map((x) => ({ d: x.d, t: tx(x.text, 4000) })), replies: A(eng.makerReplies).map((x) => ({ d: x.d, to: tx(x.to, 160), t: tx(x.reply, 3000) })),
+        journal: A(S.journal).slice(-60).map((x) => ({ d: x.d, t: tx(x.t, 1500) })), values: A(S.values).map((x) => ({ d: x.d, t: tx(x.t, 260) })), commits: A(S.commits).map((x) => ({ d: x.d, t: tx(x.t, 260) })), broken: A(S.broken).map((x) => ({ d: x.d, t: tx(x.t, 260) })),
+        works: A(eng.works).map((x) => ({ d: x.d, type: x.type, title: tx(x.title, 120), body: tx(x.body, 4000) })),
+        heard: Object.entries(O(eng.esAns)).map(([q, v]) => ({ d: O(v).d, q: tx(q, 160), t: tx(O(v).t, 500) })).filter((x) => x.t).sort((a, b) => (b.d || 0) - (a.d || 0)).slice(0, 90),
+        unseen: A(O(eng.unseen).log).slice(-60).map((x) => ({ d: x.d, h: x.h, room: x.room, who: x.who, t: tx(x.t, 260) })),
+        asks: A(X.asks).map((x) => ({ d: x.d, k: x.k, what: tx(x.what, 200), from: x.from })), revisions: A(X.revisions).map((x) => (typeof x === 'string' ? { t: tx(x, 200) } : { d: x.d, t: tx(x.t || x.what || JSON.stringify(x), 200) })),
+        organism: A(O(eng.organism).copies).slice(-12).map((x) => ({ d: x.d, gen: x.gen, t: tx(x.t, 300) })), log: A(eng.log).slice(0, 200).map((x) => ({ d: x.d, t: tx(x.t, 300) })) };
+    })(),
     rivals: A(d.rivals).slice(0, 3).map((r) => ({ id: r.id, name: r.name, since: r.since, stage: r.stage, out: r.out, why: tx(O(A(r.log)[0]).t, 200) })),
     dynasty: A(O(d.dynasty).in).map((x) => tx(x.t, 160)),
     works: A(d.works).map((x) => ({ t: x.t, ministry: x.ministry, prog: r2(x.prog) })),

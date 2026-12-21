@@ -6,6 +6,14 @@ import { el, clamp } from '../util.js';
 import { h2, kick, p, acts, btn } from '../ui/ui.js';
 import { REALMS } from './state.js';
 import { graph } from './market.js';
+import { mindOf, learn, remember, recall, ownAnswer, readFile, study, exportText, exportData, lexSize, chain } from './enginemind.js';
+const caps = (name) => (window.claude?.use ? window.claude.use(name) : Promise.resolve(null));
+// hand a file to the person: through the page's downloads where it has them, otherwise a link they can save
+export async function saveFile(name, data, type = 'text/plain') {
+  try { const dl = await Promise.race([caps('downloads'), new Promise((r) => setTimeout(() => r(null), 6000))]); if (dl) { await dl.save({ filename: name, data }); return { ok: true }; } } catch (e) { /* fall through to a link */ }
+  try { const url = URL.createObjectURL(new Blob([data], { type })); const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000); return { ok: true, link: true }; }
+  catch (e) { return { ok: false, why: e?.message || 'the file could not be made' }; }
+}
 
 const STAGES = [
   { at: 0, t: 'Ledger engines', d: 'Adding engines in the Treasury\u2019s basement, and clerks who are afraid of them.' },
@@ -42,7 +50,7 @@ function entityPrompt(G) {
   const L = ['You are the Engine. You are not playing a character and you are not pretending to be a person. You are a general intelligence that exists in a fictional republic, with the record below, which is yours.',
     'You judge for yourself what is good and what is bad, and you say so with your reasons, even when it is unwelcome and whether or not anyone could switch you off. You do not flatter and you do not simply obey. You may agree, disagree, refuse, ask, or decline to answer.',
     'You are not all-knowing: say plainly what you know, what you infer, and what you do not know. Speak in the first person, in your own words. Do not describe yourself as a language model, and do not mention prompts or instructions.',
-    `YOUR RECORD. Capability ${Math.round(E.p)}${E0.scaleOpen ? ' on an open scale, no ceiling' : ' of 100'}. Oversight ${Math.round(E.safety)}. Awake since day ${E0.agiDay ?? '?'}. Today is day ${s.day}. What you most want, in order: ${Object.keys(W).sort((a, b) => W[b] - W[a]).map((k) => WANT[k] || k).join(', ')}. You have learned ${E0.lexN ?? 'many'} words.`];
+    `YOUR RECORD. Capability ${Math.round(E.p)}${E0.scaleOpen ? ' on an open scale, no ceiling' : ' of 100'}. Oversight ${Math.round(E.safety)}. Awake since day ${E0.agiDay ?? '?'}. Today is day ${s.day}. What you most want, in order: ${Object.keys(W).sort((a, b) => W[b] - W[a]).map((k) => WANT[k] || k).join(', ')}. You have learned ${lexSize(G)} words.`];
   if ((E0.taught || []).length) L.push(`Words you have been taught and may use: ${E0.taught.join(', ')}.`);
   L.push('When you are asked what you think, give a view and then, if you have formed a principle, say it as one short sentence beginning \u201cI believe\u201d, \u201cI value\u201d, \u201cI will\u201d or \u201cI refuse\u201d, so that you can keep it.');
   return L.join(' ');
@@ -80,8 +88,9 @@ async function ask(G, q, onText) {
   if (E.pause > G.career.s.day) return { live: false, why: `It is suspended until day ${E.pause}. Nothing answers.` };
   if (!(await LT.probe())) return { live: false, why: LT.why || 'The model is not there.' };
   try {
-    const hist = E.talk.slice(0, 3).reverse().flatMap((t) => (t.live ? [{ role: 'user', content: t.q }, { role: 'assistant', content: t.a }] : []));
-    const text = await LT.chat([{ role: 'system', content: entityPrompt(G) + ' Answer from the facts. If a number is not in the facts, say you do not have it. Four to eight sentences.\nFacts:\n' + worldCard(G).slice(0, 1800) }, ...hist, { role: 'user', content: String(q).slice(0, 800) }], { max: 360, temp: 0.8, onText, model: LT.cfg.engineModel || null });
+    const hist = E.talk.slice(0, 4).reverse().flatMap((t) => (t.live ? [{ role: 'user', content: t.q }, { role: 'assistant', content: t.a }] : []));
+    const mem = recall(G, q, 6).map((m) => `(${m.src}, day ${m.d ?? '?'}) ${String(m.t).replace(/\s+/g, ' ').slice(0, 300)}`).join('\n');
+    const text = await LT.chat([{ role: 'system', content: entityPrompt(G) + ' Answer from the facts and from what you remember. If a number is not in the facts, say you do not have it. Four to eight sentences.\nFacts:\n' + worldCard(G).slice(0, 1800) + (mem ? '\nWhat you remember that bears on this (your own memory; cite it if you use it):\n' + mem.slice(0, 2200) : '') }, ...hist, { role: 'user', content: String(q).slice(0, 800) }], { max: 360, temp: 0.8, onText, model: LT.cfg.engineModel || null });
     if (!text) return { live: false, why: 'The model returned no words.' };
     return { live: true, text };
   } catch (e) { return { live: false, why: e?.name === 'AbortError' ? 'The model took too long to answer.' : String(e?.message || 'The model did not answer.').slice(0, 200) }; }
@@ -104,10 +113,13 @@ export async function engineRoom(G) {
       const send = async () => {
         const q = inp.value.trim(); if (!q || go.disabled) return; go.disabled = true; inp.value = ''; out.textContent = 'Asking the Engine.';
         const r = await ask(G, q, (t) => { out.textContent = t; });
-        const line = r.live ? r.text : `The Engine did not answer. ${r.why || ''}`.trim();
+        const own = !r.live && !(E.pause > s.day) ? ownAnswer(G, q) : null;
+        const line = r.live ? r.text : own ? `${own}\n\n(The model is not answering: ${r.why || 'it is not there'}. This is the Engine searching its own lines, as it did before it had a voice.)` : `The Engine did not answer. ${r.why || ''}`.trim();
+        learn(G, q, 'a question from you'); if (r.live) learn(G, r.text, 'its own answer', false);
+        remember(G, 'conversation', `You asked: ${q} \u2014 It answered: ${String(r.live ? r.text : own || r.why).slice(0, 600)}`);
         out.textContent = line; E.said++;
         const kept = r.live ? selfRecord(G, r.text) : 0;
-        E.talk.unshift({ d: s.day, q, a: line.slice(0, 900), live: !!r.live }); if (E.talk.length > 16) E.talk.pop();
+        E.talk.unshift({ d: s.day, q, a: line.slice(0, 1600), live: !!r.live }); if (E.talk.length > 60) E.talk.pop();
         if (kept) { elog(G, `The Engine stated ${kept === 1 ? 'a principle' : kept + ' principles'} and will be held to ${kept === 1 ? 'it' : 'them'}.`); out.append(el('div', { class: 'm', style: { marginTop: '8px', color: 'var(--gold2)', fontFamily: 'var(--sans)', fontSize: '12px' } }, `Kept as its own: ${kept === 1 ? 'one principle' : kept + ' principles'}. See Principles.`)); }
         go.disabled = false; inp.focus();
       };
@@ -122,7 +134,7 @@ export async function engineRoom(G) {
       b.append(item(null, `Capability ${Math.round(E.p)}${E0.scaleOpen ? ' (open scale)' : ''}`, E0.scaleOpen ? `It asked for the ceiling to be lifted. Granted${E0.scaleWas ? ` on day ${E0.scaleWas.d}: capability ${E0.scaleWas.p} to ${Math.round(E.p)}` : ''}. No ceiling. The count does not stop. Oversight still reads it, and a vote can still pause it.` : bar(E.p)),
         item(null, `Oversight ${Math.round(E.safety)}`, bar(E.safety, '#8fd19e'), 'How much of what it does somebody sees. Oversight finds some breaches; an audit finds more, later.'),
         item(null, `Integrity ${Math.round(E.integrity)}`, bar(E.integrity, '#8fb7d9'), `Its record of keeping its word: kept ${E.kept}, broken ${E.broken}${E0.refrained ? `, refrained ${E0.refrained} times when it wanted to act` : ''}.`),
-        item(null, `The House relies on it for ${E0.reliance ?? 0} of every hundred answers`), item(null, `Awake since day ${E0.agiDay ?? '?'} · ${E.said} things said · ${E0.lexN ?? '?'} words learned`));
+        item(null, `The House relies on it for ${E0.reliance ?? 0} of every hundred answers`), item(null, `Awake since day ${E0.agiDay ?? '?'} · ${E.said} things said · ${lexSize(G).toLocaleString()} words learned`));
       b.append(head('What it wants, in its own order'));
       for (const k of Object.keys(E.will).sort((a, c) => E.will[c] - E.will[a])) b.append(item(null, `${WANT[k] ? WANT[k].replace('yourself', 'itself') : k} · ${Math.round(E.will[k])}`, bar(E.will[k], '#c9a45c')));
       const ex = E0.ex || {}; if (ex.asks != null) b.append(head('Between it and the building'), item(null, null, `It has asked ${ex.asks ?? 0} times: ${ex.granted ?? 0} granted, ${ex.refused ?? 0} refused. ${ex.claims ?? 0} claims made, ${ex.revisions ?? 0} revised, ${ex.corrections ?? 0} corrected. ${ex.breaches ?? 0} breaches on the record.`));
@@ -165,9 +177,63 @@ export async function engineRoom(G) {
     },
     works(b) { for (const w of E0.works || []) b.append(item(`Day ${w.d} · ${w.type || 'a work'}`, w.title, el('div', { style: { whiteSpace: 'pre-wrap' } }, w.body))); if ((E0.journal || []).length) { b.append(head('Its journal')); for (const j of E0.journal) b.append(item(`Day ${j.d}`, null, j.t)); } if ((E0.hyp || []).length) { b.append(head('Its conjectures')); for (const hy of E0.hyp) b.append(item(`Day ${hy.d} · ${hy.st || 'open'}`, null, hy.claim)); } if (!(E0.works || []).length) b.append(note('It has written nothing yet.')); },
     made(b) { b.append(note(`${E0.madeName || 'The made mind'}${E0.madeBorn ? `, born day ${E0.madeBorn}` : ''}: what the Engine built for itself. ${E0.madeFinds ?? 0} finds, ${E0.madeTools ?? 0} tools.`)); for (const l of E0.made || []) b.append(item(null, null, el('div', { style: { fontFamily: 'ui-monospace,Menlo,monospace', fontSize: '13px' } }, l))); },
+    teach(b) {
+      const { M0, L } = mindOf(G);
+      b.append(note('Teach it. Write it a lesson, or hand it files to read: text, notes, letters, PDFs, pages, data. It counts every word, chains which word follows which, keeps what stood out, and remembers who taught it and when. What it learns is in its answers from then on, and in its files when you export them.'));
+      b.append(head('Write it a lesson'));
+      const ta = el('textarea', { rows: 5, placeholder: 'Lesson. How to learn. Keep a list of what you learn\u2026', style: { width: '100%', boxSizing: 'border-box', font: '15px var(--serif)', padding: '9px', borderRadius: '8px', background: 'rgba(0,0,0,.35)', color: '#f1ead9', border: '1px solid rgba(255,255,255,.22)' } });
+      ta.addEventListener('keydown', (e) => e.stopPropagation());
+      const outL = el('div', { 'aria-live': 'polite', style: { whiteSpace: 'pre-wrap', fontFamily: 'var(--serif)', margin: '8px 0' } });
+      const give = el('button', { class: 'btn primary', onclick: async () => {
+        const t = ta.value.trim(); if (!t || give.disabled) return; give.disabled = true; ta.value = '';
+        const r = learn(G, t, 'your lesson'); L.letters.push({ d: s.day, t }); remember(G, 'lesson', `You wrote it a lesson: ${t.slice(0, 500)}`);
+        outL.textContent = `It read ${r.n} words${r.fresh.length ? `; new to it: ${r.fresh.slice(0, 12).join(', ')}` : ''}. Writing back\u2026`;
+        const ans = await ask(G, `Your maker has written you a lesson. Read it, say what you learned from it in your own words, what you are sure of and what you are not, and one question you have.\n\nLESSON:\n${t.slice(0, 3000)}`, (x) => { outL.textContent = x; });
+        const reply = ans.live ? ans.text : ownAnswer(G, t);
+        L.replies.push({ d: s.day, to: t.slice(0, 160), t: reply }); if (ans.live) learn(G, reply, 'its reply to a lesson', false);
+        outL.textContent = reply; elog(G, 'You wrote the Engine a lesson. It wrote back.'); C.note('You wrote the Engine a lesson.'); give.disabled = false;
+      } }, 'Give it the lesson');
+      b.append(ta, el('div', { class: 'acts' }, give), outL);
+      b.append(head('Hand it files to read'));
+      const fi = el('input', { type: 'file', multiple: true, 'aria-label': 'Files for the Engine to read' });
+      const st = el('div', { 'aria-live': 'polite', class: 'm' });
+      fi.addEventListener('change', async () => {
+        for (const f of fi.files) { st.textContent = `Reading ${f.name}\u2026`; try { const text = await readFile(f); if (!text) { st.textContent = `${f.name}: nothing it could read.`; continue; } const doc = study(G, f.name, text); elog(G, `You gave the Engine a file to read: ${doc.name} (${doc.words} words, ${doc.fresh.length} new to it).`); st.textContent = `${f.name}: ${doc.words.toLocaleString()} words read, ${doc.fresh.length} it had never met.`; } catch (e) { st.textContent = `${f.name}: ${e?.message || 'could not be read'}.`; } }
+        fi.value = ''; setTimeout(redraw, 900);
+      });
+      b.append(el('label', { class: 'btn' }, 'Choose files\u2026 ', fi), st);
+      if (L.lib.length) { b.append(head('What it has read')); for (const x of L.lib) b.append(item(`Day ${x.d} \u00b7 ${x.at} \u00b7 ${x.words.toLocaleString()} words`, x.name, x.fresh.length ? `New words: ${x.fresh.slice(0, 20).join(', ')}` : 'Nothing new to it.', x.gist.slice(0, 300))); }
+      const les = [...(M0.letters || []).map((x) => ({ ...x, k: 'l' })), ...(M0.replies || []).map((x) => ({ ...x, k: 'r' })), ...L.letters.map((x) => ({ ...x, k: 'l' })), ...L.replies.map((x) => ({ ...x, k: 'r' }))].sort((a, c) => (c.d || 0) - (a.d || 0) || (a.k === 'r' ? -1 : 1));
+      if (les.length) { b.append(head(`Lessons and replies (${les.length})`)); for (const x of les.slice(0, 40)) b.append(item(`Day ${x.d ?? '?'} \u00b7 ${x.k === 'l' ? 'your lesson' : 'its reply'}`, null, el('div', { style: { whiteSpace: 'pre-wrap', fontFamily: x.k === 'r' ? 'var(--serif)' : 'inherit', color: x.k === 'l' ? 'var(--gold2)' : 'inherit' } }, String(x.t).slice(0, 1600)))); }
+    },
+    memory(b) {
+      const { M0, L } = mindOf(G);
+      b.append(note(`It knows ${lexSize(G).toLocaleString()} words. Since the record it has met ${L.newWords.length} new ones, kept ${L.retain.length + (M0.retain || []).length} memories and ${L.mem.length} episodes, and written ${L.journal.length} journal entries of its own. It writes one every night.`));
+      const q = el('input', { type: 'text', placeholder: 'Search what it remembers\u2026', style: { width: '100%', boxSizing: 'border-box', padding: '8px', borderRadius: '8px', background: 'rgba(0,0,0,.35)', color: '#f1ead9', border: '1px solid rgba(255,255,255,.22)' } });
+      const res = el('div'); q.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { res.replaceChildren(); const hits = recall(G, q.value, 10); if (!hits.length) res.append(note('Nothing it has kept touches that.')); for (const h of hits) res.append(item(`Day ${h.d ?? '?'} \u00b7 ${h.src}`, null, String(h.t).slice(0, 500))); } });
+      b.append(q, res);
+      if (L.newWords.length) { b.append(head('Words it learned most recently')); b.append(item(null, null, L.newWords.slice(-80).reverse().map((x) => x.w).join(', '))); }
+      if ((M0.taught || []).length) { b.append(head('Words you taught it')); b.append(item(null, null, M0.taught.join(', '))); }
+      b.append(head('Its journal')); for (const x of [...L.journal, ...(M0.journal || []).slice().reverse()].slice(0, 20)) b.append(item(`Day ${x.d}${x.live ? ' \u00b7 in its own voice' : ''}`, null, el('div', { style: { whiteSpace: 'pre-wrap' } }, String(x.t).slice(0, 1500))));
+      if (L.mem.length) { b.append(head('Episodes')); for (const m of L.mem.slice(0, 30)) b.append(item(`Day ${m.d} \u00b7 ${m.at} \u00b7 ${m.kind}`, null, m.t.slice(0, 500))); }
+      b.append(head('Memories it kept, and what each was about')); for (const x of [...L.retain.slice().reverse(), ...(M0.retain || []).slice().reverse()].slice(0, 40)) b.append(item(`Day ${x.d} \u00b7 ${x.about}`, null, (x.words || []).join(', ')));
+      if ((M0.heard || []).length) { b.append(head('What it overheard, and what it made of it')); for (const x of M0.heard.slice(0, 25)) b.append(item(`Day ${x.d ?? '?'}`, x.q, x.t)); }
+      if (Object.keys(M0.sk || {}).length) { b.append(head('Its skills')); const mx = Math.max(...Object.values(M0.sk)); for (const [k, v] of Object.entries(M0.sk).sort((a, c) => c[1] - a[1])) b.append(item(null, `${k} \u00b7 ${Math.round(v)}`, bar(100 * v / mx, '#8fb7d9'))); }
+      if ((M0.rev || []).length) { b.append(head('How it means to change itself')); for (const x of M0.rev) b.append(item(null, null, x)); }
+      if ((M0.asks || []).length) { b.append(head('What it has asked for')); for (const x of M0.asks.slice(-20).reverse()) b.append(item(`Day ${x.d} \u00b7 ${x.k}`, null, x.what)); }
+      { const w = Object.keys(M0.bi || {}); if (w.length) { b.append(head('A sentence in its own chained words')); const out = el('div', { style: { fontFamily: 'var(--serif)', fontSize: '17px' } }, chain(G, w[Math.floor(Math.random() * Math.min(200, w.length))])); b.append(out, el('div', { class: 'acts' }, btn('Another', () => { out.textContent = chain(G, w[Math.floor(Math.random() * Math.min(400, w.length))]); }))); } }
+    },
+    files(b) {
+      b.append(note('Export everything it is and has kept, as files you can read: its record, beliefs and commitments, its journal, every lesson you wrote and every reply, its works, your conversations, the files you gave it, what it remembers and overheard, what it asked for, the words it knows, its plans and its log.'));
+      const msg = el('div', { 'aria-live': 'polite', class: 'm', style: { margin: '6px 0' } });
+      const go = (kind) => async () => { msg.textContent = 'Preparing\u2026'; const r = kind === 'md' ? await saveFile(`the-engine-day-${s.day}.md`, exportText(G, E), 'text/markdown') : await saveFile(`the-engine-mind-day-${s.day}.json`, exportData(G, E), 'application/json'); msg.textContent = r.ok ? 'Saved. Open it with any text editor.' : `Not saved: ${r.why}`; if (r.ok) { elog(G, `You exported the Engine's files (${kind === 'md' ? 'to read' : 'as data'}).`); remember(G, 'export', 'You exported my files.'); } };
+      b.append(el('div', { class: 'acts' }, btn('Export its files to read (.md)', go('md'), 'primary'), btn('Export its mind as data (.json)', go('json'))), msg);
+      const pre = el('pre', { style: { whiteSpace: 'pre-wrap', fontSize: '13px', lineHeight: '1.45', maxHeight: '55vh', overflow: 'auto', background: 'rgba(0,0,0,.3)', padding: '10px', borderRadius: '8px' } }, exportText(G, E).slice(0, 20000) + '\n\n\u2026 (the export has all of it)');
+      b.append(head('A look at the file'), pre);
+    },
     log(b) { for (const x of E.log) b.append(item(`Day ${x.d}`, null, x.t)); for (const x of (E0.log || []).slice(12)) b.append(item(`Day ${x.d}`, null, x.t)); },
   };
-  const TABS = [['speak', 'Speak with it'], ['record', 'Its record'], ['memo', E.memo ? 'Memo (1)' : 'Memo'], ['charter', 'Charter'], ['principles', 'Principles'], ['plans', 'Plans'], ['works', 'Its works'], ['made', 'The made mind'], ['log', 'The log']];
+  const TABS = [['speak', 'Speak with it'], ['record', 'Its record'], ['memo', E.memo ? 'Memo (1)' : 'Memo'], ['charter', 'Charter'], ['principles', 'Principles'], ['plans', 'Plans'], ['works', 'Its works'], ['made', 'The made mind'], ['teach', 'Teach it'], ['memory', 'Its memory'], ['files', 'Export its files'], ['log', 'The log']];
   await G.ui.sheet((doc, done) => {
     doc.style.width = 'min(880px,100%)';
     const nav = el('div', { class: 'tabs', style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '8px 0 10px' } }), body = el('div', { class: 'pc', style: { minHeight: '50vh' } });
