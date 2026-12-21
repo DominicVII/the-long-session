@@ -126,7 +126,17 @@ export class Menu {
     const fov = el('input', { type: 'range', min: '50', max: '80', step: '1', value: String(G.camRig.fovBase), 'aria-label': 'Field of view' });
     fov.addEventListener('input', () => { G.camRig.fovBase = +fov.value; st.set('fov', +fov.value); });
     set.append(el('span', null, 'Graphics'), sel, el('span', null, 'Look sensitivity'), sens, el('span', null, 'Invert look'), inv, el('span', null, 'Field of view'), fov, el('span', null, 'Volume'), vol, el('span', null, 'The clock'), spd);
-    b.append(set, el('p', { class: 'note', style: { marginTop: '14px' } }, 'Graphics changes the resolution and the post-processing at once; shadow detail and the size of the crowd follow next time the game opens. The frame rate is held by lowering the resolution when it must; if that is not enough, the game steps Graphics down a level by itself until you choose one here.'));
+    // live talk through Ollama on this machine
+    const LT = G.livetalk, lt = el('div', { class: 'set', style: { marginTop: '16px' } });
+    const ltSt = el('p', { class: 'note', 'aria-live': 'polite' }, LT.status);
+    const on = el('input', { type: 'checkbox', checked: LT.cfg.on ? true : null, 'aria-label': 'Live talk' });
+    const url = el('input', { type: 'text', value: LT.cfg.url, placeholder: 'http://127.0.0.1:11435', 'aria-label': 'Ollama address' });
+    const mdl = el('input', { type: 'text', value: LT.cfg.model, placeholder: 'llama3.2:3b (chosen for you)', 'aria-label': 'Model name' });
+    const test = el('button', { class: 'btn small', onclick: async () => { LT.set({ on: on.checked, url: url.value.trim().replace(/\/$/, ''), model: mdl.value.trim() }); ltSt.textContent = 'Checking…'; await LT.probe(true); ltSt.textContent = LT.status + (LT.up && LT.why ? ' ' + LT.why : ''); } }, 'Test');
+    on.addEventListener('change', () => { LT.set({ on: on.checked }); ltSt.textContent = LT.status; });
+    lt.append(el('span', null, 'Live talk (Ollama)'), on, el('span', null, 'Address'), url, el('span', null, 'Model'), mdl, el('span', null, ''), test);
+    const ltBox = [el('h3', { style: { margin: '18px 0 0', fontSize: '15px' } }, 'Live talk'), lt, ltSt, el('p', { class: 'note' }, 'In a conversation you can type what you say. A model running on your own computer through Ollama answers as that person, knowing who they are, how they feel about you and how they mean to vote. Nothing is sent anywhere else. On Windows, run "Fix Ollama.bat" from the game folder and leave its window open. Without it, people answer from the record. It does not work inside claude.ai.')];
+    b.append(set, ...ltBox, el('p', { class: 'note', style: { marginTop: '14px' } }, 'Graphics changes the resolution and the post-processing at once; shadow detail and the size of the crowd follow next time the game opens. The frame rate is held by lowering the resolution when it must; if that is not enough, the game steps Graphics down a level by itself until you choose one here.'));
   }
 
   tab_controls(b) {

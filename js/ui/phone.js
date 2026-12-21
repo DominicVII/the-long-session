@@ -8,7 +8,7 @@ import { drawWorld, worldPick } from './minimap.js';
 const APPS = [
   ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['wire', 'The Wire', '¶'],
   ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
-  ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['settings', 'Settings', '⚙'],
+  ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const DEFAULT_OPTS = { cable: ['Acknowledge it', 'Pass it to the Foreign advisor'], note: ['Write back warmly', 'Leave it'], press: ['Give them a line', 'Background only', 'No comment'], home: ['Have the counter look into it', 'Write back yourself'] };
@@ -174,6 +174,25 @@ export class Phone {
       b.append(el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'The annals'));
       for (const a of seed.annals) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `Day ${a.d}`), el('div', { style: { fontFamily: 'var(--serif)' } }, a.t)));
     }
+  }
+  // the lore box: what the country tells about itself, as the record holds it
+  app_lore(b) {
+    const seed = this.G.seed, L = seed.lore || {}, s = this.C.s;
+    const head = (t) => b.append(el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, t));
+    const item = (m, t) => b.append(el('div', { class: 'item' }, m ? el('div', { class: 'm' }, m) : null, el('div', { style: { fontFamily: 'var(--serif)' } }, t)));
+    let any = false;
+    if (L.note) { item(null, L.note); any = true; }
+    if ((L.greatest || []).length) { head('The greatest'); for (const t of L.greatest) item(null, t); any = true; }
+    if ((L.public || []).length) { head('What is said in public'); for (const l of L.public) item(l.d != null ? `Day ${l.d}` : null, l.t); any = true; }
+    if ((L.tales || []).length) { head('Tales of the Consular Rite'); for (const t of L.tales) item(null, t); any = true; }
+    if ((L.rite || []).length) { head('The precepts kept at the bronze'); for (const c of L.rite) item(c.by ? `Given by ${c.by}` : null, c.t); any = true; }
+    if ((L.history || []).length) { head('Earlier Congresses'); for (const h of L.history) item(`${h.c != null ? 'Congress ' + h.c : ''}${h.who ? ' · ' + h.who : ''}`, h.act); any = true; }
+    if ((seed.dynasty || []).length) { head('The house'); for (const t of seed.dynasty) item(null, t); any = true; }
+    const found = (seed.relics || []).filter((r, i) => s.relics.includes(i));
+    head(`Relics you have read (${found.length} of ${(seed.relics || []).length})`);
+    for (const r of found) item(r.t, r.d);
+    if (!found.length) b.append(el('p', { class: 'note' }, 'None yet. They are in the cases in the Statuary Corridor and the rooms off it.'));
+    if (!any) b.append(el('p', { class: 'note' }, 'This country has no lore yet. It builds from what is done and remembered.'));
   }
   app_record(b) {
     const s = this.C.s, seed = this.G.seed;

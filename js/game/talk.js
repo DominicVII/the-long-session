@@ -58,6 +58,7 @@ async function converse(G, n) {
   const said = new Set();
   const lineOf = (...keys) => { for (const k of keys) if (L[k] && !said.has(k)) { said.add(k); return L[k]; } return null; };
   let line = speak(n, greeting(G, n));
+  let youSaid = null, talkNote = null;
   for (let turn = 0; turn < 14; turn++) {
     const ch = [];
     const isMember = n.role === 'member' && house.seatOf(n.id) >= 0;
@@ -70,7 +71,19 @@ async function converse(G, n) {
     if (p?.lines && (L.thought || L.now || L.want || L.hope) && said.size < 4) ch.push({ t: n.role === 'press' ? 'Off the record — how is it out there?' : 'What is on your mind?', k: 'mind' });
     if (p?.life && !s.talked[n.id + ':life']) ch.push({ t: smallTalkQ(p.life), k: 'life' });
     ch.push({ t: n.role === 'guard' ? 'Carry on.' : 'Goodbye.', k: 'bye' });
-    const i = await ui.say({ name, role, rel: header(), line, choices: ch.map(c => ({ t: c.t, sub: c.sub })) });
+    const i = await ui.say({ name, role, rel: header(), line, you: youSaid, note: talkNote, choices: ch.map(c => ({ t: c.t, sub: c.sub })), ask: n.role === 'guard' ? null : 'Or say something in your own words…' });
+    youSaid = null; talkNote = null;
+    if (i && typeof i === 'object') {   // your own words, answered live by the model on this machine when it is there
+      const LT = G.livetalk; turn--;
+      ui.say({ name, role, rel: header(), you: `You: ${i.text}`, line: '…', choices: [{ t: '…', dis: true }] });
+      n.speak(30);
+      const r = await LT.reply(n, i.text, (t) => ui.setLine(t));
+      n.speak(Math.min(5, 0.8 + r.text.length * 0.02));
+      line = r.text; youSaid = `You: ${i.text}`;
+      if (!r.live && !G._ltHint) { G._ltHint = 1; talkNote = `Answered from the record, not live. ${r.why || ''} Live talk is in Settings.`; }
+      if (n.id != null && !s.talked[n.id + ':own:' + s.day]) { s.talked[n.id + ':own:' + s.day] = 1; C.met(n.id); C.bumpRel(n.id, 1); }
+      continue;
+    }
     const k = ch[i].k;
     if (k === 'bye') { const bye = farewell(n); speak(n, bye); ui.say({ name, role, rel: header(), line: bye, choices: [] }); await waitShort(G, 900); return; }
     if (k === 'mind') { line = speak(n, lineOf('thought', 'now', 'want', 'hope', 'vision') || 'Nothing I would say in a hallway, sir.'); continue; }
