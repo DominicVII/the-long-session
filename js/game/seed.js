@@ -187,6 +187,20 @@ export function seedFromSave(d) {
     dynasty: A(O(d.dynasty).in).map((x) => tx(x.t, 160)),
     works: A(d.works).map((x) => ({ t: x.t, ministry: x.ministry, prog: r2(x.prog) })),
     namePool: { first: [...firsts].slice(0, 140), last: [...lasts].slice(0, 160) },
+    // the stock book, the commodity board, the shops, the sides and the songs
+    market: {
+      stocks: A(O(d.mkt).stocks).map((x) => ({ k: x.k, t: x.t, px: r2(x.px), own: x.own || 0, lo: x.lo, hi: x.hi, open: x.open, chief: x.chief, rev: x.rev, debt: x.debt, why: tx(x.lastWhy, 120), series: A(x.series).slice(-20).map((q) => r2(q.px)) })),
+      px: O(O(d.mkt).px),
+      board: A(O(d.mkt).hist).filter((_, i, L) => i % Math.max(1, Math.floor(L.length / 16)) === 0).slice(-16).map((h) => h.px),
+      shops: A(O(d.mkt).shops).map((x) => ({ kind: x.kind, book: x.book, owner: x.owner, town: x.town, markup: x.markup })),
+      teams: A(O(d.mkt).teams), matches: A(O(d.mkt).matches).slice(0, 6).map((x) => ({ d: x.d, t: x.t, line: tx(x.line, 140) })),
+      songs: A(O(d.mkt).songs).slice(0, 5).map((x) => ({ d: x.d, who: x.who, title: x.title })),
+      tape: A(O(d.mkt).tape).slice(0, 8),
+    },
+    races: A(d.races).slice(-6), raceBook: A(O(d.raceBook).hist).slice(-18), termLength: d.termLength,
+    polls: A(d.polls).slice(-14).map((q) => ({ d: q.d, v: q.v, paper: q.paper, ask: q.ask })),
+    wardrobe: O(y.wardrobe), dress: d.app && typeof d.app === 'object' ? d.app : null,
+    purseLog: A(O(y.purse).log).slice(0, 10).map((x) => ({ d: x.d, t: tx(x.t, 80), a: r2(x.a) })),
   };
   return harden(clean(seed));
 }
@@ -207,6 +221,7 @@ export function harden(seed) {
   for (const key of ['hopper', 'mail', 'events', 'relics', 'staff', 'states', 'statute', 'feed', 'vox', 'wire', 'journal', 'senate', 'goals']) seed[key] = A(seed[key]);
   seed.seats = { by: {}, ...O(seed.seats) }; seed.money = { index: 100, treasury: 0, ...O(seed.money) };
   seed.world = O(seed.world); seed.realms = O(seed.realms); seed.lore = O(seed.lore); seed.town = { hh: [], blocks: [], ...O(seed.town) }; seed.engine = O(seed.engine);
+  seed.market = { stocks: [], px: {}, board: [], shops: [], teams: [], matches: [], songs: [], tape: [], ...O(seed.market) };
   seed.namePool = { first: ['Anna', 'Pieter', 'Mary', 'John'], last: ['Visser', 'Kelly', 'Ward'], ...O(seed.namePool) };
   return seed;
 }
@@ -236,6 +251,8 @@ export function freshSeed(base, { name, seedNo = (Date.now() % 100000) | 0 } = {
   s.wx = { k: 'clear', t: 68, s: s.wx?.s || 'summer' };
   for (const key of Object.keys(s.realms)) s.realms[key] = Math.round((R() - 0.4) * 60);
   for (const key of ['mail', 'events', 'relics', 'statute', 'feed', 'vox', 'wire', 'journal', 'annals', 'warLog', 'lastActs', 'rivals', 'dynasty', 'works', 'goals']) s[key] = [];
+  if (s.market) { s.market.stocks = s.market.stocks.map((x) => ({ ...x, own: 0 })); s.market.tape = []; s.market.shops = s.market.shops.map((x) => ({ ...x, owner: newName() })); s.market.matches = []; s.market.songs = []; }
+  s.races = []; s.raceBook = []; s.polls = []; s.purseLog = [];
   s.lore = {}; s.engine = {}; s.exec = {}; delete s.career; delete s.lastRace; s.lawCount = 0; s.mailWaiting = 0;
   s.town = { ...s.town, hh: s.town.hh.map((h) => ({ fam: h.fam, street: h.street, people: h.people, need: h.need, mood: 0 })) };
   return harden(s);

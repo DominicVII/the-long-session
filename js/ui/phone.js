@@ -4,9 +4,10 @@ import { $, el, clear, clamp, bus, sleep, fmtTime, dateOf, lastName } from '../u
 import { REALMS } from '../game/state.js';
 import { phoneOdds, phoneWhip, oddsWord, relWord, shortBill } from '../game/talk.js';
 import { drawWorld, worldPick } from './minimap.js';
+import { marketView } from '../game/market.js';
 
 const APPS = [
-  ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['wire', 'The Wire', '¶'],
+  ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['wire', 'The Wire', '¶'],
   ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
@@ -219,6 +220,7 @@ export class Phone {
       s.hopper.slice(0, 5).forEach((h, i) => b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, i === 0 ? 'Tomorrow' : `In ${i + 1} days`), el('div', { class: 'h' }, h.title), h.sponsor ? el('div', null, `Sponsor: ${h.sponsor}`) : null)));
     }
   }
+  app_market(b) { marketView(this.G, b, () => this.render()); }
   // the lore box: what the country tells about itself, as the record holds it
   app_lore(b) {
     const seed = this.G.seed, L = seed.lore || {}, s = this.C.s;
