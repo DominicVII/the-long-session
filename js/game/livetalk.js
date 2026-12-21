@@ -1,6 +1,7 @@
 // Live talk: say anything to anyone in your own words, answered by a model running on your own machine
 // through Ollama (the same arrangement the original game uses). Nothing is sent anywhere else. When Ollama
 // is not there, people answer from what the record says they think.
+import { systemLines as psyLines } from './psyche.js';
 import { REALMS } from './state.js';
 import { standLine } from './stance.js';
 
@@ -111,6 +112,7 @@ export class LiveTalk {
       for (const e of mm.experiences.slice(0, 3)) out.push(`Lately (day ${e.day}): ${e.t}`);
       for (const e of mm.thoughts.slice(0, 2)) out.push(`A thought you kept (day ${e.day}): ${e.t}`);
       if (mm.concepts[0]) out.push(`A name you coined and may use: ${mm.concepts[0].t} \u2014 ${mm.concepts[0].d}`); }
+    try { for (const l of psyLines(G, n)) out.push(l); } catch (e) { }
     out.push(`WORLD: ${seed.nation.name}, a republic whose public life keeps the precepts of the First Consul (a man under God, not God). God is the Most High. Money is guilders. The House, the Senate, governors and the courts are real institutions here. Never mention the real world.`);
     const realms = Object.entries(s.realms || {}).map(([k, v]) => `${REALMS[k] || k} ${v > 30 ? 'friendly' : v < -30 ? 'hostile' : 'wary'}`).join(', '); if (realms) out.push(`Foreign powers: ${realms}.`);
     out.push(`Today: day ${s.day}, ${C.time()}, weather ${G.sky?.label || 'fair'}. Approval of ${you} is ${Math.round(s.approval)} percent. Bread costs ${Number(s.bread).toFixed(2)}.`);

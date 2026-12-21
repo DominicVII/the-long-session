@@ -3,6 +3,7 @@
 // last time. People who leave office do not vanish: they keep a life in the capital or back home, and you can find
 // them. Envoys are people too: each realm's ambassador is one person with a tenure, and when they are recalled the
 // next one is somebody new who knows whom they replaced.
+import { passing as psyPassing } from './psyche.js';
 import { rng, clamp, bus, lastName, firstName } from '../util.js';
 import { REALMS } from './state.js';
 import { reg } from './careers.js';
@@ -145,9 +146,11 @@ export function recall(G, n) {
 
 // ------------------------------------------------------------------ in passing, they bring up what is theirs
 export function passingLines(G, n) {
-  const ts = topicsFor(G, n); if (!ts.length) return [];
+  const ts = topicsFor(G, n); if (!ts.length) { try { return psyPassing(G, n); } catch (e) { return []; } }
   const A = sir(G), first = (t) => String(t).split(/(?<=[.!?])\s/)[0];
-  return ts.filter((t) => ['watch', 'trade', 'town', 'think', 'now', 'realm', 'gossip'].includes(t.k)).slice(0, 3).map((t) => `${A}. ${cap(first(t.a))}`).filter((t) => t.length < 170);
+  const own = ts.filter((t) => ['watch', 'trade', 'town', 'think', 'now', 'realm', 'gossip'].includes(t.k)).slice(0, 3).map((t) => `${A}. ${cap(first(t.a))}`).filter((t) => t.length < 170);
+  try { own.push(...psyPassing(G, n)); } catch (e) { }
+  return own;
 }
 
 // ------------------------------------------------------------------ the people who left office, and where they are now
