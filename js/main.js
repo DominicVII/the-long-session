@@ -212,7 +212,10 @@ async function boot() {
   // warm up: compile shaders before the doors open
   await step(0.93, 'Lighting the lamps…');
   sky.update(0.016, clock.minute, player.body.pos, 0, true);
-  R.r.compile(scene, camera);
+  // every room, every person and every car, hidden or not, so that walking into one never stops to compile a shader
+  const warm = (async_) => { const hid = []; scene.traverse((o) => { if (!o.visible) { hid.push(o); o.visible = true; } }); try { const prev = R.r.getRenderTarget(); R.r.setRenderTarget(R.composer?.renderTarget1 || null);   // the world is drawn into the post buffer (linear, untoned): compile for that, not for the canvas
+      if (async_ && R.r.compileAsync) R.r.compileAsync(scene, camera).catch(() => { }); else R.r.compile(scene, camera); R.r.setRenderTarget(prev); } catch (e) { console.warn('warm', e); } for (const o of hid) o.visible = false; };
+  G.warmShaders = warm; warm(false);
   await step(1, 'Ready.');
   G.ready = true;
 
@@ -248,7 +251,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261221af'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261221ag'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -257,6 +260,8 @@ async function boot() {
     sound.start();
     G.running = true;
     intro(!!saved);
+    // what was built after the doors opened (the office's own rooms, the trees, the river) is warmed too, a moment later, in the background
+    setTimeout(() => warm(true), 1500); setTimeout(() => warm(true), 8000);
   };
   btn.addEventListener('click', go);
   canvas.addEventListener('click', () => { if (G.running && !coarse && !ui.busy) input.requestLock(); });

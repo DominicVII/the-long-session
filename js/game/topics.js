@@ -110,6 +110,7 @@ export function topicsFor(G, n) {
   }
   // the Academy: a fellow's own field, and what anyone has heard of what is being found out
   if (n.keeper) try { T('engine', 'How is it tonight?', keeperLine(G, n)); } catch (e) { }
+  if ((n.fellow) && G._benchQ && G.career.s.day - G._benchQ.day < 3) T('bench', 'About what I brought from the bench\u2026', G._benchQ.read);
   if (n.fellow) try { const th = academyTheory(G, n); if (th.length) T('theory', 'Who is right about it, do you think?', th.join(' ')); } catch (e) { }
   try { const v = academyVoice(G, p); if (v) T('academy', n.fellow ? 'What are you working on?' : 'What is the Academy finding out?', v); } catch (e) { }
   // what anyone may be asked
