@@ -2,7 +2,7 @@
 // navigation graph, polite avoidance, seats, knots of conversation, greetings and levels of detail;
 // and a seated House that fills for the five o'clock vote.
 import * as THREE from 'three';
-import { buildCharacter, characterGeometry, characterMaterial, randomLook } from './rig.js';
+import { buildCharacter, characterGeometry, characterMaterial, randomLook, pinFor } from './rig.js';
 import { Animator } from './anim.js';
 import { insideCapitol } from '../world/capitol.js';
 import { clamp, damp, dampAngle, lerp, rng, hashStr, bus } from '../util.js';
@@ -87,7 +87,7 @@ export function approach(s) { const k = s.kind === 'sofa' ? 0.75 : -0.62; return
 class NPC {
   constructor(cast, d) {
     this.cast = cast; this.id = d.id ?? null; this.p = d.p || null; this.name = d.name; this.role = d.role; this.kind = d.kind || d.role;
-    this.title = d.title || null; this.look = d.look; this.gait = d.gait ?? 0.5; this.seed = d.seed; this.tie = d.tie ?? 0x2a2d33; this.party = d.party || 'IND';
+    this.title = d.title || null; this.look = d.look; this.gait = d.gait ?? 0.5; this.seed = d.seed; this.tie = d.tie ?? 0x2a2d33; this.pin = d.pin || null; this.party = d.party || 'IND';
     this.pos = new THREE.Vector3(d.x, d.y, d.z); this.yaw = d.yaw ?? 0; this.vel = new THREE.Vector3();
     const r = rng(d.seed * 31 + 7); this.r = r;
     this.speed = 1.22 + r() * 0.26 - (this.look[18] ?? 0.4) * 0.12;
@@ -108,7 +108,7 @@ class NPC {
 
   ensureRig() {
     if (this.rig) return;
-    const r = buildCharacter(this.look, { detail: 2, seed: this.seed, tie: this.tie, material: characterMaterial() });
+    const r = buildCharacter(this.look, { detail: 2, seed: this.seed, tie: this.tie, pin: this.pin, material: characterMaterial() });
     r.mesh.position.copy(this.pos); this.pos = r.mesh.position; r.mesh.rotation.y = this.yaw;
     r.mesh.visible = false; r.mesh.castShadow = false;
     this.rig = r; this.geos[2] = r.mesh.geometry; this.lvl = 2;
@@ -121,7 +121,7 @@ class NPC {
   setLevel(l) {
     if (!this.rig || l === this.lvl) return;
     let fresh = false;
-    if (!this.geos[l]) { if (!this.cast.mayBuild(l)) return; this.geos[l] = characterGeometry(this.look, { detail: l, seed: this.seed, tie: this.tie }).geo; fresh = true; }
+    if (!this.geos[l]) { if (!this.cast.mayBuild(l)) return; this.geos[l] = characterGeometry(this.look, { detail: l, seed: this.seed, tie: this.tie, pin: this.pin }).geo; fresh = true; }
     // switch to the new mesh before the cache trims: built() drops levels nobody is using, and this one is now in use
     this.rig.mesh.geometry = this.geos[l]; this.lvl = l;
     if (fresh) this.cast.built(this, l);
@@ -382,6 +382,7 @@ export class Cast {
     for (const p of people) {
       const role = roleOf(p);
       const d = { id: p.id, p, name: p.name, role, look: p.look, gait: p.gait ?? 0.5, seed: (p.id * 7919) % 100003, tie: PARTY_TIE[p.party] ?? 0x2a2d33, party: p.party, x: 0, y: Y, z: 0 };
+      if ((role === 'member' || role === 'senator' || role === 'speaker') && p.state) d.pin = pinFor(p.state, role === 'senator' ? 0 : p.dist);
       if (role === 'public' || role === 'press') d.tie = [0x3a2a2a, 0x2a3a4a, 0x4a3a2a, 0x22262c][p.id % 4];
       const n = add(d);
       let home = null;

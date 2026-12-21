@@ -5,7 +5,7 @@ import { bus } from '../util.js';
 
 const IDB = 'onum-saves';
 // what each toolbar button opens in the original, by the id of the original's own button
-const TOOLS = [
+export const TOOLS = [
   ['Panels', 'uiOpenBtn', 'Your phone, as the original had it: Day, House, Vox, Post, Mail and the count'],
   ['Docket', 'uiDocketBtn', 'The bill before you, clause by clause: what each shift means, every chamber, the groups, how people read it'],
   ['Phone', 'uiPhoneBtn', 'Calls, texts, conversations and contacts'],
@@ -48,7 +48,7 @@ body.touch #classicbar{bottom:auto;top:62px;left:auto;right:max(14px,env(safe-ar
   const bar = document.createElement('div'); bar.id = 'classicbar'; bar.setAttribute('aria-label', 'The House: the original panels');
   for (const [label, id, title] of TOOLS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title; b.onclick = () => C.show(id); bar.append(b); }
   // the panels need the original beside this page; where it is not served, the toolbar stays away
-  fetch('classic.html', { method: 'HEAD' }).then((r) => { if (r.ok) (document.querySelector('#hud') || document.body).append(bar); }).catch(() => {});
+  fetch('classic.html', { method: 'HEAD' }).then((r) => { if (r.ok) { C.available = true; (document.querySelector('#hud') || document.body).append(bar); } }).catch(() => {});
 
   const wrap = document.createElement('div'); wrap.id = 'classic'; wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-label', 'The House');
   const back = document.createElement('button'); back.className = 'back'; back.type = 'button'; back.textContent = '✕ Back to the world (Esc · B)'; back.onclick = () => C.hide();

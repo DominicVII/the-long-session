@@ -9,7 +9,8 @@ const BI = Object.fromEntries(BONES.map((b, i) => [b, i]));
 
 export function unpackLook(a) {
   if (!a) a = [];
-  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !!a[10], wear: ['suit_open', 'suit_tie', 'three_piece', 'blouse_skirt'][a[11] ?? 1], faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4 };
+// women wear women's dress (blouse and skirt), men wear men's (a suit); never mixed
+  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: a[6] ? 'blouse_skirt' : ['suit_open', 'suit_tie', 'three_piece', 'suit_tie'][a[11] ?? 1], faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4 };
 }
 
 // Random look for generated extras
@@ -19,7 +20,7 @@ export function randomLook(seed, opts = {}) {
   const suits = [0x1d2330, 0x2a2d33, 0x3a3f47, 0x21262e, 0x4a3b2e, 0x2e3a4a, 0x17191d, 0x5a5e66, 0x6b5a48, 0x2f2a3a];
   const hairs = [0x1a1410, 0x3a2a20, 0x5b3d26, 0x8a6a45, 0xb9925e, 0x2b1d14, 0x6e6e6e, 0xa8a8a8, 0x7a3b1e];
   const fem = opts.fem ?? r() < 0.45;
-  return [r.pick(skins), opts.suit ?? r.pick(suits), r.pick([0xf2f2ee, 0xe8eef6, 0xf4efe3, 0xdfe7ef]), r.pick(hairs), fem ? 1.58 + r() * 0.16 : 1.68 + r() * 0.2, 0.9 + r() * 0.22, fem ? 1 : 0, r.int(0, 6), r() < 0.25 ? 1 : 0, r.pick([0x4a3a2a, 0x3d5a7a, 0x5a6a3a, 0x2a1a10]), !fem && r() < 0.25 ? 1 : 0, fem ? (r() < 0.6 ? 3 : r.int(0, 2)) : r.int(0, 2), 0.94 + r() * 0.12, 0.92 + r() * 0.14, 0.95 + r() * 0.1, 0.92 + r() * 0.16, 0.92 + r() * 0.16, 0.95 + r() * 0.1, r()];
+  return [r.pick(skins), opts.suit ?? r.pick(suits), r.pick([0xf2f2ee, 0xe8eef6, 0xf4efe3, 0xdfe7ef]), r.pick(hairs), fem ? 1.58 + r() * 0.16 : 1.68 + r() * 0.2, 0.9 + r() * 0.22, fem ? 1 : 0, r.int(0, 6), r() < 0.25 ? 1 : 0, r.pick([0x4a3a2a, 0x3d5a7a, 0x5a6a3a, 0x2a1a10]), !fem && r() < 0.25 ? 1 : 0, fem ? 3 : r.int(0, 2), 0.94 + r() * 0.12, 0.92 + r() * 0.14, 0.95 + r() * 0.1, 0.92 + r() * 0.16, 0.92 + r() * 0.16, 0.95 + r() * 0.1, r()];
 }
 
 class Mesher {
@@ -340,6 +341,15 @@ export function characterGeometry(lookArr, opts = {}) {
     const lapW = (y) => (fem ? 0.03 : 0.036) * smooth(yV, yV + 0.11, y) * (1 - 0.5 * smooth(yTop - 0.045, yTop - 0.035, y));
     overlay(yV, yTop, Vj, (y) => Vj(y) + lapW(y), lapel, 0.0034, 2, 10);
     overlay(yV, yTop, (y) => -Vj(y) - lapW(y), (y) => -Vj(y), lapel, 0.0034, 2, 10);
+    // the district pin on the wearer's left lapel
+    if (opts.pin && D < 2) {
+      const py = yTop - 0.085, px = Vj(py) + lapW(py) * 0.55, pz = torsoZ(px, py) + 0.0046, w = torsoW(py, px);
+      const disc = (r, h, col, dz, rough) => { const g = new THREE.CylinderGeometry(r, r, h, 14, 1); g.rotateX(Math.PI / 2); m.geo(g, new THREE.Matrix4().makeTranslation(px, py, pz + dz), C(col), w, rough); };
+      m.cls = 0;
+      disc(0.0098, 0.0016, 0xc9a24a, 0, 0.25);
+      disc(0.0079, 0.0018, opts.pin[0], 0.0004, 0.35);
+      disc(0.0034, 0.002, opts.pin[1], 0.0007, 0.35);
+    }
     // buttons and the front edges below them
     const btns = wear === 'suit_tie' ? [yV - 0.012, yV - 0.1] : [yV - 0.014];
     m.cls = 0;
@@ -894,6 +904,12 @@ export function characterGeometry(lookArr, opts = {}) {
   };
   return { geo, J, dims, L, sc };
 }
+
+// the lapel pin of a member's district: the state's colour in a gilt ring, the district's at its heart
+const PIN_FIELD = [0x1f3a7a, 0x7a1f2a, 0x1f5a3a, 0x5a2a6a, 0x1a1a1a, 0xa8742a, 0x2a6a7a, 0x8a3a1a, 0x3a4a8a, 0x6a1a3a, 0x2a5a2a, 0xe8e2d0];
+const PIN_HEART = [0xf2efe6, 0xc9a24a, 0xb8343a, 0x2f5fa8, 0x2e7a46, 0x101418, 0xd8b84a, 0x7a2a8a];
+const hs = (t) => { let h = 2166136261; for (const c of String(t)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+export function pinFor(state, dist) { if (!state) return null; const f = PIN_FIELD[hs(state) % PIN_FIELD.length]; let c = PIN_HEART[hs(state + '#' + (dist ?? 0)) % PIN_HEART.length]; if (c === f) c = 0xf2efe6; return [f, c]; }
 
 export function buildCharacter(lookArr, opts = {}) {
   const { geo, J, dims, L, sc } = characterGeometry(lookArr, opts);

@@ -5,6 +5,7 @@ import { REALMS } from '../game/state.js';
 import { phoneOdds, phoneWhip, oddsWord, relWord, shortBill } from '../game/talk.js';
 import { drawWorld, worldPick } from './minimap.js';
 import { marketView } from '../game/market.js';
+import { TOOLS } from '../game/classic.js';
 
 const APPS = [
   ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['wire', 'The Wire', '¶'],
@@ -70,6 +71,14 @@ export class Phone {
       grid.append(el('button', { class: 'app', onclick: () => (k === 'settings' ? (this.close(), this.G.menu.open('settings')) : k === 'offices' ? (this.close(), import('../game/offices.js').then((m) => m.officesSheet(this.G))) : this.go(k)) }, el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name), badge));
     }
     b.append(grid);
+    // the original's panels, the same as the toolbar on the screen, reachable from here by pad and key
+    if (this.G.classic?.available) {
+      const GL = { Panels: '▦', Docket: '❡', Phone: '☎', Statutes: '§', Purse: '¤', Gallery: '⌂', Ledger: '▤', Family: '♡', Pocketbook: '◫', 'District Ledger': '▥', World: '◍', Offices: '⚖', Academy: '✧', Engine: '⚙' };
+      b.append(el('div', { class: 'm', style: { margin: '14px 2px 6px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'The House'));
+      const g2 = el('div', { class: 'apps' });
+      for (const [label, id, title] of TOOLS.filter((t) => t[0] !== 'Offices')) g2.append(el('button', { class: 'app', title, onclick: () => { this.close(); this.G.classic.show(id); } }, el('span', { class: 'g', 'aria-hidden': 'true' }, GL[label] || '◆'), el('span', null, label)));
+      b.append(g2);
+    }
     const c = C.house.count();
     b.append(el('div', { class: 'item', style: { marginTop: '10px', borderBottom: 'none' } }, el('div', { class: 'm' }, `Day ${s.day} · ${dateOf(s.day, this.G.seed.clock.year0 || 1812).text}`),
       el('div', null, s.whip.result ? `${cap(shortBill(s.bill))}: ${s.whip.result.aye} to ${s.whip.result.no}, ${s.whip.result.passed ? 'carried' : 'lost'}.` : `${cap(shortBill(s.bill))} at ${fmtTime(s.bill.voteHour * 60)}: ${c.aye} aye, ${c.no} no, ${c.und} open; ${c.need} carries it.`)));
