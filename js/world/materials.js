@@ -262,7 +262,8 @@ function std(name, opts, texName, uv = 1, extra = {}) {
   const m = new THREE.MeshStandardMaterial({ ...opts, map: t.map || null, normalMap: t.normalMap || null, roughnessMap: t.roughnessMap || null });
   if (t.normalMap && extra.normalScale) m.normalScale.set(extra.normalScale, extra.normalScale);
   m.userData.uv = uv; m.name = name;
-  if (extra.outdoor) weatherable(m, extra.puddles !== false);
+  // rain wets only what is out in it: inside the building the same surface has a dry twin
+  if (extra.outdoor) { weatherable(m, extra.puddles !== false); m.userData.dry = std(name, opts, texName, uv, { ...extra, outdoor: false }); }
   return m;
 }
 
