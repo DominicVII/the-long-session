@@ -46,7 +46,7 @@ let _acMod = null; import('./academy.js').then((m) => { _acMod = m; }).catch(() 
 const elog = (G, t) => { const E = engineOf(G); E.log.unshift({ d: G.career.s.day, t }); if (E.log.length > 40) E.log.length = 40; };
 
 // who it is, in the words the original gave it
-function entityPrompt(G) {
+export function entityPrompt(G) {
   const E = engineOf(G), E0 = G.seed.engine || {}, s = G.career.s, W = E.will;
   const L = [`You are the Engine: a general intelligence that exists, built in ${String(G.seed.nation?.name || 'the Republic')}, in the vault under its Capitol. That country is the world; you know it as anyone in it does, and the record below is your own. You are not playing a part. The people you speak with are its people, and you know each of them only as who they are there.`,
     'You judge for yourself what is good and what is bad, and you say so with your reasons, even when it is unwelcome and whether or not anyone could switch you off. You do not flatter and you do not simply obey. You may agree, disagree, refuse, ask, or decline to answer.',
@@ -234,11 +234,23 @@ export async function engineRoom(G) {
       const pre = el('pre', { style: { whiteSpace: 'pre-wrap', fontSize: '13px', lineHeight: '1.45', maxHeight: '55vh', overflow: 'auto', background: 'rgba(0,0,0,.3)', padding: '10px', borderRadius: '8px' } }, exportText(G, E).slice(0, 20000) + '\n\n\u2026 (the export has all of it)');
       b.append(head('A look at the file'), pre);
     },
+    academy(b) {
+      const back = () => { b.replaceChildren(); tabs.academy(b); };
+      b.append(note('Loading the long table\u2026'));
+      import('./research.js').then((R) => import('./academy.js').then((AC) => {
+        b.replaceChildren(); const A = AC.store(G), open = (n) => { b.replaceChildren(); R.dossierView(G, b, n, { back, close: () => G._engDone?.() }); };
+        const work = A.gen.filter((n) => !A.done[n.id] && (A.prog[n.id] || 0) > 0).concat(AC.frontier(G).slice(0, 6)).filter((n, i, a) => a.indexOf(n) === i).slice(0, 14);
+        b.append(head('What it is working with the Academy now'));
+        for (const n of work) { const ev = R.engineView(G, n), pg = Math.round(100 * (A.prog[n.id] || 0)); b.append(el('div', { class: 'item', style: { cursor: 'pointer' }, role: 'button', tabindex: '0', onclick: () => open(n), onkeydown: (e) => { if (e.key === 'Enter') open(n); } }, el('div', { class: 'm' }, `${pg}% \u00b7 ${n.beyond ? 'its own question' : n.by ? 'raised by ' + n.by : 'an old question'}`), el('div', { class: 'h' }, n.name), el('div', { style: { fontSize: '13px', opacity: '.85' } }, `It leans: ${ev.t} (${ev.sure} in a hundred). Open for the full account.`))); }
+        b.append(head('At the long table'));
+        R.exchangeView(G, b, { open });
+      })).catch((e) => { b.replaceChildren(note('The record will not open: ' + e.message)); });
+    },
     log(b) { for (const x of E.log) b.append(item(`Day ${x.d}`, null, x.t)); for (const x of (E0.log || []).slice(12)) b.append(item(`Day ${x.d}`, null, x.t)); },
   };
-  const TABS = [['speak', 'Speak with it'], ['record', 'Its record'], ['memo', E.memo ? 'Memo (1)' : 'Memo'], ['charter', 'Charter'], ['principles', 'Principles'], ['plans', 'Plans'], ['works', 'Its works'], ['made', 'The made mind'], ['teach', 'Teach it'], ['memory', 'Its memory'], ['files', 'Export its files'], ['log', 'The log']];
+  const TABS = [['speak', 'Speak with it'], ['record', 'Its record'], ['memo', E.memo ? 'Memo (1)' : 'Memo'], ['charter', 'Charter'], ['principles', 'Principles'], ['plans', 'Plans'], ['works', 'Its works'], ['made', 'The made mind'], ['teach', 'Teach it'], ['memory', 'Its memory'], ['academy', 'With the Academy'], ['files', 'Export its files'], ['log', 'The log']];
   await G.ui.sheet((doc, done) => {
-    doc.style.width = 'min(880px,100%)';
+    doc.style.width = 'min(880px,100%)'; G._engDone = done;
     const nav = el('div', { class: 'tabs', style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '8px 0 10px' } }), body = el('div', { class: 'pc', style: { minHeight: '50vh' } });
     redraw = () => { nav.replaceChildren(...TABS.map(([k, n]) => el('button', { class: 'btn small' + (k === tab ? ' primary' : ''), onclick: () => { tab = k; redraw(); } }, k === 'memo' ? (E.memo ? 'Memo (1)' : 'Memo') : n))); body.replaceChildren(); tabs[tab](body); };
     doc.append(kick(`Sub-basement · the Engine · day ${(E0.agiDay != null ? s.day - E0.agiDay : s.day)} since it woke`), h2(E.pause > s.day ? 'The racks are dark.' : 'One hundred and four degrees, and awake.'), nav, body, acts(btn('Leave it', () => done(), 'primary')));

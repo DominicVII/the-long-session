@@ -9,6 +9,10 @@ import { engineOf } from './engine.js';
 import { randomLook } from '../actors/rig.js';
 import { CALC, byId as calcById, run as benchRun, summary as benchSummary, STATUS, METHOD } from './bench.js';
 
+// hooks the research layer fills in: notes as work goes on, the Engine's own questions, what a settled one shows
+export const hooks = { progress: null, settled: null, gen: null, dossier: null };
+export const node = (id) => BY[id];
+export const allNodes = () => Object.values(BY);
 const BY = {}; for (const n of NODES) BY[n[0]] = { id: n[0], f: n[1], name: n[2], k: n[3], needs: n[4], effort: n[5], blurb: n[6], q: n[7] };
 const hash = (t) => { let h = 2166136261; for (const c of String(t)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 const pickR = (a) => a[Math.floor(Math.random() * a.length)];
@@ -54,20 +58,23 @@ export function step(G, silent = false, dayNo = null) {
     const P = (1 + Math.pow(C[f], 0.75)) * (0.6 + fu) * (1 + (E ? 0.1 * st : 0)) * accel * ((f === 'cs' || f === 'eng') && E ? 1 + Math.min(p, 90) / 45 : 1);   // machines help build the next machines
     frontier(G, f).slice(0, 2).forEach((n, i) => {
       A.prog[n.id] = (A.prog[n.id] || 0) + P * (i ? 0.45 : 1) * 0.05 / Math.pow(n.effort, 1.05);
+      try { hooks.progress?.(G, n, A.prog[n.id], 'field', silent, dayNo); } catch (e) { }
       if (A.prog[n.id] >= 1) { A.done[n.id] = silent ? (dayNo || 1) : s.day; delete A.prog[n.id]; discovered(G, n, silent); }
     });
   }
   // the Engine works the open frontier too, in proportion to what it can do, and without a ceiling
-  if (E && st >= 2) { const pw = Math.min(0.22, (p / 40) * (Math.min(st, 5) / 5) * 0.03); A.gen.filter((n) => !A.done[n.id] && ready(A, n)).slice(0, 4).forEach((n) => { A.prog[n.id] = (A.prog[n.id] || 0) + pw / Math.pow(n.effort, 0.9); if (A.prog[n.id] >= 1) { A.done[n.id] = silent ? (dayNo || 1) : s.day; delete A.prog[n.id]; discovered(G, n, silent); } }); }
+  // it grows with what it can do, and what it can do grows with what is found
+  if (E && st >= 2) { const pw = Math.min(0.6, (p / 40) * (Math.min(st, 5) / 5) * 0.03 * (1 + Math.log10(1 + p / 100))); A.gen.filter((n) => !A.done[n.id] && ready(A, n)).sort((a, b) => (b.beyond ? 1 : 0) - (a.beyond ? 1 : 0)).slice(0, 4 + Math.min(4, Math.floor(p / 150))).forEach((n) => { A.prog[n.id] = (A.prog[n.id] || 0) + pw / Math.pow(n.effort, 0.9); try { hooks.progress?.(G, n, A.prog[n.id], 'engine', silent, dayNo); } catch (e) { } if (A.prog[n.id] >= 1) { A.done[n.id] = silent ? (dayNo || 1) : s.day; delete A.prog[n.id]; discovered(G, n, silent); } }); }
   genDay(G, silent ? (dayNo || 1) : s.day);
 }
 
-function genAdd(A, n) { n.short = n.short || n.name; n.gen = true; n.k = n.k || 's'; A.gen.push(n); BY[n.id] = n; return n; }
-function genId(A) { A.genN = (A.genN || 0) + 1; return 'g' + A.genN; }
+export function genAdd(A, n) { n.short = n.short || n.name; n.gen = true; n.k = n.k || 's'; A.gen.push(n); BY[n.id] = n; return n; }
+export function genId(A) { A.genN = (A.genN || 0) + 1; return 'g' + A.genN; }
 // new questions arise
 function genDay(G, today) {
   const A = G.career.s.academy, g = A.gen, s = { day: today ?? G.career.s.day }, { E, p } = engPow(G), open = g.filter((n) => !A.done[n.id]);
   if (g.length > 140) { const old = g.filter((n) => A.done[n.id]).sort((a, b) => A.done[a.id] - A.done[b.id]).slice(0, g.length - 120); for (const n of old) { g.splice(g.indexOf(n), 1); A.genGone++; } }
+  try { if (hooks.gen?.(G, A, s.day)) return; } catch (e) { }
   if (open.length >= 12) return;
   const power = 1 + p / 50, nDone = Object.keys(A.done).length;
   if (chance(0.07 * power)) {
@@ -124,6 +131,7 @@ function discovered(G, n, silent) {
     if (n.anomaly && !n.real) { if (!silent) C.wire(`The anomaly in ${FIELDS[n.f].t.toLowerCase()} was an error in the apparatus. The physics stands.`, 'The Academy'); }
     else { if (!silent) try { (GEN_FX[n.fx] || GEN_FX.none)(G, sc, E); } catch (e) { /* */ } if (n.anomaly) { n.name = `A new effect in ${FIELDS[n.f].t.toLowerCase()}`; n.short = `New ${FIELDS[n.f].t.split(' ')[0].toLowerCase()} effect`; if (!silent) C.wire(`It was real: ${n.name} needs a new term in the theory.`, 'The Academy'); } }
   }
+  try { hooks.settled?.(G, n, silent); } catch (e) { }
   if (silent) return;
   A.log.unshift({ d: s.day, id: n.id, name: n.name }); if (A.log.length > 40) A.log.length = 40;
   C.note(`The Academy: ${n.name} is settled.`);
@@ -169,6 +177,7 @@ export function academyView(G, body, opt = {}) {
   const say = el('div', { class: 'note', 'aria-live': 'polite', style: { minHeight: '1.2em', margin: '4px 0' } }, opt.msg || '');
   const redraw = (msg) => { body.innerHTML = ''; academyView(G, body, { ...opt, msg }); };
   body.append(el('p', { class: 'note', style: { margin: '0 0 6px' } }, `${nd} of ${total} questions settled. Mathematics, the physical sciences, life, mind, philosophy, society and the arts, all asking at once. Nothing the world allows is forbidden to be found; each answer waits for the ones before it. Funding a field speeds its nearest open questions for twenty-five days (3 influence; you have ${Math.round(s.influence ?? 0)}).`), say);
+  if (opt.sel && BY[opt.sel] && hooks.dossier) { hooks.dossier(G, body, BY[opt.sel], { back: () => { body.innerHTML = ''; academyView(G, body, { ...opt, sel: null }); body.scrollTop = 0; }, close: opt.close }); return; }
   if (opt.sel && BY[opt.sel]) { const n = BY[opt.sel]; body.append(el('div', { style: { margin: '8px 0', padding: '8px 12px', borderLeft: '3px solid #c9a24a' } }, el('b', null, n.name), el('span', { style: { opacity: '.7' } }, ` (${FIELDS[n.f].t})`), el('p', { style: { margin: '4px 0', fontSize: '13.5px', lineHeight: '1.5' } }, explain(G, n)), el('div', { style: { fontSize: '11.5px', opacity: '.75', margin: '2px 0 6px' } }, `In our world: ${realStatus(n)}.`), n.finding ? el('p', { style: { margin: '4px 0', fontSize: '13px' } }, `Finding: ${n.finding}`) : null, el('button', { class: 'btn small', onclick: (e) => { const ok = askFellow(G, n.f, `Explain ${n.name.toLowerCase()} to me. What do we actually know, what is still a guess, and how would we find out?`, `${G.seed.you.name} wants you to explain an Academy question: ${explain(G, n)} Explain it with the real science: the governing equations, the numbers, and a plain grade for each claim.`, explain(G, n)); if (ok) opt.close?.(); else e.target.textContent = 'No fellow is near; ask one at the Academy'; } }, 'Ask a fellow to explain it'))); }
   const groups = {}; for (const f of Object.keys(FIELDS)) (groups[FIELDS[f].g] = groups[FIELDS[f].g] || []).push(f);
   for (const [g, fs] of Object.entries(groups)) {
@@ -247,6 +256,7 @@ const READ = {
   arts: [['it is a matter of craft, and can be taught', 'it is a matter of seeing, and can only be shown']],
 };
 export function readings(G, n) {
+  if (n.rd) return [{ t: n.rd[0], k: 'a' }, { t: n.rd[1], k: 'b' }];
   if (n.anomaly) return [{ t: 'it is the instrument: a drift, a ground loop, a cable somebody kicked', k: 'inst' }, { t: 'it is the world: the theory is missing something', k: 'world' }];
   if (n.bench) return [{ t: 'the bench is right, and it is as the numbers say', k: 'a' }, { t: 'the bench leaves something out, and the truth is otherwise', k: 'b' }];
   if (n.syn) return [{ t: 'the two results really do bear on each other, and something new follows', k: 'a' }, { t: 'they only seem to touch, and nothing will come of it but papers', k: 'b' }];
