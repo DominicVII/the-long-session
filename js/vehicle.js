@@ -222,7 +222,7 @@ export class Car {
   }
   bumpTraffic(list) {
     const p = this.root.position;
-    for (const t of list) {
+    for (const t of list) { if (!t.m.visible) continue;
       const dx = p.x - t.pos.x, dz = p.z - t.pos.z, d = Math.hypot(dx, dz), R = 2.6;
       if (d > R || d < 1e-3) continue;
       const k = (R - d) / d; p.x += dx * k * 0.7; p.z += dz * k * 0.7;
@@ -234,6 +234,17 @@ export class Car {
 }
 
 // ------------------------------------------------------------------ traffic
+// who drives, when, and how often they stop: [what, from hour, to hour, stops along the route (share of a lap), seconds at a stop]
+const JOBS = [
+  ['The bread van from the bakery, on its morning round', 5.5, 13, [0.12, 0.47, 0.81], 22],
+  ['A clerk driving in to the Treasury', 7, 19, [0.3], 12],
+  ['A taxi, plying for fares', 6, 24, [0.2, 0.55, 0.9], 15],
+  ['The mail coach between the post offices', 7, 18, [0.05, 0.38, 0.7], 25],
+  ['The grain lorry from the wharf to the mills', 6, 16, [0.25, 0.75], 30],
+  ['A member\u2019s car, going to and from the Capitol', 7.5, 20.5, [0.6], 10],
+  ['The doctor on her rounds', 8, 21, [0.15, 0.5, 0.85], 35],
+  ['A builder\u2019s truck, mending the storm damage', 7, 17, [0.33, 0.66], 40],
+];
 export class Traffic {
   constructor(scene, paths, n = 7) {
     this.list = [];
@@ -242,12 +253,21 @@ export class Traffic {
     for (let i = 0; i < n; i++) {
       const rt = routes[i % routes.length]; if (!rt) break;
       const m = carMesh(paints[i % paints.length]); scene.add(m);
-      this.list.push({ m, pos: m.position, rt, s: (i * 137.5 + r() * 40) % rt.tot, v: 9 + r() * 4, vmax: 10 + r() * 4, wait: 0, yaw: 0 });
+      // every car is going somewhere for someone, in their hours, and stops where its work is
+      const J = JOBS[i % JOBS.length];
+      this.list.push({ m, pos: m.position, rt, s: (i * 137.5 + r() * 40) % rt.tot, v: 9 + r() * 4, vmax: 10 + r() * 4, wait: 0, yaw: 0, job: J[0], hours: [J[1] + (r() - 0.5) * 0.6, J[2] + (r() - 0.5) * 0.6], stops: J[3].map((f) => (f + r() * 0.08) * rt.tot), stopFor: J[4], last: -1 });
     }
   }
   at(rt, s, out) { s = ((s % rt.tot) + rt.tot) % rt.tot; for (const g of rt.segs) if (s <= g.s0 + g.l) { const u = (s - g.s0) / g.l; out.lerpVectors(g.a, g.b, u); return Math.atan2(g.b.x - g.a.x, g.b.z - g.a.z); } return 0; }
-  update(dt, block) {
+  update(dt, block, minute = 720) {
+    const h = ((minute % 1440) + 1440) % 1440 / 60;
     for (const t of this.list) {
+      // outside its hours the car is home in a garage; it comes back on its round in the morning
+      const on = h >= t.hours[0] && h < t.hours[1];
+      if (!on) { if (t.m.visible) { t.m.visible = false; t.pos.y = -50; } continue; }
+      if (!t.m.visible) { t.m.visible = true; t.pos.y = 0; }
+      // a stop on its round: the bread delivered, a fare taken, a patient seen
+      for (const sp of t.stops) { const ahead = sp - t.s; if (ahead > 0 && ahead < t.v * dt + 0.01 && t.wait <= 0) { t.wait = t.stopFor * (0.7 + Math.random() * 0.6); t.atStop = true; } }
       // keep a gap to the car ahead on the same route, and to whatever is in the road
       let gap = 1e9;
       for (const o of this.list) if (o !== t && o.rt === t.rt) { let d = o.s - t.s; if (d < 0) d += t.rt.tot; if (d < gap) gap = d; }

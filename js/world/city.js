@@ -305,6 +305,9 @@ export function buildCity(B, M) {
       const Z = (w) => fz + dir * w, face = dir > 0 ? 0 : Math.PI;            // ry that faces the street from the back
       const rk = 'shop:' + key;
       B.room(rk, name, 'Esopus, Main Street', x0, z0, x1, z1, 0.15, 0.15 + H1, { reverb: 0.25, surface: 'wood', pri: 2 });
+      { const P0 = B.places || (B.places = { shops: [], homes: [] }), id = 'sh:' + key, oz = front + (side < 0 ? 1.4 : -1.4), pz = side < 0 ? -12 : 12;
+        B.node(id + ':p', mid, 0.15, pz); B.node(id + ':o', mid, 0.15, oz); B.node(id + ':i', mid, 0.15, Z(1.6)); B.link(id + ':p', id + ':o', id + ':i');
+        P0.shops.push({ key: rk, kind: String(key).split(':')[0], name, side, p: id + ':p', i: id + ':i', work: { x: mid + Math.min(2.2, (x1 - x0) / 4), y: 0.15, z: Z(2.6), yaw: dir > 0 ? Math.PI : 0 }, seat: { x: mid - Math.min(2.4, (x1 - x0) / 4), y: 0.15, z: Z(4.2), yaw: dir > 0 ? Math.PI : 0 } }); }
       B.light(mid, 3.7, Z(5), 0xffd9a8, 14, 12, rk); if (x1 - x0 > 16) B.light(mid, 3.7, Z(15), 0xffd9a8, 12, 12, rk);
       const w = x1 - x0, dp = Math.abs(back - fz);
       const fur = (k, fn, m, u, wd, ry = 0, sc = 1) => B.instance(k, fn, m, u, 0.15, Z(wd), ry, sc, sc, sc);
@@ -403,6 +406,9 @@ export function buildCity(B, M) {
       B.roomShell(x0, z - 5, x1, z + 5, Y, H1, mat, side < 0 ? { e: [D(z, 1.5, 2.5)] } : { w: [D(z, 1.5, 2.5)] }, { floor: 'woodFloor', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
       B.box(x0, Y + H1 + 0.35, z - 5, x1, 6.5, z + 5, mat, { tag: 'building' });
       B.room(rk, 'A house on Elm Street', 'Esopus', x0, z - 5, x1, z + 5, Y, Y + H1, { reverb: 0.2, surface: 'wood', pri: 2 });
+      { const P0 = B.places || (B.places = { shops: [], homes: [] }), id = 'hm:' + i, inw = side < 0 ? -1 : 1;
+        B.node(id + ':s', 1024, 0.15, z); B.node(id + ':o', fxw - inw * 1.4, 0.15, z); B.node(id + ':i', fxw + inw * 1.8, Y, z); B.link(id + ':s', id + ':o', id + ':i');
+        P0.homes.push({ key: rk, i, s: id + ':s', i2: id + ':i', parlour: { x: fxw + inw * 3.2, y: Y, z: z + 1.2, yaw: side < 0 ? Math.PI / 2 : -Math.PI / 2 }, bed: { x: fxw + inw * 9, y: Y, z: z - 1, yaw: 0 } }); }
       { const inw = side < 0 ? -1 : 1, X = (d) => fxw + inw * d, rot = side < 0 ? -Math.PI / 2 : Math.PI / 2;   // d: depth in from the front door
         B.box(Math.min(X(1.5), X(6)), Y, z - 2.2, Math.max(X(1.5), X(6)), Y + 0.02, z + 2.2, ['carpetRed', 'carpetGreen', 'carpetBlue'][i % 3], { collide: false, cast: false });
         B.instance('sofa', G.sofa, i % 2 ? 'fabricBlue' : 'fabricRed', X(4), Y, z - 3.9, 0); P.addBox(X(4) - 1, Y, z - 4.4, X(4) + 1, Y + 0.8, z - 3.4, 'sofa');
@@ -442,6 +448,10 @@ export function buildCity(B, M) {
     B.node('esW2', 892, 0.15, 12); B.node('esM2', 980, 0.15, 12); B.node('esE2', 1060, 0.15, 12);
     B.node('elm1', 1024, 0.15, -60); B.node('elm2', 1024, 0.15, -110); B.node('wharf', E.river0 - 6, 0.6, 0);
     B.link('esW', 'esM', 'esElm', 'esE', 'wharf', 'esE2', 'esM2', 'esW2'); B.link('esElm', 'elm1', 'elm2'); B.link('esW', 'esW2');
+    // every shop door and every house door is on the walking graph, so people go in by the door
+    { const P0 = B.places || { shops: [], homes: [] }, north = ['esW', 'esM', 'esElm', 'esE'], south = ['esW2', 'esM2', 'esE2'];
+      for (const sh of P0.shops) { const pn = B.nodes.get(sh.p), L = (sh.side < 0 ? north : south).map((k) => B.nodes.get(k)).filter(Boolean).sort((a, b) => Math.abs(a.x - pn.x) - Math.abs(b.x - pn.x)); if (L[0]) B.link(sh.p, L[0].id); }
+      const elm = P0.homes.map((h) => h.s).sort((a, b) => B.nodes.get(b).z - B.nodes.get(a).z); if (elm.length) B.link('esElm', ...elm); }
     out.esopusSpawn = { x: 960, y: 0.15, z: 0 };
     out.parking.push({ x: 935, z: 3.2, yaw: Math.PI / 2 }, { x: 1040, z: -3.2, yaw: -Math.PI / 2 });
   }

@@ -438,18 +438,37 @@ export class Cast {
       const look = randomLook(4400 + i * 13, { suit: 0x161b26, fem: i === 2 }); look[2] = 0xc9d6e6;
       const pg = person('guard:' + i, 'Officer of the Capitol Police', look, null, 'Sir. All quiet on this door.');
       const n = add({ id: 'guard:' + i, p: pg, name: pg.name, title: 'Capitol Police', role: 'guard', look, gait: 0.6, seed: 4400 + i, tie: 0x0d0d10, party: 'IND', x, y, z, yaw });
-      n.homeGoal = spotGoal(x, y, z, yaw, 'guard' + i);
+      n.homeGoal = spotGoal(x, y, z, yaw, 'guard' + i); n.dayWatch = i % 2 === 0;   // the day watch goes home at ten; the long watch stands the night
     }
     // pages and staffers on errands inside; visitors outside when it is dry
     const inside = ['rot', 'rotE', 'rotW', 'rotN', 'rotS', 'cor1', 'cor3', 'wh1', 'wh2', 'nh1', 'xc', 'xcE', 'xcW', 'sh1', 'gN', 'por'].filter(id => this.B.nodes.has(id));
     const outside = ['pl', 'plN', 'plS', 'poolN', 'poolS', 'plNE', 'plSE', 'st1', 'st1n', 'st1s'].filter(id => this.B.nodes.has(id));
     const esop = ['esW', 'esM', 'esE', 'esElm', 'esW2', 'esM2', 'esE2', 'elm1', 'elm2', 'wharf'].filter(id => this.B.nodes.has(id));
     this.wanderSets = { in: inside, out: outside, esopus: esop };
-    for (let i = 0; i < (esop.length ? 10 : 0); i++) {
+    // Esopus: every neighbour has a trade, a shop or a hall they work in, hours, a house on Elm Street and an evening
+    const PL = this.B.places || { shops: [], homes: [] };
+    const TRADE = { bakery: ['Baker', 5.5, 14], cafe: ['Keeps the café', 7, 19], barber: ['Barber', 9, 18], apothecary: ['Apothecary', 8.5, 18], tailor: ['Tailor and cutter', 9, 18], iron: ['Ironmonger', 8, 17.5], courier: ['Printer at the Courier', 7, 16], hotel: ['Desk clerk at the hotel', 7, 19], grocer: ['Grocer', 7, 18], chandlery: ['Chandler', 8, 17], market: ['Stallholder on Market Row', 6, 14], wharf: ['Weighman at the Grain Exchange', 6, 15], parish: ['Sexton of the parish', 7, 17], union: ['Organiser for Local 7', 9, 18], campaign: ['Volunteer at the campaign office', 9, 19], counter: ['Clerk at your district counter', 8.5, 17], townhall: ['Clerk of the town', 8.5, 17], shop: ['Shop assistant', 8, 18] };
+    const nT = esop.length ? Math.max(10, Math.min(18, PL.shops.length)) : 0;
+    const cafe = PL.shops.find((x) => x.kind === 'cafe'), wharfN = this.B.nodes.get('wharf'), parish = PL.shops.find((x) => x.kind === 'parish');
+    for (let i = 0; i < nT; i++) {
       const look = randomLook(9100 + i * 29), nd = this.B.nodes.get(esop[i % esop.length]);
-      const pt = person('town:' + i, 'A neighbour in Esopus', look, 'Esopus', 'The water came up to the second step, sir.');
-      const n = add({ id: 'town:' + i, p: pt, name: pt.name, title: 'Your neighbour in Esopus', role: 'town', look, gait: 0.48 + (i % 3) * 0.05, seed: 9100 + i, tie: [0x3a2a2a, 0x2a3a4a, 0x4a3a2a][i % 3], party: 'IND', x: nd.x + (i % 3) - 1, y: nd.y, z: nd.z });
+      const sh = PL.shops[i % Math.max(1, PL.shops.length)], hm = PL.homes[i % Math.max(1, PL.homes.length)];
+      const [trade, start, end] = TRADE[sh?.kind] || TRADE.shop;
+      const pt = person('town:' + i, `${trade}, Esopus`, look, 'Esopus', 'The water came up to the second step, sir.');
+      const n = add({ id: 'town:' + i, p: pt, name: pt.name, title: sh ? `${trade} · ${sh.name}` : 'Your neighbour in Esopus', role: sh && hm ? 'worker' : 'town', look, gait: 0.48 + (i % 3) * 0.05, seed: 9100 + i, tie: [0x3a2a2a, 0x2a3a4a, 0x4a3a2a][i % 3], party: 'IND', x: nd.x + (i % 3) - 1, y: nd.y, z: nd.z });
       n.wset = 'esopus';
+      if (sh && hm) {
+        const st = start + ((i * 7) % 3) * 0.25, en = end + ((i * 5) % 3) * 0.25;
+        const homeIn = { ...hm.parlour, x: hm.parlour.x + ((i % 3) - 1) * 0.7 }, enter = { x: homeIn.x, y: homeIn.y, z: homeIn.z };
+        const workAt = PL.shops.filter((x) => x === sh).length ? { ...sh.work, x: sh.work.x + ((Math.floor(i / PL.shops.length)) * 1.2) } : sh.work;
+        const eve = i % 3 === 0 && wharfN ? { x: wharfN.x + (i % 4), y: wharfN.y, z: wharfN.z + ((i % 5) - 2), what: 'at the wharf, watching the river' } : i % 3 === 1 && cafe ? { ...cafe.seat, what: 'at the café after work' } : parish ? { ...parish.seat, what: 'at the parish for the evening office' } : null;
+        n.job = { trade, place: sh.name, kind: sh.kind, start: st, end: en, home: `the ${['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'][hm.i] || 'last'} house on Elm Street`,
+          g: { work: { type: 'spot', key: 'work:' + i, ...workAt, enter }, lunch: cafe && sh !== cafe ? { type: 'spot', key: 'lunch:' + i, ...cafe.seat, x: cafe.seat.x + (i % 3) * 0.8, enter } : null,
+            eve: eve ? { type: 'spot', key: 'eve:' + i, x: eve.x, y: eve.y, z: eve.z, yaw: eve.yaw ?? 0, enter } : null, home: { type: 'spot', key: 'home:' + i, ...homeIn, enter }, bed: { type: 'gone', key: 'bed:' + i, exit: { x: hm.bed.x, y: hm.bed.y, z: hm.bed.z }, enter } }, eveWhat: eve?.what || 'at home' };
+        const fmt = (h) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+        pt.role = `${trade} at ${sh.name}`; pt.lines = pt.lines || {};
+        pt.lines.bio = `${pt.name}, ${trade.toLowerCase()} at ${sh.name} in Esopus, ${fmt(st)} to ${fmt(en)}. Lives in ${n.job.home}. After work: ${n.job.eveWhat}.`;
+      }
     }
     for (let i = 0; i < 9; i++) {
       const look = randomLook(7000 + i * 17);
@@ -457,6 +476,13 @@ export class Cast {
       const pp = person('page:' + i, ['Page of the House', 'Staffer', 'Clerk of the House'][i % 3], look, null, 'Sir. I am on an errand for the Clerk.');
       const n = add({ id: 'page:' + i, p: pp, name: pp.name, title: pp.role, role: 'wander', look, gait: 0.5 + (i % 3) * 0.1, seed: 7000 + i, tie: [0x2a2d33, 0x6b3fa0, 0xa45f27, 0x1c5f66][i % 4], party: 'IND', x: nd.x + (i % 2) * 0.6, y: nd.y, z: nd.z });
       n.wset = 'in';
+      // a post and the errands that go out from it
+      const kind = i % 3, post = ['cor1', 'cor3', 'wh1'].find((k) => this.B.nodes.has(k)) || inside[0];
+      const ERR = [['sh1', 'a message for the Secretary of the Senate'], ['xc', 'the day\u2019s papers for the Executive Wing'], ['nh1', 'the Clerk\u2019s copy of the calendar to the North Hall'], ['rot', 'a visitor\u2019s pass to the Rotunda desk'], ['gN', 'the gallery list to the doorkeeper'], ['xcW', 'a member\u2019s note to the cloakroom'], ['wh2', 'the hopper\u2019s new bills to the West Hall'], ['por', 'the post to the portico'], ['rotN', 'the roll for the Sergeant at Arms']].filter(([k]) => this.B.nodes.has(k));
+      const mine = ERR.filter((_, j) => (j + i) % 3 !== 0).slice(0, 4), postName = ['the Clerk\u2019s office', 'the Sergeant at Arms\u2019 desk', 'the Speaker\u2019s rooms'][kind];
+      const stops = []; for (const e of mine) stops.push([post, `back at ${postName}`], [e[0], `carrying ${e[1]}`]);
+      n.job = { trade: pp.role, place: postName, start: 8, end: 19.5, stops };
+      pp.lines = pp.lines || {}; pp.lines.bio = `${pp.name}, ${pp.role.toLowerCase()}, posted to ${postName}, 8:00 to 19:30. Runs: ${mine.map((e) => e[1]).join('; ')}.`;
     }
     for (let i = 0; i < 8; i++) {
       const look = randomLook(8100 + i * 23);
@@ -464,6 +490,12 @@ export class Cast {
       const pv = person('visitor:' + i, 'A visitor to the Capitol', look, null, 'Is that \u2014 it is. We came all this way, sir.');
       const n = add({ id: 'visitor:' + i, p: pv, name: pv.name, title: 'Visiting the Capitol', role: 'tourist', look, gait: 0.45, seed: 8100 + i, tie: 0x3a2a2a, party: 'IND', x: nd.x, y: nd.y, z: nd.z });
       n.wset = 'out';
+      // a visitor came for a reason, and sees the Capitol in an order
+      const STATES = ['Havenport', 'Meriden', 'Zeeland', 'Riverbend', 'Marion', 'Coalport', 'Grantham', 'Vlissingen'], why = ['to see the House vote', 'on a school trip, the teacher counting heads', 'to petition their member about the frost relief', 'for the anniversary of the First Consul', 'to see the Bronze', 'on a honeymoon, of all things', 'to deliver a letter by hand', 'because their grandfather built the dome'][i % 8];
+      const TOUR = [['por', 'reading the inscription on the portico'], ['pl', 'on the plaza, taking it in'], ['plN', 'at the north fountain'], ['poolN', 'by the reflecting pool'], ['st1', 'on the East Steps'], ['plS', 'at the south lawn'], ['poolS', 'looking back at the dome from the pool']].filter(([k]) => this.B.nodes.has(k));
+      const from = STATES[i % STATES.length];
+      n.job = { trade: 'Visitor', place: 'the Capitol grounds', start: 9, end: 18, stops: TOUR.slice(i % 3).concat(TOUR.slice(0, i % 3)) };
+      pv.lines = pv.lines || {}; pv.lines.bio = `${pv.name}, visiting from ${from} ${why}. Here 9:00 to 18:00 on a dry day.`; n.title = `Visitor from ${from}`;
     }
     // lay out each knot as a ring facing inward, sized to the people who use it
     const byKnot = new Map();
@@ -480,6 +512,8 @@ export class Cast {
   wetNow() { return !!this.wet; }
   exitFor(n) { const e = this.exits[(n.seed >>> 0) % Math.max(1, this.exits.length)] || { x: 128, y: 0.15, z: 0 }; return { x: e.x + ((n.seed % 7) - 3) * 0.8, y: e.y, z: e.z + ((n.seed % 5) - 2) * 0.8 }; }
   wanderGoal(n, place = false) {
+    // someone with a job goes where it sends them, in order, and says what they are about
+    const J = n.job; if (J?.stops?.length) { J.i = ((J.i ?? Math.floor(n.r() * J.stops.length)) + 1) % J.stops.length; const [id, what] = J.stops[J.i], nd = this.B.nodes.get(id); if (nd) { n.doing = what; return { type: 'wander', key: 'w:' + id + ':' + J.i + ':' + Math.floor(n.r() * 1e6), x: nd.x + (n.r() - 0.5) * 1.6, y: nd.y, z: nd.z + (n.r() - 0.5) * 1.6, yaw: n.r() * 6.28 }; } }
     const set = this.wanderSets[n.wset] || this.wanderSets.in, id = set[Math.floor(n.r() * set.length)], nd = this.B.nodes.get(id);
     const g = { type: 'wander', key: 'w:' + id + ':' + Math.floor(n.r() * 1e6), x: nd.x + (n.r() - 0.5) * 2.4, y: nd.y, z: nd.z + (n.r() - 0.5) * 2.4, yaw: n.r() * 6.28 };
     return g;
@@ -488,6 +522,13 @@ export class Cast {
 
   // ---- the day, by the clock
   goalFor(n, m) {
+    const g = this._goalFor(n, m), h = ((m % 1440) + 1440) % 1440 / 60;
+    // what everyone with a fixed post is doing, said plainly
+    const R = { member: () => g === n.voteGoal ? 'in the chamber for the vote' : g === n.afterGoal ? 'done for the day, in the cloakroom' : 'at work: the House and their committee', senator: () => 'at work in the Senate', justice: () => 'at work: the Court is sitting', marshal: () => 'at work: keeping the Court', speaker: () => 'at work: in the chair', press: () => g === n.voteGoal ? 'in the gallery for the vote' : 'at work: filing for the late edition', cabinet: () => 'at work in the Executive Wing', civ: () => 'at work at their post', envoy: () => 'here on their government\u2019s business', staff: () => 'at work: your staff, at their desk', public: () => 'waiting to see their member' };
+    if (R[n.role]) n.doing = g?.type === 'gone' ? (h < 12 ? 'not in yet' : 'gone home for the day') : R[n.role]();
+    return g;
+  }
+  _goalFor(n, m) {
     if (n.script) return n.script;
     const h = ((m % 1440) + 1440) % 1440 / 60;
     const GONE = { type: 'gone', key: 'gone' };
@@ -501,10 +542,17 @@ export class Cast {
       case 'public': if (h < 9 || h >= 18.5) return GONE; return this.wet ? n.wetGoal : n.dryGoal;
       case 'cabinet': case 'envoy': case 'civ': return h < 8 || h >= 20 ? GONE : home;
       case 'staff': return h < 7.75 || h >= 21 ? GONE : home;
-      case 'guard': return home;
+      case 'guard': n.doing = n.dayWatch ? 'on the day watch' : 'on the long watch'; return n.dayWatch && (h < 6 || h >= 22) ? GONE : home;
       case 'wander': return h < 8 || h >= 19.5 ? GONE : (n.goal?.type === 'wander' ? n.goal : { type: 'wander', key: 'wander' });
       case 'tourist': return this.wet || h < 9 || h >= 18 ? GONE : (n.goal?.type === 'wander' ? n.goal : { type: 'wander', key: 'wander' });
       case 'town': return n.goal?.type === 'wander' ? n.goal : { type: 'wander', key: 'wander' };
+      case 'worker': {
+        const J = n.job, G2 = J.g;
+        if (h >= J.start - 0.35 && h < J.end) { n.doing = `at work: ${J.trade.toLowerCase()} at ${J.place}`; if (G2.lunch && J.end - J.start > 7 && h >= 12.5 && h < 13.1) { n.doing = 'at lunch at the café'; return G2.lunch; } return G2.work; }
+        if (h >= J.end && h < J.end + 1.6 && G2.eve) { n.doing = J.eveWhat; return G2.eve; }
+        if (h >= 6 && h < 22.5) { n.doing = `at home in ${J.home}`; return G2.home; }
+        n.doing = `asleep in ${J.home}`; return G2.bed;
+      }
     }
     return home;
   }
