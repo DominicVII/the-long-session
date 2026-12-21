@@ -63,7 +63,10 @@ async function converse(G, n) {
   const lineOf = (...keys) => { for (const k of keys) if (L[k] && !said.has(k)) { said.add(k); return L[k]; } return null; };
   // their own mind: how they feel this minute, and whether they are even listening
   const M = G.minds, feel = p && M ? M.feel(p) : null, inner = p && M ? (M.of(p).brain.inner || M.innerLine(p)) : null;
-  let line = speak(n, (feel && feel.attend < -0.2 && inner ? `(${inner}.) ` : '').replace(/\.\.\) /, '.) ') + greeting(G, n));
+  let line = (feel && feel.attend < -0.2 && inner ? `(${inner}.) ` : '').replace(/\.\.\) /, '.) ') + greeting(G, n);
+  // their default speech is their own, live: the greeting and what is on their mind come from the model when it is there
+  let liveAsk = G.livetalk?.up && !G._firstSay ? { ins: `${G.seed.you.name} (${G.address}) has just walked up to you ${n.roomKey ? 'here' : ''}. Greet them and say what is on your mind right now, in one to three sentences, in your own voice.`, fb: line } : null;
+  if (!liveAsk) speak(n, line); else line = '\u2026';
   let youSaid = null, talkNote = null;
   for (let turn = 0; turn < 14; turn++) {
     const ch = [];
@@ -77,7 +80,9 @@ async function converse(G, n) {
     if (p?.lines && (L.thought || L.now || L.want || L.hope) && said.size < 6) ch.push({ t: n.role === 'press' ? 'Off the record — how is it out there?' : 'What is on your mind?', k: 'mind' });
     if (p?.life && !s.talked[n.id + ':life']) ch.push({ t: smallTalkQ(p.life), k: 'life' });
     ch.push({ t: n.role === 'guard' ? 'Carry on.' : 'Goodbye.', k: 'bye' });
-    const i = await ui.say({ name, role, rel: header(), line, you: youSaid, note: talkNote, choices: ch.map(c => ({ t: c.t, sub: c.sub })), ask: n.role === 'guard' ? null : 'Or say something in your own words…' });
+    const sayP = ui.say({ name, role, rel: header(), line, you: youSaid, note: talkNote, choices: ch.map(c => ({ t: c.t, sub: c.sub })), ask: n.role === 'guard' ? null : 'Or say something in your own words…' });
+    if (liveAsk) { const la = liveAsk; liveAsk = null; n.speak(20); G.livetalk.line(n, la.ins, la.fb, (t) => ui.setLine(t)).then((r) => { ui.setLine(r.text); n.speak(Math.min(5, 0.8 + r.text.length * 0.03)); G.voices?.say(n, r.text); }); }
+    const i = G._firstSay ? (ui.endTalk && null, { text: (() => { const t = G._firstSay; G._firstSay = null; return t; })() }) : await sayP;
     youSaid = null; talkNote = null;
     if (i && typeof i === 'object') {   // your own words, answered live by the model on this machine when it is there
       const LT = G.livetalk; turn--;
@@ -95,7 +100,7 @@ async function converse(G, n) {
     }
     const k = ch[i].k;
     if (k === 'bye') { const bye = farewell(n); speak(n, bye); ui.say({ name, role, rel: header(), line: bye, choices: [] }); await waitShort(G, 900); return; }
-    if (k === 'mind') { const told = lineOf('thought', 'now', 'want', 'hope', 'vision'); const mm = p && M ? M.of(p) : null; line = speak(n, told || (mm && (mm.thoughts[0]?.t || mm.brain.inner)) || 'Nothing I would say in a hallway, sir.'); if (p && M) M.train(p, { intent: 'question', aboutThem: true }); continue; }
+    if (k === 'mind') { const told = lineOf('thought', 'now', 'want', 'hope', 'vision'); const mm = p && M ? M.of(p) : null; const fb = told || (mm && (mm.thoughts[0]?.t || mm.brain.inner)) || 'Nothing I would say in a hallway, sir.'; if (p && M) M.train(p, { intent: 'question', aboutThem: true }); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks what is on your mind. Tell them, honestly and in your own voice, in two to four sentences.`, fb }; line = '\u2026'; } else line = speak(n, fb); continue; }
     if (k === 'life') { line = speak(n, smallTalkA(p)); s.talked[n.id + ':life'] = 1; if (n.id != null) C.bumpRel(n.id, 4); continue; }
     if (k === 'brief') { line = speak(n, brief(G, n.staff?.k)); continue; }
     if (k === 'next') { line = speak(n, nextThing(G)); continue; }

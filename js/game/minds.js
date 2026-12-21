@@ -190,7 +190,7 @@ export class Minds {
     v.replies.push(r); if (v.replies.length > 40) v.replies.shift();
     this.remember(p, 'experience', `I answered on Vox: \u201c${r.t.slice(0, 100)}\u201d`); bus.emit('vox', v);
     const LT = this.G.livetalk;
-    if (LT?.up && !LT.busy && Math.random() < 0.5) {
+    if (LT?.up && !LT.busy) {   // live talk through Vox: whenever the model is there and free, the answer is written live
       try {
         const thread = [v.mine ? `${this.G.seed.you.name}: ${v.t}` : `${this.postBy(v)?.name || 'Someone'}: ${v.t}`, ...v.replies.slice(-5, -1).map((q) => `${q.by === 0 ? this.G.seed.you.name : this.G.career.person(q.by)?.name || 'Someone'}: ${q.t}`)].join('\n');
         LT.busy = true; const t = await LT.chat([{ role: 'system', content: LT.system({ p, id: p.id, name: p.name, role: p.role }) + '\nYou are writing a short public reply on Vox, the Republic\u2019s public feed. One or two sentences, in your own voice, no hashtags.' }, { role: 'user', content: `The thread so far:\n${thread}\nWrite your reply.` }], { max: 70, ms: 25000 });
