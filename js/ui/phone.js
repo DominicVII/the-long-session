@@ -187,6 +187,22 @@ export class Phone {
     for (const e of s.events) rows.push({ fixed: true, h: e.hour ?? 12, span: hr(e.hour ?? 12), t: e.t, sub: e.d, done: e.state === 'done', missed: e.state === 'missed', where: e.room === 'district' ? 'Esopus, by the River Road' : e.room === 'exec' ? 'Your office' : '' , by: e.by });
     if (s.bill) rows.push({ fixed: true, h: s.bill.voteHour, span: hr(s.bill.voteHour), t: `The House votes on the ${s.bill.title}`, sub: s.whip.result ? `It ${s.whip.result.passed ? 'passed' : 'failed'}, ${s.whip.result.aye} to ${s.whip.result.no}.` : 'Members take their seats from half past four.', done: !!s.whip.result, where: 'The House Floor' });
     rows.push({ h: 22, span: hr(22), t: 'The day ends', sub: 'Or earlier, when you go to bed at the Residence.', where: '' });
+    // what each thing is about, and what turns on it
+    const whip = this.C.house.count ? this.C.house.count() : null, act = s.desk[0], seed = G.seed;
+    const ctx = {
+      desk: act ? [`The ${act.title} has passed both chambers${act.house ? ` (House ${act.house[0]}–${act.house[1]}${act.senate ? `, Senate ${act.senate[0]}–${act.senate[1]}` : ''})` : ''} and waits for your signature.`, act.clauses?.length ? 'It provides: ' + act.clauses.join('; ') + '.' : '', act.note || '', 'Sign it and it is law. Veto it and it goes back; its sponsors will remember either way.'] : ['Nothing is waiting for your signature.'],
+      cabinet: ['Your staff sit with you and you settle the day in turn: the phones before the vote, the grain reserve, how to receive the delegation, whether cameras come to the river.', 'Each choice moves bread, the treasury, your approval or a foreign realm, and each stops being available once its hour has passed.'],
+      press: [`The reporters put questions about the ${s.bill?.title || 'bill'} and the day's troubles. Anything you promise there is written in your journal.`, 'A promise kept raises approval and standing; a promise broken costs both.'],
+      mail: [`${this.C.unread()} letters, cables and notes are waiting. ${s.mail.filter((m) => !m.answered).slice(0, 3).map((m) => m.from).filter(Boolean).join(', ') || ''}`.trim(), 'Each answer moves how the sender feels about you; cables from the realms move relations.'],
+    };
+    for (const r of rows) {
+      const k = /desk/.test(r.t) ? 'desk' : /cabinet/i.test(r.t) ? 'cabinet' : /Press Room/.test(r.t) ? 'press' : /inbox/.test(r.t) ? 'mail' : null;
+      if (k) r.ctx = ctx[k].filter(Boolean);
+    }
+    for (const r of rows) if (r.fixed && !r.ctx && /House votes/.test(r.t)) {
+      const b2 = s.bill; r.ctx = [b2.why || '', b2.clauses?.length ? 'It provides: ' + b2.clauses.join('; ') + '.' : '', `${b2.sponsor ? 'Sponsor: ' + b2.sponsor + (b2.state ? ' of ' + b2.state : '') + '. ' : ''}${b2.stakes ? 'Stakes: ' + b2.stakes + '.' : ''}`, whip && !s.whip.result ? `The count now: ${whip.aye} aye, ${whip.no} no, ${whip.und ?? whip.maybe ?? ''} undecided of ${seed.seats?.total || ''}. Talk to members before the roll is called to move it.`.replace(/, +undecided of +\./, '.') : '', 'If it carries, your approval rises and its sponsor warms to you. If it fails, both fall.'].filter(Boolean);
+    }
+    for (const r of rows) if (r.fixed && !r.ctx) r.ctx = [r.sub || '', /Travel/.test(r.t) ? 'Drive the River Road to Esopus (or have the car brought round from the phone). Knock on the doors along Elm Street and hear what the storm took. Going raises approval at home; staying away is noticed.' : /delegation/i.test(r.t) ? 'They come to your office with a letter and an ask. You can give, hold firm or send them away; the realm\u2019s relation, the price of bread and the mood of the country all move with the answer.' : ''].filter(Boolean);
     rows.sort((a, c) => a.h - c.h);
     b.append(el('p', { class: 'note', style: { margin: '0 0 8px' } }, `Day ${s.day} · it is ${fmtTime(now)}.`));
     for (const r of rows) {
@@ -194,7 +210,8 @@ export class Phone {
       b.append(el('div', { class: 'item', style: { opacity: r.done ? '0.6' : '1' } },
         el('div', { class: 'm' }, `${r.span}${r.where ? ' · ' + r.where : ''}${r.by ? ' · ' + r.by : ''}`),
         el('div', { class: 'h', style: { textDecoration: r.done ? 'line-through' : 'none' } }, r.t),
-        r.sub ? el('div', null, r.sub) : null,
+        r.sub && !r.ctx ? el('div', null, r.sub) : null,
+        r.ctx?.length ? el('details', { style: { margin: '4px 0' } }, el('summary', { style: { cursor: 'pointer', color: 'var(--gold2)', fontSize: '13px' } }, 'What this is about'), ...r.ctx.map((t) => el('p', { style: { margin: '6px 0 0', fontSize: '14px', lineHeight: '1.45' } }, t))) : null,
         el('div', { class: 'm', style: { color: r.done ? '#8fd19e' : r.missed || late ? '#f0a08c' : 'var(--dim)' } }, r.done ? 'Done' : r.missed ? 'Missed' : late ? 'The hour has passed' : 'Open')));
     }
     if ((s.hopper || []).length) {
