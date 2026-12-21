@@ -247,8 +247,9 @@ export class Props {
 // ---------------- Cloth (flags) ----------------
 export class Cloth {
   // w,h in meters; nx,ny particles. Pinned along the left edge (pole side).
-  constructor(w, h, nx, ny, texture) {
-    this.w = w; this.h = h; this.nx = nx; this.ny = ny;
+  // top: also hold the top edge, as a ceremonial flag hangs from a crossbar indoors
+  constructor(w, h, nx, ny, texture, top = false) {
+    this.top = top; this.w = w; this.h = h; this.nx = nx; this.ny = ny;
     const geo = this.geo = new THREE.PlaneGeometry(w, h, nx - 1, ny - 1);
     geo.translate(w / 2, -h / 2, 0);
     const n = nx * ny; this.p = new Float32Array(n * 3); this.o = new Float32Array(n * 3);
@@ -266,7 +267,7 @@ export class Cloth {
     const { nx, ny, p, o } = this; const n = nx * ny;
     const g = -9.8 * dt * dt * 0.9;
     for (let i = 0; i < n; i++) {
-      const col = i % nx; if (col === 0) continue;
+      const col = i % nx; if (col === 0 || (this.top && i < nx)) continue;
       const ix = i * 3;
       const flutter = Math.sin(this.t * 7 + col * 0.9 + Math.floor(i / nx) * 0.5) * 0.4 + Math.sin(this.t * 13.1 + col * 1.7) * 0.2;
       const ax = windX * strength * (1.0 + flutter * 0.2), az = (windZ + flutter) * strength * 0.9;
@@ -277,8 +278,8 @@ export class Cloth {
     for (let it = 0; it < 4; it++) {
       for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
         const i = y * nx + x;
-        if (x < nx - 1) this._c(i, i + 1, this.rest, x === 0);
-        if (y < ny - 1) this._c(i, i + nx, this.restY, x === 0);
+        if (x < nx - 1) this._c(i, i + 1, this.rest, x === 0 || (this.top && y === 0));
+        if (y < ny - 1) this._c(i, i + nx, this.restY, x === 0 || (this.top && y === 0));
       }
     }
     const pos = this.geo.attributes.position;
@@ -289,7 +290,7 @@ export class Cloth {
     const p = this.p, ia = a * 3, ib = b * 3;
     const dx = p[ib] - p[ia], dy = p[ib + 1] - p[ia + 1], dz = p[ib + 2] - p[ia + 2];
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, diff = (d - rest) / d;
-    const pinB = (b % this.nx) === 0;
+    const pinB = (b % this.nx) === 0 || (this.top && b < this.nx);
     if (pinA && pinB) return;
     if (pinA) { p[ib] -= dx * diff; p[ib + 1] -= dy * diff; p[ib + 2] -= dz * diff; }
     else if (pinB) { p[ia] += dx * diff; p[ia + 1] += dy * diff; p[ia + 2] += dz * diff; }

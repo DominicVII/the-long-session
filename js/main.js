@@ -232,7 +232,7 @@ async function boot() {
   $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261221j'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261221k'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -507,7 +507,10 @@ async function boot() {
     subEl.append(text); subEl.style.opacity = 1; clearTimeout(subT); subT = setTimeout(() => { subEl.style.opacity = 0; }, 1800 + text.length * 55);
   });
   bus.on('notify', (n) => { ui.toast(el('span', null, n.from ? el('b', { class: 'from' }, n.from + ' · ') : '', n.text), 'gold', Math.min(9000, 3500 + (n.text || '').length * 45)); phone.push(n); });
-  bus.on('ui', (on) => { $('#app').classList.toggle('busy', !!on); if (!on) { input.edge.clear(); if (G.running && !coarse && !menu.isOpen) input.requestLock(); } });
+  // the mouse goes back into the game only when nothing is open: one panel often hands straight on to another
+  // (the desk to its computer), and capturing it in between left the pointer dead over the second
+  bus.on('ui', (on) => { $('#app').classList.toggle('busy', !!on); if (on) { input.releaseLock(); return; } input.edge.clear(); setTimeout(() => { if (G.running && !coarse && !menu.isOpen && !ui.busy) input.requestLock(); }, 180); });
+  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && (ui.busy || menu.isOpen)) input.releaseLock(); });
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.running && !coarse && !ui.busy && !menu.isOpen && !G.testing) menu.open(); });
   bus.on('crash', (imp) => { camRig.shake(clamp(imp / 14, 0.15, 0.8)); });
   bus.on('ped', (n) => { cast.bark(n, 'bump', true); G.career.nudge('approval', -0.05, 0, 100); });
