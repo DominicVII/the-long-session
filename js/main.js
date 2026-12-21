@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { nightly } from './game/enginemind.js';
 import { standSheet, standDue } from './game/stance.js';
+import { startClassic, keepOriginal } from './game/classic.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Renderer } from './render/renderer.js';
 import { buildMaterials } from './world/materials.js';
@@ -80,7 +81,7 @@ async function boot() {
   }
   // a different world needs the building filled again, so these start the page over
   G.setWorld = async (w) => { await G.ui?.fade?.(true, 400); await saver.wipe(); await saver.storeWorld(w); location.reload(); };
-  G.importOriginal = async (d) => G.setWorld(seedFromSave(d));
+  G.importOriginal = async (d) => { await keepOriginal(d); return G.setWorld(seedFromSave(d)); };
   G.newCareer = async (name) => G.setWorld(freshSeed(base, { name }));
   // the saved career, if there is one (local copy first, the account copy when it answers)
   const savedP = saver.load().catch((e) => { console.warn(e); return null; });
@@ -240,7 +241,7 @@ async function boot() {
   $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261221u'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261221v'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -546,6 +547,8 @@ async function boot() {
   bus.on('ped', (n) => { cast.bark(n, 'bump', true); G.career.nudge('approval', -0.05, 0, 100); });
   bus.on('sunk', () => { ui.toast('The state car went into the water. Your driver has it fished out and waiting on the bank.'); G.career.nudge('approval', -0.3, 0, 100); });
   bus.on('newday', (d) => { try { nightly(G, d ?? G.career.s.day); } catch (e) { console.warn('engine night', e); } });
+  // the original's own panels on this career: docket, phone, statutes, gallery, ledgers, purse, family, world, offices
+  try { startClassic(G); } catch (e) { console.warn('classic', e); }
   bus.on('newday', () => { if (!car.driving) car.place(city.carHome.x, city.carHome.y, city.carHome.z, city.carHome.yaw); clock.speed = 1; props.tidy(); saver.save('morning'); });
   bus.on('goal', () => { goalKey = ''; });
 
