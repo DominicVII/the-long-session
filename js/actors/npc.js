@@ -548,7 +548,7 @@ export class Cast {
       case 'town': return n.goal?.type === 'wander' ? n.goal : { type: 'wander', key: 'wander' };
       case 'worker': {
         const J = n.job, G2 = J.g;
-        if (h >= J.start - 0.35 && h < J.end) { n.doing = `at work: ${J.trade.toLowerCase()} at ${J.place}`; if (G2.lunch && J.end - J.start > 7 && h >= 12.5 && h < 13.1) { n.doing = 'at lunch at the café'; return G2.lunch; } return G2.work; }
+        if (h >= J.start - 0.35 && h < J.end) { n.doing = J.doing || `at work: ${J.trade.toLowerCase()} at ${J.place}`; if (G2.lunch && J.end - J.start > 7 && h >= 12.5 && h < 13.1) { n.doing = 'at lunch at the café'; return G2.lunch; } return G2.work; }
         if (h >= J.end && h < J.end + 1.6 && G2.eve) { n.doing = J.eveWhat; return G2.eve; }
         if (h >= 6 && h < 22.5) { n.doing = `at home in ${J.home}`; return G2.home; }
         n.doing = `asleep in ${J.home}`; return G2.bed;
@@ -718,6 +718,7 @@ function barkLine(n, why, minute, seed, D) {
   const h = ((minute % 1440) + 1440) % 1440 / 60;
   const tod = h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
   const rel = n.p?.rel?.[0] ?? 30;
+  if ((why === 'pass' || why === 'talk') && n.passing?.length && Math.random() < (n.role === 'guard' ? 0.6 : 0.45)) return pick(n.passing);
   if (why === 'talk') { const L = n.p?.lines; const opts = [L?.say, L?.now && L.now.length < 160 ? L.now : null, L?.want, L?.hope].filter(Boolean); if (opts.length && n.role !== 'guard' && n.role !== 'staff') return pick(opts); }
   if (why === 'bump') return pick(n.role === 'guard' ? ['Easy, sir.', 'Sir — mind yourself.'] : rel < -30 ? ['Watch it, Taylor.', 'Do you mind?'] : ['Oh — Mr. President.', 'Excuse me, sir.', 'Careful, sir.', 'Sorry — sir.']);
   const vh = D.voteHour ?? 17, bill = D.bill || 'the land bill';

@@ -2,6 +2,7 @@
 // reporters want a line, the public wants your hand. Everything said moves something in the career.
 import { clamp, rng, firstName, lastName, bus, lc1 } from '../util.js';
 import { REALMS } from './state.js';
+import { topicsFor, logTalk, recall, lifeOf } from './topics.js';
 
 const relWord = (a) => a >= 60 ? 'Warm' : a >= 20 ? 'Friendly' : a > -20 ? 'Neutral' : a > -60 ? 'Cool' : 'Hostile';
 const oddsWord = (p) => p >= 0.7 ? 'likely' : p >= 0.5 ? 'fair odds' : p >= 0.32 ? 'a gamble' : 'a long shot';
@@ -16,11 +17,11 @@ export function roleLabel(G, n) {
     case 'press': return p?.outlet ? `${p.outlet}` : 'Press';
     case 'senator': return `Senator${p?.state ? ' · ' + p.state : ''}`;
     case 'speaker': return 'Speaker of the House';
-    case 'guard': return 'Officer of the Capitol Police';
+    case 'guard': return n.title || 'Officer of the Capitol Police';
     case 'public': case 'tourist': return n.title || 'Visitor';
     case 'town': return n.title || 'Your neighbour in Esopus';
     case 'wander': return n.title || 'Of the House staff';
-    case 'envoy': return 'Envoy';
+    case 'envoy': return n.title || 'Envoy';
     default: return p?.role || (party ? party : '');
   }
 }
@@ -63,7 +64,10 @@ async function converse(G, n) {
   const lineOf = (...keys) => { for (const k of keys) if (L[k] && !said.has(k)) { said.add(k); return L[k]; } return null; };
   // their own mind: how they feel this minute, and whether they are even listening
   const M = G.minds, feel = p && M ? M.feel(p) : null, inner = p && M ? (M.of(p).brain.inner || M.innerLine(p)) : null;
-  let line = (feel && feel.attend < -0.2 && inner ? `(${inner}.) ` : '').replace(/\.\.\) /, '.) ') + greeting(G, n);
+  lifeOf(G, n); const back = recall(G, n);
+  let line = (feel && feel.attend < -0.2 && inner ? `(${inner}.) ` : '').replace(/\.\.\) /, '.) ') + (back || greeting(G, n));
+  // the things they like to talk about, and the ones you have already asked about in this conversation
+  const topics = topicsFor(G, n), asked = new Set(); logTalk(G, n, null, null);
   // their default speech is their own, live: the greeting and what is on their mind come from the model when it is there
   let liveAsk = G.livetalk?.up && !G._firstSay ? { ins: `${G.seed.you.name} (${G.address}) has just walked up to you ${n.roomKey ? 'here' : ''}. Greet them and say what is on your mind right now, in one to three sentences, in your own voice.`, fb: line } : null;
   if (!liveAsk) speak(n, line); else line = '\u2026';
@@ -77,10 +81,11 @@ async function converse(G, n) {
     if (n.role === 'staff') { ch.push({ t: 'Brief me.', k: 'brief' }); if (n.staff?.k === 'chief') ch.push({ t: 'What should I see to next?', k: 'next' }); }
     if (n.role === 'press' && !s.asked['press:' + (n.id ?? n.name)]) ch.push({ t: `A line for your readers on ${shortBill(s.bill)}…`, k: 'press' });
     if ((n.role === 'public' || n.role === 'tourist') && !s.asked['hand:' + n.name]) ch.push({ t: 'Shake their hand.', k: 'hand' });
+    for (const tp of topics.filter((x) => !asked.has(x.k)).slice(0, 3)) ch.push({ t: tp.q, k: 'topic', tp });
     if (p?.lines && (L.thought || L.now || L.want || L.hope) && said.size < 6) ch.push({ t: n.role === 'press' ? 'Off the record — how is it out there?' : 'What is on your mind?', k: 'mind' });
-    if (p?.life && !s.talked[n.id + ':life']) ch.push({ t: smallTalkQ(p.life), k: 'life' });
+    if (p?.life && (p.life.team || p.life.music) && !s.talked[n.id + ':life']) ch.push({ t: smallTalkQ(p.life), k: 'life' });
     ch.push({ t: n.role === 'guard' ? 'Carry on.' : 'Goodbye.', k: 'bye' });
-    const sayP = ui.say({ name, role, rel: header(), line, you: youSaid, note: talkNote, choices: ch.map(c => ({ t: c.t, sub: c.sub })), ask: n.role === 'guard' ? null : 'Or say something in your own words…' });
+    const sayP = ui.say({ name, role, rel: header(), line, you: youSaid, note: talkNote, choices: ch.map(c => ({ t: c.t, sub: c.sub })), ask: 'Or say something in your own words…' });
     if (liveAsk) { const la = liveAsk; liveAsk = null; n.speak(20); G.livetalk.line(n, la.ins, la.fb, (t) => ui.setLine(t)).then((r) => { ui.setLine(r.text); n.speak(Math.min(5, 0.8 + r.text.length * 0.03)); G.voices?.say(n, r.text); }); }
     const i = G._firstSay ? (ui.endTalk && null, { text: (() => { const t = G._firstSay; G._firstSay = null; return t; })() }) : await sayP;
     youSaid = null; talkNote = null;
@@ -99,6 +104,8 @@ async function converse(G, n) {
       continue;
     }
     const k = ch[i].k;
+    if (k === 'topic') { const tp = ch[i].tp; asked.add(tp.k); logTalk(G, n, tp.k, tp.q); youSaid = `You: ${tp.q}`; if (n.id != null && !s.talked[n.id + ':t:' + tp.k + ':' + s.day]) { s.talked[n.id + ':t:' + tp.k + ':' + s.day] = 1; C.bumpRel(n.id, 1); }
+      if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks you: "${tp.q}" Answer in your own voice, two to four sentences. What you would say, from your own life: ${tp.a}`, fb: tp.a }; line = '\u2026'; } else line = speak(n, tp.a); continue; }
     if (k === 'bye') { const bye = farewell(n); speak(n, bye); ui.say({ name, role, rel: header(), line: bye, choices: [] }); await waitShort(G, 900); return; }
     if (k === 'mind') { const told = lineOf('thought', 'now', 'want', 'hope', 'vision'); const mm = p && M ? M.of(p) : null; const fb = told || (mm && (mm.thoughts[0]?.t || mm.brain.inner)) || 'Nothing I would say in a hallway, sir.'; if (p && M) M.train(p, { intent: 'question', aboutThem: true }); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks what is on your mind. Tell them, honestly and in your own voice, in two to four sentences.`, fb }; line = '\u2026'; } else line = speak(n, fb); continue; }
     if (k === 'life') { line = speak(n, smallTalkA(p)); s.talked[n.id + ':life'] = 1; if (n.id != null) C.bumpRel(n.id, 4); continue; }
@@ -118,7 +125,7 @@ async function converse(G, n) {
 function greeting(G, n) {
   const p = n.p, r = n.id != null ? G.career.rel(n.id)[0] : 20, h = (G.clock.minute % 1440) / 60;
   const tod = h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
-  if (n.role === 'guard') return 'Sir.';
+  if (n.role === 'guard') { const A = G.address || 'Sir'; return [`${A}.`, `Good ${tod}, ${A}.`, `${A}. Quiet ${h < 6 || h >= 22 ? 'night' : 'day'} so far.`, `${A}. Mind the step, it is wet by the door.`][(n.seed >>> 0) % 4]; }
   if (n.role === 'staff') return ['Sir.', 'Mr. President.', `${n.staff?.k === 'chief' ? 'There you are, sir.' : 'Sir — a minute?'}`][(n.seed >>> 0) % 3];
   if (n.role === 'press') return 'Mr. President. Do you have a minute for the ' + (p?.outlet || 'paper') + '?';
   if (n.role === 'public' || n.role === 'tourist' || n.role === 'wander') return `Good ${tod}, Mr. President.`;
@@ -126,7 +133,7 @@ function greeting(G, n) {
   if (r < -20) return `Taylor. ${p?.lines?.say && Math.random() < 0.5 ? p.lines.say : 'Make it quick.'}`;
   return p?.lines?.say || `Good ${tod}, Mr. President.`;
 }
-function farewell(n) { return n.role === 'guard' ? 'Sir.' : n.role === 'staff' ? 'Sir.' : ['Mr. President.', 'Sir.', 'Good luck at five, sir.', 'We will talk.'][(n.seed >>> 0) % 4]; }
+function farewell(n) { return n.role === 'guard' ? ((A) => [`${A}.`, `Good to talk, ${A}.`, `I will be here, ${A}.`, `Mind how you go, ${A}.`])(_G?.address || 'sir')[(n.seed >>> 0) % 4] : n.role === 'staff' ? 'Sir.' : ['Mr. President.', 'Sir.', 'Good luck at five, sir.', 'We will talk.'][(n.seed >>> 0) % 4]; }
 function smallTalkQ(life) { return life.team ? `How are the ${life.team} doing?` : life.hobby ? `Still ${life.hobby}?` : life.music ? `Heard ${life.music} lately?` : 'How is the family?'; }
 function smallTalkA(p) {
   const l = p.life || {};
