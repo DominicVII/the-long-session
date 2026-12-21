@@ -7,6 +7,7 @@ import { topicsFor, logTalk, recall, lifeOf } from './topics.js';
 const relWord = (a) => a >= 60 ? 'Warm' : a >= 20 ? 'Friendly' : a > -20 ? 'Neutral' : a > -60 ? 'Cool' : 'Hostile';
 const oddsWord = (p) => p >= 0.7 ? 'likely' : p >= 0.5 ? 'fair odds' : p >= 0.32 ? 'a gamble' : 'a long shot';
 const shortBill = (b) => b.domain === 'public land' ? 'the land bill' : `the ${(b.domain || 'bill').replace(/^the /, '')} bill`;
+import * as PS from './psyche.js';
 export { shortBill };
 
 export function roleLabel(G, n) {
@@ -66,14 +67,17 @@ async function converse(G, n) {
   const M = G.minds, feel = p && M ? M.feel(p) : null, inner = p && M ? (M.of(p).brain.inner || M.innerLine(p)) : null;
   lifeOf(G, n); const back = recall(G, n);
   let line = (feel && feel.attend < -0.2 && inner ? `(${inner}.) ` : '').replace(/\.\.\) /, '.) ') + (back || greeting(G, n));
+  // how they meet you this minute: their body, their mood, what is between you, and sometimes a question of their own
+  const ps = PS.open(G, n); if (ps.pre) line = line + ' ' + ps.pre; let testQ = ps.test; if (testQ) line += ' ' + testQ;
   // the things they like to talk about, and the ones you have already asked about in this conversation
   const topics = topicsFor(G, n), asked = new Set(); logTalk(G, n, null, null);
   // their default speech is their own, live: the greeting and what is on their mind come from the model when it is there
-  let liveAsk = G.livetalk?.up && !G._firstSay ? { ins: `${G.seed.you.name} (${G.address}) has just walked up to you ${n.roomKey ? 'here' : ''}. Greet them and say what is on your mind right now, in one to three sentences, in your own voice.`, fb: line } : null;
+  let liveAsk = G.livetalk?.up && !G._firstSay ? { ins: `${G.seed.you.name} (${G.address}) has just walked up to you ${n.roomKey ? 'here' : ''}. Greet them and say what is on your mind right now, in one to three sentences, in your own voice.${testQ ? ` Then, because you are still deciding what kind of person they are, ask them this in your own words: "${testQ}"` : ''}`, fb: line } : null;
   if (!liveAsk) speak(n, line); else line = '\u2026';
   let youSaid = null, talkNote = null;
   for (let turn = 0; turn < 14; turn++) {
     const ch = [];
+    if (testQ && turn === 0) { testQ = null; for (const a of PS.testAnswers(G)) ch.push({ t: a.t, k: 'answer', a: a.k }); }
     const isMember = n.role === 'member' && house.seatOf(n.id) >= 0;
     const voteOpen = !s.whip.result && (G.clock.minute % 1440) < s.bill.voteHour * 60;
     if (isMember && voteOpen && !s.asked[n.id + ':done']) ch.push({ t: `About ${shortBill(s.bill)}…`, k: 'whip' });
@@ -94,8 +98,8 @@ async function converse(G, n) {
       const ltState = () => (LT.up ? `Live talk: connected \u00b7 ${LT.model}. Waiting for their words\u2026` : 'Live talk: checking for the model on this machine\u2026');
       const stopP = ui.say({ name, role, rel: header(), you: `You: ${i.text}`, line: '…', note: ltState(), choices: [{ t: 'Stop waiting' }] }).then(() => { LT.abort(); return null; });
       n.speak(30);
-      const u = p && M ? M.intentOf(i.text) : null;
-      if (u) { M.train(p, u); M.remember(p, 'experience', `${G.seed.you.name} said to me: \u201c${i.text.slice(0, 120)}\u201d`); if (n.id != null) { const d = { praise: 3, apology: 2, agree: 2, offer: 2, insult: -6, threat: -7, disagree: -1 }[u.intent] || 0; if (d) C.bumpRel(n.id, d, d > 0 ? 1 : -1); } }
+      const u = p && M ? M.intentOf(i.text) : M ? M.intentOf(i.text) : null; if (u && !p) PS.heard(G, n, u);
+      if (u && p) { M.train(p, u); M.remember(p, 'experience', `${G.seed.you.name} said to me: \u201c${i.text.slice(0, 120)}\u201d`); PS.heard(G, n, u); if (n.id != null) { const d = { praise: 3, apology: 2, agree: 2, offer: 2, insult: -6, threat: -7, disagree: -1 }[u.intent] || 0; if (d) C.bumpRel(n.id, d, d > 0 ? 1 : -1); } }
       const r = (await Promise.race([LT.reply(n, i.text, (t) => ui.setLine(t)), stopP])) || { live: false, text: LT.offline(n, i.text), why: 'You stopped waiting.' };
       n.speak(Math.min(5, 0.8 + r.text.length * 0.02)); G.voices?.say(n, r.text);
       line = r.text; youSaid = `You: ${i.text}`;
@@ -104,36 +108,38 @@ async function converse(G, n) {
       continue;
     }
     const k = ch[i].k;
-    if (k === 'topic') { const tp = ch[i].tp; asked.add(tp.k); logTalk(G, n, tp.k, tp.q); youSaid = `You: ${tp.q}`; if (n.id != null && !s.talked[n.id + ':t:' + tp.k + ':' + s.day]) { s.talked[n.id + ':t:' + tp.k + ':' + s.day] = 1; C.bumpRel(n.id, 1); }
+    if (k === 'topic') { const tp = ch[i].tp; asked.add(tp.k); PS.notice(G, n, PS.PERSONAL.has(tp.k) ? 'person' : tp.k === 'bill' ? 'vote' : 'person'); logTalk(G, n, tp.k, tp.q); youSaid = `You: ${tp.q}`; if (n.id != null && !s.talked[n.id + ':t:' + tp.k + ':' + s.day]) { s.talked[n.id + ':t:' + tp.k + ':' + s.day] = 1; C.bumpRel(n.id, 1); }
       if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks you: "${tp.q}" Answer in your own voice, two to four sentences. What you would say, from your own life: ${tp.a}`, fb: tp.a }; line = '\u2026'; } else line = speak(n, tp.a); continue; }
+    if (k === 'answer') { youSaid = `You: ${ch[i].t}`; line = speak(n, PS.testReply(G, n, ch[i].a)); continue; }
     if (k === 'bye') { const bye = farewell(n); speak(n, bye); ui.say({ name, role, rel: header(), line: bye, choices: [] }); await waitShort(G, 900); return; }
-    if (k === 'mind') { const told = lineOf('thought', 'now', 'want', 'hope', 'vision'); const mm = p && M ? M.of(p) : null; const fb = told || (mm && (mm.thoughts[0]?.t || mm.brain.inner)) || 'Nothing I would say in a hallway, sir.'; if (p && M) M.train(p, { intent: 'question', aboutThem: true }); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks what is on your mind. Tell them, honestly and in your own voice, in two to four sentences.`, fb }; line = '\u2026'; } else line = speak(n, fb); continue; }
-    if (k === 'life') { line = speak(n, smallTalkA(p)); s.talked[n.id + ':life'] = 1; if (n.id != null) C.bumpRel(n.id, 4); continue; }
+    if (k === 'mind') { PS.notice(G, n, 'person'); const told = lineOf('thought', 'now', 'want', 'hope', 'vision'); const mm = p && M ? M.of(p) : null; const fb = told || (mm && (mm.thoughts[0]?.t || mm.brain.inner)) || 'Nothing I would say in a hallway, sir.'; if (p && M) M.train(p, { intent: 'question', aboutThem: true }); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks what is on your mind. Tell them, honestly and in your own voice, in two to four sentences.`, fb }; line = '\u2026'; } else line = speak(n, fb); continue; }
+    if (k === 'life') { PS.notice(G, n, 'person'); line = speak(n, smallTalkA(p)); s.talked[n.id + ':life'] = 1; if (n.id != null) C.bumpRel(n.id, 4); continue; }
     if (k === 'brief') { line = speak(n, brief(G, n.staff?.k)); continue; }
     if (k === 'next') { line = speak(n, nextThing(G)); continue; }
     if (k === 'hand') {
       s.asked['hand:' + n.name] = 1; C.nudge('approval', 0.15, 0, 100);
-      line = speak(n, rng(n.name)() < 0.5 ? 'They will not believe this at home. Thank you, sir.' : 'Keep the river off us, Mr. President. That is all we ask.');
+      line = speak(n, rng(n.name)() < 0.5 ? 'They will not believe this at home. Thank you, sir.' : `Keep the river off us, ${G.address || 'sir'}. That is all we ask.`);
       bus.emit('anim', 'shake'); continue;
     }
     if (k === 'press') { line = await pressLine(G, n, name, role, header); continue; }
-    if (k === 'speaker') { line = await speakerAsk(G, n, header); continue; }
-    if (k === 'whip') { line = await whip(G, n, name, role, header); continue; }
+    if (k === 'speaker') { PS.notice(G, n, 'vote'); line = await speakerAsk(G, n, header); continue; }
+    if (k === 'whip') { PS.notice(G, n, 'vote'); line = await whip(G, n, name, role, header); continue; }
   }
 }
 
 function greeting(G, n) {
   const p = n.p, r = n.id != null ? G.career.rel(n.id)[0] : 20, h = (G.clock.minute % 1440) / 60;
+  const AD = G.address || 'Sir', LN = lastName(G.seed.you.name || '') || AD;
   const tod = h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
   if (n.role === 'guard') { const A = G.address || 'Sir'; return [`${A}.`, `Good ${tod}, ${A}.`, `${A}. Quiet ${h < 6 || h >= 22 ? 'night' : 'day'} so far.`, `${A}. Mind the step, it is wet by the door.`][(n.seed >>> 0) % 4]; }
-  if (n.role === 'staff') return ['Sir.', 'Mr. President.', `${n.staff?.k === 'chief' ? 'There you are, sir.' : 'Sir — a minute?'}`][(n.seed >>> 0) % 3];
-  if (n.role === 'press') return 'Mr. President. Do you have a minute for the ' + (p?.outlet || 'paper') + '?';
-  if (n.role === 'public' || n.role === 'tourist' || n.role === 'wander') return `Good ${tod}, Mr. President.`;
-  if (r < -60) return p?.lines?.say && Math.random() < 0.4 ? p.lines.say : 'Mr. President. What do you want?';
-  if (r < -20) return `Taylor. ${p?.lines?.say && Math.random() < 0.5 ? p.lines.say : 'Make it quick.'}`;
-  return p?.lines?.say || `Good ${tod}, Mr. President.`;
+  if (n.role === 'staff') return ['Sir.', AD + '.', `${n.staff?.k === 'chief' ? 'There you are, sir.' : 'Sir — a minute?'}`][(n.seed >>> 0) % 3];
+  if (n.role === 'press') return `${AD}. Do you have a minute for the ${p?.outlet || 'paper'}?`;
+  if (n.role === 'public' || n.role === 'tourist' || n.role === 'wander') return `Good ${tod}, ${AD}.`;
+  if (r < -60) return p?.lines?.say && Math.random() < 0.4 ? p.lines.say : `${AD}. What do you want?`;
+  if (r < -20) return `${LN}. ${p?.lines?.say && Math.random() < 0.5 ? p.lines.say : 'Make it quick.'}`;
+  return p?.lines?.say || `Good ${tod}, ${AD}.`;
 }
-function farewell(n) { return n.role === 'guard' ? ((A) => [`${A}.`, `Good to talk, ${A}.`, `I will be here, ${A}.`, `Mind how you go, ${A}.`])(_G?.address || 'sir')[(n.seed >>> 0) % 4] : n.role === 'staff' ? 'Sir.' : ['Mr. President.', 'Sir.', 'Good luck at five, sir.', 'We will talk.'][(n.seed >>> 0) % 4]; }
+function farewell(n) { return n.role === 'guard' ? ((A) => [`${A}.`, `Good to talk, ${A}.`, `I will be here, ${A}.`, `Mind how you go, ${A}.`])(_G?.address || 'sir')[(n.seed >>> 0) % 4] : n.role === 'staff' ? 'Sir.' : [(_G?.address || 'Sir') + '.', 'Sir.', 'Good luck at five.', 'We will talk.'][(n.seed >>> 0) % 4]; }
 function smallTalkQ(life) { return life.team ? `How are the ${life.team} doing?` : life.hobby ? `Still ${life.hobby}?` : life.music ? `Heard ${life.music} lately?` : 'How is the family?'; }
 function smallTalkA(p) {
   const l = p.life || {};
@@ -170,6 +176,7 @@ async function whip(G, n, name, role, header) {
     trade: clamp(0.6 + (aff < -50 ? -0.16 : 0) + (G.seed.exec?.temper === 'a dealer' ? 0.04 : 0), 0.1, 0.9),
     lean: clamp(0.36 + resp / 380 - (tr.temper ?? 50) / 260, 0.05, 0.85),
   };
+  for (const k of Object.keys(P)) P[k] = clamp(P[k] + PS.tilt(G, n, k), 0.04, 0.94);   // their mood, what is between you, their own will
   const opts = [
     { t: same ? `It is ${sponsorLast}'s bill. It is ours.` : `It is a good bill, whoever wrote it.`, k: 'party' },
     { t: b.state === p.state ? `${p.state} gets the first call on the money.` : `${town} needs this as much as ${b.town || b.state || 'anywhere'}.`, k: 'place' },
@@ -180,19 +187,20 @@ async function whip(G, n, name, role, header) {
   const intro = st === 'n' ? `I am against it, sir. ${p.lines?.private && Math.random() < 0.4 ? p.lines.private : 'You know why.'}` : `I have not decided. ${s.asked[n.id] === 'think' ? 'I said I would think. I am thinking.' : 'Convince me.'}`;
   const i = await ui.say({ name, role, rel: header(), line: speak(n, intro), choices: opts.map(o => ({ t: o.t, sub: o.k === 'no' ? null : `${oddsWord(P[o.k])}${o.x ? ' · ' + o.x : ''}` })) });
   const k = opts[i].k; if (k === 'no') return speak(n, 'Sir.');
+  { const wr = PS.willRefuse(G, n, k); if (wr) { s.asked[n.id] = 'no'; s.asked[n.id + ':done'] = 1; if (k === 'lean') PS.notice(G, n, 'pressed'); return speak(n, wr); } }
   const x = roll(C, n, k), pr = P[k];
   if (x < pr) {
     const moved = house.win(n.id);
     s.asked[n.id + ':done'] = 1; s.asked[n.id] = 'yes';
-    if (k === 'trade') { C.bumpRel(n.id, 4, 0, -1); C.note(`You owe ${p.name} a favour for the vote on the ${b.title}.`); }
-    else if (k === 'lean') C.bumpRel(n.id, -8, 6); else C.bumpRel(n.id, 3);
+    if (k === 'trade') { PS.notice(G, n, 'took'); C.bumpRel(n.id, 4, 0, -1); C.note(`You owe ${p.name} a favour for the vote on the ${b.title}.`); }
+    else if (k === 'lean') { C.bumpRel(n.id, -8, 6); PS.notice(G, n, 'pressed'); } else C.bumpRel(n.id, 3);
     C.log(`${p.name} came over on the ${b.title}${moved ? `, with ${moved} more` : ''}.`, 'whip'); bus.emit('whip');
     const yes = { party: 'All right. For the party. Put me down.', place: `For ${town}, then. Put me down.`, trade: 'Fine. You owe me, and I will collect.', lean: '…Fine. But I will remember too, sir.' }[k];
     return speak(n, yes + (moved ? ` ${moved === 1 ? 'One more' : moved + ' more'} will come with me.` : ''));
   }
   if (x < pr + 0.12 && s.asked[n.id] !== 'think') { s.asked[n.id] = 'think'; house.push(house.seatOf(n.id), 0.035); bus.emit('whip'); return speak(n, 'I will think about it. Ask me again before five.'); }
   s.asked[n.id] = 'no'; s.asked[n.id + ':done'] = 1;
-  if (k === 'lean') { C.bumpRel(n.id, -20, -4); house.lose(n.id, 0.08); bus.emit('whip'); return speak(n, 'Is that a threat, Mr. President? Then the answer is no.'); }
+  if (k === 'lean') { PS.notice(G, n, 'pressed'); PS.shock(G, n, -0.35); C.bumpRel(n.id, -20, -4); house.lose(n.id, 0.08); bus.emit('whip'); return speak(n, `Is that a threat, ${G.address || 'sir'}? Then the answer is no.`); }
   C.bumpRel(n.id, -2);
   return speak(n, { party: 'The party is not a reason, sir. Not on this one.', place: `${town} will manage without it. No.`, trade: 'There is nothing you have that I want enough. No.' }[k]);
 }
@@ -204,7 +212,7 @@ async function speakerAsk(G, n, header) {
   const r = C.rel(n.id ?? -1)[0];
   const pr = clamp(0.3 + r / 300 + (s.approval - 50) / 250, 0.1, 0.8);
   const i = await ui.say({ name: n.p?.name || n.name, role: 'Speaker of the House', rel: header(), line: speak(n, 'I run the floor, sir. I do not run my members. What are you asking?'), choices: [{ t: 'Free a few of yours to vote their districts.', sub: oddsWord(pr) }, { t: 'Nothing. Just making sure you have the room.' }] });
-  if (i === 1) return speak(n, 'I always have the room, Mr. President.');
+  if (i === 1) return speak(n, `I always have the room, ${G.address || 'sir'}.`);
   if (rng('spk' + s.day)() < pr) { const m = house.swing(5, { party: n.p?.party || 'COM' }); C.log(`The Speaker loosened the whip: ${m} of hers came free.`, 'whip'); bus.emit('whip'); return speak(n, `I will tell the cloakroom it is a conscience vote. Call it ${m}.`); }
   return speak(n, 'Not on a bill of yours, sir. Not this week.');
 }
@@ -225,7 +233,7 @@ async function pressLine(G, n, name, role, header) {
   let moved = 0; if (o.sw && !s.whip.result) moved = C.house.swing(o.sw, { d: 0.08 });
   if (moved) bus.emit('whip');
   C.wire(`${o.t.replace(/[“”]/g, '')} — the President, on the ${b.title}`, n.p?.outlet || 'The Wire');
-  return speak(n, i === 3 ? 'That is a comment too, sir.' : 'Thank you, Mr. President. That runs tonight.');
+  return speak(n, i === 3 ? 'That is a comment too, sir.' : `Thank you, ${G.address || 'sir'}. That runs tonight.`);
 }
 
 // ------------------------------------------------------------------ staff briefings
@@ -272,24 +280,28 @@ export function nextThing(G) {
 // ------------------------------------------------------------------ the whip by telephone (harder than in the hall)
 export function phoneOdds(G, id) {
   const C = G.career, b = C.s.bill, p = C.person(id) || {}, tr = p.traits || {}, r = C.rel(id), aff = r[0], resp = r[1], same = p.party === b.party;
-  return {
+  const o = {
     party: clamp(0.08 + (tr.loyalty ?? 50) / 150 + aff / 500 + (same ? 0.08 : -0.15), 0.04, 0.82),
     place: clamp(0.14 + (tr.ambition ?? 50) / 230 + (b.state === p.state ? 0.25 : 0) + resp / 600, 0.04, 0.82),
     trade: clamp(0.5 + (aff < -50 ? -0.16 : 0), 0.08, 0.8),
   };
+  const pn = { p, id, name: p.name }; for (const k of Object.keys(o)) o[k] = clamp(o[k] + PS.tilt(G, pn, k), 0.04, 0.86);
+  return o;
 }
 export { oddsWord, relWord };
 export function phoneWhip(G, id, k) {
   const C = G.career, s = C.s, p = C.person(id) || {}, b = s.bill, town = p.lines?.town || p.state;
   s.asked['call:' + id] = 1;
+  const pn = { p, id, name: p.name }; PS.notice(G, pn, 'vote');
+  { const wr = PS.willRefuse(G, pn, k); if (wr) { s.asked[id] = 'no'; s.asked[id + ':done'] = 1; return { ok: false, line: wr }; } }
   const pr = phoneOdds(G, id)[k], x = rng('call' + s.day + ':' + id + ':' + k)();
   if (x < pr) {
     const moved = C.house.win(id); s.asked[id + ':done'] = 1; s.asked[id] = 'yes';
-    if (k === 'trade') { C.bumpRel(id, 3, 0, -1); C.note(`You owe ${p.name} a favour for the vote on the ${b.title}.`); } else C.bumpRel(id, 2);
+    if (k === 'trade') { PS.notice(G, pn, 'took'); C.bumpRel(id, 3, 0, -1); C.note(`You owe ${p.name} a favour for the vote on the ${b.title}.`); } else C.bumpRel(id, 2);
     C.log(`${p.name} came over on the ${b.title}, by telephone${moved ? `, with ${moved} more` : ''}.`, 'whip'); bus.emit('whip');
     return { ok: true, line: ({ party: 'All right. Put me down. Do not make a habit of ringing.', place: `For ${town}. Put me down.`, trade: 'Fine. You owe me, and I keep a list.' })[k] + (moved ? ` ${moved === 1 ? 'One more' : moved + ' more'} will come with me.` : '') };
   }
   if (x < pr + 0.1) { C.house.push(C.house.seatOf(id), 0.03); bus.emit('whip'); return { ok: false, line: 'Let me think about it. Come and find me before the bell.' }; }
   C.bumpRel(id, -2);
-  return { ok: false, line: ({ party: 'You rang me for that? No, sir.', place: `${town} will manage. No.`, trade: 'Not over the telephone, Mr. President. No.' })[k] };
+  return { ok: false, line: ({ party: 'You rang me for that? No, sir.', place: `${town} will manage. No.`, trade: 'Not over the telephone. No.' })[k] };
 }

@@ -9,6 +9,7 @@ import { marketView, graph } from './market.js';
 import { campaignBlock } from './careers.js';
 import { buildStand } from './stance.js';
 import { billFold } from './billtext.js';
+import * as PS from './psyche.js';
 
 const Y = 3;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -585,7 +586,7 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
         b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `${seed.parties?.[p.party]?.name || p.party || ''}${p.state ? ' · ' + p.state : ''} · trained on ${mm.brain.n.toLocaleString()} moments`), el('div', { class: 'h' }, p.name), grid,
           mm.brain.inner ? el('div', { style: { fontStyle: 'italic' } }, `\u201c${mm.brain.inner}\u201d`) : null,
           el('details', null, el('summary', { style: { cursor: 'pointer', color: 'var(--gold2)', fontSize: '13px' } }, 'Their own life'),
-            p.goal ? el('div', null, `Came here ${p.goal.t} (${Math.round(mm.goalAt || 0)} of 100). Fears ${p.fear?.t || 'nothing they will name'}.`) : null, p.will?.line ? el('div', null, `Will: ${p.will.line}`) : null,
+            p.goal ? el('div', null, `Came here ${p.goal.t} (${Math.round(mm.goalAt || 0)} of 100). Fears ${p.fear?.t || 'nothing they will name'}.`) : null, (() => { try { const pn = { p, id: p.id, name: p.name }, w = PS.willOf(G, pn), m = PS.mood(G, pn), b = PS.bond(G, pn); return el('div', null, w ? el('div', null, `Will: ${w.line}`) : null, el('div', { class: 'm' }, `Today: ${m.word}. Of you: ${PS.VERDICT_WORD[b.verdict]}.${b.top && b.top.w > 0.4 ? ' Still holds against you ' + b.top.t + '.' : ''}${b.owe > 1.5 ? ' Feels in your debt.' : b.owe < -1.5 ? ' Feels you owe them.' : ''}`)); } catch (e) { return null; } })(),
             ...mm.thoughts.slice(0, 3).map((t) => el('div', { class: 'm' }, `Thought, day ${t.day}: ${t.t}`)), ...mm.experiences.slice(0, 3).map((t) => el('div', { class: 'm' }, `Lived, day ${t.day}: ${t.t}`)), ...mm.concepts.slice(0, 3).map((c) => el('div', { class: 'm' }, `Coined: ${c.t} \u2014 ${c.d}`)))));
       }
     },
