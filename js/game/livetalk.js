@@ -118,6 +118,14 @@ export class LiveTalk {
     return out.join('\n');
   }
 
+  // a line of their own, unprompted (a greeting, a remark in passing, what is on their mind): live when the model
+  // is there and free, else the line the record gives them
+  async line(n, instruction, fallback, onText = null, ms = 12000, max = 90) {
+    if (!this.cfg.on || this.busy || !(await this.probe())) return { live: false, text: fallback };
+    this.busy = true;
+    try { const t = await this.chat([{ role: 'system', content: this.system(n) }, { role: 'user', content: instruction }], { max, ms, onText }); return t ? { live: true, text: t.replace(/^["\u201c]|["\u201d]$/g, '') } : { live: false, text: fallback }; }
+    catch (e) { return { live: false, text: fallback }; } finally { this.busy = false; }
+  }
   // their answer to what you typed. → {live, text, why}
   async reply(n, text, onText) {
     const s = this.G.career.s, key = String(n.id ?? n.name);

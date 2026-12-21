@@ -16,6 +16,10 @@ export class UI {
       else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); this.pick(this.hl); }
     });
   }
+  // hold V in a conversation to speak aloud; let go to send
+  micKeys() { if (this._mk) return; this._mk = 1;
+    window.addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat && this.layers.has('dialog') && !this.typing() && this._listen) { e.preventDefault(); this._listen(); } }, true);
+    window.addEventListener('keyup', (e) => { if (e.code === 'KeyV' && this._rec) this._rec.stop(); }, true); }
   typing() { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); }
   get busy() { return this.layers.size > 0; }
   open(k) { this.layers.add(k); this.input.releaseLock(); bus.emit('ui', true); }
@@ -33,6 +37,7 @@ export class UI {
 
   // the conversation panel. o: {name, role, rel, line, you, choices:[{t, dis, sub}]} → resolves with the index picked
   say(o) {
+    this.micKeys();
     const d = this.dEl; clear(d); this.open('dialog');
     const hd = el('div', { class: 'hd' }, el('span', { class: 'nm' }, o.name || ''), o.role ? el('span', { class: 'rl' }, o.role) : null, o.rel != null ? el('span', { class: 'rel' }, o.rel) : null);
     d.append(hd);
@@ -52,7 +57,19 @@ export class UI {
       const inp = el('input', { type: 'text', maxlength: '300', placeholder: o.ask, 'aria-label': 'Say something in your own words', autocomplete: 'off' });
       const send = () => { const v = inp.value.trim(); if (!v || !this._res) return; const res = this._res; this.choices = null; this._res = null; bus.emit('ui-pick'); res({ text: v }); };
       inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); send(); } else if (e.key === 'Escape') inp.blur(); });
-      d.append(el('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); send(); } }, inp, el('button', { class: 'btn', type: 'submit' }, 'Say it')));
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      let mic = null;
+      if (SR) {
+        // speak aloud: the browser hears you and writes it down; it is sent when you stop
+        const listen = () => { if (this._rec) return; const r = this._rec = new SR(); r.lang = 'en-GB'; r.interimResults = true; r.continuous = false; mic.classList.add('primary'); mic.textContent = 'Listening\u2026';
+          r.onresult = (e) => { let t = ''; for (const x of e.results) t += x[0].transcript; inp.value = t; };
+          r.onend = () => { this._rec = null; mic.classList.remove('primary'); mic.textContent = '\ud83c\udf99 Speak'; if (inp.value.trim()) send(); };
+          r.onerror = (e) => { this.toast(e.error === 'not-allowed' ? 'The browser was not allowed to use the microphone. Allow it from the padlock in the address bar.' : 'Did not catch that.', '', 4000); };
+          try { r.start(); } catch (e) { this._rec = null; } };
+        mic = el('button', { class: 'btn', type: 'button', title: 'Speak aloud (or hold V)', onclick: () => (this._rec ? this._rec.stop() : listen()) }, '\ud83c\udf99 Speak');
+        this._listen = listen;
+      }
+      d.append(el('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); send(); } }, inp, mic, el('button', { class: 'btn', type: 'submit' }, 'Say it')));
     }
     if (o.note) d.append(el('div', { class: 'asknote' }, o.note));
     this.lineEl = line;

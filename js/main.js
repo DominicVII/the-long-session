@@ -90,7 +90,7 @@ async function boot() {
   const R = G.R = new Renderer(canvas, q);
   // a device that can't keep up even at the lowest resolution gets the next tier down, unless you picked one yourself
   R.canDrop = () => G.running && !G.testing && !document.hidden && !store.get('qualityPinned', false);
-  R.onDrop = (name) => { store.set('quality', name); G.ui?.toast(`Graphics set to ${name[0].toUpperCase() + name.slice(1)} to keep the game smooth. You can change it in Settings.`, '', 7000); };
+  R.onDrop = (name) => { store.set('quality', name); G.ui?.toast(`Graphics set to ${name[0].toUpperCase() + name.slice(1)} to keep the game smooth. You can change it in Settings.`, '', '', 7000); };
   R.r.info.autoReset = false;
   const scene = G.scene = new THREE.Scene();
   const camera = G.camera = new THREE.PerspectiveCamera(62, 1, 0.08, 2600);
@@ -238,7 +238,7 @@ async function boot() {
   $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261221m'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261221n'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -258,7 +258,7 @@ async function boot() {
     else ui.toast(`Day ${s.day} · ${fmtTime(clock.minute % 1440)}. Where you left it.`, 'gold');
     if (!store.get('hinted', false)) {
       store.set('hinted', true);
-      setTimeout(() => ui.toast(coarse ? 'Left stick to walk · drag to look · E to talk or use · Car to drive · Phone for mail and the map · tap the clock for the day’s list' : 'WASD walk · Shift run · E talk or use · F car · Tab phone · M map · T time · V view · Esc menu', '', 9000), 2200);
+      setTimeout(() => ui.toast(coarse ? 'Left stick to walk · drag to look · E to talk or use · Car to drive · Phone for mail and the map · tap the clock for the day’s list' : 'WASD walk · Shift run · E talk or use · F car · Tab phone · M map · T time · V view · Esc menu', '', '', 9000), 2200);
     }
   }
 
@@ -351,7 +351,10 @@ async function boot() {
     if (G.running) {
       if (director.rolling && (input.hit('interact') || input.hit('jump'))) bus.emit('skip');
       if (live) {
-        if (input.hit('view') && !car.driving && player.state === 'walk') camRig.setMode(camRig.mode === 'first' ? 'third' : 'first', 0.35);
+        // V: a tap switches the view; held down, you speak aloud to whoever is in front of you
+        if (input.hit('view') && !car.driving && player.state === 'walk') { G._vDown = performance.now(); G._vHeard = false; }
+        if (G._vDown && !input.is('view')) { if (!G._vHeard) camRig.setMode(camRig.mode === 'first' ? 'third' : 'first', 0.35); else G._sr?.stop(); G._vDown = 0; }
+        if (G._vDown && !G._vHeard && performance.now() - G._vDown > 320) { G._vHeard = true; speakAloud(); }
         if (input.hit('speed')) { const i = (SPEEDS.indexOf(clock.speed) + 1) % SPEEDS.length; clock.speed = SPEEDS[i]; ui.toast(clock.speed === 1 ? 'Time at its own pace' : `Time ×${clock.speed}`); }
         if (input.hit('phone')) phone.open();
         else if (input.hit('map')) phone.open('map');
@@ -507,7 +510,20 @@ async function boot() {
 
   // ---- what the screen says
   const subEl = $('#subtitle'); let subT = 0;
+  // speaking aloud in the world: the browser hears you; the person you face hears it too and answers
+  function speakAloud() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) { ui.toast('This browser cannot hear you. Chrome and Edge can.', '', 4000); return; }
+    const r = G._sr = new SR(); r.lang = 'en-GB'; r.interimResults = true; let said = '';
+    const tip = ui.toast('\ud83c\udf99 Listening\u2026 let go of V when you have said it', '', 60000);
+    r.onresult = (e) => { said = ''; for (const x of e.results) said += x[0].transcript; if (tip) tip.textContent = '\ud83c\udf99 ' + said; };
+    r.onerror = (e) => ui.toast(e.error === 'not-allowed' ? 'The browser was not allowed to use the microphone. Allow it from the padlock in the address bar.' : 'Did not catch that.', '', 4000);
+    r.onend = () => { G._sr = null; tip?.remove?.(); said = said.trim(); if (!said) return; const n = cast.facing(player.body.pos, player.yaw, 4.5);
+      if (n && !G.talking && !ui.busy) { G._firstSay = said; talkTo(G, n); }
+      else { ui.toast(`You say aloud: \u201c${said}\u201d. Nobody is close enough to answer.`, '', 5000); G.career.note(`Said aloud: \u201c${said.slice(0, 100)}\u201d`); } };
+    try { r.start(); } catch (e) { G._sr = null; }
+  }
   bus.on('bark', ({ npc, text }) => G.voices?.say(npc, text, { interrupt: false }));
+  cast.live = (n, why, fb) => { const LT = G.livetalk; if (!LT?.up || LT.busy) return Promise.resolve(fb); return LT.line(n, `${G.seed.you.name} (${G.address}) is walking past you. Say one short sentence to them, as you would in passing, in your own voice: about what is on your mind, the day, or them.`, fb, null, 8000, 45).then((r) => r.text); };
   bus.on('bark', ({ name, text }) => {
     clear(subEl); if (name) subEl.append(el('span', { class: 'who' }, name + ': '));
     subEl.append(text); subEl.style.opacity = 1; clearTimeout(subT); subT = setTimeout(() => { subEl.style.opacity = 0; }, 1800 + text.length * 55);

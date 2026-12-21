@@ -655,8 +655,9 @@ export class Cast {
     const text = barkLine(n, why, C.minute, this.seed, this.day || {});
     if (!text) { n.barkT = C.time + 60; return; }
     n.barkT = C.time + (why === 'bump' ? 8 : 70 + Math.random() * 60); this.barkCool = why === 'bump' ? 2 : 7;
-    n.talkPlayer = Math.min(3.2, 0.9 + text.length * 0.045);
-    bus.emit('bark', { npc: n, name: n.p?.name || n.name, text, why });
+    const out = (t) => { n.talkPlayer = Math.min(3.2, 0.9 + t.length * 0.045); bus.emit('bark', { npc: n, name: n.p?.name || n.name, text: t, why }); };
+    // in their own words when the model is there and free; the record's line otherwise
+    if (this.live && why !== 'bump' && n.p) this.live(n, why, text).then(out); else out(text);
   }
 
   // positions of people near doors, for the doors to open
