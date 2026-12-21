@@ -245,7 +245,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261221x'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261221y'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -402,7 +402,7 @@ async function boot() {
     if (player.state === 'walk') {
       const pp = player.body.pos;
       if (pushOut(pp, car.body.pos, car.yaw, 2.62, 0.95, car.body.pos.y + 1.4)) player.body.vel.multiplyScalar(0.6);
-      for (const tc of traffic.list) if (Math.abs(tc.pos.x - pp.x) < 4 && Math.abs(tc.pos.z - pp.z) < 4) pushOut(pp, tc.pos, tc.yaw, 2.62, 0.95, tc.pos.y + 1.4);
+      for (const tc of traffic.list) if (tc.m.visible && Math.abs(tc.pos.x - pp.x) < 4 && Math.abs(tc.pos.z - pp.z) < 4) pushOut(pp, tc.pos, tc.yaw, 2.62, 0.95, tc.pos.y + 1.4);
       // the canal and the river (and only there: rooms below ground are not water): fished out and set back on the bank
       if (pp.y < -0.9 && inWater(pp)) { sunkT += dt; if (sunkT > 1.4) { sunkT = 0; player.place(safe.x, safe.y, safe.z, player.yaw); camRig.pivotInit = false; ui.toast('A boatman fishes you out of the water. Nobody saw. Probably.'); bus.emit('splash'); } }
       else { sunkT = 0; if (player.body.grounded && pp.y > -0.4) { safe.t += dt; if (safe.t > 0.5) { safe.t = 0; safe.x = pp.x; safe.y = pp.y; safe.z = pp.z; } } }
@@ -428,7 +428,7 @@ async function boot() {
     if (mm !== lastMin) { lastMin = mm; cast.day = dayInfo(); }
     castCtx.minute = clock.minute; castCtx.playerSpeed = player.lastSpeed; castCtx.showIn = G.zones.showIn; castCtx.showOut = G.zones.showOut; castCtx.wet = sky.w.rain > 0.3; castCtx.time = t; castCtx.camRoom = camRoom?.key || null;
     cast.update(dt, castCtx);
-    traffic.update(dt, blocks);
+    traffic.update(dt, blocks, clock.minute);
     if (G.running) director.tick(dt);
 
     // ---- what you could do here
@@ -487,6 +487,8 @@ async function boot() {
     clear(promptEl);
     const dev = input.lastDevice, k = f.key === 'F' ? (dev === 'pad' ? 'X' : dev === 'touch' || input.touchOn ? 'Car' : 'F') : (dev === 'pad' ? 'A' : input.touchOn ? 'E' : 'E');
     promptEl.append(el('kbd', null, k), ' ' + f.verb + (f.who ? ' ' : ''), f.who ? el('span', { class: 'who' }, f.who) : '');
+    // what they do, and what they are about right now
+    if (f.npc && (f.npc.title || f.npc.doing)) promptEl.append(el('div', { style: { fontSize: '11px', opacity: '.75', marginTop: '2px' } }, [f.npc.title, f.npc.doing].filter(Boolean).join(' \u00b7 ')));
     promptEl.classList.remove('hide');
   }
   async function act(f) {
