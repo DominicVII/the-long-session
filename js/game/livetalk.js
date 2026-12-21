@@ -157,6 +157,7 @@ export class LiveTalk {
   offline(n, text) {
     const G = this.G, C = G.career, s = C.s, p = n.p || {}, L = p.lines || {}, t = text.toLowerCase(), sir = G.address || 'sir';
     const r = n.id != null ? C.rel(n.id)[0] : 10, st = n.id != null ? C.house.stance(n.id) : null;
+    if (n._benchSay) { const b = n._benchSay; n._benchSay = null; return b; }
     if (/\b(bill|act|vote|aye|no\b|floor|support|back)/.test(t) && s.bill) {
       if (st) return st === 'y' ? `I am with you on the ${s.bill.title}, ${sir}. You need not spend breath on me.` : st === 'n' ? `I cannot vote for the ${s.bill.title}, ${sir}. My people at home would not forgive it.` : `I have not decided on the ${s.bill.title}, ${sir}. Give me a reason I can take home.`;
       return `The ${s.bill.title} is the House's business, ${sir}. I only watch how it falls.`;

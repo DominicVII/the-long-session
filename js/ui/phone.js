@@ -97,7 +97,7 @@ export class Phone {
   }
 
   // ------------------------------------------------------------- the Academy, from anywhere
-  app_academy(b) { academyView(this.G, b); }
+  app_academy(b) { academyView(this.G, b, { close: () => this.close() }); }
 
   // ------------------------------------------------------------- the bill before the House, and the acts on the desk, in full
   app_bill(b) {

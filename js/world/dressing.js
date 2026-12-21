@@ -175,11 +175,12 @@ export class LightPool {
   constructor(scene, anchors, n) {
     this.anchors = anchors; this.scene = scene; this.lights = []; this.t = 0;
     for (let i = 0; i < 8; i++) {
-      const L = new THREE.PointLight(0xffffff, 0, 16, 2); L.visible = false; L.userData = { a: null, k: 0 }; scene.add(L); this.lights.push(L);
+      const L = new THREE.PointLight(0xffffff, 0, 16, 2); L.position.set(0, -500, 0); L.userData = { a: null, k: 0 }; scene.add(L); this.lights.push(L);
     }
     this.setCount(n);
   }
-  setCount(n) { this.n = n; this.lights.forEach((L, i) => { if (i >= n) { L.visible = false; L.userData.a = null; } }); }
+  // the number of lights never changes once set, so no material ever has to be compiled again: a light with nothing to do is dark, not gone
+  setCount(n) { this.n = n; this.lights.forEach((L, i) => { L.visible = i < n; if (i >= n || !L.userData.a) { L.intensity = 0; L.userData.a = null; } }); }
   update(dt, cam, night, storm) {
     this.t -= dt;
     if (this.t <= 0) {
@@ -208,10 +209,10 @@ export class LightPool {
     }
     for (let i = 0; i < this.n; i++) {
       const L = this.lights[i], u = L.userData;
-      if (!u.a) { L.visible = false; continue; }
+      if (!u.a) { L.intensity = 0; continue; }
       u.k = damp(u.k, u.leaving ? 0 : 1, 6, dt);
-      if (u.leaving && u.k < 0.02) { u.a = null; u.leaving = false; L.visible = false; continue; }
-      L.visible = true; L.intensity = u.a.intensity * u.k * (u.on ?? 1);
+      if (u.leaving && u.k < 0.02) { u.a = null; u.leaving = false; L.intensity = 0; continue; }
+      L.intensity = u.a.intensity * u.k * (u.on ?? 1);
     }
   }
 }

@@ -89,7 +89,9 @@ export class Car {
       const f = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), fm); f.position.set(x, 1.12, 2.06); f.rotation.y = Math.PI / 2; this.bodyG.add(f); this.flags.push(f);
     }
     this.wheels = [[0.8, 1.5], [-0.8, 1.5], [0.8, -1.5], [-0.8, -1.5]].map(([x, z]) => { const m = new THREE.Mesh(P.wheel, M.wheel); m.castShadow = true; const g = new THREE.Group(); g.position.set(x, R_WHEEL, z); g.add(m); this.root.add(g); return { g, m, x, z, front: z > 0, comp: 0 }; });
-    this.head = new THREE.SpotLight(0xfff1d8, 0, 60, 0.55, 0.5, 1.4); this.head.position.set(0, 0.7, 2.4); this.head.target.position.set(0, -0.6, 14); this.bodyG.add(this.head, this.head.target);
+    this.head = new THREE.SpotLight(0xfff1d8, 0, 60, 0.55, 0.5, 1.4); this.head.position.set(0, 0.7, 2.4); this.head.target.position.set(0, -0.6, 14);
+    // the headlamp lives in the scene, not in the car: when the car is out of sight indoors the scene keeps the same lights, so nothing recompiles
+    scene.add(this.head, this.head.target); this._hl = [new THREE.Vector3(0, 0.7, 2.4), new THREE.Vector3(0, -0.6, 14)];
     // state
     this.body = { pos: this.root.position };
     this.yaw = 0; this.vel = new THREE.Vector3(); this.vF = 0; this.vR = 0; this.omega = 0; this.steer = 0; this.vy = 0;
@@ -199,6 +201,7 @@ export class Car {
     this.throttle = inp.throttle;
     const night = env.night ?? 0;
     this.head.intensity = this.driving && night > 0.25 ? 26 * night : 0;
+    this.bodyG.updateWorldMatrix(true, false); this.head.position.copy(this._hl[0]).applyMatrix4(this.bodyG.matrixWorld); this.head.target.position.copy(this._hl[1]).applyMatrix4(this.bodyG.matrixWorld); this.head.target.updateMatrixWorld();
     this.lampMat.emissiveIntensity = (this.driving ? 0.5 : 0.08) + night * 1.6 + (inp.brake > 0.1 && this.driving ? 1.6 : 0);
     for (const f of this.flags) f.rotation.z = Math.sin(performance.now() / 90 + f.position.x * 3) * Math.min(0.5, Math.abs(this.vF) * 0.02);
   }

@@ -7,6 +7,7 @@ import { el, bus, clamp, rng } from '../util.js';
 import { FIELDS, NODES, OPEN } from './academydata.js';
 import { engineOf } from './engine.js';
 import { randomLook } from '../actors/rig.js';
+import { CALC, byId as calcById, run as benchRun, summary as benchSummary, STATUS, METHOD } from './bench.js';
 
 const BY = {}; for (const n of NODES) BY[n[0]] = { id: n[0], f: n[1], name: n[2], k: n[3], needs: n[4], effort: n[5], blurb: n[6], q: n[7] };
 const hash = (t) => { let h = 2166136261; for (const c of String(t)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -119,6 +120,7 @@ function discovered(G, n, silent) {
   if (!silent) try { FX[n.id]?.(G); } catch (e) { /* */ }
   if (n.gen) {
     const { E } = engPow(G), sc = n.effort / 6;
+    if (n.bench && !silent) { try { const r = benchRun(n.bench.id, n.bench.v); n.finding = r.read; C.wire(`The Academy reports on the question you put to it, ${n.bench.t}: ${r.read}`, 'The Academy'); G.phone?.push({ from: 'The Academy', text: `Your question is settled. ${r.read} (${STATUS[r.c.status]}.)` }); } catch (e) { } }
     if (n.anomaly && !n.real) { if (!silent) C.wire(`The anomaly in ${FIELDS[n.f].t.toLowerCase()} was an error in the apparatus. The physics stands.`, 'The Academy'); }
     else { if (!silent) try { (GEN_FX[n.fx] || GEN_FX.none)(G, sc, E); } catch (e) { /* */ } if (n.anomaly) { n.name = `A new effect in ${FIELDS[n.f].t.toLowerCase()}`; n.short = `New ${FIELDS[n.f].t.split(' ')[0].toLowerCase()} effect`; if (!silent) C.wire(`It was real: ${n.name} needs a new term in the theory.`, 'The Academy'); } }
   }
@@ -143,7 +145,7 @@ export function voice(G, p) {
     return '';
   } catch (e) { return ''; }
 }
-export function frontLine(G, p) { try { const f = fieldOf(p), fr = frontier(G, f)[0]; if (!fr) return ''; let s2 = `The field you follow most is ${FIELDS[f].t.toLowerCase()}; its open question now is \u201c${fr.q}\u201d (${fr.name}).`; const who = fellows(G).find((x) => x.p === p); if (who) { const rd = readings(G, fr), m = sideOf(G, who, fr); s2 += ` You are a fellow of the Academy and you hold that ${rd[m].t}; others there hold that ${rd[1 - m].t}, and you argue it out with them. You can be wrong, and you know it.`; } return s2; } catch (e) { return ''; } }
+export function frontLine(G, p) { try { const f = fieldOf(p), fr = frontier(G, f)[0]; if (!fr) return ''; let s2 = `The field you follow most is ${FIELDS[f].t.toLowerCase()}; its open question now is \u201c${fr.q}\u201d (${fr.name}).`; const who = fellows(G).find((x) => x.p === p); if (who) { const rd = readings(G, fr), m = sideOf(G, who, fr); s2 += ` You are a fellow of the Academy and you hold that ${rd[m].t}; others there hold that ${rd[1 - m].t}, and you argue it out with them. You can be wrong, and you know it. ${METHOD}`; } return s2; } catch (e) { return ''; } }
 export function explain(G, n) {
   const A = store(G), done = !!A.done[n.id], pct = Math.round(100 * (A.prog[n.id] || 0)), pre = n.needs.filter((x) => BY[x] && !A.done[x]).map((x) => BY[x].name);
   return `${n.blurb} ${done ? `Settled on day ${A.done[n.id]}.` : pre.length ? `The Republic has not got there: it still needs ${list(pre.slice(0, 3))}.` : `The Republic is working on it, about ${pct}% of the way.`} The open question: ${n.q}${n.by ? ` Posed by ${n.by}${n.d ? ', day ' + n.d : ''}.` : ''}`;
@@ -167,7 +169,7 @@ export function academyView(G, body, opt = {}) {
   const say = el('div', { class: 'note', 'aria-live': 'polite', style: { minHeight: '1.2em', margin: '4px 0' } }, opt.msg || '');
   const redraw = (msg) => { body.innerHTML = ''; academyView(G, body, { ...opt, msg }); };
   body.append(el('p', { class: 'note', style: { margin: '0 0 6px' } }, `${nd} of ${total} questions settled. Mathematics, the physical sciences, life, mind, philosophy, society and the arts, all asking at once. Nothing the world allows is forbidden to be found; each answer waits for the ones before it. Funding a field speeds its nearest open questions for twenty-five days (3 influence; you have ${Math.round(s.influence ?? 0)}).`), say);
-  if (opt.sel && BY[opt.sel]) { const n = BY[opt.sel]; body.append(el('div', { style: { margin: '8px 0', padding: '8px 12px', borderLeft: '3px solid #c9a24a' } }, el('b', null, n.name), el('span', { style: { opacity: '.7' } }, ` (${FIELDS[n.f].t})`), el('p', { style: { margin: '4px 0', fontSize: '13.5px', lineHeight: '1.5' } }, explain(G, n)))); }
+  if (opt.sel && BY[opt.sel]) { const n = BY[opt.sel]; body.append(el('div', { style: { margin: '8px 0', padding: '8px 12px', borderLeft: '3px solid #c9a24a' } }, el('b', null, n.name), el('span', { style: { opacity: '.7' } }, ` (${FIELDS[n.f].t})`), el('p', { style: { margin: '4px 0', fontSize: '13.5px', lineHeight: '1.5' } }, explain(G, n)), el('div', { style: { fontSize: '11.5px', opacity: '.75', margin: '2px 0 6px' } }, `In our world: ${realStatus(n)}.`), n.finding ? el('p', { style: { margin: '4px 0', fontSize: '13px' } }, `Finding: ${n.finding}`) : null, el('button', { class: 'btn small', onclick: (e) => { const ok = askFellow(G, n.f, `Explain ${n.name.toLowerCase()} to me. What do we actually know, what is still a guess, and how would we find out?`, `${G.seed.you.name} wants you to explain an Academy question: ${explain(G, n)} Explain it with the real science: the governing equations, the numbers, and a plain grade for each claim.`, explain(G, n)); if (ok) opt.close?.(); else e.target.textContent = 'No fellow is near; ask one at the Academy'; } }, 'Ask a fellow to explain it'))); }
   const groups = {}; for (const f of Object.keys(FIELDS)) (groups[FIELDS[f].g] = groups[FIELDS[f].g] || []).push(f);
   for (const [g, fs] of Object.entries(groups)) {
     body.append(head(g));
@@ -181,6 +183,7 @@ export function academyView(G, body, opt = {}) {
       body.append(box);
     }
   }
+  benchView(G, body, { ...(opt.bench || {}), close: opt.close, redraw: (b) => { body.innerHTML = ''; academyView(G, body, { ...opt, bench: b }); } });
   if (A.log.length) { body.append(head('Lately settled')); for (const x of A.log.slice(0, 8)) body.append(el('div', { style: { fontSize: '13px', margin: '2px 0' } }, el('b', null, `Day ${x.d} `), x.name || BY[x.id]?.name || x.id, x.right ? el('span', { style: { opacity: '.7' } }, ` \u2014 it turned out ${x.right}${x.won?.length ? ` (as ${x.won.slice(0, 2).join(' and ')} said)` : ''}.`) : null)); }
 }
 export function academySheet(G) {
@@ -198,7 +201,7 @@ export function academySheet(G) {
       if (co.who.goal?.type !== 'gone') box.append(el('div', { class: 'acts', style: { marginTop: '8px' } }, el('button', { class: 'btn small', onclick: () => { done(null); setTimeout(() => import('./talk.js').then((m) => m.talkTo(G, co.who)), 120); } }, `Put a question to ${co.who.name.split(' ')[0]}`)));
       doc.append(box);
     }
-    const body = el('div'); doc.append(body); academyView(G, body);
+    const body = el('div'); doc.append(body); academyView(G, body, { close: () => done(null) });
     doc.append(el('div', { class: 'acts', style: { marginTop: '14px' } }, el('button', { class: 'btn primary', onclick: () => done(null) }, 'Leave the desk')));
   }, { dark: true });
 }
@@ -245,6 +248,7 @@ const READ = {
 };
 export function readings(G, n) {
   if (n.anomaly) return [{ t: 'it is the instrument: a drift, a ground loop, a cable somebody kicked', k: 'inst' }, { t: 'it is the world: the theory is missing something', k: 'world' }];
+  if (n.bench) return [{ t: 'the bench is right, and it is as the numbers say', k: 'a' }, { t: 'the bench leaves something out, and the truth is otherwise', k: 'b' }];
   if (n.syn) return [{ t: 'the two results really do bear on each other, and something new follows', k: 'a' }, { t: 'they only seem to touch, and nothing will come of it but papers', k: 'b' }];
   const set = READ[n.f] || READ.phil, r = set[hash('rd:' + n.id) % set.length];
   return [{ t: r[0], k: 'a' }, { t: r[1], k: 'b' }];
@@ -275,8 +279,55 @@ bus.on('academy', (n) => {
   try {
     const G = globalThis.__onu || null; if (!G?.career?.s?.academy) return;
     const A = G.career.s.academy, e = A.log.find((x) => x.id === n.id); if (!e) return;
-    const rd = readings(G, n), win = n.anomaly ? (n.real ? 1 : 0) : hash('win:' + n.id) % 2;
+    const rd = readings(G, n), win = n.bench ? 0 : n.anomaly ? (n.real ? 1 : 0) : hash('win:' + n.id) % 2;
     const fs = fellows(G).filter((x) => sideOf(G, x, n) === win).map((x) => x.name);
     e.f = n.f; e.right = rd[win].t; e.won = fs;
   } catch (err) { /* */ }
 });
+
+// ------------------------------------------------------------------ where a question stands in our own world's science (for the reader, not for anyone in the Republic)
+export function realStatus(n) {
+  if (n.bench) return 'Computed from real physics on the Bench: real equations, real constants';
+  if (!n.gen) return 'Established science in our own world';
+  if (n.seed != null) return 'A real open problem in our own world\u2019s science';
+  if (n.anomaly) return 'Made up by the simulation: not a real measurement';
+  if (n.syn) return 'Made up by the simulation: a pairing of two results, not a real research programme';
+  return 'Made up by the simulation';
+}
+function nearFellow(G, f) {
+  const P = G.player?.body?.pos, fs = fellows(G).filter((x) => x.goal?.type !== 'gone' && x.state !== 'gone');
+  const near = P ? fs.filter((x) => (x.pos.x - P.x) ** 2 + (x.pos.z - P.z) ** 2 < 30 * 30) : [];
+  return near.find((x) => x.fellow?.f === f) || near[0] || null;
+}
+// bring a question to a fellow: now, if one is near; otherwise they will have heard of it when you next find one
+export function askFellow(G, f, say, ctx, offline) {
+  G._benchQ = { q: say, ctx, read: offline, day: G.career.s.day };
+  const n = nearFellow(G, f); if (!n) return false;
+  n._ctx = ctx; n._benchSay = offline; G._firstSay = say;
+  // wait for the paper to be put down before turning to them
+  let tries = 0; const go = () => { if ((G.ui.busy || G.talking) && tries++ < 40) return setTimeout(go, 100); import('./talk.js').then((m) => m.talkTo(G, n)); }; setTimeout(go, 120);
+  return true;
+}
+// the Bench, on the Academy's desk and in the phone
+export function benchView(G, body, opt = {}) {
+  const c = calcById(opt.calc || 'wormhole'), vals = opt.vals || {};
+  const head = (t) => el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, t);
+  body.append(head('The Bench'), el('p', { class: 'note', style: { margin: '0 0 6px' } }, 'Put a question through the physics as it is actually known. Every number comes from the real equations and the real constants; each result says whether it is measured, follows from theory, or is only allowed by the equations.'));
+  const sel = el('select', { style: { width: '100%', padding: '6px', margin: '4px 0', background: 'rgba(0,0,0,.25)', color: 'inherit', border: '1px solid rgba(232,207,150,.3)', borderRadius: '4px' }, onchange: () => opt.redraw({ calc: sel.value, vals: {} }) }, ...CALC.map((x) => el('option', { value: x.id, selected: x.id === c.id ? true : null }, x.t)));
+  body.append(sel);
+  const ins = {};
+  for (const [k, label, d] of c.inputs) { ins[k] = el('input', { type: 'number', value: String(vals[k] ?? d), step: 'any', style: { width: '120px', padding: '4px', background: 'rgba(0,0,0,.25)', color: 'inherit', border: '1px solid rgba(232,207,150,.3)', borderRadius: '4px' } }); body.append(el('label', { style: { display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', margin: '4px 0' } }, ins[k], label)); }
+  const read = () => { const v = {}; for (const k of Object.keys(ins)) v[k] = +ins[k].value; return v; };
+  const out = el('div');
+  const show = () => {
+    out.innerHTML = ''; const r = benchRun(c.id, read());
+    const tb = el('div', { style: { margin: '8px 0', fontFamily: 'ui-monospace, monospace', fontSize: '12.5px' } }, ...r.rows.map(([a, b]) => el('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '12px', borderBottom: '1px solid rgba(232,207,150,.12)', padding: '2px 0' } }, el('span', null, a), el('b', null, b))));
+    const grade = el('div', { style: { fontSize: '12px', color: r.c.status === 'spec' ? '#f0a08c' : r.c.status === 'open' ? '#e8c46a' : '#8fd19e', margin: '4px 0' } }, STATUS[r.c.status]);
+    const say = el('div', { class: 'note', 'aria-live': 'polite' });
+    const ask = el('button', { class: 'btn small', onclick: () => { const ok = askFellow(G, r.c.f, `I put this through the bench: ${r.c.t}, with ${r.c.inputs.map(([k, l]) => l + ' ' + r.v[k]).join(', ')}. ${r.rows.map(([a, b]) => a + ': ' + b).join('; ')}. Walk me through it. Is it real, or only on paper?`, `${G.seed.you.name} has brought you a calculation from the Academy bench and wants it explained: ${benchSummary(r)} Explain it with the real equations, check the numbers, and say plainly what is measured, what is theory and what is speculation.`, `${r.read} That is ${STATUS[r.c.status].toLowerCase()}.`); if (ok) opt.close?.(); else say.textContent = 'No fellow is near. The next one you find at the Academy will have heard what you brought, and you can ask them.'; } }, 'Ask a fellow to walk me through it');
+    const put = el('button', { class: 'btn small', onclick: () => { const A = store(G), s = G.career.s, id = genId(A); genAdd(A, { id, f: r.c.f, name: `From the bench: ${r.c.t.toLowerCase()}`, short: 'Bench: ' + r.c.id, effort: 4, needs: [], fx: 'none', q: 'Do the numbers hold, and what follows from them?', blurb: benchSummary(r), bench: { id: r.c.id, v: r.v, t: r.c.t.toLowerCase() }, by: G.seed.you.name, d: s.day, depth: 0 }); G.career.note(`You put a question to the Academy: ${r.c.t}.`); say.textContent = 'Put to the Academy. The fellows will work it and argue it; you will hear when it is settled.'; } }, 'Put it to the Academy');
+    out.append(tb, el('p', { style: { margin: '6px 0', fontSize: '13.5px', lineHeight: '1.5' } }, r.read), grade, el('div', { class: 'acts', style: { marginTop: '6px', display: 'flex', gap: '8px', flexWrap: 'wrap' } }, ask, put), say);
+  };
+  body.append(el('div', { class: 'acts', style: { margin: '6px 0' } }, el('button', { class: 'btn primary small', onclick: show }, 'Work it through')), out);
+  show();
+}
