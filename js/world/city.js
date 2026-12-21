@@ -29,6 +29,32 @@ export function buildCity(B, M) {
     P.addCyl(x, z, 0.16, y, y + 4, 'post'); out.lamps.push({ x, y: y + 3.7, z }); B.light(x, y + 3.6, z, 0xffcf8a, 18, 16, 'street');
   };
   const tree = (x, z, s = 1, y = 0) => { out.trees.push({ x, y, z, s }); P.addCyl(x, z, 0.28 * s, y, y + 3, 'tree'); };
+  // a proper shopfront: stall riser, display windows with mullions, a recessed door, a fascia for the sign, an awning,
+  // upper storeys with sills and lintels, pilasters and a cornice. `front` is the face's z (or x when ax is 'x'); `side`
+  // is which way the building lies from that face (-1 behind it on the low side, +1 on the high side)
+  const stripe = (a2, b2) => { const c = document.createElement('canvas'); c.width = 64; c.height = 8; const x = c.getContext('2d'); for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? b2 : a2; x.fillRect(i * 8, 0, 8, 8); } const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const AWN = [['#7a1f22', '#efe6d2'], ['#1f4a3a', '#efe6d2'], ['#26405f', '#efe6d2'], ['#6a4a1c', '#f1d99a'], ['#4a2a52', '#efe6d2'], ['#2f5a5f', '#f3ead6']];
+  const awnMats = AWN.map(([a2, b2]) => new THREE.MeshStandardMaterial({ map: stripe(a2, b2), roughness: 0.9, side: THREE.DoubleSide }));
+  let awnI = 0; const awnBucket = [];
+  const facade = (x0, x1, side, h, front, ai, door = true, ax = 'z', opt = {}) => {
+    const out2 = side < 0 ? 1 : -1, D = (d0, d1) => [front + out2 * d0, front + out2 * d1].sort((a2, b2) => a2 - b2);
+    const bx2 = (xa, xb, ya, yb, d0, d1, m) => { const [da, db] = D(d0, d1); if (ax === 'z') B.box(xa, ya, da, xb, yb, db, m, { collide: false, cast: false }); else B.box(da, ya, xa, db, yb, xb, m, { collide: false, cast: false }); };
+    const w = x1 - x0, mid = (x0 + x1) / 2, stone = opt.stone || 'ashlar', y0 = opt.y0 ?? 0.15;
+    bx2(x0, x0 + 0.45, y0, h, 0, 0.22, stone); bx2(x1 - 0.45, x1, y0, h, 0, 0.22, stone);                                  // pilasters
+    bx2(x0 + 0.45, x1 - 0.45, y0, 0.8, 0, 0.12, 'woodDark');                                                                // stall riser
+    bx2(x0 + 0.45, x1 - 0.45, 0.8, 3.0, 0.02, 0.05, 'window');                                                              // display glass
+    for (let x = x0 + 0.45; x <= x1 - 0.44; x += Math.max(1.4, (w - 0.9) / Math.max(1, Math.round((w - 0.9) / 1.7)))) bx2(x - 0.05, x + 0.05, 0.8, 3.0, 0, 0.1, 'woodDark');
+    bx2(x0 + 0.45, x1 - 0.45, 2.35, 2.45, 0, 0.1, 'woodDark'); bx2(x0 + 0.45, x1 - 0.45, 0.8, 0.88, 0, 0.16, 'woodDark');  // transom and sill
+    if (door) { bx2(mid - 0.75, mid + 0.75, y0, 2.9, -0.02, 0.06, 'woodDark'); bx2(mid - 0.55, mid + 0.55, 1.4, 2.6, 0.06, 0.08, 'window'); }
+    bx2(x0 + 0.2, x1 - 0.2, 3.0, 4.6, 0, 0.2, 'woodDark'); bx2(x0, x1, 4.6, 4.82, 0, 0.38, stone);                       // fascia and cornice
+    if (!opt.noUpper) for (let y = 5.5; y + 1.6 < h - 0.5; y += 3.0) for (let x = x0 + 1.6; x < x1 - 1.2; x += 2.6) { bx2(x - 0.6, x + 0.6, y, y + 1.6, 0.01, 0.04, 'window'); bx2(x - 0.72, x + 0.72, y - 0.12, y, 0, 0.18, stone); bx2(x - 0.72, x + 0.72, y + 1.6, y + 1.78, 0, 0.12, stone); }
+    if (!opt.noTop) bx2(x0 - 0.1, x1 + 0.1, h - 0.55, h, 0, 0.45, stone);                                                  // top cornice
+    // the awning, sloping out over the pavement, with a valance
+    const mat = awnMats[ai % awnMats.length], place = (m2, along, y, d) => { if (ax === 'z') { m2.position.set(along, y, front + out2 * d); if (side > 0) m2.rotation.y = Math.PI; } else { m2.position.set(front + out2 * d, y, along); m2.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2; }
+      m2.updateMatrix(); const g = m2.geometry.clone().applyMatrix4(m2.matrix); const uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) * Math.max(1, Math.round(w / 1.4))); (awnBucket[ai % awnMats.length] ||= []).push(g); };
+    const ag = new THREE.PlaneGeometry(w - 0.6, 2.0); ag.rotateX(-Math.PI / 2 + 0.33); place(new THREE.Mesh(ag, mat), mid, 2.75, 0.95);
+    const vm = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.6, 0.28), mat); place(vm, mid, 2.28, 1.88);
+  };
 
   // ---------------- ground layers ----------------
   // the ground west of the canal, with the Capitol's footprint cut out (its House pit and the Engine sit below grade)
@@ -97,6 +123,13 @@ export function buildCity(B, M) {
   const ringPath = [[RX0 + 3, RZ1 - 3], [RX0 + 3, RZ0 + 3], [RX1 - 3, RZ0 + 3], [RX1 - 3, RZ1 - 3]];
   out.traffic.push({ loop: true, pts: ringPath.map(([x, z]) => new THREE.Vector3(x, 0.02, z)) });
   out.traffic.push({ loop: true, pts: [[RX1 - 3, 3], [600, 3], [600, -3], [RX1 - 3, -3]].map(([x, z]) => new THREE.Vector3(x, 0.02, z)) });
+  // cars parked at the kerb: a body, a cabin and four wheels, in six paints
+  const car = () => { const parts = [new THREE.BoxGeometry(4.3, 0.62, 1.74).translate(0, 0.62, 0), new THREE.BoxGeometry(2.3, 0.56, 1.56).translate(-0.2, 1.2, 0)];
+    for (const x of [-1.4, 1.4]) for (const z of [-0.8, 0.8]) { const w2 = new THREE.CylinderGeometry(0.34, 0.34, 0.22, 12); w2.rotateX(Math.PI / 2); w2.translate(x, 0.34, z); parts.push(w2); }
+    return mergeGeometries(parts.map((g) => g.toNonIndexed()).map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }), false); };
+  const paints = ['#2b3a52', '#6b1f22', '#2f4a36', '#d9d2c2', '#1d1f22', '#7a6a4a'];
+  paints.forEach((c, i) => { if (!M['carPaint' + i]) M['carPaint' + i] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.32, metalness: 0.45 }); });
+  const parked = (x, z, ry) => { const k = Math.floor(r() * paints.length), c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry)); B.instance('parkedCar' + k, car, 'carPaint' + k, x, 0.02, z, ry); const hx = 2.15 * c + 0.87 * sn, hz = 0.87 * c + 2.15 * sn; P.addBox(x - hx, 0, z - hz, x + hx, 1.5, z + hz, 'car'); };
   // city blocks outside the ring
   const facades = ['facade', 'facadeRed', 'facadeGrey', 'brick'];
   const blockAt = (bx0, bz0, bx1, bz1) => {
@@ -108,7 +141,12 @@ export function buildCity(B, M) {
       const h = Math.round((12 + r() * 30) / 3.5) * 3.5, mat = facades[Math.floor(r() * facades.length)];
       B.box(x0, 0.15, z0, x1, h, z1, mat, { tag: 'building' });
       B.box(x0 - 0.3, h, z0 - 0.3, x1 + 0.3, h + 0.8, z1 + 0.3, 'ashlar', { collide: false });
-      B.box(x0 - 0.15, 0.15, z0 - 0.15, x1 + 0.15, 3.6, z1 + 0.15, mat === 'brick' ? 'ashlar' : 'facadeGrey', { collide: false });
+      // shops at street level on every face that looks onto a street, string courses up the tower
+      const st = mat === 'brick' ? 'ashlar' : 'facadeGrey', o = { stone: st, noUpper: true, noTop: true };
+      const shops = (a0, a1, side, front, ax) => { const n = Math.max(1, Math.round((a1 - a0) / 11)), sw = (a1 - a0) / n; for (let k = 0; k < n; k++) facade(a0 + k * sw + 0.2, a0 + (k + 1) * sw - 0.2, side, 5.2, front, awnI++, true, ax, o); };
+      if (j === 0) shops(x0, x1, 1, z0, 'z'); if (j === nz - 1) shops(x0, x1, -1, z1, 'z');
+      if (i === 0) shops(z0, z1, 1, x0, 'x'); if (i === nx - 1) shops(z0, z1, -1, x1, 'x');
+      for (let y = 8.6; y < h - 2; y += 7) B.box(x0 - 0.12, y, z0 - 0.12, x1 + 0.12, y + 0.22, z1 + 0.12, st, { collide: false, cast: false });
       if (r() < 0.4) B.box((x0 + x1) / 2 - 2, h + 0.8, (z0 + z1) / 2 - 2, (x0 + x1) / 2 + 2, h + 3.4, (z0 + z1) / 2 + 2, 'roofSlate', { collide: false });
     }
   };
@@ -123,6 +161,14 @@ export function buildCity(B, M) {
     blockAt(cx - half, cz - half, cx + half, cz + half);
     road(cx - half - 6, cz - half - 6, cx + half + 6, cz - half);
     road(cx - half - 6, cz - half, cx - half, cz + half + 6);
+    // trees in iron grates and lamps along the pavement, dashes down the street, a zebra crossing at the corner, cars at the kerb
+    const b0x = cx - half, b0z = cz - half, b1x = cx + half, b1z = cz + half;
+    for (let t = 6; t < 2 * half - 4; t += 12) { tree(b0x + t, b0z + 1.4, 0.75); tree(b0x + 1.4, b0z + t + 6, 0.75); B.box(b0x + t - 0.6, 0.15, b0z + 0.8, b0x + t + 0.6, 0.17, b0z + 2, 'iron', { collide: false, cast: false }); }
+    lamp(b1x - 1.2, b0z + 1.2); lamp(b0x + 1.2, b1z - 1.2);
+    for (let t = b0x + 2; t < b1x - 2; t += 6) line(t, b0z - 3.06, t + 3, b0z - 2.94, 'white');
+    for (let t = b0z + 2; t < b1z - 2; t += 6) line(b0x - 3.06, t, b0x - 2.94, t + 3, 'white');
+    for (let k = 0; k < 6; k++) line(b0x - 5.6 + k * 0.95 - 0.3, b0z - 5.6, b0x - 5.6 + k * 0.95 + 0.3, b0z - 0.4, 'white');
+    if (r() < 0.7) parked(b0x + 8 + r() * 30, b0z - 1.0, 0); if (r() < 0.6) parked(b0x - 1.0, b0z + 8 + r() * 30, Math.PI / 2);
   }
 
   // ---------------- the canal ----------------
@@ -219,30 +265,6 @@ export function buildCity(B, M) {
   {
     const E = ESOPUS;
     walk(E.x0, -18, E.river0 - 2, -6); walk(E.x0, 6, E.river0 - 2, 18);
-    // a proper shopfront on every building: stall riser, display windows with mullions, a recessed door, a fascia
-    // for the sign, an awning, upper storeys with sills and lintels, pilasters and a cornice
-    const stripe = (a2, b2) => { const c = document.createElement('canvas'); c.width = 64; c.height = 8; const x = c.getContext('2d'); for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? b2 : a2; x.fillRect(i * 8, 0, 8, 8); } const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; };
-    const AWN = [['#7a1f22', '#efe6d2'], ['#1f4a3a', '#efe6d2'], ['#26405f', '#efe6d2'], ['#6a4a1c', '#f1d99a'], ['#4a2a52', '#efe6d2'], ['#2f5a5f', '#f3ead6']];
-    const facade = (x0, x1, side, h, front, ai, door = true) => {
-      const out2 = side < 0 ? 1 : -1, Z = (d0, d1) => [front + out2 * d0, front + out2 * d1].sort((a2, b2) => a2 - b2);
-      const bx2 = (xa, xb, ya, yb, d0, d1, m) => { const [za, zb] = Z(d0, d1); B.box(xa, ya, za, xb, yb, zb, m, { collide: false, cast: false }); };
-      const w = x1 - x0, mid = (x0 + x1) / 2;
-      bx2(x0, x0 + 0.45, 0.15, h, 0, 0.22, 'ashlar'); bx2(x1 - 0.45, x1, 0.15, h, 0, 0.22, 'ashlar');                           // pilasters
-      bx2(x0 + 0.45, x1 - 0.45, 0.15, 0.8, 0, 0.12, 'woodDark');                                                               // stall riser
-      bx2(x0 + 0.45, x1 - 0.45, 0.8, 3.0, 0.02, 0.05, 'window');                                                               // display glass
-      for (let x = x0 + 0.45; x <= x1 - 0.44; x += Math.max(1.4, (w - 0.9) / Math.max(1, Math.round((w - 0.9) / 1.7)))) bx2(x - 0.05, x + 0.05, 0.8, 3.0, 0, 0.1, 'woodDark');
-      bx2(x0 + 0.45, x1 - 0.45, 2.35, 2.45, 0, 0.1, 'woodDark'); bx2(x0 + 0.45, x1 - 0.45, 0.8, 0.88, 0, 0.16, 'woodDark');   // transom and sill
-      if (door) { bx2(mid - 0.75, mid + 0.75, 0.15, 2.9, -0.02, 0.06, 'woodDark'); bx2(mid - 0.55, mid + 0.55, 1.4, 2.6, 0.06, 0.08, 'window'); }
-      bx2(x0 + 0.2, x1 - 0.2, 3.0, 4.6, 0, 0.2, 'woodDark'); bx2(x0, x1, 4.6, 4.82, 0, 0.38, 'ashlar');                      // fascia and cornice
-      for (let y = 5.5; y + 1.6 < h - 0.5; y += 3.0) for (let x = x0 + 1.6; x < x1 - 1.2; x += 2.6) { bx2(x - 0.6, x + 0.6, y, y + 1.6, 0.01, 0.04, 'window'); bx2(x - 0.72, x + 0.72, y - 0.12, y, 0, 0.18, 'ashlar'); bx2(x - 0.72, x + 0.72, y + 1.6, y + 1.78, 0, 0.12, 'ashlar'); }
-      bx2(x0 - 0.1, x1 + 0.1, h - 0.55, h, 0, 0.45, 'ashlar');                                                                 // top cornice
-      // the awning
-      const [ca, cb] = AWN[ai % AWN.length], tex = stripe(ca, cb); tex.repeat.set(Math.max(1, Math.round(w / 1.4)), 1);
-      const ag = new THREE.PlaneGeometry(w - 0.6, 2.0); ag.rotateX(-Math.PI / 2 + 0.33); const am = new THREE.Mesh(ag, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, side: THREE.DoubleSide }));
-      am.position.set(mid, 2.75, front + out2 * 0.95); if (side > 0) am.rotation.y = Math.PI; am.castShadow = true; B.extra.push(am);
-      const vg = new THREE.PlaneGeometry(w - 0.6, 0.28); const vm = new THREE.Mesh(vg, am.material); vm.position.set(mid, 2.28, front + out2 * 1.88); if (side > 0) vm.rotation.y = Math.PI; B.extra.push(vm);
-    };
-    let awnI = 0;
     const infill = (x0, x1, side, h, mat, name, sub) => {
       const z0 = side < 0 ? -40 : 18, z1 = side < 0 ? -18 : 40, front = side < 0 ? z1 : z0;
       B.box(x0, 0.15, z0, x1, h, z1, mat, { tag: 'building' }); B.box(x0 - 0.2, h, z0 - 0.2, x1 + 0.2, h + 0.6, z1 + 0.2, 'roofSlate', { collide: false });
@@ -281,11 +303,6 @@ export function buildCity(B, M) {
       bar(-0.52, 0.36, -0.05, 0.36); bar(-0.05, 0.36, 0.4, 0.8); bar(-0.1, 0.78, 0.4, 0.8); bar(-0.52, 0.36, -0.1, 0.78); bar(0.52, 0.36, 0.4, 0.8); bar(0.4, 0.8, 0.42, 0.95); bar(-0.1, 0.78, -0.12, 0.88);
       const h2 = new THREE.CylinderGeometry(0.015, 0.015, 0.45, 5); h2.rotateX(Math.PI / 2); h2.translate(0.42, 0.95, 0); parts.push(h2); const sd = new THREE.BoxGeometry(0.22, 0.05, 0.1); sd.translate(-0.12, 0.9, 0); parts.push(sd);
       return mergeGeometries(parts.map((g) => g.toNonIndexed()).map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }), false); };
-    const car = () => { const parts = [new THREE.BoxGeometry(4.3, 0.62, 1.74).translate(0, 0.62, 0), new THREE.BoxGeometry(2.3, 0.56, 1.56).translate(-0.2, 1.2, 0)];
-      for (const x of [-1.4, 1.4]) for (const z of [-0.8, 0.8]) { const w2 = new THREE.CylinderGeometry(0.34, 0.34, 0.22, 12); w2.rotateX(Math.PI / 2); w2.translate(x, 0.34, z); parts.push(w2); }
-      return mergeGeometries(parts.map((g) => g.toNonIndexed()).map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }), false); };
-    const paints = ['#2b3a52', '#6b1f22', '#2f4a36', '#d9d2c2', '#1d1f22', '#7a6a4a'];
-    paints.forEach((c, i) => { if (!M['carPaint' + i]) M['carPaint' + i] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.32, metalness: 0.45 }); });
     let ci = 0;
     for (let x = 905; x < 1062; x += 23) for (const side of [-1, 1]) { if ((x * 7 + side) % 3 === 0) continue; const z = side * 7.0, k = (ci++) % paints.length;
       B.instance('parkedCar' + k, car, 'carPaint' + k, x + (side > 0 ? 6 : 0), 0.02, z, side < 0 ? Math.PI : 0); P.addBox(x + (side > 0 ? 6 : 0) - 2.15, 0, z - 0.87, x + (side > 0 ? 6 : 0) + 2.15, 1.5, z + 0.87, 'car'); }
@@ -350,6 +367,7 @@ export function buildCity(B, M) {
   out.peds.push([[60, -36], [128, -36], [128, 36], [60, 36]]);
   out.peds.push([[892, -12], [1070, -12], [1070, 12], [892, 12]]);
   out.peds.push([[176, -8], [320, -8], [320, 8], [176, 8]]);
+  awnBucket.forEach((gs, i) => { if (!gs?.length) return; const m = new THREE.Mesh(mergeGeometries(gs, false), awnMats[i]); m.castShadow = true; m.receiveShadow = true; m.userData.zone = 'out'; B.extra.push(m); });
   return out;
 }
 const D = (at, w = 2.2, h = 3.4) => ({ at, w, h });
