@@ -1,44 +1,83 @@
-// Careers and elections. Anybody can be elected to anything: the House, the Senate, a governor's chair or the head
-// of state. Whatever you hold decides what you are called, where your desk is, what your day asks of you and what
-// you may do. Every term ends in an election: you file for an office, campaign, and on election night the country
-// decides every race, yours among them. When you do not hold the head of state, someone else does, and they sign.
+// Careers and elections, as the original game ran them. Every Congress ends in an election, but an office is only
+// on the ballot when its own term is out: the House every Congress, a governor and the head of state every two,
+// the Senate every three. In between, the holder sits through a midterm and the country votes for everyone else.
+// Standing for an office needs what the original asked of it (approval, standing, funds, terms served), and the
+// law decides term limits; yours are as you left them (the limit on the chair abolished). Every seat in the
+// Republic has a named holder from your record, and when a race changes hands, the register changes with it.
 import { el, clamp, rng, lastName, bus } from '../util.js';
 import { h2, kick, p, acts, btn } from '../ui/ui.js';
 import { fit } from './state.js';
 
+export const OFF = {
+  house: { term: 1, t: 'the House', seek: 'a seat in the House', need: {} },
+  gov: { term: 2, t: 'the Governor\u2019s chair', seek: 'the governorship', need: { approval: 56, funds: 60 } },
+  senate: { term: 3, t: 'the Senate', seek: 'a seat in the Senate', need: { standing: 48, approval: 52, terms: 2 } },
+  sov: { term: 2, t: 'the chair', seek: 'the chair itself', need: { standing: 62, approval: 60, funds: 150, terms: 3 } },
+};
 export const OFFICES = { sov: 'the head of state', house: 'the House', senate: 'the Senate', gov: 'a governor\u2019s chair', none: 'no office' };
-const SEEK = { sov: 'the chair itself', house: 'a seat in the House', senate: 'a seat in the Senate', gov: 'the governorship' };
+const LIM = { sov: 'pres', house: 'house', senate: 'senate', gov: 'gov' };
 const FROM_SAVE = { pres: 'sov', sov: 'sov', president: 'sov', house: 'house', member: 'house', senate: 'senate', senator: 'senate', gov: 'gov', governor: 'gov' };
-
+const kindOf = (key) => (key === 'pres' ? 'sov' : key.startsWith('house:') ? 'house' : key.startsWith('gov:') ? 'gov' : /^sen2?:/.test(key) && !/^sen:(maj|min|ppt)$/.test(key) ? 'senate' : null);
 const crownOf = (G) => /monarch|crown|king/i.test(G.seed.nation.form || '');
 export const headTitle = (G) => (crownOf(G) ? 'Sovereign' : 'President');
+const TL = (G) => G.seed.termLength || 52;
+const congOf = (G, day) => Math.floor((Math.max(1, day ?? 1) - 1) / TL(G)) + 1;
+
+// the register: every office and who has held it
+export function reg(G) { const s = G.career.s; if (!s.reg) { s.reg = {}; for (const [key, title, hs] of G.seed.register || []) s.reg[key] = { title, holders: hs.map((h) => ({ ...h })) }; } return s.reg; }
+export const holderOf = (G, key) => { const R = reg(G)[key]; if (!R) return null; for (let i = R.holders.length - 1; i >= 0; i--) if (R.holders[i].t == null) return R.holders[i]; return null; };
+function seatTitle(G, key) { return reg(G)[key]?.title || key; }
+function give(G, key, name, how, id = null) { const R = reg(G)[key] || (reg(G)[key] = { title: key, holders: [] }), h = holderOf(G, key), day = G.career.s.day; if (h) { h.t = day; h.h = how; } R.holders.push({ n: name, i: id, f: day + 1 }); if (R.holders.length > 8) R.holders.splice(0, R.holders.length - 8); }
+
+// when the current term of a seat began, and whether it is out at the coming election
+function termStart(G, key) { const s = G.career.s, h = holderOf(G, key), len = OFF[kindOf(key)]?.term || 1, cur = s.election.congress - 1, cf = Math.min(cur, congOf(G, h?.f)); return cf + Math.floor((cur - cf) / len) * len; }
+export const isUp = (G, key) => { const k = kindOf(key); if (!k) return false; if (k === 'house') return true; return G.career.s.election.congress >= termStart(G, key) + OFF[k].term; };
+const youKey = (G) => { for (const [k, R] of Object.entries(reg(G))) { if (!kindOf(k)) continue; const h = holderOf(G, k); if (h && (h.i === 'you' || h.n === G.seed.you.name)) return k; } return null; };
+export function seatFor(G, office, state) {
+  if (office === 'sov') return 'pres'; if (office === 'gov') return `gov:${state}`;
+  if (office === 'senate') { const a = `sen:${state}`, b = `sen2:${state}`; return reg(G)[a] && isUp(G, a) ? a : reg(G)[b] && isUp(G, b) ? b : a; }
+  const dist = state === G.seed.you.state ? (G.seed.youDist || 1) : 1; const k = `house:${state} ${dist}`; return reg(G)[k] ? k : Object.keys(reg(G)).find((x) => x.startsWith(`house:${state} `)) || k;
+}
 
 // begin the career from the record, the first time
 export function careerOf(G) {
   const s = G.career.s, seed = G.seed;
+  if (!s.election) { const T = TL(G); let d = (seed.lastRace?.d ?? seed.clock.day) + T; while (d <= s.day) d += T; s.election = { day: d, congress: (seed.clock.congress || 1) + 1 }; }
+  if (!s.law) s.law = JSON.parse(JSON.stringify(seed.law || { limits: { house: 0, senate: 2, gov: 2, pres: 2, bench: 0 }, amended: [] }));
   if (!s.office) {
-    s.office = FROM_SAVE[String(seed.you.office || 'pres').toLowerCase()] || 'sov'; s.officeState = seed.you.state || (seed.states || [])[0]?.n || '';
-    s.officeSince = seed.clock.day;
+    const k = youKey(G); s.office = k ? kindOf(k) : FROM_SAVE[String(seed.you.office || 'house').toLowerCase()] || 'house'; s.seatKey = k || seatFor(G, s.office, seed.you.state);
+    s.officeState = s.office === 'sov' ? seed.you.state : (s.seatKey.split(':')[1] || seed.you.state).replace(/ \d+$/, '');
+    if (!holderOf(G, s.seatKey) || holderOf(G, s.seatKey).n !== seed.you.name) give(G, s.seatKey, seed.you.name, 'gave way', 'you');
+    s.offTerms = {}; for (const [k2, v] of Object.entries(seed.you.officeTerms || {})) s.offTerms[FROM_SAVE[k2] || k2] = v; if (!s.offTerms[s.office]) s.offTerms[s.office] = 1;
+    s.termsServed = seed.youTerms || 1; s.funds = seed.youFunds ?? 100;
   }
-  if (!s.election) {
-    const T = seed.termLength || 52; let d = (seed.lastRace?.d ?? seed.clock.day) + T; while (d <= s.day) d += T;
-    s.election = { day: d, congress: (seed.clock.congress || 1) + 1 };
-  }
-  if (s.running === undefined) s.running = s.office !== 'none' ? { office: s.office, state: s.officeState } : null;
+  if (s.running === undefined) s.running = defaultRun(G);
   if (!s.camp) s.camp = { spent: 0, rallies: 0, doors: 0, posts: 0, ads: 0 };
-  if (s.office !== 'sov' && !s.headName) s.headName = pickHead(G);
   return s;
 }
-function pickHead(G) { const m = G.seed.people.filter((x) => x.kind === 'member').sort((a, b) => (b.influence || 0) - (a.influence || 0)); return m[0]?.name || 'the incumbent'; }
+const termLimited = (G, office) => { const s = G.career.s, lim = s.law?.limits?.[LIM[office]] || 0; return lim > 0 && (s.offTerms?.[office] || 0) >= lim && s.office === office; };
+function defaultRun(G) { const s = G.career.s; if (s.office === 'none' || !s.seatKey) return null; if (!isUp(G, s.seatKey) || termLimited(G, s.office)) return null; return { office: s.office, state: s.officeState, key: s.seatKey }; }
+export const midterm = (G) => { const s = careerOf(G); return s.office !== 'none' && s.seatKey && !isUp(G, s.seatKey); };
+// can you stand for it? (what the original asked)
+export function eligible(G, office, state) {
+  const s = careerOf(G), n = OFF[office].need, funds = (s.funds || 0) + (s.camp?.spent || 0) / 10, why = [];
+  if (termLimited(G, office)) why.push(`term-limited (${s.law.limits[LIM[office]]} terms)`);
+  if (n.approval && s.approval < n.approval) why.push(`approval ${n.approval}`); if (n.standing && s.standing < n.standing) why.push(`standing ${n.standing}`);
+  if (n.funds && funds < n.funds) why.push(`funds ${n.funds}`); if (n.terms && (s.termsServed || 0) < n.terms) why.push(`${n.terms} terms served`);
+  const key = seatFor(G, office, state); if (office !== 'house' && !isUp(G, key) && key !== s.seatKey) why.push('not up this time');
+  if (office !== 'house' && key === s.seatKey && !isUp(G, key)) why.push('your own term is not out');
+  return { ok: !why.length, why, key };
+}
+export function nameOfHead(G) { return holderOf(G, 'pres')?.n || 'the incumbent'; }
 
-// what you are called, and what everyone else is called
+// what you are called: your seat's own title, and the head of state's style
 export function applyTitle(G) {
   const s = careerOf(G), you = G.seed.you, last = String(you.name).trim().split(/\s+/).pop(), head = headTitle(G);
-  G.headTitle = head; G.isHead = s.office === 'sov';
+  G.headTitle = head; G.isHead = s.office === 'sov'; s.headName = G.isHead ? null : nameOfHead(G);
   if (s.office === 'sov') { G.title = head; G.address = head === 'Sovereign' ? 'Your Majesty' : 'Mr. President'; }
-  else if (s.office === 'house') { G.title = `Member of the House for ${s.officeState}`; G.address = `Representative ${last}`; }
-  else if (s.office === 'senate') { G.title = `Senator for ${s.officeState}`; G.address = `Senator ${last}`; }
-  else if (s.office === 'gov') { G.title = `Governor of ${s.officeState}`; G.address = `Governor ${last}`; }
+  else if (s.office === 'house') { G.title = seatTitle(G, s.seatKey); G.address = `Representative ${last}`; }
+  else if (s.office === 'senate') { G.title = seatTitle(G, s.seatKey); G.address = `Senator ${last}`; }
+  else if (s.office === 'gov') { G.title = seatTitle(G, s.seatKey); G.address = `Governor ${last}`; }
   else { G.title = 'a private citizen'; G.address = you.name; }
   bus.emit('title', G.title);
 }
@@ -54,7 +93,7 @@ export function officeGoals(G, s) {
   else if (s.office === 'senate') G0.push({ key: 'svote', t: `Vote in the Senate on the ${bill} this evening (H \u2192 Floor)`, room: 'senate' }, { key: 'hearing', t: 'Sit your committee\u2019s hearing', room: 'committee' }, { key: 'press', t: 'Take questions in the Press Room', room: 'press' }, { key: 'mail', t: 'Answer your mail' });
   else if (s.office === 'gov') { s.stateDesk = stateActs(G, s); G0.push({ key: 'statedesk', t: `Sign or veto ${s.officeState}\u2019s acts at your office in Esopus (the counter on Main Street)`, room: 'district' }, { key: 'press', t: 'Take questions in the Press Room', room: 'press' }, { key: 'mail', t: 'Answer your mail' }); }
   else G0.push({ key: 'mail', t: 'Answer your mail' });
-  if (s.running && s.election.day - s.day <= 10) G0.push({ key: 'camp', t: `Campaign for ${SEEK[s.running.office]}: election in ${s.election.day - s.day} days` });
+  if (s.running && s.election.day - s.day <= 10) G0.push({ key: 'camp', t: `Campaign for ${OFF[s.running.office]?.seek || 'office'}: election in ${s.election.day - s.day} days` });
   s.goals = G0.map((g) => ({ ...g, done: false }));
 }
 
@@ -75,72 +114,80 @@ export function headSigns(G, s) {
 export function projection(G) {
   const s = careerOf(G), c = s.camp, run = s.running; if (!run) return null;
   const camp = Math.min(8, c.spent / 250) + Math.min(6, c.rallies * 1.5) + Math.min(6, c.doors * 0.8) + Math.min(3, c.posts * 0.3) + Math.min(4, c.ads * 1);
-  const inc = s.office === run.office && s.officeState === run.state ? 3 : run.office === 'sov' && s.office !== 'none' ? 1 : 0;
-  const reach = run.office === 'sov' ? -4 : run.office === 'senate' ? -1.5 : 0;
+  const inc = run.key === s.seatKey ? 3 : 0, reach = run.office === 'sov' ? -4 : run.office === 'senate' ? -1.5 : 0;
   return clamp(50 + (s.approval - 50) * 0.34 + (s.standing - 50) * 0.12 + s.mood * 0.12 + camp + inc + reach, 5, 95);
 }
 
-// ---------------------------------------------------------------- election night
+// ---------------------------------------------------------------- election night: every seat whose term is out
 export async function electionNight(G) {
-  const C = G.career, s = careerOf(G), seed = G.seed, r = rng('election' + s.election.day), run = s.running, T = seed.termLength || 52;
-  const parties = Object.keys(seed.parties || {}).filter((k) => k !== 'IND'), mine = seed.you.party, other = (k) => parties.find((x) => x !== k) || 'COM';
-  // nobody stands in two races on the same night; when a state runs out of known names, someone new stands
-  const used = new Set([seed.you.name, s.headName].filter(Boolean)), NP = seed.namePool || {};
-  const fresh = (party) => { for (let i = 0; i < 30; i++) { const n = r.pick(NP.first || ['Anna']) + ' ' + r.pick((NP.last || ['Visser']).filter((l) => !/Taylor/.test(l))); if (!used.has(n)) { used.add(n); return { name: n, party }; } } return { name: 'A newcomer', party }; };
-  const opponentFor = (office, state, party = null) => { const pool = seed.people.filter((x) => (x.kind === 'member' || x.kind === 'civ') && x.party && x.party !== 'IND' && !used.has(x.name) && (party ? x.party === party : x.party !== mine) && (office === 'sov' || !state || x.state === state)); const pk = pool.length ? pool[Math.floor(r() * pool.length)] : fresh(party || other(mine)); used.add(pk.name); return pk; };
+  const C = G.career, s = careerOf(G), seed = G.seed, r = rng('election' + s.election.day), run = s.running, E = s.election.congress, day = s.day;
+  const mine = seed.you.party, parties = Object.keys(seed.parties || {}).filter((k) => k !== 'IND'), other = (k) => parties.find((x) => x !== k) || 'COM', NP = seed.namePool || {};
+  const used = new Set([seed.you.name]);
+  const fresh = (party) => { for (let i = 0; i < 40; i++) { const n = r.pick(NP.first || ['Anna']) + ' ' + r.pick((NP.last || ['Visser']).filter((l) => !/Taylor/.test(l))); if (!used.has(n)) { used.add(n); return { name: n, party }; } } return { name: 'A newcomer', party }; };
+  const partyOf = (name) => seed.people.find((x) => x.name === name)?.party || '';
+  const challenger = (state, party) => { const pool = seed.people.filter((x) => (x.kind === 'member' || x.kind === 'civ') && x.party && x.party !== 'IND' && !used.has(x.name) && x.party === party && (!state || x.state === state)); if (pool.length && r() < 0.5) { const pk = pool[Math.floor(r() * pool.length)]; used.add(pk.name); return { name: pk.name, party: pk.party }; } return fresh(party); };
+  const stateOf = (key) => (key.split(':')[1] || '').replace(/ \d+$/, '');
   const pop = (st) => (seed.states || []).find((x) => x.n === st)?.pop || 3;
   const results = [];
-  const race = (office, state, candA, candB, shareA) => { const turnout = Math.round((office === 'sov' ? 60000 : pop(state) * 1800) * (0.85 + r() * 0.3)), a = Math.round(turnout * shareA / 100), b = turnout - a; const row = { office, state, a: candA, b: candB, va: a, vb: b, won: a > b ? candA : candB }; results.push(row); return row; };
-  let outcome = null;
-  if (run) {
-    const opp = opponentFor(run.office, run.state), share = clamp(projection(G) + (r() - 0.5) * 12, 3, 97);
-    const row = race(run.office, run.state, { name: seed.you.name, party: mine, you: true }, { name: opp.name, party: opp.party }, share); outcome = row;
+  const decide = (key, a, b, shareA) => { const k = kindOf(key), st = stateOf(key), turnout = Math.round((k === 'sov' ? 60000 : k === 'house' ? pop(st) * 600 : pop(st) * 1800) * (0.85 + r() * 0.3)), va = Math.round(turnout * shareA / 100), vb = turnout - va; const row = { key, title: key === 'pres' ? 'the chair' : seatTitle(G, key), a, b, va, vb, won: va > vb ? a : b, lost: va > vb ? b : a }; results.push(row); return row; };
+  // yours first
+  let yours = null; const before = { office: s.office, key: s.seatKey };
+  if (run) { const inc = holderOf(G, run.key), opp = inc && inc.n !== seed.you.name ? { name: inc.n, party: partyOf(inc.n) || other(mine), inc: true } : challenger(run.office === 'sov' ? '' : run.state, other(mine)); used.add(opp.name); yours = decide(run.key, { name: seed.you.name, party: mine, you: true }, opp, clamp(projection(G) + (r() - 0.5) * 12 - (opp.inc ? 3 : 0), 3, 97)); }
+  // every other seat whose term is out
+  for (const key of Object.keys(reg(G))) {
+    if (!kindOf(key) || (yours && key === yours.key) || !isUp(G, key)) continue;
+    const inc = holderOf(G, key), k = kindOf(key), st = stateOf(key);
+    if (inc && (inc.i === 'you' || inc.n === seed.you.name)) { const a = challenger(st, mine), b = challenger(st, other(mine)); decide(key, a, b, clamp(50 + (r() - 0.5) * 24, 15, 85)); continue; }   // your old seat, open
+    const incP = (inc && partyOf(inc.n)) || r.pick(parties), served = inc ? Math.floor((E - 1 - congOf(G, inc.f)) / OFF[k].term) + 1 : 0, lim = s.law.limits[LIM[k]] || 0;
+    const ch = challenger(st, other(incP));
+    if (inc && (!lim || served < lim) && r() > 0.08) decide(key, { name: inc.n, party: incP, inc: true }, ch, clamp(54 + (r() - 0.5) * 30, 10, 90));
+    else decide(key, challenger(st, incP), ch, clamp(50 + (r() - 0.5) * 30, 10, 90));
   }
-  // the other races the country decides tonight
-  if (!run || run.office !== 'sov') { const inc = s.office === 'sov' ? null : (s.headName || pickHead(G)), ch = inc ? null : opponentFor('sov'), incP = inc ? (seed.people.find((x) => x.name === inc)?.party || '') : ch.party, op = opponentFor('sov', '', other(incP || mine)); race('sov', '', { name: inc || ch.name, party: incP }, { name: op.name, party: op.party }, clamp(52 + (r() - 0.5) * 20, 20, 80)); }
-  for (const st of (seed.states || []).slice(0, 6)) for (const office of ['house', 'gov']) { if (run && run.office === office && run.state === st.n) continue; const a = opponentFor(office, st.n), b = opponentFor(office, st.n, other(a.party || mine)); race(office, st.n, { name: a.name, party: a.party }, { name: b.name, party: b.party }, clamp(50 + (r() - 0.5) * 30, 20, 80)); }
+  // the register changes hands
+  for (const x of results) { const inc = holderOf(G, x.key); if (!inc || inc.n !== x.won.name) give(G, x.key, x.won.name, inc ? (inc.n === seed.you.name ? (x.won.you ? 'stood again' : yours && yours.key !== x.key && yours.won.you ? `left for ${seatTitle(G, yours.key)}` : yours && yours.key === x.key ? `was beaten by ${x.won.name}` : 'did not stand again') : `was beaten by ${x.won.name}`) : 'elected', x.won.you ? 'you' : null); }
   // what it means for you
-  const was = s.office, wasState = s.officeState;
-  if (outcome) {
-    if (outcome.won.you) { s.office = run.office; s.officeState = run.state; s.officeSince = s.day + 1; if (run.office === 'sov') s.headName = null; }
-    else { s.office = 'none'; if (was === 'sov') s.headName = outcome.won.name; }
-  } else if (was !== 'none') { if (was === 'sov') s.headName = results.find((x) => x.office === 'sov')?.won.name; s.office = 'none'; }
-  if (s.office !== 'sov' && (!outcome || outcome.office !== 'sov' || !outcome.won.you)) { const hs = results.find((x) => x.office === 'sov'); if (hs && !hs.won.you) s.headName = hs.won.name; }
-  const margin = outcome ? Math.abs(outcome.va - outcome.vb) : 0;
-  (s.races = s.races || []).push({ d: s.day, congress: s.election.congress, seeking: run ? run.office : null, won: !!outcome?.won.you, margin, poll: Math.round(projection(G) || 0), approval: Math.round(s.approval) });
-  (s.raceBook = s.raceBook || []).push(...results.map((x) => ({ c: s.election.congress, d: s.day, k: x.office === 'sov' ? 'pres' : x.office, st: x.state, w: x.won.name, p: x.won.party, m: Math.abs(x.va - x.vb) })));
-  if (s.raceBook.length > 80) s.raceBook.splice(0, s.raceBook.length - 80);
-  // the sheet
+  if (yours?.won.you) { s.office = run.office; s.seatKey = run.key; s.officeState = run.office === 'sov' ? s.officeState : run.state; s.offTerms[run.office] = (s.offTerms[run.office] || 0) + 1; s.termsServed = (s.termsServed || 0) + 1; }
+  else if (before.key && holderOf(G, before.key)?.n !== seed.you.name) s.office = 'none', s.seatKey = null;
+  const margin = yours ? Math.abs(yours.va - yours.vb) : 0, changed = results.filter((x) => x.a.inc && !x.won.inc).length;
+  (s.races = s.races || []).push({ d: day, congress: E, seeking: run ? run.office : 'midterm', won: yours ? !!yours.won.you : null, margin, poll: Math.round(projection(G) || 0), approval: Math.round(s.approval) });
+  (s.raceBook = s.raceBook || []).push(...results.map((x) => ({ c: E, d: day, k: kindOf(x.key) === 'sov' ? 'pres' : kindOf(x.key), st: stateOf(x.key), w: x.won.name, p: x.won.party, m: Math.abs(x.va - x.vb) })));
+  if (s.raceBook.length > 120) s.raceBook.splice(0, s.raceBook.length - 120);
+  applyTitle(G);
   await G.ui.sheet((doc, done) => {
     const P = (k) => seed.parties?.[k]?.name || k || '';
-    doc.append(kick(`Election night · the ${s.election.congress}th Congress`));
-    if (outcome) doc.append(h2(outcome.won.you ? `You have won ${SEEK[run.office]}${run.state && run.office !== 'sov' ? ' for ' + run.state : ''}.` : `${outcome.won.name} has beaten you for ${SEEK[run.office]}.`), p(`${outcome.va.toLocaleString()} to ${outcome.vb.toLocaleString()}, a margin of ${margin.toLocaleString()}. ${outcome.won.you ? (was === s.office && wasState === s.officeState ? 'Returned to the office you held.' : `From tomorrow you are ${OFFICES[s.office] === 'the head of state' ? 'the ' + G.headTitle : 'in ' + OFFICES[s.office]}.`) : 'From tomorrow you hold no office. The next race is yours to run.'}`));
-    else doc.append(h2('You were not on the ballot.'), p(was !== 'none' ? 'Your term is over and you hold no office from tomorrow.' : 'The country voted without you.'));
-    const ul = el('ul'); for (const x of results) ul.append(el('li', null, `${x.office === 'sov' ? 'The chair' : x.office === 'gov' ? 'Governor of ' + x.state : x.office === 'house' ? 'The House, ' + x.state : x.office === 'senate' ? 'The Senate, ' + x.state : x.office}: ${x.won.name}${x.won.party ? ' (' + P(x.won.party) + ')' : ''}, ${Math.max(x.va, x.vb).toLocaleString()} to ${Math.min(x.va, x.vb).toLocaleString()}`)); doc.append(ul);
-    if (s.office !== 'sov') doc.append(p(`${G.headTitle}: ${s.headName}.`));
+    doc.append(kick(`Election night · for the ${E}th Congress`));
+    if (yours) doc.append(h2(yours.won.you ? `You hold ${yours.title}.` : `${yours.won.name} takes ${yours.title}.`), p(`${yours.va.toLocaleString()} to ${yours.vb.toLocaleString()}, a margin of ${margin.toLocaleString()}${yours.b.inc ? ', against the sitting holder' : ''}. ${yours.won.you ? (before.key === yours.key ? 'Returned.' : `From tomorrow you are ${G.title}.`) : s.office === 'none' ? 'From tomorrow you hold no office.' : `You keep ${seatTitle(G, s.seatKey)}: that term is not out.`}`));
+    else if (before.office !== 'none' && s.office !== 'none') doc.append(h2('You were not on the ballot.'), p(`Your term as ${G.title} runs on. The country voted for everyone else.`));
+    else doc.append(h2('You were not on the ballot.'), p(before.office !== 'none' ? 'Your term is out, and you did not stand. From tomorrow you hold no office.' : 'The country voted without you.'));
+    const chair = results.find((x) => x.key === 'pres'); if (chair && chair !== yours) doc.append(p(`The chair: ${chair.won.name}${chair.won.party ? ' (' + P(chair.won.party) + ')' : ''}, ${Math.max(chair.va, chair.vb).toLocaleString()} to ${Math.min(chair.va, chair.vb).toLocaleString()}.`));
+    const home = results.filter((x) => x !== yours && x !== chair && stateOf(x.key) === (s.officeState || seed.you.state));
+    if (home.length) { doc.append(el('div', { class: 'kick', style: { marginTop: '10px' } }, `At home in ${s.officeState || seed.you.state}`)); const ul = el('ul'); for (const x of home) ul.append(el('li', null, `${x.title}: ${x.won.name}${x.won.party ? ' (' + P(x.won.party) + ')' : ''}${x.a.inc && !x.won.inc ? ', unseating ' + x.a.name : x.won.inc ? ', returned' : ''}`)); doc.append(ul); }
+    doc.append(p(`${results.length} seats were decided tonight; ${changed} changed hands. The whole register is in H \u2192 Career.`, { fontSize: '14px', opacity: '.8' }));
+    if (!G.isHead) doc.append(p(`${G.headTitle}: ${s.headName}.`));
     doc.append(acts(btn('To the morning', () => done(), 'primary')));
   }, { closable: false });
-  C.note(outcome ? (outcome.won.you ? `Won ${SEEK[run.office]}${run.office !== 'sov' ? ' for ' + run.state : ''} by ${margin}.` : `Lost ${SEEK[run.office]} to ${outcome.won.name} by ${margin}.`) : 'Not on the ballot.');
-  C.wire(outcome ? `${outcome.won.name} wins ${SEEK[run.office]}${run.office !== 'sov' ? ' in ' + run.state : ''}` : `${results.find((x) => x.office === 'sov')?.won.name} takes the chair`);
-  s.election = { day: s.election.day + T, congress: s.election.congress + 1 }; s.camp = { spent: 0, rallies: 0, doors: 0, posts: 0, ads: 0 };
-  s.running = s.office !== 'none' ? { office: s.office, state: s.officeState } : null;
-  applyTitle(G);
+  C.note(yours ? (yours.won.you ? `Won ${yours.title} by ${margin}.` : `Lost ${yours.title} to ${yours.won.name} by ${margin}.`) : 'Not on the ballot this time.');
+  const ch = results.find((x) => x.key === 'pres'); C.wire(yours ? `${yours.won.name} wins ${yours.title}` : ch ? `${ch.won.name} takes the chair` : `${changed} seats change hands`);
+  s.election = { day: s.election.day + TL(G), congress: E + 1 }; s.camp = { spent: 0, rallies: 0, doors: 0, posts: 0, ads: 0 };
+  s.running = defaultRun(G);
 }
 
-// ---------------------------------------------------------------- the Career screen's campaign block
+// ---------------------------------------------------------------- the Career screen: your term, the race, the law, the register
 export function campaignBlock(G, b, redraw) {
   const C = G.career, s = careerOf(G), seed = G.seed, run = s.running, left = s.election.day - s.day, head = (t) => el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, t);
   const item = (m, h, ...x) => el('div', { class: 'item' }, m ? el('div', { class: 'm' }, m) : null, h ? el('div', { class: 'h' }, h) : null, ...x.filter(Boolean).map((t) => (typeof t === 'string' ? el('div', null, t) : t)));
-  b.append(head(`You hold ${s.office === 'sov' ? 'the chair: ' + G.headTitle : OFFICES[s.office]}${s.office !== 'sov' && s.office !== 'none' ? ' · ' + s.officeState : ''}`),
-    item(null, `The election is on day ${s.election.day}: ${left <= 0 ? 'tonight' : left === 1 ? 'tomorrow' : 'in ' + left + ' days'}`, `Every office is decided: the chair, the House, the Senate and the governors. Anyone may stand for any of them. Filing closes two days before.${s.office !== 'sov' ? ` The ${G.headTitle} now is ${s.headName}.` : ''}`));
+  const k = s.office, ts = s.seatKey ? termStart(G, s.seatKey) : null, len = OFF[k]?.term || 1;
+  b.append(head(`You hold ${k === 'none' ? 'no office' : G.title}`));
+  if (k !== 'none') b.append(item(null, `Your term: the ${ts}th Congress to the end of the ${ts + len - 1}th`, `${k === 'sov' ? 'The chair' : OFF[k].t} sits ${len === 1 ? 'one Congress' : len + ' Congresses'} to a term. You have held it ${s.offTerms?.[k] || 1} term${(s.offTerms?.[k] || 1) === 1 ? '' : 's'}${s.law.limits[LIM[k]] ? `, of a limit of ${s.law.limits[LIM[k]]}` : ', and the law sets no limit'}. ${midterm(G) ? `You are not on the ballot on day ${s.election.day}: it is your midterm.` : `Your term is out on day ${s.election.day}.`}`));
+  b.append(item(null, `The election: day ${s.election.day}, ${left <= 0 ? 'tonight' : left === 1 ? 'tomorrow' : 'in ' + left + ' days'}`, 'Every seat whose term is out is decided: the House every Congress, governors and the chair every second, the Senate every third. Filing closes two days before.'));
   const pr = projection(G);
-  b.append(item(null, run ? `You are standing for ${SEEK[run.office]}${run.office !== 'sov' ? ' in ' + run.state : ''}` : 'You are not on the ballot', run ? `Where you stand: about ${Math.round(pr)} percent. Approval, standing, the country\u2019s mood and the campaign you run decide it, with the luck of the night.` : 'File below to stand.'));
+  b.append(item(null, run ? `You stand for ${seatTitle(G, run.key)}` : 'You are not on the ballot', run ? `Where you stand: about ${Math.round(pr)} percent.${holderOf(G, run.key) && holderOf(G, run.key).n !== seed.you.name ? ' Against the sitting holder, ' + holderOf(G, run.key).n + '.' : ''}` : midterm(G) ? 'Your term runs on. You may still stand for another office; if you lose it, you keep the one you hold.' : 'File below to stand.'));
   if (left > 2) {
     const states = (seed.states || []).map((x) => x.n), stSel = el('select', { 'aria-label': 'State' }, ...states.map((n) => el('option', { value: n, selected: n === (run?.state || s.officeState || seed.you.state) ? true : null }, n)));
-    const row = el('div', { class: 'acts' });
-    for (const o of ['house', 'senate', 'gov', 'sov']) row.append(el('button', { class: 'btn small' + (run?.office === o ? ' primary' : ''), onclick: () => { s.running = { office: o, state: o === 'sov' ? '' : stSel.value }; C.note(`Filed to stand for ${SEEK[o]}${o !== 'sov' ? ' in ' + stSel.value : ''}.`); C.wire(`${seed.you.name} files for ${SEEK[o]}${o !== 'sov' ? ' in ' + stSel.value : ''}`); redraw(); } }, `Stand for ${SEEK[o]}`));
-    if (run) row.append(el('button', { class: 'btn small', onclick: () => { s.running = null; C.note('Withdrew from the race.'); redraw(); } }, 'Withdraw'));
-    b.append(item('File for an office (for a seat or a governorship, choose the state)', null, stSel, row));
+    const box = el('div');
+    const draw = () => { box.replaceChildren(); for (const o of ['house', 'senate', 'gov', 'sov']) { const e = eligible(G, o, stSel.value), title = seatTitle(G, e.key), h = holderOf(G, e.key); box.append(el('div', { class: 'item' }, el('div', { class: 'acts' }, el('button', { class: 'btn small' + (run?.key === e.key ? ' primary' : ''), disabled: e.ok ? null : true, onclick: () => { s.running = { office: o, state: o === 'sov' ? s.officeState : stSel.value, key: e.key }; C.note(`Filed to stand for ${title}.`); C.wire(`${seed.you.name} files for ${title}`); redraw(); } }, `Stand for ${title}`)), el('div', { class: 'm' }, `${h ? 'Held by ' + h.n + '. ' : ''}${e.ok ? (isUp(G, e.key) ? 'Up this time.' : '') : 'Not open to you: ' + e.why.join(', ') + '.'}`))); } };
+    stSel.addEventListener('change', draw); draw();
+    b.append(item('File for an office (for a seat or a governorship, choose the state)', null, stSel, box, run ? el('div', { class: 'acts' }, el('button', { class: 'btn small', onclick: () => { s.running = null; C.note('Withdrew from the race.'); redraw(); } }, 'Withdraw')) : null));
   } else b.append(item(null, null, 'Filing has closed.'));
   if (run) {
     const c = s.camp, h = ((G.clock.minute % 1440) + 1440) % 1440 / 60;
@@ -151,7 +198,19 @@ export function campaignBlock(G, b, redraw) {
     a('Buy space in the papers', '\u00a4300. Every paper in the state carries your face tomorrow.', s.cash < 300 || !!s.asked['ad:' + s.day], () => { s.asked['ad:' + s.day] = 1; s.cash -= 300; c.ads++; return 'Bought.'; });
     b.append(el('p', { class: 'note' }, 'Knocking on doors in Esopus and posting on Vox count too.'));
   }
+  // the law as you left it
+  const L = s.law.limits, nm = { pres: 'The chair', senate: 'The Senate', gov: 'Governors', house: 'The House', bench: 'The bench' };
+  b.append(head('The law on terms'), item(null, null, ...Object.entries(L).map(([k2, v]) => `${nm[k2] || k2}: ${v ? 'at most ' + v + ' terms' : k2 === 'pres' && (s.law.amended || []).includes('limits') ? 'no limit (abolished by amendment)' : 'no limit'}`)));
+  if ((s.law.amended || []).length) b.append(item('Amendments in force', null, (s.law.amended || []).map((x) => ({ lore: 'The civic myth (lore)', courts: 'The courts', limits: 'Term limits', emergency: 'Emergency powers' }[x] || x)).join(' \u00b7 ')));
+  // the register: who holds what
+  b.append(head('The offices of the Republic'));
+  const R = reg(G), line = (key) => { const h = holderOf(G, key); return h ? `${R[key].title}: ${h.n}${h.f ? ' (since day ' + h.f + ')' : ''}` : `${R[key]?.title || key}: vacant`; };
+  const top = ['pres', 'vp', 'speaker', 'sen:maj', 'sen:min', 'sen:ppt', 'cab:sos', 'cab:treas', 'cab:war', 'cab:ag', 'bench:0', 'bench:1', 'bench:2', 'bench:3', 'bench:4'].filter((x) => R[x]);
+  b.append(item(null, null, ...top.map((x) => x === 'vp' ? `Vice ${G.headTitle}: ${holderOf(G, x)?.n || 'vacant'}` : x.startsWith('cab:') ? `${{ sos: 'Secretary of State', treas: 'Secretary of the Treasury', war: 'Secretary of War', ag: 'Attorney General' }[x.slice(4)]}: ${holderOf(G, x)?.n || 'vacant'}` : line(x).replace(/^President:/, `The ${G.headTitle}:`))));
+  const pastChair = (R.pres?.holders || []).filter((h) => h.t != null); if (pastChair.length) b.append(item('Who held the chair before', null, ...pastChair.map((h) => `${h.n}, to day ${h.t}${h.h ? ': ' + h.h : ''}`)));
+  for (const st of (seed.states || [])) { const keys = Object.keys(R).filter((x) => stateOf2(x) === st.n); if (!keys.length) continue; b.append(el('details', { class: 'item' }, el('summary', { style: { cursor: 'pointer' } }, `${st.n}`), ...keys.sort().map((x) => el('div', { class: 'm' }, line(x))))); }
 }
+const stateOf2 = (key) => (key.split(':')[1] || '').replace(/ \d+$/, '');
 
 // ---------------------------------------------------------------- desks for the other offices
 export async function officeDesk(G) {
