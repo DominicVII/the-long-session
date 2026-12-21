@@ -420,6 +420,7 @@ In any conversation there is a box under the choices: **Or say something in your
 - **Setup on Windows:** run `Fix Ollama.bat` from the game folder and leave its window open. It starts Ollama, downloads `llama3.2:3b` if needed and opens the bridge the game talks to. Then open **Pause → Settings → Live talk** and press **Test**.
 - Settings also has an on/off switch, the address and the model name. The game tries the address you give, then the bridge (`127.0.0.1:11435`), then Ollama itself (`127.0.0.1:11434`).
 - It doesn't work inside claude.ai, which blocks pages from reaching your computer. Use the GitHub Pages address or a local server.
+- The phone has a **Schedule** page: the day hour by hour, what is open, done or missed, and the bills coming to the floor.
 - The phone has a **Lore** page: the civic creed, what is said in public, the tales of the Consular Rite, the precepts kept at the bronze, earlier Congresses and the relics you have read.
 - Typed conversation is face to face only. The original game's other channels (letters, texts, cables, sittings) and its shared memory of who heard what are not in this edition.
 

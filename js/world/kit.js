@@ -254,7 +254,7 @@ export class Builder {
         const g = mergeGeometries(geos, false);
         if (!g) continue;
         g.computeBoundingSphere();
-        const mesh = new THREE.Mesh(g, this.m[mk]);
+        const mesh = new THREE.Mesh(g, sk.includes('|in') ? (this.m[mk].userData.dry || this.m[mk]) : this.m[mk]);
         mesh.castShadow = !sk.endsWith(':n'); mesh.receiveShadow = true;
         mesh.userData.zone = sk.includes('|in') ? 'in' : 'out';
         if (sk.startsWith('room:')) { g.computeBoundingBox(); mesh.userData.rooms = sk.startsWith('room:*') ? null : this.roomsOfBox(g.boundingBox); }
@@ -264,7 +264,7 @@ export class Builder {
       }
     }
     for (const [k, e] of this.inst) {
-      const mat = this.m[e.mat] || this.m.white;
+      const mat0 = this.m[e.mat] || this.m.white, mat = e.zone === 'in' ? (mat0.userData.dry || mat0) : mat0;
       const groups = new Map();
       if (e.zone === 'in') for (const m of e.list) { _p.setFromMatrixPosition(m); const r = this._roomFor(_p.x, _p.y + 0.3, _p.z); const rk = r ? r.key : '*'; let a = groups.get(rk); if (!a) groups.set(rk, a = []); a.push(m); }
       else groups.set('', e.list);

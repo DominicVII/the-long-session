@@ -6,7 +6,7 @@ import { phoneOdds, phoneWhip, oddsWord, relWord, shortBill } from '../game/talk
 import { drawWorld, worldPick } from './minimap.js';
 
 const APPS = [
-  ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['wire', 'The Wire', '¶'],
+  ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['wire', 'The Wire', '¶'],
   ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
@@ -173,6 +173,33 @@ export class Phone {
     if ((seed.annals || []).length) {
       b.append(el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'The annals'));
       for (const a of seed.annals) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `Day ${a.d}`), el('div', { style: { fontFamily: 'var(--serif)' } }, a.t)));
+    }
+  }
+  // the day, hour by hour: what is fixed, what is open, and what is done
+  app_schedule(b) {
+    const G = this.G, s = this.C.s, now = ((G.clock.minute % 1440) + 1440) % 1440, hr = (h) => fmtTime(Math.round(h * 60));
+    const rows = [];
+    const g = (k) => s.goals.find((x) => x.key === k);
+    if (g('desk')) rows.push({ h: 8, span: 'any time', t: g('desk').t, done: g('desk').done, where: 'Your office' });
+    if (g('cabinet')) rows.push({ h: 8.5, span: 'any time before the vote', t: 'Convene the cabinet', done: g('cabinet').done, where: 'The Cabinet Room' });
+    if (g('press')) rows.push({ h: 9, span: '9:00 am – 8:00 pm, not during the vote', t: 'Take questions in the Press Room', done: g('press').done, where: 'The Press Room' });
+    if (g('mail')) rows.push({ h: 9.5, span: 'any time', t: `Clear your inbox (${this.C.unread()} waiting)`, done: g('mail').done, where: 'Your phone' });
+    for (const e of s.events) rows.push({ fixed: true, h: e.hour ?? 12, span: hr(e.hour ?? 12), t: e.t, sub: e.d, done: e.state === 'done', missed: e.state === 'missed', where: e.room === 'district' ? 'Esopus, by the River Road' : e.room === 'exec' ? 'Your office' : '' , by: e.by });
+    if (s.bill) rows.push({ fixed: true, h: s.bill.voteHour, span: hr(s.bill.voteHour), t: `The House votes on the ${s.bill.title}`, sub: s.whip.result ? `It ${s.whip.result.passed ? 'passed' : 'failed'}, ${s.whip.result.aye} to ${s.whip.result.no}.` : 'Members take their seats from half past four.', done: !!s.whip.result, where: 'The House Floor' });
+    rows.push({ h: 22, span: hr(22), t: 'The day ends', sub: 'Or earlier, when you go to bed at the Residence.', where: '' });
+    rows.sort((a, c) => a.h - c.h);
+    b.append(el('p', { class: 'note', style: { margin: '0 0 8px' } }, `Day ${s.day} · it is ${fmtTime(now)}.`));
+    for (const r of rows) {
+      const late = !r.done && r.fixed && r.h * 60 + 60 < now;
+      b.append(el('div', { class: 'item', style: { opacity: r.done ? '0.6' : '1' } },
+        el('div', { class: 'm' }, `${r.span}${r.where ? ' · ' + r.where : ''}${r.by ? ' · ' + r.by : ''}`),
+        el('div', { class: 'h', style: { textDecoration: r.done ? 'line-through' : 'none' } }, r.t),
+        r.sub ? el('div', null, r.sub) : null,
+        el('div', { class: 'm', style: { color: r.done ? '#8fd19e' : r.missed || late ? '#f0a08c' : 'var(--dim)' } }, r.done ? 'Done' : r.missed ? 'Missed' : late ? 'The hour has passed' : 'Open')));
+    }
+    if ((s.hopper || []).length) {
+      b.append(el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'Coming to the floor'));
+      s.hopper.slice(0, 5).forEach((h, i) => b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, i === 0 ? 'Tomorrow' : `In ${i + 1} days`), el('div', { class: 'h' }, h.title), h.sponsor ? el('div', null, `Sponsor: ${h.sponsor}`) : null)));
     }
   }
   // the lore box: what the country tells about itself, as the record holds it
