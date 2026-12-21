@@ -141,7 +141,7 @@ export class Menu {
   }
 
   tab_controls(b) {
-    const rows = [['W A S D / left stick', 'Walk · steer the car'], ['Shift / RT', 'Run · hold to sprint'], ['C / Alt', 'Walk slowly'], ['Space / B', 'Jump · handbrake'], ['E / A', 'Talk, sit, sign, use'], ['F / X', 'Into and out of the car'], ['H', 'Horn'], ['G', 'Wave'], ['Mouse / right stick', 'Look'], ['Wheel', 'Camera distance'], ['V', 'First or third person'], ['Tab / Y', 'Phone'], ['M / LB', 'Map'], ['T / RB', 'Speed up the clock'], ['1 – 9', 'Choose a reply'], ['Esc / Start', 'This menu']];
+    const rows = [['W A S D / left stick', 'Walk · steer the car'], ['Shift / RT', 'Run · hold to sprint'], ['C / Alt', 'Walk slowly'], ['Space / B', 'Jump · handbrake'], ['H', 'House panels: the floor, amendments, members, risks, career'], ['E / A', 'Talk, sit, sign, use'], ['F / X', 'Into and out of the car'], ['H', 'House panels (on foot) · horn'], ['G', 'Wave'], ['Mouse / right stick', 'Look'], ['Wheel', 'Camera distance'], ['V', 'First or third person'], ['Tab / Y', 'Phone'], ['M / LB', 'Map'], ['T / RB', 'Speed up the clock'], ['1 – 9', 'Choose a reply'], ['Esc / Start', 'This menu']];
     const k = el('div', { class: 'keys' }); for (const [a, t] of rows) k.append(el('kbd', null, a), el('span', null, t));
     b.append(k, el('p', { class: 'note', style: { marginTop: '12px' } }, 'On a touch screen: the left pad walks and drives, drag the right side to look, and the buttons do the rest.'));
   }
