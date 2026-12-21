@@ -2,6 +2,7 @@
 // through Ollama (the same arrangement the original game uses). Nothing is sent anywhere else. When Ollama
 // is not there, people answer from what the record says they think.
 import { REALMS } from './state.js';
+import { standLine } from './stance.js';
 
 const LS = 'onu-next:livetalk';
 const BRIDGE = 'http://127.0.0.1:11435', DIRECT = 'http://127.0.0.1:11434';
@@ -113,6 +114,7 @@ export class LiveTalk {
       const st = n.id != null ? C.house.stance(n.id) : null, res = s.whip.result;
       out.push(`Before the House today: the ${b.title}${b.sponsor ? ', sponsored by ' + b.sponsor : ''}. ${(b.clauses || []).slice(0, 3).join('; ')}. ${res ? `It ${res.passed ? 'passed' : 'failed'}, ${res.aye} to ${res.no}.` : `The vote is at ${b.voteHour}:00.`}${st ? ` You ${res ? 'voted' : 'mean to vote'} ${st === 'y' ? 'aye' : st === 'n' ? 'no' : 'undecided — you could go either way'}.` : ''}`);
     }
+    { const sl = standLine(G); if (sl) out.push(sl); }
     if (n.id != null) { const r = C.rel(n.id); out.push(`Your feeling toward ${you}: ${relWord(r[0])}; trust ${r[1] > 60 ? 'high' : r[1] > 30 ? 'some' : 'little'}. Never say numbers for this.`); }
     out.push(`You are speaking face to face with ${you}, who holds the office of ${title}. Address them as "${G.address || 'sir'}"${title === 'Sovereign' ? ' (the state is an elective monarchy; they are the Sovereign, never "President")' : ''}. You are speaking aloud, face to face. Answer what was just said, then say why, in four to seven sentences. Name the place you answer to, the paper if there is one, and one thing you will not give. Plain spoken. Do not begin with your own name or title. Do not invent numbers that are not above. Never mistake another person's words for the player's.`);
     return out.join('\n');

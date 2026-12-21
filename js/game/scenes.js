@@ -7,6 +7,7 @@ import { REALMS, fit } from './state.js';
 import { brief, nextThing, shortBill } from './talk.js';
 import { marketView, graph } from './market.js';
 import { campaignBlock } from './careers.js';
+import { buildStand } from './stance.js';
 
 const Y = 3;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -527,6 +528,12 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
       if ((s.bill.amended || []).length) { b.append(head('Amendments you have filed')); for (const a of s.bill.amended) b.append(item(`Day ${a.d} · ${a.at}`, null, a.t)); }
       b.append(head(`What you can do · influence ${Math.round(s.influence)} · standing ${Math.round(s.standing)}`));
       if (G._pcMsg) { b.append(el('p', { class: 'note', 'aria-live': 'polite', style: { color: 'var(--gold2)' } }, G._pcMsg)); G._pcMsg = ''; }
+      { const box = el('div', { class: 'item', style: { border: '1px solid rgba(214,178,94,.35)', borderRadius: '10px', padding: '10px' } }); b.append(head('Where you stand')); b.append(box);
+        const d = s.stand?.day === s.day && s.stand.bill === s.bill.title ? s.stand : null;
+        if (d && !G._restand) { box.append(el('div', { class: 'h' }, `You said: ${d.v === 'y' ? 'aye' : d.v === 'n' ? 'no' : 'undecided'}`), el('div', null, d.why ? `“${d.why}”` : 'You gave no reasons.'));
+          for (const [pk, x] of Object.entries(d.parties)) box.append(el('div', { class: 'm', style: { borderLeft: `3px solid ${seed.parties?.[pk]?.color || '#ccc'}`, paddingLeft: '8px', margin: '4px 0' } }, `${seed.parties?.[pk]?.name || pk}: ${x.read} ${x.heard}`));
+          box.append(el('button', { class: 'btn', onclick: () => { G._restand = 1; redrawPc(); } }, 'Change where you stand')); }
+        else buildStand(G, box, () => { G._restand = 0; redrawPc(); }); }
       if (voteOpen() && s.office === 'house') { if (s.myVoteDay === s.day && s.myVote) b.append(el('p', { class: 'note', style: { color: 'var(--gold2)' } }, `You have voted ${s.myVote === 'y' ? 'aye' : 'no'} from your seat.`)); else { act(b, `Vote aye on the ${s.bill.title}`, 'Your own seat. Recorded when the roll is called at five.', 'your vote', false, () => { s.myVote = 'y'; s.myVoteDay = s.day; C.done('vote'); C.note(`Voted aye on the ${s.bill.title}.`); return 'Recorded: aye.'; }); act(b, `Vote no on the ${s.bill.title}`, 'Your own seat. Recorded when the roll is called at five.', 'your vote', false, () => { s.myVote = 'n'; s.myVoteDay = s.day; C.done('vote'); C.note(`Voted no on the ${s.bill.title}.`); return 'Recorded: no.'; }); } }
       if (s.office === 'senate' && !(s.whip.result?.sDone)) { if (s.mySVoteDay === s.day && s.mySVote) b.append(el('p', { class: 'note', style: { color: 'var(--gold2)' } }, `You will vote ${s.mySVote === 'y' ? 'aye' : 'no'} when the Senate takes it up.`)); else { act(b, 'Vote aye in the Senate', 'If the House carries it, the Senate takes it up this evening.', 'your vote', false, () => { s.mySVote = 'y'; s.mySVoteDay = s.day; C.done('svote'); return 'Recorded: aye.'; }); act(b, 'Vote no in the Senate', 'If the House carries it, the Senate takes it up this evening.', 'your vote', false, () => { s.mySVote = 'n'; s.mySVoteDay = s.day; C.done('svote'); return 'Recorded: no.'; }); } }
       if (!voteOpen()) { b.append(el('p', { class: 'note' }, s.whip.result ? 'The roll has been called. Nothing more can be done to this bill today.' : 'The House is voting. It is too late to move it.')); }

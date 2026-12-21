@@ -3,7 +3,7 @@
 import { rng, clamp, hashStr, fmtTime, bus } from '../util.js';
 
 export const REALMS = { reach: 'the Reach', marches: 'the Free Marches', horn: 'the Horn League', pale: 'the Pale', rift: 'the Rift', isles: 'the Salt Isles' };
-const IDEO = { FED: { econ: 35, lib: -20, def: 40, wel: -25 }, COM: { econ: -30, lib: 30, def: -20, wel: 45 }, OWN: { econ: 15, lib: 0, def: 10, wel: 15 }, IND: { econ: 0, lib: 0, def: 0, wel: 0 } };
+export const IDEO = { FED: { econ: 35, lib: -20, def: 40, wel: -25 }, COM: { econ: -30, lib: 30, def: -20, wel: 45 }, OWN: { econ: 15, lib: 0, def: 10, wel: 15 }, IND: { econ: 0, lib: 0, def: 0, wel: 0 } };
 const AXES = ['econ', 'lib', 'def', 'wel'];
 export function fit(party, pos) {
   const a = IDEO[party] || IDEO.IND; let d = 0, na = 0, nb = 0;
