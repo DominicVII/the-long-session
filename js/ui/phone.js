@@ -9,7 +9,7 @@ import { marketView } from '../game/market.js';
 const APPS = [
   ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['wire', 'The Wire', '¶'],
   ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
-  ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
+  ['offices', 'Offices', '⚖'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const DEFAULT_OPTS = { cable: ['Acknowledge it', 'Pass it to the Foreign advisor'], note: ['Write back warmly', 'Leave it'], press: ['Give them a line', 'Background only', 'No comment'], home: ['Have the counter look into it', 'Write back yourself'] };
@@ -67,7 +67,7 @@ export class Phone {
     const grid = el('div', { class: 'apps', style: { marginTop: '12px' } });
     for (const [k, name, glyph] of APPS) {
       const badge = k === 'mail' && unread ? el('span', { class: 'badge' }, String(unread)) : null;
-      grid.append(el('button', { class: 'app', onclick: () => (k === 'settings' ? (this.close(), this.G.menu.open('settings')) : this.go(k)) }, el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name), badge));
+      grid.append(el('button', { class: 'app', onclick: () => (k === 'settings' ? (this.close(), this.G.menu.open('settings')) : k === 'offices' ? (this.close(), import('../game/offices.js').then((m) => m.officesSheet(this.G))) : this.go(k)) }, el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name), badge));
     }
     b.append(grid);
     const c = C.house.count();
