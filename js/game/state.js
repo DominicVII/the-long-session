@@ -56,7 +56,9 @@ export class Career {
   }
 
   get day() { return this.s.day; }
-  person(id) { return this.byId.get(id) || null; }
+  person(id) { return this.byId.get(id) || this.extra?.get(id) || null; }
+  // people who came into being after the record was written (neighbours, visitors, pages, officers)
+  know(p) { if (!p || p.id == null || this.byId.has(p.id)) return; (this.extra = this.extra || new Map()).set(p.id, p); }
   rel(id) { const r = this.s.rel[id]; if (r) return r; const p = this.byId.get(id); return p?.rel ? p.rel.slice() : [0, 0, 0, 0]; }
   bumpRel(id, da, dr = 0, df = 0) {
     const r = this.rel(id).slice(); r[0] = clamp(Math.round(r[0] + da), -100, 100); r[1] = clamp(Math.round(r[1] + dr), 0, 100); r[2] = (r[2] || 0) + df; r[3] = (r[3] || 0) + (da || dr ? 0 : 0);
@@ -116,7 +118,7 @@ export class Career {
     const realm = Object.entries(s.realms).sort((a, b) => a[1] - b[1])[0]?.[0] || 'reach';
     const hh = this.seed.town?.hh || [], h0 = hh.length ? r.pick(hh) : null;
     s.events = [
-      { key: 'visit', t: `Travel: Esopus${h0 ? ' — ' + h0.need : ''}`, d: h0 ? `${h0.street} wants to see you. So do the cameras.` : 'Home wants to see you.', hour: 13, room: 'district', by: 'The Chief of Staff', state: 'pending' },
+      { key: 'visit', t: `Travel to Esopus: knock on doors in ${h0?.street || 'Elm Street'}`, d: h0 ? `The ${h0.fam} house and their neighbours on ${h0.street} want to talk to you about ${h0.need}. That is a thing they need, not a place: go to Esopus by the River Road, walk up ${h0.street} and knock. So do the cameras want to see you there.` : 'Home wants to see you. Go to Esopus by the River Road and knock on doors.', hour: 13, room: 'district', by: 'The Chief of Staff', state: 'pending' },
       { key: 'reach', t: `A delegation from ${REALMS[realm]}`, d: `They want something, and they have brought a letter.`, hour: 18, room: 'exec', by: 'The Foreign advisor', state: 'pending', realm },
     ];
     s.goals = [];

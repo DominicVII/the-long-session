@@ -15,6 +15,8 @@ export class LiveTalk {
     let c = {}; try { c = JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { /* none */ }
     this.cfg = { on: true, url: '', model: '', ...c };
   }
+  // stop waiting for an answer that is not coming
+  abort() { try { this._ctl?.abort(); } catch (e) { /* */ } this.busy = false; }
   save() { try { localStorage.setItem(LS, JSON.stringify(this.cfg)); } catch (e) { /* off */ } }
   set(patch) { Object.assign(this.cfg, patch); this.up = null; this.base = null; this.downUntil = 0; this.refused = 0; this.save(); }
   get status() { return !this.cfg.on ? 'Switched off' : this.up ? `Connected · ${this.model}` : this.up === false ? (this.why || 'Not connected') : 'Not checked yet'; }
@@ -46,8 +48,8 @@ export class LiveTalk {
     return false;
   }
 
-  async chat(messages, { max = 260, temp = 0.85, onText = null, ms = 60000, model = null } = {}) {
-    const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  async chat(messages, { max = 260, temp = 0.85, onText = null, ms = 45000, model = null } = {}) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms); this._ctl = c;
     try {
       const r = await fetch(this.base + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: c.signal,
         body: JSON.stringify({ model: model || this.model, messages, stream: true, think: false, options: { temperature: temp, num_predict: max, repeat_penalty: 1.18 } }) });

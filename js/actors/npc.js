@@ -87,7 +87,7 @@ export function approach(s) { const k = s.kind === 'sofa' ? 0.75 : -0.62; return
 class NPC {
   constructor(cast, d) {
     this.cast = cast; this.id = d.id ?? null; this.p = d.p || null; this.name = d.name; this.role = d.role; this.kind = d.kind || d.role;
-    this.look = d.look; this.gait = d.gait ?? 0.5; this.seed = d.seed; this.tie = d.tie ?? 0x2a2d33; this.party = d.party || 'IND';
+    this.title = d.title || null; this.look = d.look; this.gait = d.gait ?? 0.5; this.seed = d.seed; this.tie = d.tie ?? 0x2a2d33; this.party = d.party || 'IND';
     this.pos = new THREE.Vector3(d.x, d.y, d.z); this.yaw = d.yaw ?? 0; this.vel = new THREE.Vector3();
     const r = rng(d.seed * 31 + 7); this.r = r;
     this.speed = 1.22 + r() * 0.26 - (this.look[18] ?? 0.4) * 0.12;
@@ -404,24 +404,40 @@ export class Cast {
       if (role === 'member') { n.voteGoal = seatGoal(houseSeat(p.party)); n.afterGoal = seatGoal(reserve(free(p.party === 'OWN' ? seats.caucus : seats.cloak))); }
       if (role === 'press') n.voteGoal = galleryBench(gal++);
     }
+    // nobody is a nobody: anyone who appears has a name, a town, something they want and something they fear,
+    // and a mind of their own from the moment they exist
+    const GOALS = ['to see the children through school', 'to keep the shop open another year', 'to be thought well of at home', 'to get the roof mended before winter', 'to be promoted before the session ends', 'to pay off the note on the house', 'to see the river road rebuilt', 'to leave something with their name on it'];
+    const FEARS = ['the rent going up again', 'being let go without a word', 'the river coming higher next time', 'a letter from the bank', 'growing old in the same room', 'being forgotten by their own street', 'the frost coming early', 'saying the wrong thing to the wrong person'];
+    const towns = (S.states || []).map((x) => x.n).filter(Boolean), NPn = S.namePool || {}, fN = NPn.first || ['Anna', 'Pieter'], lN = (NPn.last || ['Visser', 'Kelly']).filter((l) => !/Taylor/.test(l));
+    const person = (id, role, look, where, says) => {
+      const rr = rng('who:' + id), name = rr.pick(fN) + ' ' + rr.pick(lN), town = where || rr.pick(towns.length ? towns : ['the capital']);
+      const goal = rr.pick(GOALS), fear = rr.pick(FEARS);
+      return { id, kind: 'civ', name, role, state: town, look, party: 'IND', pos: [Math.round((rr() - 0.5) * 80), Math.round((rr() - 0.5) * 80), Math.round((rr() - 0.5) * 80), Math.round((rr() - 0.5) * 80)], rel: [Math.round(rr() * 30), 30, 0, 0],
+        traits: { ambition: Math.round(25 + rr() * 60), conviction: Math.round(25 + rr() * 60), loyalty: Math.round(25 + rr() * 60), temper: Math.round(25 + rr() * 60) },
+        goal: { k: 'own', t: goal }, fear: { k: 'own', t: fear },
+        lines: { town, say: says || `${rr.pick(['I do not ask much, sir.', 'People are counting on this building, sir.', 'We get on, sir. We always have.', 'Somebody has to say it plainly, sir.'])}`, thought: `I am here ${goal}. What keeps me awake is ${fear}.`, hope: `That I manage ${goal.replace(/^to /, 'to ')} and ${fear} stays a fear.`, bio: `${name}, ${role.toLowerCase()}, from ${town}.` } };
+    };
+    this.person = person;
     // the rest of the press corps, waiting on a briefing
     const NP = S.namePool || {}, first = NP.first || ['Anna', 'Pieter'], lastN = (NP.last || ['Visser', 'Kelly']).filter(l => !/Taylor/.test(l));
     for (let i = 0; i < 10; i++) {
       const rr = rng(3100 + i * 7), look = randomLook(3100 + i * 7);
-      const n = add({ id: 'reporter:' + i, name: rr.pick(first) + ' ' + rr.pick(lastN), role: 'press', look, gait: 0.5, seed: 3100 + i, tie: [0x3a2a2a, 0x2a3a4a, 0x4a3a2a][i % 3], party: 'IND', x: 20, y: Y, z: 10 });
+      const pr = person('reporter:' + i, 'Reporter', look, null, 'Mr. President, a word for the late edition?');
+      const n = add({ id: 'reporter:' + i, p: pr, name: pr.name, role: 'press', look, gait: 0.5, seed: 3100 + i, tie: [0x3a2a2a, 0x2a3a4a, 0x4a3a2a][i % 3], party: 'IND', x: 20, y: Y, z: 10 });
       const st = free(seats.press); n.homeGoal = st ? seatGoal(reserve(st)) : knotSpot(nextKnot('press'), i, 4); n.voteGoal = galleryBench(gal++);
     }
     // your staff at their desks in the anteroom
     (S.staff || []).forEach((st, i) => {
       const look = randomLook(hashStr(st.name) % 100000, { suit: [0x23262b, 0x2e3a4a, 0x1d2330, 0x3a3f47, 0x2f2a3a, 0x21262e][i % 6] });
       const n = add({ id: 'staff:' + st.k, name: st.name, role: 'staff', kind: 'staff', look, gait: 0.5, seed: 900 + i * 37, tie: 0x6b3fa0, party: 'OWN', x: -39, y: Y, z: -18, staff: st });
-      n.staff = st; n.title = st.title;
+      n.staff = st; n.title = st.title; if (!n.p) { n.p = person('staff:' + st.k, st.title, look, null, 'Whatever you can leave to me, leave to me.'); n.p.name = st.name; n.p.lines.bio = `${st.name}, ${st.title}.`; }
       const desk = cap.staffDesks?.[i]; n.homeGoal = desk ? seatGoal(reserve(desk)) : knotSpot(nextKnot('exec'), 0, 3);
     });
     // the Capitol police
     for (const [i, [x, z, yaw, y]] of [[35.6, -2.6, Math.PI / 2, Y], [35.6, 2.6, Math.PI / 2, Y], [7.6, 7.6, -Math.PI * 0.75, Y], [-26.7, -2.9, Math.PI / 2, Y], [-12, -16.4, 0, YB]].entries()) {
       const look = randomLook(4400 + i * 13, { suit: 0x161b26, fem: i === 2 }); look[2] = 0xc9d6e6;
-      const n = add({ id: 'guard:' + i, name: 'Capitol Police', role: 'guard', look, gait: 0.6, seed: 4400 + i, tie: 0x0d0d10, party: 'IND', x, y, z, yaw });
+      const pg = person('guard:' + i, 'Officer of the Capitol Police', look, null, 'Sir. All quiet on this door.');
+      const n = add({ id: 'guard:' + i, p: pg, name: pg.name, title: 'Capitol Police', role: 'guard', look, gait: 0.6, seed: 4400 + i, tie: 0x0d0d10, party: 'IND', x, y, z, yaw });
       n.homeGoal = spotGoal(x, y, z, yaw, 'guard' + i);
     }
     // pages and staffers on errands inside; visitors outside when it is dry
@@ -431,19 +447,22 @@ export class Cast {
     this.wanderSets = { in: inside, out: outside, esopus: esop };
     for (let i = 0; i < (esop.length ? 10 : 0); i++) {
       const look = randomLook(9100 + i * 29), nd = this.B.nodes.get(esop[i % esop.length]);
-      const n = add({ id: 'town:' + i, name: 'A neighbour', role: 'town', look, gait: 0.48 + (i % 3) * 0.05, seed: 9100 + i, tie: [0x3a2a2a, 0x2a3a4a, 0x4a3a2a][i % 3], party: 'IND', x: nd.x + (i % 3) - 1, y: nd.y, z: nd.z });
+      const pt = person('town:' + i, 'A neighbour in Esopus', look, 'Esopus', 'The water came up to the second step, sir.');
+      const n = add({ id: 'town:' + i, p: pt, name: pt.name, title: 'Your neighbour in Esopus', role: 'town', look, gait: 0.48 + (i % 3) * 0.05, seed: 9100 + i, tie: [0x3a2a2a, 0x2a3a4a, 0x4a3a2a][i % 3], party: 'IND', x: nd.x + (i % 3) - 1, y: nd.y, z: nd.z });
       n.wset = 'esopus';
     }
     for (let i = 0; i < 9; i++) {
       const look = randomLook(7000 + i * 17);
       const nd = this.B.nodes.get(inside[(i * 5) % inside.length]);
-      const n = add({ id: 'page:' + i, name: ['A page', 'A staffer', 'A clerk'][i % 3], role: 'wander', look, gait: 0.5 + (i % 3) * 0.1, seed: 7000 + i, tie: [0x2a2d33, 0x6b3fa0, 0xa45f27, 0x1c5f66][i % 4], party: 'IND', x: nd.x + (i % 2) * 0.6, y: nd.y, z: nd.z });
+      const pp = person('page:' + i, ['Page of the House', 'Staffer', 'Clerk of the House'][i % 3], look, null, 'Sir. I am on an errand for the Clerk.');
+      const n = add({ id: 'page:' + i, p: pp, name: pp.name, title: pp.role, role: 'wander', look, gait: 0.5 + (i % 3) * 0.1, seed: 7000 + i, tie: [0x2a2d33, 0x6b3fa0, 0xa45f27, 0x1c5f66][i % 4], party: 'IND', x: nd.x + (i % 2) * 0.6, y: nd.y, z: nd.z });
       n.wset = 'in';
     }
     for (let i = 0; i < 8; i++) {
       const look = randomLook(8100 + i * 23);
       const nd = this.B.nodes.get(outside[(i * 3) % outside.length]);
-      const n = add({ id: 'visitor:' + i, name: 'A visitor', role: 'tourist', look, gait: 0.45, seed: 8100 + i, tie: 0x3a2a2a, party: 'IND', x: nd.x, y: nd.y, z: nd.z });
+      const pv = person('visitor:' + i, 'A visitor to the Capitol', look, null, 'Is that \u2014 it is. We came all this way, sir.');
+      const n = add({ id: 'visitor:' + i, p: pv, name: pv.name, title: 'Visiting the Capitol', role: 'tourist', look, gait: 0.45, seed: 8100 + i, tie: 0x3a2a2a, party: 'IND', x: nd.x, y: nd.y, z: nd.z });
       n.wset = 'out';
     }
     // lay out each knot as a ring facing inward, sized to the people who use it
@@ -493,7 +512,8 @@ export class Cast {
   summon(n, g) { n.script = g; if (g) n.setGoal(g); else this.lastMin = -1; }
   // someone new for a scene (a delegation); they keep to their script until removed
   spawn(d) {
-    const n = new NPC(this, { gait: 0.5, tie: 0x2a2d33, ...d, look: d.look || randomLook(d.seed ?? 1) });
+    const look0 = d.look || randomLook(d.seed ?? 1); if (!d.p && this.person) { d = { ...d, p: this.person(d.id ?? ('spawn:' + (d.seed ?? d.name)), d.title || d.role || 'A caller', look0, null, null) }; if (d.name && !/^(a|an|the)\b/i.test(d.name)) d.p.name = d.name; else d = { ...d, name: d.p.name }; }
+    const n = new NPC(this, { gait: 0.5, tie: 0x2a2d33, ...d, look: look0 });
     n.homeGoal = { type: 'gone', key: 'gone' }; this.list.push(n); if (d.id != null) this.byId.set(d.id, n);
     return n;
   }

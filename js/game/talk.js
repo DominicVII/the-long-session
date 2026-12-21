@@ -16,8 +16,10 @@ export function roleLabel(G, n) {
     case 'press': return p?.outlet ? `${p.outlet}` : 'Press';
     case 'senator': return `Senator${p?.state ? ' · ' + p.state : ''}`;
     case 'speaker': return 'Speaker of the House';
-    case 'guard': return 'Capitol Police';
-    case 'public': case 'tourist': return 'Visitor';
+    case 'guard': return 'Officer of the Capitol Police';
+    case 'public': case 'tourist': return n.title || 'Visitor';
+    case 'town': return n.title || 'Your neighbour in Esopus';
+    case 'wander': return n.title || 'Of the House staff';
     case 'envoy': return 'Envoy';
     default: return p?.role || (party ? party : '');
   }
@@ -79,14 +81,15 @@ async function converse(G, n) {
     youSaid = null; talkNote = null;
     if (i && typeof i === 'object') {   // your own words, answered live by the model on this machine when it is there
       const LT = G.livetalk; turn--;
-      ui.say({ name, role, rel: header(), you: `You: ${i.text}`, line: '…', choices: [{ t: '…', dis: true }] });
+      const ltState = () => (LT.up ? `Live talk: connected \u00b7 ${LT.model}. Waiting for their words\u2026` : 'Live talk: checking for the model on this machine\u2026');
+      const stopP = ui.say({ name, role, rel: header(), you: `You: ${i.text}`, line: '…', note: ltState(), choices: [{ t: 'Stop waiting' }] }).then(() => { LT.abort(); return null; });
       n.speak(30);
       const u = p && M ? M.intentOf(i.text) : null;
       if (u) { M.train(p, u); M.remember(p, 'experience', `${G.title === 'President' ? 'The President' : 'The ' + G.title} said to me: \u201c${i.text.slice(0, 120)}\u201d`); if (n.id != null) { const d = { praise: 3, apology: 2, agree: 2, offer: 2, insult: -6, threat: -7, disagree: -1 }[u.intent] || 0; if (d) C.bumpRel(n.id, d, d > 0 ? 1 : -1); } }
-      const r = await LT.reply(n, i.text, (t) => ui.setLine(t));
+      const r = (await Promise.race([LT.reply(n, i.text, (t) => ui.setLine(t)), stopP])) || { live: false, text: LT.offline(n, i.text), why: 'You stopped waiting.' };
       n.speak(Math.min(5, 0.8 + r.text.length * 0.02)); G.voices?.say(n, r.text);
       line = r.text; youSaid = `You: ${i.text}`;
-      if (!r.live && !G._ltHint) { G._ltHint = 1; talkNote = `Answered from the record, not live. ${r.why || ''} Live talk is in Settings.`; }
+      talkNote = r.live ? `Live \u00b7 ${LT.model}` : `Answered from the record, not live. ${r.why || ''} Click the Live talk light (bottom left) to test it.`;
       if (n.id != null && !s.talked[n.id + ':own:' + s.day]) { s.talked[n.id + ':own:' + s.day] = 1; C.met(n.id); C.bumpRel(n.id, 1); }
       continue;
     }
