@@ -82,7 +82,7 @@ canvas{visibility:hidden!important}
     // the career it opens is this one: the save it came from, unless the original already holds a newer one
     const have = await idbGet();
     if (!have) {
-      try { const r = await fetch('data/save-541.json.gz'); const txt = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text(); await idbPut(txt); } catch (e) { console.warn('classic: no save to seed', e); }
+      try { const r = await fetch('data/save-541.json.gz'); const buf = new Uint8Array(await r.arrayBuffer()); const gz = buf[0] === 0x1f && buf[1] === 0x8b; const txt = gz ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : new TextDecoder().decode(buf); await idbPut(txt); } catch (e) { console.warn('classic: no save to seed', e); }
     }
     const f = C.frame = document.createElement('iframe'); f.title = 'The House'; f.src = 'classic.html'; f.setAttribute('allow', 'gamepad; microphone; autoplay');
     wrap.insertBefore(f, back);
