@@ -6,6 +6,7 @@ import { h2, kick, p, acts, btn } from '../ui/ui.js';
 import { REALMS, fit } from './state.js';
 import { brief, nextThing, shortBill } from './talk.js';
 import { marketView, graph } from './market.js';
+import { campaignBlock } from './careers.js';
 
 const Y = 3;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -193,6 +194,7 @@ export async function houseScene(G, spot) {
   const { ui, career: C } = G, s = C.s, hh = G.seed.town?.hh?.[spot.i];
   if (!hh) return;
   const fx = s.flags.hh || (s.flags.hh = {}), st = fx[spot.i] || (fx[spot.i] = { mood: hh.mood, seen: 0 });
+  if (s.running && s.camp && !s.asked['door:' + spot.i]) { s.asked['door:' + spot.i] = 1; s.camp.doors++; }
   const ev = s.events.find(e => (e.key === 'esopus' || e.key === 'visit') && e.state === 'active');
   G.player.state = 'locked';
   shot(G, V(spot.x + (spot.x < 1024 ? 2.4 : -2.4), 2.0, spot.z + 1.6), V(spot.x + (spot.x < 1024 ? -1.4 : 1.4), 1.3, spot.z - 0.2), 44);
@@ -525,6 +527,8 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
       if ((s.bill.amended || []).length) { b.append(head('Amendments you have filed')); for (const a of s.bill.amended) b.append(item(`Day ${a.d} · ${a.at}`, null, a.t)); }
       b.append(head(`What you can do · influence ${Math.round(s.influence)} · standing ${Math.round(s.standing)}`));
       if (G._pcMsg) { b.append(el('p', { class: 'note', 'aria-live': 'polite', style: { color: 'var(--gold2)' } }, G._pcMsg)); G._pcMsg = ''; }
+      if (voteOpen() && s.office === 'house') { if (s.myVoteDay === s.day && s.myVote) b.append(el('p', { class: 'note', style: { color: 'var(--gold2)' } }, `You have voted ${s.myVote === 'y' ? 'aye' : 'no'} from your seat.`)); else { act(b, `Vote aye on the ${s.bill.title}`, 'Your own seat. Recorded when the roll is called at five.', 'your vote', false, () => { s.myVote = 'y'; s.myVoteDay = s.day; C.done('vote'); C.note(`Voted aye on the ${s.bill.title}.`); return 'Recorded: aye.'; }); act(b, `Vote no on the ${s.bill.title}`, 'Your own seat. Recorded when the roll is called at five.', 'your vote', false, () => { s.myVote = 'n'; s.myVoteDay = s.day; C.done('vote'); C.note(`Voted no on the ${s.bill.title}.`); return 'Recorded: no.'; }); } }
+      if (s.office === 'senate' && !(s.whip.result?.sDone)) { if (s.mySVoteDay === s.day && s.mySVote) b.append(el('p', { class: 'note', style: { color: 'var(--gold2)' } }, `You will vote ${s.mySVote === 'y' ? 'aye' : 'no'} when the Senate takes it up.`)); else { act(b, 'Vote aye in the Senate', 'If the House carries it, the Senate takes it up this evening.', 'your vote', false, () => { s.mySVote = 'y'; s.mySVoteDay = s.day; C.done('svote'); return 'Recorded: aye.'; }); act(b, 'Vote no in the Senate', 'If the House carries it, the Senate takes it up this evening.', 'your vote', false, () => { s.mySVote = 'n'; s.mySVoteDay = s.day; C.done('svote'); return 'Recorded: no.'; }); } }
       if (!voteOpen()) { b.append(el('p', { class: 'note' }, s.whip.result ? 'The roll has been called. Nothing more can be done to this bill today.' : 'The House is voting. It is too late to move it.')); }
       else {
         const you = seed.you.pos || [0, 0, 0, 0];
@@ -587,10 +591,12 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
       for (const pr of (s.flags.promises || []).filter((x) => !x.kept && !x.broken)) R.push(['A promise on the record', pr.t || String(pr)]);
       if (s.flood > 0.3) R.push(['The river', 'It is over the wharf at Esopus. Home is waiting to see whether you come.']);
       for (const r of seed.rivals || []) if (!r.out) R.push([`A rival: ${r.name}`, r.why || 'They are watching for a mistake.']);
+      if (s.election && s.election.day - s.day <= 7) R.unshift(['The election', `${s.election.day - s.day <= 0 ? 'Tonight' : 'In ' + (s.election.day - s.day) + ' days'}. ${s.running ? 'You are on the ballot.' : 'You are not on the ballot.'}`]);
       if (!R.length) b.append(el('p', { class: 'note' }, 'Nothing is burning this hour.'));
       for (const [h, t] of R) b.append(item(null, h, t));
     },
     career(b) {
+      campaignBlock(G, b, () => redrawPc());
       b.append(head(`${seed.you.name} · ${G.title} of ${seed.nation.name}`), item(null, null, `Day ${s.day}${seed.clock.congress ? ' of the ' + seed.clock.congress + 'th Congress' : ''}${seed.clock.term ? ' · term ' + seed.clock.term : ''}. ${(seed.lawCount || 0) + s.statute.filter((x) => x.fate === 'signed').length} laws carry your signature.`));
       if ((seed.career || []).length) { b.append(head('The ladder')); for (const c of seed.career) b.append(item(`Term ${c.term}`, c.post, c.note)); }
       if ((seed.races || []).length) { b.append(head('Your races')); for (const r of seed.races.slice().reverse()) b.append(item(`Day ${r.d} · Congress ${r.congress}`, `${r.seeking === 'pres' ? 'For the chair itself' : 'The midterm'}: ${r.won ? 'won' : 'lost'} by ${r.margin}`, `Polled at ${r.poll} in ${r.paper || 'the papers'}; approval ${r.approval}; swing ${r.swing > 0 ? '+' : ''}${r.swing}.`)); }

@@ -126,6 +126,7 @@ export class Career {
     s.goals.push({ key: 'cabinet', t: 'Convene the cabinet', room: 'cabinet', done: false }, { key: 'press', t: 'Take questions in the Press Room', room: 'press', done: false }, { key: 'mail', t: 'Clear your inbox', done: false }, { key: 'vote', t: `Carry the ${s.bill.title} at 5 pm`, room: 'floor', done: false });
     s.flags = { reachStance: null, families: [] };
     s.mail = this.inventMail(r);
+    this.officeGoals?.(s);   // a member, a senator or a governor has a different day (careers.js)
     return s;
   }
 
@@ -244,6 +245,7 @@ export class House {
       if (v === 'u') v = r() < 0.5 + this.lean[i] * 6 ? 'y' : 'n';
       return { name: st.name, party: st.party, state: st.state, id: st.id, v };
     });
+    if (s.office === 'house' && s.myVote && s.myVoteDay === s.day) list.push({ name: this.c.seed.you.name, party: this.c.seed.you.party, state: s.officeState, id: 'you', v: s.myVote });   // your own seat
     const aye = list.filter(x => x.v === 'y').length, no = list.length - aye;
     const passed = aye > no;
     // the Senate takes it up the same evening, leaning on the House margin and your standing
@@ -252,7 +254,9 @@ export class House {
     const margin = (aye - no) / list.length;
     let sAye = 0;
     for (const [, party] of sen) { const l = fit(party, b.pos) * 0.7 + (party === b.party ? 0.3 : -0.08) + margin * 2.2 + (s.approval - 60) / 400 + (rs() - 0.5) * 0.8; if (l > -0.02) sAye++; }
-    const senate = { aye: sAye, no: sen.length - sAye, passed: sAye > sen.length - sAye };
+    if (s.office === 'senate' && s.mySVote && s.mySVoteDay === s.day) sAye += s.mySVote === 'y' ? 1 : 0;
+    const sN = sen.length + (s.office === 'senate' && s.mySVote && s.mySVoteDay === s.day ? 1 : 0);
+    const senate = { aye: sAye, no: sN - sAye, passed: sAye > sN - sAye };
     return { aye, no, passed, list, senate };
   }
 }

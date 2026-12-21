@@ -24,7 +24,7 @@ export class Phone {
       else if (e.code === 'Backspace' && this.app) { e.preventDefault(); this.back(); }
     }, true);
     bus.on('wire', () => { if (this.isOpen && this.app === 'wire') this.render(); });
-    bus.on('vox', () => { if (this.isOpen && this.app === 'vox' && document.activeElement?.tagName !== 'TEXTAREA') this.render(); });
+    bus.on('vox', () => { if (!this.isOpen || this.app !== 'vox' || ['TEXTAREA', 'INPUT'].includes(document.activeElement?.tagName) || this._voxPend) return; this._voxPend = setTimeout(() => { this._voxPend = null; if (this.isOpen && this.app === 'vox' && !['TEXTAREA', 'INPUT'].includes(document.activeElement?.tagName)) { const sc = this.el.querySelector('.body')?.scrollTop || 0; this.render(); const bd = this.el.querySelector('.body'); if (bd) bd.scrollTop = sc; } }, 1500); });
   }
   get C() { return this.G.career; }
   push(n) {
@@ -161,13 +161,23 @@ export class Phone {
   }
   app_vox(b) {
     const C = this.C, seed = this.G.seed;
-    // live: what people are posting now, and your own voice
+    // live: the feed as it moves. Likes, dislikes, reposts and answers come in all day
     const G = this.G, M = G.minds, ta = el('textarea', { placeholder: 'Say something to the country…', maxlength: '280', 'aria-label': 'Post to Vox' });
-    b.append(ta, el('div', { class: 'acts', style: { display: 'flex', gap: '6px', margin: '6px 0 10px' } }, el('button', { class: 'btn small primary', onclick: () => { const t = ta.value.trim(); if (!t || !M) return; M.post(null, t, 'you'); C.s.followers = Math.round((C.s.followers || 0) * 1.002 + 12); C.note(`You posted on Vox: \u201c${t.slice(0, 100)}\u201d`); this.render(); } }, 'Post'), el('span', { class: 'm', style: { alignSelf: 'center', color: 'var(--dim)', fontSize: '12px' } }, `${Math.round(C.s.followers || 0).toLocaleString()} follow you`)));
-    for (const v of (C.s.vox || []).slice(0, 40)) {
-      const p = v.mine ? null : C.person(v.by);
-      b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `${v.mine ? 'You' : p ? '@' + (p.handle || p.name) : 'A voter'} · day ${v.day}${v.at ? ', ' + v.at : ''}${v.backs ? ' · ' + v.backs + ' back it' : ''}`), el('div', null, v.t),
-        v.mine ? null : el('div', { class: 'acts' }, el('button', { class: 'btn small', onclick: () => { v.backs = (v.backs || 0) + 1; if (p) { C.bumpRel(p.id, 2); M?.train(p, { intent: 'agree', aboutThem: true }); } M?.cite({ t: v.t, by: 0, mine: true }); this.render(); } }, 'Back it'))));
+    b.append(ta, el('div', { class: 'acts', style: { display: 'flex', gap: '6px', margin: '6px 0 10px' } }, el('button', { class: 'btn small primary', onclick: () => { const t = ta.value.trim(); if (!t || !M) return; M.post(null, t, 'you'); if (C.s.running && C.s.camp) C.s.camp.posts++; C.note(`You posted on Vox: \u201c${t.slice(0, 100)}\u201d`); this.render(); } }, 'Post'), el('span', { class: 'm', style: { alignSelf: 'center', color: 'var(--dim)', fontSize: '12px' } }, `${Math.round(C.s.followers || 0).toLocaleString()} follow you`)));
+    const nameOf = (id, mine) => (mine || id === 0 ? 'You' : (() => { const p = C.person(id); return p ? (p.handle ? '@' + String(p.handle).replace(/^@+/, '') : p.name) : 'A voter'; })());
+    const count = (n, sym, on) => el('span', { style: { color: on ? 'var(--gold2)' : 'var(--dim)', marginRight: '10px', fontSize: '12.5px' } }, `${sym} ${n || 0}`);
+    const small = (t, fn, on) => el('button', { class: 'btn small' + (on ? ' primary' : ''), style: { padding: '3px 8px', fontSize: '12px' }, onclick: fn }, t);
+    for (const v of (C.s.vox || []).filter((x) => x.id).slice(0, 40)) {
+      const open = this._voxOpen === v.id, you = v.you || {};
+      const rep = v.repostOf ? el('div', { class: 'm', style: { color: 'var(--dim)' } }, `\u27f2 reposted from ${nameOf(v.repostBy, v.repostBy === 0)}`) : null;
+      const box = el('div', { class: 'item' }, el('div', { class: 'm' }, `${nameOf(v.by, v.mine)} · day ${v.day}${v.at ? ', ' + v.at : ''}`), rep, el('div', null, v.t),
+        el('div', { style: { margin: '4px 0' } }, count(v.likes, '\u2665', you.r === 'like'), count(v.dislikes, '\u2717', you.r === 'dislike'), count(v.reposts, '\u27f2', you.rp), count(v.replies.length, '\u275d')));
+      if (!v.mine) box.append(el('div', { class: 'acts', style: { display: 'flex', gap: '4px', flexWrap: 'wrap' } }, small('Like', () => { M.you(v, 'like'); this.render(); }, you.r === 'like'), small('Dislike', () => { M.you(v, 'dislike'); this.render(); }, you.r === 'dislike'), small(you.rp ? 'Reposted' : 'Repost', () => { M.you(v, 'repost'); this.render(); }, you.rp), small(open ? 'Hide' : `Answer${v.replies.length ? ' · ' + v.replies.length : ''}`, () => { this._voxOpen = open ? null : v.id; this.render(); })));
+      else box.append(el('div', { class: 'acts' }, small(open ? 'Hide' : `Answers${v.replies.length ? ' · ' + v.replies.length : ''}`, () => { this._voxOpen = open ? null : v.id; this.render(); })));
+      const shown = open ? v.replies.slice(-20) : v.replies.slice(-2);
+      for (const q of shown) box.append(el('div', { style: { borderLeft: '2px solid rgba(201,164,92,.4)', padding: '3px 8px', margin: '4px 0 0 6px', fontSize: '13.5px' } }, el('div', { class: 'm' }, `${nameOf(q.by, q.mine)} · ${q.at || ''}${q.live ? ' · live' : ''}`), q.t, el('div', null, count(q.likes, '\u2665'), count(q.dislikes, '\u2717'))));
+      if (open) { const inp = el('input', { type: 'text', maxlength: '280', placeholder: 'Your answer…', 'aria-label': 'Answer on Vox', style: { flex: '1', minWidth: '0', padding: '6px 8px', borderRadius: '8px', border: '1px solid rgba(255,255,255,.2)', background: 'rgba(0,0,0,.35)', color: 'var(--text)' } }); inp.addEventListener('keydown', (e) => e.stopPropagation()); box.append(el('form', { style: { display: 'flex', gap: '6px', marginTop: '6px' }, onsubmit: (e) => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; M.you(v, 'reply', t); this.render(); } }, inp, el('button', { class: 'btn small primary', type: 'submit' }, 'Answer'))); }
+      b.append(box);
     }
     if ((C.s.vox || []).length) b.append(el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'Earlier'));
     for (const v of (seed.vox || []).slice(0, 30)) {
@@ -197,6 +207,7 @@ export class Phone {
     if (g('mail')) rows.push({ h: 9.5, span: 'any time', t: `Clear your inbox (${this.C.unread()} waiting)`, done: g('mail').done, where: 'Your phone' });
     for (const e of s.events) rows.push({ fixed: true, h: e.hour ?? 12, span: hr(e.hour ?? 12), t: e.t, sub: e.d, done: e.state === 'done', missed: e.state === 'missed', where: e.room === 'district' ? 'Esopus, by the River Road' : e.room === 'exec' ? 'Your office' : '' , by: e.by });
     if (s.bill) rows.push({ fixed: true, h: s.bill.voteHour, span: hr(s.bill.voteHour), t: `The House votes on the ${s.bill.title}`, sub: s.whip.result ? `It ${s.whip.result.passed ? 'passed' : 'failed'}, ${s.whip.result.aye} to ${s.whip.result.no}.` : 'Members take their seats from half past four.', done: !!s.whip.result, where: 'The House Floor' });
+    if (s.election) { const left = s.election.day - s.day; if (left <= 14) rows.push({ fixed: left === 0, h: left === 0 ? 20 : 23, span: left === 0 ? 'tonight' : `in ${left} day${left === 1 ? '' : 's'}`, t: `Election${s.running ? ': you stand for ' + ({ sov: 'the chair', house: 'the House', senate: 'the Senate', gov: 'governor' }[s.running.office]) : ''}`, sub: 'Every office is decided. File and campaign from H \u2192 Career.' }); }
     rows.push({ h: 22, span: hr(22), t: 'The day ends', sub: 'Or earlier, when you go to bed at the Residence.', where: '' });
     // what each thing is about, and what turns on it
     const whip = this.C.house.count ? this.C.house.count() : null, act = s.desk[0], seed = G.seed;
