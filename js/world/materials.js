@@ -210,6 +210,30 @@ const TEX = {
     const g = N.tile(u * 24, v * 24, 24, 4);
     o.r = 0.3 + g * 0.06; o.g = 0.1 + g * 0.03; o.b = 0.07; o.h = g; o.ro = 0.45 + g * 0.2;
   }, { normal: 1.5 }),
+  // 1.1 m Versailles parquet: a square of oak with a framed border and an interlaced diagonal lattice inside
+  parquetV: () => gen(512, (u, v, o) => {
+    const b = 0.085, inB = u > b && u < 1 - b && v > b && v < 1 - b;
+    const grainAlong = (t, k) => N.tile(t * 6 + k, k * 3, 6, 3) * 0.6 + Math.sin(t * 180 + N.tile(t * 4, k, 4, 2) * 8) * 0.04;
+    let tone, h = 1, gr;
+    if (!inB) { const horiz = Math.min(v, 1 - v) < Math.min(u, 1 - u); gr = horiz ? grainAlong(u, v * 7) : grainAlong(v, u * 7); tone = 0.62; const bead = Math.min(Math.abs(u - b), Math.abs(v - b), Math.abs(u - 1 + b), Math.abs(v - 1 + b)); if (bead < 0.004) h = 0; }
+    else {
+      const P = 3, a1 = fract((u + v) * P / 2), a2 = fract((u - v) * P / 2 + 10), w = 0.11;
+      const s1 = Math.min(a1, 1 - a1) < w, s2 = Math.min(a2, 1 - a2) < w;
+      const over = s1 && s2 ? ((Math.floor((u + v) * P / 2 + 0.5) + Math.floor((u - v) * P / 2 + 10.5)) % 2 === 0) : s1;
+      if (s1 || s2) { gr = over ? grainAlong(u + v, u - v) : grainAlong(u - v, u + v); tone = over ? 0.66 : 0.6; const edge = Math.min(Math.abs(Math.min(a1, 1 - a1) - w), Math.abs(Math.min(a2, 1 - a2) - w)); if (edge < 0.006) h = 0.2; }
+      else { gr = grainAlong(u * 0.7, v * 0.7 + 3); tone = 0.54; }
+    }
+    const l = tone + gr * 0.1; o.r = l * 0.95; o.g = l * 0.68; o.b = l * 0.4; o.h = h; o.ro = 0.32 + gr * 0.1 + (1 - h) * 0.4;
+  }, { normal: 2, rough: true }),
+  // 0.7 m of silk damask, woven in one colour: a pale field and a lustrous ogee pattern (tinted by the material)
+  damask: () => gen(256, (u, v, o) => {
+    const cu = fract(u * 2 + (Math.floor(v * 2) % 2) * 0.5) - 0.5, cv = fract(v * 2) - 0.5;
+    const ogee = Math.abs(cu) * 1.6 + Math.pow(Math.abs(cv), 1.3) * 1.3 - 0.35 * Math.cos(cv * Math.PI * 2) * 0.2;
+    const leaf = Math.abs(Math.sin(Math.atan2(cv, cu) * 4)) * 0.18;
+    const m = ogee + leaf < 0.48 && ogee + leaf > 0.12 ? 1 : 0;
+    const weave = N.tile(u * 96, v * 96, 96, 2) * 0.05;
+    const l = m ? 0.98 : 0.8; o.r = l + weave; o.g = l + weave; o.b = l + weave; o.h = m * 0.6 + weave; o.ro = m ? 0.38 : 0.72;
+  }, { normal: 1.2, rough: true }),
   field: () => gen(256, (u, v, o) => {
     const rows = Math.sin(u * Math.PI * 2 * 24) * 0.5 + 0.5, g = N.tile(u * 30, v * 30, 30, 4), c = N.tile(u * 4, v * 4, 4, 3);
     o.r = 0.42 + g * 0.1 + c * 0.1 - rows * 0.06; o.g = 0.38 + g * 0.12 - rows * 0.05; o.b = 0.16 + g * 0.04; o.h = rows * 0.5 + g * 0.5; o.ro = 0.95;
@@ -321,6 +345,19 @@ export function buildMaterials(onStep) {
     ['hedge', () => std('hedge', { color: 0x2c4a22, roughness: 0.9 }, 'grass', 1.5, { outdoor: true, puddles: false })],
     ['roofSlate', () => std('roofSlate', { color: 0x4b525a, roughness: 0.7 }, 'concrete', 2, { outdoor: true, puddles: false })],
     ['paint', () => std('paint', { color: 0xffffff, roughness: 0.5 })],
+    // the Sovereign's palace
+    ['parquetV', () => std('parquetV', { color: 0xffffff, roughness: 1 }, 'parquetV', 1.1)],
+    ['creamWall', () => std('creamWall', { color: 0xf4ead3, roughness: 0.7 }, 'plaster', 2)],
+    ['damaskRed', () => std('damaskRed', { color: 0x8e1d24, roughness: 1 }, 'damask', 0.7)],
+    ['damaskGreen', () => std('damaskGreen', { color: 0x2f5a3c, roughness: 1 }, 'damask', 0.7)],
+    ['damaskBlue', () => std('damaskBlue', { color: 0x2b3f7a, roughness: 1 }, 'damask', 0.7)],
+    ['giltSoft', () => std('giltSoft', { color: 0xe2b457, roughness: 0.3, metalness: 1 })],
+    ['mirror', () => std('mirror', { color: 0xe6e9ea, roughness: 0.05, metalness: 0.85, envMapIntensity: 1.1, emissive: 0x3a3226, emissiveIntensity: 0.6 }, 'plaster', 1.6, { normalScale: 0.08 })],
+    ['baize', () => std('baize', { color: 0x2f7442, roughness: 1 }, 'plaster', 0.6)],
+    ['marbleRouge', () => std('marbleRouge', { color: 0xb0453b, roughness: 0.25 }, 'marbleFloor', 1.4, { normalScale: 0.2 })],
+    ['ebony', () => std('ebony', { color: 0x1b1210, roughness: 0.28 }, 'woodFloor', 1.2)],
+    ['velvetRed', () => std('velvetRed', { color: 0x5e0d14, roughness: 0.95 }, 'plaster', 0.5)],
+    ['crystal', () => { const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.6, emissive: 0xfff0d6, emissiveIntensity: 0.55, envMapIntensity: 2.5, iridescence: 0.4 }); m.userData.uv = 1; m.name = 'crystal'; return m; }],
   ];
   let i = 0;
   for (const [k, f] of defs) { M[k] = f(); i++; onStep && onStep(i / defs.length, k); }

@@ -18,6 +18,8 @@ const TOOLS = [
   ['District Ledger', 'onumCapitalLedgerButton', 'Your district\'s own paper: sources, claims, district life, the market'],
   ['World', 'uiWarMapBtn', 'The realms, the toll, the battles and the delegations waiting on you'],
   ['Offices', 'uiOfficesBtn', 'Who holds each office, who held it, and what each is for'],
+  ['Academy', 'fn:inqCard()', 'The Academy: every field the Republic is asking questions in, what is settled, what is next, the benches, the works, and what you can fund'],
+  ['Engine', 'fn:engCard()', 'The Engine in full: its stage, its mind, its claims the Academy tests, its charter, its works and its lab'],
 ];
 
 const idbGet = () => new Promise((res) => { try { const q = indexedDB.open(IDB, 1); q.onupgradeneeded = () => q.result.createObjectStore('s'); q.onerror = () => res(null); q.onsuccess = () => { try { const g = q.result.transaction('s').objectStore('s').get('career'); g.onsuccess = () => res(g.result || null); g.onerror = () => res(null); } catch (e) { res(null); } }; } catch (e) { res(null); } });
@@ -96,6 +98,9 @@ canvas{visibility:hidden!important}
     await new Promise((r) => setTimeout(r, 1500));
     ev('(veil.hidden = true, card.classList.remove("card--open"), G.running = true, 1)');
     C.ready = true; wait.textContent = '';
+    // no limits on discovery: the Academy never runs out of open questions. When the benches settle the last one,
+    // the newest theory opens the next frontier, as the original does after any hard question.
+    try { ev(`(function(){ if (window.__onuOpenFrontier || typeof rsOpen !== 'function' || typeof rsFrontier !== 'function') return; window.__onuOpenFrontier = 1; const base = rsOpen; rsOpen = function(){ let a = base(); if (!a.length) { try { const R = rsEnsure(), last = (R.theories || []).slice(-1)[0], q = last && rsQ(last.id); if (q) { rsFrontier(q.t >= 4 ? q : Object.assign({}, q, { t: 4 })); a = base(); } } catch (e) {} } return a; }; })()`); } catch (e) { /* */ }
     await C.catchUp();
     if (!C.open) sleep(true);
   })());
@@ -120,7 +125,7 @@ canvas{visibility:hidden!important}
     sleep(false);
     // its clock reads ours
     try { const m = G.career?.s?.minute; if (m != null) ev(`G.minute = ${Math.round(((m % 1440) + 1440) % 1440)}`); ev('G.speed = 0'); } catch (e) { /* */ }
-    try { const d = C.frame.contentDocument; putAway(); ev('G.running = true'); const b = d.getElementById(id); if (b) b.click(); else wait.textContent = 'That panel is not open to you yet.'; C.frame.focus(); } catch (e) { console.warn('classic open', e); }
+    try { const d = C.frame.contentDocument; putAway(); ev('G.running = true'); if (id.startsWith('fn:')) { const fn = id.slice(3), name = fn.replace(/\(.*$/, ''); if (ev(`typeof ${name} === 'function'`)) ev(fn); else wait.textContent = 'That panel is not open to you yet.'; } else { const b = d.getElementById(id); if (b) b.click(); else wait.textContent = 'That panel is not open to you yet.'; } C.frame.focus(); } catch (e) { console.warn('classic open', e); }
   };
   C.hide = () => {
     if (!C.open) return; C.open = false; wrap.classList.remove('on'); G.ui?.close('classic'); bar.classList.remove('dim');

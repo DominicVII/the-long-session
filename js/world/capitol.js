@@ -1,6 +1,7 @@
 // The Capitol of the Crown of Aurelis: one continuous building, every room walkable.
 // Axes: +X east, +Z south, Y up. Main floor at Y=3, House pit at -1, Engine basement at -2.
 import * as THREE from 'three';
+import { palaceRoom, girandole, torchere, bust, fauteuil, consoleMirror, orangeTub, PG } from './palace.js';
 import { G, flagTexture, portraitTexture, signTexture, muralTexture } from './furniture.js';
 import { rng } from '../util.js';
 
@@ -44,7 +45,8 @@ function pediment(x0, x1, z0, z1, y0, y1, uvs) {
   return g;
 }
 
-export function buildCapitol(B, M, seed) {
+export function buildCapitol(B, M, seed, opt = {}) {
+  const ROYAL = !!opt.royal;
   B.zone = 'in';
   const r = rng(541);
   const P = B.phys;
@@ -196,9 +198,19 @@ export function buildCapitol(B, M, seed) {
 
   // ======================= WEST HALL, EXECUTIVE WING =======================
   B.zone = 'in';
-  B.roomShell(-28, -4, -RO, 4, Y, 6, 'plaster', { e: [D(0, 3.4, 6)], w: [D(0, 2.6, 3.8)], n: [D(-22, 4, 4.6)] }, { floor: 'marble', ceiling: 'ceiling', wainscot: 'marbleWall', cornice: 'white', trim: 'marbleWall' });
-  chand(-20, Y + 6, 0, 'westhall', 0.8, 22, 12);
-  portrait(-17, Y + 3.2, 3.55, Math.PI, 21); portrait(-25, Y + 3.2, 3.55, Math.PI, 22);
+  if (!ROYAL) {
+    B.roomShell(-28, -4, -RO, 4, Y, 6, 'plaster', { e: [D(0, 3.4, 6)], w: [D(0, 2.6, 3.8)], n: [D(-22, 4, 4.6)] }, { floor: 'marble', ceiling: 'ceiling', wainscot: 'marbleWall', cornice: 'white', trim: 'marbleWall' });
+    chand(-20, Y + 6, 0, 'westhall', 0.8, 22, 12);
+    portrait(-17, Y + 3.2, 3.55, Math.PI, 21); portrait(-25, Y + 3.2, 3.55, Math.PI, 22);
+  } else {
+    // the Hall of Mirrors: arched mirrors between rouge pilasters, a painted ceiling, three girandoles
+    B.roomShell(-28, -4, -RO, 4, Y, 6, 'creamWall', { e: [D(0, 3.4, 6)], w: [D(0, 2.6, 3.8)], n: [D(-22, 4, 4.6)] }, { floor: 'parquetV', ceiling: 'ceiling', wainscot: 'creamWall', cornice: 'giltSoft', trim: 'giltSoft' });
+    palaceRoom(B, P, { y0: Y, y1: Y + 6, damask: 'damaskRed', room: 'westhall', ceil: [-28, -4, -RO, 4], seed: 3,
+      walls: [{ axis: 'x', at: 3.6, dn: -1, a0: -27.6, a1: -12.6, mirrors: [-14.9, -18.3, -21.7, -25.1] }, { axis: 'x', at: -3.6, dn: 1, a0: -27.6, a1: -12.6, holes: [[-24.16, -19.84]], mirrors: [-14.9, -17.4] }] });
+    for (const x of [-15, -20, -25]) girandole(B, x, Y + 6, 0, 'westhall', 0.85, 18, 11);
+    for (const x of [-16.6, -23.4]) { torchere(B, P, x, Y, 2.95); }
+    orangeTub(B, P, -13.4, Y, -2.9); orangeTub(B, P, -13.4, Y, 2.9); bust(B, P, -25.8, Y, -3.0, 0); bust(B, P, -18.6, Y, -3.0, 0);
+  }
   B.room('westhall', 'West Hall', 'Toward the Executive Wing', -28, -4, -RO, 4, Y, Y + 6);
   B.node('wh1', -15.5, Y, 0); B.node('wh2', -22, Y, 1.2); B.node('wh3', -26.5, Y, 0); B.node('exD', -28.6, Y, 0);
   B.link('dW', 'wh1', 'wh2', 'wh3', 'exD');
@@ -214,37 +226,65 @@ export function buildCapitol(B, M, seed) {
 
   // Executive office (the Sovereign's)
   {
-    B.roomShell(-50, -12, -28, 12, Y, 7, 'plaster', { e: [D(0, 2.6, 3.8)], n: [D(-39, 2, 3.2)], s: [D(-39, 2, 3.2)] }, { floor: 'woodFloor', ceiling: 'ceiling', wainscot: 'panel', cornice: 'gold', trim: 'woodDark' });
-    B.box(-46, Y, -6.5, -32, Y + 0.02, 6.5, 'carpetBlue', { collide: false, cast: false });
+    B.roomShell(-50, -12, -28, 12, Y, 7, ROYAL ? 'creamWall' : 'plaster', { e: [D(0, 2.6, 3.8)], n: [D(-39, 2, 3.2)], s: [D(-39, 2, 3.2)] }, ROYAL ? { floor: 'parquetV', ceiling: 'ceiling', wainscot: 'creamWall', cornice: 'giltSoft', trim: 'giltSoft' } : { floor: 'woodFloor', ceiling: 'ceiling', wainscot: 'panel', cornice: 'gold', trim: 'woodDark' });
+    if (!ROYAL) B.box(-46, Y, -6.5, -32, Y + 0.02, 6.5, 'carpetBlue', { collide: false, cast: false });
+    else {
+      // the Sovereign's cabinet, as a king's: crimson damask, gilt, mirrors, a painted ceiling and a Savonnerie carpet
+      const wN = { axis: 'x', at: -11.6, dn: 1, a0: -49.6, a1: -28.4, holes: [[-40.16, -37.84]], keep: [[-45.1, -42.9], [-34.4, -31.6]] }, wS = { axis: 'x', at: 11.6, dn: -1, a0: -49.6, a1: -28.4, holes: [[-40.16, -37.84]], keep: [[-45.1, -42.9], [-34.4, -31.6]] };
+      palaceRoom(B, P, { y0: Y, y1: Y + 7, damask: 'damaskRed', room: 'exec', ceil: [-50, -12, -28, 12], carpet: [-47, -7, -31, 7], seed: 1, winTop: Y + 5.9,
+        walls: [wN, wS, { axis: 'z', at: -28.4, dn: -1, a0: -11.6, a1: 11.6, holes: [[-1.46, 1.46]], mirrors: [-3.2, 3.2, -9.7, 9.7] }, { axis: 'z', at: -49.6, dn: 1, a0: -11.6, a1: 11.6, holes: [[-7.7, -5.3], [-1.2, 1.2], [5.3, 7.7]], windows: [[-7.7, -5.3], [-1.2, 1.2], [5.3, 7.7]] }] });
+      consoleMirror(B, P, wN, -33, Y); consoleMirror(B, P, wS, -33, Y);
+      for (const [x, z] of [[-48.7, -10.7], [-48.7, 10.7], [-29.3, -6.2], [-29.3, 6.2]]) torchere(B, P, x, Y, z);
+      bust(B, P, -29.1, Y, -1.95, -Math.PI / 2); bust(B, P, -29.1, Y, 1.95, -Math.PI / 2);
+      // an overdoor cartouche with the crown, above the east door
+      B.box(-28.5, Y + 4.1, -1.2, -28.36, Y + 4.95, 1.2, 'giltSoft', { collide: false, cast: false });
+    }
     for (const z of [-6.5, 0, 6.5]) { windowPanel(-49.62, Y + 1.2, z - 1.2, -49.58, Y + 5.6, z + 1.2); B.box(-49.6, Y + 1.0, z - 1.5, -49.3, Y + 1.15, z + 1.5, 'white', { collide: false }); }
     // the Desk
-    B.box(-46.2, Y + 0.76, -1.6, -44.6, Y + 0.86, 1.6, 'woodDark', { collide: false });
-    B.box(-46.1, Y, -1.5, -44.7, Y + 0.76, -0.9, 'woodDark', { collide: false }); B.box(-46.1, Y, 0.9, -44.7, Y + 0.76, 1.5, 'woodDark', { collide: false });
-    B.box(-44.75, Y + 0.1, -0.9, -44.7, Y + 0.76, 0.9, 'woodDark', { collide: false });
+    if (!ROYAL) {
+      B.box(-46.2, Y + 0.76, -1.6, -44.6, Y + 0.86, 1.6, 'woodDark', { collide: false });
+      B.box(-46.1, Y, -1.5, -44.7, Y + 0.76, -0.9, 'woodDark', { collide: false }); B.box(-46.1, Y, 0.9, -44.7, Y + 0.76, 1.5, 'woodDark', { collide: false });
+      B.box(-44.75, Y + 0.1, -0.9, -44.7, Y + 0.76, 0.9, 'woodDark', { collide: false });
+    } else {
+      // the bureau plat: ebony, a leather top, gilt-bronze mounts
+      B.instance('pal:bureau', PG.bureau, 'ebony', -45.4, Y, 0, Math.PI / 2); B.instance('pal:bureauT', PG.bureauTop, 'leatherGreen', -45.4, Y, 0, Math.PI / 2, 1, 1, 1, false); B.instance('pal:bureauM', PG.bureauMounts, 'giltSoft', -45.4, Y, 0, Math.PI / 2);
+    }
     P.addBox(-46.2, Y, -1.6, -44.6, Y + 0.86, 1.6, 'desk');
-    B.instance('armchairX', G.armchair, 'leather', -47.2, Y, 0, Math.PI / 2, 0.9, 1.1, 0.9);
+    if (!ROYAL) B.instance('armchairX', G.armchair, 'leather', -47.2, Y, 0, Math.PI / 2, 0.9, 1.1, 0.9);
+    else { B.instance('pal:throneF', PG.throneFrame, 'giltSoft', -47.3, Y, 0, Math.PI / 2); B.instance('pal:throne', PG.throne, 'damaskRed', -47.3, Y, 0, Math.PI / 2); }
     out.desk = { x: -47.0, y: Y, z: 0, yaw: Math.PI / 2, top: Y + 0.86, front: { x: -43.6, z: 0 } };
     B.spot({ kind: 'desk', x: -45.4, y: Y + 0.9, z: 0, r: 2.6, room: 'exec', label: 'Sit at the Desk' });
     // flags behind the desk
     out.flagsExec = [{ x: -49.1, y: Y, z: -2.4 }, { x: -49.1, y: Y, z: 2.4 }];
     // sitting area
-    for (const z of [-3.2, 3.2]) { B.instance('sofa', G.sofa, 'fabricRed', -36.5, Y, z, z < 0 ? 0 : Math.PI); P.addBox(-37.6, Y, z - 0.45, -35.4, Y + 0.8, z + 0.45, 'sofa'); out.seats.cabinet.push(B.seat(-36.5, Y + 0.42, z, z < 0 ? 0 : Math.PI, 'exec', 'sofa')); }
-    B.box(-37.4, Y + 0.42, -1.2, -35.6, Y + 0.48, 1.2, 'woodDark', { collide: false }); P.addBox(-37.4, Y, -1.2, -35.6, Y + 0.48, 1.2, 'table');
-    for (const z of [-10.6, 10.6]) { B.instance('shelf', G.shelf, 'woodDark', -44, Y, z, z < 0 ? 0 : Math.PI); B.instance('books', G.books, 'fabricBlue', -44, Y, z, z < 0 ? 0 : Math.PI); P.addBox(-45, Y, z - 0.3, -43, Y + 2.4, z + 0.3, 'shelf'); }
+    for (const z of [-3.2, 3.2]) { if (ROYAL) { B.instance('pal:canF', PG.canapeFrame, 'giltSoft', -36.5, Y, z, z < 0 ? 0 : Math.PI); B.instance('pal:can', PG.canape, 'damaskRed', -36.5, Y, z, z < 0 ? 0 : Math.PI); } else B.instance('sofa', G.sofa, 'fabricRed', -36.5, Y, z, z < 0 ? 0 : Math.PI); P.addBox(-37.6, Y, z - 0.45, -35.4, Y + 0.8, z + 0.45, 'sofa'); out.seats.cabinet.push(B.seat(-36.5, Y + 0.42, z, z < 0 ? 0 : Math.PI, 'exec', 'sofa')); }
+    if (ROYAL) { B.instance('pal:lowT', PG.lowTable, 'giltSoft', -36.5, Y, 0, Math.PI / 2); B.instance('pal:lowTT', PG.lowTableTop, 'marbleRouge', -36.5, Y, 0, Math.PI / 2); fauteuil(B, -33.6, Y, 0, -Math.PI / 2); } else B.box(-37.4, Y + 0.42, -1.2, -35.6, Y + 0.48, 1.2, 'woodDark', { collide: false });
+    P.addBox(-37.4, Y, -1.2, -35.6, Y + 0.48, 1.2, 'table');
+    for (const z of [-10.6, 10.6]) { B.instance('shelf', G.shelf, ROYAL ? 'ebony' : 'woodDark', -44, Y, z, z < 0 ? 0 : Math.PI); B.instance('books', G.books, 'fabricBlue', -44, Y, z, z < 0 ? 0 : Math.PI); P.addBox(-45, Y, z - 0.3, -43, Y + 2.4, z + 0.3, 'shelf'); }
     portrait(-28.55, Y + 3.6, -6, -Math.PI / 2, 31); portrait(-28.55, Y + 3.6, 6, -Math.PI / 2, 32);
-    chand(-39, Y + 7, 0, 'exec', 1.2, 42, 20);
+    if (ROYAL) { girandole(B, -39, Y + 7, 0, 'exec', 1.35, 40, 20); girandole(B, -39, Y + 7, -7, 'exec', 1.0, 18, 12); girandole(B, -39, Y + 7, 7, 'exec', 1.0, 18, 12); } else chand(-39, Y + 7, 0, 'exec', 1.2, 42, 20);
     B.room('exec', "The Sovereign's Office", 'Executive Wing', -50, -12, -28, 12, Y, Y + 7, { reverb: 0.3 });
     B.node('ex', -32, Y, 0); B.node('ex2', -40.5, Y, -4.8); B.node('ex3', -40.5, Y, 4.8); B.node('exDesk', -43.3, Y, -2.6);
     B.link('exD', 'ex', 'ex2', 'exDesk'); B.link('ex', 'ex3');
   }
   // Cabinet room
   {
-    B.roomShell(-50, 12, -28, 26, Y, 6.5, 'plasterSage', { n: [D(-39, 2, 3.2)] }, { floor: 'woodFloor', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
-    B.box(-45.5, Y + 0.74, 17.9, -32.5, Y + 0.82, 20.1, 'woodDark', { collide: false }); P.addBox(-45.5, Y, 17.9, -32.5, Y + 0.82, 20.1, 'table');
-    for (let i = 0; i < 6; i++) { const x = -44.2 + i * 2.2; for (const side of [-1, 1]) { const z = 19 + side * 1.75; const ry = side < 0 ? 0 : Math.PI; B.instance('chair', G.chair, 'leather', x, Y, z, ry); out.seats.cabinet.push(B.seat(x, Y + 0.46, z, ry, 'cabinet', 'cab')); } }
-    B.instance('chair', G.chair, 'leather', -47, Y, 19, Math.PI / 2); out.cabinetHead = B.seat(-47, Y + 0.46, 19, Math.PI / 2, 'cabinet', 'head');
+    B.roomShell(-50, 12, -28, 26, Y, 6.5, ROYAL ? 'creamWall' : 'plasterSage', { n: [D(-39, 2, 3.2)] }, ROYAL ? { floor: 'parquetV', ceiling: 'ceiling', wainscot: 'creamWall', cornice: 'giltSoft', trim: 'giltSoft' } : { floor: 'woodFloor', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
+    if (ROYAL) {
+      // the council chamber: green damask, mirrors flanking the portrait, a console under a trumeau
+      const wS = { axis: 'x', at: 25.6, dn: -1, a0: -49.6, a1: -28.4, keep: [[-39.9, -38.1]] };
+      palaceRoom(B, P, { y0: Y, y1: Y + 6.5, damask: 'damaskGreen', room: 'cabinet', ceil: [-50, 12, -28, 26], seed: 2, winTop: Y + 5.2,
+        walls: [{ axis: 'x', at: 12.4, dn: 1, a0: -49.6, a1: -28.4, holes: [[-40.16, -37.84]] }, wS, { axis: 'z', at: -28.4, dn: -1, a0: 12.4, a1: 25.6, keep: [[17.9, 20.1]], mirrors: [15.2, 22.8] }, { axis: 'z', at: -49.6, dn: 1, a0: 12.4, a1: 25.6, holes: [[14, 16], [18, 20], [22, 24]], windows: [[14, 16], [18, 20], [22, 24]] }] });
+      consoleMirror(B, P, wS, -39, Y);
+      // gilt legs and apron under the council table
+      for (let i = 0; i < 6; i++) { const x = -44.6 + i * 2.4; for (const z of [18.1, 19.9]) B.instance('pal:tleg', () => { const g = new THREE.CylinderGeometry(0.05, 0.035, 0.74, 10); g.translate(0, 0.37, 0); return g; }, 'giltSoft', x, Y, z); }
+      B.box(-45.4, Y + 0.64, 17.95, -32.6, Y + 0.74, 20.05, 'giltSoft', { collide: false });
+    }
+    B.box(-45.5, Y + 0.74, 17.9, -32.5, Y + 0.82, 20.1, ROYAL ? 'baize' : 'woodDark', { collide: false }); P.addBox(-45.5, Y, 17.9, -32.5, Y + 0.82, 20.1, 'table');
+    for (let i = 0; i < 6; i++) { const x = -44.2 + i * 2.2; for (const side of [-1, 1]) { const z = 19 + side * 1.75; const ry = side < 0 ? 0 : Math.PI; if (ROYAL) fauteuil(B, x, Y, z, ry); else B.instance('chair', G.chair, 'leather', x, Y, z, ry); out.seats.cabinet.push(B.seat(x, Y + 0.46, z, ry, 'cabinet', 'cab')); } }
+    if (ROYAL) { B.instance('pal:throneF', PG.throneFrame, 'giltSoft', -47.1, Y, 19, Math.PI / 2); B.instance('pal:throne', PG.throne, 'damaskRed', -47.1, Y, 19, Math.PI / 2); } else B.instance('chair', G.chair, 'leather', -47, Y, 19, Math.PI / 2); out.cabinetHead = B.seat(-47, Y + 0.46, 19, Math.PI / 2, 'cabinet', 'head');
     for (const z of [15, 19, 23]) windowPanel(-49.62, Y + 1.2, z - 1, -49.58, Y + 5.0, z + 1);
-    chand(-39, Y + 6.5, 19, 'cabinet', 1, 34, 16);
+    if (ROYAL) { girandole(B, -42.5, Y + 6.5, 19, 'cabinet', 1.0, 22, 13); girandole(B, -35.5, Y + 6.5, 19, 'cabinet', 1.0, 22, 13); } else chand(-39, Y + 6.5, 19, 'cabinet', 1, 34, 16);
     portrait(-28.55, Y + 3.3, 19, -Math.PI / 2, 41);
     B.spot({ kind: 'cabinet', x: -39, y: Y + 0.8, z: 19, r: 4, room: 'cabinet', label: 'Convene the cabinet' });
     B.room('cabinet', 'The Cabinet Room', 'Executive Wing', -50, 12, -28, 26, Y, Y + 6.5);
@@ -252,10 +292,12 @@ export function buildCapitol(B, M, seed) {
   }
   // Anteroom (staff)
   {
-    B.roomShell(-50, -26, -28, -12, Y, 5.5, 'plasterBlue', { s: [D(-39, 2, 3.2)] }, { floor: 'carpetGreen', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
+    B.roomShell(-50, -26, -28, -12, Y, 5.5, ROYAL ? 'creamWall' : 'plasterBlue', { s: [D(-39, 2, 3.2)] }, ROYAL ? { floor: 'parquetV', ceiling: 'ceiling', wainscot: 'creamWall', cornice: 'giltSoft', trim: 'giltSoft' } : { floor: 'carpetGreen', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
+    if (ROYAL) palaceRoom(B, P, { y0: Y, y1: Y + 5.5, damask: 'damaskBlue', room: 'anteroom', ceil: [-50, -26, -28, -12], seed: 4,
+      walls: [{ axis: 'x', at: -25.6, dn: 1, a0: -49.6, a1: -28.4 }, { axis: 'x', at: -12.4, dn: -1, a0: -49.6, a1: -28.4, holes: [[-40.16, -37.84]] }, { axis: 'z', at: -49.6, dn: 1, a0: -25.6, a1: -12.4 }, { axis: 'z', at: -28.4, dn: -1, a0: -25.6, a1: -12.4 }] });
     const ad = [[-46, -22.5], [-42, -22.5], [-38, -22.5], [-34, -22.5], [-46, -17.5], [-34, -17.5]];
     out.staffDesks = ad.map(([x, z], i) => desk(x, Y, z, Math.PI, null, 'anteroom', 'staff' + i));
-    chand(-39, Y + 5.5, -19, 'anteroom', 0.8, 24, 14);
+    if (ROYAL) girandole(B, -39, Y + 5.5, -19, 'anteroom', 0.85, 24, 14); else chand(-39, Y + 5.5, -19, 'anteroom', 0.8, 24, 14);
     B.room('anteroom', 'Staff Room', 'Where your advisers keep the day', -50, -26, -28, -12, Y, Y + 5.5);
     B.node('anD', -39, Y, -11.4); B.node('an', -39, Y, -15.5); B.node('an2', -40, Y, -20); B.link('ex2', 'anD', 'an', 'an2');
   }
