@@ -4,6 +4,8 @@
 // them. Envoys are people too: each realm's ambassador is one person with a tenure, and when they are recalled the
 // next one is somebody new who knows whom they replaced.
 import { passing as psyPassing } from './psyche.js';
+let keeperLine = () => '';
+import('./places.js').then((m) => { keeperLine = m.keeperLine; }).catch(() => { });
 import { rng, clamp, bus, lastName, firstName } from '../util.js';
 import { REALMS } from './state.js';
 import { reg } from './careers.js';
@@ -107,6 +109,8 @@ export function topicsFor(G, n) {
     if (billNow(G)) T('bill', `What do you make of the ${billNow(G).title}?`, opinion(G, n, 'bill'));
   }
   // the Academy: a fellow's own field, and what anyone has heard of what is being found out
+  if (n.keeper) try { T('engine', 'How is it tonight?', keeperLine(G, n)); } catch (e) { }
+  if (n.fellow) try { const th = academyTheory(G, n); if (th.length) T('theory', 'Who is right about it, do you think?', th.join(' ')); } catch (e) { }
   try { const v = academyVoice(G, p); if (v) T('academy', n.fellow ? 'What are you working on?' : 'What is the Academy finding out?', v); } catch (e) { }
   // what anyone may be asked
   const subj = pick(r, ['bread', 'realm', 'storm', 'you', 'bill']);
@@ -122,8 +126,8 @@ function gossip(G, r) {
   return `They say ${m.name} is ${/^I /.test(t) ? 'going round telling people: \u201c' + t.slice(0, 140) + '\u201d' : 'saying this: \u201c' + t.slice(0, 140) + '\u201d'}. I only carry the papers, ${sir(G)}.`;
 }
 const cap = (t) => String(t || '').replace(/^./, (c) => c.toUpperCase());
-let academyVoice = () => '';
-import('./academy.js').then((m) => { academyVoice = m.voice; }).catch(() => { });
+let academyVoice = () => '', academyTheory = () => [];
+import('./academy.js').then((m) => { academyVoice = m.voice; academyTheory = m.theoryLines; }).catch(() => { });
 
 // ------------------------------------------------------------------ memory of every conversation
 export function logTalk(G, n, k, q) {
@@ -150,6 +154,7 @@ export function passingLines(G, n) {
   const A = sir(G), first = (t) => String(t).split(/(?<=[.!?])\s/)[0];
   const own = ts.filter((t) => ['watch', 'trade', 'town', 'think', 'now', 'realm', 'gossip'].includes(t.k)).slice(0, 3).map((t) => `${A}. ${cap(first(t.a))}`).filter((t) => t.length < 170);
   try { own.push(...psyPassing(G, n)); } catch (e) { }
+  if (n.fellow) try { own.push(...academyTheory(G, n)); } catch (e) { }
   return own;
 }
 

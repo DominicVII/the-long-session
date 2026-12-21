@@ -143,7 +143,7 @@ export function voice(G, p) {
     return '';
   } catch (e) { return ''; }
 }
-export function frontLine(G, p) { try { const f = fieldOf(p), fr = frontier(G, f)[0]; return fr ? `The field you follow most is ${FIELDS[f].t.toLowerCase()}; its open question now is \u201c${fr.q}\u201d (${fr.name}).` : ''; } catch (e) { return ''; } }
+export function frontLine(G, p) { try { const f = fieldOf(p), fr = frontier(G, f)[0]; if (!fr) return ''; let s2 = `The field you follow most is ${FIELDS[f].t.toLowerCase()}; its open question now is \u201c${fr.q}\u201d (${fr.name}).`; const who = fellows(G).find((x) => x.p === p); if (who) { const rd = readings(G, fr), m = sideOf(G, who, fr); s2 += ` You are a fellow of the Academy and you hold that ${rd[m].t}; others there hold that ${rd[1 - m].t}, and you argue it out with them. You can be wrong, and you know it.`; } return s2; } catch (e) { return ''; } }
 export function explain(G, n) {
   const A = store(G), done = !!A.done[n.id], pct = Math.round(100 * (A.prog[n.id] || 0)), pre = n.needs.filter((x) => BY[x] && !A.done[x]).map((x) => BY[x].name);
   return `${n.blurb} ${done ? `Settled on day ${A.done[n.id]}.` : pre.length ? `The Republic has not got there: it still needs ${list(pre.slice(0, 3))}.` : `The Republic is working on it, about ${pct}% of the way.`} The open question: ${n.q}${n.by ? ` Posed by ${n.by}${n.d ? ', day ' + n.d : ''}.` : ''}`;
@@ -181,11 +181,23 @@ export function academyView(G, body, opt = {}) {
       body.append(box);
     }
   }
-  if (A.log.length) { body.append(head('Lately settled')); for (const x of A.log.slice(0, 8)) body.append(el('div', { style: { fontSize: '13px', margin: '2px 0' } }, el('b', null, `Day ${x.d} `), x.name || BY[x.id]?.name || x.id)); }
+  if (A.log.length) { body.append(head('Lately settled')); for (const x of A.log.slice(0, 8)) body.append(el('div', { style: { fontSize: '13px', margin: '2px 0' } }, el('b', null, `Day ${x.d} `), x.name || BY[x.id]?.name || x.id, x.right ? el('span', { style: { opacity: '.7' } }, ` \u2014 it turned out ${x.right}${x.won?.length ? ` (as ${x.won.slice(0, 2).join(' and ')} said)` : ''}.`) : null)); }
 }
 export function academySheet(G) {
   return G.ui.sheet((doc, done) => {
     doc.append(el('div', { class: 'kick' }, 'What the Republic is working out'), el('h2', null, 'The Academy'));
+    const co = colloquium(G);
+    if (co) {
+      const hh = co.on ? 'In session now, under the dome' : co.h < 15 ? 'This afternoon at three' : 'This afternoon\u2019s, already over';
+      const box = el('div', { style: { margin: '6px 0 12px', padding: '10px 14px', border: '1px solid rgba(232,207,150,.35)', borderRadius: '6px' } },
+        el('div', { class: 'm', style: { fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, `The colloquium \u00b7 ${hh}`),
+        el('div', { style: { margin: '4px 0', fontSize: '15px' } }, el('b', null, co.who.name), ` on ${co.n.name}`),
+        el('div', { style: { fontSize: '13px', opacity: '.85', fontStyle: 'italic' } }, `\u201c${co.n.q}\u201d`),
+        el('div', { style: { fontSize: '13px', marginTop: '6px' } }, `${co.who.name.split(' ')[0]} argues that ${co.mine}.`),
+        el('div', { style: { fontSize: '13px' } }, co.against.length ? `${co.against.map((x) => x.name).join(', ')} ${co.against.length > 1 ? 'hold' : 'holds'} that ${co.other}.` : `Nobody has yet stood up to say that ${co.other}, but someone will.`));
+      if (co.who.goal?.type !== 'gone') box.append(el('div', { class: 'acts', style: { marginTop: '8px' } }, el('button', { class: 'btn small', onclick: () => { done(null); setTimeout(() => import('./talk.js').then((m) => m.talkTo(G, co.who)), 120); } }, `Put a question to ${co.who.name.split(' ')[0]}`)));
+      doc.append(box);
+    }
     const body = el('div'); doc.append(body); academyView(G, body);
     doc.append(el('div', { class: 'acts', style: { marginTop: '14px' } }, el('button', { class: 'btn primary', onclick: () => done(null) }, 'Leave the desk')));
   }, { dark: true });
@@ -213,3 +225,58 @@ export function startAcademy(G) {
     try { const g = cast.goalFor(n, cast.minute ?? G.clock.minute); n.placeAt(g.type === 'gone' ? { ...g, x: exit.x, y: exit.y, z: exit.z } : g); } catch (e) { /* */ }
   }
 }
+
+// ------------------------------------------------------------------ two readings of every open question, and who holds which
+// Nobody at the long tables agrees about anything that is not settled. Each open question has a reading and a rival
+// one; each fellow takes a side by their own lights and argues it, and when the question settles, one side was right.
+const READ = {
+  math: [['it falls to a construction nobody has tried', 'it is independent of the axioms, and no proof will come'], ['the answer is yes, and the proof will be short', 'the answer is no, and the counterexample will be enormous']],
+  phys: [['the accepted theory needs one new term, no more', 'the theory is right and the measurement is subtler than we think'], ['symmetry will settle it', 'it is an accident of our corner of the universe']],
+  chem: [['it is a question of catalysts, and someone will stumble on one', 'it is a question of structure, and only calculation will find it']],
+  bio: [['it is written in the genes', 'it is made by the environment, and the genes only allow it'], ['evolution found it once and kept it', 'evolution found it many times, separately']],
+  earth: [['the record in the rock is enough to answer it', 'the rock lies, and only the instruments will tell us']],
+  cs: [['a cleverer method will do it', 'it is hard in principle, and no method will']],
+  eng: [['it is a matter of materials', 'it is a matter of money and patience']],
+  mind: [['it is in the wiring', 'it is in what the wiring does, and could be done in other wiring']],
+  phil: [['it is a real question with a true answer', 'it is a confusion of words, and dissolves when stated plainly']],
+  soc: [['people will do what the incentives say', 'people will do what they believe is right, and the incentives follow']],
+  anth: [['every people came to it alone', 'it spread from one people to the rest']],
+  arts: [['it is a matter of craft, and can be taught', 'it is a matter of seeing, and can only be shown']],
+};
+export function readings(G, n) {
+  if (n.anomaly) return [{ t: 'it is the instrument: a drift, a ground loop, a cable somebody kicked', k: 'inst' }, { t: 'it is the world: the theory is missing something', k: 'world' }];
+  if (n.syn) return [{ t: 'the two results really do bear on each other, and something new follows', k: 'a' }, { t: 'they only seem to touch, and nothing will come of it but papers', k: 'b' }];
+  const set = READ[n.f] || READ.phil, r = set[hash('rd:' + n.id) % set.length];
+  return [{ t: r[0], k: 'a' }, { t: r[1], k: 'b' }];
+}
+export function fellows(G) { return (G.cast?.list || []).filter((x) => x.fellow); }
+export function sideOf(G, who, n) { const f = who.fellow?.f || fieldOf(who.p); return (hash('side:' + (who.p?.id ?? who.name) + ':' + n.id) + (f === n.f ? 1 : 0)) % 2; }
+// what a fellow says of the question at the top of their own field, and of whoever holds the other reading
+export function theoryLines(G, who) {
+  try {
+    const f = who.fellow?.f || fieldOf(who.p), fr = frontier(G, f)[0]; if (!fr) return [];
+    const rd = readings(G, fr), mine = sideOf(G, who, fr), rival = fellows(G).find((x) => x !== who && sideOf(G, x, fr) !== mine && (x.fellow?.f === f || hash(x.name + fr.id) % 3 === 0));
+    const A = store(G), last = A.log.find((x) => x.won && x.f === f);
+    const out = [`On ${fr.short || fr.name}: I think ${rd[mine].t}.${rival ? ` ${rival.name.split(' ')[0]} thinks ${rd[1 - mine].t}. We have stopped having lunch together.` : ''}`];
+    if (last) out.push(last.won.includes(who.name) ? `I was right about ${last.name.toLowerCase()}, you know. I have the letters to prove it.` : `I was wrong about ${last.name.toLowerCase()}. It happens. It is the only way anything gets found.`);
+    return out;
+  } catch (e) { return []; }
+}
+// the afternoon colloquium: one fellow takes the board, the rest argue
+export function colloquium(G) {
+  const fs = fellows(G); if (!fs.length) return null;
+  const s = G.career.s, who = fs[s.day % fs.length], f = who.fellow?.f, fr = frontier(G, f)[0] || frontier(G)[0]; if (!fr) return null;
+  const rd = readings(G, fr), side = sideOf(G, who, fr), against = fs.filter((x) => x !== who && sideOf(G, x, fr) !== side);
+  const h = ((G.clock.minute % 1440) + 1440) % 1440 / 60;
+  return { who, n: fr, mine: rd[side].t, other: rd[1 - side].t, against, on: h >= 15 && h < 16, h };
+}
+// when a question settles, one reading won: say whose
+bus.on('academy', (n) => {
+  try {
+    const G = globalThis.__onu || null; if (!G?.career?.s?.academy) return;
+    const A = G.career.s.academy, e = A.log.find((x) => x.id === n.id); if (!e) return;
+    const rd = readings(G, n), win = n.anomaly ? (n.real ? 1 : 0) : hash('win:' + n.id) % 2;
+    const fs = fellows(G).filter((x) => sideOf(G, x, n) === win).map((x) => x.name);
+    e.f = n.f; e.right = rd[win].t; e.won = fs;
+  } catch (err) { /* */ }
+});

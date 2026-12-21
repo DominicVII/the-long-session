@@ -315,6 +315,14 @@ export function buildCapitol(B, M, seed, opt = {}) {
     B.box(-23.6, YB, -18.4, -20.4, YB + 0.8, -17.6, 'server', {});
     B.box(-23.2, YB + 0.8, -18.2, -20.8, YB + 2.2, -18.12, 'screen', { collide: false, cast: false });
     out.terminal = { x: -22, y: YB, z: -17, yaw: Math.PI };
+    // its own screen, which says what it is doing, and the keepers' consoles either side
+    { const sc = new THREE.Mesh(new THREE.PlaneGeometry(2.36, 1.36), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })); sc.position.set(-22, YB + 1.5, -18.1); B.extra.push(sc); out.engineScreen = sc; }
+    out.keeperSeats = [];
+    for (const kx of [-29, -15]) {
+      B.box(kx - 0.8, YB, -18.9, kx + 0.8, YB + 0.78, -18.1, 'server', {}); B.box(kx - 0.55, YB + 0.78, -18.8, kx + 0.55, YB + 1.42, -18.74, 'screen', { collide: false, cast: false });
+      B.instance('chair', G.chair, 'leather', kx, YB, -17.3, Math.PI); out.keeperSeats.push(B.seat(kx, YB + 0.46, -17.3, Math.PI, 'engine', 'chair'));
+    }
+    out.engineDoor = { x: -22, y: YB, z: -15 };
     B.spot({ kind: 'engine', x: -22, y: YB + 1.2, z: -17.8, r: 2.2, room: 'engine', label: 'Speak to the Engine' });
     for (let x = -30; x <= -14; x += 8) B.light(x, YB + 4.2, -24, 0x9fd8ff, 16, 12, 'engine');
     B.light(-22, YB + 2, -17, 0x58ffae, 10, 6, 'engine');
