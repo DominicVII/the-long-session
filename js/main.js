@@ -7,7 +7,7 @@ import { Sky } from './world/sky.js';
 import { Physics, Props } from './physics.js';
 import { Builder } from './world/kit.js';
 import { buildCapitol, insideCapitol } from './world/capitol.js';
-import { buildCity } from './world/city.js';
+import { buildCity, inWater } from './world/city.js';
 import { buildTrees, buildFlags, updateFlags, updateDoors, buildBronze, buildNicheStatues, LightPool } from './world/dressing.js';
 import { buildCharacter } from './actors/rig.js';
 import { Animator } from './actors/anim.js';
@@ -238,7 +238,7 @@ async function boot() {
   $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261221r'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261221s'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -395,8 +395,8 @@ async function boot() {
       const pp = player.body.pos;
       if (pushOut(pp, car.body.pos, car.yaw, 2.62, 0.95, car.body.pos.y + 1.4)) player.body.vel.multiplyScalar(0.6);
       for (const tc of traffic.list) if (Math.abs(tc.pos.x - pp.x) < 4 && Math.abs(tc.pos.z - pp.z) < 4) pushOut(pp, tc.pos, tc.yaw, 2.62, 0.95, tc.pos.y + 1.4);
-      // the canal and the river: fished out and set back on the bank
-      if (pp.y < -0.9) { sunkT += dt; if (sunkT > 1.4) { sunkT = 0; player.place(safe.x, safe.y, safe.z, player.yaw); camRig.pivotInit = false; ui.toast('A boatman fishes you out of the water. Nobody saw. Probably.'); bus.emit('splash'); } }
+      // the canal and the river (and only there: rooms below ground are not water): fished out and set back on the bank
+      if (pp.y < -0.9 && inWater(pp)) { sunkT += dt; if (sunkT > 1.4) { sunkT = 0; player.place(safe.x, safe.y, safe.z, player.yaw); camRig.pivotInit = false; ui.toast('A boatman fishes you out of the water. Nobody saw. Probably.'); bus.emit('splash'); } }
       else { sunkT = 0; if (player.body.grounded && pp.y > -0.4) { safe.t += dt; if (safe.t > 0.5) { safe.t = 0; safe.x = pp.x; safe.y = pp.y; safe.z = pp.z; } } }
     }
 
