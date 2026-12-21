@@ -421,6 +421,7 @@ In any conversation there is a box under the choices: **Or say something in your
 - Settings also has an on/off switch, the address and the model name. The game tries the address you give, then the bridge (`127.0.0.1:11435`), then Ollama itself (`127.0.0.1:11434`).
 - It doesn't work inside claude.ai, which blocks pages from reaching your computer. Use the GitHub Pages address or a local server.
 - **Your desk** (press E at it): sign or veto what waits, read today's bill and the bills coming to the floor, sit a while, or finish there for the day after five. **The desk computer** has eleven screens: inbox, bills, schedule, the wire, polls, money, the parties, your staff, the lore, the statute book and your journal.
+- **The stock book** (phone → Markets, or the desk computer): the eight companies from your record with your holdings, price graphs, the commodity board, who owns the shops, and the sides' results. The exchange trades nine to five; prices move by the hour on weather, the realms, the mood and the day's bill. You buy and sell from your own purse.
 - The phone has a **Schedule** page: the day hour by hour, what is open, done or missed, and the bills coming to the floor.
 - The phone has a **Lore** page: the civic creed, what is said in public, the tales of the Consular Rite, the precepts kept at the bronze, earlier Congresses and the relics you have read.
 - Typed conversation is face to face only. The original game's other channels (letters, texts, cables, sittings) and its shared memory of who heard what are not in this edition.

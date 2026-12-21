@@ -5,6 +5,7 @@ import { el, clamp, rng, bus, sleep, lastName, firstName, fmtTime } from '../uti
 import { h2, kick, p, acts, btn } from '../ui/ui.js';
 import { REALMS } from './state.js';
 import { brief, nextThing, shortBill } from './talk.js';
+import { marketView } from './market.js';
 
 const Y = 3;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -494,7 +495,7 @@ export async function presserScene(G) {
 
 // ------------------------------------------------------------------ the desk computer
 // Everything the office knows, on one screen. The phone's own pages are shown here too, so they read the same.
-const PC_TABS = [['inbox', 'Inbox'], ['bills', 'Bills'], ['schedule', 'Schedule'], ['wire', 'The wire'], ['polls', 'Polls'], ['money', 'Money'], ['party', 'Parties'], ['staff', 'Staff'], ['lore', 'Lore'], ['record', 'Statutes'], ['journal', 'Journal']];
+const PC_TABS = [['inbox', 'Inbox'], ['bills', 'Bills'], ['schedule', 'Schedule'], ['wire', 'The wire'], ['polls', 'Polls'], ['money', 'Money'], ['market', 'Stock book'], ['party', 'Parties'], ['staff', 'Staff'], ['lore', 'Lore'], ['record', 'Statutes'], ['journal', 'Journal']];
 export async function deskComputer(G, tab = 'inbox') {
   const C = G.career, s = C.s, seed = G.seed, ph = G.phone;
   const head = (t) => el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, t);
@@ -527,7 +528,7 @@ export async function deskComputer(G, tab = 'inbox') {
         item(null, `Bread ${Number(s.bread).toFixed(2)} a loaf`, 'Storm, flood, the ration and grain sold abroad all move it. People count it every morning.'),
         head('The realms'));
       for (const [k, v] of Object.entries(s.realms || {})) b.append(item(null, `${REALMS[k] || k}: ${Number(v).toFixed(0)}`, bar(50 + v / 2, v < 0 ? '#f0a08c' : '#8fd19e')));
-      b.append(el('p', { class: 'note' }, 'The stock book of the original game is not in this edition yet.'));
+      if ((seed.purseLog || []).length) { b.append(head('Your books')); for (const x of seed.purseLog) b.append(item(`Day ${x.d}`, null, `${x.t}${x.a ? ' · ' + (x.a > 0 ? '+' : '') + x.a : ''}`)); }
     },
     party(b) {
       const by = seed.seats?.by || {}, tot = seed.seats?.total || 1;
@@ -539,8 +540,10 @@ export async function deskComputer(G, tab = 'inbox') {
       const mem = seed.people.filter((x) => x.kind === 'member').slice().sort((a, c) => C.rel(c.id)[0] - C.rel(a.id)[0]);
       if (mem.length) { b.append(head('Members who know you, warmest first')); for (const m of mem.slice(0, 40)) { const st = C.house.stance(m.id); b.append(item(`${seed.parties?.[m.party]?.name || m.party || ''}${m.state ? ' · ' + m.state : ''}${m.cmte ? ' · ' + m.cmte : ''}`, m.name, `Warmth ${C.rel(m.id)[0]} · trust ${C.rel(m.id)[1]}${st && !s.whip.result ? ' · today: ' + (st === 'y' ? 'aye' : st === 'n' ? 'no' : 'undecided') : ''}`)); } }
     },
+    market(b) { marketView(G, b, () => redrawPc()); },
     staff(b) { for (const st of seed.staff || []) b.append(item(`${st.title}${st.beat ? ' · ' + st.beat : ''}`, st.name, brief(G, st.k))); if (!(seed.staff || []).length) b.append(el('p', { class: 'note' }, 'You have no staff yet.')); },
   };
+  let redrawPc = () => {};
   await G.ui.sheet((doc, done) => {
     doc.style.width = 'min(880px,100%)';
     const nav = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '8px 0 10px' } }), body = el('div', { class: 'pc', style: { minHeight: '50vh' } });
@@ -551,7 +554,7 @@ export async function deskComputer(G, tab = 'inbox') {
       body.replaceChildren();
       if (tabs[tab]) tabs[tab](body); else { const fn = ph['app_' + (tab === 'inbox' ? 'mail' : tab)]; if (fn) fn.call(proxy, body); }
     };
-    proxy.render = draw; proxy.go = (k, sub = null) => { proxy.sub = sub; draw(); }; proxy.back = () => { proxy.sub = null; draw(); }; proxy.close = () => {};
+    redrawPc = draw; proxy.render = draw; proxy.go = (k, sub = null) => { proxy.sub = sub; draw(); }; proxy.back = () => { proxy.sub = null; draw(); }; proxy.close = () => {};
     Object.defineProperty(proxy, 'app', { get: () => (tab === 'inbox' ? 'mail' : tab), set: () => {} });
     doc.append(kick(`The desk computer · day ${s.day} · ${C.time()}`), nav, body, acts(btn('Close the screen', () => done(), 'primary')));
     draw();
