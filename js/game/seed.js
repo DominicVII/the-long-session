@@ -87,6 +87,15 @@ function person(p, kind, tier = 'B') {
     influence: num(p.influence) && tier !== 'C' ? rnd(p.influence, 1) : null,
     away: p.away && typeof p.away === 'object' ? p.away.why : null,
   };
+  // the mind: their own small net as it had learned, what they came for, what they fear, and what they have kept
+  const br = p.brain;
+  if (br && Array.isArray(br.w1) && Array.isArray(br.w2)) { const q = (v) => Math.round(v * 1000) / 1000; o.brain = { w1: br.w1.map((r) => r.map(q)), b1: A(br.b1).map(q), w2: br.w2.map((r) => r.map(q)), b2: A(br.b2).map(q), n: br.n || 0, self: A(br.self).map(q), inner: tx(br.inner, 140) }; }
+  if (p.goal && p.goal.t) o.goal = { k: p.goal.k, t: tx(p.goal.t, 90) }; if (p.fear && p.fear.t) o.fear = { k: p.fear.k, t: tx(p.fear.t, 90) };
+  o.need = typeof p.need === 'string' ? p.need : null; o.goalAt = num(p.goalAt) ? Math.round(p.goalAt) : null;
+  if (p.will && p.will.line) o.will = { k: p.will.k, line: tx(p.will.line, 140), kept: p.will.kept || 0, bent: p.will.bent || 0 };
+  const md = O(p.mind);
+  if (tier !== 'C') { o.thoughts = A(md.thoughts).slice(0, 3).map((t) => ({ d: t.day, t: tx(t.t, 150) })); o.experiences = A(md.experiences).slice(0, 3).map((t) => ({ d: t.day, t: tx(t.t, 150) })); o.concepts = A(md.concepts).slice(0, 5).map((c) => ({ t: tx(c.t, 60), d: tx(c.d, 150), day: c.day, heat: c.heat || 1, real: !!c.real })); }
+  o.traits = o.traits || p.traits || null;
   if (tier === 'A') {
     o.traits = p.traits; o.life = pickT(O(p.life), ['sport', 'team', 'music', 'hobby', 'dish'], 70); o.cult = pickT(O(p._cult), ['cult', 'custom', 'phrase', 'food'], 60);
     o.mem = memsOf(p); o.recent = recentOf(p); o.trip = p.abroad && typeof p.abroad === 'object' ? tx(p.abroad.ache, 80) : null;

@@ -83,6 +83,13 @@ export class LiveTalk {
     if (p.cult?.custom) out.push(`A custom of your people: ${p.cult.custom}${p.cult.phrase ? ' A phrase from home: ' + p.cult.phrase : ''}`);
     if (p.life) out.push(`Your own life: ${Object.entries(p.life).map(([k, v]) => k + ' — ' + v).join('; ')}.`);
     if (p.traits) out.push(`Temperament: ${Array.isArray(p.traits) ? p.traits.join(', ') : Object.keys(p.traits).join(', ')}.`);
+    const M = G.minds; if (M && p.id != null && n.p) { const mm = M.of(p), f = M.feel(p), w = (v, a, b2, c) => (v > 0.25 ? a : v < -0.25 ? b2 : c);
+      out.push(`How you are this minute (your own mind, not a script): you ${w(f.agree, 'are inclined to agree', 'are inclined to resist', 'could go either way')}, feel ${w(f.warm, 'warm toward them', 'cold toward them', 'neither warm nor cold')}, are ${w(f.heat, 'heated', 'calm', 'even')}, and are ${w(f.attend, 'paying attention', 'half somewhere else', 'listening')}. ${mm.brain.inner ? 'Under it you are thinking: ' + mm.brain.inner + '.' : ''}`);
+      if (p.goal) out.push(`What you came here for: ${p.goal.t}. What you fear: ${p.fear?.t || 'you do not say'}.`);
+      if (p.will?.line) out.push(`Your will, which nobody handed you: ${p.will.line}`);
+      for (const e of mm.experiences.slice(0, 3)) out.push(`Lately (day ${e.day}): ${e.t}`);
+      for (const e of mm.thoughts.slice(0, 2)) out.push(`A thought you kept (day ${e.day}): ${e.t}`);
+      if (mm.concepts[0]) out.push(`A name you coined and may use: ${mm.concepts[0].t} \u2014 ${mm.concepts[0].d}`); }
     out.push(`WORLD: ${seed.nation.name}, a republic whose public life keeps the precepts of the First Consul (a man under God, not God). God is the Most High. Money is guilders. The House, the Senate, governors and the courts are real institutions here. Never mention the real world.`);
     const realms = Object.entries(s.realms || {}).map(([k, v]) => `${REALMS[k] || k} ${v > 30 ? 'friendly' : v < -30 ? 'hostile' : 'wary'}`).join(', '); if (realms) out.push(`Foreign powers: ${realms}.`);
     out.push(`Today: day ${s.day}, ${C.time()}, weather ${G.sky?.label || 'fair'}. Approval of ${you} is ${Math.round(s.approval)} percent. Bread costs ${Number(s.bread).toFixed(2)}.`);

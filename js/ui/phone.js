@@ -24,6 +24,7 @@ export class Phone {
       else if (e.code === 'Backspace' && this.app) { e.preventDefault(); this.back(); }
     }, true);
     bus.on('wire', () => { if (this.isOpen && this.app === 'wire') this.render(); });
+    bus.on('vox', () => { if (this.isOpen && this.app === 'vox' && document.activeElement?.tagName !== 'TEXTAREA') this.render(); });
   }
   get C() { return this.G.career; }
   push(n) {
@@ -160,6 +161,15 @@ export class Phone {
   }
   app_vox(b) {
     const C = this.C, seed = this.G.seed;
+    // live: what people are posting now, and your own voice
+    const G = this.G, M = G.minds, ta = el('textarea', { placeholder: 'Say something to the country…', maxlength: '280', 'aria-label': 'Post to Vox' });
+    b.append(ta, el('div', { class: 'acts', style: { display: 'flex', gap: '6px', margin: '6px 0 10px' } }, el('button', { class: 'btn small primary', onclick: () => { const t = ta.value.trim(); if (!t || !M) return; M.post(null, t, 'you'); C.s.followers = Math.round((C.s.followers || 0) * 1.002 + 12); C.note(`You posted on Vox: \u201c${t.slice(0, 100)}\u201d`); this.render(); } }, 'Post'), el('span', { class: 'm', style: { alignSelf: 'center', color: 'var(--dim)', fontSize: '12px' } }, `${Math.round(C.s.followers || 0).toLocaleString()} follow you`)));
+    for (const v of (C.s.vox || []).slice(0, 40)) {
+      const p = v.mine ? null : C.person(v.by);
+      b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `${v.mine ? 'You' : p ? '@' + (p.handle || p.name) : 'A voter'} · day ${v.day}${v.at ? ', ' + v.at : ''}${v.backs ? ' · ' + v.backs + ' back it' : ''}`), el('div', null, v.t),
+        v.mine ? null : el('div', { class: 'acts' }, el('button', { class: 'btn small', onclick: () => { v.backs = (v.backs || 0) + 1; if (p) { C.bumpRel(p.id, 2); M?.train(p, { intent: 'agree', aboutThem: true }); } M?.cite({ t: v.t, by: 0, mine: true }); this.render(); } }, 'Back it'))));
+    }
+    if ((C.s.vox || []).length) b.append(el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'Earlier'));
     for (const v of (seed.vox || []).slice(0, 30)) {
       const p = C.person(v.by);
       b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `${p ? '@' + (p.handle || p.name) : 'A voter'} · day ${v.day}${v.at ? ', ' + v.at : ''}`), el('div', null, v.t)));

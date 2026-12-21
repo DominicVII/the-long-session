@@ -205,7 +205,7 @@ export class House {
     const off = BAND + 0.001 - pivot;
     this.lean = base.map((l, i) => l + off + (W.d[i] || 0) + (s.approval - 60) / 900);
   }
-  vote(i) { const l = this.lean[i]; return l > BAND ? 'y' : l < -BAND ? 'n' : 'u'; }
+  vote(i) { const l = this.lean[i] + (this.bias?.[i] || 0); return l > BAND ? 'y' : l < -BAND ? 'n' : 'u'; }   // bias: what each member's own mind says (see minds.js)
   count() { let y = 0, n = 0, u = 0; for (let i = 0; i < this.seats.length; i++) { const v = this.vote(i); if (v === 'y') y++; else if (v === 'n') n++; else u++; } return { aye: y, no: n, und: u, need: Math.floor(this.seats.length / 2) + 1, total: this.seats.length }; }
   seatOf(id) { return this.seats.findIndex(st => st.id === id); }
   stance(id) { const i = this.seatOf(id); return i < 0 ? null : this.vote(i); }

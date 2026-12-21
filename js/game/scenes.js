@@ -495,10 +495,10 @@ export async function presserScene(G) {
 
 // ------------------------------------------------------------------ the desk computer
 // Everything the office knows, on one screen. The phone's own pages are shown here too, so they read the same.
-const PC_TABS = [['inbox', 'Inbox'], ['bills', 'Bills'], ['schedule', 'Schedule'], ['wire', 'The wire'], ['polls', 'Polls'], ['money', 'Money'], ['market', 'Stock book'], ['party', 'Parties'], ['staff', 'Staff'], ['lore', 'Lore'], ['record', 'Statutes'], ['journal', 'Journal']];
+const PC_TABS = [['inbox', 'Inbox'], ['bills', 'Bills'], ['schedule', 'Schedule'], ['wire', 'The wire'], ['polls', 'Polls'], ['money', 'Money'], ['market', 'Stock book'], ['party', 'Parties'], ['minds', 'Minds'], ['staff', 'Staff'], ['lore', 'Lore'], ['record', 'Statutes'], ['journal', 'Journal']];
 // The house panels (H): the day in panes, with the things only you can do to a bill. The same screens as the desk
 // computer, opened wherever you stand, with the Floor first.
-const HOUSE_TABS = [['floor', 'Floor'], ['party', 'Members'], ['inbox', 'Inbox'], ['vox', 'Vox'], ['record', 'Book'], ['polls', 'Union'], ['risks', 'Risks'], ['journal', 'Journal'], ['career', 'Career'], ['schedule', 'Schedule'], ['market', 'Stock book'], ['lore', 'Lore']];
+const HOUSE_TABS = [['floor', 'Floor'], ['party', 'Members'], ['minds', 'Minds'], ['inbox', 'Inbox'], ['vox', 'Vox'], ['record', 'Book'], ['polls', 'Union'], ['risks', 'Risks'], ['journal', 'Journal'], ['career', 'Career'], ['schedule', 'Schedule'], ['market', 'Stock book'], ['lore', 'Lore']];
 export const housePanels = (G, tab = 'floor') => deskComputer(G, tab, { tabs: HOUSE_TABS, title: 'House panels' });
 const AXIS = { econ: ['the economy', 'toward the market', 'toward the state'], lib: ['liberty', 'toward liberty', 'toward order'], def: ['defence', 'toward a strong hand', 'toward a light one'], wel: ['welfare', 'toward relief', 'toward thrift'] };
 
@@ -557,6 +557,24 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
         });
       }
       b.append(el('p', { class: 'note' }, 'Influence is what you have to spend inside the building. It comes back slowly: a little each morning, more when a bill you backed carries.'));
+    },
+    // every member's own mind: what their net says this minute, what it has learned from, and what they have made
+    minds(b) {
+      const M = G.minds; if (!M) { b.append(el('p', { class: 'note' }, 'No minds here.')); return; }
+      b.append(el('p', { class: 'note' }, 'Each person carries a small neural net of their own (14 inputs, 11 hidden, 6 outputs) and it keeps learning: from their own hour, from colleagues, and from you only when you speak to them. The bars are what it says this minute. Nobody speaks as a hive.'));
+      const con = Object.values(s.concepts || {}).sort((a, c) => (c.real - a.real) || (c.heat - a.heat));
+      if (con.length) { b.append(head(`Concepts abroad in the building · ${con.filter((c) => c.real).length} have become real`)); for (const c of con.slice(0, 10)) b.append(item(`${c.real ? 'Real' : 'A working name'} · heat ${c.heat} · ${c.adopters.length} use it · first named by ${C.person(c.by)?.name || 'someone'}, day ${c.day}`, c.t, c.d)); }
+      b.append(head('The members'));
+      const two = (v, col) => el('div', { style: { height: '6px', background: 'rgba(255,255,255,.1)', borderRadius: '3px', position: 'relative', overflow: 'hidden' } }, el('div', { style: { position: 'absolute', left: v >= 0 ? '50%' : (50 + v * 50) + '%', width: Math.abs(v) * 50 + '%', top: '0', bottom: '0', background: col } }));
+      for (const p of M.members.slice().sort((a, c) => M.of(c).brain.n - M.of(a).brain.n).slice(0, 60)) {
+        const f = M.feel(p), mm = M.of(p), grid = el('div', { style: { display: 'grid', gridTemplateColumns: '70px 1fr', gap: '3px 8px', alignItems: 'center', fontSize: '12px', margin: '4px 0' } });
+        for (const [k, v, col] of [['agree', f.agree, '#8fd19e'], ['warmth', f.warm, '#e8b06a'], ['heat', f.heat, '#f0a08c'], ['attend', f.attend, '#8fb7d9'], ['vote', f.vote, '#c9a45c'], ['speak', f.speak, '#b9a0d9']]) grid.append(el('span', null, k), two(clamp(v, -1, 1), col));
+        b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `${seed.parties?.[p.party]?.name || p.party || ''}${p.state ? ' · ' + p.state : ''} · trained on ${mm.brain.n.toLocaleString()} moments`), el('div', { class: 'h' }, p.name), grid,
+          mm.brain.inner ? el('div', { style: { fontStyle: 'italic' } }, `\u201c${mm.brain.inner}\u201d`) : null,
+          el('details', null, el('summary', { style: { cursor: 'pointer', color: 'var(--gold2)', fontSize: '13px' } }, 'Their own life'),
+            p.goal ? el('div', null, `Came here ${p.goal.t} (${Math.round(mm.goalAt || 0)} of 100). Fears ${p.fear?.t || 'nothing they will name'}.`) : null, p.will?.line ? el('div', null, `Will: ${p.will.line}`) : null,
+            ...mm.thoughts.slice(0, 3).map((t) => el('div', { class: 'm' }, `Thought, day ${t.day}: ${t.t}`)), ...mm.experiences.slice(0, 3).map((t) => el('div', { class: 'm' }, `Lived, day ${t.day}: ${t.t}`)), ...mm.concepts.slice(0, 3).map((c) => el('div', { class: 'm' }, `Coined: ${c.t} \u2014 ${c.d}`)))));
+      }
     },
     risks(b) {
       const R = [];

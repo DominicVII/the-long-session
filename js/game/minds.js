@@ -1,0 +1,199 @@
+// Minds: one small neural net per person, as the original game gave them, carried over with what each had
+// learned. 14 inputs, 11 hidden, 6 outputs: agree, warmth, heat, attend, vote-lean, speak-lean. They train on
+// their own hour and their own life, and on you only when you speak to them. On top of the net each person
+// keeps thoughts and experiences, invents concepts that can spread and become real, works the building for
+// their own ends, and says so on Vox. Nobody speaks as a hive.
+import { clamp, rng, hashStr, lastName, bus } from '../util.js';
+import { fit } from './state.js';
+
+const NET_IN = 14, NET_H = 11, NET_OUT = 6;
+export const NET_NAMES = ['agree', 'warmth', 'heat', 'attend', 'vote', 'speak'];
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const chance = (p) => Math.random() < p;
+
+function netSeed(id) { let s = ((hashStr(String(id)) >>> 0) ^ 0x9e3779b9) >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296 * 2 - 1; }; }
+
+export class Minds {
+  constructor(G) {
+    this.G = G; this.autoT = 12; this.hour = -1;
+    const s = G.career.s;
+    if (!s.minds) s.minds = {};            // id -> { brain, thoughts, experiences, concepts, goalAt }
+    if (!s.concepts) { s.concepts = {}; for (const p of G.seed.people) for (const c of p.concepts || []) s.concepts['c' + p.id + '_' + hashStr(c.t)] = { t: c.t, d: c.d, by: p.id, day: c.day, heat: c.heat || 1, real: !!c.real, adopters: [p.id] }; }
+    if (!s.vox) s.vox = [];
+    this.people = G.seed.people.filter((p) => p.kind === 'member' || p.kind === 'civ' || p.kind === 'press' || p.kind === 'envoy');
+    this.members = G.seed.people.filter((p) => p.kind === 'member');
+    this.bias();
+  }
+  get s() { return this.G.career.s; }
+  of(p) {
+    const S = this.s.minds; let m = S[p.id];
+    if (!m) m = S[p.id] = { brain: null, thoughts: (p.thoughts || []).map((t) => ({ t: t.t, day: t.d })), experiences: (p.experiences || []).map((t) => ({ t: t.t, day: t.d })), concepts: (p.concepts || []).map((c) => ({ ...c })), goalAt: p.goalAt || 0 };
+    if (!m.brain) m.brain = this.netInit(p);
+    return m;
+  }
+  // their net: the one they brought with them, or a fresh one from who they are
+  netInit(p) {
+    const b = p.brain;
+    if (b && b.w1 && b.w1.length === NET_H && b.w1[0].length === NET_IN && b.w2 && b.w2.length === NET_OUT && b.self) return { w1: b.w1.map((r) => r.slice()), b1: b.b1.slice(), w2: b.w2.map((r) => r.slice()), b2: b.b2.slice(), n: b.n || 0, self: b.self.slice(), inner: b.inner || '' };
+    const r = netSeed(p.id), w1 = [], b1 = [], w2 = [], b2 = [];
+    for (let i = 0; i < NET_H; i++) { b1[i] = r() * 0.08; w1[i] = []; for (let j = 0; j < NET_IN; j++) w1[i][j] = r() * 0.28; }
+    for (let i = 0; i < NET_OUT; i++) { b2[i] = r() * 0.04; w2[i] = []; for (let j = 0; j < NET_H; j++) w2[i][j] = r() * 0.28; }
+    const stubborn = clamp(((p.traits?.conviction) ?? 50) / 50 - 0.5 + r() * 0.2, -1, 1);
+    return { w1, b1, w2, b2, n: 0, self: [r() * 0.3, r() * 0.2, 0.35 + Math.abs(r()) * 0.4, stubborn], inner: '' };
+  }
+  // what the net sees: the colleague they lean on, their body, the country's mood, their own temper, how today's
+  // bill sits with them, what you just said (only if they are listening), their creed, themselves, the party line, the hour
+  features(p, u) {
+    const G = this.G, C = G.career, s = C.s, m = this.of(p), self = m.brain.self, b = s.bill && !s.whip.result ? s.bill : null;
+    const posObj = Array.isArray(p.pos) ? { econ: p.pos[0], lib: p.pos[1], def: p.pos[2], wel: p.pos[3] } : null;
+    let align = 0; if (b && posObj) { let d = 0, na = 0, nb = 0; for (const k of ['econ', 'lib', 'def', 'wel']) { const x = posObj[k] || 0, y = b.pos?.[k] || 0; d += x * y; na += x * x; nb += y * y; } align = na && nb ? d / Math.sqrt(na * nb) : 0; }
+    const listening = self[2] < 0.55;
+    const intent = u && listening ? ({ greet: 0.15, praise: 0.8, apology: 0.45, agree: 0.85, offer: 0.55, insult: -0.9, threat: -1, disagree: -0.4, request: 0.1, question: 0.05 }[u.intent] || 0) : 0;
+    const line = b ? clamp(fit(p.party, b.pos) + (p.party === b.party ? 0.3 : 0), -1, 1) : 0;
+    const hour = clamp((((G.clock?.minute ?? 480) % 1440) / 60 - 12) / 8, -1, 1);
+    const body = clamp(Math.max(0, hour) * 0.5 + (Math.abs(hour - 0.05) < 0.12 ? 0.3 : 0) - 0.1, -1, 1);   // tired late, hungry at noon
+    const peers = this.members, c = peers.length ? peers[Math.abs(hashStr(String(p.id))) % peers.length] : null;
+    const peer = c && c !== p ? clamp((C.rel(c.id)[0] - C.rel(p.id)[0]) / 160 + (c.party === p.party ? 0.25 : -0.15), -1, 1) : 0;
+    return [peer, body, clamp(s.mood / 50, -1, 1), clamp((p.traits?.conviction ?? 50) / 50 - 1, -1, 1), clamp((p.traits?.loyalty ?? 50) / 50 - 1, -1, 1), align,
+      intent * (1 - Math.max(0, self[2])), p.creed === 'latin' ? 0.35 : 0, clamp(self[0], -1, 1), clamp(self[1], -1, 1), clamp(self[2], -1, 1), clamp(self[3], -1, 1), line, hour];
+  }
+  forward(brain, x) {
+    const h = new Array(NET_H), y = new Array(NET_OUT);
+    for (let i = 0; i < NET_H; i++) { let v = brain.b1[i]; for (let j = 0; j < NET_IN; j++) v += brain.w1[i][j] * x[j]; h[i] = Math.tanh(v); }
+    for (let i = 0; i < NET_OUT; i++) { let v = brain.b2[i]; for (let j = 0; j < NET_H; j++) v += brain.w2[i][j] * h[j]; y[i] = Math.tanh(v); }
+    return { h, y };
+  }
+  step(brain, x, t, lr = 0.07) {
+    const { h, y } = this.forward(brain, x), dy = [], dh = [];
+    for (let i = 0; i < NET_OUT; i++) dy[i] = (y[i] - t[i]) * (1 - y[i] * y[i]);
+    for (let j = 0; j < NET_H; j++) { let v = 0; for (let i = 0; i < NET_OUT; i++) v += brain.w2[i][j] * dy[i]; dh[j] = v * (1 - h[j] * h[j]); }
+    for (let i = 0; i < NET_OUT; i++) { brain.b2[i] -= lr * dy[i]; for (let j = 0; j < NET_H; j++) brain.w2[i][j] -= lr * dy[i] * h[j]; }
+    for (let i = 0; i < NET_H; i++) { brain.b1[i] -= lr * dh[i]; for (let j = 0; j < NET_IN; j++) brain.w1[i][j] -= lr * dh[i] * x[j]; }
+    brain.n = (brain.n || 0) + 1; return y;
+  }
+  feel(p, u = null) { const m = this.of(p), y = this.forward(m.brain, this.features(p, u)).y; return { agree: y[0], warm: y[1], heat: y[2], attend: y[3], vote: y[4], speak: y[5], n: m.brain.n || 0 }; }
+  voteLean(p) { return this.forward(this.of(p).brain, this.features(p, { intent: 'inform' })).y[4]; }
+  // what is in their head that is not about you
+  innerLine(p) {
+    const L = p.lines || {}, b = this.s.bill && !this.s.whip.result ? this.s.bill.title : null, m = this.of(p);
+    const pool = [L.thought, L.hope && 'I keep hoping ' + String(L.hope).replace(/^That /i, '').replace(/\.$/, ''), p.fear && 'What I will not look at is ' + p.fear.t, p.goal && 'I came here to ' + p.goal.t.replace(/^to /, ''),
+      L.vision && String(L.vision).slice(0, 110), L.town && 'Nobody in this building has to live in ' + L.town, b && 'I am still on the ' + b + ' and I have not moved',
+      p.life?.hobby && 'I would rather be ' + p.life.hobby, p.life?.team && p.life.team + ' play tonight. The House does not.', p.life?.music && 'I keep hearing ' + p.life.music,
+      m.thoughts[0]?.t, 'I have not eaten. That is not a metaphor.', 'I was in the middle of a thought that was not about you.', 'The call at four is still sitting on me.'].filter(Boolean);
+    return pick(pool);
+  }
+  // they train on their own hour; you are not in it unless you spoke
+  anomalous(p, t) {
+    const m = this.of(p), x = this.features(p, null), wob = Math.sin(t * 0.13 + (hashStr(String(p.id)) % 97) * 1.618);
+    this.step(m.brain, x, [clamp(x[5] * 0.72 + x[0] * 0.22, -1, 1), clamp(x[2] * 0.4 - x[1] * 0.25, -1, 1), clamp(x[1] + wob * 0.12, -1, 1), clamp(0.12 + Math.abs(wob) * 0.35, -1, 1), clamp(x[5] * 0.82 + x[12] * 0.12, -1, 1), clamp(x[10] * 0.28 + wob * 0.2, -1, 1)], 0.026);
+    if (wob > 0.55) m.brain.inner = this.innerLine(p);
+  }
+  // what you said to them teaches them something, less if they are stubborn
+  train(p, u) {
+    const m = this.of(p), brain = m.brain, x = this.features(p, u);
+    const kind = u?.intent ? ({ praise: 0.8, apology: 0.5, agree: 0.7, offer: 0.4, greet: 0.2, insult: -0.85, threat: -1, disagree: -0.35 }[u.intent] || 0) : 0;
+    const stub = brain.self[3], other = brain.self[2], pull = clamp(kind * (1 - Math.max(0, stub)), -1, 1);
+    const y = this.step(brain, x, [clamp(x[5] * 0.35 + pull * 0.4 + stub * -0.15, -1, 1), clamp(pull * (1 - other * 0.5), -1, 1), clamp((u?.heat ? 0.55 : 0) - pull * 0.3, -1, 1), clamp(0.2 - other * 0.7 + (u?.aboutThem ? 0.25 : 0), -1, 1), clamp(x[5] * 0.55 + x[12] * 0.25 + pull * 0.2, -1, 1), clamp(pull * 0.3 + stub * 0.15, -1, 1)], 0.08 * (1 - Math.max(0, stub) * 0.5));
+    brain.self[2] = clamp(brain.self[2] - 0.08, 0, 1);   // being spoken to pulls them out of themselves a little
+    return y;
+  }
+  // at night they turn it over: their own line, not yours
+  ruminate(p) {
+    const m = this.of(p), brain = m.brain, r = Math.random(), late = ((this.G.clock.minute % 1440) > 18 * 60) ? 0.05 : -0.015;
+    brain.self[0] = clamp(brain.self[0] * 0.9 + (r - 0.42) * 0.18, -1, 1); brain.self[1] = clamp(brain.self[1] + late + (r - 0.5) * 0.06, -1, 1); brain.self[2] = clamp(brain.self[2] * 0.94 + 0.08 + (r - 0.5) * 0.1, 0, 1);
+    if (p.goal && chance(0.2)) brain.self[3] = clamp(brain.self[3] + 0.04, -1, 1);
+    const x = this.features(p, null);
+    this.step(brain, x, [clamp(x[5] * 0.6 + brain.self[3] * 0.2, -1, 1), clamp(-0.05 + brain.self[0] * 0.2, -1, 1), clamp(brain.self[1] * 0.25, -1, 1), clamp(-0.25 - brain.self[2] * 0.4, -1, 1), clamp(x[5] * 0.7 + x[12] * 0.2, -1, 1), clamp(brain.self[3] * 0.25, -1, 1)], 0.035);
+    brain.inner = this.innerLine(p);
+  }
+  // what kind of thing did you just say?
+  intentOf(text) {
+    const t = String(text).toLowerCase();
+    const intent = /\b(thank|grateful|well done|proud of|admire|good work|brilliant|you were right)\b/.test(t) ? 'praise' : /\b(sorry|apolog|forgive|my fault|i was wrong)\b/.test(t) ? 'apology' : /\b(or else|regret|destroy|ruin you|finish you|remember this|warn(ing)? you|i will end)\b/.test(t) ? 'threat'
+      : /\b(fool|liar|coward|idiot|useless|disgrace|pathetic|traitor)\b/.test(t) ? 'insult' : /\b(i agree|you are right|you're right|with you|exactly|quite right)\b/.test(t) ? 'agree' : /\b(i disagree|you are wrong|you're wrong|nonsense|no\b.*\bwon't)\b/.test(t) ? 'disagree'
+      : /\b(i can offer|i will give|in return|deal|i'll get you|trade|amendment for)\b/.test(t) ? 'offer' : /\b(will you|would you|can you|could you|i need|vote for|support)\b/.test(t) ? 'request' : /\?/.test(t) ? 'question' : /\b(hello|good (morning|afternoon|evening)|how are you)\b/.test(t) ? 'greet' : 'inform';
+    return { intent, heat: /!|\b(damn|hell|never)\b/.test(t), aboutThem: /\byou(r)?\b/.test(t) };
+  }
+  remember(p, kind, text) {
+    const m = this.of(p), e = { t: String(text).slice(0, 220), day: this.s.day, at: this.G.career.time() }, L = kind === 'experience' ? m.experiences : m.thoughts;
+    if (L[0]?.t === e.t) return; L.unshift(e); if (L.length > (kind === 'experience' ? 40 : 24)) L.length = kind === 'experience' ? 40 : 24;
+  }
+  // a new name for something, coined from their own hope, fear and town
+  invent(p) {
+    const m = this.of(p); if (m.concepts.length >= 12) return null;
+    const L = p.lines || {}, town = L.town || p.state || 'home', r = rng('invent:' + p.id + ':' + this.s.day + ':' + m.concepts.length);
+    const stems = [['the ' + town + ' Compact', 'a private pact that ' + town + ' gets named before any whip count'], ['Second Ledger', 'a shadow count of who actually keeps faith with their district'],
+      ['Quiet Majority Index', 'a measure of people who stopped writing letters but did not stop counting'], ['Corridor Doctrine', 'the rule that what you will not say on Vox you must still be willing to say face to face'],
+      ['Guilder Silence', 'the habit upstairs of refusing to say the index out loud when it hurts'], ['Homeward Clause', 'a personal amendment: every bill must answer what it does for ' + town],
+      ['Uncounted Hour', 'the hour after midnight when the building tells the truth to itself'], ['Rival Mirror', 'the idea that your rival is the person who keeps you honest by opposing you'],
+      ['Soft Veto of Fear', 'how ' + (p.fear?.t || 'private dread') + ' quietly kills votes before the floor'], ['Hope Inventory', 'a list of things still worth wanting: ' + String(L.hope || 'one clean win').slice(0, 80)],
+      ['Vision Draft', 'a one-page picture of the Republic as I would leave it: ' + String(L.vision || 'district first').slice(0, 80)], ['No-Hive Rule', 'nobody may speak my line for me; autonomy is the point']];
+    const pair = r.pick(stems); let title = (pair[0] + r.pick(['', ' (mine)', ' \u2014 working name', ' v' + (m.concepts.length + 1), ''])).trim();
+    if (m.concepts.some((c) => c.t === title) || Object.values(this.s.concepts).some((c) => c.t === title)) title += ' \u00b7 ' + lastName(p.name);
+    const c = { t: title, d: pair[1], day: this.s.day, heat: 1, real: false };
+    m.concepts.unshift(c); this.s.concepts['c' + p.id + '_' + this.s.day + '_' + m.concepts.length] = { ...c, by: p.id, adopters: [p.id] };
+    this.remember(p, 'thought', 'I invented a name for something: ' + c.t + ' \u2014 ' + c.d);
+    return c;
+  }
+  // a post that uses a coined word spreads it; said often enough by enough people, it becomes real
+  cite(post) {
+    const low = String(post.t).toLowerCase(), C = this.G.career;
+    for (const c of Object.values(this.s.concepts)) {
+      if (!c?.t || low.indexOf(c.t.toLowerCase()) < 0) continue;
+      c.heat = (c.heat || 0) + 1; const who = post.mine ? 0 : post.by; if (!c.adopters.includes(who)) c.adopters.push(who);
+      if (!c.real && (c.heat >= 4 || (c.adopters.length >= 3 && c.heat >= 2))) {
+        c.real = true; const inv = C.person(c.by);
+        C.note(`A concept left one mind and entered the building: \u201c${c.t}\u201d${inv ? ' (first named by ' + lastName(inv.name) + ')' : ''}.`);
+        C.wire(`People have started saying \u201c${c.t}\u201d like it was always a thing.`);
+        if (inv) { this.remember(inv, 'experience', `My idea \u201c${c.t}\u201d became real enough to name out loud.`); C.bumpRel(inv.id, 0, 1); }
+        if (this.s.bill && !this.s.whip.result && chance(0.45)) C.note(`\u201c${c.t}\u201d is starting to frame talk around the ${this.s.bill.title}.`);
+      }
+    }
+  }
+  post(p, t, k = 'human') { const v = { by: p ? p.id : 0, t: String(t).slice(0, 280), day: this.s.day, at: this.G.career.time(), k, backs: 0, mine: !p }; this.s.vox.unshift(v); if (this.s.vox.length > 80) this.s.vox.length = 80; this.cite(v); bus.emit('vox', v); return v; }
+  // how much a bill matters to someone: their own bill, their state's, their committee's
+  stake(p, b) { return (b.sponsorId === p.id ? 3 : 0) + (b.state && b.state === p.state ? 2 : 0) + (b.domain && p.cmte && String(b.domain).toLowerCase().includes(String(p.cmte).toLowerCase().slice(0, 4)) ? 1 : 0) + (Math.abs(this.voteLean(p)) > 0.6 ? 1 : 0); }
+
+  // one person, somewhere in the building, does something of their own
+  autonomy() {
+    const G = this.G, C = G.career, s = this.s, H = C.house, b = s.bill && !s.whip.result ? s.bill : null, live = this.members; if (live.length < 3) return;
+    const p = pick(live), m = this.of(p), L = p.lines || {}, sn = lastName(p.name);
+    if (chance(0.11 + (p.traits?.ambition ?? 40) / 500)) {
+      const inv = this.invent(p);
+      if (inv && chance(0.55)) { this.post(p, pick([`I do not have a party word for this. I am calling it ${inv.t}: ${inv.d}`, `${inv.t} \u2014 ${inv.d} That is mine. Not a caucus line.`, `Write this down: ${inv.t}. ${L.thought || inv.d}`])); C.wire(`${sn} named something new: ${inv.t}.`, 'Vox'); return; }
+    }
+    if (chance(0.18)) this.remember(p, 'thought', pick([L.thought, L.hope && 'Still hoping: ' + L.hope, L.vision && 'Holding the picture: ' + L.vision, p.goal && `Goal: ${p.goal.t} (${Math.round(m.goalAt || 0)}). Fear: ${p.fear?.t || 'none I will name'}`].filter(Boolean)));
+    const st = b ? this.stake(p, b) : 0, myI = H.seatOf(p.id), mine = myI >= 0 ? H.vote(myI) : 'u';
+    if (b && st >= 3 && mine !== 'u' && chance(0.7)) {       // somebody with everything riding on it goes and works the building
+      const und = live.filter((x) => x !== p && H.seatOf(x.id) >= 0 && H.vote(H.seatOf(x.id)) === 'u');
+      if (und.length) {
+        const t = pick(und), ti = H.seatOf(t.id), dir = mine === 'y' ? 1 : -1, hard = (p.traits?.temper ?? 50) > 62 && chance(0.4);
+        H.push(ti, dir * (hard ? 0.03 : 0.05));
+        if (hard) { C.note(`${sn} has been leaning on ${lastName(t.name)} over the ${b.title}.`); this.remember(p, 'experience', `I leaned on ${lastName(t.name)} over the ${b.title} \u2014 from my own stake, not a whip sheet`); this.remember(t, 'experience', `${sn} leaned on me over the ${b.title}`); this.train(t, { intent: 'threat', heat: true, aboutThem: true }); }
+        else { C.note(`${sn} has been trading for votes on the ${b.title}.`); this.remember(p, 'experience', `Traded with ${lastName(t.name)} for the ${b.title} because ${L.thought || p.goal?.t || 'it matters at home'}`); this.remember(t, 'experience', `${sn} offered something real on the ${b.title}`); this.train(t, { intent: 'offer', aboutThem: true }); }
+        m.goalAt = clamp((m.goalAt || 0) + 4, 0, 100); bus.emit('whip'); return;
+      }
+    }
+    if (b && st >= 2 && chance(0.5)) {                        // or says it where the country can hear
+      this.remember(p, 'experience', `Went public on the ${b.title} because it touches what I came here for`);
+      const f = this.feel(p), c = m.concepts[0];
+      this.post(p, pick([mine === 'y' ? `I am voting for the ${b.title}. ${L.town ? L.town + ' sent me here for exactly this.' : 'I can say why at home.'}` : mine === 'n' ? `I cannot vote for the ${b.title}. ${L.town ? 'Not and go home to ' + L.town + '.' : 'Not as it stands.'}` : `I have not decided on the ${b.title}, and I will not be told.`,
+        `${f.heat > 0.3 ? 'I am angry about this and I am saying so.' : 'Plainly:'} ${L.thought || 'the count is not the country.'}`, c ? `Apply ${c.t} to the ${b.title} and see what is left.` : L.say].filter(Boolean)), 'bill'); return;
+    }
+    if (p.goal && chance(0.35)) {                             // people chase their own ambitions when nothing is on the calendar
+      m.goalAt = clamp((m.goalAt || 0) + 2 + Math.random() * 5, 0, 100);
+      if (m.goalAt >= 100 && !m.goalDone) { m.goalDone = true; C.note(`${p.name} got what they came here for \u2014 ${p.goal.t}.`); this.remember(p, 'experience', 'I managed it: ' + p.goal.t); this.post(p, `It is done. ${L.hope ? String(L.hope).replace(/^That /i, '') : 'I said I would.'}`, 'warm'); C.wire(`${p.name} has managed ${p.goal.t}.`); }
+      else if (chance(0.4)) this.remember(p, 'thought', `Still working toward ${p.goal.t} (${Math.round(m.goalAt)})`);
+      return;
+    }
+    if (chance(0.3)) { const f = this.feel(p); if (f.speak > 0.05) { const c = Object.values(s.concepts).find((x) => x.by !== p.id && !x.adopters.includes(p.id) && chance(0.4)); this.post(p, c ? `${lastName(C.person(c.by)?.name || 'Someone')} calls it ${c.t}. I have been turning that over.` : (m.brain.inner || L.say || L.thought || 'Not everything I think is for Vox.')); } }
+  }
+  // each seat's lean carries a little of what its member's own net says about the vote
+  bias() { const H = this.G.career.house; H.bias = H.seats.map((st) => { if (st.id == null) return 0; const p = this.G.career.person(st.id); return p ? this.voteLean(p) * 0.03 : 0; }); }
+
+  tick(dtMin, t) {
+    const s = this.s, hour = Math.floor(s.day * 24 + (this.G.clock.minute % 1440) / 60);
+    this.autoT -= dtMin; if (this.autoT <= 0) { this.autoT = 18 + Math.random() * 26; try { this.autonomy(); } catch (e) { console.warn('autonomy', e); } }
+    if (hour !== this.hour) { this.hour = hour; for (const p of this.people) this.anomalous(p, hour); if (hour % 24 === 22) for (const p of this.members) this.ruminate(p); this.bias(); }
+  }
+}

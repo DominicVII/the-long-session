@@ -125,7 +125,9 @@ export class Menu {
     spd.addEventListener('change', () => { G.clock.speed = +spd.value; });
     const fov = el('input', { type: 'range', min: '50', max: '80', step: '1', value: String(G.camRig.fovBase), 'aria-label': 'Field of view' });
     fov.addEventListener('input', () => { G.camRig.fovBase = +fov.value; st.set('fov', +fov.value); });
-    set.append(el('span', null, 'Graphics'), sel, el('span', null, 'Look sensitivity'), sens, el('span', null, 'Invert look'), inv, el('span', null, 'Field of view'), fov, el('span', null, 'Volume'), vol, el('span', null, 'The clock'), spd);
+    const vo = el('input', { type: 'checkbox', checked: G.voices?.on ? true : null, 'aria-label': 'Spoken voices' });
+    vo.addEventListener('change', () => { G.voices?.set(vo.checked); if (vo.checked) G.voices?.say({ id: 'test', look: [] }, 'Your Majesty. The House is listening.'); });
+    set.append(el('span', null, 'Graphics'), sel, el('span', null, 'Look sensitivity'), sens, el('span', null, 'Invert look'), inv, el('span', null, 'Field of view'), fov, el('span', null, 'Volume'), vol, el('span', null, 'The clock'), spd, el('span', null, 'Spoken voices'), vo);
     // live talk through Ollama on this machine
     const LT = G.livetalk, lt = el('div', { class: 'set', style: { marginTop: '16px' } });
     const ltSt = el('p', { class: 'note', 'aria-live': 'polite' }, LT.status);
@@ -141,7 +143,7 @@ export class Menu {
   }
 
   tab_controls(b) {
-    const rows = [['W A S D / left stick', 'Walk · steer the car'], ['Shift / RT', 'Run · hold to sprint'], ['C / Alt', 'Walk slowly'], ['Space / B', 'Jump · handbrake'], ['H', 'House panels: the floor, amendments, members, risks, career'], ['Controller in prompts and menus', 'D-pad or left stick moves · A chooses · B backs out · right stick scrolls'], ['E / A', 'Talk, sit, sign, use'], ['F / X', 'Into and out of the car'], ['H', 'House panels (on foot) · horn'], ['G', 'Wave'], ['Mouse / right stick', 'Look'], ['Wheel', 'Camera distance'], ['V', 'First or third person'], ['Tab / Y', 'Phone'], ['M / LB', 'Map'], ['T / RB', 'Speed up the clock'], ['1 – 9', 'Choose a reply'], ['Esc / Start', 'This menu']];
+    const rows = [['W A S D / left stick', 'Walk · steer the car'], ['Shift / RT', 'Run · hold to sprint'], ['C / Alt', 'Walk slowly'], ['Space / B', 'Jump · handbrake'], ['H', 'House panels: the floor, amendments, members, risks, career'], ['Controller in prompts and menus', 'D-pad or left stick moves · A chooses · B backs out · right stick scrolls'], ['E / left click / A', 'Talk, sit, sign, use'], ['F / X', 'Into and out of the car'], ['H', 'House panels (on foot) · horn'], ['G', 'Wave'], ['Mouse / right stick', 'Look'], ['Wheel', 'Camera distance'], ['V', 'First or third person'], ['Tab / Y', 'Phone'], ['M / LB', 'Map'], ['T / RB', 'Speed up the clock'], ['1 – 9', 'Choose a reply'], ['Esc / Start', 'This menu']];
     const k = el('div', { class: 'keys' }); for (const [a, t] of rows) k.append(el('kbd', null, a), el('span', null, t));
     b.append(k, el('p', { class: 'note', style: { marginTop: '12px' } }, 'On a touch screen: the left pad walks and drives, drag the right side to look, and the buttons do the rest.'));
   }

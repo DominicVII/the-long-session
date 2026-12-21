@@ -25,6 +25,8 @@ import { UI } from './ui/ui.js';
 import { Saver } from './game/save.js';
 import { seedFromSave, freshSeed, harden, worldKey } from './game/seed.js';
 import { LiveTalk } from './game/livetalk.js';
+import { Minds } from './game/minds.js';
+import { Voices } from './game/voices.js';
 import { startPadNav } from './ui/padnav.js';
 import { Phone } from './ui/phone.js';
 import { Menu } from './ui/menu.js';
@@ -149,7 +151,7 @@ async function boot() {
   const saved = await savedP;
   G.career = new Career(seed, saved?.career || null);
   saver.loadedAt = saved?.at || 0;
-  G.livetalk = new LiveTalk(G); G.housePanels = (t) => housePanels(G, t); G.livetalk.probe().catch(() => {});
+  G.minds = new Minds(G); G.voices = new Voices(G); G.livetalk = new LiveTalk(G); G.housePanels = (t) => housePanels(G, t); G.livetalk.probe().catch(() => {});
   city.flood?.set(G.career.s.flood);
   const rig = buildCharacter(seed.you.look, { seed: 0, tie: 0x6b3fa0 });
   scene.add(rig.mesh);
@@ -223,7 +225,7 @@ async function boot() {
   $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261221f'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261221g'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -325,6 +327,7 @@ async function boot() {
     const busy = ui.busy, live = G.running && !busy;
     const freeze = ui.layers.has('sheet') || ui.layers.has('menu');
     if (G.running && !clock.paused && !freeze) clock.minute += dt * RATE * clock.speed;
+    if (G.running && !clock.paused && !freeze) G.minds?.tick(dt * RATE * clock.speed, t);
     const inp0 = input.poll();
     const look = input.consumeLook();
     const inp = live ? inp0 : ZERO;
@@ -353,7 +356,7 @@ async function boot() {
       let thr = Math.max(0, inp.y), brk = Math.max(0, -inp.y);
       const pad = input.gpad; if (pad) { thr = Math.max(thr, pad.buttons[7]?.value || 0); brk = Math.max(brk, pad.buttons[6]?.value || 0); }
       carIn.throttle = thr; carIn.brake = brk; carIn.steer = -inp.x; carIn.handbrake = input.is('jump');
-    } else { carIn.throttle = 0; carIn.brake = car.driving ? 1 : 0; carIn.steer = 0; carIn.handbrake = false; }
+    } else { carIn.throttle = 0; carIn.brake = 0; carIn.steer = 0; carIn.handbrake = !!car.driving; }   // phone or a menu open at the wheel: hold the car on the handbrake (the foot brake is also reverse)
     carEnv.wet = sky.w.rain; carEnv.night = sky.night ?? 0;
     const carNear = car.body.pos.distanceToSquared(camera.position) < 250 * 250;
     if (car.driving || carNear) car.update(dt, carIn, carEnv);
@@ -491,6 +494,7 @@ async function boot() {
 
   // ---- what the screen says
   const subEl = $('#subtitle'); let subT = 0;
+  bus.on('bark', ({ npc, text }) => G.voices?.say(npc, text, { interrupt: false }));
   bus.on('bark', ({ name, text }) => {
     clear(subEl); if (name) subEl.append(el('span', { class: 'who' }, name + ': '));
     subEl.append(text); subEl.style.opacity = 1; clearTimeout(subT); subT = setTimeout(() => { subEl.style.opacity = 0; }, 1800 + text.length * 55);
@@ -556,7 +560,7 @@ async function boot() {
     await ui.fade(true, 500);
     if (car.driving) exitCar(true);
     if (why === 'fresh') { await saver.wipe(); phone.notes.length = 0; }
-    G.career = new Career(seed, sv?.career || null);
+    G.career = new Career(seed, sv?.career || null); G.minds = new Minds(G);
     saver.loadedAt = sv?.at || Date.now();
     clock.day = G.career.s.day; clock.minute = sv?.career?.minute ?? G.career.s.minute; clock.speed = 1; clock.paused = false;
     director.last = clock.minute; director.rolling = null; director.ending = false; director.boardKey = ''; director.drawBoard();
