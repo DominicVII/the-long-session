@@ -160,6 +160,8 @@ export class Director {
       const t0 = e.hour * 60;
       if (e.state === 'pending' && m >= t0 - 30 && !e.warned) { e.warned = 1; bus.emit('notify', { from: e.by || 'The Chief of Staff', text: `${e.t} — at ${fmtTime(t0)}. ${e.d || ''}` }); }
       if (e.state === 'pending' && m >= t0) { e.state = 'active'; ui.toast(e.t, 'gold'); if (e.key === 'reach') this.delegation(e); }
+      // you need not wait for the hour: turn up in Esopus early and the trip begins when you arrive
+      if (e.state === 'pending' && (e.key === 'esopus' || e.key === 'visit') && G.room?.key === 'district' && m < t0) { e.state = 'active'; e.hour = Math.floor(m / 60); e.early = 1; ui.toast(`${e.t}: you are here early, and Elm Street is glad of it.`, 'gold'); }
       if (e.state === 'active') {
         const isTrip = e.key === 'esopus' || e.key === 'visit';
         if (isTrip && G.room?.key === 'district' && !e.arrived) { e.arrived = 1; ui.toast('Esopus. The river is over the wharf. Knock on two doors on Elm Street.', 'gold'); }
@@ -212,6 +214,8 @@ export class Director {
     }
   }
 
+  // the delegation can be received before its hour, if you send for them
+  early(key) { const e = this.G.career.s.events.find((x) => x.key === key && x.state === 'pending'); if (!e) return false; e.state = 'active'; e.hour = Math.floor(this.min() / 60); e.early = 1; this.G.ui.toast(`${e.t}: sent for early.`, 'gold'); if (key === 'reach') this.delegation(e); return true; }
   delegation(e) {
     const G = this.G, cast = G.cast, s = G.career.s;
     const realm = e.realm || 'reach';

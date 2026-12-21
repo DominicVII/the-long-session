@@ -205,7 +205,7 @@ export class Phone {
     if (g('cabinet')) rows.push({ h: 8.5, span: 'any time before the vote', t: 'Convene the cabinet', done: g('cabinet').done, where: 'The Cabinet Room' });
     if (g('press')) rows.push({ h: 9, span: '9:00 am – 8:00 pm, not during the vote', t: 'Take questions in the Press Room', done: g('press').done, where: 'The Press Room' });
     if (g('mail')) rows.push({ h: 9.5, span: 'any time', t: `Clear your inbox (${this.C.unread()} waiting)`, done: g('mail').done, where: 'Your phone' });
-    for (const e of s.events) rows.push({ fixed: true, h: e.hour ?? 12, span: hr(e.hour ?? 12), t: e.t, sub: e.d, done: e.state === 'done', missed: e.state === 'missed', where: e.room === 'district' ? 'Esopus, by the River Road' : e.room === 'exec' ? 'Your office' : '' , by: e.by });
+    for (const e of s.events) rows.push({ ev: e, fixed: true, h: e.hour ?? 12, span: hr(e.hour ?? 12), t: e.t, sub: e.d, done: e.state === 'done', missed: e.state === 'missed', where: e.room === 'district' ? 'Esopus, by the River Road' : e.room === 'exec' ? 'Your office' : '' , by: e.by });
     if (s.bill) rows.push({ fixed: true, h: s.bill.voteHour, span: hr(s.bill.voteHour), t: `The House votes on the ${s.bill.title}`, sub: s.whip.result ? `It ${s.whip.result.passed ? 'passed' : 'failed'}, ${s.whip.result.aye} to ${s.whip.result.no}.` : 'Members take their seats from half past four.', done: !!s.whip.result, where: 'The House Floor' });
     if (s.election) { const left = s.election.day - s.day; if (left <= 14) rows.push({ fixed: left === 0, h: left === 0 ? 20 : 23, span: left === 0 ? 'tonight' : `in ${left} day${left === 1 ? '' : 's'}`, t: `Election${s.running ? ': you stand for ' + ({ sov: 'the chair', house: 'the House', senate: 'the Senate', gov: 'governor' }[s.running.office]) : ''}`, sub: 'Every office is decided. File and campaign from H \u2192 Career.' }); }
     rows.push({ h: 22, span: hr(22), t: 'The day ends', sub: 'Or earlier, when you go to bed at the Residence.', where: '' });
@@ -234,7 +234,8 @@ export class Phone {
         el('div', { class: 'h', style: { textDecoration: r.done ? 'line-through' : 'none' } }, r.t),
         r.sub && !r.ctx ? el('div', null, r.sub) : null,
         r.ctx?.length ? el('details', { style: { margin: '4px 0' } }, el('summary', { style: { cursor: 'pointer', color: 'var(--gold2)', fontSize: '13px' } }, 'What this is about'), ...r.ctx.map((t) => el('p', { style: { margin: '6px 0 0', fontSize: '14px', lineHeight: '1.45' } }, t))) : null,
-        el('div', { class: 'm', style: { color: r.done ? '#8fd19e' : r.missed || late ? '#f0a08c' : 'var(--dim)' } }, r.done ? 'Done' : r.missed ? 'Missed' : late ? 'The hour has passed' : 'Open')));
+        el('div', { class: 'm', style: { color: r.done ? '#8fd19e' : r.missed || late ? '#f0a08c' : 'var(--dim)' } }, r.done ? 'Done' : r.missed ? 'Missed' : late ? 'The hour has passed' : 'Open'),
+        r.ev && r.ev.state === 'pending' && r.ev.key === 'reach' && G.isHead !== false ? el('div', { class: 'acts' }, el('button', { class: 'btn small', onclick: () => { G.director.early('reach'); this.close(); } }, 'Send for them now')) : r.ev && r.ev.state === 'pending' && (r.ev.key === 'visit' || r.ev.key === 'esopus') ? el('div', { class: 'm' }, 'Go early if you like: the trip begins when you reach Esopus.') : null));
     }
     if ((s.hopper || []).length) {
       b.append(el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'Coming to the floor'));
