@@ -144,7 +144,7 @@ export async function officesSheet(G, tab = 'holders') {
   return G.ui.sheet((doc, done) => {
     const draw = () => {
       clear(doc);
-      const T = [['holders', 'Who holds them'], ['mine', 'Your office'], ['police', 'Capitol Police'], ['uniform', 'Uniform']];
+      const T = [['holders', 'Who holds them'], ['mine', 'Your office'], ['police', 'Capitol Police'], ['uniform', 'Uniform'], ['former', 'Former office-holders'], ['envoys', 'Envoys']];
       doc.append(kick('The offices of the Union'), el('div', { class: 'tabs' }, ...T.map(([k, t]) => el('button', { class: 'btn small' + (k === tab ? ' on primary' : ''), onclick: () => { tab = k; draw(); } }, t))));
       const body = el('div'); doc.append(body);
       if (tab === 'holders') {
@@ -165,6 +165,15 @@ export async function officesSheet(G, tab = 'holders') {
         const P = police(G), u = uniformNow(G);
         body.append(h2('The Capitol Police'), el('p', null, `Chief of the Capitol Police: ${P.chief.name}, since day ${P.chief.since}. The force answers to the Speaker and the Senate together, and to the ${G.title} only through them.`), el('p', { class: 'note' }, `In ${u.name.toLowerCase()}${u.by ? `, by the decree of day ${u.day}` : ''}.`));
         for (const o of P.officers) body.append(el('div', { class: 'item' }, el('div', { class: 'h' }, `${o.rank} ${o.name} \u00b7 badge ${o.badge}`), el('div', null, `On ${o.post}: ${o.shift}.`), el('div', { class: 'note' }, `Watches ${o.watch}. ${o.years} years on the force, from ${o.from}; ${o.note}.`), acts(btn('Find them', () => G.ui.toast(find(G, o.id, `${o.rank} ${o.name}`))))));
+      } else if (tab === 'former') {
+        const L = G.career.s.formerList || [];
+        body.append(h2('Out of office, not out of the world'), el('p', { class: 'note' }, 'Everyone who has left an office of the Union is still somebody. Some are in Esopus today; the rest have gone home.'));
+        for (const f of L) { const n = G.cast?.byId?.get('former:' + f.name); body.append(el('div', { class: 'item' }, el('div', { class: 'h' }, f.name, f.party && G.seed.parties?.[f.party] ? ` \u00b7 ${G.seed.parties[f.party].name}` : ''), el('div', null, `${f.seats.join(', then ')}, to day ${f.until}. ${String(f.how).replace(/^./, (c) => c.toUpperCase())}${f.lostTo ? '; lost to ' + f.lostTo : ''}.`), el('div', { class: 'note' }, `Now ${f.now}. ${f.where}.`), n ? acts(btn('Find them', () => { G.waypoint = { x: n.pos.x, y: n.pos.y, z: n.pos.z, label: f.name }; G.ui.toast(`${f.name}: ${n.doing || 'in Esopus'}.`); })) : '')); }
+        if (!L.length) body.append(el('p', null, 'Nobody has left office yet.'));
+      } else if (tab === 'envoys') {
+        const E = G.career.s.envoys || {};
+        body.append(h2('The ambassadors accredited here'), el('p', { class: 'note' }, 'Each realm keeps one ambassador at a time. When relations swing hard, or a tenure runs long, they are recalled and somebody new presents credentials.'));
+        for (const [k, e] of Object.entries(E)) body.append(el('div', { class: 'item' }, el('div', { class: 'h' }, `${REALMS[k] || k}: ${e.name}`), el('div', null, `Since day ${e.since}; ${e.temper}. Attach\u00e9: ${e.attache}. Received ${e.met || 0} time${e.met === 1 ? '' : 's'}.`), (e.past || []).length ? el('div', { class: 'note' }, 'Before: ' + e.past.slice(-3).reverse().map((x) => `${x.name} (day ${x.since} to ${x.until}, ${x.why.toLowerCase()})`).join('; ') + '.') : ''));
       } else if (tab === 'uniform') {
         const f = FORM(G), u = uniformNow(G);
         body.append(h2('The uniform of the state'), el('p', null, `The state is ${FORM_NAME[f]}. What its officers wear says what it thinks it is.`), el('p', { class: 'note' }, `Now: ${u.name}${u.by ? `, decreed by ${u.by} on day ${u.day}` : ', as it has always been'}.`));
@@ -187,13 +196,26 @@ export async function officesSheet(G, tab = 'holders') {
   });
 }
 
+// a confirmed nominee takes the office as themselves: their own face, history and mind. The one they replace
+// keeps theirs, leaves the building and lives on among the former office-holders.
+export function appoint(G, a) {
+  const P = G.seed.people || [], seat = P.find((x) => x.id === a.seatId), m = P.find((x) => x.id === a.id), cast = G.cast;
+  if (!seat || !m) return;
+  if (!a.moved) { a.from = m.role || 'Member'; m.role = a.role; m.post = a.role; seat.role = `Formerly ${a.role}`; seat.room = 'away'; seat.kind = seat.kind === 'civ' ? 'civ' : seat.kind; a.moved = 1; }
+  const s = G.career.s; (s.exOffice = s.exOffice || []).find((x) => x.name === seat.name && x.title === a.role) || s.exOffice.push({ name: seat.name, id: seat.id, title: a.role, until: a.day, how: `Replaced by ${m.name}, confirmed by the Senate`, lostTo: m.name });
+  if (!cast) return;
+  const old = cast.byId.get(seat.id), nn = cast.byId.get(m.id);
+  if (old && nn) { nn.role = 'cabinet'; nn.title = a.role; nn.homeGoal = old.homeGoal; nn.voteGoal = nn.afterGoal = null; cast.remove(old); nn.setGoal?.(old.homeGoal); cast.lastMin = -1; }
+  else if (old) { old.p = m; old.name = m.name; old.title = a.role; if (m.look) old.look = m.look.slice(); if (old.rig) { cast.scene.remove(old.rig.mesh); for (const g of old.geos) g?.dispose?.(); old.geos = [null, null, null]; old.rig = null; old.anim = null; old.lvl = -1; old.shown = false; } }
+}
+
 // each morning: a nomination comes to its vote, a blockade bites
 export function officesDay(G) {
   const C = G.career, s = C.s;
   for (const nm of (s.noms || []).filter((x) => !x.done && x.vote <= s.day)) {
     const m = (G.seed.people || []).find((x) => x.id === nm.id), lean = clamp((C.rel(nm.id)[0] || 0) / 100, -0.6, 0.6) + (m?.party === G.seed.you.party ? 0.4 : -0.1) + (s.approval - 50) / 100;
     const ayes = clamp(Math.round(24 + lean * 12 + (rng('nom' + nm.id + nm.day)() - 0.5) * 8), 4, 46); nm.done = true; nm.aye = ayes; nm.ok = ayes > 23;
-    if (nm.ok) { const seat = (G.seed.people || []).find((x) => x.id === nm.seatId); const old = seat?.name; if (seat && m) { seat.name = m.name; } C.wire(`The Senate confirms ${nm.name} as ${nm.seat}, ${ayes} to ${46 - ayes}.${old ? ` ${old} leaves the office.` : ''}`); }
+    if (nm.ok) { const seat = (G.seed.people || []).find((x) => x.id === nm.seatId); const old = seat?.name; if (seat && m) { (s.appointed = s.appointed || []).push({ seatId: seat.id, id: m.id, role: nm.seat, day: s.day, old }); appoint(G, s.appointed[s.appointed.length - 1]); } C.wire(`The Senate confirms ${nm.name} as ${nm.seat}, ${ayes} to ${46 - ayes}.${old ? ` ${old} leaves the office.` : ''}`); }
     else C.wire(`The Senate rejects ${nm.name} for ${nm.seat}, ${ayes} to ${46 - ayes}.`);
     C.note(`The Senate ${nm.ok ? 'confirmed' : 'rejected'} ${nm.name} for ${nm.seat}.`);
   }
@@ -203,5 +225,6 @@ export function officesDay(G) {
 
 export function startOffices(G) {
   try { dressPolice(G); } catch (e) { console.warn('police', e); }
+  try { for (const a of G.career.s.appointed || []) appoint(G, a); } catch (e) { console.warn('appointments', e); }
   bus.on('newday', () => { try { officesDay(G); dressPolice(G); } catch (e) { console.warn('offices day', e); } });
 }

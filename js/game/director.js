@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { el, clamp, rng, bus, sleep, fmtTime, dateOf, lastName, lc1 } from '../util.js';
 import { h2, kick, p, acts, btn } from '../ui/ui.js';
+import { envoyRecord } from './topics.js';
 import { REALMS } from './state.js';
 import { shortBill } from './talk.js';
 import * as SC from './scenes.js';
@@ -219,12 +220,14 @@ export class Director {
   delegation(e) {
     const G = this.G, cast = G.cast, s = G.career.s;
     const realm = e.realm || 'reach';
-    const mail = s.mail.find(m => m.realm === realm) || (G.seed.mail || []).find(m => (m.subject || '').includes(REALMS[realm]));
-    const amb = mail?.from?.replace(/ of the .*$/, '') || 'The Ambassador';
+    // the realm's own ambassador: one person with a tenure, who may be new since the last delegation
+    const E = envoyRecord(G, realm); E.met = (E.met || 0) + 1; const er = s.envoys[realm]; if (er) er.met = E.met;
+    const amb = E.name;
     const at = [{ x: -42.3, z: -0.8 }, { x: -41.6, z: 0.9 }];
     at.forEach((a, i) => {
-      const n = cast.spawn({ id: 'deleg:' + i, name: i === 0 ? amb : 'An attaché', role: 'envoy', seed: 6100 + i * 7 + s.day, look: null, party: 'IND', x: -24, y: Y, z: (i - 0.5) * 1.4 });
-      n.deleg = true; cast.summon(n, { type: 'spot', key: 'deleg' + i, x: a.x, y: Y, z: a.z, yaw: Math.PI / 2 });
+      const n = cast.spawn({ id: 'deleg:' + i, name: i === 0 ? amb : E.attache, title: i === 0 ? `Ambassador of ${E.realmName}` : `Attach\u00e9 of ${E.realmName}`, role: 'envoy', seed: E.seed + i * 7, look: null, party: 'IND', x: -24, y: Y, z: (i - 0.5) * 1.4 });
+      n.deleg = true; n.envoyRec = E; if (n.p) { n.p.lines = n.p.lines || {}; n.p.lines.bio = i === 0 ? `${amb}, ambassador of ${E.realmName} since day ${E.since}, ${E.temper}. ${E.before ? 'Succeeded ' + E.before.name + ' (' + E.before.why.toLowerCase() + ').' : ''} ${E.want}` : `${E.attache}, attach\u00e9 to ${amb} of ${E.realmName}.`; n.p.lines.want = E.want; }
+      cast.summon(n, { type: 'spot', key: 'deleg' + i, x: a.x, y: Y, z: a.z, yaw: Math.PI / 2 });
     });
   }
 
