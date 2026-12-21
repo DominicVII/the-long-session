@@ -273,7 +273,9 @@ export function harden(seed) {
 
 // a new career: the same country and building, a new President, new people in every seat, day one
 export function freshSeed(base, { name, seedNo = (Date.now() % 100000) | 0 } = {}) {
-  const s = structuredClone(base), R = rng(seedNo * 13 + 5), first = s.namePool.first, last = s.namePool.last;
+  const s = structuredClone(base), R = rng(seedNo * 13 + 5);
+  // the founder's name belongs to the history, not to anyone walking the halls
+  const first = s.namePool.first.filter((n) => n !== 'Dominic'), last = s.namePool.last.filter((n) => !/Taylor/.test(n));
   const used = new Set(), newName = () => { for (let i = 0; i < 40; i++) { const n = R.pick(first) + ' ' + R.pick(last); if (!used.has(n)) { used.add(n); return n; } } return R.pick(first) + ' ' + R.pick(last); };
   const map = new Map();
   for (const p of s.people) {
@@ -295,10 +297,15 @@ export function freshSeed(base, { name, seedNo = (Date.now() % 100000) | 0 } = {
   s.mood = 0; s.money = { index: 100, treasury: 5000 }; s.world = { bread: 2, sky: 'clear', season: s.world.season };
   s.wx = { k: 'clear', t: 68, s: s.wx?.s || 'summer' };
   for (const key of Object.keys(s.realms)) s.realms[key] = Math.round((R() - 0.4) * 60);
-  for (const key of ['mail', 'events', 'relics', 'statute', 'feed', 'vox', 'wire', 'journal', 'annals', 'warLog', 'lastActs', 'rivals', 'dynasty', 'works', 'goals']) s[key] = [];
+  for (const key of ['mail', 'events', 'statute', 'feed', 'vox', 'wire', 'journal', 'warLog', 'lastActs', 'rivals', 'dynasty', 'works', 'goals']) s[key] = [];
   if (s.market) { s.market.stocks = s.market.stocks.map((x) => ({ ...x, own: 0 })); s.market.tape = []; s.market.shops = s.market.shops.map((x) => ({ ...x, owner: newName() })); s.market.matches = []; s.market.songs = []; }
   s.races = []; s.raceBook = []; s.polls = []; s.purseLog = [];
-  s.lore = {}; s.engine = {}; s.exec = {}; delete s.career; delete s.lastRace; s.lawCount = 0; s.mailWaiting = 0;
+  // the world stays whole: its faiths and rites, the civic myth, the tales, the relics and the history all carry over.
+  // What was one player's own stays behind: their career, their letters to the Engine, their journal.
+  const me = base.you?.name; const subAll = (v) => { let t = JSON.stringify(v ?? null); for (const [a, b] of map) t = t.split(a).join(b); if (me) t = t.split(me).join(s.you.name); return JSON.parse(t); };
+  s.lore = subAll(base.lore || {}); s.relics = subAll(base.relics || []); s.annals = subAll(base.annals || []);
+  if (s.engineMind) { const m = s.engineMind; for (const k of ['letters', 'replies', 'journal', 'heard', 'unseen', 'asks', 'log', 'commits', 'broken', 'revisions', 'taught', 'retain', 'said']) m[k] = Array.isArray(m[k]) ? [] : (m[k] && typeof m[k] === 'object' ? {} : m[k]); }
+  s.engine = {}; s.exec = {}; delete s.career; delete s.lastRace; s.lawCount = 0; s.mailWaiting = 0;
   s.town = { ...s.town, hh: s.town.hh.map((h) => ({ fam: h.fam, street: h.street, people: h.people, need: h.need, mood: 0 })) };
   return harden(s);
 }

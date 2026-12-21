@@ -215,10 +215,11 @@ async function boot() {
   // ---- start screen
   const start = $('#boot-start');
   start.classList.remove('hide'); clear(start);
+  // a career is your own: someone opening this for the first time starts theirs on day 1, never inside another player's record
+  const firstVisit = !saved && !own && !new URLSearchParams(location.search).has('autostart');
   const btn = el('button', { class: 'btn primary' }, saved ? 'Continue' : 'Enter the Capitol');
-  start.append(btn);
+  if (!firstVisit) start.append(btn);
   if (saved) start.append(el('button', { class: 'btn small', onclick: async () => { await saver.wipe(); location.reload(); } }, `Begin again from day ${seed.clock.day}`));
-  if (own) start.append(el('button', { class: 'btn small', onclick: () => G.setWorld(null) }, `Go back to the day-${base.clock.day} record`));
   // anyone can start their own: a new career, or a save brought in
   {
     const msg = el('div', { class: 'meta', 'aria-live': 'polite', style: { width: '100%' } });
@@ -235,13 +236,15 @@ async function boot() {
       if ((r.save.world || saver.worldKey) !== saver.worldKey) { msg.textContent = 'That term was played in a different world. Load the original save it began from first, then this file.'; return; }
       try { localStorage.setItem('onu-next:save', JSON.stringify({ ...r.save, at: Date.now() })); location.reload(); } catch (e) { msg.textContent = 'This browser would not store the file.'; }
     });
+    if (firstVisit) { start.prepend(el('div', { class: 'meta', style: { width: '100%' } }, 'Your career starts on day 1. Choose your name.')); fresh.className = 'btn primary'; fresh.dataset.sure = '1'; nm.style.display = ''; fresh.textContent = 'Begin your career'; }
     start.append(fresh, nm, el('button', { class: 'btn small', onclick: () => file.click() }, 'Load a save'), file, msg);
+    if (firstVisit) setTimeout(() => nm.focus(), 50);
   }
   const d = dateOf(clock.day, seed.clock.year0 || 1812);
-  $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
+  if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261221v'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261221w'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;

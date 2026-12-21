@@ -81,10 +81,8 @@ canvas{visibility:hidden!important}
 
   const load = () => C.loading || (C.loading = (async () => {
     // the career it opens is this one: the save it came from, unless the original already holds a newer one
-    const have = await idbGet();
-    if (!have) {
-      try { const r = await fetch('data/save-541.json.gz'); const buf = new Uint8Array(await r.arrayBuffer()); const gz = buf[0] === 0x1f && buf[1] === 0x8b; const txt = gz ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : new TextDecoder().decode(buf); await idbPut(txt); } catch (e) { console.warn('classic: no save to seed', e); }
-    }
+    // the original opens on whatever career this browser holds there: your own save, brought in through Load a save,
+    // or, with none, its own title, where a new player makes theirs
     const f = C.frame = document.createElement('iframe'); f.title = 'The House'; f.src = 'classic.html'; f.setAttribute('allow', 'gamepad; microphone; autoplay');
     wrap.insertBefore(f, back);
     await new Promise((res) => f.addEventListener('load', res, { once: true }));
