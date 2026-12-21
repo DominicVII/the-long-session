@@ -85,9 +85,14 @@ export function buildFlags(scene, M, nationFlag, cityFlags, capitol, partyColors
     flags.push({ cloth: c, outdoor: true, x: f.x, z: f.z, y: y + f.h });
   }
   // indoor standing flags: nation + party colours, hanging mostly limp
+  // a ceremonial standard: a taller pole with an eagle-less gilt finial, a crossbar, and the flag hanging flat from it
+  // so its design shows, with a gold fringe along the fly
   const stand = (p, tex, yaw = 0) => {
-    const h = 2.6; pole(p.x, p.y, p.z, h);
-    const c = new Cloth(1.3, 0.85, 10, 7, tex); c.mesh.position.set(p.x + 0.05, p.y + h - 0.12, p.z); c.mesh.rotation.y = yaw; scene.add(c.mesh);
+    const h = 2.9, W = 1.5, Hh = 1.0; pole(p.x, p.y, p.z, h);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, W + 0.12, 8).rotateZ(Math.PI / 2).translate(W / 2, 0, 0), M.gold); bar.position.set(p.x, p.y + h - 0.16, p.z); bar.rotation.y = yaw; scene.add(bar);
+    const c = new Cloth(W, Hh, 12, 9, tex, true); c.mesh.position.set(p.x + 0.04, p.y + h - 0.18, p.z); c.mesh.rotation.y = yaw; scene.add(c.mesh);
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(W, 0.06, 0.012).translate(W / 2, -Hh - 0.02, 0), M.gold); fr.position.copy(c.mesh.position); fr.rotation.y = yaw; scene.add(fr);
+    const tas = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.03, 0.42, 6).translate(0, -0.21, 0), M.gold); tas.position.set(p.x, p.y + h - 0.12, p.z + 0.04); scene.add(tas);
     flags.push({ cloth: c, outdoor: false, x: p.x, z: p.z, y: p.y + h, yaw });
   };
   const own = partyFlagTexture(partyColors.OWN || '#6B3FA0');
@@ -107,7 +112,7 @@ export function updateFlags(flags, dt, sky, cam, t) {
       f.cloth.mesh.rotation.y = Math.atan2(-wd.y, wd.x) + Math.sin(t * 0.3 + f.x) * 0.15;
       f.cloth.step(dt, 6 + w * 14, Math.sin(t * 0.9 + f.z) * 2, 0.6 + w * 0.8);
     } else {
-      f.cloth.step(dt, 0.25, Math.sin(t * 0.5 + f.x) * 0.15, 0.25);
+      f.cloth.step(dt, 0.05, Math.sin(t * 0.4 + f.x) * 0.08, 0.12);   // still air: the flag hangs from its crossbar and barely stirs
     }
   }
 }
