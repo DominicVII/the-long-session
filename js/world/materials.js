@@ -344,6 +344,7 @@ export function buildMaterials(onStep) {
     ['leaf', () => std('leaf', { color: 0x3b5a2a, roughness: 0.85 }, 'grass', 2, { outdoor: true, puddles: false })],
     ['hedge', () => std('hedge', { color: 0x2c4a22, roughness: 0.9 }, 'grass', 1.5, { outdoor: true, puddles: false })],
     ['roofSlate', () => std('roofSlate', { color: 0x4b525a, roughness: 0.7 }, 'concrete', 2, { outdoor: true, puddles: false })],
+    ['roofCopper', () => std('roofCopper', { color: 0x6aa18c, roughness: 0.55, metalness: 0.35 }, 'concrete', 2, { outdoor: true, puddles: false })],
     ['paint', () => std('paint', { color: 0xffffff, roughness: 0.5 })],
     // the Sovereign's palace
     ['parquetV', () => std('parquetV', { color: 0xffffff, roughness: 1 }, 'parquetV', 1.1)],

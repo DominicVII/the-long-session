@@ -1,0 +1,215 @@
+// The Academy: what the Republic is working out. Twelve fields work their nearest open questions every day with the
+// people, the instruments and the money they have; each answer waits for the ones before it. When the named questions
+// run out, new ones arise without end: real open problems once their foundations are settled, anomalies in the
+// instruments (most are errors, some are new physics), and syntheses of two settled results. The Engine works the
+// frontier too. Ported from the original game's inq* and inqGen*, as a place of its own.
+import { el, bus, clamp, rng } from '../util.js';
+import { FIELDS, NODES, OPEN } from './academydata.js';
+import { engineOf } from './engine.js';
+import { randomLook } from '../actors/rig.js';
+
+const BY = {}; for (const n of NODES) BY[n[0]] = { id: n[0], f: n[1], name: n[2], k: n[3], needs: n[4], effort: n[5], blurb: n[6], q: n[7] };
+const hash = (t) => { let h = 2166136261; for (const c of String(t)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+const pickR = (a) => a[Math.floor(Math.random() * a.length)];
+const chance = (p) => Math.random() < p;
+const first = (t) => String(t).split(/(?<=[.!?])\s/)[0];
+const list = (a) => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1);
+
+export function store(G) {
+  const s = G.career.s;
+  if (s.academy?.v === 1) { for (const n of s.academy.gen) BY[n.id] = n; return s.academy; }
+  const A = s.academy = { v: 1, done: {}, prog: {}, fund: {}, log: [], gen: [], genN: 0, genGone: 0, first: s.day };
+  // a Republic already under way: the years before this day have happened
+  const D = Math.max(0, Math.min(s.day - 1, 400)); for (let d = 0; d < D; d++) step(G, true, d + 1);
+  return A;
+}
+const isDone = (A, id) => !!A.done[id];
+const ready = (A, n) => n.needs.every((x) => !BY[x] || A.done[x]);
+export function frontier(G, f) {
+  const A = store(G);
+  const base = NODES.map((n) => BY[n[0]]).filter((n) => (!f || n.f === f) && !A.done[n.id] && ready(A, n));
+  const extra = A.gen.filter((n) => (!f || n.f === f) && !A.done[n.id] && ready(A, n));
+  return base.concat(extra).sort((a, b) => a.effort - b.effort);
+}
+// who works in each field: the Republic's universities and workshops, most of whom you never meet, and the people you do
+export function fieldOf(p) {
+  const ks = Object.keys(FIELDS), id = p?.id ?? p?.name ?? 'x';
+  const pool = p?.kind === 'member' ? ['soc', 'soc', 'soc', 'phil', 'phil', 'math', 'anth', 'arts', 'phys', 'bio'] : p?.kind === 'press' ? ['arts', 'soc', 'anth', 'phil', 'earth'] : ks;
+  return p?.field || pool[hash('fld:' + id) % pool.length];
+}
+function counts(G) {
+  const c = {}; for (const k of Object.keys(FIELDS)) c[k] = 14;
+  for (const p of G.seed.people || []) c[fieldOf(p)] += 1 / 3;
+  for (const k of Object.keys(c)) c[k] = Math.round(c[k]);
+  return c;
+}
+function engPow(G) { try { const E = engineOf(G); return { E, p: E.p || 0, st: E.p >= 80 ? 5 : E.p >= 60 ? 4 : E.p >= 40 ? 3 : E.p >= 20 ? 2 : 1 }; } catch (e) { return { E: null, p: 0, st: 0 }; } }
+
+// one day of the world asking questions
+export function step(G, silent = false, dayNo = null) {
+  const A = G.career.s.academy, s = G.career.s, C = counts(G), { E, p, st } = engPow(G), nDone = Object.keys(A.done).length, accel = 1 + 0.004 * nDone;
+  for (const f of Object.keys(FIELDS)) {
+    const fu = !silent && A.fund[f] && s.day <= A.fund[f].until ? A.fund[f].lvl : 0;
+    const P = (1 + Math.pow(C[f], 0.75)) * (0.6 + fu) * (1 + (E ? 0.1 * st : 0)) * accel * ((f === 'cs' || f === 'eng') && E ? 1 + Math.min(p, 90) / 45 : 1);   // machines help build the next machines
+    frontier(G, f).slice(0, 2).forEach((n, i) => {
+      A.prog[n.id] = (A.prog[n.id] || 0) + P * (i ? 0.45 : 1) * 0.05 / Math.pow(n.effort, 1.05);
+      if (A.prog[n.id] >= 1) { A.done[n.id] = silent ? (dayNo || 1) : s.day; delete A.prog[n.id]; discovered(G, n, silent); }
+    });
+  }
+  // the Engine works the open frontier too, in proportion to what it can do, and without a ceiling
+  if (E && st >= 2) { const pw = Math.min(0.22, (p / 40) * (Math.min(st, 5) / 5) * 0.03); A.gen.filter((n) => !A.done[n.id] && ready(A, n)).slice(0, 4).forEach((n) => { A.prog[n.id] = (A.prog[n.id] || 0) + pw / Math.pow(n.effort, 0.9); if (A.prog[n.id] >= 1) { A.done[n.id] = silent ? (dayNo || 1) : s.day; delete A.prog[n.id]; discovered(G, n, silent); } }); }
+  genDay(G, silent ? (dayNo || 1) : s.day);
+}
+
+function genAdd(A, n) { n.short = n.short || n.name; n.gen = true; n.k = n.k || 's'; A.gen.push(n); BY[n.id] = n; return n; }
+function genId(A) { A.genN = (A.genN || 0) + 1; return 'g' + A.genN; }
+// new questions arise
+function genDay(G, today) {
+  const A = G.career.s.academy, g = A.gen, s = { day: today ?? G.career.s.day }, { E, p } = engPow(G), open = g.filter((n) => !A.done[n.id]);
+  if (g.length > 140) { const old = g.filter((n) => A.done[n.id]).sort((a, b) => A.done[a.id] - A.done[b.id]).slice(0, g.length - 120); for (const n of old) { g.splice(g.indexOf(n), 1); A.genGone++; } }
+  if (open.length >= 12) return;
+  const power = 1 + p / 50, nDone = Object.keys(A.done).length;
+  if (chance(0.07 * power)) {
+    const have = {}; for (const n of g) if (n.seed != null) have[n.seed] = 1;
+    const ok = OPEN.map((x, i) => ({ x, i })).filter((o) => !have[o.i] && o.x[3].every((id) => !BY[id] || A.done[id]));
+    if (ok.length) { const o = pickR(ok), x = o.x; genAdd(A, { id: genId(A), f: x[1], name: x[0], effort: x[2], needs: x[3], fx: x[4], q: x[5], blurb: x[6], seed: o.i, by: E && chance(clamp(p / 160, 0, 0.6)) ? 'the Engine' : 'the people who work it', d: s.day, depth: 0 }); return; }
+  }
+  // an anomaly: the instruments disagree with the accepted model. Most are errors; some are new physics
+  if (open.filter((n) => n.anomaly).length < 2 && chance((0.004 + nDone / 20000) * power)) {
+    const insts = ['i_acc', 'i_ligo', 'i_tele', 'i_spec', 'i_seq', 'i_laser', 'i_em'].filter((id) => A.done[id]);
+    if (insts.length) {
+      const ins = BY[pickR(insts)], f = pickR(['phys', 'earth', 'chem', 'bio'].filter((x) => x !== 'earth' || A.done.a2)), sig = (3 + Math.random() * 3).toFixed(1), real = Math.random() < 0.55;
+      genAdd(A, { id: genId(A), f, name: `An anomaly in ${FIELDS[f].t.toLowerCase()}, seen with ${ins.name.toLowerCase()}`, short: `Anomaly in ${FIELDS[f].t.split(' ')[0].toLowerCase()}`, effort: 3 + Math.floor(Math.random() * 4), needs: [ins.id], fx: real ? pickR(['materials', 'energy', 'info', 'health', 'none']) : 'none',
+        q: `Two independent runs disagree with the accepted model by ${sig} sigma. Is it the instrument, or the world?`, blurb: `Measurements from ${ins.name.toLowerCase()} disagree with the best theory by ${sig} standard deviations, in two laboratories. Most such results are errors in the apparatus. Some are not.`, anomaly: true, real, by: 'the instruments', d: s.day, depth: 0 });
+      return;
+    }
+  }
+  // synthesis: two settled results from different fields, put together
+  if (chance(0.04 * power)) {
+    const done = g.filter((n) => A.done[n.id] && (n.depth || 0) < 40 && (!n.anomaly || n.real));
+    if (done.length >= 2) {
+      const a = pickR(done), b = pickR(done.filter((n) => n.id !== a.id && n.f !== a.f)); if (!b) return;
+      const key = [a.id, b.id].sort().join('+'); if (g.some((n) => n.syn === key)) return;
+      const d = Math.max(a.depth || 0, b.depth || 0) + 1, rt = (a.roots || [a.short || a.name]).concat(b.roots || [b.short || b.name]).filter((x, i, ar) => ar.indexOf(x) === i).slice(0, 2);
+      genAdd(A, { id: genId(A), f: b.f, name: `${rt[0]}, brought to ${(rt[1] || rt[0]).toLowerCase()}`, roots: rt, effort: Math.min(10, 4 + d), needs: [a.id, b.id], fx: pickR([a.fx, b.fx, 'none']), syn: key, depth: d,
+        q: `What does ${(a.short || a.name).toLowerCase()} say about ${(b.short || b.name).toLowerCase()}?`, blurb: `Two settled results, from ${FIELDS[a.f].t.toLowerCase()} and ${FIELDS[b.f].t.toLowerCase()}, brought to bear on each other. Nobody knows yet what comes of it.`, by: E && chance(clamp(p / 120, 0, 0.7)) ? 'the Engine' : 'a reader in the Academy', d: s.day });
+    }
+  }
+}
+
+// what a settled question does in the world
+const FX = {
+  c6: (G) => { const s = G.career.s; s.bread = clamp((s.bread ?? 2) - 0.02, 0.7, 2.6); },
+  b7: (G) => G.career.nudge('approval', 0.4, 0, 100),
+};
+const GEN_FX = {
+  energy: (G, sc, E) => { if (E) E.p = Math.min(E.p + 0.5 * sc, 1e6); const s = G.career.s; s.bread = clamp((s.bread ?? 2) - 0.006 * sc, 0.7, 2.6); },
+  food: (G, sc) => { const s = G.career.s; s.bread = clamp((s.bread ?? 2) - 0.025 * sc, 0.7, 2.6); },
+  climate: (G, sc) => G.career.nudge('approval', 0.2 * sc, 0, 100),
+  health: (G, sc) => G.career.nudge('approval', 0.3 * sc, 0, 100),
+  materials: (G, sc, E) => { if (E) E.p = Math.min(E.p + 0.3 * sc, 1e6); },
+  info: (G, sc, E) => { if (E) E.p = Math.min(E.p + 0.2 * sc, 1e6); },
+  safety: (G, sc, E) => { if (E) E.safety = Math.min(100, E.safety + 1.2 * sc); },
+  mind: (G, sc, E) => { if (E) E.p = Math.min(E.p + 0.4 * sc, 1e6); },
+  soc: (G, sc) => G.career.nudge('approval', 0.15 * sc, 0, 100),
+  none: () => {},
+};
+function discovered(G, n, silent) {
+  const A = G.career.s.academy, s = G.career.s, C = G.career;
+  if (!silent) try { FX[n.id]?.(G); } catch (e) { /* */ }
+  if (n.gen) {
+    const { E } = engPow(G), sc = n.effort / 6;
+    if (n.anomaly && !n.real) { if (!silent) C.wire(`The anomaly in ${FIELDS[n.f].t.toLowerCase()} was an error in the apparatus. The physics stands.`, 'The Academy'); }
+    else { if (!silent) try { (GEN_FX[n.fx] || GEN_FX.none)(G, sc, E); } catch (e) { /* */ } if (n.anomaly) { n.name = `A new effect in ${FIELDS[n.f].t.toLowerCase()}`; n.short = `New ${FIELDS[n.f].t.split(' ')[0].toLowerCase()} effect`; if (!silent) C.wire(`It was real: ${n.name} needs a new term in the theory.`, 'The Academy'); } }
+  }
+  if (silent) return;
+  A.log.unshift({ d: s.day, id: n.id, name: n.name }); if (A.log.length > 40) A.log.length = 40;
+  C.note(`The Academy: ${n.name} is settled.`);
+  if (n.effort >= 5) C.wire(`${n.name}: ${first(n.blurb)}`, 'The Academy');
+  if (n.effort >= 7 && s.day - (A.bigNote ?? -999) >= 21) { A.bigNote = s.day; G.phone?.push({ from: 'The Academy', text: `A discovery that will change the Republic: ${n.name}. ${n.blurb}` }); }
+  bus.emit('academy', n);
+}
+
+// what someone says of their own field, from what they know of it
+export function knows(G, p, id) { const A = store(G); if (!A.done[id]) return false; const n = BY[id]; if (fieldOf(p) === n.f) return true; return G.career.s.day - A.done[id] >= 8 + (hash('ik:' + (p.id ?? p.name) + id) % 10); }
+export function voice(G, p) {
+  try {
+    const A = store(G), s = G.career.s, f = fieldOf(p), F = FIELDS[f], fr = frontier(G, f)[0];
+    const recent = Object.keys(A.done).filter((id) => BY[id] && BY[id].f !== f && s.day - A.done[id] <= 25 && knows(G, p, id)).map((id) => BY[id]);
+    const r = Math.random();
+    if (recent.length && r < 0.3) { const n = pickR(recent); return `Have you heard? ${n.name} is settled now. ${first(n.blurb)}`; }
+    if (fr && r < 0.75) { const pct = Math.round(100 * (A.prog[fr.id] || 0)); return pickR([`I keep coming back to a question in ${F.t.toLowerCase()}: \u201c${fr.q}\u201d`, `In ${F.t.toLowerCase()} we are at \u201c${fr.name}\u201d${pct > 10 ? `, about ${Math.round(pct / 10) * 10}% of the way, if you believe the people doing it.` : ', and nobody will say it is close.'}`, `My own reading is ${F.t.toLowerCase()}. The open question is \u201c${fr.q}\u201d I do not expect to see it answered in my lifetime. I would like to be wrong.`]); }
+    const d = Object.keys(A.done).filter((id) => BY[id]?.f === f).map((id) => BY[id]); if (d.length) { const n = pickR(d); return `People forget that ${n.name.toLowerCase()} was once a question. ${n.q}`; }
+    return '';
+  } catch (e) { return ''; }
+}
+export function frontLine(G, p) { try { const f = fieldOf(p), fr = frontier(G, f)[0]; return fr ? `The field you follow most is ${FIELDS[f].t.toLowerCase()}; its open question now is \u201c${fr.q}\u201d (${fr.name}).` : ''; } catch (e) { return ''; } }
+export function explain(G, n) {
+  const A = store(G), done = !!A.done[n.id], pct = Math.round(100 * (A.prog[n.id] || 0)), pre = n.needs.filter((x) => BY[x] && !A.done[x]).map((x) => BY[x].name);
+  return `${n.blurb} ${done ? `Settled on day ${A.done[n.id]}.` : pre.length ? `The Republic has not got there: it still needs ${list(pre.slice(0, 3))}.` : `The Republic is working on it, about ${pct}% of the way.`} The open question: ${n.q}${n.by ? ` Posed by ${n.by}${n.d ? ', day ' + n.d : ''}.` : ''}`;
+}
+export function fund(G, f) {
+  const A = store(G), s = G.career.s;
+  if (!Number.isFinite(s.influence)) s.influence = Math.round(G.seed.you.influence ?? 40);
+  if (s.influence < 3) return 'That costs 3 influence, and you have less.';
+  s.influence -= 3; const cur = A.fund[f] && s.day <= A.fund[f].until ? A.fund[f].lvl : 0;
+  A.fund[f] = { lvl: Math.min(1.5, cur + 0.5), until: s.day + 25 };
+  G.career.note(`Funded ${FIELDS[f].t} at the Academy for twenty-five days.`);
+  return `${FIELDS[f].t} is funded for twenty-five days.`;
+}
+
+// the Academy on paper: for its own desk, and the phone
+export function academyView(G, body, opt = {}) {
+  const A = store(G), C = counts(G), s = G.career.s;
+  const total = NODES.length + A.gen.length + (A.genGone || 0), nd = Object.keys(A.done).length;
+  const head = (t) => el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, t);
+  const bar = (v) => el('span', { style: { display: 'inline-block', width: '70px', height: '5px', background: 'rgba(128,128,128,.25)', borderRadius: '3px', verticalAlign: 'middle', marginLeft: '6px' } }, el('i', { style: { display: 'block', width: Math.round(clamp(v, 0, 1) * 100) + '%', height: '100%', background: '#7a9', borderRadius: '3px' } }));
+  const say = el('div', { class: 'note', 'aria-live': 'polite', style: { minHeight: '1.2em', margin: '4px 0' } }, opt.msg || '');
+  const redraw = (msg) => { body.innerHTML = ''; academyView(G, body, { ...opt, msg }); };
+  body.append(el('p', { class: 'note', style: { margin: '0 0 6px' } }, `${nd} of ${total} questions settled. Mathematics, the physical sciences, life, mind, philosophy, society and the arts, all asking at once. Nothing the world allows is forbidden to be found; each answer waits for the ones before it. Funding a field speeds its nearest open questions for twenty-five days (3 influence; you have ${Math.round(s.influence ?? 0)}).`), say);
+  if (opt.sel && BY[opt.sel]) { const n = BY[opt.sel]; body.append(el('div', { style: { margin: '8px 0', padding: '8px 12px', borderLeft: '3px solid #c9a24a' } }, el('b', null, n.name), el('span', { style: { opacity: '.7' } }, ` (${FIELDS[n.f].t})`), el('p', { style: { margin: '4px 0', fontSize: '13.5px', lineHeight: '1.5' } }, explain(G, n)))); }
+  const groups = {}; for (const f of Object.keys(FIELDS)) (groups[FIELDS[f].g] = groups[FIELDS[f].g] || []).push(f);
+  for (const [g, fs] of Object.entries(groups)) {
+    body.append(head(g));
+    for (const f of fs) {
+      const fr = frontier(G, f).slice(0, 3), dn = NODES.filter((n) => n[1] === f && A.done[n[0]]).length + A.gen.filter((n) => n.f === f && A.done[n.id]).length, tot = NODES.filter((n) => n[1] === f).length + A.gen.filter((n) => n.f === f).length, fu = A.fund[f] && s.day <= A.fund[f].until;
+      const box = el('div', { style: { margin: '6px 0', padding: '4px 10px', borderLeft: '3px solid rgba(232,207,150,.3)' } },
+        el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, el('b', { style: { flex: '1' } }, FIELDS[f].t, el('span', { style: { opacity: '.6', fontWeight: '400', fontSize: '12px' } }, ` · ${C[f]} people · ${dn} of ${tot} settled${fu ? ' · funded' : ''}`)),
+          el('button', { class: 'btn small', onclick: () => redraw(fund(G, f)) }, 'Fund (3)')));
+      if (fr.length) for (const n of fr) box.append(el('div', { style: { fontSize: '12.5px', opacity: '.85' } }, el('a', { href: '#', style: { color: 'inherit' }, onclick: (e) => { e.preventDefault(); body.innerHTML = ''; academyView(G, body, { ...opt, sel: n.id }); body.scrollTop = 0; } }, (n.k === 'i' ? '\u2699 ' : n.anomaly ? '\u26a0 ' : n.gen ? '\u2726 ' : '') + n.name), bar(A.prog[n.id] || 0)));
+      else box.append(el('div', { style: { fontSize: '12px', opacity: '.7' } }, dn === tot ? 'Everything in reach has been settled.' : 'Waiting on other fields.'));
+      body.append(box);
+    }
+  }
+  if (A.log.length) { body.append(head('Lately settled')); for (const x of A.log.slice(0, 8)) body.append(el('div', { style: { fontSize: '13px', margin: '2px 0' } }, el('b', null, `Day ${x.d} `), x.name || BY[x.id]?.name || x.id)); }
+}
+export function academySheet(G) {
+  return G.ui.sheet((doc, done) => {
+    doc.append(el('div', { class: 'kick' }, 'What the Republic is working out'), el('h2', null, 'The Academy'));
+    const body = el('div'); doc.append(body); academyView(G, body);
+    doc.append(el('div', { class: 'acts', style: { marginTop: '14px' } }, el('button', { class: 'btn primary', onclick: () => done(null) }, 'Leave the desk')));
+  }, { dark: true });
+}
+
+// fellows of the Academy: people with a field of their own, at the reading tables by day
+const FIRST = ['Agathe', 'Benedikt', 'Clara', 'Dmitri', 'Elske', 'Florian', 'Greta', 'Hendrik', 'Ilse', 'Jonas', 'Katrien', 'Lorenz', 'Margit', 'Nils', 'Odile', 'Pieter', 'Rosalind', 'Søren', 'Theda', 'Ulrich', 'Vera', 'Willem'];
+const LAST = ['Aalders', 'Brandt', 'Castell', 'Dekker', 'Engel', 'Fontaine', 'Graaf', 'Hollis', 'Iversen', 'Janssen', 'Kessler', 'Lindqvist', 'Marchetti', 'Nordin', 'Oosterhuis', 'Prins', 'Quist', 'Rademaker', 'Sauer', 'Tamm', 'Uhl', 'Vos'];
+export function startAcademy(G) {
+  store(G);
+  bus.on('newday', () => { try { step(G); } catch (e) { console.warn('academy day', e); } });
+  const cast = G.cast, ac = G.city?.academy, seats = G.city?.academySeats || [];
+  if (!cast || !ac || !seats.length) return;
+  const fs = Object.keys(FIELDS), exit = { ...ac.street };
+  for (let i = 0; i < 6; i++) {
+    const r = rng('fellow' + i), fem = r() < 0.5;
+    let name = `${FIRST[Math.floor(r() * FIRST.length)]} ${LAST[Math.floor(r() * LAST.length)]}`;
+    const f = fs[(i * 5 + 3) % fs.length], seat = seats[(i * 7) % seats.length];
+    const n = cast.spawn({ id: 'fellow:' + i, name, title: `Fellow of the Academy · ${FIELDS[f].t}`, role: 'worker', seed: 15000 + i * 37, party: 'IND', x: seat.x, y: ac.y, z: seat.z, look: randomLook(15000 + i * 37, { fem }) });
+    if (!n.p) continue;
+    n.p.name = name; n.p.role = `Fellow of the Academy, in ${FIELDS[f].t.toLowerCase()}`; n.p.field = f; n.fellow = { f };
+    n.p.lines = n.p.lines || {}; n.p.lines.bio = `${name}, a fellow of the Academy. Works in ${FIELDS[f].t.toLowerCase()}, at the long tables under the dome.`;
+    const st = 8 + (i % 3) * 0.5, en = 17 + (i % 4) * 0.5, gone = { type: 'gone', key: 'fgone' + i, exit, enter: exit };
+    n.job = { trade: `fellow of the Academy in ${FIELDS[f].t.toLowerCase()}`, doing: 'reading and writing at the long tables', place: 'the Academy', kind: null, start: st, end: en, home: 'rooms near the Academy', g: { work: { type: 'seat', key: 'fseat' + i, seat, enter: exit }, lunch: null, eve: null, home: gone, bed: gone }, eveWhat: 'gone home' };
+    try { const g = cast.goalFor(n, cast.minute ?? G.clock.minute); n.placeAt(g.type === 'gone' ? { ...g, x: exit.x, y: exit.y, z: exit.z } : g); } catch (e) { /* */ }
+  }
+}

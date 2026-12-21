@@ -105,6 +105,8 @@ export function topicsFor(G, n) {
     T('gossip', 'What are you hearing?', gossip(G, r));
     if (billNow(G)) T('bill', `What do you make of the ${billNow(G).title}?`, opinion(G, n, 'bill'));
   }
+  // the Academy: a fellow's own field, and what anyone has heard of what is being found out
+  try { const v = academyVoice(G, p); if (v) T('academy', n.fellow ? 'What are you working on?' : 'What is the Academy finding out?', v); } catch (e) { }
   // what anyone may be asked
   const subj = pick(r, ['bread', 'realm', 'storm', 'you', 'bill']);
   T('think', 'What do you make of things?', opinion(G, n, subj));
@@ -119,6 +121,8 @@ function gossip(G, r) {
   return `They say ${m.name} is ${/^I /.test(t) ? 'going round telling people: \u201c' + t.slice(0, 140) + '\u201d' : 'saying this: \u201c' + t.slice(0, 140) + '\u201d'}. I only carry the papers, ${sir(G)}.`;
 }
 const cap = (t) => String(t || '').replace(/^./, (c) => c.toUpperCase());
+let academyVoice = () => '';
+import('./academy.js').then((m) => { academyVoice = m.voice; }).catch(() => { });
 
 // ------------------------------------------------------------------ memory of every conversation
 export function logTalk(G, n, k, q) {

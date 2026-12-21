@@ -1,6 +1,7 @@
 // The capital around the Capitol, the road out, and Esopus.
 import * as THREE from 'three';
 import { G, signTexture, partyFlagTexture } from './furniture.js';
+import { girandole } from './palace.js';
 import { weather } from './materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../util.js';
@@ -162,6 +163,7 @@ export function buildCity(B, M) {
     if (Math.abs(cz) < half + 12 && cx > RX1) continue; // the avenue
     if (cx > 214 && cx < 250 && cz < 0 && cz > -70) continue; // the Residence block
     if (cz > 120 && cz < 200 && cx > -70 && cx < 50) continue; // the Cannon building
+    if (cx === -192 && cz === 0) { walk(cx - half, cz - half, cx + half, cz + half, 'pavers'); buildAcademy(B, P, out); } else
     blockAt(cx - half, cz - half, cx + half, cz + half);
     road(cx - half - 6, cz - half - 6, cx + half + 6, cz - half);
     road(cx - half - 6, cz - half, cx - half, cz + half + 6);
@@ -669,4 +671,95 @@ function buildFlood(B, M, E, river) {
     // is a point standing in the water on the wharf?
     wet(p) { return level > 0.3 && Math.abs(p.z) < fz && p.x > edge(p.z) + 0.8 && p.x < fx1 && p.y > 0.45 && p.y < 0.9; },
   };
+}
+
+// ---------------- the Academy: its own building, west of the Capitol ring ----------------
+// A stone hall on a podium: a portico of six columns under a pediment facing the ring road, a dome over the reading room.
+// Inside, two tiers of bookcases, long reading tables with green lamps, an armillary sphere, the blackboard, and the
+// Academy's desk, where what the Republic is working out can be read and funded.
+function buildAcademy(B, P, out) {
+  const X0 = -214, X1 = -186, Z0 = -20, Z1 = 20, Y = 1.35, H = 9;
+  // podium, with its steps down to the forecourt
+  B.box(X0 - 2, 0.15, Z0 - 2, X1 + 1, Y, Z1 + 2, 'ashlar');
+  B.box(X1 + 1, 0.15, -10, X1 + 4.6, Y, 10, 'ashlar');
+  B.stairs('x', X1 + 10.4, X1 + 4.6, -9, 9, 0.15, Y, 'ashlar');
+  // the hall
+  const sh = B.roomShell(X0, Z0, X1, Z1, Y, H, 'creamWall', { e: [D(0, 3.2, 4.6)] }, { floor: 'parquetV', ceiling: 'ceiling', wainscot: 'woodDark', wainscotH: 1.0, cornice: 'giltSoft', trim: 'giltSoft' });
+  // the stone outside it, the cornice, the roof and the dome
+  B.box(X0 - 0.5, Y, Z0 - 0.5, X1 + 0.5, Y + H + 0.4, Z0, 'ashlar', { collide: false });
+  B.box(X0 - 0.5, Y, Z1, X1 + 0.5, Y + H + 0.4, Z1 + 0.5, 'ashlar', { collide: false });
+  B.box(X0 - 0.5, Y, Z0, X0, Y + H + 0.4, Z1, 'ashlar', { collide: false });
+  B.box(X1, Y + 4.6, Z0, X1 + 0.5, Y + H + 0.4, Z1, 'ashlar', { collide: false });
+  B.box(X1, Y, Z0, X1 + 0.5, Y + 4.6, -1.6, 'ashlar', { collide: false }); B.box(X1, Y, 1.6, X1 + 0.5, Y + 4.6, Z1, 'ashlar', { collide: false });
+  B.box(X0 - 1.1, Y + H + 0.4, Z0 - 1.1, X1 + 1.1, Y + H + 1.1, Z1 + 1.1, 'ashlar', { collide: false });
+  B.box(X0 - 0.6, Y + H + 1.1, Z0 - 0.6, X1 + 0.6, Y + H + 1.5, Z1 + 0.6, 'roofSlate', { collide: false });
+  { const cx = (X0 + X1) / 2, top = Y + H + 1.5;
+    const drum = new THREE.CylinderGeometry(7.2, 7.2, 3, 32, 1, true); drum.translate(cx, top + 1.5, 0); B.addGeo(drum, 'ashlar', false);
+    const dome = new THREE.SphereGeometry(7.4, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2); dome.translate(cx, top + 3, 0); B.addGeo(dome, 'roofCopper', false);
+    const lan = new THREE.CylinderGeometry(0.9, 1.1, 2.2, 12); lan.translate(cx, top + 11.4, 0); B.addGeo(lan, 'ashlar', false);
+    const ball = new THREE.SphereGeometry(0.5, 12, 8); ball.translate(cx, top + 13, 0); B.addGeo(ball, 'giltSoft', false);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; B.box(cx + Math.cos(a) * 7.25 - 0.4, top + 0.6, Math.sin(a) * 7.25 - 0.4, cx + Math.cos(a) * 7.25 + 0.4, top + 2.6, Math.sin(a) * 7.25 + 0.4, 'window', { collide: false, cast: false }); } }
+  // tall windows down both long sides, inside and out
+  for (let x = X0 + 3.5; x <= X1 - 3; x += 4.4) for (const [z, dz] of [[Z0 - 0.52, -1], [Z1 + 0.5, 1]]) {
+    B.box(x - 0.9, Y + 2.6, z, x + 0.9, Y + 7.6, z + 0.04 * dz, 'window', { collide: false, cast: false });
+    B.box(x - 1.1, Y + 7.6, z - 0.1 * (dz < 0 ? 1 : 0), x + 1.1, Y + 8.0, z + 0.12 * dz, 'ashlar', { collide: false, cast: false });
+    const zi = dz < 0 ? sh.iz0 + 0.02 : sh.iz1 - 0.02; B.box(x - 0.9, Y + 5.0, zi, x + 0.9, Y + 7.6, zi + 0.02 * -dz, 'window', { collide: false, cast: false });
+  }
+  // the portico: six columns, the entablature, the pediment and the name
+  const PX = X1 + 3.6;
+  for (let z = -7.5; z <= 7.5; z += 3) B.column(PX, z, Y, 8.4, 0.5, 'marbleWall');
+  B.box(X1 + 0.5, Y + 8.4, -9, PX + 0.9, Y + 9.6, 9, 'ashlar', { collide: false });
+  { const sh2 = new THREE.Shape(); sh2.moveTo(-9.4, 0); sh2.lineTo(9.4, 0); sh2.lineTo(0, 2.7); sh2.closePath();
+    const depth = PX + 0.9 - (X1 + 0.5), g = new THREE.ExtrudeGeometry(sh2, { depth, bevelEnabled: false }); g.rotateY(Math.PI / 2); g.translate(X1 + 0.5, Y + 9.6, 0); B.addGeo(g, 'ashlar', false);
+    const rim = new THREE.ExtrudeGeometry((() => { const t = new THREE.Shape(); t.moveTo(-9.7, -0.05); t.lineTo(9.7, -0.05); t.lineTo(0, 2.95); t.closePath(); const h = new THREE.Path(); h.moveTo(-9.1, 0.12); h.lineTo(9.1, 0.12); h.lineTo(0, 2.5); h.closePath(); t.holes.push(h); return t; })(), { depth: 0.3, bevelEnabled: false });
+    rim.rotateY(Math.PI / 2); rim.translate(PX + 0.9, Y + 9.6, 0); B.addGeo(rim, 'marbleWall', false); }
+  B.box(X1 + 0.5, Y, -9, PX + 0.9, Y + 0.05, 9, 'marbleWall', { collide: false, cast: false });
+  { const tex = signTexture(['THE ACADEMY'], { w: 1024, h: 128, bg: '#d9cfb8', fg: '#3a2f20', size: 72, font: 'Georgia, serif' });
+    const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }); const pl = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.1), m);
+    pl.position.set(PX + 0.92, Y + 9.0, 0); pl.rotation.y = Math.PI / 2; B.extra.push(pl); }
+  // bookcases in two tiers on the long walls, and either side of the blackboard
+  for (let x = X0 + 2.2; x <= X1 - 2.6; x += 1.85) for (const [z, ry] of [[sh.iz0 + 0.22, 0], [sh.iz1 - 0.22, Math.PI]]) for (const y of [Y, Y + 2.42]) {
+    if (y > Y && ((x - X0) % 4.4) < 0.2) continue;
+    B.instance('shelf', G.shelf, 'woodDark', x, y, z, ry); B.instance('books', G.books, (Math.round(x) % 3) ? 'fabricRed' : 'leatherGreen', x, y, z, ry);
+  }
+  P.addBox(X0 + 1.2, Y, sh.iz0, X1 - 1.6, Y + 2.4, sh.iz0 + 0.45, 'shelf'); P.addBox(X0 + 1.2, Y, sh.iz1 - 0.45, X1 - 1.6, Y + 2.4, sh.iz1, 'shelf');
+  B.box(X0 + 0.4, Y + 2.42, sh.iz0, X1 - 1.6, Y + 2.5, sh.iz0 + 0.6, 'woodDark', { collide: false }); B.box(X0 + 0.4, Y + 2.42, sh.iz1 - 0.6, X1 - 1.6, Y + 2.5, sh.iz1, 'woodDark', { collide: false });
+  for (const z of [-11, -8.9, 8.9, 11]) { B.instance('shelf', G.shelf, 'woodDark', sh.ix0 + 0.22, Y, z, Math.PI / 2); B.instance('books', G.books, 'fabricRed', sh.ix0 + 0.22, Y, z, Math.PI / 2); }
+  // the blackboard, with the morning's working still on it
+  B.box(sh.ix0 + 0.02, Y + 1.0, -5.5, sh.ix0 + 0.1, Y + 3.6, 5.5, 'woodDark', { collide: false });
+  { const tex = signTexture(['∇·E = ρ/ε₀     S = k log W     iħ ∂ψ/∂t = Ĥψ', 'P(A|B) = P(B|A)P(A)/P(B)     e^{iπ} + 1 = 0', 'What is a measurement?   —   Can experience be measured?'], { w: 2048, h: 512, bg: '#1f2a24', fg: '#e8e6dc', size: 64, font: 'Georgia, serif' });
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(10.6, 2.4), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 })); pl.position.set(sh.ix0 + 0.12, Y + 2.3, 0); pl.rotation.y = Math.PI / 2; B.extra.push(pl); }
+  // the Academy's desk, before the blackboard
+  B.instance('bureau', G.desk, 'woodDark', X0 + 4.2, Y, 0, -Math.PI / 2, 1.6, 1, 1.4); P.addBox(X0 + 3.6, Y, -0.9, X0 + 4.8, Y + 0.8, 0.9, 'desk');
+  B.box(X0 + 4.0, Y + 0.8, -0.5, X0 + 4.4, Y + 0.84, 0.2, 'paper', { collide: false, cast: false });
+  B.spot({ kind: 'academy', x: X0 + 5.2, y: Y + 1.1, z: 0, r: 2.4, room: 'academy', label: 'The Academy: what the Republic is working out' });
+  // three long reading tables with green lamps, chairs both sides
+  out.academySeats = [];
+  for (const z of [-8, 0, 8]) {
+    if (z === 0) continue;
+    const ax0 = X0 + 8, ax1 = X1 - 5;
+    B.box(ax0, Y + 0.74, z - 0.75, ax1, Y + 0.8, z + 0.75, 'woodDark'); B.box(ax0 + 0.15, Y + 0.8, z - 0.6, ax1 - 0.15, Y + 0.81, z + 0.6, 'leatherGreen', { collide: false, cast: false });
+    for (const x of [ax0 + 0.3, ax1 - 0.3, (ax0 + ax1) / 2]) for (const dz of [-0.6, 0.6]) B.box(x - 0.06, Y, z + dz - 0.06, x + 0.06, Y + 0.74, z + dz + 0.06, 'woodDark', { collide: false });
+    P.addBox(ax0, Y, z - 0.75, ax1, Y + 0.8, z + 0.75, 'table');
+    for (let x = ax0 + 0.9; x < ax1 - 0.5; x += 1.5) {
+      for (const [dz, ry] of [[-1.15, 0], [1.15, Math.PI]]) { B.instance('chair', G.chair, 'leather', x, Y, z + dz, ry); out.academySeats.push(B.seat(x, Y + 0.46, z + dz, ry, 'academy', 'chair')); }
+      if (Math.round((x - ax0) / 1.5) % 2 === 0) { B.box(x - 0.03, Y + 0.81, z - 0.03, x + 0.03, Y + 1.2, z + 0.03, 'brass', { collide: false, cast: false }); B.box(x - 0.24, Y + 1.2, z - 0.09, x + 0.24, Y + 1.32, z + 0.09, 'leatherGreen', { collide: false, cast: false }); }
+    }
+    B.light((ax0 + ax1) / 2, Y + 1.6, z, 0xffd9a0, 10, 7, 'academy');
+  }
+  // the armillary sphere in the middle of the room
+  { const cx = -199, cy = Y + 2.2;
+    B.box(cx - 0.6, Y, -0.6, cx + 0.6, Y + 0.25, 0.6, 'marbleWall'); B.box(cx - 0.12, Y + 0.25, -0.12, cx + 0.12, cy - 0.9, 0.12, 'giltSoft', { collide: false });
+    P.addCyl(cx, 0, 0.7, Y, Y + 3, 'globe');
+    for (const [rx, rz] of [[Math.PI / 2, 0], [0, 0], [Math.PI / 2, Math.PI / 2], [0.41, 0.3]]) { const t = new THREE.TorusGeometry(0.9, 0.03, 8, 48); t.rotateX(rx); t.rotateZ(rz); t.translate(cx, cy, 0); B.addGeo(t, 'giltSoft', false); }
+    const e = new THREE.SphereGeometry(0.22, 16, 12); e.translate(cx, cy, 0); B.addGeo(e, 'carpetGreen', false); }
+  // light: chandeliers down the room, daylight through the dome
+  for (const x of [-207, -199, -191]) girandole(B, x, Y + H - 0.4, 0, 'academy', 1.1, 34, 18);
+  B.light(-200, Y + H - 1, -10, 0xfff1dc, 18, 16, 'academy'); B.light(-200, Y + H - 1, 10, 0xfff1dc, 18, 16, 'academy');
+  B.room('academy', 'The Academy', 'Where the Republic asks its questions', X0, Z0, X1, Z1, Y, Y + H, { reverb: 0.5, surface: 'wood', pri: 2 });
+  B.room('academyPortico', 'The Academy', 'On the steps', X1, -10, X1 + 11, 10, 0.1, Y + 9, { indoor: false, reverb: 0.15, surface: 'stone', pri: 1 });
+  B.node('acSt', X1 + 12, 0.15, 0); B.node('acD', X1 + 2.5, Y, 0); B.node('ac1', X1 - 3, Y, 0); B.node('ac2', -199, Y, -4); B.node('ac3', -199, Y, 4); B.node('ac4', X0 + 6, Y, 0);
+  B.node('acNE', X1 - 3.5, Y, -11.5); B.node('acSE', X1 - 3.5, Y, 11.5); B.node('ac5', -199, Y, -11.5); B.node('ac6', -199, Y, 11.5); B.node('ac7', X0 + 6, Y, -11.5); B.node('ac8', X0 + 6, Y, 11.5);
+  B.link('acSt', 'acD', 'ac1', 'ac2', 'ac4', 'ac3', 'ac1'); B.link('ac1', 'acNE', 'ac5', 'ac7', 'ac4'); B.link('ac1', 'acSE', 'ac6', 'ac8', 'ac4');
+  out.academy = { door: { x: X1 + 2.5, y: Y, z: 0 }, street: { x: X1 + 12, y: 0.15, z: 0 }, desk: { x: X0 + 5.2, y: Y, z: 0 }, y: Y };
 }
