@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>One Nation, Under, ME. Next Gen</title>
+<link rel="icon" href="assets/onu-icon.png">
 <meta name="claude:search" content="A third-person political life game in a fictional republic's Capitol, rebuilt with real-time lighting, weather, physics and procedurally animated characters. Walk the halls, talk to members in their own words, whip a roll call, sign or veto acts at your desk, and drive out to a home town. An open-world political simulator and sandbox.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
@@ -35,6 +36,8 @@ kbd{font-family:var(--sans);font-size:11px;border:1px solid rgba(255,255,255,.35
 #boot h1{font-family:var(--serif);font-weight:400;font-size:clamp(30px,6vw,54px);letter-spacing:.02em;margin:0 0 6px;color:#f3ead6}
 #boot h1 span{color:var(--gold)}
 #boot .sub{color:var(--dim);font-size:14px;letter-spacing:.18em;text-transform:uppercase;margin-bottom:26px}
+#boot .logo{display:block;width:min(420px,78vw);height:auto;margin:0 auto 10px;border-radius:10px}
+#boot h1.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #boot .seal{width:84px;height:84px;margin:0 auto 18px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center}
 #boot .bar{height:3px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;margin:20px auto 10px;max-width:360px}
 #boot .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--gold2));transition:width .25s}
@@ -283,8 +286,8 @@ body.touch #hud-tl{pointer-events:auto;cursor:pointer}
   <div id="fade"></div>
   <div id="boot">
     <div class="card">
-      <div class="seal" aria-hidden="true"><svg width="54" height="54" viewBox="0 0 54 54"><circle cx="27" cy="27" r="25" fill="none" stroke="#c9a45c" stroke-width="1"/><path d="M27 9 L31 22 L45 22 L34 30 L38 44 L27 36 L16 44 L20 30 L9 22 L23 22 Z" fill="none" stroke="#e8cf96" stroke-width="1.2"/></svg></div>
-      <h1>One Nation, Under, <span>ME.</span></h1>
+      <img class="logo" src="assets/onu-logo.jpg" alt="One Nation, Under, ME." width="960" height="640">
+      <h1 class="vh">One Nation, Under, ME.</h1>
       <div class="sub">Next Gen</div>
       <div class="bar"><i id="boot-bar"></i></div>
       <div class="stage" id="boot-stage">Opening the doors…</div>
