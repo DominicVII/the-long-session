@@ -85,7 +85,7 @@ async function converse(G, n) {
       const stopP = ui.say({ name, role, rel: header(), you: `You: ${i.text}`, line: '…', note: ltState(), choices: [{ t: 'Stop waiting' }] }).then(() => { LT.abort(); return null; });
       n.speak(30);
       const u = p && M ? M.intentOf(i.text) : null;
-      if (u) { M.train(p, u); M.remember(p, 'experience', `${G.title === 'President' ? 'The President' : 'The ' + G.title} said to me: \u201c${i.text.slice(0, 120)}\u201d`); if (n.id != null) { const d = { praise: 3, apology: 2, agree: 2, offer: 2, insult: -6, threat: -7, disagree: -1 }[u.intent] || 0; if (d) C.bumpRel(n.id, d, d > 0 ? 1 : -1); } }
+      if (u) { M.train(p, u); M.remember(p, 'experience', `${G.seed.you.name} said to me: \u201c${i.text.slice(0, 120)}\u201d`); if (n.id != null) { const d = { praise: 3, apology: 2, agree: 2, offer: 2, insult: -6, threat: -7, disagree: -1 }[u.intent] || 0; if (d) C.bumpRel(n.id, d, d > 0 ? 1 : -1); } }
       const r = (await Promise.race([LT.reply(n, i.text, (t) => ui.setLine(t)), stopP])) || { live: false, text: LT.offline(n, i.text), why: 'You stopped waiting.' };
       n.speak(Math.min(5, 0.8 + r.text.length * 0.02)); G.voices?.say(n, r.text);
       line = r.text; youSaid = `You: ${i.text}`;

@@ -6,6 +6,7 @@ import { h2, kick, p, acts, btn } from '../ui/ui.js';
 import { REALMS } from './state.js';
 import { shortBill } from './talk.js';
 import * as SC from './scenes.js';
+import * as CA from './careers.js';
 import { engineRoom } from './engine.js';
 
 const Y = 3;
@@ -15,6 +16,8 @@ export class Director {
   constructor(G) {
     this.G = G; const { B, cap, scene } = G;
     this.spots = B.spots.slice();
+    this.spots.push({ kind: 'hearing', x: 23, y: 3.9, z: -14.5, r: 2.6, room: 'committee', label: 'Sit the committee hearing' });
+    { const f4 = G.city?.cannon?.floor4; if (f4) this.spots.push({ kind: 'mydesk', x: -1, y: f4.y + 0.9, z: 159, r: 2.8, room: 'office', label: 'Sit at your own desk' }); }
     const k = cap.bronzeKneel;
     this.spots.push({ kind: 'rite', x: k.x, y: k.y + 1, z: k.z, r: 1.7, room: 'corridor', label: 'Kneel before the First Consul' });
     // relic cases: one brass plate per room that has relics
@@ -105,12 +108,17 @@ export class Director {
       if (Math.abs(pos.y + 1 - s.y) > 2.2) continue;
       const d = Math.hypot(s.x - pos.x, s.z - pos.z); if (d > s.r || d >= bd) continue;
       if (s.kind === 'cabinet' && this.G.career.goal('cabinet')?.done) continue;
+      if ((s.kind === 'cabinet') && !this.G.isHead) continue;
+      if (s.kind === 'hearing' && !['house', 'senate'].includes(this.G.career.s.office)) continue;
+      if (s.kind === 'mydesk' && this.G.isHead) continue;
       best = s; bd = d;
     }
     return best;
   }
   label(sp) {
     const s = this.G.career.s;
+    if (sp.kind === 'desk' && !this.G.isHead) return `The ${this.G.headTitle}\u2019s desk`;
+    if (sp.kind === 'block' && sp.key === 'counter' && s.office === 'gov') return `Your office as Governor${s.stateDesk?.length ? ' \u00b7 ' + s.stateDesk.length + ' acts to sign' : ''}`;
     if (sp.kind === 'desk') return s.desk.length ? (s.desk.length > 1 ? `Sign the ${s.desk.length} acts on your desk` : `Sign the ${s.desk[0].title}`) : 'Sit at the Desk';
     if (sp.kind === 'relic') { const L = SC.relicsFor(this.G, sp.room), seen = L.filter(r => s.relics.includes(r.i)).length; return `Read the relics (${seen}/${L.length})`; }
     if (sp.kind === 'house') { const hh = this.G.seed.town?.hh?.[sp.i]; return hh ? `Knock at the ${hh.fam} house` : 'Knock'; }
@@ -121,7 +129,9 @@ export class Director {
   async use(sp) {
     const G = this.G;
     switch (sp.kind) {
-      case 'desk': return SC.deskScene(G);
+      case 'desk': if (!G.isHead) { G.ui.toast(`That is the ${G.headTitle}\u2019s desk, and ${G.career.s.headName || 'they'} will not thank you for sitting at it. Your own is in Office 416, Cannon Building.`, 6000); return; } return SC.deskScene(G);
+      case 'mydesk': return CA.officeDesk(G);
+      case 'hearing': return CA.hearing(G);
       case 'cabinet': return SC.cabinetScene(G);
       case 'engine': return engineRoom(G);
       case 'gallery': return SC.galleryScene(G);
@@ -129,7 +139,7 @@ export class Director {
       case 'buffet': case 'pantry': return SC.eatScene(G, sp);
       case 'bed': return SC.bedScene(G);
       case 'elevator': return SC.liftScene(G, sp);
-      case 'block': return SC.blockScene(G, sp);
+      case 'block': if (sp.key === 'counter' && await CA.governorDesk(G)) return; return SC.blockScene(G, sp);
       case 'house': return SC.houseScene(G, sp);
       case 'rite': return SC.riteScene(G);
       case 'relic': return SC.relicScene(G, sp);
@@ -289,6 +299,7 @@ export class Director {
         if (open.length) doc.append(p('Left undone: ' + open.join('; ') + '.', { fontSize: '14px', opacity: '0.8' }));
         doc.append(acts(btn(`Sleep · day ${s.day + 1}`, () => done(), 'primary')));
       }, { closable: false });
+      if (s.election && s.day >= s.election.day) await CA.electionNight(G);
       C.newDay();
       s.dayStart = { approval: s.approval, mood: s.mood, cash: s.cash, standing: s.standing };
       G.clock.day = s.day; G.clock.minute = s.minute; this.last = s.minute; G.clock.paused = false;

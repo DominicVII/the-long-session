@@ -28,6 +28,7 @@ import { LiveTalk } from './game/livetalk.js';
 import { Minds } from './game/minds.js';
 import { Voices } from './game/voices.js';
 import { startPadNav } from './ui/padnav.js';
+import { careerOf, applyTitle, officeGoals, headSigns } from './game/careers.js';
 import { liveTalkPanel } from './ui/ltpanel.js';
 import { Phone } from './ui/phone.js';
 import { Menu } from './ui/menu.js';
@@ -66,9 +67,11 @@ async function boot() {
   const crown = /monarch|crown|king/i.test(seed.nation.form || '');
   G.title = seed.you.office && seed.you.office !== 'pres' ? (seed.you.role || 'Member of the House') : crown ? 'Sovereign' : 'President';
   G.address = G.title === 'Sovereign' ? 'Your Majesty' : G.title === 'President' ? 'Mr. President' : 'sir';
-  if (G.title !== 'President') {
-    // every line on screen is written for a President; put the right style on it as it appears
-    const fix = (t) => t.replace(/(Mr\.|Madam) President/g, G.address).replace(/\bPresident(?= [A-Z])/g, G.title).replace(/\b([Tt]he|a) President\b/g, `$1 ${G.title}`).replace(/\bPresident\b/g, G.title);
+  G.headTitle = crown ? 'Sovereign' : 'President'; G.isHead = true;
+  {
+    // every line on screen is written for a President; put the right style on it as it appears: what you are
+    // called when it is you being addressed, and the head of state's own title when it is them being spoken of
+    const fix = (t) => { if (G.isHead && G.title === 'President') return t; const ht = G.isHead ? G.title : G.headTitle; return t.replace(/(Mr\.|Madam) President/g, G.address).replace(/\bPresident(?= [A-Z])/g, ht).replace(/\b([Tt]he|a) President\b/g, `$1 ${ht}`).replace(/\bPresident\b/g, ht); };
     const walk = (n) => { if (n.nodeType === 3) { if (n.nodeValue.includes('President')) { const v = fix(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } } else if (n.nodeType === 1 && n.tagName !== 'SCRIPT' && n.tagName !== 'STYLE') for (const c of n.childNodes) walk(c); };
     new MutationObserver((ms) => { for (const m of ms) { if (m.type === 'characterData') walk(m.target); else for (const n of m.addedNodes) walk(n); } }).observe(document.body, { childList: true, subtree: true, characterData: true });
     G.styleText = fix;
@@ -156,6 +159,9 @@ async function boot() {
   await step(0.84, 'Finding you…');
   const saved = await savedP;
   G.career = new Career(seed, saved?.career || null);
+  // whatever office you hold decides what you are called and what your day asks of you
+  G.wireCareer = () => { const s0 = careerOf(G); G.career.officeGoals = (st) => { headSigns(G, st); officeGoals(G, st); }; if (!s0._officeInit) { s0._officeInit = 1; if (s0.office !== 'sov') officeGoals(G, s0); } applyTitle(G); };
+  G.wireCareer();
   saver.loadedAt = saved?.at || 0;
   G.minds = new Minds(G); G.voices = new Voices(G); G.livetalk = new LiveTalk(G); G.housePanels = (t) => housePanels(G, t); G.livetalk.probe().catch(() => {});
   city.flood?.set(G.career.s.flood);
@@ -232,7 +238,7 @@ async function boot() {
   $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261221k'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261221l'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -570,7 +576,7 @@ async function boot() {
     await ui.fade(true, 500);
     if (car.driving) exitCar(true);
     if (why === 'fresh') { await saver.wipe(); phone.notes.length = 0; }
-    G.career = new Career(seed, sv?.career || null); for (const n of cast.list) if (n.p) G.career.know(n.p); G.minds = new Minds(G);
+    G.career = new Career(seed, sv?.career || null); for (const n of cast.list) if (n.p) G.career.know(n.p); G.minds = new Minds(G); G.wireCareer();
     saver.loadedAt = sv?.at || Date.now();
     clock.day = G.career.s.day; clock.minute = sv?.career?.minute ?? G.career.s.minute; clock.speed = 1; clock.paused = false;
     director.last = clock.minute; director.rolling = null; director.ending = false; director.boardKey = ''; director.drawBoard();

@@ -150,7 +150,79 @@ export class Minds {
       }
     }
   }
-  post(p, t, k = 'human') { const v = { by: p ? p.id : 0, t: String(t).slice(0, 280), day: this.s.day, at: this.G.career.time(), k, backs: 0, mine: !p }; this.s.vox.unshift(v); if (this.s.vox.length > 80) this.s.vox.length = 80; this.cite(v); bus.emit('vox', v); return v; }
+  post(p, t, k = 'human', extra = {}) {
+    const s = this.s; s.voxId = (s.voxId || 0) + 1;
+    const v = { id: s.voxId, by: p ? p.id : 0, t: String(t).slice(0, 280), day: s.day, at: this.G.career.time(), min: this.absMin(), k, likes: 0, dislikes: 0, reposts: 0, replies: [], who: {}, you: {}, mine: !p, ...extra };
+    s.vox.unshift(v); if (s.vox.length > 120) s.vox.length = 120; this.cite(v); bus.emit('vox', v); return v;
+  }
+  absMin() { return this.s.day * 1440 + ((this.G.clock?.minute ?? 0) % 1440); }
+  // ---------------------------------------------------------------- Vox, live: people read the feed all day, and
+  // like, dislike, repost and answer what they read, in their own temper, and keep answering when answered
+  postBy(v) { return v.mine ? null : this.G.career.person(v.by); }
+  // how someone takes a post: their own net, their party against the author's, what they think of you, its subject
+  stance(p, v) {
+    const C = this.G.career, f = this.feel(p), au = this.postBy(v), mine = !!v.mine;
+    let x = f.agree * 0.5 + f.warm * 0.2 + (Math.random() - 0.5) * 0.7;
+    if (mine) x += C.rel(p.id)[0] / 120 + (this.s.approval - 55) / 160 + (p.party === this.G.seed.you.party ? 0.25 : -0.12);
+    else if (au) x += (au.party === p.party ? 0.35 : -0.2) + (C.rel(au.id)[0] - C.rel(p.id)[0]) / 400;
+    if (v.k === 'bill' && this.s.bill) { const H = C.house, i = H.seatOf(p.id); if (i >= 0) x += (H.vote(i) === 'y') === /voting for|aye/i.test(v.t) ? 0.3 : -0.2; }
+    return x;
+  }
+  replyLine(p, v, x, toYou) {
+    const L = p.lines || {}, au = this.postBy(v), name = v.mine ? this.G.address : au ? lastName(au.name) : 'they', c = this.of(p).concepts[0];
+    const yes = [`Hear, hear. ${L.town ? L.town + ' feels the same.' : ''}`, `${name} is right, and I do not say that often.`, c ? `That is ${c.t} in plain words.` : 'Exactly so.', `Said better than the caucus would have.`, L.hope ? `Yes. ${String(L.hope).replace(/^That /i, '')}` : 'Agreed.'];
+    const no = [`With respect, no. ${L.thought || ''}`, `${name} has not been to ${L.town || 'my district'} lately.`, 'That is a slogan, not a plan.', `Say that to the people paying for it.`, p.fear ? `And what about ${p.fear.t}?` : 'No.'];
+    const ans = [`I heard you. ${x > 0 ? 'We agree more than the papers think.' : 'We still disagree.'}`, x > 0 ? 'Then let us talk before the vote.' : `You will have to do better than that, ${this.G.address}.`, L.say || 'Noted.'];
+    return pick(toYou ? ans : x > 0 ? yes : no).trim();
+  }
+  react(p, v) {
+    if (!v.who) v.who = {}; if (v.who[p.id] || v.by === p.id) return;
+    const x = this.stance(p, v);
+    if (x > 0.35) { v.likes++; v.who[p.id] = 'l'; if (x > 0.9 && Math.random() < 0.25) { v.reposts++; v.who[p.id] = 'r'; this.post(p, v.t, 'repost', { repostOf: v.id, repostBy: v.mine ? 0 : v.by }); } }
+    else if (x < -0.35) { v.dislikes++; v.who[p.id] = 'd'; }
+    else v.who[p.id] = 'seen';
+    if (Math.abs(x) > 0.65 && Math.random() < 0.3) this.reply(p, v, x);
+    if (v.mine) { this.s.followers = Math.max(0, Math.round((this.s.followers || 0) + (x > 0.35 ? 9 : x < -0.35 ? -4 : 1))); if (x > 0.9) this.G.career.nudge('approval', 0.02, 0, 100); if (x < -0.9) this.G.career.nudge('approval', -0.02, 0, 100); }
+  }
+  // an answer, in their own words; through the model on this machine when it is there
+  async reply(p, v, x, toYou = false) {
+    const r = { by: p.id, t: this.replyLine(p, v, x, toYou), day: this.s.day, at: this.G.career.time(), min: this.absMin(), likes: 0, dislikes: 0, who: {}, you: {} };
+    v.replies.push(r); if (v.replies.length > 40) v.replies.shift();
+    this.remember(p, 'experience', `I answered on Vox: \u201c${r.t.slice(0, 100)}\u201d`); bus.emit('vox', v);
+    const LT = this.G.livetalk;
+    if (LT?.up && !LT.busy && Math.random() < 0.5) {
+      try {
+        const thread = [v.mine ? `${this.G.seed.you.name}: ${v.t}` : `${this.postBy(v)?.name || 'Someone'}: ${v.t}`, ...v.replies.slice(-5, -1).map((q) => `${q.by === 0 ? this.G.seed.you.name : this.G.career.person(q.by)?.name || 'Someone'}: ${q.t}`)].join('\n');
+        LT.busy = true; const t = await LT.chat([{ role: 'system', content: LT.system({ p, id: p.id, name: p.name, role: p.role }) + '\nYou are writing a short public reply on Vox, the Republic\u2019s public feed. One or two sentences, in your own voice, no hashtags.' }, { role: 'user', content: `The thread so far:\n${thread}\nWrite your reply.` }], { max: 70, ms: 25000 });
+        if (t) { r.t = t.replace(/^["\u201c]|["\u201d]$/g, '').slice(0, 280); r.live = true; bus.emit('vox', v); }
+      } catch (e) { /* the template stands */ } finally { LT.busy = false; }
+    }
+    return r;
+  }
+  // you: like, dislike, repost, answer. Answering someone gets an answer back, later
+  you(v, what, text) {
+    const C = this.G.career, au = this.postBy(v); v.you = v.you || {};
+    if (what === 'like' || what === 'dislike') { const was = v.you.r; if (was === 'like') v.likes--; if (was === 'dislike') v.dislikes--; if (was === what) v.you.r = null; else { v.you.r = what; if (what === 'like') v.likes++; else v.dislikes++; if (au) { C.bumpRel(au.id, what === 'like' ? 1 : -2); this.train(au, { intent: what === 'like' ? 'praise' : 'disagree', aboutThem: true }); } } }
+    else if (what === 'repost' && !v.you.rp) { v.you.rp = 1; v.reposts++; this.post(null, v.t, 'repost', { repostOf: v.id, repostBy: v.mine ? 0 : v.by }); if (au) C.bumpRel(au.id, 2); }
+    else if (what === 'reply' && text) {
+      const r = { by: 0, t: String(text).slice(0, 280), day: this.s.day, at: C.time(), min: this.absMin(), likes: 0, dislikes: 0, who: {}, you: {}, mine: true }; v.replies.push(r);
+      if (au) { this.train(au, this.intentOf(text)); this.remember(au, 'experience', `${this.G.seed.you.name} answered me on Vox: \u201c${text.slice(0, 100)}\u201d`); (this.s.voxDue = this.s.voxDue || []).push({ post: v.id, who: au.id, at: this.absMin() + 6 + Math.random() * 25 }); }
+      for (const q of v.replies) if (q.by && q.by !== au?.id && Math.random() < 0.35) (this.s.voxDue = this.s.voxDue || []).push({ post: v.id, who: q.by, at: this.absMin() + 10 + Math.random() * 40 });
+      if (this.s.running && this.s.camp) this.s.camp.posts++;
+    }
+    bus.emit('vox', v);
+  }
+  // every few minutes of game time somebody somewhere is reading the feed
+  voxTick() {
+    const s = this.s, now = this.absMin(), feed = s.vox.filter((v) => v.id && now - (v.min ?? now) < 2 * 1440).slice(0, 30); if (!feed.length) return;
+    const readers = this.people.length ? this.people : this.members;
+    for (let k = 0; k < 3 + Math.floor(Math.random() * 4); k++) { const p = pick(readers), v = feed[Math.min(feed.length - 1, Math.floor(Math.pow(Math.random(), 1.6) * feed.length))]; try { this.react(p, v); } catch (e) { /* one reader */ } }
+    // a reply someone owes you
+    for (const d of (s.voxDue || []).filter((x) => x.at <= now)) { const v = s.vox.find((x) => x.id === d.post), p = this.G.career.person(d.who); if (v && p) { const mine = v.replies.filter((q) => q.mine).slice(-1)[0], x = mine ? this.stance(p, { ...v, t: mine.t, mine: true }) : 0; this.reply(p, v, x, true); } }
+    s.voxDue = (s.voxDue || []).filter((x) => x.at > now);
+    // replies get liked too
+    for (const v of feed.slice(0, 8)) for (const q of v.replies.slice(-6)) if (Math.random() < 0.15) { const p = pick(readers); if (!q.who[p.id] && q.by !== p.id) { const x = this.stance(p, { ...v, t: q.t, mine: !!q.mine, by: q.by }); if (x > 0.3) q.likes++; else if (x < -0.3) q.dislikes++; q.who[p.id] = 1; if (q.mine) bus.emit('vox', v); } }
+  }
   // how much a bill matters to someone: their own bill, their state's, their committee's
   stake(p, b) { return (b.sponsorId === p.id ? 3 : 0) + (b.state && b.state === p.state ? 2 : 0) + (b.domain && p.cmte && String(b.domain).toLowerCase().includes(String(p.cmte).toLowerCase().slice(0, 4)) ? 1 : 0) + (Math.abs(this.voteLean(p)) > 0.6 ? 1 : 0); }
 
@@ -193,6 +265,7 @@ export class Minds {
 
   tick(dtMin, t) {
     const s = this.s, hour = Math.floor(s.day * 24 + (this.G.clock.minute % 1440) / 60);
+    this.voxT = (this.voxT ?? 4) - dtMin; if (this.voxT <= 0) { this.voxT = 5 + Math.random() * 8; try { this.voxTick(); } catch (e) { console.warn('vox', e); } }
     this.autoT -= dtMin; if (this.autoT <= 0) { this.autoT = 18 + Math.random() * 26; try { this.autonomy(); } catch (e) { console.warn('autonomy', e); } }
     if (hour !== this.hour) { this.hour = hour; for (const p of this.people) this.anomalous(p, hour); if (hour % 24 === 22) for (const p of this.members) this.ruminate(p); this.bias(); }
   }
