@@ -11,7 +11,11 @@ export function startPadNav(G) {
   let prev = [], rep = 0, cur = null, lastDir = 0;
   const vis = (e) => e && !e.classList.contains('hide') && e.offsetParent !== null;
   const top = () => { for (const s of LAYERS) { const e = document.querySelector(s); if (vis(e) && (s !== '#boot' || document.querySelector('#boot-start button'))) return e; } return null; };
-  const items = (L) => [...L.querySelectorAll('button, summary, select, input[type=checkbox], input[type=range], a[href]')].filter((e) => !e.disabled && e.offsetParent !== null);
+  const all = (L) => [...L.querySelectorAll('button, summary, select, input[type=checkbox], input[type=range], a[href]')].filter((e) => !e.disabled && e.offsetParent !== null);
+  // the tabs along the top belong to the bumpers; the D-pad moves through what the open tab holds
+  const tabsOf = (L) => { const t = L.querySelector('.tabs'); return t ? [...t.querySelectorAll('button')].filter((e) => !e.disabled && e.offsetParent !== null) : []; };
+  const items = (L) => { const t = L.querySelector('.tabs'), list = all(L), inner = t ? list.filter((e) => !t.contains(e)) : list; return inner.length ? inner : list; };
+  const bump = (L, d) => { const tabs = tabsOf(L); if (!tabs.length) return false; let i = tabs.findIndex((e) => e.classList.contains('on')); if (i < 0) i = tabs.findIndex((e) => e.classList.contains('primary')); if (i < 0) i = d > 0 ? -1 : 0; tabs[(i + d + tabs.length) % tabs.length].click(); if (cur) { cur.classList.remove('padfocus'); cur = null; } return true; };
   const light = (e) => { if (cur && cur !== e) cur.classList.remove('padfocus'); cur = e; if (!e) return; e.classList.add('padfocus'); try { e.focus({ preventScroll: true }); } catch (x) { /* */ } e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
   const move = (L, d) => { const list = items(L); if (!list.length) return; let i = list.indexOf(cur); if (i < 0) i = list.findIndex((e) => e.classList.contains('hl') || e.classList.contains('primary')); if (i < 0) i = d > 0 ? -1 : 0; light(list[(i + d + list.length) % list.length]); };
   const scroller = (L) => { let e = cur || L.querySelector('.doc, .body, .line') || L; while (e && e !== document.body) { if (e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e; e = e.parentElement; } return L.querySelector('.doc, .body') || L; };
@@ -40,7 +44,7 @@ export function startPadNav(G) {
     lastDir = dir;
     if (hit(0)) { if (!cur) move(L, 1); else if (cur.tagName === 'SUMMARY') cur.parentElement.open = !cur.parentElement.open; else cur.click(); }
     if (hit(1)) back(L);
-    if (hit(4) || hit(5)) { const tabs = [...L.querySelectorAll('.tabs button, .pc ~ * button')]; void tabs; move(L, hit(5) ? 1 : -1); }
+    if (hit(4) || hit(5)) { if (!bump(L, hit(5) ? 1 : -1)) move(L, hit(5) ? 1 : -1); }
     const ry = g.axes[3] || 0; if (Math.abs(ry) > 0.25) scroller(L).scrollTop += ry * 22;
     prev = now;
   };

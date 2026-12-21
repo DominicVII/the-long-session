@@ -170,7 +170,7 @@ export async function engineRoom(G) {
   const TABS = [['speak', 'Speak with it'], ['record', 'Its record'], ['memo', E.memo ? 'Memo (1)' : 'Memo'], ['charter', 'Charter'], ['principles', 'Principles'], ['plans', 'Plans'], ['works', 'Its works'], ['made', 'The made mind'], ['log', 'The log']];
   await G.ui.sheet((doc, done) => {
     doc.style.width = 'min(880px,100%)';
-    const nav = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '8px 0 10px' } }), body = el('div', { class: 'pc', style: { minHeight: '50vh' } });
+    const nav = el('div', { class: 'tabs', style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '8px 0 10px' } }), body = el('div', { class: 'pc', style: { minHeight: '50vh' } });
     redraw = () => { nav.replaceChildren(...TABS.map(([k, n]) => el('button', { class: 'btn small' + (k === tab ? ' primary' : ''), onclick: () => { tab = k; redraw(); } }, k === 'memo' ? (E.memo ? 'Memo (1)' : 'Memo') : n))); body.replaceChildren(); tabs[tab](body); };
     doc.append(kick(`Sub-basement · the Engine · day ${(E0.agiDay != null ? s.day - E0.agiDay : s.day)} since it woke`), h2(E.pause > s.day ? 'The racks are dark.' : 'One hundred and four degrees, and awake.'), nav, body, acts(btn('Leave it', () => done(), 'primary')));
     redraw();

@@ -635,7 +635,7 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
   let redrawPc = () => {};
   await G.ui.sheet((doc, done) => {
     doc.style.width = 'min(880px,100%)';
-    const nav = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '8px 0 10px' } }), body = el('div', { class: 'pc', style: { minHeight: '50vh' } });
+    const nav = el('div', { class: 'tabs', style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '8px 0 10px' } }), body = el('div', { class: 'pc', style: { minHeight: '50vh' } });
     // the phone's pages, drawn here: a stand-in phone whose redraw is this screen
     const proxy = Object.create(ph); proxy.sub = null; proxy.stack = [];
     const draw = () => {
