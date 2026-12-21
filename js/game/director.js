@@ -135,6 +135,7 @@ export class Director {
       case 'hearing': return CA.hearing(G);
       case 'cabinet': return SC.cabinetScene(G);
       case 'engine': return engineRoom(G);
+      case 'academy': return import('./academy.js').then((m) => m.academySheet(G));
       case 'gallery': return SC.galleryScene(G);
       case 'tally': return SC.tallyScene(G);
       case 'buffet': case 'pantry': return SC.eatScene(G, sp);

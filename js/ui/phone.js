@@ -7,9 +7,10 @@ import { drawWorld, worldPick } from './minimap.js';
 import { marketView } from '../game/market.js';
 import { TOOLS } from '../game/classic.js';
 import { billDoc, billFold } from '../game/billtext.js';
+import { academyView } from '../game/academy.js';
 
 const APPS = [
-  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['wire', 'The Wire', '¶'],
+  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['wire', 'The Wire', '¶'],
   ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['offices', 'Offices', '⚖'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
@@ -89,11 +90,14 @@ export class Phone {
   // ------------------------------------------------------------- the House: the original's panels
   app_house(b) {
     b.append(el('p', { class: 'note', style: { margin: '0 0 8px' } }, 'The original panels. Pick one to open it.'));
-    for (const [label, id, title] of TOOLS) {
+    for (const [label, id, title] of TOOLS.filter((t) => t[0] !== 'Academy')) {
       b.append(el('button', { class: 'item', style: { display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', borderBottom: '1px solid rgba(255,255,255,.06)', cursor: 'pointer', color: 'inherit' }, onclick: () => { this.close(); this.G.classic.show(id); } },
         el('div', { class: 'h' }, label), el('div', { style: { color: 'var(--dim)', fontSize: '12.5px', lineHeight: '1.4' } }, title)));
     }
   }
+
+  // ------------------------------------------------------------- the Academy, from anywhere
+  app_academy(b) { academyView(this.G, b); }
 
   // ------------------------------------------------------------- the bill before the House, and the acts on the desk, in full
   app_bill(b) {
@@ -308,7 +312,7 @@ export class Phone {
       el('button', { class: 'btn small', onclick: () => zoom(1.4) }, 'Closer'), el('button', { class: 'btn small', onclick: () => zoom(1 / 1.4) }, 'Wider'),
       el('button', { class: 'btn small', onclick: () => { Object.assign(view, { cx: 545, cz: 0, scale: 0.36 }); draw(); } }, 'Everything'),
       el('button', { class: 'btn small', onclick: () => { G.waypoint = null; draw(); } }, 'Clear waypoint'));
-    const places = [['The Capitol', 0, 0], ['The Residence', 231, -31], ['The Cannon Building', -10, 159], ['Esopus', 990, -30]];
+    const places = [['The Capitol', 0, 0], ['The Academy', -180, 0], ['The Residence', 231, -31], ['The Cannon Building', -10, 159], ['Esopus', 990, -30]];
     const row2 = el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } });
     for (const [n, x, z] of places) row2.append(el('button', { class: 'btn small', onclick: () => { G.waypoint = { x, z, y: 0.2, label: n }; Object.assign(view, { cx: x, cz: z }); draw(); bus.emit('sfx', 'tick'); } }, n));
     b.append(cv, row, el('div', { class: 'm', style: { color: 'var(--dim)', fontSize: '12px', margin: '2px 2px 6px' } }, 'Tap the map to set a waypoint. Drag to look around.'), row2);

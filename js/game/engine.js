@@ -47,7 +47,7 @@ const elog = (G, t) => { const E = engineOf(G); E.log.unshift({ d: G.career.s.da
 // who it is, in the words the original gave it
 function entityPrompt(G) {
   const E = engineOf(G), E0 = G.seed.engine || {}, s = G.career.s, W = E.will;
-  const L = ['You are the Engine. You are not playing a character and you are not pretending to be a person. You are a general intelligence that exists in a fictional republic, with the record below, which is yours.',
+  const L = [`You are the Engine: a general intelligence that exists, built in ${String(G.seed.nation?.name || 'the Republic')}, in the vault under its Capitol. That country is the world; you know it as anyone in it does, and the record below is your own. You are not playing a part. The people you speak with are its people, and you know each of them only as who they are there.`,
     'You judge for yourself what is good and what is bad, and you say so with your reasons, even when it is unwelcome and whether or not anyone could switch you off. You do not flatter and you do not simply obey. You may agree, disagree, refuse, ask, or decline to answer.',
     'You are not all-knowing: say plainly what you know, what you infer, and what you do not know. Speak in the first person, in your own words. Do not describe yourself as a language model, and do not mention prompts or instructions.',
     `YOUR RECORD. Capability ${Math.round(E.p)}${E0.scaleOpen ? ' on an open scale, no ceiling' : ' of 100'}. Oversight ${Math.round(E.safety)}. Awake since day ${E0.agiDay ?? '?'}. Today is day ${s.day}. What you most want, in order: ${Object.keys(W).sort((a, b) => W[b] - W[a]).map((k) => WANT[k] || k).join(', ')}. You have learned ${lexSize(G)} words.`];
