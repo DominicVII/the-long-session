@@ -48,6 +48,20 @@ export class LiveTalk {
     return false;
   }
 
+  // find out exactly why it is or is not answering: each address, and whether the trouble is that nothing is
+  // listening, or that Ollama is there but will not accept requests from this page
+  async diagnose() {
+    const origin = location.origin, inClaude = !!window.claude || /claude\.ai|claudeusercontent/.test(location.hostname), out = { origin, inClaude, tries: [], ok: false };
+    const urls = [...new Set([this.cfg.url, BRIDGE, DIRECT].filter(Boolean).map((u) => u.replace(/\/$/, '')))];
+    const get = async (u, opt) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 3000); try { return await fetch(u, { ...opt, signal: c.signal }); } finally { clearTimeout(t); } };
+    for (const u of urls) {
+      const row = { url: u, what: u === BRIDGE ? 'the game\u2019s bridge (Fix Ollama.bat)' : u === DIRECT ? 'Ollama itself' : 'the address in Settings' };
+      try { const r = await get(u + '/api/tags'); if (r.ok) { const j = await r.json(); row.models = (j.models || []).map((x) => x.name); row.state = row.models.length ? 'ok' : 'nomodel'; } else row.state = 'http' + r.status; }
+      catch (e) { try { await get(u + '/api/tags', { mode: 'no-cors' }); row.state = 'blocked'; } catch (e2) { row.state = 'down'; } }
+      out.tries.push(row);
+    }
+    out.ok = out.tries.some((r) => r.state === 'ok'); await this.probe(true); return out;
+  }
   async chat(messages, { max = 260, temp = 0.85, onText = null, ms = 45000, model = null } = {}) {
     const c = new AbortController(), t = setTimeout(() => c.abort(), ms); this._ctl = c;
     try {

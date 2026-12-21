@@ -89,7 +89,7 @@ async function converse(G, n) {
       const r = (await Promise.race([LT.reply(n, i.text, (t) => ui.setLine(t)), stopP])) || { live: false, text: LT.offline(n, i.text), why: 'You stopped waiting.' };
       n.speak(Math.min(5, 0.8 + r.text.length * 0.02)); G.voices?.say(n, r.text);
       line = r.text; youSaid = `You: ${i.text}`;
-      talkNote = r.live ? `Live \u00b7 ${LT.model}` : `Answered from the record, not live. ${r.why || ''} Click the Live talk light (bottom left) to test it.`;
+      talkNote = r.live ? `Live \u00b7 ${LT.model}` : `Answered from the record, not live. Click the Live talk light at the bottom left to see exactly why and how to fix it.`;
       if (n.id != null && !s.talked[n.id + ':own:' + s.day]) { s.talked[n.id + ':own:' + s.day] = 1; C.met(n.id); C.bumpRel(n.id, 1); }
       continue;
     }
