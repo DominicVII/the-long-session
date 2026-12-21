@@ -1,5 +1,6 @@
 // One Nation, Under, ME. — Next Gen. Boot, world assembly and the frame loop.
 import * as THREE from 'three';
+import { standSheet, standDue } from './game/stance.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Renderer } from './render/renderer.js';
 import { buildMaterials } from './world/materials.js';
@@ -238,7 +239,7 @@ async function boot() {
   $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261221s'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261221t'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -359,6 +360,7 @@ async function boot() {
         if (input.hit('phone')) phone.open();
         else if (input.hit('map')) phone.open('map');
         else if (input.hit('panels') && !car.driving && !ui.busy && !G.talking) housePanels(G);
+        else if (G.running && !G.testing && !ui.busy && !G.talking && !car.driving && standDue(G)) { G.career.s.standAsked = G.career.s.day; standSheet(G, { auto: true }); }
         else if (input.hit('pause')) menu.open();
         if (input.hit('wave') && player.state === 'walk') { player.waveT = 1.4; const n = cast.facing(player.body.pos, player.yaw, 9); if (n) cast.bark(n, 'pass', true); }
         if (input.hit('horn') && car.driving) bus.emit('horn', car.body.pos, true);
