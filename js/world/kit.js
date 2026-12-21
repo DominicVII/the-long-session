@@ -170,6 +170,7 @@ export class Builder {
 
   // Instanced geometry: register a transform.
   instance(key, geoFn, matKey, x, y, z, ry = 0, sx = 1, sy = 1, sz = 1, cast = true) {
+    if (geoFn && geoFn.wood) this.instance(key + ':w', geoFn.wood, geoFn.woodMat || 'woodDark', x, y, z, ry, sx, sy, sz, cast);   // the joinery under the upholstery
     const k = key + '|' + matKey + '|' + this.zone;
     let e = this.inst.get(k);
     if (!e) this.inst.set(k, e = { geo: geoFn(), mat: matKey, list: [], cast, zone: this.zone });
