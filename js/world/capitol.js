@@ -1,7 +1,7 @@
 // The Capitol of the Crown of Aurelis: one continuous building, every room walkable.
 // Axes: +X east, +Z south, Y up. Main floor at Y=3, House pit at -1, Engine basement at -2.
 import * as THREE from 'three';
-import { G, flagTexture, portraitTexture, signTexture } from './furniture.js';
+import { G, flagTexture, portraitTexture, signTexture, muralTexture } from './furniture.js';
 import { rng } from '../util.js';
 
 export const Y = 3, YP = -1, YB = -2;
@@ -96,6 +96,12 @@ export function buildCapitol(B, M, seed) {
     const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i) * 2); B.addGeo(g, 'domeIn', false); }
   { const g = new THREE.CylinderGeometry(1.15, 1.15, 3, 24, 1, true); flipGeo(g); g.translate(0, TOP + RI + 0.8, 0); B.addGeo(g, 'window', false);
     const c = new THREE.CircleGeometry(1.15, 24); c.rotateX(Math.PI / 2); c.translate(0, TOP + RI + 2.3, 0); B.addGeo(c, 'window', false); }
+  // the mural on the inside of the dome: painted flat, as seen from the floor, and laid onto the shell
+  { const g = new THREE.SphereGeometry(RI - 0.06, 72, 28, 0, Math.PI * 2, 0.085, Math.PI / 2 - 0.2); flipGeo(g);
+    const pos = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < pos.count; i++) { const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i), ang = Math.atan2(pz, px), k = Math.acos(Math.min(1, py / (RI - 0.06))) / (Math.PI / 2) * 0.5; uv.setXY(i, 0.5 + Math.cos(ang) * k, 0.5 + Math.sin(ang) * k); }
+    g.translate(0, TOP, 0);
+    const tex = muralTexture(), m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.32, roughness: 0.92 }));
+    m.userData.zone = 'in'; m.matrixAutoUpdate = false; m.updateMatrix(); B.extra.push(m); out.mural = m; }
   chand(0, TOP - 2, 0, 'rotunda', 1.8, 60, 26);
   out.oculus = new THREE.Vector3(0, TOP + RI, 0);
   B.room('rotunda', 'The Rotunda', 'Under the dome', -RI, -RI, RI, RI, Y, TOP + RI, { reverb: 0.9 });
