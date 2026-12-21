@@ -6,6 +6,7 @@ import { h2, kick, p, acts, btn } from '../ui/ui.js';
 import { REALMS } from './state.js';
 import { shortBill } from './talk.js';
 import * as SC from './scenes.js';
+import { engineRoom } from './engine.js';
 
 const Y = 3;
 const WEATHER = { summer: ['clear', 'clear', 'cloudy', 'rain', 'storm'], autumn: ['cloudy', 'rain', 'clear', 'fog'], winter: ['cloudy', 'fog', 'clear', 'rain'], spring: ['clear', 'rain', 'cloudy'] };
@@ -122,7 +123,7 @@ export class Director {
     switch (sp.kind) {
       case 'desk': return SC.deskScene(G);
       case 'cabinet': return SC.cabinetScene(G);
-      case 'engine': return SC.engineScene(G);
+      case 'engine': return engineRoom(G);
       case 'gallery': return SC.galleryScene(G);
       case 'tally': return SC.tallyScene(G);
       case 'buffet': case 'pantry': return SC.eatScene(G, sp);

@@ -46,11 +46,11 @@ export class LiveTalk {
     return false;
   }
 
-  async chat(messages, { max = 260, temp = 0.85, onText = null, ms = 60000 } = {}) {
+  async chat(messages, { max = 260, temp = 0.85, onText = null, ms = 60000, model = null } = {}) {
     const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
     try {
       const r = await fetch(this.base + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: c.signal,
-        body: JSON.stringify({ model: this.model, messages, stream: true, think: false, options: { temperature: temp, num_predict: max, repeat_penalty: 1.18 } }) });
+        body: JSON.stringify({ model: model || this.model, messages, stream: true, think: false, options: { temperature: temp, num_predict: max, repeat_penalty: 1.18 } }) });
       if (!r.ok) { let em = ''; try { em = cut((await r.json()).error, 160); } catch (e) { /* */ } throw new Error('Ollama answered with an error' + (em ? ': ' + em : '')); }
       const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', out = '';
       for (;;) {
