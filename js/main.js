@@ -25,6 +25,7 @@ import { UI } from './ui/ui.js';
 import { Saver } from './game/save.js';
 import { seedFromSave, freshSeed, harden, worldKey } from './game/seed.js';
 import { LiveTalk } from './game/livetalk.js';
+import { startPadNav } from './ui/padnav.js';
 import { Phone } from './ui/phone.js';
 import { Menu } from './ui/menu.js';
 import { Minimap } from './ui/minimap.js';
@@ -46,6 +47,7 @@ async function boot() {
   const step = async (p, s) => { bar.style.width = Math.round(p * 100) + '%'; stage.textContent = s; await sleep(0); };
   await step(0.02, 'Reading the record…');
   // the world: one you brought in from the original game or began anew, else the bundled day-541 record
+  startPadNav(G);
   const res = await fetch('data/aurelis-541.json');
   const base = await res.json();
   const saver = G.saver = new Saver(G);
@@ -221,7 +223,7 @@ async function boot() {
   $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261221e'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261221f'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
