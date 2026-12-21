@@ -110,7 +110,7 @@ export class Career {
     // yesterday's act goes to the desk if both chambers carried it
     const res = s.whip.result;
     if (res?.passed && res.senate?.passed) s.desk.push({ id: s.bill.id, title: s.bill.title, party: s.bill.party, sponsor: s.bill.sponsor, house: [res.aye, res.no], senate: [res.senate.aye, res.senate.no], clauses: s.bill.clauses || [], note: s.bill.why || '' });
-    s.statute.unshift(res ? { title: s.bill.title, day: s.day - 1, aye: res.aye, no: res.no, fate: res.passed ? (res.senate?.passed ? 'carried' : 'failed in the Senate') : 'rejected' } : { title: s.bill.title, day: s.day - 1, fate: 'not called' });
+    s.statute.unshift(res ? { title: s.bill.title, day: s.day - 1, text: { id: s.bill.id, domain: s.bill.domain, sponsor: s.bill.sponsor, state: s.bill.state, why: s.bill.why, cost: s.bill.cost, clauses: (s.bill.clauses || []).slice(0, 8), house: s.bill.house, senate: s.bill.senate }, aye: res.aye, no: res.no, fate: res.passed ? (res.senate?.passed ? 'carried' : 'failed in the Senate') : 'rejected' } : { title: s.bill.title, day: s.day - 1, fate: 'not called' });
     s.bill = s.hopper.length ? s.hopper.shift() : this.inventBill(r);
     s.bill.voteHour = 17; s.whip = { d: {}, n: {}, result: null };
     this.house = new House(this);

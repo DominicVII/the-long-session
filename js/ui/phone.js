@@ -6,9 +6,10 @@ import { phoneOdds, phoneWhip, oddsWord, relWord, shortBill } from '../game/talk
 import { drawWorld, worldPick } from './minimap.js';
 import { marketView } from '../game/market.js';
 import { TOOLS } from '../game/classic.js';
+import { billDoc, billFold } from '../game/billtext.js';
 
 const APPS = [
-  ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['wire', 'The Wire', '¶'],
+  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['wire', 'The Wire', '¶'],
   ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['offices', 'Offices', '⚖'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
@@ -67,6 +68,7 @@ export class Phone {
     }
     const grid = el('div', { class: 'apps', style: { marginTop: '12px' } });
     for (const [k, name, glyph] of APPS) {
+      if (k === 'house' && !this.G.classic?.available) continue;
       const badge = k === 'mail' && unread ? el('span', { class: 'badge' }, String(unread)) : null;
       grid.append(el('button', { class: 'app', onclick: () => (k === 'settings' ? (this.close(), this.G.menu.open('settings')) : k === 'offices' ? (this.close(), import('../game/offices.js').then((m) => m.officesSheet(this.G))) : this.go(k)) }, el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name), badge));
     }
@@ -82,6 +84,22 @@ export class Phone {
     const c = C.house.count();
     b.append(el('div', { class: 'item', style: { marginTop: '10px', borderBottom: 'none' } }, el('div', { class: 'm' }, `Day ${s.day} · ${dateOf(s.day, this.G.seed.clock.year0 || 1812).text}`),
       el('div', null, s.whip.result ? `${cap(shortBill(s.bill))}: ${s.whip.result.aye} to ${s.whip.result.no}, ${s.whip.result.passed ? 'carried' : 'lost'}.` : `${cap(shortBill(s.bill))} at ${fmtTime(s.bill.voteHour * 60)}: ${c.aye} aye, ${c.no} no, ${c.und} open; ${c.need} carries it.`)));
+  }
+
+  // ------------------------------------------------------------- the House: the original's panels
+  app_house(b) {
+    b.append(el('p', { class: 'note', style: { margin: '0 0 8px' } }, 'The original panels. Pick one to open it.'));
+    for (const [label, id, title] of TOOLS) {
+      b.append(el('button', { class: 'item', style: { display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', borderBottom: '1px solid rgba(255,255,255,.06)', cursor: 'pointer', color: 'inherit' }, onclick: () => { this.close(); this.G.classic.show(id); } },
+        el('div', { class: 'h' }, label), el('div', { style: { color: 'var(--dim)', fontSize: '12.5px', lineHeight: '1.4' } }, title)));
+    }
+  }
+
+  // ------------------------------------------------------------- the bill before the House, and the acts on the desk, in full
+  app_bill(b) {
+    const s = this.C.s;
+    if (s.bill) { b.append(el('div', { class: 'm', style: { margin: '2px 2px 8px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'Before the House today')); b.append(billDoc(this.G, s.bill, { small: true })); }
+    for (const a of s.desk || []) { b.append(el('div', { class: 'm', style: { margin: '22px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'On your desk, passed by both chambers')); b.append(billFold(this.G, a, { small: true, dark: true, label: a.title })); }
   }
 
   // ------------------------------------------------------------- mail
@@ -275,7 +293,7 @@ export class Phone {
     const s = this.C.s, seed = this.G.seed;
     const all = [...s.statute, ...(seed.lastActs || []).map(a => ({ title: a.title, day: a.day, fate: a.signed ? 'signed' : 'vetoed' })), ...(seed.statute || [])];
     b.append(el('p', { class: 'note', style: { margin: '0 0 8px' } }, `${(seed.lawCount || 0) + s.statute.filter(x => x.fate === 'signed').length} laws carry your signature.`));
-    for (const a of all.slice(0, 60)) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `Day ${a.day}${a.aye != null ? ` · ${a.aye}–${a.no}` : ''}`), el('div', { class: 'h' }, a.title), el('div', { style: { color: /veto|reject|fail|not/.test(a.fate || '') ? '#f0a08c' : '#8fd19e', fontSize: '13px' } }, a.fate || '')));
+    for (const a of all.slice(0, 60)) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `Day ${a.day}${a.aye != null ? ` · ${a.aye}–${a.no}` : ''}`), el('div', { class: 'h' }, a.title), el('div', { style: { color: /veto|reject|fail|not/.test(a.fate || '') ? '#f0a08c' : '#8fd19e', fontSize: '13px' } }, a.fate || ''), a.text ? billFold(this.G, { title: a.title, day: a.day, ...a.text }, { small: true, dark: true, label: 'Read it as written' }) : null));
   }
 
   // ------------------------------------------------------------- the map

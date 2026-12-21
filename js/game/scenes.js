@@ -8,6 +8,7 @@ import { brief, nextThing, shortBill } from './talk.js';
 import { marketView, graph } from './market.js';
 import { campaignBlock } from './careers.js';
 import { buildStand } from './stance.js';
+import { billFold } from './billtext.js';
 
 const Y = 3;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -66,6 +67,7 @@ function actSheet(G, a) {
     doc.append(kick('Enrolled act · for the signature of the President'), h2(a.title));
     doc.append(p(`Passed the House ${a.house[0]} to ${a.house[1]}, the Senate ${a.senate[0]} to ${a.senate[1]}.${a.sponsor ? ' Carried by ' + a.sponsor + '.' : ''}`));
     const ol = el('ol'); for (const c of a.clauses || []) ol.append(el('li', null, c)); doc.append(ol);
+    doc.append(billFold(G, a, { label: 'Read the enrolled act in full, as written' }));
     if (a.note) doc.append(p(a.note, { fontSize: '14px', fontStyle: 'italic', opacity: '0.8' }));
     if (G.seed.exec?.note) doc.append(p(`In your own hand, in the margin of the last one: “${G.seed.exec.note}.”`, { fontSize: '14px', opacity: '0.75' }));
     const sig = el('div', { class: 'sig', 'aria-live': 'polite' }); doc.append(sig);
@@ -89,14 +91,14 @@ function decide(G, a, kind, need) {
   if (kind === 'sign' || kind === 'trade') {
     C.nudge('approval', a.party === yourParty ? 1.5 : 1, 0, 100); C.nudge('mood', /Relief/.test(a.title) ? 4 : 1.5);
     if (/Relief/.test(a.title)) { s.money.treasury -= 420; s.bread = Math.max(1, s.bread - 0.25); }
-    s.statute.unshift({ title: a.title, day: s.day, aye: a.house[0], no: a.house[1], fate: 'signed' });
+    s.statute.unshift({ title: a.title, day: s.day, aye: a.house[0], no: a.house[1], fate: 'signed', text: { id: a.id, domain: a.domain, sponsor: a.sponsor, state: a.state, why: a.why, cost: a.cost, clauses: (a.clauses || []).slice(0, 8), house: a.house, senate: a.senate } });
     if (kind === 'trade') { s.standing = clamp(s.standing + 3, 0, 100); C.nudge('approval', -0.8, 0, 100); C.note(`Signed the ${a.title} — and named two of your own to the bench and the board.`); C.wire(`Two appointments and a signature: the ${a.title} is law`, 'The Commonwealth Courier'); }
     else { C.note(`Signed the ${a.title}.`); C.wire(`The President signs the ${a.title}`, 'The Republic Record'); }
     C.log(`You signed the ${a.title}${kind === 'trade' ? ', for two appointments' : ''}.`, 'desk');
   } else {
     C.nudge('approval', -1.5, 0, 100); C.nudge('mood', -2);
     const over = a.house[0] >= need;
-    s.statute.unshift({ title: a.title, day: s.day, aye: a.house[0], no: a.house[1], fate: over ? 'law over your veto' : 'vetoed' });
+    s.statute.unshift({ title: a.title, day: s.day, aye: a.house[0], no: a.house[1], fate: over ? 'law over your veto' : 'vetoed', text: { id: a.id, domain: a.domain, sponsor: a.sponsor, state: a.state, why: a.why, cost: a.cost, clauses: (a.clauses || []).slice(0, 8), house: a.house, senate: a.senate } });
     C.note(`Vetoed the ${a.title}. ${over ? 'They overrode you.' : 'The veto stands.'}`);
     C.wire(over ? `Congress overrides the President on the ${a.title}` : `The President vetoes the ${a.title}; the veto stands`, 'The Oranje Tribune');
     C.log(`You vetoed the ${a.title}. ${over ? 'Overridden.' : 'It stood.'}`, 'desk');
@@ -513,7 +515,7 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
   const billBlock = (b, today) => {
     const cnt = today && !s.whip.result ? C.house.count() : null;
     return item(`${b.domain || 'A bill'}${b.sponsor ? ' · ' + b.sponsor : ''}${b.state ? ' of ' + b.state : ''}${b.town ? ' (' + b.town + ')' : ''}`, b.title,
-      b.why || null, b.clauses?.length ? el('ol', { style: { margin: '6px 0', paddingLeft: '20px' } }, ...b.clauses.map((c) => el('li', null, c))) : null,
+      b.why || null, b.clauses?.length ? el('ol', { style: { margin: '6px 0', paddingLeft: '20px' } }, ...b.clauses.map((c) => el('li', null, c))) : null, billFold(G, b, { dark: true }),
       `${b.stakes ? 'Stakes: ' + b.stakes + '. ' : ''}${b.cost != null ? 'Cost: ' + b.cost + '. ' : ''}${today ? 'Called at ' + fmtTime(b.voteHour * 60) + '.' : ''}`,
       cnt ? `The count now: ${cnt.aye} aye, ${cnt.no} no, ${cnt.und} undecided. ${cnt.aye > cnt.no + cnt.und ? 'It carries as it stands.' : 'It turns on the undecided: speak to them before the roll.'}` : today && s.whip.result ? `It ${s.whip.result.passed ? 'passed' : 'failed'}, ${s.whip.result.aye} to ${s.whip.result.no}.` : null);
   };

@@ -106,7 +106,7 @@ function stateActs(G, s) {
 // the head of state, when it is not you, signs what reaches their desk
 export function headSigns(G, s) {
   if (s.office === 'sov' || !s.desk?.length) return;
-  for (const a of s.desk) { const sign = rng('hs' + a.id + s.day)() < 0.8; s.statute.unshift({ title: a.title, day: s.day, fate: sign ? `signed by ${G.headTitle} ${lastName(s.headName || '')}` : `vetoed by ${G.headTitle} ${lastName(s.headName || '')}` }); G.career.note(`${G.headTitle} ${s.headName} ${sign ? 'signed' : 'vetoed'} the ${a.title}.`); }
+  for (const a of s.desk) { const sign = rng('hs' + a.id + s.day)() < 0.8; s.statute.unshift({ title: a.title, day: s.day, text: { id: a.id, domain: a.domain, sponsor: a.sponsor, state: a.state, why: a.why, cost: a.cost, clauses: (a.clauses || []).slice(0, 8), house: a.house, senate: a.senate }, fate: sign ? `signed by ${G.headTitle} ${lastName(s.headName || '')}` : `vetoed by ${G.headTitle} ${lastName(s.headName || '')}` }); G.career.note(`${G.headTitle} ${s.headName} ${sign ? 'signed' : 'vetoed'} the ${a.title}.`); }
   s.desk = [];
 }
 
