@@ -7,6 +7,7 @@ import { startOffices } from './game/offices.js';
 import { startLives } from './game/topics.js';
 import { startAcademy } from './game/academy.js';
 import { startPlaces } from './game/places.js';
+import { startResearch } from './game/research.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Renderer } from './render/renderer.js';
 import { buildMaterials } from './world/materials.js';
@@ -251,7 +252,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261221ag'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261221ah'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -564,6 +565,7 @@ async function boot() {
   // the original's own panels on this career: docket, phone, statutes, gallery, ledgers, purse, family, world, offices
   try { startAcademy(G); } catch (e) { console.warn('academy', e); }
   try { startPlaces(G); } catch (e) { console.warn('places', e); }
+  try { startResearch(G); } catch (e) { console.warn('research', e); }
   try { startClassic(G); } catch (e) { console.warn('classic', e); }
   // the offices of the Union: holders, duties, your powers, the Capitol Police and the uniform
   // every meeting is live chat: wherever someone speaks to you in a scene (the cabinet, a delegation, a hearing, a
