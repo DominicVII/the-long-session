@@ -97,3 +97,4 @@ export function formHistory(G) {
   const N = G.seed.nation || {};
   return { now: REGIMES[N.form]?.t || N.form, name: N.name, forms: N.forms || [] };
 }
+export { powers as powerCount };

@@ -304,7 +304,7 @@ export function buildCapitol(B, M, seed, opt = {}) {
 
   // ======================= THE ENGINE (basement) =======================
   {
-    B.roomShell(-34, -34, -10, -14, YB, 4.6, 'concrete', { s: [D(-22, 3.6, 3.4)] }, { floor: 'concrete', ceiling: 'concrete' });
+    B.roomShell(-34, -34, -10, -14, YB, 4.6, 'concrete', { s: [D(-22, 3.6, 3.4)], w: [D(-16.2, 2.2, 3.0)] }, { floor: 'concrete', ceiling: 'concrete' });
     const racksZ = [-31, -27.6, -24.2, -20.8];
     for (const z of racksZ) for (let x = -32; x <= -13; x += 0.7) {
       if (x > -24.4 && x < -19.6 && z > -22) continue;
@@ -328,6 +328,53 @@ export function buildCapitol(B, M, seed, opt = {}) {
     B.light(-22, YB + 2, -17, 0x58ffae, 10, 6, 'engine');
     B.room('engine', 'The Engine', 'One hundred and four degrees', -34, -34, -10, -14, YB, YB + 4.6, { reverb: 0.5, surface: 'concrete' });
     B.node('eng', -22, YB, -16.5); B.node('eng2', -22, YB, -19.5); B.link('esB', 'eng', 'eng2');
+  }
+
+  // ======================= THE SITUATION ROOM (basement, through the Engine) =======================
+  {
+    B.roomShell(-50, -26.8, -34, -14, YB, 4.2, 'plasterBlue', { e: [D(-16.2, 2.2, 3.0)] }, { floor: 'carpetBlue', ceiling: 'concrete', wainscot: 'wood', cornice: 'white', trim: 'woodDark' });
+    // the long table, with the chart of the country and its neighbours under glass
+    B.box(-46.5, YB, -22.2, -37.5, YB + 0.76, -19.0, 'woodDark', {});
+    {
+      const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const g = cv.getContext('2d');
+      g.fillStyle = '#123247'; g.fillRect(0, 0, 1024, 512);
+      import('../game/atlasdata.js').then(({ ONUM_NATION_LATTICE: L, STATE_DEF: SD, ONUM_CONTINENTS: CT }) => {
+        const tx = (p) => [(p[0] - 0) * 1.024, (p[1] - 0) * 0.8];
+        g.strokeStyle = '#c7b887'; g.lineWidth = 2;
+        for (const c of CT) for (const poly of (c.islands || [c.poly])) { g.beginPath(); poly.forEach((q, i) => { const [x, y] = tx(q); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.fillStyle = '#3e5245'; g.fill(); g.stroke(); }
+        for (const st of SD) { const r = st.row, c = st.col; if (!L[r + 1]) continue; const k = [L[r][c], L[r][c + 1], L[r + 1][c + 1], L[r + 1][c]]; g.beginPath(); k.forEach((q, i) => { const [x, y] = tx(q); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.fillStyle = st.lean > 8 ? '#8a4b4b' : st.lean < -8 ? '#4b5f8a' : '#6d6a62'; g.fill(); g.strokeStyle = '#1c1810'; g.lineWidth = 1.5; g.stroke(); }
+        g.fillStyle = '#f3ead2'; g.font = 'bold 20px Georgia'; g.textAlign = 'center'; g.fillText('THE SITUATION', 512, 470);
+        tex.needsUpdate = true;
+      }).catch(() => {});
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const top = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 2.9), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25, metalness: 0.05 }));
+      top.rotation.x = -Math.PI / 2; top.position.set(-42, YB + 0.775, -20.6); B.extra.push(top);
+    }
+    out.sitSeats = [];
+    for (let i = 0; i < 5; i++) for (const sd of [-1, 1]) { const x = -45.6 + i * 1.8, z = -20.6 + sd * 2.2; B.instance('chair', G.chair, 'leather', x, YB, z, sd < 0 ? 0 : Math.PI); out.sitSeats.push(B.seat(x, YB + 0.46, z, sd < 0 ? 0 : Math.PI, 'sitroom', 'chair')); }
+    // the wall of screens: the frontiers, the ports, the bread price
+    for (const [x0, x1] of [[-48.6, -45.4], [-44.8, -39.2], [-38.6, -35.4]]) { B.box(x0 - 0.1, YB + 1.1, -26.42, x1 + 0.1, YB + 3.3, -26.35, 'server', { collide: false }); const sc = document.createElement('canvas'); sc.width = 512; sc.height = 256; const c2 = sc.getContext('2d'), r2 = rng(Math.round(x0 * 7));
+      c2.fillStyle = '#06141e'; c2.fillRect(0, 0, 512, 256); c2.strokeStyle = '#1f4a5e'; c2.lineWidth = 1; for (let gx = 0; gx < 512; gx += 32) { c2.beginPath(); c2.moveTo(gx, 0); c2.lineTo(gx, 256); c2.stroke(); } for (let gy = 0; gy < 256; gy += 32) { c2.beginPath(); c2.moveTo(0, gy); c2.lineTo(512, gy); c2.stroke(); }
+      c2.font = 'bold 22px monospace'; c2.fillStyle = '#7fd6ff'; c2.fillText(x0 < -46 ? 'BREAD \u00b7 30 DAYS' : x0 < -40 ? 'FRONTIERS AND PORTS' : 'CABLE TRAFFIC', 16, 32);
+      if (x0 < -46 || x0 > -39) { c2.strokeStyle = x0 < -46 ? '#ffb347' : '#6dff9e'; c2.lineWidth = 3; c2.beginPath(); let yv = 170; for (let i = 0; i <= 30; i++) { yv = Math.max(60, Math.min(230, yv + (r2() - 0.45) * 22)); const px = 16 + i * 16; i ? c2.lineTo(px, yv) : c2.moveTo(px, yv); } c2.stroke(); }
+      else { c2.fillStyle = '#2a5a3a'; c2.beginPath(); c2.ellipse(256, 140, 150, 80, 0, 0, 7); c2.fill(); for (let i = 0; i < 9; i++) { c2.fillStyle = r2() < 0.4 ? '#ff5a4a' : '#ffe39a'; c2.beginPath(); c2.arc(120 + r2() * 270, 80 + r2() * 120, 5, 0, 7); c2.fill(); } }
+      const stex = new THREE.CanvasTexture(sc); stex.colorSpace = THREE.SRGBColorSpace;
+      const sm = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, 2.0), new THREE.MeshBasicMaterial({ map: stex, toneMapped: false })); sm.position.set((x0 + x1) / 2, YB + 2.2, -26.32); B.extra.push(sm); }
+    // the telephones: a desk of direct lines on the west wall
+    B.box(-49.6, YB, -20.4, -48.6, YB + 0.78, -16.4, 'woodDark', {});
+    for (let z = -19.8; z <= -17; z += 0.9) B.box(-49.3, YB + 0.78, z - 0.14, -49.0, YB + 0.9, z + 0.14, 'leather', { collide: false });
+    B.instance('chair', G.chair, 'leather', -48, YB, -18.4, -Math.PI / 2);
+    // the duty officer's desk, by the door
+    B.instance('desk', G.desk, 'woodDark', -36.4, YB, -25.2, 0); P.addBox(-37, YB, -25.55, -35.8, YB + 0.8, -24.85, 'desk');
+    B.box(-36.8, YB + 0.8, -25.5, -36.0, YB + 1.3, -25.46, 'screen', { collide: false, cast: false });
+    B.instance('chair', G.chair, 'leather', -36.4, YB, -24.4, Math.PI);
+    B.spot({ kind: 'sitroom', x: -42, y: YB + 1.0, z: -17.4, r: 2.8, room: 'sitroom', label: 'The situation table' });
+    B.spot({ kind: 'sitlines', x: -47.9, y: YB + 1.0, z: -18.4, r: 2.0, room: 'sitroom', label: 'The direct lines to the foreign capitals' });
+    B.spot({ kind: 'sitduty', x: -36.4, y: YB + 1.0, z: -23.6, r: 2.0, room: 'sitroom', label: 'The duty officer: the cables' });
+    for (const x of [-46, -38]) B.light(x, YB + 3.9, -20.6, 0xdfe8ff, 14, 11, 'sitroom');
+    B.light(-42, YB + 2.2, -25.6, 0x7fc0ff, 8, 7, 'sitroom');
+    B.room('sitroom', 'The Situation Room', 'Beneath the Executive Wing', -50, -26.8, -34, -14, YB, YB + 4.2, { reverb: 0.3 });
+    B.node('srD', -33.2, YB, -16.2); B.node('sr1', -36.5, YB, -16.4); B.node('sr2', -42, YB, -16.8); B.link('eng', 'srD', 'sr1', 'sr2');
   }
 
   // ======================= NORTH: HALL, CROSS CORRIDOR, SENATE, COURT =======================
