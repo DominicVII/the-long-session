@@ -47,7 +47,7 @@ export function chatView(G, body, o) {
         const wait = async () => { for (let i = 0; i < 60 && LT.busy; i++) await new Promise((r) => setTimeout(r, 500)); };
         await wait();
         const msgs = messages(G, o.key, o.system(), q); msgs.splice(-2, 1);   // the question is already in the thread's tail: send it once
-        text = await LT.chat(msgs, { max: 900, ms: 180000, temp: 0.8, onText: (t) => { body0.textContent = t; log.scrollTop = log.scrollHeight; } });
+        text = await LT.chat(msgs, { max: 1200, ms: 240000, temp: 0.8, onText: (t) => { body0.textContent = t; log.scrollTop = log.scrollHeight; } });
         // if it has said this before, ask once more for something new
         const prev = T.filter((m) => m.r === 'a').slice(-6);
         if (text && prev.some((m) => overlap(m.t, text) > 0.72)) {

@@ -68,7 +68,7 @@ export class UI {
     d.append(ch);
     // your own words: resolves with {text}
     if (o.ask) {
-      const inp = el('input', { type: 'text', maxlength: '300', placeholder: o.ask, 'aria-label': 'Say something in your own words', autocomplete: 'off' });
+      const inp = el('input', { type: 'text', maxlength: '2000', placeholder: o.ask, 'aria-label': 'Say something in your own words', autocomplete: 'off' });
       const send = () => { const v = inp.value.trim(); if (!v || !this._res) return; const res = this._res; this.choices = null; this._res = null; bus.emit('ui-pick'); res({ text: v }); };
       inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); send(); } else if (e.key === 'Escape') inp.blur(); });
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;

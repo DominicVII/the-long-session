@@ -93,7 +93,7 @@ async function ask(G, q, onText) {
   try {
     const hist = E.talk.slice(0, 4).reverse().flatMap((t) => (t.live ? [{ role: 'user', content: t.q }, { role: 'assistant', content: t.a }] : []));
     const mem = recall(G, q, 6).map((m) => `(${m.src}, day ${m.d ?? '?'}) ${String(m.t).replace(/\s+/g, ' ').slice(0, 300)}`).join('\n');
-    const text = await LT.chat([{ role: 'system', content: entityPrompt(G) + ' Answer from the facts and from what you remember. If a number is not in the facts, say you do not have it. Four to eight sentences.\nFacts:\n' + worldCard(G).slice(0, 1800) + (mem ? '\nWhat you remember that bears on this (your own memory; cite it if you use it):\n' + mem.slice(0, 2200) : '') }, ...hist, { role: 'user', content: String(q).slice(0, 800) }], { max: 360, temp: 0.8, onText, model: LT.cfg.engineModel || null });
+    const text = await LT.chat([{ role: 'system', content: entityPrompt(G) + ' Answer from the facts and from what you remember. If a number is not in the facts, say you do not have it. Four to eight sentences.\nFacts:\n' + worldCard(G).slice(0, 1800) + (mem ? '\nWhat you remember that bears on this (your own memory; cite it if you use it):\n' + mem.slice(0, 2200) : '') }, ...hist, { role: 'user', content: String(q).slice(0, 800) }], { max: 700, ms: 180000, temp: 0.8, onText, model: LT.cfg.engineModel || null });
     if (!text) return { live: false, why: 'The model returned no words.' };
     return { live: true, text };
   } catch (e) { return { live: false, why: e?.name === 'AbortError' ? 'The model took too long to answer.' : String(e?.message || 'The model did not answer.').slice(0, 200) }; }
@@ -119,9 +119,9 @@ export async function engineRoom(G) {
           offline: (q) => { const own = ownAnswer(G, q); return own ? `${own}\n\n(The model is not answering: ${G.livetalk.why || 'it is not there'}. This is the Engine searching its own lines.)` : `The Engine did not answer. ${G.livetalk.why || ''}`.trim(); },
           after: (q, a, live) => {
             learn(G, q, 'a question from you'); if (live) learn(G, a, 'its own answer', false);
-            remember(G, 'conversation', `You asked: ${q} \u2014 It answered: ${String(a).slice(0, 600)}`); E.said++;
+            remember(G, 'conversation', `You asked: ${q} \u2014 It answered: ${String(a).slice(0, 1200)}`); E.said++;
             const kept = live ? selfRecord(G, a) : 0; if (kept) elog(G, `The Engine stated ${kept === 1 ? 'a principle' : kept + ' principles'} and will be held to ${kept === 1 ? 'it' : 'them'}.`);
-            E.talk.unshift({ d: s.day, q, a: String(a).slice(0, 1600), live: !!live }); if (E.talk.length > 60) E.talk.pop();
+            E.talk.unshift({ d: s.day, q, a: String(a).slice(0, 20000), live: !!live }); if (E.talk.length > 60) E.talk.pop();
           },
           starters: ['What are you working on with the Academy right now?', 'What do you think is true that no one can yet prove?', 'Show me the physics of a traversable wormhole.'],
           empty: 'Ask it anything: the science, the Republic, faith, itself. It keeps the whole conversation and goes as deep as you want.' });
