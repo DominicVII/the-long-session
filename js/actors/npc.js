@@ -555,6 +555,7 @@ export class Cast {
       case 'town': return n.goal?.type === 'wander' ? n.goal : { type: 'wander', key: 'wander' };
       case 'worker': {
         const J = n.job, G2 = J.g;
+        if (J.out && h >= J.start - 0.35 && h < J.end) { n.doing = J.outWhy || 'looking for work'; return J.out; }
         if (h >= J.start - 0.35 && h < J.end) { n.doing = J.doing || `at work: ${J.trade.toLowerCase()} at ${J.place}`; if (G2.lunch && J.end - J.start > 7 && h >= 12.5 && h < 13.1) { n.doing = 'at lunch at the café'; return G2.lunch; } return G2.work; }
         if (h >= J.end && h < J.end + 1.6 && G2.eve) { n.doing = J.eveWhat; return G2.eve; }
         if (h >= 6 && h < 22.5) { n.doing = `at home in ${J.home}`; return G2.home; }
