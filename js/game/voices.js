@@ -13,6 +13,19 @@ function chunks(t, max = 180) {
   return out.filter(Boolean);
 }
 
+// which of the machine's voices are women's and which are men's, by the names the systems give them
+const FEM = /\b(female|woman|zira|aria|jenny|susan|hazel|libby|sonia|maisie|natasha|clara|ava|emma|michelle|ana|catherine|elsa|heera|neerja|linda|karen|moira|samantha|victoria|tessa|fiona|veena|kate|serena|allison|joanna|salli|kimberly|ivy|kendra|nicole|amy|emily|olivia|amelia|sara|sarah|nancy|jane|ashley|cora|elizabeth|monica|paulina|alice|ellen|anna|molly|isabella|jessa|leah|luna|nova|aurora|ruby|shelley|sandy|flo|grandma|zoe|evie|bella|hollie|yan|mia|sonia|abbi|bella|ada)\b/i;
+const MASC = /\b(male|man|david|mark|george|james|ryan|guy|andrew|brian|christopher|eric|roger|steffan|thomas|william|liam|daniel|alex|fred|oliver|richard|ravi|sean|connor|mitchell|prabhat|tom|aaron|arthur|rishi|gordon|lee|ralph|albert|bruce|junior|matthew|joey|justin|kevin|davis|tony|jason|ethan|noah|ollie|elliot|alfie|reed|rocko|eddy|grandpa|ken|nathan|evan|jacob|ryan)\b/i;
+const sexOf = (v) => { const n = v.name.replace(/\(.*?\)/g, ' '); if (/female/i.test(n) || FEM.test(n)) return 'f'; if (MASC.test(n)) return 'm'; return '?'; };
+// a woman's name, when nothing else says (the Republic's names are Dutch, English, German and more)
+const FNAME = /^(anneliese|merel|sanne|dagny|wies|trien|odile|greta|clara|agathe|elske|ilse|katrien|margit|rosalind|theda|vera|mirjam|ada|anna|anne|anouk|astrid|beatrix|bente|britt|carla|charlotte|daan?a|eline|elisabeth|ella|emma|esther|eva|fenna|femke|fleur|floor|freya|hanna|hannah|helga|ida|inge|ingrid|iris|isabel|jana|janna|jet|johanna|julia|juliana|karin|karen|katja|klara|lara|laura|lea|lieke|lisa|lotte|lucia|maaike|maria|marie|marit|marta|martha|mila|nina|noor|olga|petra|rosa|ruth|sara|sarah|sophie|saskia|silke|sofia|tess|tineke|ursula|wilma|yara|zoe|amelia|alice|grace|helen|jane|kate|mary|margaret|elizabeth|victoria|rachel|rebecca|susan|ellen|nora)$/i;
+export function isFem(n) {
+  const look = n?.look || n?.p?.look; if (look) return !!look[6];
+  if (n?.fem != null) return !!n.fem;
+  const first = String(n?.p?.name || n?.name || '').trim().split(/\s+/)[0] || '';
+  return FNAME.test(first) || (/a$/i.test(first) && !/^(luca|nikola|joshua|elia|sasha|andrea|mustafa|ezra)$/i.test(first));
+}
+
 export class Voices {
   constructor(G) {
     this.G = G; this.on = G.store.get('voices', true); this.rate = G.store.get('voiceRate', 1); this.list = [];
@@ -28,13 +41,16 @@ export class Voices {
     const now = performance.now(); if (text === this._last && now - this._lastT < 8000) return; this._last = text; this._lastT = now;   // the same line once
     if (!interrupt) { this._q = (this._q || 0); if (window.speechSynthesis?.speaking && this._q >= queue) return; }
     try {
-      const h = hashStr(String(n?.id ?? n?.name ?? 'x')) >>> 0, fem = !!(n?.look && n.look[6]), age = n?.look?.[18] ?? 45;
-      // the whole of it, in sentence-sized pieces: one long utterance is cut off partway by some browsers
+      const h = hashStr(String(n?.id ?? n?.p?.id ?? n?.name ?? 'x')) >>> 0, fem = isFem(n), age = n?.look?.[18] ?? n?.p?.look?.[18] ?? 0.45;
       const parts = chunks(String(text).replace(/[\u201c\u201d]/g, '"').replace(/[*#_`>]+/g, ' ').replace(/\s+/g, ' ').trim());
       const u = new SpeechSynthesisUtterance(parts[0] || '');
-      const pool = this.list.filter((v) => (fem ? /female|woman|zira|samantha|victoria|karen|moira|susan|hazel|libby|sonia|aria|jenny/i : /male|man\b|david|daniel|alex|fred|george|ryan|guy|mark|james|oliver/i).test(v.name));
-      const L = pool.length ? pool : this.list; if (L.length) u.voice = L[h % L.length];
-      u.pitch = Math.max(0.3, Math.min(1.8, (fem ? 1.12 : 0.82) + ((h >> 4) % 100) / 100 * 0.36 - 0.18 - (age - 45) / 400));
+      // a woman speaks in a woman's voice and a man in a man's: never the other's. If the machine has none of the right
+      // kind, the nearest voice is pitched up or down so that it still reads as theirs.
+      const want = fem ? 'f' : 'm', pool = this.list.filter((v) => sexOf(v) === want), unknown = this.list.filter((v) => sexOf(v) === '?');
+      const L = pool.length ? pool : unknown.length ? unknown : this.list; if (L.length) u.voice = L[h % L.length];
+      const shift = pool.length ? 0 : (fem ? 0.35 : -0.3);
+      const a = age > 2 ? (age - 45) / 400 : (age - 0.45) * 0.25;
+      u.pitch = Math.max(0.3, Math.min(1.9, 1 + shift + ((h >> 4) % 100) / 100 * 0.24 - 0.12 - a));
       u.rate = Math.max(0.6, Math.min(1.5, (0.94 + ((h >> 9) % 100) / 100 * 0.2) * this.rate));
       u.volume = Math.max(0, Math.min(1, (this.G.sound?.volume ?? 0.7) + 0.2));
       if (interrupt) { window.speechSynthesis.cancel(); this._q = 0; }
