@@ -272,7 +272,7 @@ export function harden(seed) {
 }
 
 // a new career: the same country and building, a new President, new people in every seat, day one
-export function freshSeed(base, { name, seedNo = (Date.now() % 100000) | 0 } = {}) {
+export function freshSeed(base, { name, party, seedNo = (Date.now() % 100000) | 0 } = {}) {
   const s = structuredClone(base), R = rng(seedNo * 13 + 5);
   // the founder's name belongs to the history, not to anyone walking the halls
   const first = s.namePool.first.filter((n) => n !== 'Dominic'), last = s.namePool.last.filter((n) => !/Taylor/.test(n));
@@ -284,7 +284,7 @@ export function freshSeed(base, { name, seedNo = (Date.now() % 100000) | 0 } = {
     if (p.look) { const suit = p.look[1]; p.look = randomLook(seedNo + p.id * 7 + 3, { fem }); if (p.kind === 'civ' && p.room === 'court') p.look[1] = suit; }
     if (p.rel) p.rel = [Math.round((R() - 0.5) * 30), Math.round(20 + R() * 25), 0, 0];
     const town = p.lines?.town;
-    p.lines = clean({ say: R.pick(['We have not met, Mr. President. I expect we will.', 'A new President. The House will take your measure.', 'Congratulations, sir. Now the work.', 'My district will want to hear from you, sir.', 'You have my ear, sir. My vote is another matter.']), town });
+    p.lines = clean({ say: R.pick(['We have not met. Welcome to the House.', 'A new member. The House will take your measure.', 'Congratulations on the seat. Now the work.', 'You are the new member for Nieuw Oranje? Come and find me when you have a bill.', 'You have my ear. My vote is another matter.']), town });
     for (const key of ['mem', 'recent', 'kin', 'handle', 'followers', 'trip', 'away', 'life', 'cult', 'voice', 'bg']) delete p[key];
   }
   const sub = (t) => { if (typeof t !== 'string') return t; for (const [a, b] of map) if (t.includes(a)) t = t.split(a).join(b); return t; };
@@ -307,8 +307,57 @@ export function freshSeed(base, { name, seedNo = (Date.now() % 100000) | 0 } = {
   if (s.engineMind) { const m = s.engineMind; for (const k of ['letters', 'replies', 'journal', 'heard', 'unseen', 'asks', 'log', 'commits', 'broken', 'revisions', 'taught', 'retain', 'said']) m[k] = Array.isArray(m[k]) ? [] : (m[k] && typeof m[k] === 'object' ? {} : m[k]); }
   s.engine = {}; s.exec = {}; delete s.career; delete s.lastRace; s.lawCount = 0; s.mailWaiting = 0;
   s.town = { ...s.town, hh: s.town.hh.map((h) => ({ fam: h.fam, street: h.street, people: h.people, need: h.need, mood: 0 })) };
+  beginAtTheStart(s, base, R, newName, map, { party });
   return harden(s);
 }
 
 // which world a saved term belongs to
 export function worldKey(seed) { return [seed.from?.fresh ? 'n' + seed.from.seedNo : 'o', seed.clock.day, seed.you.name].join('|'); }
+
+// A new career begins where the first one did: a freshman Representative in the Constitutional Republic, in its
+// first Congress. Nothing of the first player's story comes with it: not their party, their faith, the Consulate or
+// the Crown, the First Consul, his bronze, his feast day, the relics, the annals, the Engine's memory of them, or
+// any seat they held. The country will change its form, its name and its flag only through what the new player does.
+function beginAtTheStart(s, base, R, newName, map, { party } = {}) {
+  const me = base.you?.name || '';
+  const P = ['FED', 'COM'].includes(party) ? party : (R() < 0.5 ? 'FED' : 'COM');
+  if (s.namePool) { s.namePool.first = (s.namePool.first || []).filter((n) => n !== 'Dominic'); s.namePool.last = (s.namePool.last || []).filter((n) => !/Taylor/.test(n)); }
+  // the nation as it was founded
+  const stem = s.nation?.stem || 'Aurelis';
+  s.nation = { name: 'The Republic of ' + stem, stem, form: 'republic', forms: [], founded: { form: 'republic', name: 'The Republic of ' + stem },
+    flag: { layout: 'tricolour', colours: [0xe8e4d8, 0x2f5f8a, 0x8e2f3b], emblem: 'star', seed: R() } };
+  s.law = { limits: { house: 0, senate: 2, gov: 2, pres: 2, bench: 0 }, amended: [], electedCourt: false, noLimits: false };
+  // no lore, relics, annals, dynasty, works, statute, wardrobe or dress of theirs; the Engine and its mind begin blank
+  // the First Consul's bronze still stands in the Statuary Corridor, cast from his own likeness, as history
+  s.founder = { look: Array.isArray(base.you?.look) ? base.you.look.slice() : null };
+  s.lore = {}; s.relics = []; s.annals = []; s.dynasty = []; s.works = []; s.statute = []; s.heads = []; s.execRec = [];
+  delete s.engineMind; s.engine = {}; delete s.dress; delete s.wardrobe; delete s.career; delete s.lastRace;
+  s.exec = { temper: R.pick(['careful', 'stubborn', 'a dealer', 'grand', 'cold']), note: 'will want to know where the freshman stands', terms: 1, from: R.pick((s.states || []).map((x) => x.n).filter(Boolean)) || 'Sandhill', vetoes: 0 };
+  // their party (the Second Order) never existed: its people sit with the Federalists or the Commonwealth by conviction
+  const side = (p) => { const e = Array.isArray(p.pos) ? p.pos[0] : (p.pos?.econ ?? 0); return e >= 0 ? 'FED' : 'COM'; };
+  for (const p of s.people) if (p.party === 'OWN') p.party = p.kind === 'member' || p.kind === 'civ' ? side(p) : 'IND';
+  if (s.parties) delete s.parties.OWN;
+  s.seats = { by: { FED: 90, COM: 91, IND: 0 }, total: 181 };
+  s.senate = (s.senate || []).map(([st, pt, nm]) => [st, pt === 'OWN' ? (R() < 0.5 ? 'FED' : 'COM') : pt, nm]);
+  // no faith founded on the First Consul: people keep their state's own church
+  const stCreed = Object.fromEntries((s.states || []).map((x) => [x.n, x.creed || 'kerk']));
+  for (const p of s.people) { if (p.creed === 'consul') p.creed = stCreed[p.state] || 'kerk'; if (p.cult) delete p.cult; }
+  for (const st of s.states || []) { if (st.creed === 'consul') st.creed = 'kerk'; if (typeof st.note === 'string' && me && st.note.includes(me)) delete st.note; }
+  // the register of offices: their seats were never theirs. The chair has its own President; the House seat for
+  // Nieuw Oranje 7 is yours, freshly won
+  const pres = newName(), say = (t) => { if (typeof t !== 'string') return t; for (const [a, b] of map) if (t.includes(a)) t = t.split(a).join(b); return t; };
+  const youSeat = 'house:' + (s.you.state || 'Nieuw Oranje') + ' ' + (base.you?.dist || 7);
+  s.register = (s.register || []).map(([key, title, hs]) => {
+    let H = (hs || []).filter((h) => h.i !== 'you' && h.n !== me).map((h) => ({ ...h, n: say(h.n), h: h.h && /you/i.test(h.h) ? 'gave way' : h.h }));
+    if (key === 'pres') H = [{ n: pres, f: 1 }];
+    if (key === youSeat) { H = H.map((h) => (h.t == null ? { ...h, t: 0, h: 'retired' } : h)); H.push({ n: s.you.name, i: 'you', f: 1 }); }
+    return [key, title, H];
+  });
+  if (!s.register.find((r) => r[0] === youSeat)) s.register.push([youSeat, 'Representative for ' + youSeat.slice(6), [{ n: s.you.name, i: 'you', f: 1 }]]);
+  s.you = { ...s.you, party: P, dist: base.you?.dist || 7, role: 'Representative for ' + youSeat.slice(6), office: 'house', approval: 52, standing: 55, cash: 400, followers: 300, officeTerms: { house: 1 } };
+  s.youDist = s.you.dist; s.youTerms = 1; s.youFunds = 38;
+  // the first Congress, the first term
+  s.clock = { ...s.clock, day: 1, congress: 1, term: 1 };
+  // anything left that still names them
+  if (me) { const scrub = (v) => JSON.parse(JSON.stringify(v ?? null).split(me).join(pres)); s.bill = scrub(s.bill); s.hopper = scrub(s.hopper); s.town = scrub(s.town); s.market = scrub(s.market); }
+}

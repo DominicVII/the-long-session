@@ -69,10 +69,11 @@ export class Menu {
     } }, `Begin again from day ${G.seed.clock.day}`);
     const nm = el('input', { type: 'text', placeholder: 'Your name', maxlength: 40, 'aria-label': 'Name for a new career', style: { display: 'none' } });
     const fresh = el('button', { class: 'btn', onclick: async () => {
-      if (!fresh.dataset.sure) { fresh.dataset.sure = '1'; nm.style.display = ''; nm.focus(); fresh.textContent = 'Press again to begin a new career on day 1 — this term will be lost'; return; }
-      this.close(); await G.newCareer(nm.value);
+      if (!fresh.dataset.sure) { fresh.dataset.sure = '1'; nm.style.display = ''; pty.style.display = ''; nm.focus(); fresh.textContent = 'Press again to begin a new career on day 1 as a freshman Representative — this term will be lost'; return; }
+      this.close(); await G.newCareer(nm.value, pty.value);
     } }, 'Begin a new career');
-    col.append(again, nm, fresh);
+    const pty = el('select', { 'aria-label': 'Your party', style: { display: 'none' } }, el('option', { value: 'FED' }, 'Federalist Union'), el('option', { value: 'COM' }, 'Commonwealth Party'));
+    col.append(again, nm, pty, fresh);
     if (G.seed !== G.baseSeed) col.append(el('button', { class: 'btn', onclick: () => { this.close(); G.setWorld(null); } }, `Go back to the day-${G.baseSeed.clock.day} record`));
     col.append(msg);
     b.append(col);

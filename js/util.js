@@ -74,7 +74,10 @@ const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 // The Republic's days of note. Taylor Day, the seventh of July, is the birthday of the First Consul: the flags go up
 // on every street and every room, wreaths go to his bronze, and the House votes the First Order's line.
 const HOLIDAYS = { '7/7': { k: 'taylor', name: 'Taylor Day', full: 'the Day of the First Consul' }, '1/1': { k: 'founding', name: "Founder's Day", full: 'the founding of the Republic' }, '11/11': { k: 'remembrance', name: 'Remembrance', full: 'the day for the fallen' }, '8/12': { k: 'harbor', name: 'Harbor Festival', full: 'the festival of the harbors' } };
-export function holidayOn(month, dom) { return HOLIDAYS[month + '/' + dom] || null; }
+// a new career begins before any of that: no Taylor Day in a world where no one has kept it yet
+let NOT_KEPT = new Set();
+export function holidaysFor(fresh) { NOT_KEPT = new Set(fresh ? ['taylor'] : []); }
+export function holidayOn(month, dom) { const h = HOLIDAYS[month + '/' + dom] || null; return h && NOT_KEPT.has(h.k) ? null : h; }
 export function dateOf(day, year0 = 1812) {
   const d0 = (day - 1);
   const year = year0 + Math.floor(d0 / 365);
