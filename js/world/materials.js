@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { makeNoise, rng, clamp, lerp } from '../util.js';
 
 const N = makeNoise(7);
-export const weather = { uWet: { value: 0 }, uTime: { value: 0 }, uSnow: { value: 0 } };
+export const weather = { uWet: { value: 0 }, uTime: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uWind: { value: 0.4 } };
 
 function canvas(size) { const c = document.createElement('canvas'); c.width = c.height = size; return c; }
 
@@ -244,7 +244,8 @@ export function tex(name) { return T[name] || (T[name] = TEX[name]()); }
 export const TEX_NAMES = Object.keys(TEX);
 
 // Make an outdoor material respond to rain: darker, glossier, puddles in hollows.
-export function weatherable(mat, puddles = true) {
+export function weatherable(mat, puddles = true, macro = null) {
+  const v3 = (c) => `vec3(${c.map((x) => x.toFixed(3)).join(',')})`;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uWet = weather.uWet; sh.uniforms.uWTime = weather.uTime;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
@@ -258,10 +259,62 @@ export function weatherable(mat, puddles = true) {
       float up = 1.0; // horizontal-ness approximated by caller: walls get less
       float wetK = uWet * mix(0.55, 1.0, pud);
       roughnessFactor = mix(roughnessFactor, 0.06, wetK * 0.85);
-      diffuseColor.rgb *= mix(1.0, 0.62, wetK);`);
+      diffuseColor.rgb *= mix(1.0, 0.62, wetK);
+      ${macro ? `{ float mac = wn(vWPos.xz*0.043+3.7)*0.55 + wn(vWPos.xz*0.0113+9.1)*0.45; float fine = wn(vWPos.xz*0.31);
+        diffuseColor.rgb *= mix(${v3(macro[0])}, ${v3(macro[1])}, smoothstep(0.2, 0.8, mac)) * mix(0.94, 1.05, fine); }` : ''}`);
   };
-  mat.customProgramCacheKey = () => 'wet' + (puddles ? 1 : 0);
+  mat.customProgramCacheKey = () => 'wet' + (puddles ? 1 : 0) + (macro ? JSON.stringify(macro) : '');
   return mat;
+}
+
+// Open water: wind ripples in several directions, a slow current, silt in the colour, and rain rings when it pours.
+// The waves live in the normal only (the surface stays flat for the physics); they fade with distance so the far
+// water reads as a calm sheet with the sky in it, the near water as moving and broken.
+export function waterMaterial() {
+  const m = new THREE.MeshPhysicalMaterial({ color: 0x2a3d36, roughness: 0.06, metalness: 0.0, ior: 1.333, specularIntensity: 1, envMapIntensity: 1.0 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uWTime = weather.uTime; sh.uniforms.uRain = weather.uRain; sh.uniforms.uWWind = weather.uWind;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform float uWTime; uniform float uRain; uniform float uWWind; varying vec3 vWPos;
+      float wh2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+      float wn2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(wh2(i),wh2(i+vec2(1,0)),f.x), mix(wh2(i+vec2(0,1)),wh2(i+vec2(1,1)),f.x), f.y); }
+      float fbm2(vec2 p){ return wn2(p)*0.5 + wn2(p*2.03+7.1)*0.3 + wn2(p*4.1+3.3)*0.2; }
+      vec2 waveGrad(vec2 p, float t, float amp){
+        vec2 g = vec2(0.0);
+        #define WV(dx,dz,f,s,a) { vec2 d = normalize(vec2(dx,dz)); float ph = dot(d,p)*f + t*s; g += (a)*f*cos(ph)*d; }
+        WV(1.0,0.3,1.1,1.5,0.045*amp) WV(-0.4,1.0,1.9,2.1,0.03*amp) WV(0.7,-0.8,3.3,2.9,0.016*amp) WV(-1.0,-0.2,5.1,3.8,0.01*amp) WV(0.2,1.0,8.3,5.0,0.006*amp) WV(0.9,0.6,13.0,6.5,0.004*amp)
+        vec2 q = p*0.8 + vec2(0.0, -t*0.45); float e = 0.07, n0 = fbm2(q);
+        g += vec2(fbm2(q+vec2(e,0.0))-n0, fbm2(q+vec2(0.0,e))-n0) / e * 0.09 * (0.6 + amp*0.4);
+        return g;
+      }
+      vec2 rainRings(vec2 p, float t){
+        vec2 acc = vec2(0.0);
+        for (int k = 0; k < 3; k++) {
+          float fk = float(k);
+          vec2 q = p * (2.2 + fk*0.9) + fk*17.3; vec2 i = floor(q), f = fract(q) - 0.5;
+          float h = wh2(i + fk*3.7); vec2 c = (vec2(wh2(i+3.1), wh2(i+7.7)) - 0.5) * 0.5;
+          vec2 d = f - c; float r = length(d); float ph = fract(t*(0.7+h*0.5) + h);
+          float R = ph * 0.42; float w = sin((r-R)*55.0) * exp(-abs(r-R)*30.0) * (1.0-ph) * (1.0-ph);
+          acc += d / (r + 1e-3) * w;
+        }
+        return acc;
+      }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        { float silt = fbm2(vWPos.xz*0.035 + vec2(0.0, -uWTime*0.02)); diffuseColor.rgb *= mix(vec3(0.78,0.86,0.84), vec3(1.18,1.1,0.92), silt); }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { float dist = length(vWPos - cameraPosition); float fade = 1.0 / (1.0 + dist*0.025);
+          vec2 g = waveGrad(vWPos.xz, uWTime, 0.6 + uWWind*1.2) * (0.35 + 0.65*fade);
+          g += rainRings(vWPos.xz, uWTime) * 0.22 * uRain * fade;
+          vec3 nW = normalize(vec3(-g.x, 1.0, -g.y));
+          normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz); }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.16, clamp(length(vWPos - cameraPosition)/400.0, 0.0, 1.0)) + uRain*0.05;`);
+  };
+  m.customProgramCacheKey = () => 'water2';
+  m.userData.uv = 1; m.name = 'water';
+  return m;
 }
 
 // Mullioned sash windows: painted frames, dark glass that reflects outside and glows from inside.
@@ -287,7 +340,7 @@ function std(name, opts, texName, uv = 1, extra = {}) {
   if (t.normalMap && extra.normalScale) m.normalScale.set(extra.normalScale, extra.normalScale);
   m.userData.uv = uv; m.name = name;
   // rain wets only what is out in it: inside the building the same surface has a dry twin
-  if (extra.outdoor) { weatherable(m, extra.puddles !== false); m.userData.dry = std(name, opts, texName, uv, { ...extra, outdoor: false }); }
+  if (extra.outdoor) { weatherable(m, extra.puddles !== false, extra.macro || null); m.userData.dry = std(name, opts, texName, uv, { ...extra, outdoor: false }); }
   return m;
 }
 
@@ -297,7 +350,7 @@ export function buildMaterials(onStep) {
     ['marble', () => std('marble', { color: 0xffffff, roughness: 1 }, 'marbleFloor', 2)],
     ['checker', () => std('checker', { color: 0xffffff, roughness: 1 }, 'marbleChecker', 4)],
     ['marbleWall', () => std('marbleWall', { color: 0xf2eee4, roughness: 0.35 }, 'marbleFloor', 3, { normalScale: 0.3 })],
-    ['ashlar', () => std('ashlar', { color: 0xf1ebe0, roughness: 1 }, 'ashlar', 3.2, { outdoor: true, puddles: false })],
+    ['ashlar', () => std('ashlar', { color: 0xf1ebe0, roughness: 1 }, 'ashlar', 3.2, { outdoor: true, puddles: false, macro: [[0.84, 0.83, 0.81], [1.06, 1.05, 1.03]] })],
     ['ashlarIn', () => std('ashlarIn', { color: 0xe8e0d0, roughness: 1 }, 'ashlar', 3.2)],
     ['plaster', () => std('plaster', { color: 0xefe7d6, roughness: 0.9 }, 'plaster', 2)],
     ['plasterSage', () => std('plasterSage', { color: 0xb9c4ab, roughness: 0.9 }, 'plaster', 2)],
@@ -311,11 +364,11 @@ export function buildMaterials(onStep) {
     ['carpetBlue', () => std('carpetBlue', { color: 0xffffff, roughness: 1 }, 'carpetBlue', 1)],
     ['carpetRed', () => std('carpetRed', { color: 0xffffff, roughness: 1 }, 'carpetRed', 1)],
     ['carpetGreen', () => std('carpetGreen', { color: 0xffffff, roughness: 1 }, 'carpetGreen', 1)],
-    ['pavers', () => std('pavers', { color: 0xffffff, roughness: 1 }, 'pavers', 6, { outdoor: true })],
-    ['asphalt', () => std('asphalt', { color: 0xffffff, roughness: 1 }, 'asphalt', 6, { outdoor: true, normalScale: 0.3 })],
-    ['concrete', () => std('concrete', { color: 0xffffff, roughness: 1 }, 'concrete', 3, { outdoor: true })],
-    ['grass', () => std('grass', { color: 0xffffff, roughness: 1 }, 'grass', 4, { outdoor: true, puddles: false })],
-    ['field', () => std('field', { color: 0xffffff, roughness: 1 }, 'field', 12, { outdoor: true, puddles: false })],
+    ['pavers', () => std('pavers', { color: 0xffffff, roughness: 1 }, 'pavers', 6, { outdoor: true, macro: [[0.84, 0.83, 0.81], [1.06, 1.05, 1.03]] })],
+    ['asphalt', () => std('asphalt', { color: 0xffffff, roughness: 1 }, 'asphalt', 6, { outdoor: true, macro: [[0.84, 0.83, 0.81], [1.06, 1.05, 1.03]], normalScale: 0.3 })],
+    ['concrete', () => std('concrete', { color: 0xffffff, roughness: 1 }, 'concrete', 3, { outdoor: true, macro: [[0.84, 0.83, 0.81], [1.06, 1.05, 1.03]] })],
+    ['grass', () => std('grass', { color: 0xffffff, roughness: 1 }, 'grass', 4, { outdoor: true, puddles: false, macro: [[0.74, 0.84, 0.62], [1.12, 1.07, 0.8]] })],
+    ['field', () => std('field', { color: 0xffffff, roughness: 1 }, 'field', 12, { outdoor: true, puddles: false, macro: [[0.78, 0.84, 0.64], [1.12, 1.06, 0.82]] })],
     ['copper', () => std('copper', { color: 0xffffff, roughness: 1, metalness: 0.25 }, 'copper', 4, { outdoor: true, puddles: false })],
     ['domeIn', () => std('domeIn', { color: 0xf4eee0, roughness: 1 }, 'coffer', 6)],
     ['brick', () => std('brick', { color: 0xffffff, roughness: 1 }, 'brick', 2, { outdoor: true, puddles: false })],
@@ -339,7 +392,7 @@ export function buildMaterials(onStep) {
     ['paper', () => std('paper', { color: 0xf2eedf, roughness: 0.9 })],
     ['screen', () => { const m = new THREE.MeshStandardMaterial({ color: 0x0a0f0c, emissive: 0x3cff9a, emissiveIntensity: 0.5, roughness: 0.2 }); m.userData.uv = 1; return m; }],
     ['server', () => std('server', { color: 0x1a1d22, roughness: 0.4, metalness: 0.6 })],
-    ['water', () => { const m = new THREE.MeshPhysicalMaterial({ color: 0x1d3a44, roughness: 0.04, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.2 }); m.userData.uv = 1; return m; }],
+    ['water', () => waterMaterial()],
     ['bark', () => std('bark', { color: 0x4a3a2c, roughness: 0.95 }, 'plaster', 1, { outdoor: true, puddles: false })],
     ['leaf', () => std('leaf', { color: 0x3b5a2a, roughness: 0.85 }, 'grass', 2, { outdoor: true, puddles: false })],
     ['hedge', () => std('hedge', { color: 0x2c4a22, roughness: 0.9 }, 'grass', 1.5, { outdoor: true, puddles: false })],

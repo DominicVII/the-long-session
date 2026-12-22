@@ -139,7 +139,7 @@ async function boot() {
   await step(0.68, 'Setting the stone…');
   const staticMeshes = B.finish(scene);
   const props = G.props = new Props(phys, scene);
-  G.trees = buildTrees(scene, city.trees, M);
+  G.trees = buildTrees(scene, city.trees, M, { near: Math.min(170, R.q.far * 0.4), density: R.q.far < 300 ? 0.75 : 1 });
   G.flags = buildFlags(scene, M, seed.nation.flag, city.flags, cap, Object.fromEntries(Object.entries(seed.parties).map(([k, v]) => [k, v.color])), seed.nation.form);
   try { G.festive = buildFestive(scene, M, city.lamps || [], cap.bronze, seed.nation.form); } catch (e) { console.warn('festive', e); }
   await step(0.78, 'Casting the bronze…');
@@ -277,7 +277,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222br'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222bs'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -489,7 +489,7 @@ async function boot() {
     CHAR_LIGHT.uKeyI.value = 0.2 + 0.4 * sky.indoor;
     R.grade.uniforms.uFlash.value = flash * (G.camIndoor ? 0.25 : 1);
     if (flash > 0.6 && !G._thunder) { G._thunder = true; bus.emit('thunder', G.camIndoor); } else if (flash < 0.2) G._thunder = false;
-    if (G.trees) { G.trees.sway.uWind.value = sky.wind; G.trees.sway.uDir.value.copy(sky.windDir); }
+    if (G.trees) { G.trees.sway.uWind.value = sky.wind; G.trees.sway.uDir.value.copy(sky.windDir); G.trees.update(camera.position); }
     G.lights.update(dt, camera.position, sky.night ?? 0, sky.w.rain);
     townNight(sky.night ?? 0);
     actorsNear.length = 0; actorsNear.push(player.body.pos); cast.doorActors(actorsNear, camera.position);

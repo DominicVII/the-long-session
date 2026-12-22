@@ -146,7 +146,7 @@ export function buildTown(B, M, o) {
     if (R() < 0.7) { for (const [tx, tz] of [[bx0 + (bx1 - bx0) * 0.3, (bz0 + bz1) / 2], [bx0 + (bx1 - bx0) * 0.7, (bz0 + bz1) / 2]]) tree(tx, tz, 0.9 + R() * 0.3); }
     bi++;
   }
-  function tree(x, z, s = 1, street = false) { B.instance('tk:trunk', P.trunk, 'bark', x, 0.15, z, R() * 6, s, s, s, true); B.instance('tk:crown', P.crown, 'leaf', x, 0.15, z, R() * 6, s, s, s, true); B.instance('tk:crown2', P.crown2, 'leaf', x, 0.15, z, R() * 6, s, s, s, true); B.phys.addCyl(x, z, 0.25 * s, 0, 3, 'tree'); out.trees.push({ x, z, street }); }
+  function tree(x, z, s = 1, street = false) { B.phys.addCyl(x, z, 0.25 * s, 0, 3, 'tree'); out.trees.push({ x, y: 0.15, z, s, street }); }   // grown with the rest of the forest (trees.js)
   // trees along the pavements of the quieter streets
   for (const z of zs) if (z !== o.main) for (let x = xa + 14; x < xb - 8; x += 26) { if (!xs.some((cx) => Math.abs(cx - x) < 10)) { tree(x, z - rd - 1.6, 0.8, true); tree(x + 13, z + rd + 1.6, 0.8, true); } }
 
