@@ -46,7 +46,7 @@ function pediment(x0, x1, z0, z1, y0, y1, uvs) {
 }
 
 export function buildCapitol(B, M, seed, opt = {}) {
-  const ROYAL = !!opt.royal;
+  const ROYAL = !!opt.royal, ROYAL_ALL = ROYAL;
   B.zone = 'in';
   const r = rng(541);
   const P = B.phys;
@@ -226,8 +226,9 @@ export function buildCapitol(B, M, seed, opt = {}) {
 
   // Executive office (the Sovereign's)
   {
-    B.roomShell(-50, -12, -28, 12, Y, 7, ROYAL ? 'creamWall' : 'plaster', { e: [D(0, 2.6, 3.8)], n: [D(-39, 2, 3.2)], s: [D(-39, 2, 3.2)] }, ROYAL ? { floor: 'parquetV', ceiling: 'ceiling', wainscot: 'creamWall', cornice: 'giltSoft', trim: 'giltSoft' } : { floor: 'woodFloor', ceiling: 'ceiling', wainscot: 'panel', cornice: 'gold', trim: 'woodDark' });
-    if (!ROYAL) B.box(-46, Y, -6.5, -32, Y + 0.02, 6.5, 'carpetBlue', { collide: false, cast: false });
+    const ROYAL = ROYAL_ALL && opt.officeStyle !== 'engine';   // the Sovereign may have the Engine's design instead of the palace's
+    B.roomShell(-50, -12, -28, 12, Y, 7, ROYAL ? 'creamWall' : 'damaskBrown', { e: [D(0, 2.6, 3.8)], n: [D(-39, 2, 3.2)], s: [D(-39, 2, 3.2)] }, ROYAL ? { floor: 'parquetV', ceiling: 'ceiling', wainscot: 'creamWall', cornice: 'giltSoft', trim: 'giltSoft' } : { floor: 'granite', ceiling: 'ceiling', wainscot: 'woodDark', cornice: 'gold', trim: 'woodDark' });
+    if (!ROYAL) B.box(-46, Y, -6.5, -32, Y + 0.02, 6.5, 'carpetRed', { collide: false, cast: false });
     else {
       // the Sovereign's cabinet, as a king's: crimson damask, gilt, mirrors, a painted ceiling and a Savonnerie carpet
       const wN = { axis: 'x', at: -11.6, dn: 1, a0: -49.6, a1: -28.4, holes: [[-40.16, -37.84]], keep: [[-45.1, -42.9], [-34.4, -31.6]] }, wS = { axis: 'x', at: 11.6, dn: -1, a0: -49.6, a1: -28.4, holes: [[-40.16, -37.84]], keep: [[-45.1, -42.9], [-34.4, -31.6]] };
@@ -239,30 +240,61 @@ export function buildCapitol(B, M, seed, opt = {}) {
       // an overdoor cartouche with the crown, above the east door
       B.box(-28.5, Y + 4.1, -1.2, -28.36, Y + 4.95, 1.2, 'giltSoft', { collide: false, cast: false });
     }
-    for (const z of [-6.5, 0, 6.5]) { windowPanel(-49.62, Y + 1.2, z - 1.2, -49.58, Y + 5.6, z + 1.2); B.box(-49.6, Y + 1.0, z - 1.5, -49.3, Y + 1.15, z + 1.5, 'white', { collide: false }); }
+    for (const z of (ROYAL ? [-6.5, 0, 6.5] : [-6.5, 6.5])) { windowPanel(-49.62, Y + 1.2, z - 1.2, -49.58, Y + 5.6, z + 1.2); B.box(-49.6, Y + 1.0, z - 1.5, -49.3, Y + 1.15, z + 1.5, 'white', { collide: false }); }
+    if (!ROYAL) {
+      // as the Engine drew it: blue velvet drapes with gilt valances at the windows, the portrait above the desk where the
+      // middle window was, floor lamps by the windows, small framed plates from old texts along the side walls
+      for (const z of [-6.5, 6.5]) {
+        for (const sd of [-1, 1]) B.box(-49.58, Y + 0.05, z + sd * 1.2 - (sd < 0 ? 0.62 : 0), -49.28, Y + 6.1, z + sd * 1.2 + (sd > 0 ? 0.62 : 0), 'velvetBlue', { collide: false });
+        B.box(-49.6, Y + 5.75, z - 1.9, -49.2, Y + 6.35, z + 1.9, 'velvetBlue', { collide: false });
+        B.box(-49.22, Y + 5.72, z - 1.9, -49.18, Y + 5.8, z + 1.9, 'gold', { collide: false, cast: false });
+        for (const sd of [-1, 1]) B.box(-49.3, Y + 2.2, z + sd * 1.5 - 0.05, -49.2, Y + 2.28, z + sd * 1.5 + 0.05, 'gold', { collide: false, cast: false });
+        // a floor lamp just inside each window
+        const lz = z + (z < 0 ? 2.4 : -2.4);
+        B.box(-48.85, Y, lz - 0.16, -48.55, Y + 0.04, lz + 0.16, 'brass', { collide: false });
+        B.box(-48.72, Y + 0.04, lz - 0.02, -48.68, Y + 1.55, lz + 0.02, 'brass', { collide: false, cast: false });
+        B.instance('engLampShade', () => { const g = new THREE.CylinderGeometry(0.16, 0.24, 0.3, 20, 1, true); g.translate(0, 0.15, 0); return g; }, 'lampGlow', -48.7, Y + 1.5, lz, 0, 1, 1, 1, false);
+        B.light(-48.7, Y + 1.55, lz, 0xfff1dc, 4, 5, 'exec');
+        P.addBox(-48.9, Y, lz - 0.2, -48.5, Y + 1.8, lz + 0.2, 'lamp');
+      }
+      portrait(-49.55, Y + 3.7, 0, Math.PI / 2, 30);
+      for (const [x, zz, ry] of [[-41.2, -11.58, 0], [-39.8, -11.58, 0], [-41.2, 11.58, Math.PI], [-39.8, 11.58, Math.PI], [-35.2, -11.58, 0], [-33.8, -11.58, 0], [-35.2, 11.58, Math.PI], [-33.8, 11.58, Math.PI]]) {
+        const sz = zz < 0 ? 1 : -1;
+        B.box(x - 0.32, Y + 2.3, zz, x + 0.32, Y + 2.74, zz + sz * 0.035, 'woodDark', { collide: false, cast: false });
+        B.box(x - 0.26, Y + 2.35, zz + sz * 0.035, x + 0.26, Y + 2.69, zz + sz * 0.042, 'paper', { collide: false, cast: false });
+      }
+    }
     // the Desk
     if (!ROYAL) {
-      B.box(-46.2, Y + 0.76, -1.6, -44.6, Y + 0.86, 1.6, 'woodDark', { collide: false });
-      B.box(-46.1, Y, -1.5, -44.7, Y + 0.76, -0.9, 'woodDark', { collide: false }); B.box(-46.1, Y, 0.9, -44.7, Y + 0.76, 1.5, 'woodDark', { collide: false });
-      B.box(-44.75, Y + 0.1, -0.9, -44.7, Y + 0.76, 0.9, 'woodDark', { collide: false });
+      B.box(-46.2, Y + 0.76, -1.6, -44.6, Y + 0.86, 1.6, 'walnut', { collide: false });
+      B.box(-46.1, Y, -1.5, -44.7, Y + 0.76, -0.9, 'walnut', { collide: false }); B.box(-46.1, Y, 0.9, -44.7, Y + 0.76, 1.5, 'walnut', { collide: false });
+      B.box(-44.75, Y + 0.1, -0.9, -44.7, Y + 0.76, 0.9, 'walnut', { collide: false });
     } else {
       // the bureau plat: ebony, a leather top, gilt-bronze mounts
       B.instance('pal:bureau', PG.bureau, 'ebony', -45.4, Y, 0, Math.PI / 2); B.instance('pal:bureauT', PG.bureauTop, 'leatherGreen', -45.4, Y, 0, Math.PI / 2, 1, 1, 1, false); B.instance('pal:bureauM', PG.bureauMounts, 'giltSoft', -45.4, Y, 0, Math.PI / 2);
     }
+    // on the desk: a lamp at the right hand, with a blue-white shade, and a silver paperweight on the edge
+    { const T0 = Y + 0.86;
+      B.box(-45.95, T0, 1.05, -45.75, T0 + 0.02, 1.25, 'brass', { collide: false, cast: false });
+      B.box(-45.87, T0 + 0.02, 1.13, -45.83, T0 + 0.42, 1.17, 'brass', { collide: false, cast: false });
+      B.instance('engDeskShade', () => { const g = new THREE.CylinderGeometry(0.06, 0.13, 0.13, 18, 1, true); g.translate(0, -0.065, 0); return g; }, 'lampGlow', -45.7, T0 + 0.46, 1.15, 0, 1, 1, 1, false);
+      B.box(-45.86, T0 + 0.41, 1.14, -45.7, T0 + 0.44, 1.16, 'brass', { collide: false, cast: false });
+      B.light(-45.7, T0 + 0.3, 1.15, 0xe6f0ff, 2.2, 2.6, 'exec');
+      B.instance('engWeight', () => { const g = new THREE.SphereGeometry(0.045, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.7, 1); return g; }, 'silver', -44.85, T0, -1.3, 0, 1, 1, 1, false); }
     P.addBox(-46.2, Y, -1.6, -44.6, Y + 0.86, 1.6, 'desk');
-    if (!ROYAL) B.instance('armchairX', G.armchair, 'leather', -47.2, Y, 0, Math.PI / 2, 0.9, 1.1, 0.9);
+    if (!ROYAL) B.instance('armchairX', G.armchair, 'leatherBrown', -47.2, Y, 0, Math.PI / 2, 0.9, 1.1, 0.9);
     else { B.instance('pal:throneF', PG.throneFrame, 'giltSoft', -47.3, Y, 0, Math.PI / 2); B.instance('pal:throne', PG.throne, 'damaskRed', -47.3, Y, 0, Math.PI / 2); }
     out.desk = { x: -47.0, y: Y, z: 0, yaw: Math.PI / 2, top: Y + 0.86, front: { x: -43.6, z: 0 } };
     B.spot({ kind: 'desk', x: -45.4, y: Y + 0.9, z: 0, r: 2.6, room: 'exec', label: 'Sit at the Desk' });
     // flags behind the desk
     out.flagsExec = [{ x: -49.1, y: Y, z: -2.4 }, { x: -49.1, y: Y, z: 2.4 }];
     // sitting area
-    for (const z of [-3.2, 3.2]) { if (ROYAL) { B.instance('pal:canF', PG.canapeFrame, 'giltSoft', -36.5, Y, z, z < 0 ? 0 : Math.PI); B.instance('pal:can', PG.canape, 'damaskRed', -36.5, Y, z, z < 0 ? 0 : Math.PI); } else B.instance('sofa', G.sofa, 'fabricRed', -36.5, Y, z, z < 0 ? 0 : Math.PI); P.addBox(-37.6, Y, z - 0.45, -35.4, Y + 0.8, z + 0.45, 'sofa'); out.seats.cabinet.push(B.seat(-36.5, Y + 0.42, z, z < 0 ? 0 : Math.PI, 'exec', 'sofa')); }
-    if (ROYAL) { B.instance('pal:lowT', PG.lowTable, 'giltSoft', -36.5, Y, 0, Math.PI / 2); B.instance('pal:lowTT', PG.lowTableTop, 'marbleRouge', -36.5, Y, 0, Math.PI / 2); fauteuil(B, -33.6, Y, 0, -Math.PI / 2); } else B.box(-37.4, Y + 0.42, -1.2, -35.6, Y + 0.48, 1.2, 'woodDark', { collide: false });
+    for (const z of [-3.2, 3.2]) { if (ROYAL) { B.instance('pal:canF', PG.canapeFrame, 'giltSoft', -36.5, Y, z, z < 0 ? 0 : Math.PI); B.instance('pal:can', PG.canape, 'damaskRed', -36.5, Y, z, z < 0 ? 0 : Math.PI); } else B.instance('sofa', G.sofa, 'leatherBrown', -36.5, Y, z, z < 0 ? 0 : Math.PI); P.addBox(-37.6, Y, z - 0.45, -35.4, Y + 0.8, z + 0.45, 'sofa'); out.seats.cabinet.push(B.seat(-36.5, Y + 0.42, z, z < 0 ? 0 : Math.PI, 'exec', 'sofa')); }
+    if (ROYAL) { B.instance('pal:lowT', PG.lowTable, 'giltSoft', -36.5, Y, 0, Math.PI / 2); B.instance('pal:lowTT', PG.lowTableTop, 'marbleRouge', -36.5, Y, 0, Math.PI / 2); fauteuil(B, -33.6, Y, 0, -Math.PI / 2); } else B.box(-37.4, Y + 0.42, -1.2, -35.6, Y + 0.48, 1.2, 'walnut', { collide: false });
     P.addBox(-37.4, Y, -1.2, -35.6, Y + 0.48, 1.2, 'table');
     for (const z of [-10.6, 10.6]) { B.instance('shelf', G.shelf, ROYAL ? 'ebony' : 'woodDark', -44, Y, z, z < 0 ? 0 : Math.PI); B.instance('books', G.books, 'fabricBlue', -44, Y, z, z < 0 ? 0 : Math.PI); P.addBox(-45, Y, z - 0.3, -43, Y + 2.4, z + 0.3, 'shelf'); }
     portrait(-28.55, Y + 3.6, -6, -Math.PI / 2, 31); portrait(-28.55, Y + 3.6, 6, -Math.PI / 2, 32);
-    if (ROYAL) { girandole(B, -39, Y + 7, 0, 'exec', 1.35, 40, 20); girandole(B, -39, Y + 7, -7, 'exec', 1.0, 18, 12); girandole(B, -39, Y + 7, 7, 'exec', 1.0, 18, 12); } else chand(-39, Y + 7, 0, 'exec', 1.2, 42, 20);
+    if (ROYAL) { girandole(B, -39, Y + 7, 0, 'exec', 1.35, 40, 20); girandole(B, -39, Y + 7, -7, 'exec', 1.0, 18, 12); girandole(B, -39, Y + 7, 7, 'exec', 1.0, 18, 12); } else { chand(-44.6, Y + 7, 0, 'exec', 1.15, 36, 18); B.light(-36.5, Y + 4.5, 0, 0xffd6a0, 10, 12, 'exec'); }
     B.room('exec', "The Sovereign's Office", 'Executive Wing', -50, -12, -28, 12, Y, Y + 7, { reverb: 0.3 });
     B.node('ex', -32, Y, 0); B.node('ex2', -40.5, Y, -4.8); B.node('ex3', -40.5, Y, 4.8); B.node('exDesk', -43.3, Y, -2.6);
     B.link('exD', 'ex', 'ex2', 'exDesk'); B.link('ex', 'ex3');
@@ -626,5 +658,6 @@ export function buildCapitol(B, M, seed, opt = {}) {
 
   B.zone = 'out';
   B.zoneOf = (x, y, z) => (insideCapitol(x, y, z) ? 'in' : 'out');
+  out.royalNation = ROYAL_ALL;
   return out;
 }

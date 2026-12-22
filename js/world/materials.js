@@ -358,6 +358,13 @@ export function buildMaterials(onStep) {
     ['marbleRouge', () => std('marbleRouge', { color: 0xb0453b, roughness: 0.25 }, 'marbleFloor', 1.4, { normalScale: 0.2 })],
     ['ebony', () => std('ebony', { color: 0x1b1210, roughness: 0.28 }, 'woodFloor', 1.2)],
     ['velvetRed', () => std('velvetRed', { color: 0x5e0d14, roughness: 0.95 }, 'plaster', 0.5)],
+    // the Engine's office: muted brown walls with a fine gilt pattern, black granite, blue velvet, silver
+    ['damaskBrown', () => std('damaskBrown', { color: 0x7a5434, roughness: 0.9 }, 'damask', 0.6)],
+    ['granite', () => std('granite', { color: 0x1c1b1d, roughness: 0.12, metalness: 0.0, envMapIntensity: 1.2 }, 'marbleFloor', 1.4)],
+    ['velvetBlue', () => std('velvetBlue', { color: 0x1d2c66, roughness: 0.95 }, 'plaster', 0.5)],
+    ['walnut', () => std('walnut', { color: 0x2a150a, roughness: 0.42, envMapIntensity: 0.6 })],
+    ['leatherBrown', () => std('leatherBrown', { color: 0x3b2619, roughness: 0.55 })],
+    ['silver', () => std('silver', { color: 0xd8dade, roughness: 0.22, metalness: 1.0 })],
     ['crystal', () => { const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.6, emissive: 0xfff0d6, emissiveIntensity: 0.55, envMapIntensity: 2.5, iridescence: 0.4 }); m.userData.uv = 1; m.name = 'crystal'; return m; }],
   ];
   let i = 0;
