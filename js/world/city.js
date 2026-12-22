@@ -5,6 +5,7 @@ import { girandole } from './palace.js';
 import { weather } from './materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../util.js';
+import { buildTown } from './townkit.js';
 
 export const CANAL = { x0: 196, x1: 212, water: -1.7 };
 export const ESOPUS = { x0: 880, x1: 1110, river0: 1080, river1: 1112 };
@@ -79,7 +80,7 @@ export function buildCity(B, M) {
   B.box(880, -1, -300, ESOPUS.river0, 0, 300, 'grass', { tag: 'ground', cast: false });
   B.box(ESOPUS.river1, -1, -300, 1400, 0, -7.6, 'field', { tag: 'ground', cast: false }); B.box(ESOPUS.river1, -1, 7.6, 1400, 0, 300, 'field', { tag: 'ground', cast: false }); B.box(ESOPUS.river1, -1, -7.6, 1400, -0.31, 7.6, 'field', { tag: 'ground', cast: false, visible: false }); B.box(1240, -1, -7.6, 1400, 0, 7.6, 'field', { tag: 'ground', cast: false });
   // the horizon: four big fields around the playable rectangle (x -300..1400, z -300..300)
-  for (const [x0, z0, x1, z1] of [[-4000, -4000, 5000, -300], [-4000, 300, 5000, 4000], [-4000, -300, -300, 300], [1400, -300, 5000, 300]]) {
+  for (const [x0, z0, x1, z1] of [[-4000, -4000, ESOPUS.river0, -300], [ESOPUS.river1, -4000, 5000, -300], [-4000, 300, ESOPUS.river0, 4000], [ESOPUS.river1, 300, 5000, 4000], [-4000, -300, -300, 300], [1400, -300, 5000, 300]]) {
     const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, -0.02, (z0 + z1) / 2);
     const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (x1 - x0) / 12, uv.getY(i) * (z1 - z0) / 12);
     const m = new THREE.Mesh(g, M.field); m.receiveShadow = true; B.extra.push(m);
@@ -469,7 +470,7 @@ export function buildCity(B, M) {
     B.spot({ kind: 'block', key: 'kiosk', x: 1006, y: 1.2, z: 7.4, r: 2.4, room: 'district', label: 'The press kiosk' });
     for (let x = 892; x <= 1070; x += 14) { lamp(x, -8.5); lamp(x + 7, 8.5); }
     // the trees behind the shops stand clear of the buildings, and none on Elm Street or in its gardens
-    for (let x = 896; x <= 1060; x += 18) { if (x < 992) tree(x, -50, 1.1); tree(x + 9, 50, 1.1); }
+    // (the rows of trees behind the shops are streets now: see the new blocks below)
     // Elm Street: north from Main Street
     road(1018, -168, 1030, -6); walk(1012, -168, 1018, -18); walk(1030, -168, 1036, -18);
     const hhSide = [-1, 1, -1, 1, -1, 1, -1];
@@ -509,17 +510,54 @@ export function buildCity(B, M) {
     }
     // the river and the wharf
     B.box(E.river0 - 2, -4, -300, E.river0, 0.15, 300, 'ashlar', { tag: 'quay' });
-    B.box(E.river0, -5, -300, E.river1, -3.5, 300, 'concrete', { tag: 'riverbed', cast: false });
+    B.box(E.river0, -5, -4000, E.river1, -3.5, 4000, 'concrete', { tag: 'riverbed', cast: false });
+    B.box(E.river1, -4, -300, E.river1 + 2, 0.15, 300, 'ashlar', { tag: 'quay' });
+    for (const [a, b] of [[-4000, -300], [300, 4000]]) { B.box(E.river0 - 2, -4, a, E.river0, -0.02, b, 'ashlar', { tag: 'quay', cast: false }); B.box(E.river1, -4, a, E.river1 + 2, -0.02, b, 'ashlar', { tag: 'quay', cast: false }); }
     // the river is its own mesh so the storm can raise it (see buildFlood)
-    { const g = new THREE.PlaneGeometry(E.river1 - E.river0, 600); g.rotateX(-Math.PI / 2); g.translate((E.river0 + E.river1) / 2, 0, 0);
+    { const g = new THREE.PlaneGeometry(E.river1 - E.river0, 8000); g.rotateX(-Math.PI / 2); g.translate((E.river0 + E.river1) / 2, 0, 0);
       const river = out.river = new THREE.Mesh(g, M.water); river.position.y = -1.4; river.receiveShadow = true; river.userData.zone = 'out'; B.extra.push(river); }
     B.box(E.river0 - 14, 0.15, -14, E.river0 + 6, 0.6, 14, 'woodDark', { tag: 'wharf' });
     for (let z = -13; z <= 13; z += 3.25) B.column(E.river0 + 5.6, z, -3.5, 4.1, 0.2, 'bark', false);
     B.box(E.river0 + 5.9, 0.6, -14, E.river0 + 6.1, 1.6, 14, 'woodDark', { tag: 'rail' });
-    B.box(E.river0 - 0.1, 0.15, -300, E.river0 + 0.1, 1.2, -14, 'iron', { tag: 'rail' }); B.box(E.river0 - 0.1, 0.15, 14, E.river0 + 0.1, 1.2, 300, 'iron', { tag: 'rail' });
+    // the quay rails, open where the bridges land
+    const BR = [[-14, 14], [41, 59], [147, 153]];
+    for (const x of [E.river0, E.river1 + 0.1]) { let z = -300; for (const [a, b] of [...(x === E.river0 ? BR : BR.slice(1)), [300, 300]]) { if (a - z > 0.5) B.box(x - 0.1, 0.15, z, x + 0.1, 1.2, a, 'iron', { tag: 'rail' }); z = b; } }
+    // Kings Bend Bridge: Water Street over the river to the east bank, on two stone piers
+    B.box(E.river0, -0.7, 41, E.river1, -0.3, 59, 'ashlar'); B.box(E.river0, -0.3, 45, E.river1, 0.02, 55, 'asphalt', { tag: 'road', cast: false });
+    B.box(E.river0, -0.3, 41, E.river1, 0.15, 45, 'concrete', { tag: 'walk', cast: false }); B.box(E.river0, -0.3, 55, E.river1, 0.15, 59, 'concrete', { tag: 'walk', cast: false });
+    for (const z of [40.6, 59]) B.box(E.river0, 0.15, z, E.river1, 1.15, z + 0.4, 'ashlar', { tag: 'rail' });
+    for (const x of [E.river0 + 10.7, E.river0 + 21.3]) { B.box(x - 1.3, -5, 41.5, x + 1.3, -0.7, 58.5, 'ashlar'); for (const z of [40.4, 59.6]) B.box(x - 0.5, 0.15, z - 0.3, x + 0.5, 1.6, z + 0.3, 'ashlar'); }
+    // the footbridge at Bleeker Street
+    B.box(E.river0, -0.2, 147, E.river1, 0.15, 153, 'woodDark', { tag: 'walk' }); for (const z of [146.9, 153]) B.box(E.river0, 0.15, z, E.river1, 1.2, z + 0.1, 'iron', { tag: 'rail' });
+    for (let x = E.river0 + 4; x < E.river1; x += 8) B.box(x - 0.3, -5, 147.5, x + 0.3, -0.2, 152.5, 'woodDark');
+    // the east bank promenade
+    B.box(E.river1 + 2, -0.3, -300, 1121, 0.15, 300, 'pavers', { tag: 'walk', cast: false });
     out.wharf = { x: E.river0 - 4, z: 0 };
     out.flood = buildFlood(B, M, E, out.river);
-    B.room('district', 'Esopus', 'Nieuw Oranje, seventh district', E.x0 - 20, -300, E.river1, 300, -6, 60, { indoor: false, reverb: 0.05, surface: 'stone' });
+    // ---- Esopus, the whole town: the east bank downtown over Kings Bend Bridge, and the streets behind Main on the
+    // west bank, all in Nieuw Oranje's step gables. The agencies people write to you about have their doors here.
+    {
+      const civic = [
+        { block: '0,4', kind: 'agency', key: 'agency:federal', label: 'The Federal Building', sign: 'FEDERAL BUILDING', face: 1, sub: 'The State Department (passports and visas), the Treasury pension office, the relief office, the Army engineers', agencies: ['the State Department', 'the Treasury pension office', 'the relief office', 'the Army engineers'] },
+        { block: '2,4', kind: 'agency', key: 'agency:county', label: 'The County Building', sign: 'COUNTY OF NIEUW ORANJE', face: 1, sub: 'The water board, the clinic, the school board, the state highway office, the town clerk', agencies: ['the county water board', 'the county clinic', 'the school board', 'the state highway office', 'the town clerk'] },
+        { block: '1,4', kind: 'agency', key: 'agency:labour', label: 'The Labour Exchange', sign: 'LABOUR EXCHANGE', face: 1, sub: 'Work found, wages argued, the jobs board', agencies: ['the labour exchange'] },
+        { block: '2,5', kind: 'agency', key: 'agency:power', label: 'Esopus Power & Light', sign: 'ESOPUS POWER & LIGHT', face: -1, sub: 'The power company', agencies: ['the power company'] },
+        { block: '0,5', kind: 'square', label: 'Kings Bend Square' },
+        { block: '3,4', kind: 'church', key: 'church:willibrord', label: "St. Willibrord's", sign: "ST. WILLIBRORD'S", face: 1, sub: 'Mass at seven and at noon' },
+        { block: '3,5', kind: 'station', key: 'station:esopus', label: 'Esopus Union Station', sign: 'UNION STATION', face: -1, sub: 'Trains to every state capital in the Republic' },
+      ];
+      const T = [
+        buildTown(B, M, { name: 'Esopus East', style: 'dutch_gable', seed: 541, xs: [1130, 1186, 1242, 1298, 1354], zs: [-250, -200, -150, -100, -50, 0, 50, 100, 150, 200, 250], main: 0, floors: [3, 6], civic }),
+        buildTown(B, M, { name: 'Esopus South', style: 'dutch_gable', seed: 542, xs: [884, 940, 996, 1066], zs: [50, 100, 150, 200, 250], main: 50, floors: [3, 4] }),
+        buildTown(B, M, { name: 'Esopus North', style: 'dutch_gable', seed: 543, xs: [884, 940, 986], zs: [-250, -200, -150, -100, -50], main: -50, floors: [2, 4] }),
+        buildTown(B, M, { name: 'Esopus Heights', style: 'dutch_gable', seed: 544, xs: [1000, 1066], zs: [-250, -180], floors: [2, 3] }),
+      ];
+      out.towns = T; out.agencies = {};
+      for (const t of T) { for (const sp of t.spots) B.spot({ ...sp, room: 'district' }); Object.assign(out.agencies, t.pois); out.traffic.push(...t.traffic.slice(0, 3)); t.lamps.forEach((l, k) => { if (k % 2 === 0) B.light(l.x, 3.6, l.z, 0xffcf8a, 16, 15, 'street'); }); }
+      for (const c of civic) if (c.agencies) for (const a of c.agencies) out.agencies[a] = { ...(out.agencies[c.key] || {}), key: c.key, label: c.label };
+      out.crowd = [{ name: 'esopus', lanes: [...T.flatMap((t) => t.lanes), [892, -12, 1070, -12], [892, 12, 1070, 12], [1015, -160, 1015, -14], [1033, -160, 1033, -14], [1114, -290, 1114, 290], [1118, -290, 1118, 290], [1080, 43, 1112, 43], [1080, 57, 1112, 57], [1080, 150, 1112, 150]], bounds: { x0: 870, x1: 1420, z0: -300, z1: 300 } }];
+    }
+    B.room('district', 'Esopus', 'Nieuw Oranje, seventh district', E.x0 - 20, -300, 1420, 300, -6, 60, { indoor: false, reverb: 0.05, surface: 'stone' });
     B.node('esW', 892, 0.15, -12); B.node('esM', 980, 0.15, -12); B.node('esE', 1060, 0.15, -12); B.node('esElm', 1024, 0.15, -12);
     B.node('esW2', 892, 0.15, 12); B.node('esM2', 980, 0.15, 12); B.node('esE2', 1060, 0.15, 12);
     B.node('elm1', 1024, 0.15, -80); B.node('elm2', 1024, 0.15, -140); B.node('wharf', E.river0 - 6, 0.6, 0);

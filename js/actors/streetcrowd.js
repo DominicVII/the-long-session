@@ -1,0 +1,73 @@
+// The street crowd: the people of a town going about their day on its pavements. Each figure is a real character
+// from the rig, walked through a full stride and baked at eight points of it; the crowd flips between those frames
+// as it walks, so hundreds of people cost a few dozen draw calls. How many are out follows the hour: the morning
+// rush, the lunch crowd, the evening, a few late walkers. They step round you, stop to look in windows, and stand
+// in twos and threes to talk.
+import * as THREE from 'three';
+import { buildCharacter, characterMaterial, randomLook } from './rig.js';
+import { Animator } from './anim.js';
+
+const FR = 8, LOOKS = 10;
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+
+function bakeFrames(look, seed) {
+  const rig = buildCharacter(look, { detail: 1, seed }), anim = new Animator(rig, { seed });
+  const ctx = { vel: new THREE.Vector3(0, 0, 1.35), grounded: true, ground: () => 0 };
+  for (let i = 0; i < 60; i++) anim.update(1 / 30, ctx);
+  const src = rig.mesh.geometry, pos = src.attributes.position, out = [];
+  const bake = () => { rig.mesh.updateMatrixWorld(true); const arr = new Float32Array(pos.count * 3), v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); rig.mesh.applyBoneTransform(i, v); arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr, 3)); for (const k of ['color', 'aRough', 'aStr']) if (src.attributes[k]) g.setAttribute(k, src.attributes[k]);
+    g.setIndex(src.index); g.computeVertexNormals(); g.computeBoundingSphere(); return g; };
+  for (let f = 0; f < FR; f++) { anim.phase = f / FR; anim.update(1e-4, ctx); out.push(bake()); }
+  ctx.vel.set(0, 0, 0); for (let i = 0; i < 40; i++) anim.update(1 / 30, ctx); out.push(bake());   // standing
+  return out;
+}
+
+export class StreetCrowd {
+  constructor(scene, quality = 100) {
+    this.scene = scene; this.max = Math.round(Math.min(320, quality * 2.4)); this.areas = []; this.peds = []; this.meshes = []; this.ready = false; this.t = 0;
+    this.mat = characterMaterial();
+    // bake in idle time so the first frame does not stall
+    const looks = Array.from({ length: LOOKS }, (_, i) => randomLook(9100 + i * 37, { fem: i % 2 === 1 }));
+    let i = 0; this.frames = [];
+    const next = () => { if (i >= LOOKS) return this.build(); try { this.frames.push(bakeFrames(looks[i], 9100 + i)); } catch (e) { console.warn('crowd bake', e); } i++; (window.requestIdleCallback ? window.requestIdleCallback(next, { timeout: 200 }) : setTimeout(next, 30)); };
+    setTimeout(next, 2500);
+  }
+  build() {
+    const per = Math.ceil(this.max / Math.max(1, this.frames.length)) + 4;
+    this.im = this.frames.map((fs) => fs.map((g) => { const m = new THREE.InstancedMesh(g, this.mat, per); m.count = 0; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.userData.zone = 'out'; this.scene.add(m); this.meshes.push(m); return m; }));
+    this.ready = true;
+  }
+  // an area: a town's pavements, and where it is (only the area you are in is walked)
+  addArea(name, lanes, bounds, weight = 1) { const L = lanes.map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, len: Math.hypot(x1 - x0, z1 - z0) })).filter((l) => l.len > 4); const tot = L.reduce((a, l) => a + l.len, 0); this.areas.push({ name, lanes: L, tot, bounds, weight }); }
+  pickLane(A) { let r = Math.random() * A.tot; for (const l of A.lanes) { r -= l.len; if (r <= 0) return l; } return A.lanes[0]; }
+  spawn(A, p) { const l = this.pickLane(A); p.l = l; p.u = Math.random(); p.dir = Math.random() < 0.5 ? 1 : -1; p.v = 1.05 + Math.random() * 0.55; p.side = (Math.random() - 0.5) * 2.2; p.look = Math.floor(Math.random() * this.frames.length); p.ph = Math.random(); p.stop = 0; p.area = A; p.off = 0; }
+  density(h) { return h < 5.5 ? 0.06 : h < 7 ? 0.35 : h < 9.5 ? 1 : h < 11.5 ? 0.7 : h < 14 ? 0.95 : h < 16.5 ? 0.7 : h < 19 ? 1 : h < 21.5 ? 0.55 : h < 23.5 ? 0.25 : 0.08; }
+  update(dt, player, minute, rain = 0) {
+    if (!this.ready) return;
+    const px = player.x, pz = player.z, A = this.areas.find((a) => px > a.bounds.x0 - 120 && px < a.bounds.x1 + 120 && pz > a.bounds.z0 - 120 && pz < a.bounds.z1 + 120);
+    const want = A ? Math.round(this.max * this.density(((minute % 1440) + 1440) % 1440 / 60) * (1 - rain * 0.55) * A.weight) : 0;
+    while (this.peds.length < want) { const p = {}; this.spawn(A, p); this.peds.push(p); }
+    if (this.peds.length > want) this.peds.length = want;
+    const counts = this.im.map((fs) => fs.map(() => 0));
+    for (const p of this.peds) {
+      if (p.area !== A) this.spawn(A, p);
+      const l = p.l, dx = (l.x1 - l.x0) / l.len, dz = (l.z1 - l.z0) / l.len;
+      let x = l.x0 + (l.x1 - l.x0) * p.u, z = l.z0 + (l.z1 - l.z0) * p.u;
+      // step round the player
+      const ox = -dz, oz = dx, rx = px - (x + ox * (p.side + p.off)), rz = pz - (z + oz * (p.side + p.off)), d2 = rx * rx + rz * rz;
+      if (d2 < 2.2) p.off += (rx * ox + rz * oz > 0 ? -1 : 1) * dt * 2.2; else p.off *= Math.exp(-dt * 0.6);
+      if (p.stop > 0) p.stop -= dt;
+      else { p.u += (p.dir * p.v * dt) / l.len; p.ph = (p.ph + p.v * dt / 1.55) % 1; if (Math.random() < dt * 0.012) p.stop = 3 + Math.random() * 9; }
+      if (p.u > 1 || p.u < 0) { if (Math.random() < 0.6) this.spawn(A, p); else { p.dir *= -1; p.u = Math.min(1, Math.max(0, p.u)); } }
+      x += ox * (p.side + p.off); z += oz * (p.side + p.off);
+      // far away people are not drawn
+      const fx = x - px, fz = z - pz; if (fx * fx + fz * fz > 180 * 180) continue;
+      const f = p.stop > 0 ? FR : Math.floor(p.ph * FR) % FR, im = this.im[p.look][f], k = counts[p.look][f]++;
+      if (k >= im.instanceMatrix.count) continue;
+      _q.setFromAxisAngle(UP, Math.atan2(dx * p.dir, dz * p.dir)); im.setMatrixAt(k, _m.compose(_v.set(x, 0.15, z), _q, _s));
+    }
+    this.im.forEach((fs, a) => fs.forEach((im, f) => { im.count = counts[a][f]; im.instanceMatrix.needsUpdate = true; }));
+  }
+}

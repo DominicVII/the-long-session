@@ -47,6 +47,21 @@ export class Menu {
     col.append(el('button', { class: 'btn', onclick: async () => { msg.textContent = 'Saving…'; const ok = await sv.save('manual'); msg.textContent = ok ? (sv.status === 'account' ? 'Saved.' : 'Saved in this browser.') : 'Not saved: wait for the current scene to end.'; } }, 'Save now'));
     const dlBtn = el('button', { class: 'btn', onclick: async () => { msg.textContent = 'Preparing the file…'; const r = await sv.exportFile(); msg.textContent = r.ok ? 'Downloaded.' : `Not downloaded: ${r.why}.`; } }, 'Download a copy of this term');
     col.append(dlBtn);
+    // the exporter: a file where the viewer allows downloads, otherwise the save itself as text to copy and keep
+    const out = el('div', { class: 'col', style: { display: 'none' } });
+    const exBtn = el('button', { class: 'btn', onclick: async () => {
+      msg.textContent = 'Preparing the save\u2026'; const r = await sv.exportFile();
+      if (r.ok) { msg.textContent = 'Downloaded. Load it any time with \u201cLoad a save\u201d.'; return; }
+      const snap = r.data ? null : sv.snapshot?.(); const data = r.data || (snap ? JSON.stringify(snap, null, 1) : null); const name = r.name || 'one-nation-next.json';
+      if (!data) { msg.textContent = `Not exported: ${r.why}.`; return; }
+      clear(out); out.style.display = '';
+      const ta = el('textarea', { readonly: true, 'aria-label': 'Your save, as text', style: { width: '100%', height: '160px', font: '11px/1.3 ui-monospace,monospace' } }); ta.value = data;
+      const kb = Math.round(data.length / 1024);
+      out.append(el('p', { class: 'note' }, `This view cannot download files, so here is your save (${kb} KB). Copy it and paste it into a new text file named ${name}; \u201cLoad a save\u201d reads it back.`), ta,
+        el('button', { class: 'btn', onclick: async (e) => { try { await navigator.clipboard.writeText(data); e.target.textContent = 'Copied'; } catch (er) { ta.focus(); ta.select(); e.target.textContent = 'Selected: press Ctrl+C (\u2318C)'; } } }, 'Copy the save'));
+      msg.textContent = '';
+    } }, 'Export this term (save file)');
+    col.append(exBtn, out);
     window.claude?.use?.('downloads').then((dl) => { if (!dl) dlBtn.remove(); }).catch(() => dlBtn.remove());
     if (!window.claude?.use) dlBtn.remove();
     const file = el('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' } });
@@ -73,7 +88,11 @@ export class Menu {
       this.close(); G.makeYou((make) => { if (make) G.newCareer(make.name, make.party, make); });
     } }, 'Begin a new career');
     const pty = el('select', { 'aria-label': 'Your party', style: { display: 'none' } }, el('option', { value: 'FED' }, 'Federalist Union'), el('option', { value: 'COM' }, 'Commonwealth Party'));
-    col.append(again, nm, pty, fresh);
+    const anyone = el('button', { class: 'btn', onclick: () => {
+      if (!anyone.dataset.sure) { anyone.dataset.sure = '1'; anyone.textContent = 'Press again to choose someone and begin on day 1 \u2014 this term will be lost'; return; }
+      this.close(); G.playAs();
+    } }, 'Play as someone already here');
+    col.append(again, nm, pty, fresh, anyone);
     if (G.seed !== G.baseSeed) col.append(el('button', { class: 'btn', onclick: () => { this.close(); G.setWorld(null); } }, `Go back to the day-${G.baseSeed.clock.day} record`));
     col.append(msg);
     b.append(col);
