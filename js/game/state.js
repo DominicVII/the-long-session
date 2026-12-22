@@ -132,7 +132,7 @@ export class Career {
     const hh = this.seed.town?.hh || [], h0 = hh.length ? r.pick(hh) : null;
     s.events = [
       { key: 'visit', t: `Travel to Esopus: knock on doors in ${h0?.street || 'Elm Street'}`, d: h0 ? `The ${h0.fam} house and their neighbours on ${h0.street} want to talk to you about ${h0.need}. That is a thing they need, not a place: go to Esopus by the River Road, walk up ${h0.street} and knock. So do the cameras want to see you there.` : 'Home wants to see you. Go to Esopus by the River Road and knock on doors.', hour: 13, room: 'district', by: 'The Chief of Staff', state: 'pending' },
-      { key: 'reach', t: `A delegation from ${REALMS[realm]}`, d: `They want something, and they have brought a letter.`, hour: 18, room: 'exec', by: 'The Foreign advisor', state: 'pending', realm },
+      // (a delegation comes only while talks are open with a realm: diplomacy.js puts it on the day)
     ];
     s.goals = [];
     if (s.desk.length) s.goals.push({ key: 'desk', t: s.desk.length > 1 ? 'Sign or veto the acts on your desk' : 'Sign or veto the act on your desk', room: 'exec', done: false });
