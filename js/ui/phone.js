@@ -1,5 +1,6 @@
 // The phone: notices, mail with answers that count, the whip by telephone, the papers, the public, your journal,
 // the map with waypoints, the car service and the statute book. Tab opens it; Tab or Esc puts it away.
+import { holdScroll } from './keepscroll.js';
 import { $, el, clear, clamp, bus, sleep, fmtTime, dateOf, lastName } from '../util.js';
 import { REALMS } from '../game/state.js';
 import { phoneOdds, phoneWhip, oddsWord, relWord, shortBill } from '../game/talk.js';
@@ -58,7 +59,7 @@ export class Phone {
 
   // ------------------------------------------------------------- frame
   render() {
-    const E = this.el; clear(E);
+    const E = this.el, oldBody = E.querySelector(':scope > .body'); if (oldBody) oldBody._top = oldBody.scrollTop; clear(E);
     const title = this.app ? (APPS.find(a => a[0] === this.app)?.[1] || '') : 'Phone';
     const bar = el('div', { class: 'bar' },
       this.app ? el('button', { class: 'btn small', 'aria-label': 'Back', onclick: () => this.back() }, '‹') : el('span', { class: 'clock' }, fmtTime(((this.G.clock.minute % 1440) + 1440) % 1440)),
@@ -67,6 +68,7 @@ export class Phone {
     const body = el('div', { class: 'body' });
     E.append(bar, body);
     const fn = this['app_' + (this.app || 'home')]; if (fn) fn.call(this, body);
+    holdScroll(`${this.app}|${this.sub}`, oldBody, body, this._scroll ||= {});   // a redraw of the same page keeps its place
   }
 
   app_home(b) {

@@ -2,12 +2,13 @@
 // from the rig, walked through a full stride and baked at eight points of it; the crowd flips between those frames
 // as it walks, so hundreds of people cost a few dozen draw calls. How many are out follows the hour: the morning
 // rush, the lunch crowd, the evening, a few late walkers. They step round you, stop to look in windows, and stand
-// in twos and threes to talk.
+// in twos and threes to talk. Most of them are going somewhere: they come out of a house or a shop door, walk the
+// pavement, and go in at another door (to work, to the shops, home), and someone else comes out.
 import * as THREE from 'three';
 import { buildCharacter, characterMaterial, randomLook } from './rig.js';
 import { Animator } from './anim.js';
 
-const FR = 8, LOOKS = 10;
+const FR = 8, LOOKS = 10, clamp01 = (t) => Math.max(0, Math.min(1, t));
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 function bakeFrames(look, seed) {
@@ -40,9 +41,27 @@ export class StreetCrowd {
     this.ready = true;
   }
   // an area: a town's pavements, and where it is (only the area you are in is walked)
-  addArea(name, lanes, bounds, weight = 1) { const L = lanes.map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, len: Math.hypot(x1 - x0, z1 - z0) })).filter((l) => l.len > 4); const tot = L.reduce((a, l) => a + l.len, 0); this.areas.push({ name, lanes: L, tot, bounds, weight }); }
+  addArea(name, lanes, bounds, weight = 1, doors = []) {
+    const L = lanes.map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, len: Math.hypot(x1 - x0, z1 - z0), doors: [] })).filter((l) => l.len > 4); const tot = L.reduce((a, l) => a + l.len, 0);
+    // every door hangs off the pavement lane nearest it
+    for (const d of doors) { let best = null, bd = 9 * 9; for (const l of L) { const dx = (l.x1 - l.x0) / l.len, dz = (l.z1 - l.z0) / l.len, t = clamp01(((d.x - l.x0) * dx + (d.z - l.z0) * dz) / l.len), px = l.x0 + (l.x1 - l.x0) * t, pz = l.z0 + (l.z1 - l.z0) * t, q = (px - d.x) ** 2 + (pz - d.z) ** 2; if (q < bd) { bd = q; best = { l, u: t }; } } if (best) best.l.doors.push({ x: d.x, z: d.z, u: best.u, k: d.k }); }
+    this.areas.push({ name, lanes: L, tot, bounds, weight, doored: L.filter((l) => l.doors.length >= 2) });
+  }
   pickLane(A) { let r = Math.random() * A.tot; for (const l of A.lanes) { r -= l.len; if (r <= 0) return l; } return A.lanes[0]; }
-  spawn(A, p) { const l = this.pickLane(A); p.l = l; p.u = Math.random(); p.dir = Math.random() < 0.5 ? 1 : -1; p.v = 1.05 + Math.random() * 0.55; p.side = (Math.random() - 0.5) * 2.2; p.look = Math.floor(Math.random() * this.frames.length); p.ph = Math.random(); p.stop = 0; p.area = A; p.off = 0; }
+  spawn(A, p, fresh = true) {
+    const l = A.doored.length && Math.random() < 0.75 ? A.doored[Math.floor(Math.random() * A.doored.length)] : this.pickLane(A);
+    p.l = l; p.u = Math.random(); p.dir = Math.random() < 0.5 ? 1 : -1; p.v = 1.05 + Math.random() * 0.55; p.side = (Math.random() - 0.5) * 2.2; p.look = Math.floor(Math.random() * this.frames.length); p.ph = Math.random(); p.stop = 0; p.area = A; p.off = 0;
+    p.leg = 'lane'; p.d0 = p.d1 = null;
+    if (l.doors.length >= 2) {
+      // a trip: out of one door, along the pavement, in at another
+      const D = l.doors, a = D[Math.floor(Math.random() * D.length)]; let b = D[Math.floor(Math.random() * D.length)]; for (let k = 0; k < 4 && b === a; k++) b = D[Math.floor(Math.random() * D.length)];
+      if (b !== a) { p.d1 = b; p.dir = Math.sign(b.u - a.u) || 1;
+        // on a fresh start the town is already about its day: some are mid-trip; the rest step out of their door now
+        if (fresh && Math.random() < 0.6) { p.u = a.u + (b.u - a.u) * Math.random(); } else { p.u = a.u; p.d0 = a; p.leg = 'out'; p.t = 0; } }
+    }
+  }
+  // where someone on the pavement stands, at a point along their lane
+  lanePt(p, u) { const l = p.l, dx = (l.x1 - l.x0) / l.len, dz = (l.z1 - l.z0) / l.len; return [l.x0 + (l.x1 - l.x0) * u - dz * p.side, l.z0 + (l.z1 - l.z0) * u + dx * p.side]; }
   // the walker nearest you, if any is close enough to stop
   nearest(pos, r = 1.9) { let best = null, bd = r * r; for (const p of this.peds) { if (p.x == null) continue; const d = (p.x - pos.x) ** 2 + (p.z - pos.z) ** 2; if (d < bd) { bd = d; best = p; } } return best; }
   hold(p, on) { p.held = on; if (!on) p.stop = 0.5; }
@@ -53,12 +72,26 @@ export class StreetCrowd {
     if (!this.ready) return;
     const px = player.x, pz = player.z, A = this.areas.find((a) => px > a.bounds.x0 - 120 && px < a.bounds.x1 + 120 && pz > a.bounds.z0 - 120 && pz < a.bounds.z1 + 120);
     const want = A ? Math.round(this.max * this.density(((minute % 1440) + 1440) % 1440 / 60) * (1 - rain * 0.55) * A.weight) : 0;
-    while (this.peds.length < want) { const p = {}; this.spawn(A, p); this.peds.push(p); }
+    while (this.peds.length < want) { const p = {}; this.spawn(A, p, this.peds.length < 4 || !this._warm); this.peds.push(p); }
+    this._warm = this.peds.length > 0;
     if (this.peds.length > want) this.peds.length = want;
     const counts = this.im.map((fs) => fs.map(() => 0));
     for (const p of this.peds) {
       if (p.area !== A) this.spawn(A, p);
       const l = p.l, dx = (l.x1 - l.x0) / l.len, dz = (l.z1 - l.z0) / l.len;
+      // stepping out of a door or in at one: a short walk between the doorway and the pavement
+      if (p.leg === 'out' || p.leg === 'in') {
+        const [lx, lz] = this.lanePt(p, p.leg === 'out' ? p.d0.u : p.d1.u), dd = p.leg === 'out' ? p.d0 : p.d1;
+        const ax = p.leg === 'out' ? dd.x : lx, az = p.leg === 'out' ? dd.z : lz, bx = p.leg === 'out' ? lx : dd.x, bz = p.leg === 'out' ? lz : dd.z, L2 = Math.max(0.5, Math.hypot(bx - ax, bz - az));
+        p.t += p.v * dt / L2; p.ph = (p.ph + p.v * dt / 1.55) % 1;
+        if (p.t >= 1) { if (p.leg === 'out') { p.leg = 'lane'; p.u = p.d0.u; } else { this.spawn(A, p, false); continue; } }
+        const x = ax + (bx - ax) * Math.min(1, p.t), z = az + (bz - az) * Math.min(1, p.t); p.x = x; p.z = z;
+        const fx = x - px, fz = z - pz; if (fx * fx + fz * fz > 180 * 180) continue;
+        const f = Math.floor(p.ph * FR) % FR, im = this.im[p.look][f], k = counts[p.look][f]++; if (k >= im.instanceMatrix.count) continue;
+        _q.setFromAxisAngle(UP, Math.atan2(bx - ax, bz - az)); im.setMatrixAt(k, _m.compose(_v.set(x, 0.15, z), _q, _s)); continue;
+      }
+      // arrived at the door they were walking to: go in
+      if (p.d1 && (p.dir > 0 ? p.u >= p.d1.u : p.u <= p.d1.u)) { p.u = p.d1.u; p.leg = 'in'; p.t = 0; continue; }
       let x = l.x0 + (l.x1 - l.x0) * p.u, z = l.z0 + (l.z1 - l.z0) * p.u;
       // step round the player
       const ox = -dz, oz = dx, rx = px - (x + ox * (p.side + p.off)), rz = pz - (z + oz * (p.side + p.off)), d2 = rx * rx + rz * rz;

@@ -139,6 +139,7 @@ export class Director {
     if (sp.kind === 'event') return sp.label;
     if (sp.kind === 'tshop') return `Go into ${sp.label}`;
     if (sp.kind === 'shopc') return 'Step up to the counter';
+    if (sp.kind === 'shopg') return `Look over ${sp.where}`;
     if (sp.kind === 'shopx') return 'Go back out to the street';
     return sp.label;
   }
@@ -168,6 +169,7 @@ export class Director {
       case 'event': return import('./streetlife.js').then((m) => m.eventScene(G, sp));
       case 'tshop': return import('../world/shopinterior.js').then((m) => m.enterShop(G, sp));
       case 'shopc': return import('../world/shopinterior.js').then((m) => m.counterScene(G));
+      case 'shopg': return import('../world/shopinterior.js').then((m) => m.waresScene(G, sp));
       case 'shopx': return import('../world/shopinterior.js').then((m) => m.exitShop(G));
       case 'agency': return import('./casework.js').then((m) => m.agencyScene(G, sp));
       case 'station': return import('./cities.js').then((m) => m.stationScene(G, sp));

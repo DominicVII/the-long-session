@@ -247,6 +247,17 @@ export function startLives(G) {
       const gone = { type: 'gone', key: 'fgone:' + i, exit, enter };
       n.job = { trade: f.now, doing: pl.doing, place: sh.name, kind: null, start: st, end: en, home: f.state ? `rooms in the capital; home is ${f.state}` : 'rooms in the capital',
         g: { work: { type: 'spot', key: 'fwork:' + i, ...at, enter }, lunch: cafe && sh !== cafe ? { type: 'spot', key: 'flunch:' + i, ...cafe.seat, x: cafe.seat.x - 0.8 - (i % 2) * 0.8, enter } : null, eve: null, home: gone, bed: gone }, eveWhat: 'gone home' };
+      // a life about the town, not a spot at one counter: the step, errands to the other shops, and a house to go home to
+      const nd = (q) => cast.B.nodes.get(String(q.p).replace(/:p$/, ':o')), oN = nd(sh), others = shops.filter((x) => x !== sh && x.kind !== 'parish');
+      if (oN) n.job.step = { type: 'spot', key: 'fstep:' + i, x: oN.x + ((i % 3) - 1) * 0.7, y: oN.y, z: oN.z, yaw: sh.side < 0 ? 0 : Math.PI };
+      n.job.errands = [1, 4, 7].map((k) => others[(i * 3 + k) % Math.max(1, others.length)]).filter(Boolean).map((x, k) => { const q = nd(x); return q ? { g: { type: 'spot', key: 'ferr:' + i + ':' + k, x: q.x + (k - 1) * 0.6, y: q.y, z: q.z, yaw: x.side < 0 ? Math.PI : 0 }, to: x.name } : null; }).filter(Boolean);
+      const homes = cast.B?.places?.homes || [], hm = homes.length ? homes[(i * 3 + 2) % homes.length] : null;
+      if (hm) {
+        const homeIn = { ...hm.parlour, x: hm.parlour.x + ((i % 3) - 1) * 0.6 }, door = cast.B.nodes.get(hm.s);
+        n.job.g.home = { type: 'spot', key: 'fhome:' + i, ...homeIn, enter: door ? { x: door.x, y: door.y, z: door.z } : exit };
+        n.job.g.bed = { type: 'gone', key: 'fbed:' + i, exit: { x: hm.bed.x, y: hm.bed.y, z: hm.bed.z }, enter: n.job.g.home.enter };
+        n.job.home = `a house on Elm Street`; n.job.eveWhat = 'at home on Elm Street';
+      }
       n.wset = 'esopus';
       try { const g = cast.goalFor(n, cast.minute ?? G.clock.minute); n.placeAt(g.type === 'gone' ? { ...g, x: exit.x, y: exit.y, z: exit.z } : g); } catch (e) { }
     });

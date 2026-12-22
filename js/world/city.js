@@ -627,7 +627,9 @@ export function buildCity(B, M) {
       for (const t of T) for (const tr of t.trees) out.trees.push({ x: tr.x, y: tr.y, z: tr.z, s: (tr.s || 1) * (tr.street ? 0.85 : 1), kind: tr.street ? 2 + (Math.abs(Math.round(tr.x + tr.z)) % 2) : undefined });
       for (const t of T) { for (const sp of t.spots) B.spot({ ...sp, room: 'district' }); Object.assign(out.agencies, t.pois); out.traffic.push(...t.traffic.slice(0, 3)); t.lamps.forEach((l, k) => { if (k % 2 === 0) B.light(l.x, 3.6, l.z, 0xffcf8a, 16, 15, 'street'); }); }
       for (const c of civic) if (c.agencies) for (const a of c.agencies) out.agencies[a] = { ...(out.agencies[c.key] || {}), key: c.key, label: c.label };
-      out.crowd = [{ name: 'esopus', lanes: [...T.flatMap((t) => t.lanes), [892, -12, 1070, -12], [892, 12, 1070, 12], [1015, -160, 1015, -14], [1033, -160, 1033, -14], [1114, -290, 1114, 290], [1118, -290, 1118, 290], [1080, 43, 1112, 43], [1080, 57, 1112, 57], [1080, 150, 1112, 150]], bounds: { x0: 870, x1: 1420, z0: -300, z1: 300 } }];
+      const PLc = B.places || { shops: [], homes: [] }, nd = (id) => B.nodes.get(id);
+      const crowdDoors = [...T.flatMap((t) => t.doors || []), ...PLc.shops.map((sh) => nd(sh.p.replace(/:p$/, ':o'))).filter(Boolean).map((q) => ({ x: q.x, z: q.z, k: 'shop' })), ...PLc.homes.map((h) => nd(h.s)).filter(Boolean).map((q) => ({ x: q.x, z: q.z, k: 'home' }))];
+      out.crowd = [{ name: 'esopus', doors: crowdDoors, lanes: [...T.flatMap((t) => t.lanes), [892, -12, 1070, -12], [892, 12, 1070, 12], [1015, -160, 1015, -14], [1033, -160, 1033, -14], [1114, -290, 1114, 290], [1118, -290, 1118, 290], [1080, 43, 1112, 43], [1080, 57, 1112, 57], [1080, 150, 1112, 150]], bounds: { x0: 870, x1: 1420, z0: -300, z1: 300 } }];
     }
     B.room('district', 'Esopus', 'Nieuw Oranje, seventh district', E.x0 - 20, -300, 1420, 300, -6, 60, { indoor: false, reverb: 0.05, surface: 'stone' });
     B.node('esW', 892, 0.15, -12); B.node('esM', 980, 0.15, -12); B.node('esE', 1060, 0.15, -12); B.node('esElm', 1024, 0.15, -12);
