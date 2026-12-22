@@ -218,7 +218,7 @@ export class Director {
     const G = this.G, C = G.career, s = C.s;
     e.state = 'missed';
     if (e.key === 'reach') {
-      s.realms[e.realm || 'reach'] = clamp(s.realms[e.realm || 'reach'] - 10, -100, 100); C.keep('peace', false);
+      import('./diplomacy.js').then((m) => m.missedMeeting(G, e.realm || 'reach')).catch(() => { }); C.keep('peace', false);
       C.log(`You kept ${REALMS[e.realm || 'reach']} waiting. They left with nothing.`, 'foreign');
       bus.emit('notify', { from: 'Freya Dahl', text: 'They waited ninety minutes, sir. They have gone. I said you were detained.' });
       for (const n of G.cast.list) if (n.deleg) G.cast.summon(n, { type: 'gone', key: 'gone' });

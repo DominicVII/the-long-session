@@ -192,6 +192,7 @@ export async function cabinetScene(G) {
 }
 
 // ------------------------------------------------------------------ a delegation at six
+const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 export async function delegationScene(G, amb) {
   const { ui, career: C, cast } = G, s = C.s;
   const ev = s.events.find(e => e.key === 'reach'); if (!ev || ev.state !== 'active') return false;
@@ -200,28 +201,21 @@ export async function delegationScene(G, amb) {
   G.camRig.talk = { me: G.player.head, them: G.talkHead.copy(amb.head), side: 1, npc: amb }; G.camRig._resume = 'third'; G.camRig.setMode('talk', 0.6); G.talking = amb;
   const name = amb.name, role = `Envoy of ${realm}`;
   const speak = (t) => { amb.speak(Math.min(5, 0.8 + t.length * 0.04)); return t; };
-  await ui.say({ name, role, line: speak(ev.d || 'We have brought a letter.'), choices: [{ t: 'Read the letter.' }] });
-  ui.endTalk();
-  const lean = s.flags.reachStance;
-  const pick = await ui.sheet((doc, done) => {
-    doc.append(kick(`A letter from ${realm}`), h2('To the President of the Crown of Aurelis'));
-    const wl = (G.seed.warLog || []).filter(w => w.k === realmK).length;
-    doc.append(p(`We write in a dry month with a wet harvest behind us. ${wl ? `Six times since the spring your Republic has found a way to give a little. We do not forget it, and we do not mistake it for friendship.` : 'We would like the border to be a line on a map again.'}`));
-    doc.append(p(`We ask for grain — ten thousand measures, at your ration price — and for your patrols to keep to their side of the frost line. In return we will keep to ours. ${realmK === 'reach' ? 'The dead are counted on both sides. Let them stay counted.' : 'We are not asking twice.'}`));
-    doc.append(p('— for the Council, with respect', { fontStyle: 'italic' }));
-    doc.append(acts(
-      btn('Grain for a quiet border', () => done(0), 'primary'),
-      btn('A quiet border — the grain stays', () => done(1)),
-      btn('Neither. Tell them to stop asking.', () => done(2)),
-    ));
-  }, { closable: false });
-  let reply, effects;
-  if (pick === 0) { s.realms[realmK] = clamp(s.realms[realmK] + 25, -100, 100); s.bread = +(s.bread + 0.2).toFixed(2); C.nudge('mood', -1.5); reply = 'Then the frost line stays a line. You will have our quiet, Mr. President.'; effects = `You traded grain for a quiet border with ${realm}.`; }
-  else if (pick === 1) { const ok = lean === 'firm' || rng('d' + s.day)() < 0.5; s.realms[realmK] = clamp(s.realms[realmK] + (ok ? 6 : -8), -100, 100); reply = ok ? 'A border without bread. We will take it home and see if it keeps.' : 'You ask us to keep the peace on an empty stomach. We will tell the Council you said so.'; effects = `You offered ${realm} a quiet border and kept the grain. ${ok ? 'They took it.' : 'They did not like it.'}`; }
-  else { s.realms[realmK] = clamp(s.realms[realmK] - 20, -100, 100); C.nudge('mood', 2); C.nudge('approval', 0.6, 0, 100); reply = 'Then we will stop asking, Mr. President. You will not like what we do instead.'; effects = `You sent ${realm} away with nothing.`; }
-  await ui.say({ name, role, line: speak(reply), choices: [{ t: 'Good evening.' }] });
-  ui.endTalk();
-  ev.state = 'done'; C.keep('peace', pick !== 2); C.log(effects, 'foreign'); C.note(effects); C.wire(pick === 0 ? `Grain for the frost line: a bargain with ${realm}` : pick === 1 ? `The President offers ${realm} a quiet border, and no grain` : `The President sends ${realm} home empty-handed`, 'The Wire');
+  const DP = await import('./diplomacy.js'), T = DP.meetingTerms(G, realmK);
+  if (!T) { await ui.say({ name, role, line: speak('We came to pay our respects. There is nothing between us tonight that cannot wait.'), choices: [{ t: 'Good evening.' }] }); ui.endTalk(); ev.state = 'done'; }
+  else {
+    await ui.say({ name, role, line: speak(T.round > 1 ? `We meet again on ${T.q.t.toLowerCase()}. Our Council has read what you said last time.` : (ev.d || 'We have brought a letter.')), choices: [{ t: 'Read the letter.' }] });
+    ui.endTalk();
+    const pick = await ui.sheet((doc, done) => {
+      doc.append(kick(`${cap1(realm)} · ${T.q.t}`), h2(T.round > 1 ? 'The talks resume' : `A letter from ${realm}`));
+      doc.append(p(T.q.ask), p(T.history, { opacity: 0.8 }), p(`Relations: ${Math.round(T.v)}. They are ${T.temper}.`, { opacity: 0.7, fontSize: '13px' }));
+      doc.append(acts(...T.choices.map((c, i) => btn(c.t + (c.sub ? ` \u2014 ${c.sub}` : ''), () => done(c.k), i === 1 ? 'primary' : undefined))));
+    }, { closable: false });
+    const res = DP.meetingAnswer(G, realmK, pick);
+    await ui.say({ name, role, line: speak(res.line), choices: [{ t: 'Good evening.' }] });
+    ui.endTalk();
+    ev.state = 'done'; C.keep('peace', !res.broke);
+  }
   amb.hold(false); G.player.state = 'walk'; G.player.talkTo = null; G.camRig.setMode('third', 0.6); G.talking = null;
   for (const n of cast.list) if (n.deleg) cast.summon(n, { type: 'gone', key: 'gone' });
   return true;
@@ -547,7 +541,7 @@ export async function presserScene(G) {
 
 // ------------------------------------------------------------------ the desk computer
 // Everything the office knows, on one screen. The phone's own pages are shown here too, so they read the same.
-const PC_TABS = [['inbox', 'Inbox'], ['bills', 'Bills'], ['schedule', 'Schedule'], ['wire', 'The wire'], ['polls', 'Polls'], ['money', 'Money'], ['economy', 'Economy'], ['market', 'Stock book'], ['party', 'Parties'], ['minds', 'Minds'], ['staff', 'Staff'], ['lore', 'Lore'], ['record', 'Statutes'], ['journal', 'Journal']];
+const PC_TABS = [['inbox', 'Inbox'], ['bills', 'Bills'], ['schedule', 'Schedule'], ['wire', 'The wire'], ['polls', 'Polls'], ['money', 'Money'], ['economy', 'Economy'], ['diplomacy', 'Diplomacy'], ['market', 'Stock book'], ['party', 'Parties'], ['minds', 'Minds'], ['staff', 'Staff'], ['lore', 'Lore'], ['record', 'Statutes'], ['journal', 'Journal']];
 // The house panels (H): the day in panes, with the things only you can do to a bill. The same screens as the desk
 // computer, opened wherever you stand, with the Floor first.
 const HOUSE_TABS = [['floor', 'Floor'], ['party', 'Members'], ['minds', 'Minds'], ['inbox', 'Inbox'], ['vox', 'Vox'], ['record', 'Book'], ['polls', 'Union'], ['risks', 'Risks'], ['journal', 'Journal'], ['career', 'Career'], ['schedule', 'Schedule'], ['market', 'Stock book'], ['lore', 'Lore']];
@@ -674,6 +668,7 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
         item(null, `${Math.round(s.followers || 0).toLocaleString()} follow you on Vox`));
       if ((seed.states || []).length) { b.append(head('The states')); for (const st of seed.states) b.append(item(`${st.seats ?? '?'} seats · lean ${st.lean ?? '?'} · unrest ${st.unrest != null ? Math.round(st.unrest) : '?'}${st.creed ? ' · ' + st.creed : ''}`, st.n, bar(st.unrest ?? 0, '#f0a08c'), st.note || null, st.bill ? `Its bill: ${st.bill}` : null)); }
     },
+    diplomacy(b) { import('./diplomacy.js').then((m) => m.diplomacyView(G, b, () => redrawPc?.())); },
     economy(b) { import('./economy.js').then((m) => m.economyView(G, b, () => redrawPc?.())); },
     money(b) {
       try { for (const x of bizBlock(G, head, item)) b.append(x); } catch (e) { console.warn(e); }
