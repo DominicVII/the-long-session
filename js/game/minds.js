@@ -128,7 +128,9 @@ export class Minds {
       ['Uncounted Hour', 'the hour after midnight when the building tells the truth to itself'], ['Rival Mirror', 'the idea that your rival is the person who keeps you honest by opposing you'],
       ['Soft Veto of Fear', 'how ' + (p.fear?.t || 'private dread') + ' quietly kills votes before the floor'], ['Hope Inventory', 'a list of things still worth wanting: ' + String(L.hope || 'one clean win').slice(0, 80)],
       ['Vision Draft', 'a one-page picture of the Republic as I would leave it: ' + String(L.vision || 'district first').slice(0, 80)], ['No-Hive Rule', 'nobody may speak my line for me; autonomy is the point']];
-    const pair = r.pick(stems); let title = (pair[0] + r.pick(['', ' (mine)', ' \u2014 working name', ' v' + (m.concepts.length + 1), ''])).trim();
+    const taken = new Set(Object.values(this.s.concepts).map((c) => String(c.t).replace(/ \u00b7 .*$| \(mine\)| \u2014 working name| v\d+$/g, '')));
+    const free = stems.filter((x) => !taken.has(x[0]) && x[0] !== 'No-Hive Rule'); if (!free.length) return null;
+    const pair = r.pick(free); let title = (pair[0] + r.pick(['', ' (mine)', ' \u2014 working name', ' v' + (m.concepts.length + 1), ''])).trim();
     if (m.concepts.some((c) => c.t === title) || Object.values(this.s.concepts).some((c) => c.t === title)) title += ' \u00b7 ' + lastName(p.name);
     const c = { t: title, d: pair[1], day: this.s.day, heat: 1, real: false };
     m.concepts.unshift(c); this.s.concepts['c' + p.id + '_' + this.s.day + '_' + m.concepts.length] = { ...c, by: p.id, adopters: [p.id] };
@@ -169,10 +171,10 @@ export class Minds {
     return x;
   }
   replyLine(p, v, x, toYou) {
-    const L = p.lines || {}, au = this.postBy(v), name = v.mine ? this.G.address : au ? lastName(au.name) : 'they', c = this.of(p).concepts[0];
-    const yes = [`Hear, hear. ${L.town ? L.town + ' feels the same.' : ''}`, `${name} is right, and I do not say that often.`, c ? `That is ${c.t} in plain words.` : 'Exactly so.', `Said better than the caucus would have.`, L.hope ? `Yes. ${String(L.hope).replace(/^That /i, '')}` : 'Agreed.'];
+    const L = p.lines || {}, au = this.postBy(v), youName = `${this.G.title || 'the member'} ${lastName(this.G.seed.you?.name || '')}`.trim(), name = v.mine ? youName : au ? lastName(au.name) : 'they', c = this.of(p).concepts[0];
+    const yes = [`Hear, hear. ${L.town ? L.town + ' feels the same.' : ''}`, `${name} is right, and I do not say that often.`, 'Exactly so.', `Said better than the caucus would have.`, L.hope ? `Yes. ${String(L.hope).replace(/^That /i, '')}` : 'Agreed.'];
     const no = [`With respect, no. ${L.thought || ''}`, `${name} has not been to ${L.town || 'my district'} lately.`, 'That is a slogan, not a plan.', `Say that to the people paying for it.`, p.fear ? `And what about ${p.fear.t}?` : 'No.'];
-    const ans = [`I heard you. ${x > 0 ? 'We agree more than the papers think.' : 'We still disagree.'}`, x > 0 ? 'Then let us talk before the vote.' : `You will have to do better than that, ${this.G.address}.`, L.say || 'Noted.'];
+    const ans = [`I heard you. ${x > 0 ? 'We agree more than the papers think.' : 'We still disagree.'}`, x > 0 ? 'Then let us talk before the vote.' : `You will have to do better than that.`, L.say || 'Noted.'];
     return pick(toYou ? ans : x > 0 ? yes : no).trim();
   }
   react(p, v) {
@@ -193,7 +195,7 @@ export class Minds {
     if (LT?.up && !LT.busy) {   // live talk through Vox: whenever the model is there and free, the answer is written live
       try {
         const thread = [v.mine ? `${this.G.seed.you.name}: ${v.t}` : `${this.postBy(v)?.name || 'Someone'}: ${v.t}`, ...v.replies.slice(-5, -1).map((q) => `${q.by === 0 ? this.G.seed.you.name : this.G.career.person(q.by)?.name || 'Someone'}: ${q.t}`)].join('\n');
-        LT.busy = true; const t = await LT.chat([{ role: 'system', content: LT.system({ p, id: p.id, name: p.name, role: p.role }) + '\nYou are writing a short public reply on Vox, the Republic\u2019s public feed. One or two sentences, in your own voice, no hashtags.' }, { role: 'user', content: `The thread so far:\n${thread}\nWrite your reply.` }], { max: 70, ms: 25000 });
+        LT.busy = true; const t = await LT.chat([{ role: 'system', content: LT.system({ p, id: p.id, name: p.name, role: p.role }, { vox: { to: toYou ? null : (v.replies.length > 1 ? v.replies[v.replies.length - 2] : null), author: v.mine ? null : this.postBy(v)?.name, toYou } }) }, { role: 'user', content: `The thread so far:\n${thread}\nWrite your reply.` }], { max: 70, ms: 25000 });
         if (t) { r.t = t.replace(/^["\u201c]|["\u201d]$/g, '').slice(0, 280); r.live = true; bus.emit('vox', v); }
       } catch (e) { /* the template stands */ } finally { LT.busy = false; }
     }
