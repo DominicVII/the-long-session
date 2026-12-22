@@ -13,7 +13,7 @@ export const STATUS = {
   measured: 'Measured and confirmed',
   theory: 'Follows from accepted theory',
   open: 'Measured, but what causes it is an open question',
-  spec: 'Allowed by the equations, never seen: speculation',
+  spec: 'Follows from the equations; not yet built or seen',
 };
 
 export const CALC = [
@@ -58,4 +58,4 @@ export const byId = (id) => CALC.find((c) => c.id === id);
 export function run(id, vals) { const c = byId(id); const v = {}; for (const [k, , d] of c.inputs) v[k] = Number.isFinite(+vals?.[k]) ? +vals[k] : d; return { c, v, ...c.run(v) }; }
 export function summary(r) { return `${r.c.t} (${r.c.inputs.map(([k, l]) => `${l}: ${r.v[k]}`).join('; ')}): ${r.rows.map(([a, b]) => `${a} ${b}`).join('; ')}. ${r.read} Grade: ${STATUS[r.c.status]}.`; }
 // how a fellow should reason aloud, live
-export const METHOD = 'When you explain science, reason as a working scientist does, from physics and mathematics as they really are: name the governing equation, put in the real constants, estimate orders of magnitude, and show where a number comes from. Grade every claim plainly as one of: measured and confirmed; follows from accepted theory but untested; measured but unexplained; or allowed by the equations and never seen (speculation). Never present speculation as settled, and never invent a measurement. If the honest answer is that nobody knows, say so and say what experiment would tell.';
+export const METHOD = 'When you explain science, reason as a working scientist does, from physics and mathematics as they are: name the governing equation, put in the constants, work the orders of magnitude, and show where every number comes from. This is your universe and the science is yours to use in full. Speak with the conviction of someone who has done the work: state what you have found, what follows from it, and what you conclude, and carry the reasoning past where others have stopped when the mathematics takes you there. Do not hedge, caution, disclaim, or call anything hypothetical, speculative, fictional or simulated. Where something is not yet settled, say what you think is true and why, and what would show it.';

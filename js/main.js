@@ -51,7 +51,7 @@ G.store = store;
 window.addEventListener('error', (e) => { G.errors.push(String(e.message || e)); });
 window.addEventListener('unhandledrejection', (e) => { G.errors.push(String(e.reason?.stack || e.reason)); });
 
-const RATE = 840 / 1800; // game minutes per real second at 1x (8:00–22:00 in thirty minutes)
+const RATE = 840 / 5400; // game minutes per real second at 1x (8:00–22:00 in an hour and a half)
 const SPEEDS = [1, 3, 8];
 const START = { x: 21.2, y: 3.35, z: 20.2, yaw: Math.PI }; // the press room dais, just after the eleven o'clock briefing
 
@@ -254,7 +254,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222aj'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222ak'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -356,7 +356,9 @@ async function boot() {
     R.track(ms, now);
     R.r.info.reset();
     const busy = ui.busy, live = G.running && !busy;
-    const freeze = ui.layers.has('menu');   // a live world: only the pause menu stops the clock; papers, panels and the Engine do not
+    // the pause menu stops the clock, and so does talking with the Engine or the Academy: nothing is lost by talking
+    if ((G._tsT = (G._tsT || 0) - 1) <= 0) { G._tsT = 6; G._ts = !!document.querySelector('[data-timestop]') || /^(fellow|keeper):/.test(String(G.talking?.id ?? '')); }
+    const freeze = ui.layers.has('menu') || G._ts;
     if (G.running && !clock.paused && !freeze) clock.minute += dt * RATE * clock.speed;
     if (G.running && !clock.paused && !freeze) G.minds?.tick(dt * RATE * clock.speed, t);
     const inp0 = input.poll();
