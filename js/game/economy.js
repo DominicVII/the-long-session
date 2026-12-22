@@ -12,6 +12,7 @@
 // all of it, and you can read the chain back on the Economy page and hear it from the people in the street.
 import { el, clamp, rng, bus } from '../util.js';
 import { graph } from './market.js';
+const TOWN = {}; import('./town.js').then((m) => { TOWN.view = m.townView; }).catch(() => { });
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 const pct = (x) => (x >= 0 ? '+' : '') + (x * 100).toFixed(1) + '%';
@@ -132,7 +133,7 @@ function settle(G, E, r, first) {
   const priceLevel = E.cpi / 100;
   const income = (wageBill + S.works.jobs) * E.wage + E.relief * 0.5;
   const spend = income * (1 - E.tax) * (0.75 + E.conf * 0.4) / priceLevel / 1.12;
-  S.town.out = S.town.cap * clamp(spend / 520, 0.4, 1.8) * noise();
+  S.town.out = clamp(spend / 520, 0.4, 1.8) * (0.75 + 0.25 * S.town.cap) * noise();
   hire(S.town, SECTORS.town.jobs * clamp(0.5 + 0.5 * S.town.out, 0.4, 1.5));
   jobs += S.town.jobs + S.works.jobs; wageBill += S.town.jobs * SECTORS.town.wage; value += S.town.out * SECTORS.town.jobs * 1.6;
   E.jobs = jobs; E.unemp = clamp(1 - jobs / LABOUR, 0.01, 0.45);
@@ -150,12 +151,13 @@ function settle(G, E, r, first) {
   if (!first) { s.money = s.money || {}; s.money.treasury = Math.round((s.money.treasury || 0) + E.rev - E.spend); }
   // a high tariff starves the docks and sours the realms a little; a high tax cools confidence
   S.dock.cap = clamp(S.dock.cap * (1 - (E.tariff - 0.06) * 0.02), 0.5, 2);
-  E.conf = clamp(E.conf + ((0.07 - E.unemp) * 0.4 + (prev.bread - bread) * 0.05 - (E.tax - 0.12) * 0.1 + (s.money?.treasury < 0 ? -0.01 : 0) + (0.5 - E.conf) * 0.03), 0, 1);
+  E.conf = clamp(E.conf + ((0.07 - E.unemp) * 0.15 + (prev.bread - bread) * 0.05 - (E.tax - 0.12) * 0.08 + (E.works + E.relief) / 20000 + (s.money?.treasury < 0 ? -0.01 : 0) + (0.5 - E.conf) * 0.08), 0, 1);
   // profits: each trade's output above its wage bill, which is what the exchange values
   for (const [k, d] of Object.entries(SECTORS)) { const x = S[k]; x.profit = (x.out - 0.8 * E.wage) * d.jobs * 0.1; x.hist.push(+x.out.toFixed(3)); if (x.hist.length > 30) x.hist.shift(); }
   if (E.lever.subsidy && S[E.lever.subsidy]) S[E.lever.subsidy].cap = clamp(S[E.lever.subsidy].cap * 1.004, 0.5, 2);
   // capacity slowly follows how hard each trade has been worked: idle seams close, busy docks build
-  for (const [k, x] of Object.entries(S)) if (k !== 'works') x.cap = clamp(x.cap * (1 + (x.out / x.cap - 1) * 0.01), 0.5, 2);
+  // (a bad month wears it down slowly; it builds back toward its old size when the work returns)
+  for (const [k, x] of Object.entries(S)) if (k !== 'works') { const busy = x.out / x.cap - 1; x.cap = clamp(x.cap * (1 + (busy > 0 ? busy * 0.01 : busy * 0.003)) + (1 - x.cap) * 0.006, 0.6, 2); }
 
   // 12. how the country feels about all of it, and what each state feels
   if (!first) {
@@ -195,7 +197,8 @@ export function industryOf(st) {
 // the exchange: each company's fair value is its trade's profit, so prices pull toward it every hour
 export function fairPull(G, k) {
   const E = G.career.s.eco; if (!E) return 0;
-  const sec = Object.entries(SECTORS).filter(([, d]) => d.stock === k).map(([x]) => E.sec[x]); if (!sec.length) return 0;
+  const own = G.career.s.mkt?.stocks?.[k]?.sec;
+  const sec = own ? [E.sec[own]].filter(Boolean) : Object.entries(SECTORS).filter(([, d]) => d.stock === k).map(([x]) => E.sec[x]); if (!sec.length) return 0;
   const out = sec.reduce((a, x) => a + x.out, 0) / sec.length, h = sec[0].hist, d = h.length > 1 ? h[h.length - 1] - h[h.length - 2] : 0;
   return clamp((out - 1) * 6 + d * 40, -8, 8);   // thousandths per hour
 }
@@ -248,6 +251,7 @@ export function economyView(G, b, redraw) {
     const h = x.hist, tr = h.length > 1 ? h[h.length - 1] - h[Math.max(0, h.length - 8)] : 0;
     b.append(row(`${d.t} · ${Math.round(x.jobs)}k hands`, Math.round(x.out * 100) + '% of normal', tr));
   }
+  try { TOWN.view?.(G, b, el, head, row); } catch (e) { }
   b.append(head('How it moves'), el('p', { style: { opacity: 0.8, fontSize: '13px', lineHeight: 1.45 } }, 'The weather makes the harvest, the harvest makes the grain, the grain makes the price of bread. The realms fill or empty the ships, the docks and the fleet; the frost burns coal; a hot border fills the ordnance works. Every trade hires or lays off, wages follow, households spend on Main Street, and your own shops with it. Taxes and tariffs come back to the treasury; works, relief, the army and the bread aid go out of it. Each law you pass changes the trade it touches for good. Jobs and bread move the country\u2019s mood, your approval and the unrest in each state, and each company\u2019s profit moves its stock.'));
   b.append(head('What happened'));
   for (const w of E.why.slice(0, 8)) b.append(el('div', { style: { fontSize: '13px', padding: '3px 0', opacity: 0.85 } }, `Day ${w.d}. ${w.t}`));

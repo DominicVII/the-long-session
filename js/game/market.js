@@ -31,6 +31,7 @@ export function tickMarket(G) {
   for (let h = m.h + 1; h <= Math.min(now, m.h + 24 * 6); h++) {
     const open = (h % 24) >= 9 && (h % 24) < 17;
     for (const [k, st] of Object.entries(m.stocks)) {
+      if (st.gone) continue;
       const S = SENS[k] || {}, r = rng(h * 131 + k.charCodeAt(0) * 7 + k.length)();
       if (open) {
         const drift = (S.storm || 0) * rain + (S.realms || 0) * rAvg + (S.mood || 0) * (s.mood / 50) + (S.bread || 0) * clamp((s.bread - 2) / 2, -1, 1) + (S.land || 0) * land + (S.vote || 0) * close * 0.3 + (S.cold || 0) * 0.2 + fairPull(G, k);
@@ -88,7 +89,7 @@ export function marketView(G, b, redraw) {
       el('div', { class: 'm' }, `${meta.chief ? 'Chief: ' + meta.chief + ' · ' : ''}low ${Math.min(meta.lo ?? st.px, ...vals).toFixed(0)} · high ${Math.max(meta.hi ?? st.px, ...vals).toFixed(0)}${meta.rev ? ' · revenue ' + meta.rev : ''}${meta.debt ? ' · debt ' + meta.debt : ''}`),
       el('div', { class: 'h' }, `${meta.t} · ${st.px.toFixed(1)} `, el('span', { style: { fontSize: '13px', color: chg >= 0 ? '#8fd19e' : '#f0a08c' } }, `${chg >= 0 ? '+' : ''}${chg.toFixed(1)}% over ${vals.length} marks`)),
       graph(vals, { label: `${meta.t} price` }),
-      el('div', null, ABOUT[meta.k] || ''), st.why ? el('div', { class: 'm' }, st.why) : null,
+      el('div', null, ABOUT[meta.k] || meta.about || ''), st.why ? el('div', { class: 'm' }, st.why) : null,
       el('div', { class: 'acts' }, el('span', { style: { alignSelf: 'center', marginRight: '6px' } }, `You hold ${st.own}`), act(1, 'Buy 1'), act(10, 'Buy 10'), act(-1, 'Sell 1'), act(-10, 'Sell 10'), act(-st.own, 'Sell all'))));
   }
   if (Object.keys(M.px || {}).length) {
