@@ -1,6 +1,6 @@
 // The capital around the Capitol, the road out, and Esopus.
 import * as THREE from 'three';
-import { furnishCannon } from './furnish.js';
+import { furnishCannon, furnishResidence } from './furnish.js';
 import { G, signTexture, partyFlagTexture } from './furniture.js';
 import { girandole } from './palace.js';
 import { weather } from './materials.js';
@@ -249,6 +249,7 @@ export function buildCity(B, M) {
       for (const [a, b, c, d] of [[216.5, -50, 247.5, -49.2], [216.5, -50, 217.3, -12], [246.7, -50, 247.5, -12], [216.5, -12.8, 227, -12], [231, -12.8, 247.5, -12]]) { B.box(a, 0, b, c, 1.3, d, 'hedge'); }
       B.box(228, 0.01, -16.4, 230, 0.05, -12, 'pavers', { collide: false, cast: false });
       tree(219.5, -46, 1.0); tree(244.5, -46, 1.0); tree(219.5, -16, 0.8); lamp(232.2, -12.4); }
+    try { furnishResidence(B, Y0); } catch (e) { console.warn('furnish home', e); }
     B.room('home', 'Your Residence', 'Canal side', X0, Z0, X1, Z1, 0, 4.5, { reverb: 0.2, surface: 'wood' });
     B.node('homeD', 229, 0.15, -16.6); B.node('home', 229, 0.15, -24); B.link('homeD', 'home');
     out.homeDoor = { x: 229, z: -18 };

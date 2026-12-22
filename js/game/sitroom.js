@@ -211,7 +211,7 @@ async function voice(G, k, text, T) {
     try {
       const sys = `You are ${E.name}, the envoy of ${REALMS[k]} on a direct line to ${G.seed.you?.name || 'the caller'}, ${G.title}. Your country: ${g.form}. ${g.d} Head of government: the ${g.head}, at ${g.seat}. Temper: ${g.style} The powers behind it: ${(g.powers || []).map((x) => x[0] + ' (' + x[1] + ')').join('; ')}. What moves your government: ${g.lean}. Relations stand ${relLabel(rel)} (${Math.round(rel)}). ${G.seed.world?.foe === k ? 'You are named the rival this term.' : ''} Bread is ${(s.bread || 1).toFixed(2)}. Speak as yourself, in two to four sentences, plainly, for your government; never break character.`;
       const msgs = [{ role: 'system', content: sys }, ...T.slice(-12).map((m) => ({ role: m.w === 'You' ? 'user' : 'assistant', content: m.t })), { role: 'user', content: text }];
-      const r = await LT.chat(msgs, { max: 200, ms: 30000 }); if (r && String(r).trim()) return String(r).trim();
+      const r = await LT.chat(msgs, { max: 200, ms: 0 }); if (r && String(r).trim()) return String(r).trim();
     } catch (e) { /* the record */ }
   }
   const t = text.toLowerCase(), sh = (n) => { s.realms[k] = clamp((s.realms[k] || 0) + n, -100, 100); };

@@ -96,7 +96,7 @@ async function converse(G, n) {
     if (p?.life && (p.life.team || p.life.music) && !s.talked[n.id + ':life']) ch.push({ t: smallTalkQ(p.life), k: 'life' });
     ch.push({ t: n.role === 'guard' ? 'Carry on.' : 'Goodbye.', k: 'bye' });
     const sayP = ui.say({ name, role, rel: header(), line, you: youSaid, note: talkNote, choices: ch.map(c => ({ t: c.t, sub: c.sub })), ask: 'Or say something in your own words…' });
-    if (liveAsk) { const la = liveAsk; liveAsk = null; n.speak(20); G.livetalk.line(n, la.ins, la.fb, (t) => ui.setLine(t)).then((r) => { ui.setLine(r.text); n.speak(Math.min(5, 0.8 + r.text.length * 0.03)); G.voices?.say(n, r.text); }); }
+    if (liveAsk) { const la = liveAsk; liveAsk = null; n.speak(20); G.livetalk.line(n, la.ins, la.fb, (t) => ui.setLine(t), 0, 220, true).then((r) => { ui.setLine(r.text); n.speak(Math.min(5, 0.8 + r.text.length * 0.03)); G.voices?.say(n, r.text); }); }
     const i = G._firstSay ? (ui.endTalk && null, { text: (() => { const t = G._firstSay; G._firstSay = null; return t; })() }) : await sayP;
     youSaid = null; talkNote = null;
     if (i && typeof i === 'object') {   // your own words, answered live by the model on this machine when it is there

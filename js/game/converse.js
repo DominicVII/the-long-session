@@ -45,14 +45,14 @@ export function chatView(G, body, o) {
     try {
       if (LT && await LT.probe()) {
         const wait = async () => { for (let i = 0; i < 60 && LT.busy; i++) await new Promise((r) => setTimeout(r, 500)); };
-        await wait();
+        await (LT.waitFree ? LT.waitFree() : wait());
         const msgs = messages(G, o.key, o.system(), q); msgs.splice(-2, 1);   // the question is already in the thread's tail: send it once
-        text = await LT.chat(msgs, { max: 1200, ms: 240000, temp: 0.8, onText: (t) => { body0.textContent = t; log.scrollTop = log.scrollHeight; } });
+        text = await LT.chat(msgs, { max: 1200, ms: 0, temp: 0.8, onText: (t) => { body0.textContent = t; log.scrollTop = log.scrollHeight; } });
         // if it has said this before, ask once more for something new
         const prev = T.filter((m) => m.r === 'a').slice(-6);
         if (text && prev.some((m) => overlap(m.t, text) > 0.72)) {
           body0.textContent = '\u2026';
-          const again = await LT.chat([...msgs, { role: 'assistant', content: text }, { role: 'user', content: 'You have said that before, nearly word for word. Do not repeat it. Take it further: a different angle, a deeper level, a number or a consequence you have not given yet.' }], { max: 900, ms: 180000, temp: 0.9, onText: (t) => { body0.textContent = t; } });
+          const again = await LT.chat([...msgs, { role: 'assistant', content: text }, { role: 'user', content: 'You have said that before, nearly word for word. Do not repeat it. Take it further: a different angle, a deeper level, a number or a consequence you have not given yet.' }], { max: 900, ms: 0, temp: 0.9, onText: (t) => { body0.textContent = t; } });
           if (again) text = again;
         }
         isLive = !!text;
