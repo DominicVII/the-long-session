@@ -47,8 +47,8 @@ export function declare(G, v, why) {
   why = String(why || '').trim().slice(0, 400);
   const d = s.stand = { v, why, day: s.day, at: C.time(), bill: b.title, parties: {} };
   // your vote, where you hold a seat that votes
-  if (v !== 'u' && s.office === 'house' && !s.whip.result) { s.myVote = v; s.myVoteDay = s.day; C.done('vote'); }
-  if (v !== 'u' && s.office === 'senate' && !s.whip.result?.sDone) { s.mySVote = v; s.mySVoteDay = s.day; C.done('svote'); }
+  if (v !== 'u' && s.office === 'house' && !s.whip.result) { s.myVote = v; s.myVoteDay = s.day; s.myVoteFor = s.bill.id; C.done('vote'); C.done('pos'); }
+  if (v !== 'u' && s.office === 'senate' && !s.whip.result?.sDone) { s.mySVote = v; s.mySVoteDay = s.day; s.mySVoteFor = s.bill.id; C.done('svote'); }
   for (const pk of Object.keys(seed.parties || {})) {
     const r = partyReading(G, pk, v, why); d.parties[pk] = { tone: +r.tone.toFixed(2), read: r.read, heard: r.heard };
     // the members feel it as they would a colleague's vote

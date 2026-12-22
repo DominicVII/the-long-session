@@ -1,6 +1,7 @@
 // The career: everything that changes while you play, built from the day-541 record and kept in the save.
 // Also the House: 181 seats, each leaning on today's bill, and what moves them.
 import { rng, clamp, hashStr, fmtTime, bus } from '../util.js';
+import { stageBill, advanceBill, toSenate, senateVote, voteToday, stageText } from './billstage.js';
 
 export const REALMS = { reach: 'the Reach', marches: 'the Free Marches', horn: 'the Horn League', pale: 'the Pale', rift: 'the Rift', isles: 'the Salt Isles' };
 export const IDEO = { FED: { econ: 35, lib: -20, def: 40, wel: -25 }, COM: { econ: -30, lib: 30, def: -20, wel: 45 }, OWN: { econ: 15, lib: 0, def: 10, wel: 15 }, IND: { econ: 0, lib: 0, def: 0, wel: 0 } };
@@ -107,12 +108,24 @@ export class Career {
     const s = this.s, r = rng('day' + (s.day + 1));
     if (Number.isFinite(s.influence)) s.influence = Math.min(100, s.influence + 3 + (s.whip?.result?.passed ? 4 : 0));   // influence comes back a little each morning
     s.day += 1; s.minute = 8 * 60 + 5; s.log = []; s.asked = {}; s.talked = {}; s.hunger = 0.3; s.riteSince += 1;
-    // yesterday's act goes to the desk if both chambers carried it
+    // the bill moves through its stages over weeks; the House takes up the next only when it is done with this one
     const res = s.whip.result;
+    if (s.senateBill && !s.senateBill.done && s.day > s.senateBill.voteDay) senateVote({ career: this, bus }, true);
+    let nextBill = true;
+    if (s.bill?.stage) {
+      if (res) {
+        const b = s.bill;
+        if (res.passed) { const d = toSenate(this, res, r); s.statute.unshift({ title: b.title, day: s.day - 1, pos: b.pos ? { ...b.pos } : null, text: { id: b.id, domain: b.domain, sponsor: b.sponsor, state: b.state, why: b.why, cost: b.cost, clauses: (b.clauses || []).slice(0, 8) }, aye: res.aye, no: res.no, fate: 'before the Senate' }); this.log(`The ${b.title} goes to the Senate, which votes in ${d} days.`, 'vote'); }
+        else s.statute.unshift({ title: b.title, day: s.day - 1, pos: b.pos ? { ...b.pos } : null, text: { id: b.id, domain: b.domain, sponsor: b.sponsor }, aye: res.aye, no: res.no, fate: 'rejected' });
+      } else nextBill = advanceBill(this, r) === 'next';
+    } else {
     if (res?.passed && res.senate?.passed) s.desk.push({ id: s.bill.id, title: s.bill.title, party: s.bill.party, sponsor: s.bill.sponsor, house: [res.aye, res.no], senate: [res.senate.aye, res.senate.no], clauses: s.bill.clauses || [], note: s.bill.why || '' });
     s.statute.unshift(res ? { title: s.bill.title, day: s.day - 1, pos: s.bill.pos ? { ...s.bill.pos } : null, text: { id: s.bill.id, domain: s.bill.domain, sponsor: s.bill.sponsor, state: s.bill.state, why: s.bill.why, cost: s.bill.cost, clauses: (s.bill.clauses || []).slice(0, 8), house: s.bill.house, senate: s.bill.senate }, aye: res.aye, no: res.no, fate: res.passed ? (res.senate?.passed ? 'carried' : 'failed in the Senate') : 'rejected' } : { title: s.bill.title, day: s.day - 1, fate: 'not called' });
-    s.bill = s.hopper.length ? s.hopper.shift() : this.inventBill(r);
-    s.bill.voteHour = 17; s.whip = { d: {}, n: {}, result: null };
+    }
+    if (nextBill) s.bill = s.hopper.length ? s.hopper.shift() : this.inventBill(r);
+    stageBill(s.bill, s, r);
+    if (s.hopper.length < 3) { const nb = this.inventBill(r); nb.id = 5000 + s.day; s.hopper.push(nb); }
+    s.bill.voteHour = 17; s.whip = nextBill || !s.whip ? { d: {}, n: {}, result: null } : { ...s.whip, result: null };   // the count you built on a bill carries over its weeks
     this.house = new House(this);
     // the realm that is worst with us sends someone
     const realm = Object.entries(s.realms).sort((a, b) => a[1] - b[1])[0]?.[0] || 'reach';
@@ -123,7 +136,7 @@ export class Career {
     ];
     s.goals = [];
     if (s.desk.length) s.goals.push({ key: 'desk', t: s.desk.length > 1 ? 'Sign or veto the acts on your desk' : 'Sign or veto the act on your desk', room: 'exec', done: false });
-    s.goals.push({ key: 'cabinet', t: 'Convene the cabinet', room: 'cabinet', done: false }, { key: 'press', t: 'Take questions in the Press Room', room: 'press', done: false }, { key: 'mail', t: 'Clear your inbox', done: false }, { key: 'vote', t: `Carry the ${s.bill.title} at 5 pm`, room: 'floor', done: false });
+    s.goals.push({ key: 'cabinet', t: 'Convene the cabinet', room: 'cabinet', done: false }, { key: 'press', t: 'Take questions in the Press Room', room: 'press', done: false }, { key: 'mail', t: 'Clear your inbox', done: false }, ...(voteToday(s) ? [{ key: 'vote', t: `Carry the ${s.bill.title} at 5 pm`, room: 'floor', done: false }] : []));
     s.flags = { reachStance: null, families: [] };
     s.mail = this.inventMail(r);
     this.officeGoals?.(s);   // a member, a senator or a governor has a different day (careers.js)
@@ -245,7 +258,7 @@ export class House {
       if (v === 'u') v = r() < 0.5 + this.lean[i] * 6 ? 'y' : 'n';
       return { name: st.name, party: st.party, state: st.state, id: st.id, v };
     });
-    if (s.office === 'house' && s.myVote && s.myVoteDay === s.day) list.push({ name: this.c.seed.you.name, party: this.c.seed.you.party, state: s.officeState, id: 'you', v: s.myVote });   // your own seat
+    if (s.office === 'house' && s.myVote && (s.myVoteFor != null ? s.myVoteFor === b.id : s.myVoteDay === s.day)) list.push({ name: this.c.seed.you.name, party: this.c.seed.you.party, state: s.officeState, id: 'you', v: s.myVote });   // your own seat
     const aye = list.filter(x => x.v === 'y').length, no = list.length - aye;
     const passed = aye > no;
     // the Senate takes it up the same evening, leaning on the House margin and your standing

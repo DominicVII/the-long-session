@@ -267,7 +267,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222aq'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222ar'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -285,7 +285,7 @@ async function boot() {
 
   function intro(resumed) {
     const s = G.career.s;
-    if (!resumed) bus.emit('notify', { from: seed.staff?.find(x => x.k === 'chief')?.name || 'Your Chief of Staff', text: `Mr. President. The ${s.bill.title} is called at ${fmtTime(s.bill.voteHour * 60)} — ${G.career.house.count().aye} aye on the count, ${G.career.house.count().need} carries it. ${s.desk.length ? `The ${s.desk[0].title} is on your desk.` : ''}` });
+    if (!resumed) bus.emit('notify', { from: seed.staff?.find(x => x.k === 'chief')?.name || 'Your Chief of Staff', text: `Mr. President. The ${s.bill.title} is ${(!s.bill.stage || s.bill.stage === 'vote') ? 'called at ' + fmtTime(s.bill.voteHour * 60) : (s.bill.stage === 'committee' ? 'in committee; the House votes on day ' + s.bill.voteDay : 'in floor debate; the House votes on day ' + s.bill.voteDay)} — ${G.career.house.count().aye} aye on the count, ${G.career.house.count().need} carries it. ${s.desk.length ? `The ${s.desk[0].title} is on your desk.` : ''}` });
     else ui.toast(`Day ${s.day} · ${fmtTime(clock.minute % 1440)}. Where you left it.`, 'gold');
     if (!store.get('hinted', false)) {
       store.set('hinted', true);

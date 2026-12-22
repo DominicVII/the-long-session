@@ -1,5 +1,6 @@
 // The day, by the clock: warnings and events, the five o'clock roll call on the House board, the Senate,
 // the evening desk, hunger, the objective marker, the end of the day and the next morning.
+import { voteToday, stageText, senateVote, STAGE_NAME } from './billstage.js';
 import * as THREE from 'three';
 import { el, clamp, rng, bus, sleep, fmtTime, dateOf, lastName, lc1 } from '../util.js';
 import { h2, kick, p, acts, btn } from '../ui/ui.js';
@@ -58,8 +59,8 @@ export class Director {
     const C = this.G.career, s = C.s, bill = s.bill;
     let head, nums, foot, tone = null;
     if (roll) { head = 'ROLL CALL'; nums = [['AYE', roll.aye, '#7fd19a'], ['NO', roll.no, '#f08c7a'], ['NOT YET', roll.left, '#e8cf96']]; foot = roll.last || ''; }
-    else if (s.whip.result) { const r = s.whip.result; head = r.passed ? 'PASSED' : 'NOT PASSED'; tone = r.passed ? '#7fd19a' : '#f08c7a'; nums = [['AYE', r.aye, '#7fd19a'], ['NO', r.no, '#f08c7a']]; foot = r.senate ? `SENATE ${r.senate.aye} – ${r.senate.no} · ${r.senate.passed ? 'CONCURS' : 'REJECTS'}` : ''; }
-    else { const c = C.house.count(); head = 'WHIP COUNT'; nums = [['AYE', c.aye, '#7fd19a'], ['NO', c.no, '#f08c7a'], ['OPEN', c.und, '#e8cf96'], ['TO CARRY', c.need, '#c8c2b4']]; foot = `ROLL CALL AT ${fmtTime(bill.voteHour * 60).toUpperCase()}`; }
+    else if (s.whip.result) { const r = s.whip.result; head = r.passed ? 'PASSED' : 'NOT PASSED'; tone = r.passed ? '#7fd19a' : '#f08c7a'; nums = [['AYE', r.aye, '#7fd19a'], ['NO', r.no, '#f08c7a']]; foot = r.staged ? (r.passed ? 'TO THE SENATE' : 'THE BILL IS DEAD') : r.senate ? `SENATE ${r.senate.aye} – ${r.senate.no} · ${r.senate.passed ? 'CONCURS' : 'REJECTS'}` : ''; }
+    else { const c = C.house.count(); head = 'WHIP COUNT'; nums = [['AYE', c.aye, '#7fd19a'], ['NO', c.no, '#f08c7a'], ['OPEN', c.und, '#e8cf96'], ['TO CARRY', c.need, '#c8c2b4']]; foot = voteToday(s) ? `ROLL CALL AT ${fmtTime(bill.voteHour * 60).toUpperCase()}` : `${(STAGE_NAME[bill.stage] || '').toUpperCase()} · HOUSE VOTES DAY ${bill.voteDay}`; }
     const key = JSON.stringify([head, nums, foot, bill.title]); if (key === this.boardKey) return; this.boardKey = key;
     const { ctx: x, c } = b, W = c.width, H = c.height;
     x.fillStyle = '#07090c'; x.fillRect(0, 0, W, H);
@@ -94,7 +95,7 @@ export class Director {
     if (ev && room === 'district') return { label: 'Elm Street', x: 1024, y: 0.15, z: -40 };
     const dl = s.events.find(e => e.state === 'active' && e.key === 'reach');
     if (dl) return { label: `The delegation · your office`, x: -42.2, y: Y, z: 0 };
-    if (!s.whip.result && m >= s.bill.voteHour * 60 - 45 && m < s.bill.voteHour * 60 + 5) return { label: 'The House floor', x: 2, y: Y, z: 31 };
+    if (!s.whip.result && voteToday(s) && m >= s.bill.voteHour * 60 - 45 && m < s.bill.voteHour * 60 + 5) return { label: 'The House floor', x: 2, y: Y, z: 31 };
     const g = s.goals.find(x => !x.done && (x.key === 'desk' || x.key === 'cabinet'));
     if (g?.key === 'desk') return { label: 'Your desk', x: -45.4, y: Y, z: 0 };
     if (g?.key === 'cabinet') return { label: 'The Cabinet Room', x: -39, y: Y, z: 19 };
@@ -178,7 +179,8 @@ export class Director {
     }
     // the vote
     const vt = s.bill.voteHour * 60;
-    if (!s.whip.result && !this.rolling) {
+    if (s.senateBill && !s.senateBill.done && s.day >= s.senateBill.voteDay && m >= 18 * 60 && !G.ui.busy) { senateVote({ career: C, bus }); this.drawBoard(); }
+    if (!s.whip.result && !this.rolling && voteToday(s)) {
       if (m >= vt - 30 && !s.flags.voteWarn) { s.flags.voteWarn = 1; bus.emit('notify', { from: 'Anneliese van der Meer', text: `The ${shortBill(s.bill)} is called at ${fmtTime(vt)}. ${C.house.count().aye} aye on the count; ${C.house.count().need} carries it.` }); }
       if (m >= vt) this.roll(G.room?.key === 'floor' && !G.car?.driving);
     }
@@ -242,7 +244,7 @@ export class Director {
     const G = this.G, C = G.career, s = C.s, ui = G.ui;
     const res = C.house.roll(); this.rolling = res;
     const finish = () => {
-      s.whip.result = { aye: res.aye, no: res.no, passed: res.passed, senate: res.senate, at: this.min() };
+      s.whip.result = { aye: res.aye, no: res.no, passed: res.passed, senate: res.senate, at: this.min(), ...(s.bill.stage ? { sDone: 1, desked: 1, staged: 1 } : {}) };
       const sp = s.bill.sponsorId;
       C.keep('bill', res.passed);
       if (res.passed) { C.done('vote'); C.nudge('approval', s.bill.stakes === 'landmark' ? 3 : 1.5, 0, 100); if (sp != null) C.bumpRel(sp, 12, 4); }
@@ -289,7 +291,7 @@ export class Director {
     if (this.ending) return; this.ending = true;
     const G = this.G, C = G.career, s = C.s, ui = G.ui;
     try {
-      if (!s.whip.result && !this.rolling) { const res = C.house.roll(); s.whip.result = { aye: res.aye, no: res.no, passed: res.passed, senate: res.senate, at: this.min(), sDone: 1 }; C.log(`The House ${res.passed ? 'passed' : 'rejected'} the ${s.bill.title}, ${res.aye} to ${res.no}, while you slept.`, 'vote'); if (res.passed) C.done('vote'); C.keep('bill', res.passed); }
+      if (!s.whip.result && !this.rolling && voteToday(s)) { const res = C.house.roll(); s.whip.result = { aye: res.aye, no: res.no, passed: res.passed, senate: res.senate, at: this.min(), sDone: 1 }; C.log(`The House ${res.passed ? 'passed' : 'rejected'} the ${s.bill.title}, ${res.aye} to ${res.no}, while you slept.`, 'vote'); if (res.passed) C.done('vote'); C.keep('bill', res.passed); }
       for (const e of s.events) if (e.state === 'pending' || e.state === 'active') this.missed(e);
       C.settle();
       if (G.car?.driving) G.car.exit(true);

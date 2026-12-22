@@ -79,7 +79,7 @@ async function converse(G, n) {
     const ch = [];
     if (testQ && turn === 0) { testQ = null; for (const a of PS.testAnswers(G)) ch.push({ t: a.t, k: 'answer', a: a.k }); }
     const isMember = n.role === 'member' && house.seatOf(n.id) >= 0;
-    const voteOpen = !s.whip.result && (G.clock.minute % 1440) < s.bill.voteHour * 60;
+    const voteOpen = !s.whip.result && (!(s.bill.stage && s.bill.stage !== 'vote') ? (G.clock.minute % 1440) < s.bill.voteHour * 60 : true);
     if (isMember && voteOpen && !s.asked[n.id + ':done']) ch.push({ t: `About ${shortBill(s.bill)}…`, k: 'whip' });
     if (n.role === 'speaker' && voteOpen && !s.asked['speaker']) ch.push({ t: 'Will your side give me anything at five?', k: 'speaker' });
     if (n.role === 'staff') { ch.push({ t: 'Brief me.', k: 'brief' }); if (n.staff?.k === 'chief') ch.push({ t: 'What should I see to next?', k: 'next' }); }
@@ -273,7 +273,8 @@ export function nextThing(G) {
   const voteH = s.bill.voteHour;
   const parts = [];
   if (evs.length) parts.push(evs.join('; '));
-  if (!s.whip.result && m < voteH * 60) parts.push(`${at(voteH)}: the vote`);
+  if (s.bill.stage && s.bill.stage !== 'vote') parts.push(`the ${s.bill.title} is ${s.bill.stage === 'committee' ? 'in committee' : 'in floor debate'}, and the House votes on it on day ${s.bill.voteDay}`);
+  else if (!s.whip.result && m < voteH * 60) parts.push(`${at(voteH)}: the vote`);
   return `${parts.length ? parts.join('. ').replace(/^./, c => c.toUpperCase()) + '.' : 'The rest of the day is yours.'} ${left.length ? 'Still open: ' + left.slice(0, 3).join('; ') + '.' : ''}`;
 }
 
