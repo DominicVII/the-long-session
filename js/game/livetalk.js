@@ -1,6 +1,7 @@
 // Live talk: say anything to anyone in your own words, answered by a model running on your own machine
 // through Ollama (the same arrangement the original game uses). Nothing is sent anywhere else. When Ollama
 // is not there, people answer from what the record says they think.
+const ECO = {}; import('./economy.js').then((m) => { ECO.brief = m.ecoBrief; }).catch(() => { });
 import { dateOf } from '../util.js';
 import { systemLines as psyLines } from './psyche.js';
 import { REALMS } from './state.js';
@@ -135,6 +136,7 @@ export class LiveTalk {
     const realms = Object.entries(s.realms || {}).map(([k, v]) => `${REALMS[k] || k} ${v > 30 ? 'friendly' : v < -30 ? 'hostile' : 'wary'}`).join(', '); if (realms) out.push(`Foreign powers: ${realms}.`);
     { const hd = dateOf(s.day, G.seed.clock.year0 || 1812).holiday; if (hd) out.push(`Today is ${hd.name}, ${hd.full}${hd.k === 'taylor' ? ': the birthday of Dominic Zachary Taylor, the First Consul, a national holiday. The national standard and the crimson Nieuw Oranje VII banner fly from every pole and hang in every room, and wreaths are laid at his bronze. He is honored as a man under God, not as God' : ''}. You know it is today and it colors your mood and what you talk about.`); }
     out.push(`Today: day ${s.day}, ${C.time()}, weather ${G.sky?.label || 'fair'}. Approval of ${you} is ${Math.round(s.approval)} percent. Bread costs ${Number(s.bread).toFixed(2)}.`);
+    if (ECO.brief) try { const eb = ECO.brief(G); if (eb) out.push(eb); } catch (e) { }
     const b = s.bill; if (b) {
       const st = n.id != null ? C.house.stance(n.id) : null, res = s.whip.result;
       out.push(`Before the House today: the ${b.title}${b.sponsor ? ', sponsored by ' + b.sponsor : ''}. ${(b.clauses || []).slice(0, 3).join('; ')}. ${res ? `It ${res.passed ? 'passed' : 'failed'}, ${res.aye} to ${res.no}.` : `The vote is at ${b.voteHour}:00.`}${st ? ` You ${res ? 'voted' : 'mean to vote'} ${st === 'y' ? 'aye' : st === 'n' ? 'no' : 'undecided — you could go either way'}.` : ''}`);

@@ -2,6 +2,7 @@
 // hour on what is happening: the weather on the docks and the grain, the realms on shipping and ordnance,
 // the mood on the press, and the day's bill on whatever it touches. Graphs are drawn from the closes.
 import { el, clamp, rng, fmtTime } from '../util.js';
+import { fairPull } from './economy.js';
 
 // what moves each company, and by how much (per hour, in thousandths)
 const SENS = {
@@ -32,10 +33,10 @@ export function tickMarket(G) {
     for (const [k, st] of Object.entries(m.stocks)) {
       const S = SENS[k] || {}, r = rng(h * 131 + k.charCodeAt(0) * 7 + k.length)();
       if (open) {
-        const drift = (S.storm || 0) * rain + (S.realms || 0) * rAvg + (S.mood || 0) * (s.mood / 50) + (S.bread || 0) * clamp((s.bread - 2) / 2, -1, 1) + (S.land || 0) * land + (S.vote || 0) * close * 0.3 + (S.cold || 0) * 0.2;
+        const drift = (S.storm || 0) * rain + (S.realms || 0) * rAvg + (S.mood || 0) * (s.mood / 50) + (S.bread || 0) * clamp((s.bread - 2) / 2, -1, 1) + (S.land || 0) * land + (S.vote || 0) * close * 0.3 + (S.cold || 0) * 0.2 + fairPull(G, k);
         const before = st.px; st.px = +clamp(st.px * (1 + drift / 1000 + (r - 0.5) * 0.016), 2, 9999).toFixed(1);
         st.day.push(st.px); if (st.day.length > 40) st.day.shift();
-        if (Math.abs(st.px - before) / before > 0.006) st.why = `Day ${Math.floor(h / 24)}, ${fmtTime((h % 24) * 60)}. ${st.px > before ? 'Up' : 'Down'} from ${before} to ${st.px}${Math.abs((S.storm || 0) * rain) > 2 ? ' on the weather' : Math.abs((S.realms || 0) * rAvg) > 1 ? ' on the cables from abroad' : land && S.land ? ' on the land act' : ''}.`;
+        if (Math.abs(st.px - before) / before > 0.006) st.why = `Day ${Math.floor(h / 24)}, ${fmtTime((h % 24) * 60)}. ${st.px > before ? 'Up' : 'Down'} from ${before} to ${st.px}${Math.abs((S.storm || 0) * rain) > 2 ? ' on the weather' : Math.abs(fairPull(G, k)) > 2 ? (fairPull(G, k) > 0 ? ' on a busy week for the trade' : ' on a slack week for the trade') : Math.abs((S.realms || 0) * rAvg) > 1 ? ' on the cables from abroad' : land && S.land ? ' on the land act' : ''}.`;
       }
       if (h % 24 === 17) { st.series.push(st.px); if (st.series.length > 30) st.series.shift(); st.day = [st.px]; }
     }

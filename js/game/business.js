@@ -3,6 +3,7 @@
 // wages and its goods, and leaves the rest in the till. The till is yours to empty, at the shop or all at once from
 // your counter. Leave too much in it overnight and some of it walks.
 import { rng, bus, clamp } from '../util.js';
+import { spendIndex } from './economy.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 export const TRADES = {
@@ -36,7 +37,7 @@ export function askingPrice(G, kind) { const t = TRADES[kind]; if (!t) return nu
 function trade(G, sh, r) {
   const s = G.career.s, t = TRADES[sh.kind] || { base: 64, margin: 0.52 };
   const wet = /storm|rain/i.test(String(G.seed.weather || s.weather || '')) ? 0.82 : 1;
-  const demand = (1 + (s.mood || 0) / 120) * (0.85 + (s.approval ?? 50) / 400) * wet * (0.82 + r() * 0.36);
+  const demand = spendIndex(G) * (1 + (s.mood || 0) / 240) * (0.9 + (s.approval ?? 50) / 500) * wet * (0.82 + r() * 0.36);
   const cap = sh.level + 1, staffed = 0.55 + 0.45 * Math.min(1, sh.hands / cap);
   const volume = demand * Math.pow(sh.price, -1.7) * staffed;
   const rev = t.base * sh.level * volume * sh.price;
@@ -55,6 +56,8 @@ export function bizDay(G) {
     if (sh.hands > 0) C.nudge('mood', 0.01 * sh.hands, -50, 50);   // wages spent in town
   }
   B.made += tot;
+  // your shops are part of Main Street: their hands are counted in the town's work
+  try { if (s.eco) s.eco.sec.town.cap = clamp(s.eco.sec.town.cap * (1 + Object.values(B.shops).reduce((a, x) => a + x.hands, 0) * 0.0003), 0.5, 2); } catch (e) { }
   if (Object.keys(B.shops).length) C.log(`Your shops took in ${fmt(tot)} yesterday, after wages and goods.`, 'town');
 }
 export function startBusiness(G) { bizOf(G); bus.on('newday', () => { try { bizDay(G); } catch (e) { console.warn('business day', e); } }); }

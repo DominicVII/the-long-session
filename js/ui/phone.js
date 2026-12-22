@@ -5,6 +5,7 @@ import { REALMS } from '../game/state.js';
 import { phoneOdds, phoneWhip, oddsWord, relWord, shortBill } from '../game/talk.js';
 import { drawWorld, worldPick } from './minimap.js';
 import { marketView } from '../game/market.js';
+import { economyView } from '../game/economy.js';
 // the House: every panel the original had, drawn here, in this world
 const HOUSE = [
   ['Gallery', '⌂', 'Sit in and watch: the House, the Senate, the High Court, a hearing, the cabinet'],
@@ -17,7 +18,7 @@ import { billDoc, billFold } from '../game/billtext.js';
 import { academyView } from '../game/academy.js';
 
 const APPS = [
-  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['wire', 'The Wire', '¶'],
+  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['wire', 'The Wire', '¶'],
   ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['offices', 'Offices', '⚖'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
@@ -296,6 +297,7 @@ export class Phone {
     }
   }
   app_market(b) { marketView(this.G, b, () => this.render()); }
+  app_economy(b) { economyView(this.G, b, () => this.render()); }
   // the lore box: what the country tells about itself, as the record holds it
   app_lore(b) {
     const seed = this.G.seed, L = seed.lore || {}, s = this.C.s;

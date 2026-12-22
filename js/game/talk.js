@@ -255,7 +255,8 @@ export function brief(G, k) {
         .map(n => `${n.p?.name}${n.roomKey ? ' (' + (G.B.rooms.find(r => r.key === n.roomKey)?.name || 'in the building') + ')' : ''}`);
       return `If they called it now: ${c.aye} aye, ${c.no} no, ${c.und} who could go either way. ${short > 0 ? `${lastName(b.sponsor || '')} needs ${short} more.` : 'We have it, if it holds.'} ${gettable.length ? 'Worth a word: ' + gettable.join('; ') + '.' : 'Use the phone for the ones who are away.'}`;
     }
-    case 'econ': return `Bread is ${s.bread.toFixed(2)} a loaf. The guilder index stands at ${s.money.index.toFixed(1)} and the treasury at ${fmt(s.money.treasury)} thousand. ${s.desk.length ? `The ${s.desk[0].title} spends some of it; the country can bear it.` : 'Nothing on the desk costs us this week.'}`;
+    case 'econ': if (s.eco) { const E = s.eco; return `${(E.unemp * 100).toFixed(1)} in a hundred are out of work, wages are ${E.wage.toFixed(2)} of an ordinary year, and bread is ${s.bread.toFixed(2)}. The treasury holds ${fmt(s.money.treasury)} and ${E.rev >= E.spend ? 'gains' : 'loses'} ${fmt(Math.abs(E.rev - E.spend))} a day. ${E.why[0]?.t || ''}`; }
+      return `Bread is ${s.bread.toFixed(2)} a loaf. The guilder index stands at ${s.money.index.toFixed(1)} and the treasury at ${fmt(s.money.treasury)} thousand. ${s.desk.length ? `The ${s.desk[0].title} spends some of it; the country can bear it.` : 'Nothing on the desk costs us this week.'}`;
     case 'legal': {
       const a = s.desk[0]; if (!a) return 'Your desk is clear, sir. Nothing waits on your hand.';
       const need = Math.ceil((a.house[0] + a.house[1]) * 2 / 3);
