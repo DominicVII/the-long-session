@@ -156,6 +156,7 @@ export function passingLines(G, n) {
   const own = ts.filter((t) => ['watch', 'trade', 'town', 'think', 'now', 'realm', 'gossip'].includes(t.k)).slice(0, 3).map((t) => `${A}. ${cap(first(t.a))}`).filter((t) => t.length < 170);
   try { own.push(...psyPassing(G, n)); } catch (e) { }
   if (n.fellow) try { own.push(...academyTheory(G, n)); } catch (e) { }
+  { const s = G.career.s; if (s.groomed != null && s.day - s.groomed <= 1) { const r = Math.abs(Math.floor(Math.sin(n.id * 3.3 + s.day) * 1e4)) % 4; own.unshift([`${A}. New haircut? It suits you.`, `${A}, you had something done. I like it.`, `${A}. Very sharp today.`, `${A}. You look like the photographs.`][r]); } }
   try { const hd = dateOf(G.career.s.day, G.seed.clock.year0 || 1812).holiday; if (hd?.k === 'taylor') { const r = Math.abs(Math.floor(Math.sin(n.id * 7.1 + G.career.s.day) * 1e4)) % 4; own.unshift([`${A}. A blessed Taylor Day to you.`, `${A}. The flags are up on every street. My father hung ours at six this morning.`, `${A}. A man under God, he said. Not God. We remember that today too.`, `${A}. I laid a wreath at the bronze on the way in.`][r]); } else if (hd) own.unshift(`${A}. ${hd.name} \u2014 a good day to you.`); } catch (e) { }
   return own;
 }

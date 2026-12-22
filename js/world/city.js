@@ -161,7 +161,7 @@ export function buildCity(B, M) {
     if (cx + half > RX0 - 8 && cx - half < RX1 + 8 && cz + half > RZ0 - 8 && cz - half < RZ1 + 8) continue; // the grounds
     if (cx + half > CANAL.x0 - 6 && cx - half < CANAL.x1 + 6) continue; // canal
     if (Math.abs(cz) < half + 12 && cx > RX1) continue; // the avenue
-    if (cx > 214 && cx < 250 && cz < 0 && cz > -70) continue; // the Residence block
+    if (cx - half - 8 < 252 && cx + half + 2 > 212 && cz - half - 8 < -8 && cz + half + 2 > -52) continue; // the Residence and its garden
     if (cz > 120 && cz < 200 && cx > -70 && cx < 50) continue; // the Cannon building
     if (cx === -192 && cz === 0) { walk(cx - half, cz - half, cx + half, cz + half, 'pavers'); buildAcademy(B, P, out); } else
     blockAt(cx - half, cz - half, cx + half, cz + half);
@@ -228,6 +228,24 @@ export function buildCity(B, M) {
     B.light(225, 3.8, -27.5, 0xffd6a0, 14, 10, 'home'); B.light(223, 3.8, -38, 0xffd6a0, 10, 8, 'home');
     B.spot({ kind: 'bed', x: 222.8, y: Y0 + 0.6, z: -39.5, r: 2.2, room: 'home', label: 'Turn in for the night' });
     B.light(231, 3.8, -31, 0xffd6a0, 22, 14, 'home');
+    // rooms within the house: a bedroom behind a wall and a door, a kitchen with its stove, so it reads as a home
+    // and not one hall; panelled to the dado like the rest, with door cases
+    { const H = Y0 + 4.2, wall = (x0, z0, x1, z1) => { B.box(x0, Y0, z0, x1, H, z1, 'plaster'); B.box(x0 - 0.03, Y0, z0 - 0.03, x1 + 0.03, Y0 + 1.1, z1 + 0.03, 'panel', { collide: false, cast: false }); B.box(x0 - 0.04, H - 0.25, z0 - 0.04, x1 + 0.04, H, z1 + 0.04, 'white', { collide: false, cast: false }); };
+      const doorCase = (ax, at, a0, a1) => { for (const a of [a0, a1]) ax === 'z' ? B.box(a - 0.09, Y0, at - 0.12, a + 0.09, Y0 + 2.4, at + 0.12, 'woodDark', { collide: false }) : B.box(at - 0.12, Y0, a - 0.09, at + 0.12, Y0 + 2.4, a + 0.09, 'woodDark', { collide: false }); ax === 'z' ? B.box(a0 - 0.09, Y0 + 2.3, at - 0.12, a1 + 0.09, Y0 + 2.5, at + 0.12, 'woodDark', { collide: false }) : B.box(at - 0.12, Y0 + 2.3, a0 - 0.09, at + 0.12, Y0 + 2.5, a1 + 0.09, 'woodDark', { collide: false }); B.box(ax === 'z' ? a0 : at - 0.08, Y0 + 2.5, ax === 'z' ? at - 0.08 : a0, ax === 'z' ? a1 : at + 0.08, H, ax === 'z' ? at + 0.08 : a1, 'plaster'); };
+      // the bedroom (north-west): a wall along z -34 with its door, and one along x 230
+      wall(X0, -34.08, 226, -33.92); wall(227.8, -34.08, 230, -33.92); doorCase('z', -34, 226, 227.8);
+      wall(229.92, Z0, 230.08, -34.08);
+      // the kitchen (north-east): a wall along x 234 with its door, and one along z -35
+      wall(233.92, Z0, 234.08, -38.6); doorCase('x', 234, -38.6, -36.8); wall(233.92, -36.8, 234.08, -35.08); wall(233.92, -35.08, X1, -34.92);
+      B.box(234.4, Y0, -41.6, 236.2, Y0 + 0.92, -40.6, 'iron'); B.box(234.3, Y0 + 0.92, -41.7, 236.3, Y0 + 0.97, -40.5, 'black', { collide: false });
+      B.light(235.3, Y0 + 1.2, -40.9, 0xff9a4a, 3, 4, 'home');
+      B.instance('table', G.table, 'wood', 238.2, Y0, -37.4, 0); for (const dx of [-0.8, 0.8]) B.instance('chair', G.chair, 'woodDark', 238.2 + dx, Y0, -37.4, dx < 0 ? Math.PI / 2 : -Math.PI / 2); P.addBox(237.6, Y0, -37.9, 238.8, Y0 + 0.8, -36.9, 'table');
+      B.box(234.3, Y0, -36.2, 236.2, Y0 + 0.9, -35.2, 'woodDark'); B.box(234.25, Y0 + 0.9, -36.25, 236.25, Y0 + 0.95, -35.15, 'marbleWall', { collide: false });
+      B.light(238, 3.8, -38.5, 0xffd6a0, 8, 7, 'home');
+      // the garden: a hedge round it, a gravel path from the gate to the steps, two trees and a lamp at the gate
+      for (const [a, b, c, d] of [[216.5, -50, 247.5, -49.2], [216.5, -50, 217.3, -12], [246.7, -50, 247.5, -12], [216.5, -12.8, 227, -12], [231, -12.8, 247.5, -12]]) { B.box(a, 0, b, c, 1.3, d, 'hedge'); }
+      B.box(228, 0.01, -16.4, 230, 0.05, -12, 'pavers', { collide: false, cast: false });
+      tree(219.5, -46, 1.0); tree(244.5, -46, 1.0); tree(219.5, -16, 0.8); lamp(232.2, -12.4); }
     B.room('home', 'Your Residence', 'Canal side', X0, Z0, X1, Z1, 0, 4.5, { reverb: 0.2, surface: 'wood' });
     B.node('homeD', 229, 0.15, -16.6); B.node('home', 229, 0.15, -24); B.link('homeD', 'home');
     out.homeDoor = { x: 229, z: -18 };
@@ -321,6 +339,7 @@ export function buildCity(B, M) {
       const frame = (u, y = 2.1) => { B.instance('frame', G.frame, 'gold', u, y - 0.87, back + dir * -0.06, face); B.instance('canvas', G.canvas, 'paint', u, y - 0.87, back + dir * -0.08, face); };
       const sacks = (u, wd, n = 4) => { for (let i = 0; i < n; i++) { const g = new THREE.CapsuleGeometry(0.28, 0.35, 3, 8); g.rotateZ(Math.PI / 2); g.translate(u + (i % 2) * 0.62, 0.42 + Math.floor(i / 2) * 0.42, Z(wd)); B.addGeo(g, 'burlap'); } };
       const kind = key.split(':')[0];
+      B.spot({ kind: 'block', key: kind, inside: true, x: mid, y: 1.1, z: Z(3.2), r: 2.8, room: rk, label: name });
       if (kind === 'parish') {
         for (let wd = 3; wd < dp - 5; wd += 1.5) for (const u of [mid - 3, mid + 3]) { fur('benchSt', G.bench, 'woodDark', u, wd, face + Math.PI); P.addBox(u - 1, 0.15, Math.min(Z(wd - 0.3), Z(wd + 0.3)), u + 1, 0.9, Math.max(Z(wd - 0.3), Z(wd + 0.3)), 'bench'); }
         { const [za, zb] = [Z(1), Z(dp - 2)].sort((q, r2) => q - r2); B.box(mid - 0.9, 0.15, za, mid + 0.9, 0.17, zb, 'carpetRed', { collide: false, cast: false }); }
@@ -396,12 +415,14 @@ export function buildCity(B, M) {
     out.blocks.push({ key: 'kiosk', name: 'The press kiosk', x: 1006, z: 7 });
     B.spot({ kind: 'block', key: 'kiosk', x: 1006, y: 1.2, z: 7.4, r: 2.4, room: 'district', label: 'The press kiosk' });
     for (let x = 892; x <= 1070; x += 14) { lamp(x, -8.5); lamp(x + 7, 8.5); }
-    for (let x = 896; x <= 1060; x += 18) { tree(x, -44, 1.1); tree(x + 9, 44, 1.1); }
+    // the trees behind the shops stand clear of the buildings, and none on Elm Street or in its gardens
+    for (let x = 896; x <= 1060; x += 18) { if (x < 992) tree(x, -50, 1.1); tree(x + 9, 50, 1.1); }
     // Elm Street: north from Main Street
-    road(1018, -150, 1030, -6); walk(1012, -150, 1018, -18); walk(1030, -150, 1036, -18);
+    road(1018, -168, 1030, -6); walk(1012, -168, 1018, -18); walk(1030, -168, 1036, -18);
     const hhSide = [-1, 1, -1, 1, -1, 1, -1];
     for (let i = 0; i < 7; i++) {
-      const side = hhSide[i], z = -32 - i * 16, x0 = side < 0 ? 996 : 1040, x1 = side < 0 ? 1010 : 1054;
+      // the houses begin north of the shops' back walls (z -40), so no house stands inside a shop
+      const side = hhSide[i], z = -54 - i * 16, x0 = side < 0 ? 996 : 1040, x1 = side < 0 ? 1010 : 1054;
       const mat = ['plasterRed', 'plaster', 'brick', 'plasterBlue', 'plasterSage', 'brick', 'plaster'][i];
       // the ground floor is a home you can walk into: a parlour at the front, a table, a stove, a bed at the back
       const fxw = side < 0 ? x1 : x0, rk = 'house:' + i, Y = 0.15, H1 = 3.1;
@@ -430,7 +451,7 @@ export function buildCity(B, M) {
       const door = { x: fx + (side < 0 ? 2.0 : -2.0), z };
       out.houses.push({ i, x: door.x, z: door.z, side });
       B.spot({ kind: 'house', i, x: door.x, y: 1.2, z, r: 2.3, room: 'district', label: 'Knock' });
-      if (i % 2 === 0) tree(fx + (side < 0 ? 6 : -6), z + 6, 1.0);
+      if (i % 2 === 0) tree(side < 0 ? x0 - 3 : x1 + 3, z - 4, 1.0);
       lamp(side < 0 ? 1016 : 1032, z + 8);
     }
     // the river and the wharf
@@ -448,7 +469,7 @@ export function buildCity(B, M) {
     B.room('district', 'Esopus', 'Nieuw Oranje, seventh district', E.x0 - 20, -300, E.river1, 300, -6, 60, { indoor: false, reverb: 0.05, surface: 'stone' });
     B.node('esW', 892, 0.15, -12); B.node('esM', 980, 0.15, -12); B.node('esE', 1060, 0.15, -12); B.node('esElm', 1024, 0.15, -12);
     B.node('esW2', 892, 0.15, 12); B.node('esM2', 980, 0.15, 12); B.node('esE2', 1060, 0.15, 12);
-    B.node('elm1', 1024, 0.15, -60); B.node('elm2', 1024, 0.15, -110); B.node('wharf', E.river0 - 6, 0.6, 0);
+    B.node('elm1', 1024, 0.15, -80); B.node('elm2', 1024, 0.15, -140); B.node('wharf', E.river0 - 6, 0.6, 0);
     B.link('esW', 'esM', 'esElm', 'esE', 'wharf', 'esE2', 'esM2', 'esW2'); B.link('esElm', 'elm1', 'elm2'); B.link('esW', 'esW2');
     // every shop door and every house door is on the walking graph, so people go in by the door
     { const P0 = B.places || { shops: [], homes: [] }, north = ['esW', 'esM', 'esElm', 'esE'], south = ['esW2', 'esM2', 'esE2'];

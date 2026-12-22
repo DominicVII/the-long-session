@@ -1,0 +1,198 @@
+// What you can do in every storefront in Esopus: buy, be groomed and dressed, raise money, talk to the press,
+// hold a town hall, do casework. Every action costs time (and often money) and moves something you can see.
+// Most can be done again tomorrow; the small purchases any time you can pay for them.
+import { clamp, bus } from '../util.js';
+
+const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const chance = (p) => Math.random() < p;
+const rint = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+
+// hair styles the barber can give, colours the tailor keeps; indices match the character's look
+const CUTS = [[0, 'Short back and sides'], [1, 'A side parting'], [6, 'Swept back'], [5, 'Cropped curls'], [3, 'Close, for the thinning'], [4, 'Let it grow long']];
+const CLOTH = [[0x1f2a44, 'Navy'], [0x2b2d31, 'Charcoal'], [0x16171a, 'Black'], [0x55585e, 'Mid grey'], [0x4a3628, 'Brown'], [0x2f3d2e, 'Bottle green']];
+const SHIRTS = [[0xe8e8e2, 'White'], [0xc9d6e6, 'Pale blue'], [0xeee3cc, 'Cream'], [0xd8c2c6, 'Pink']];
+const CUTS_SUIT = [[1, 'Single-breasted, with a tie'], [2, 'Three-piece'], [0, 'Open collar, no tie']];
+
+export function lookOf(G) { const s = G.career.s; return (s.look && s.look.length ? s.look : G.seed.you.look).slice(); }
+function restyle(G, look, why) { const s = G.career.s; s.look = look; try { G.restyle?.(look); } catch (e) { console.warn(e); } s.groomed = s.day; C(G).log(why, 'town'); }
+const C = (G) => G.career;
+const inf = (s) => (Number.isFinite(s.influence) ? s.influence : 30);
+
+// what each kind of store offers. Each action: t (label), sub (cost line), min (minutes), cash (purse), daily (once a day),
+// off (why it cannot be done now, or ''), run (returns the result line, or a promise of one)
+function acts(G, kind, name) {
+  const s = C(G).s, A = [], hh = G.seed.town?.hh || [];
+  const add = (o) => A.push(o);
+  const approval = (v) => C(G).nudge('approval', v, 0, 100);
+  const stand = (v) => { s.standing = clamp(s.standing + v, 0, 100); };
+  const infl = (v) => { s.influence = clamp(inf(s) + v, 0, 100); };
+  const feed = (v) => { s.hunger = clamp((s.hunger ?? 0.5) - v, 0, 1); };
+  switch (kind) {
+    case 'barber': {
+      const L = lookOf(G);
+      add({ t: 'A trim and a hot shave', cash: 4, min: 30, run: () => { s.groomed = s.day; approval(0.3); return pick(['Hot towel, a razor that knows its business, and the chair talks about the river the whole time. You come out looking like the office.', 'A trim, a shave, bay rum. “Photographers out at the wharf today,” the barber says. “Now you’re ready for them.”']); } });
+      add({ t: 'A new cut', sub: 'Choose the style', cash: 6, min: 40, menu: () => CUTS.map(([k, n]) => ({ t: n + (L[7] === k ? ' (as now)' : ''), dis: L[7] === k, run: () => { const l = lookOf(G); l[7] = k; restyle(G, l, `A new cut at the barber: ${n.toLowerCase()}.`); approval(0.2); return `${n}. The barber holds up the hand mirror. People will notice.`; } })) });
+      if (!L[6]) add(L[10]
+        ? { t: 'Take the beard off', cash: 3, min: 25, run: () => { const l = lookOf(G); l[10] = 0; restyle(G, l, 'You had the beard shaved off.'); return 'Clean-shaven. The face underneath looks younger than you remembered.'; } }
+        : { t: 'Have them shape a beard', sub: 'A few days’ growth, trimmed square', cash: 3, min: 25, run: () => { const l = lookOf(G); l[10] = 1; restyle(G, l, 'You started a beard.'); return 'The barber shapes what is there into something deliberate. It looks like a decision.'; } });
+      add({ t: 'Silver at the temples', sub: 'Or the colour back', cash: 8, min: 45, menu: () => [[0x3a2a20, 'Dark brown'], [0x1c1a19, 'Black'], [0x8a8580, 'Distinguished grey'], [0x6a4a2c, 'Chestnut']].map(([c, n]) => ({ t: n, run: () => { const l = lookOf(G); l[3] = c; restyle(G, l, `The barber coloured your hair ${n.toLowerCase()}.`); return `${n}. “Nobody will ask,” the barber says, “and everyone will notice.”`; } })) });
+      add({ t: 'Sit and listen to the chair', min: 20, daily: true, run: () => { approval(0.6); const h = pick(hh); return h ? `The talk in the chair: the ${h.fam} family on ${h.street} need ${h.need}, and ${h.kid} ${h.kidNews}. You are seen listening, which is half of it.` : 'Twenty minutes of the town talking. You are seen listening, which is half of it.'; } });
+      break;
+    }
+    case 'tailor': {
+      const L = lookOf(G);
+      add({ t: 'Have the suit pressed', cash: 5, min: 30, run: () => { s.groomed = s.day; return 'Pressed, brushed, a loose button sewn tight. It hangs the way it did the day it was made.'; } });
+      add({ t: 'A new suit, made to measure', sub: 'Choose the cloth', cash: 60, min: 90, menu: () => CLOTH.map(([c, n]) => ({ t: n + (L[1] === c ? ' (as now)' : ''), run: () => ({ next: CUTS_SUIT.map(([w, wn]) => ({ t: wn, run: () => { const l = lookOf(G); l[1] = c; l[11] = w; restyle(G, l, `A new ${n.toLowerCase()} suit from ${name}.`); stand(0.5); return `${n}, ${wn.toLowerCase()}. The cutter chalks, pins and stands back. “Wear it to the House,” he says. “Let them look.”`; } })) }) })) });
+      add({ t: 'New shirts', cash: 12, min: 20, menu: () => SHIRTS.map(([c, n]) => ({ t: n, run: () => { const l = lookOf(G); l[2] = c; restyle(G, l, `New ${n.toLowerCase()} shirts.`); return `${n}, half a dozen, folded in paper.`; } })) });
+      add({ t: 'Glasses from the optician’s case', cash: 15, min: 15, run: () => { const l = lookOf(G); l[8] = l[8] ? 0 : 1; restyle(G, l, l[8] ? 'You took to wearing glasses.' : 'You gave up the glasses.'); return l[8] ? 'Wire frames. You can read the back row of the gallery now.' : 'You leave the frames on the counter. The world is softer and you look less tired.'; } });
+      break;
+    }
+    case 'cafe': case 'bakery': case 'hotel': case 'market': case 'grocer': {
+      const meal = { cafe: ['Coffee and a slice of pie', 3], bakery: ['A loaf, warm', 3], hotel: ['Lunch in the dining room', 9], market: ['Bread and smoked fish from the stalls', 4], grocer: ['Cheese, apples and a twist of tea', 5] }[kind];
+      add({ t: meal[0], cash: meal[1], min: kind === 'hotel' ? 45 : 15, run: () => { feed(kind === 'hotel' ? 1 : 0.6); C(G).nudge('mood', 0.1); return pick(['You eat standing at the counter, like anyone.', 'Good. Better than anything in the Capitol.', 'It is gone before you mean it to be.']); } });
+      if (kind === 'cafe') add({ t: 'Buy the room a round', sub: 'Everyone at the tables', cash: 15, min: 30, daily: true, run: () => { approval(2); return '“To the river going down,” somebody says, and a dozen cups go up. The owner tells it at dinner.'; } });
+      if (kind === 'cafe' || kind === 'hotel') add({ t: 'Sit at the window and be seen', min: 40, daily: true, run: () => { approval(1.2); const h = pick(hh); return `Four people stop at your table. ${h ? `One is ${h.people?.[0] || 'a neighbour'}, about ${h.need}.` : ''} You write it down where they can see you do it.`; } });
+      if (kind === 'bakery') add({ t: 'Rolls for the volunteers', sub: 'Two dozen to the campaign block', cash: 10, min: 15, daily: true, run: () => { stand(0.5); approval(0.4); s.camp = s.camp || {}; s.camp.morale = (s.camp.morale || 0) + 1; return 'Two dozen rolls in a basket. The volunteers will knock harder on a full stomach.'; } });
+      if (kind === 'grocer') add({ t: 'A basket for a family in need', sub: hh[0] ? `For the ${pick(hh).fam} family` : 'For a family in need', cash: 12, min: 30, daily: true, run: () => { const h = pick(hh); if (h) { h.mood = clamp((h.mood ?? 60) + 3, 0, 100); h.last = 'a basket of groceries from you'; } approval(1.5); return h ? `You carry it to ${h.street} yourself. ${h.people?.[0] || 'They'} cries a little and pretends not to.` : 'Delivered. Nobody photographs it, which is how it should be.'; } });
+      if (kind === 'market') add({ t: 'Walk the stalls and shake hands', min: 30, daily: true, run: () => { approval(1.5); return 'Forty hands, a fishwife who tells you exactly what she thinks, and a boy who wants your autograph on a bread bag.'; } });
+      if (kind === 'hotel') add({ t: 'Host donors in the back room', sub: 'Raise money for the war chest', min: 90, daily: true, run: () => raise(G, 1.4) });
+      if (kind === 'hotel') add({ t: 'Take a room and rest an hour', cash: 20, min: 60, run: () => { s.tired = 0; C(G).nudge('mood', 0.3); return 'An hour on a hotel bed with the curtains drawn. You wake up as yourself.'; } });
+      break;
+    }
+    case 'apothecary':
+      add({ t: 'Something for the head', cash: 2, min: 10, run: () => { s.tired = Math.max(0, (s.tired || 0) - 0.3); return 'Willow bark and a glass of water. The ache backs off.'; } });
+      add({ t: 'Pay for flood-fever tonics for the wharf', sub: 'For the crews working the water', cash: 25, min: 20, daily: true, run: () => { approval(1.4); C(G).nudge('mood', 0.3); return 'The apothecary writes your name in the ledger beside the tonics. By evening the wharf knows.'; } });
+      break;
+    case 'iron': case 'chandlery':
+      add({ t: kind === 'iron' ? 'Nails and tarpaulin for the flooded houses' : 'Lamp oil and rope for the wharf crews', cash: kind === 'iron' ? 25 : 20, min: 30, daily: true, run: () => { approval(1.5); C(G).nudge('mood', 0.4); return kind === 'iron' ? 'A cart of it goes down to the low houses. By dark there are tarpaulins on three roofs.' : 'Oil for the lamps, rope for the pumps. The crews work into the night.'; } });
+      add({ t: 'Ask what the town is short of', min: 15, daily: true, run: () => { approval(0.4); return `“Everything that floats and everything that dries,” says the shopkeeper. “And a road the trucks can use.”`; } });
+      break;
+    case 'courier': case 'kiosk':
+      if (kind === 'kiosk') add({ t: 'Buy the paper', cash: 1, min: 5, run: () => { const w = s.wire?.[0]?.h || G.seed.wire?.[0]?.heads?.[0]?.h || 'Storm on the river.'; return `Front page: “${w}”`; } });
+      add({ t: 'Give a quote', min: 15, daily: true, run: () => { const good = (approval0(s) + inf(s)) / 2 > 46 || chance(0.35); approval(good ? 3 : -2); C(G).wire(good ? `${G.seed.you.name || 'The member'} in Esopus: “The river goes down, and so does the price of bread. That is the job.”` : `${G.seed.you.name || 'The member'} stumbles on bread prices in Esopus`, name); return good ? '“Good,” the reporter says, writing. “That one runs.” +3 approval' : 'It is a quote that writes its own headline, and not for you. −2 approval'; } });
+      add({ t: 'A background briefing', sub: 'Off the record · costs 5 influence', min: 25, daily: true, off: inf(s) < 5 ? 'You need 5 influence.' : '', run: () => { infl(-5); approval(2); return 'Off the record, you give them the shape of the week. They will write it the way you said it. +2 approval'; } });
+      if (kind === 'courier') add({ t: 'Take out an advertisement', sub: 'Paid from the war chest · ' + fmt(20), min: 20, daily: true, off: (s.funds || 0) < 20 ? 'The war chest is short of ' + fmt(20) + '.' : '', run: () => { s.funds -= 20; approval(2.5); s.camp = s.camp || {}; s.camp.spent = (s.camp.spent || 0) + 20; return 'Half a page, Thursday, with the photograph from the wharf. +2.5 approval'; } });
+      if (kind === 'courier') add({ t: 'Write a letter to the editor', min: 40, daily: true, run: () => { stand(1); approval(0.8); return 'Six hundred words on the river and the road. The editor runs it under your name, uncut.'; } });
+      break;
+    case 'campaign':
+      add({ t: 'Raise money', sub: 'A room of forty and dinner · two hours', min: 120, daily: true, run: () => raise(G, 1) });
+      add({ t: 'Work the phones to donors', min: 45, daily: true, run: () => { const got = rint(3, 9) + Math.round(inf(s) / 8); s.funds = (s.funds || 0) + got; return `Twelve calls, five yeses. +${fmt(got)} to the war chest.`; } });
+      add({ t: 'Knock on doors with the volunteers', min: 60, daily: true, run: () => { approval(2); stand(0.5); const h = pick(hh); return `Sixty doors. ${h ? `At the ${h.fam} house they want ${h.need}.` : ''} The volunteers walk taller for having you with them. +2 approval`; } });
+      add({ t: 'Pay for posters and leaflets', sub: 'From the war chest · ' + fmt(30), min: 20, daily: true, off: (s.funds || 0) < 30 ? 'The war chest is short of ' + fmt(30) + '.' : '', run: () => { s.funds -= 30; s.camp = s.camp || {}; s.camp.spent = (s.camp.spent || 0) + 30; approval(2); return 'Your face on every lamp post on Main Street by morning. +2 approval'; } });
+      add({ t: 'Thank the volunteers', min: 10, run: () => { approval(0.2); return '“We would knock for you in the rain,” one says. “We have.”'; } });
+      break;
+    case 'counter':
+      add({ t: 'Take the letters yourself', min: 30, daily: true, run: () => { approval(1); C(G).nudge('mood', 0.5); return 'Thirty minutes, a stack of letters, and one problem you can fix by phone before you leave. +1 approval'; } });
+      add({ t: 'Hear a constituent out', min: 30, daily: true, run: () => { approval(4); const h = pick(hh); C(G).log(`Took a meeting in Esopus about ${h?.need || 'the river'}.`, 'town'); return `It is about ${h?.need || 'the river'}. Nobody from your office had been out to them in months. +4 approval`; } });
+      add({ t: 'Take on their case', sub: 'Casework · costs 4 influence', min: 60, daily: true, off: inf(s) < 4 ? 'You need 4 influence.' : '', run: () => { infl(-4); s.casework = s.casework || []; const h = pick(hh); s.casework.push({ cause: h?.need || 'a pension claim', who: h?.people?.[0] || 'a constituent', due: s.day + rint(3, 7) }); return `“You will actually file it?” Then they will tell everyone at the plant that you did. Casework opened on ${h?.need || 'a pension claim'}; it pays off in a few days.`; } });
+      break;
+    case 'townhall':
+      add({ t: 'Hold a town hall', sub: 'An hour and a half, any question', min: 90, daily: true, run: () => { const ok = approval0(s) > 40 || chance(0.45); approval(ok ? 8 : -5); C(G).wire(ok ? 'Packed town hall in Esopus ends in applause' : 'Esopus town hall turns rowdy', 'The Esopus Courier'); return ok ? 'Two hundred people, and a hand at the end. +8 approval' : 'Two hundred people, and forty of them came to shout. −5 approval'; } });
+      add({ t: 'Promise the county a road crew', sub: 'From the treasury · ' + fmt(20), min: 20, daily: true, run: () => { if (s.money) s.money.treasury -= 20; approval(0.8); return 'The clerk writes your name at the top of the list, and underlines it. +0.8 approval'; } });
+      add({ t: 'Meet the county clerk', min: 30, daily: true, run: () => { infl(2); return 'The roads out, the pumps, the schools. You leave with a list and the clerk’s private number. +2 influence'; } });
+      break;
+    case 'parish':
+      add({ t: 'Kneel a minute', min: 10, run: () => { stand(0.5); return G.seed.you.lines?.prayer || 'You pray where nobody is scoring it.'; } });
+      add({ t: 'Give to the flood fund', cash: 20, min: 10, daily: true, run: () => { approval(1); return 'The verger enters it in the book. The parish will know by Sunday. +1 approval'; } });
+      add({ t: 'Stay and help with the shelter', min: 60, daily: true, run: () => { approval(1.5); C(G).nudge('mood', 0.5); return 'Soup, cots and sandbags in the back pews. Nobody makes a speech. +1.5 approval'; } });
+      break;
+    case 'union':
+      add({ t: 'Carry a cot in', min: 15, daily: true, run: () => { C(G).nudge('mood', 0.6); approval(0.5); return 'Somebody takes a photograph. Nobody makes a speech.'; } });
+      add({ t: 'Address the local', sub: 'Forty-five minutes on the floor', min: 45, daily: true, run: () => { const ok = approval0(s) > 45 || chance(0.5); approval(ok ? 3 : -2); infl(ok ? 3 : 0); return ok ? 'They bang the tables at the end, which in Local 7 is love. +3 approval, +3 influence' : 'They hear you out with their arms folded. −2 approval'; } });
+      add({ t: 'Ask for their endorsement', min: 30, daily: true, off: s.flags?.unionBack ? 'Local 7 already backs you.' : '', run: () => { if (approval0(s) > 55 && chance(0.6)) { s.flags.unionBack = 1; s.funds = (s.funds || 0) + 25; approval(2); return `The steward shakes your hand. Local 7 backs you, and ${fmt(25)} goes to the war chest.`; } return '“Come back after the river is down,” says the steward, “and we will talk.”'; } });
+      break;
+    case 'wharf':
+      add({ t: 'Read the board', min: 5, run: () => `Bread ${(s.bread ?? 1).toFixed(2)}, the guilder ${(s.money?.index ?? 100).toFixed(1)}, and a note in chalk: NO CREDIT TO ANYONE.` });
+      add({ t: 'Lend a hand with the sacks', min: 45, daily: true, run: () => { approval(1.5); C(G).nudge('mood', 0.4); s.hunger = clamp((s.hunger ?? 0.5) + 0.15, 0, 1); return 'An hour of sacks with the grain men. Your back will tell you about it tomorrow. +1.5 approval'; } });
+      add({ t: 'Hear the merchants on prices', min: 30, daily: true, run: () => { infl(1); return 'Freight is up, the mill is down, and the insurers want a levee before they pay. +1 influence'; } });
+      break;
+    default:
+      add({ t: 'Ask what they need', min: 15, daily: true, run: () => { approval(0.5); return 'They tell you, plainly. You write it down.'; } });
+  }
+  return A;
+}
+const approval0 = (s) => s.approval ?? 50;
+
+function raise(G, mult) {
+  const s = G.career.s;
+  const got = Math.round((rint(6, 18) + Math.round(inf(s) / 4)) * mult);
+  s.funds = (s.funds || 0) + got; G.career.nudge('approval', -1, 0, 100);
+  const who = pick(['Coalport Mutual', 'Tri-State Growers', 'Local 344', 'The Hargreave Trust', 'Dunmore Freight', 'Riverbend Physicians', 'Pinevale Energy']);
+  const ax = pick(['the river levee', 'freight rates', 'the grain tariff', 'land regulation', 'the hospital bond']);
+  s.donors = s.donors || []; s.donors.push({ name: who, about: ax, given: got, day: s.day }); if (s.donors.length > 40) s.donors.shift();
+  G.career.log(`${who} gave ${fmt(got)} to the war chest. They mentioned ${ax}.`, 'money');
+  return `A room of forty and a rubber chicken. ${who} mentioned ${ax} nine times. +${fmt(got)} to the war chest (now ${fmt(s.funds)}), −1 approval: they expect something.`;
+}
+
+// the store: a menu that stays open until you leave
+export async function storeScene(G, spot) {
+  const { ui, career: Cr } = G, s = Cr.s, kind = spot.key, name = spot.label || 'The shop';
+  s.shopDay = s.shopDay || {};
+  const keeper = G.cast?.list?.find((n) => n.job?.place === name && n.state !== 'gone');
+  const role = keeper?.p?.name ? `${keeper.p.name}, behind the counter` : 'Esopus, Main Street';
+  let line = greeting(G, kind, name);
+  for (let guard = 0; guard < 40; guard++) {
+    const list = acts(G, kind, name);
+    const today = (a) => a.daily && s.shopDay[kind + ':' + a.t] === s.day;
+    const choices = list.map((a) => {
+      const why = today(a) ? 'Done today' : a.off || ((a.cash || 0) > (s.cash || 0) ? `Your purse is short: ${fmt(a.cash)}` : '');
+      const cost = [a.cash ? fmt(a.cash) : '', a.min ? (a.min >= 60 ? `${+(a.min / 60).toFixed(1)} h` : `${a.min} min`) : ''].filter(Boolean).join(' \u00b7 ');
+      return { t: a.t, sub: [a.sub, cost, why].filter(Boolean).join(' \u00b7 '), dis: !!why };
+    });
+    choices.push({ t: 'Leave', sub: `Purse ${fmt(s.cash || 0)} \u00b7 war chest ${fmt(s.funds || 0)}` });
+    const i = await ui.say({ name, role, line, choices });
+    // your own words: the person behind the counter answers, and the menu stays
+    if (i && typeof i === 'object') { line = await answer(G, keeper, i.text, name); continue; }
+    if (i == null || i < 0 || i >= list.length) break;
+    let a = list[i];
+    // a choice with a second menu (the cut, the cloth)
+    let sub = a.menu ? a.menu() : null, chosen = null;
+    while (sub) {
+      const j = await ui.say({ name, role, line: a.sub ? `${a.t}. ${a.sub}.` : a.t, choices: [...sub.map((o) => ({ t: o.t, dis: o.dis })), { t: 'Never mind' }] });
+      if (j && typeof j === 'object') continue;
+      if (j == null || j < 0 || j >= sub.length) { sub = null; chosen = null; break; }
+      const r = sub[j].run(); if (r && r.next) { sub = r.next; continue; } chosen = r; sub = null;
+    }
+    if (a.menu && chosen == null) { line = 'Anything else?'; continue; }
+    const res = a.menu ? chosen : await a.run();
+    if (a.cash) s.cash = (s.cash || 0) - a.cash;
+    if (a.min) G.clock.minute += a.min;
+    if (a.daily) s.shopDay[kind + ':' + a.t] = s.day;
+    bus.emit('shop', { kind, t: a.t });
+    line = res || 'Done.';
+  }
+  ui.endTalk();
+}
+
+function greeting(G, kind, name) {
+  const s = G.career.s;
+  const g = {
+    barber: 'The chair is free and the strop is warm. “The usual, or are we trying something?”',
+    tailor: 'Bolts of cloth to the ceiling and a tape measure around the cutter’s neck.',
+    cafe: 'Coffee on the stove, pie under glass, and every table listening to every other.',
+    bakery: 'Flour on everything. The last of the morning’s loaves are on the rack.',
+    hotel: 'Brass, palms and a dining room that has seen three governors.',
+    market: `Market Row. Bread is ${(s.bread ?? 1).toFixed(2)} a loaf and the fish came in wet.`,
+    grocer: 'Dry goods in sacks, tins on the shelves, and a slate of who owes what.',
+    apothecary: 'Brown bottles, brass scales, and the smell of camphor.',
+    iron: 'Nails by the pound, rope by the fathom, and a queue of people with wet houses.',
+    chandlery: 'Lamp oil, rope, pumps on order. The wharf crews come and go.',
+    courier: 'The Esopus Courier. Presses at the back, a reporter at every desk, and one of them already standing up.',
+    kiosk: 'The press kiosk. Today’s papers, damp at the edges, and a vendor who knows every reporter in town.',
+    campaign: `The campaign block. Phones, a kettle, maps of the precincts on the wall, and volunteers who still believe it. The war chest stands at ${fmt(s.funds || 0)}.`,
+    counter: 'Your counter. People waiting with letters, and the sign-up sheet by the door.',
+    townhall: 'Esopus Town Hall. The county clerk has a list of roads out and a pencil behind one ear.',
+    parish: 'Klein Oranje Parish. The back pews are stacked with sandbags.',
+    union: 'Kings Bend Union Hall, Local 7. Tonight it is a shelter: cots, a kettle, a radio.',
+    wharf: 'The Grain Exchange. Weights, chalk, and men who have read the river all their lives.',
+  }[kind];
+  return g || `${name}. What can they do for you?`;
+}
+
+async function answer(G, n, text, name) {
+  const LT = G.livetalk;
+  if (n && LT?.up && LT.line) { try { const r = await LT.line(n, `You work at ${name} in Esopus and are serving the person in front of you at the counter. They say: "${text}". Answer in one or two sentences, in your own voice, about your trade, the town or what they asked.`, '', null, 20000, 120); if (r) return r; } catch (e) { } }
+  if (n && LT?.offline) { try { const r = LT.offline(n, text); if (r) return r; } catch (e) { } }
+  return pick(['“Can’t say I know,” they say, wiping the counter. “But I’ll ask around.”', '“That is the talk of the street,” they say. “Everyone has a view.”', '“Hm,” they say, and think about it properly before they go on.']);
+}

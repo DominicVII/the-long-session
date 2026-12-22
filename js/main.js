@@ -175,7 +175,8 @@ async function boot() {
   saver.loadedAt = saved?.at || 0;
   G.minds = new Minds(G); G.voices = new Voices(G); G.livetalk = new LiveTalk(G); G.housePanels = (t) => housePanels(G, t); G.livetalk.probe().catch(() => {});
   city.flood?.set(G.career.s.flood);
-  const rig = buildCharacter(seed.you.look, { seed: 0, tie: 0x6b3fa0, pin: /house|senate/.test(G.career?.s?.office || '') ? pinFor(G.career.s.officeState || seed.you.state, G.career.s.office === 'house' ? (seed.youDist || 1) : 0) : null });
+  const rigOpts = () => ({ seed: 0, tie: 0x6b3fa0, pin: /house|senate/.test(G.career?.s?.office || '') ? pinFor(G.career.s.officeState || seed.you.state, G.career.s.office === 'house' ? (seed.youDist || 1) : 0) : null });
+  const rig = buildCharacter(G.career.s.look?.length ? G.career.s.look : seed.you.look, rigOpts());
   scene.add(rig.mesh);
   const anim = new Animator(rig, { gait: 0.55, seed: 3 });
   const player = G.player = new Player(rig, anim, phys, props);
@@ -254,7 +255,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222ak'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222al'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -340,6 +341,15 @@ async function boot() {
   const carIn = { throttle: 0, brake: 0, steer: 0, handbrake: false };
   const carEnv = { wet: 0, night: 0, people: cast.list, traffic: traffic.list };
   const carT = { pos: car.body.pos, yaw: 0, speed: 0 };
+  // the barber and the tailor change you: build the new figure where the old one stands and hand it the controls
+  G.restyle = (look) => {
+    const old = player.rig, nr = buildCharacter(look, rigOpts());
+    nr.mesh.position.copy(old.mesh.position); nr.mesh.quaternion.copy(old.mesh.quaternion); nr.mesh.visible = old.mesh.visible;
+    scene.add(nr.mesh); scene.remove(old.mesh);
+    player.rig = nr; player.mesh = nr.mesh; player.body.pos = nr.mesh.position; player.anim = new Animator(nr, { gait: 0.55, seed: 3 });
+    camTarget.pos = player.body.pos; camTarget.eyeY = nr.dims.eyeY;
+    old.mesh.traverse?.((o) => { o.geometry?.dispose?.(); });
+  };
   const camTarget = { pos: player.body.pos, eyeY: rig.dims.eyeY, vel: player.body.vel, sprint: false, head: player.head, facing: 0, indoor: false, autoCenter: false, car: null };
   const blocks = [car.body.pos, player.body.pos];
   const safe = { x: player.body.pos.x, y: player.body.pos.y, z: player.body.pos.z, t: 0 };
@@ -648,7 +658,7 @@ async function boot() {
     await ui.fade(true, 500);
     if (car.driving) exitCar(true);
     if (why === 'fresh') { await saver.wipe(); phone.notes.length = 0; }
-    G.career = new Career(seed, sv?.career || null); for (const n of cast.list) if (n.p) G.career.know(n.p); G.minds = new Minds(G); G.wireCareer();
+    G.career = new Career(seed, sv?.career || null); try { G.restyle?.(G.career.s.look?.length ? G.career.s.look : seed.you.look); } catch (e) { } for (const n of cast.list) if (n.p) G.career.know(n.p); G.minds = new Minds(G); G.wireCareer();
     saver.loadedAt = sv?.at || Date.now();
     clock.day = G.career.s.day; clock.minute = sv?.career?.minute ?? G.career.s.minute; clock.speed = 1; clock.paused = false;
     director.last = clock.minute; director.rolling = null; director.ending = false; director.boardKey = ''; director.drawBoard();
