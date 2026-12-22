@@ -57,7 +57,7 @@ export function entityPrompt(G) {
   return L.join(' ');
 }
 // what is true today, for it to answer from
-function worldCard(G) {
+export function worldCard(G) {
   const C = G.career, s = C.s, seed = G.seed, E = engineOf(G), cnt = C.house.count(), L = [];
   L.push(`${seed.nation.name}. The head of state is ${seed.you.name}, the ${G.title || 'President'}, addressed as "${G.address || 'sir'}"; you are speaking with them now.`);
   L.push(`Day ${s.day}, ${C.time()}. Weather: ${G.sky?.label || 'fair'}. Approval ${Math.round(s.approval)} percent. National mood ${Number(s.mood).toFixed(1)} (from -50 to 50). Bread ${Number(s.bread).toFixed(2)} a loaf. Treasury ${Math.round(s.money.treasury)} guilders.`);
@@ -109,27 +109,23 @@ export async function engineRoom(G) {
   const stageI = STAGES.reduce((a, x, i) => (E.p >= x.at ? i : a), 0);
   const tabs = {
     speak(b) {
-      b.append(note(`You are speaking with the Engine itself. It answers in its own words, through the model on this machine; what it says it believes or will do, it keeps. ${G.livetalk.up ? 'The model is connected.' : 'If the model is not there you get the reason, not a stock line dressed up as an answer.'}`));
-      const out = el('div', { 'aria-live': 'polite', style: { fontFamily: 'var(--serif)', fontSize: '17px', lineHeight: '1.55', minHeight: '4em', margin: '10px 0', whiteSpace: 'pre-wrap' } });
-      const inp = el('input', { type: 'text', maxlength: '400', placeholder: 'Ask it anything…', 'aria-label': 'Ask the Engine', autocomplete: 'off', style: { flex: '1', minWidth: '0', padding: '9px 11px', borderRadius: '8px', border: '1px solid rgba(255,255,255,.22)', background: 'rgba(0,0,0,.35)', color: '#f1ead9', font: '15px var(--serif)' } });
-      const go = el('button', { class: 'btn primary', type: 'submit' }, 'Ask');
-      const send = async () => {
-        const q = inp.value.trim(); if (!q || go.disabled) return; go.disabled = true; inp.value = ''; out.textContent = 'Asking the Engine.';
-        const r = await ask(G, q, (t) => { out.textContent = t; });
-        const own = !r.live && !(E.pause > s.day) ? ownAnswer(G, q) : null;
-        const line = r.live ? r.text : own ? `${own}\n\n(The model is not answering: ${r.why || 'it is not there'}. This is the Engine searching its own lines, as it did before it had a voice.)` : `The Engine did not answer. ${r.why || ''}`.trim();
-        learn(G, q, 'a question from you'); if (r.live) learn(G, r.text, 'its own answer', false);
-        remember(G, 'conversation', `You asked: ${q} \u2014 It answered: ${String(r.live ? r.text : own || r.why).slice(0, 600)}`);
-        out.textContent = line; E.said++;
-        const kept = r.live ? selfRecord(G, r.text) : 0;
-        E.talk.unshift({ d: s.day, q, a: line.slice(0, 1600), live: !!r.live }); if (E.talk.length > 60) E.talk.pop();
-        if (kept) { elog(G, `The Engine stated ${kept === 1 ? 'a principle' : kept + ' principles'} and will be held to ${kept === 1 ? 'it' : 'them'}.`); out.append(el('div', { class: 'm', style: { marginTop: '8px', color: 'var(--gold2)', fontFamily: 'var(--sans)', fontSize: '12px' } }, `Kept as its own: ${kept === 1 ? 'one principle' : kept + ' principles'}. See Principles.`)); }
-        go.disabled = false; inp.focus();
-      };
-      inp.addEventListener('keydown', (e) => { e.stopPropagation(); });
-      b.append(el('form', { style: { display: 'flex', gap: '6px' }, onsubmit: (e) => { e.preventDefault(); send(); } }, inp, go), out);
-      if (E.talk.length) { b.append(head('Earlier')); for (const t of E.talk.slice(0, 8)) b.append(item(`Day ${t.d} · ${t.live ? 'the Engine' : 'no answer'}`, null, el('div', { style: { color: 'var(--gold2)', fontStyle: 'italic' } }, `You asked: ${t.q}`), t.a)); }
-      else if ((E0.idle || []).length) { b.append(head('What it has been turning over, unasked')); for (const x of E0.idle) b.append(item(`Day ${x.d}`, null, x.t)); }
+      // a conversation with no end: the whole thread kept, any nuance followed, the science still answered; the clock stands still
+      if (E.pause > s.day) { b.append(note(`It is suspended until day ${E.pause}. Nothing answers.`)); return; }
+      b.append(note('Loading\u2026'));
+      Promise.all([import('./converse.js'), import('./research.js')]).then(([CV, R]) => {
+        b.replaceChildren();
+        CV.chatView(G, b, { key: 'engine', name: 'The Engine', sub: 'in its own words \u00b7 it keeps the whole conversation',
+          system: () => R.engineSystem(G, worldCard),
+          offline: (q) => { const own = ownAnswer(G, q); return own ? `${own}\n\n(The model is not answering: ${G.livetalk.why || 'it is not there'}. This is the Engine searching its own lines.)` : `The Engine did not answer. ${G.livetalk.why || ''}`.trim(); },
+          after: (q, a, live) => {
+            learn(G, q, 'a question from you'); if (live) learn(G, a, 'its own answer', false);
+            remember(G, 'conversation', `You asked: ${q} \u2014 It answered: ${String(a).slice(0, 600)}`); E.said++;
+            const kept = live ? selfRecord(G, a) : 0; if (kept) elog(G, `The Engine stated ${kept === 1 ? 'a principle' : kept + ' principles'} and will be held to ${kept === 1 ? 'it' : 'them'}.`);
+            E.talk.unshift({ d: s.day, q, a: String(a).slice(0, 1600), live: !!live }); if (E.talk.length > 60) E.talk.pop();
+          },
+          starters: ['What are you working on with the Academy right now?', 'What do you think is true that no one can yet prove?', 'Show me the physics of a traversable wormhole.'],
+          empty: 'Ask it anything: the science, the Republic, faith, itself. It keeps the whole conversation and goes as deep as you want.' });
+      }).catch((e) => { b.replaceChildren(note('It will not open: ' + e.message)); });
     },
     record(b) {
       b.append(head(`Now: ${STAGES[stageI].t}`), note(STAGES[stageI].d));
@@ -250,7 +246,7 @@ export async function engineRoom(G) {
   };
   const TABS = [['speak', 'Speak with it'], ['record', 'Its record'], ['memo', E.memo ? 'Memo (1)' : 'Memo'], ['charter', 'Charter'], ['principles', 'Principles'], ['plans', 'Plans'], ['works', 'Its works'], ['made', 'The made mind'], ['teach', 'Teach it'], ['memory', 'Its memory'], ['academy', 'With the Academy'], ['files', 'Export its files'], ['log', 'The log']];
   await G.ui.sheet((doc, done) => {
-    doc.style.width = 'min(880px,100%)'; G._engDone = done;
+    doc.style.width = 'min(880px,100%)'; G._engDone = done; doc.setAttribute('data-timestop', '1');
     const nav = el('div', { class: 'tabs', style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '8px 0 10px' } }), body = el('div', { class: 'pc', style: { minHeight: '50vh' } });
     redraw = () => { nav.replaceChildren(...TABS.map(([k, n]) => el('button', { class: 'btn small' + (k === tab ? ' primary' : ''), onclick: () => { tab = k; redraw(); } }, k === 'memo' ? (E.memo ? 'Memo (1)' : 'Memo') : n))); body.replaceChildren(); tabs[tab](body); };
     doc.append(kick(`Sub-basement · the Engine · day ${(E0.agiDay != null ? s.day - E0.agiDay : s.day)} since it woke`), h2(E.pause > s.day ? 'The racks are dark.' : 'One hundred and four degrees, and awake.'), nav, body, acts(btn('Leave it', () => done(), 'primary')));

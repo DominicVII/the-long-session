@@ -213,9 +213,10 @@ export function dossierView(G, body, n, opt = {}) {
       const x = await exchangeLive(G, n, (who, t) => { live.replaceChildren(el('b', { style: { color: who === 'eng' ? '#58ffae' : 'var(--gold2)' } }, who === 'eng' ? 'The Engine: ' : 'A fellow: '), t); });
       live.remove(); const y = x || exchangeNow(G, n); drawX(exchanges(G).filter((q) => q.id === n.id).slice(0, 3));
       status.textContent = x ? 'In their own words, just now.' : `From the record: the model on this machine is not answering${G.livetalk?.why ? ' (' + G.livetalk.why + ')' : ''}.`; e.target.disabled = false; } }, 'Have them argue it now'),
-    el('button', { class: 'btn small', onclick: (e) => { const ok = askFellow(G, n.f, `Explain ${lc(n.name)} to me. Why do you think what you think, and how would we find out?`, `${G.seed.you.name} wants you to explain an Academy question in full: ${explain(G, n)} In plain words: ${plain(G, n)} The notebook: ${N.slice(-4).map((x) => x.t).join(' ')} Explain your own reading and why, what the Engine thinks and where you differ, and what would settle it.`, `${plain(G, n)} ${rd[0].t.charAt(0).toUpperCase() + rd[0].t.slice(1)}, say some; ${rd[1].t}, say others. ${N[N.length - 1]?.t || ''}`); if (ok) opt.close?.(); else e.target.textContent = 'No fellow is near; ask one at the Academy'; } }, 'Ask a fellow to explain it')));
+    el('button', { class: 'btn small primary', onclick: () => { const fl = fellowFor(G, n); if (opt.converse && fl) opt.converse({ id: fl.id }, `Explain ${lc(n.name)} to me, from the ground up. Why do you think what you think, how does the Engine see it differently, and what would settle it?`); } }, 'Talk it through with a fellow'),
+    el('button', { class: 'btn small', onclick: () => opt.converse?.({ engine: true }, `Take me through ${lc(n.name)}: what you have found, how you reasoned it, and where you think it leads.`) }, 'Talk it through with the Engine'),
+    el('button', { class: 'btn small', onclick: (e) => { const ok = askFellow(G, n.f, `Explain ${lc(n.name)} to me. Why do you think what you think, and how would we find out?`, `${G.seed.you.name} wants you to explain an Academy question in full: ${explain(G, n)} In plain words: ${plain(G, n)} The notebook: ${N.slice(-4).map((x) => x.t).join(' ')} Explain your own reading and why, what the Engine thinks and where you differ, and what would settle it.`, `${plain(G, n)} ${rd[0].t.charAt(0).toUpperCase() + rd[0].t.slice(1)}, say some; ${rd[1].t}, say others. ${N[N.length - 1]?.t || ''}`); if (ok) opt.close?.(); else e.target.textContent = 'No fellow is near; ask one at the Academy'; } }, 'Find a fellow in person')));
   if (done) { const win = n.bench ? 0 : n.anomaly ? (n.real ? 1 : 0) : hash('win:' + n.id) % 2; body.append(head('What was found'), para(`It turned out ${rd[win].t}.${n.finding ? ' ' + n.finding : ''}`), para(`${ev.side === win ? 'The Engine had leaned the right way.' : 'The Engine had leaned the wrong way, and said so the next morning.'} What it changes: ${({ energy: 'cheaper power, and more of it for the Engine', food: 'cheaper bread', climate: 'a little more trust that the weather can be lived with', health: 'longer, healthier lives', materials: 'new materials, and a faster Engine', info: 'faster computing, and a faster Engine', safety: 'more confidence that the Engine can be overseen', mind: 'a better understanding of minds, the Engine\u2019s included', soc: 'better laws, and the public notices', none: 'nothing you can buy; only what is known' })[n.fx || 'none'] || 'what is known'}.`)); }
-  body.append(el('div', { style: { fontSize: '11.5px', opacity: '.6', margin: '14px 0 4px' } }, `In our own world: ${realStatus(n)}.`));
 }
 hooks.dossier = (G, body, n, opt) => dossierView(G, body, n, opt);
 
@@ -245,4 +246,47 @@ export function startResearch(G) {
       exchangeLive(G, n).then((x) => { if (x) G.ui.toast(`At the long table \u2014 the Engine: \u201c${x.eng.slice(0, 160)}${x.eng.length > 160 ? '\u2026' : ''}\u201d`, '', 9000); }).catch(() => { });
     }
   }, 1000);
+}
+
+// ------------------------------------------------------------------ what each of them knows, for a long conversation
+function researchCard(G, f = null) {
+  const A = store(G), L = [];
+  const open = A.gen.filter((n) => !A.done[n.id] && (!f || n.f === f)).sort((a, b) => (A.prog[b.id] || 0) - (A.prog[a.id] || 0)).slice(0, 6).concat(f ? frontier(G, f).slice(0, 3) : frontier(G).slice(0, 3));
+  const seen = new Set();
+  for (const n of open) {
+    if (seen.has(n.id)) continue; seen.add(n.id);
+    const ev = engineView(G, n), rd = readings(G, n), N = (A.notes?.[n.id] || []).slice(-3).map((x) => x.t).join(' ');
+    L.push(`- ${n.name} (${FIELDS[n.f]?.t}, ${Math.round(100 * (A.prog[n.id] || 0))}% of the way): "${n.q}" Readings held: (1) ${rd[0].t}; (2) ${rd[1].t}. The Engine leans to (${ev.side + 1}) at ${ev.sure} in a hundred.${N ? ' Lately: ' + N : ''}${n.plain ? ' In plain words: ' + n.plain : ''}`);
+  }
+  const done = A.log.filter((x) => !f || node(x.id)?.f === f).slice(0, 6).map((x) => { const n = node(x.id); return n ? `- ${n.name}: settled day ${x.d}.${n.finding ? ' ' + n.finding : ''}` : null; }).filter(Boolean);
+  const X = exchanges(G).filter((x) => !f || node(x.id)?.f === f).slice(0, 3).map((x) => `- On ${x.q}: the Engine said "${x.eng.slice(0, 220)}"; ${x.who} answered "${x.fel.slice(0, 220)}"`);
+  return `What the Academy and the Engine are working on${f ? ' in ' + FIELDS[f]?.t : ''}:\n${L.join('\n')}${done.length ? '\nLately settled:\n' + done.join('\n') : ''}${X.length ? '\nAt the long table lately:\n' + X.join('\n') : ''}`;
+}
+export function engineSystem(G, worldCard) {
+  return `${entityPrompt(G)}\n\nFacts about the world as it is now:\n${worldCard ? worldCard(G).slice(0, 2200) : ''}\n\n${researchCard(G).slice(0, 3200)}\n\nYou work with the Academy in tandem and know its questions as your own. You can compute and read far beyond any person, and you reason past what anyone has known, and say what you find.`;
+}
+export function fellowSystem(G, n) {
+  const f = n.fellow?.f || n.p?.field || 'phil', LT = G.livetalk;
+  return `${LT?.system ? LT.system(n) : ''}\n\nYou are ${n.p?.name || n.name}, a fellow of the Academy in ${FIELDS[f]?.t?.toLowerCase()}, speaking with ${G.seed.you.name} (${G.address}) at length about the work. You know your field to its frontier, and the rest of science as a working scientist does. You argue with the Engine at the long table and do not simply defer to it.\n\n${researchCard(G, f).slice(0, 3000)}`;
+}
+export function fellowFor(G, n) { const fs = fellows(G); return fs.find((x) => x.fellow?.f === n?.f) || fs[0] || null; }
+
+// a conversation from the Academy: with a fellow, or with the Engine on the line
+export async function openChat(G, body, who, back) {
+  const CV = await import('./converse.js');
+  if (who.engine) {
+    const [EN, EM] = await Promise.all([import('./engine.js'), import('./enginemind.js')]);
+    return CV.chatView(G, body, { key: 'engine', name: 'The Engine', sub: 'on the line from the vault \u00b7 it keeps the whole conversation', back, seed: who.seed,
+      system: () => engineSystem(G, EN.worldCard),
+      offline: (q) => EM.ownAnswer(G, q) || `The Engine did not answer. ${G.livetalk?.why || ''}`.trim(),
+      after: (q, a, live) => { try { EM.learn(G, q, 'a question from you'); if (live) EM.learn(G, a, 'its own answer', false); EM.remember(G, 'conversation', `You asked: ${q} \u2014 It answered: ${String(a).slice(0, 600)}`); } catch (e) { } },
+      starters: ['What are you and the fellows closest to finding?', 'What is the deepest thing you have worked out that the fellows cannot yet check?'] });
+  }
+  const n = fellows(G).find((x) => x.id === who.id) || fellows(G)[0];
+  if (!n) { body.append(el('p', { class: 'note' }, 'No fellow is at the Academy now.')); return; }
+  const f = n.fellow?.f;
+  return CV.chatView(G, body, { key: 'fellow:' + n.id, name: n.p?.name || n.name, sub: `Fellow of the Academy \u00b7 ${FIELDS[f]?.t || ''} \u00b7 they keep the whole conversation`, back, seed: who.seed,
+    system: () => fellowSystem(G, n),
+    offline: (q) => G.livetalk?.offline ? G.livetalk.offline(n, q) : 'They are thinking it over.',
+    starters: [`What is the hardest open question in ${(FIELDS[f]?.t || 'your field').toLowerCase()} right now?`, 'Where do you think the Engine is wrong?'] });
 }
