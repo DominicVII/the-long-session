@@ -217,6 +217,7 @@ export function academySheet(G) {
         el('div', { style: { fontSize: '13px', opacity: '.85', fontStyle: 'italic' } }, `\u201c${co.n.q}\u201d`),
         el('div', { style: { fontSize: '13px', marginTop: '6px' } }, `${co.who.name.split(' ')[0]} argues that ${co.mine}.`),
         el('div', { style: { fontSize: '13px' } }, co.against.length ? `${co.against.map((x) => x.name).join(', ')} ${co.against.length > 1 ? 'hold' : 'holds'} that ${co.other}.` : `Nobody has yet stood up to say that ${co.other}, but someone will.`));
+      box.append(el('div', { class: 'acts', style: { marginTop: '8px' } }, el('button', { class: 'btn small primary', onclick: () => { done(null); setTimeout(() => colloquiumScene(G), 120); } }, co.on ? 'Sit in on the argument' : 'Hear them argue it now')));
       if (co.who.goal?.type !== 'gone') box.append(el('div', { class: 'acts', style: { marginTop: '8px' } }, el('button', { class: 'btn small', onclick: () => { done(null); setTimeout(() => import('./talk.js').then((m) => m.talkTo(G, co.who)), 120); } }, `Put a question to ${co.who.name.split(' ')[0]}`)));
       doc.append(box);
     }
@@ -350,4 +351,52 @@ export function benchView(G, body, opt = {}) {
   };
   body.append(el('div', { class: 'acts', style: { margin: '6px 0' } }, el('button', { class: 'btn primary small', onclick: show }, 'Work it through')), out);
   show();
+}
+
+// ------------------------------------------------------------------ the argument itself, live: you sit in and can speak
+// One fellow has the board and argues their reading; those who hold the other stand and answer; each line is spoken
+// aloud in that fellow's own voice. You can let them go on, back one side, or say anything you like in your own words,
+// and someone answers you: a fellow of the other side if you took one, or the one at the board if you only asked.
+const PRO = ['Look at the record of this field. Every time we got close, it was because {r}.', 'I will say it plainly: {r}. Show me one result that says otherwise.', 'If you follow the numbers and not your hopes, {r}.', 'Everything we learned this year points the same way: {r}.', 'The simplest account that fits is that {r}. Simplicity has earned some trust.'];
+const CON = ['{n}, that is wishful thinking. {r}.', 'You are assuming what you want to prove, {n}. I say {r}.', 'With respect, {n}: {r}, and the last ten years agree with me.', 'No. {r}. We have all seen elegant arguments fall to one ugly measurement.', 'I have read the same papers, {n}, and I come out the other way: {r}.'];
+const BACK = ['And there it is from the gallery too: {r}.', 'Thank you. That is exactly the point: {r}.', 'Even the gallery sees it. {r}.'];
+const words = (t) => new Set(String(t).toLowerCase().match(/[a-z]{4,}/g) || []);
+const cap = (t) => String(t).replace(/^./, (c) => c.toUpperCase());
+export async function colloquiumScene(G) {
+  const co = colloquium(G); if (!co) { G.ui.toast('No fellow is at the board today.'); return; }
+  const { who, n } = co, A = [who], B = co.against.length ? co.against.slice(0, 3) : fellows(G).filter((x) => x !== who).slice(0, 1);
+  if (!B.length) { G.ui.toast('Nobody stands against the board today.'); return; }
+  const r = rng('coll:' + G.career.s.day + ':' + n.id), pick = (a) => a[Math.floor(r() * a.length)];
+  const fn = (x) => x.name.split(' ')[0], heard = [], LT = G.livetalk;
+  const sideText = (x) => (A.includes(x) ? co.mine : co.other);
+  const fill = (t, x, to) => cap(t.replace('{r}', sideText(x)).replace('{n}', to ? fn(to) : 'friends')).replace(/([.!?]\s+)([a-z])/g, (m0, a, b) => a + b.toUpperCase());
+  const live = async (x, ins, fb) => { if (!LT?.up || LT.busy || !x.p) return fb; try { const a = await LT.line(x, `${ins}\nThe question: "${n.q}" (${n.name}).\nYour reading: ${sideText(x)}. The other reading: ${A.includes(x) ? co.other : co.mine}.\nWhat has been said:\n${heard.slice(-5).join('\n')}`, fb); return a?.text || fb; } catch (e) { return fb; } };
+  const voice = (x, t) => { x.speak?.(Math.min(6, 1 + t.length * 0.045)); heard.push(`${x.name}: ${t}`); };
+  let speaker = who, line = `${pick(['Friends.', 'Good afternoon.', 'Let us begin.'])} The question on the board is this: ${n.q} ${fill(pick(PRO), who)}`, last = who, you = null, turn = 0;
+  voice(who, line);
+  for (;;) {
+    const side = (x) => (A.includes(x) ? 'at the board' : 'against the board');
+    const r2 = await G.ui.say({ name: speaker.name, role: `Fellow, ${side(speaker)} \u00b7 the colloquium`, line, you, note: `${fn(who)} holds that ${co.mine}. ${B.map(fn).join(', ')} ${B.length > 1 ? 'hold' : 'holds'} that ${co.other}.`,
+      choices: [{ t: 'Let them go on' }, { t: `Back ${fn(who)}` , sub: co.mine }, { t: `Back ${fn(B[0])}`, sub: co.other }, { t: 'Leave the colloquium' }], ask: 'Say something to the room\u2026' });
+    you = null;
+    if (r2 === 3 || r2 == null) break;
+    if (r2 === 0) {   // the floor passes to someone on the other side of whoever just spoke
+      const other = A.includes(last) ? B : A, nx = other[turn++ % other.length], fb = fill(pick(A.includes(nx) ? PRO : CON), nx, last);
+      line = '\u2026'; speaker = nx; line = await live(nx, `You are at a colloquium of the Academy, arguing out loud with your colleagues. Answer ${last.name} in one to three sentences, in your own voice, holding to your reading.`, fb); last = nx; voice(nx, line); continue;
+    }
+    let said, lean;
+    if (r2 === 1 || r2 === 2) { lean = r2 === 1 ? 'A' : 'B'; said = `I am with ${fn(r2 === 1 ? who : B[0])}: ${r2 === 1 ? co.mine : co.other}.`; }
+    else { said = r2.text; const w = words(said), a = [...words(co.mine)].filter((x) => w.has(x)).length, b = [...words(co.other)].filter((x) => w.has(x)).length; lean = a > b ? 'A' : b > a ? 'B' : null; }
+    you = `You: ${said}`; heard.push(`${G.seed.you.name} (from the gallery): ${said}`); G.career.note(`At the colloquium on ${n.name}: \u201c${said.slice(0, 120)}\u201d`);
+    // whoever you went against answers you; if you only asked, the one at the board answers
+    const ans = lean === 'A' ? B[turn++ % B.length] : lean === 'B' ? who : (A.includes(last) ? who : last);
+    const fb = lean ? fill(pick(CON), ans, null).replace(/^friends, /i, '') : `${pick(['A fair question.', 'That is the heart of it.', 'Good. Let me answer that directly.'])} ${fill(pick(PRO), ans)}`;
+    speaker = ans; line = await live(ans, `Someone in the gallery, ${G.seed.you.name} (${G.address}), has just said to the room: "${said}". Answer them directly, out loud, in one to three sentences, in your own voice and from your reading${lean ? ', which they have just argued against' : ''}.`, fb); last = ans; voice(ans, line);
+    if (lean) {   // and the side you backed takes heart and comes back
+      const ally = lean === 'A' ? who : B[0], fb2 = fill(pick(BACK), ally);
+      const r3 = await G.ui.say({ name: ans.name, role: `Fellow, ${side(ans)}`, line, you, choices: [{ t: 'Go on' }] }); if (r3 == null) break;
+      you = null; speaker = ally; line = await live(ally, `${G.seed.you.name} in the gallery has just backed your reading. Pick up the argument against ${ans.name}, one or two sentences.`, fb2); last = ally; voice(ally, line);
+    }
+  }
+  G.career.log(`You sat in on the colloquium on ${n.name}.`, 'academy');
 }
