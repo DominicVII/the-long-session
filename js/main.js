@@ -43,7 +43,7 @@ import { Phone } from './ui/phone.js';
 import { Menu } from './ui/menu.js';
 import { Minimap } from './ui/minimap.js';
 import { Sound } from './audio.js';
-import { $, el, clear, sleep, clamp, bus, wrapAngle, fmtTime, dateOf } from './util.js';
+import { $, el, clear, sleep, clamp, bus, wrapAngle, fmtTime, dateOf, holidaysFor } from './util.js';
 
 const G = (window.__onu = { ready: false, errors: [], trace: new URLSearchParams(location.search).has('trace') ? [] : null });
 const store = { get(k, d) { try { const v = localStorage.getItem('onu-next:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('onu-next:' + k, JSON.stringify(v)); } catch (e) { /* storage off */ } } };
@@ -71,12 +71,12 @@ async function boot() {
   const saver = G.saver = new Saver(G);
   const own = await saver.loadWorld();
   const seed = own ? harden(own) : base;
-  G.seed = seed; G.baseSeed = base; saver.worldKey = worldKey(seed);
+  G.seed = seed; G.baseSeed = base; saver.worldKey = worldKey(seed); holidaysFor(!!seed.from?.fresh);
   // what you are called follows the form of the state in the record: under the Crown you are the Sovereign
   const crown = /monarch|crown|king/i.test(seed.nation.form || '');
   G.title = seed.you.office && seed.you.office !== 'pres' ? (seed.you.role || 'Member of the House') : crown ? 'Sovereign' : 'President';
   G.address = G.title === 'Sovereign' ? 'Your Majesty' : G.title === 'President' ? 'Mr. President' : 'sir';
-  G.headTitle = crown ? 'Sovereign' : 'President'; G.isHead = true;
+  G.headTitle = crown ? 'Sovereign' : /empire/i.test(seed.nation.form || '') ? 'Emperor' : /national/i.test(seed.nation.form || '') ? 'Leader' : 'President'; G.isHead = true;
   {
     // every line on screen is written for a President; put the right style on it as it appears: what you are
     // called when it is you being addressed, and the head of state's own title when it is them being spoken of
@@ -88,7 +88,7 @@ async function boot() {
   // a different world needs the building filled again, so these start the page over
   G.setWorld = async (w) => { await G.ui?.fade?.(true, 400); await saver.wipe(); await saver.storeWorld(w); location.reload(); };
   G.importOriginal = async (d) => { await keepOriginal(d); return G.setWorld(seedFromSave(d)); };
-  G.newCareer = async (name) => G.setWorld(freshSeed(base, { name }));
+  G.newCareer = async (name, party) => G.setWorld(freshSeed(base, { name, party }));
   // the saved career, if there is one (local copy first, the account copy when it answers)
   const savedP = saver.load().catch((e) => { console.warn(e); return null; });
 
@@ -134,7 +134,7 @@ async function boot() {
   G.flags = buildFlags(scene, M, seed.nation.flag, city.flags, cap, Object.fromEntries(Object.entries(seed.parties).map(([k, v]) => [k, v.color])), seed.nation.form);
   try { G.festive = buildFestive(scene, M, city.lamps || [], cap.bronze, seed.nation.form); } catch (e) { console.warn('festive', e); }
   await step(0.78, 'Casting the bronze…');
-  G.bronze = buildBronze(scene, seed.you.look, cap.bronze);
+  G.bronze = buildBronze(scene, seed.founder?.look || seed.you.look, cap.bronze);
   G.niche = buildNicheStatues(scene, cap.statues || [], M);
   G.lights = new LightPool(scene, B.lights, R.q.lights);
   // interior/exterior culling: the Capitol's inside is hidden from outside unless the bronze doors stand open, and vice versa
@@ -204,6 +204,7 @@ async function boot() {
   const ui = G.ui = new UI(input);
   G.talkHead = new THREE.Vector3();
   const director = G.director = new Director(G);
+  bus.on('newday', () => { import('./game/regime.js').then((m) => m.regimeTick(G)).catch((e) => console.warn(e)); });
   const sound = G.sound = new Sound(G);
   const phone = G.phone = new Phone(G);
   const menu = G.menu = new Menu(G);
@@ -235,7 +236,8 @@ async function boot() {
   {
     const msg = el('div', { class: 'meta', 'aria-live': 'polite', style: { width: '100%' } });
     const nm = el('input', { type: 'text', placeholder: 'Your name', maxlength: 40, 'aria-label': 'Name for a new career', style: { display: 'none', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(255,255,255,.3)', background: 'rgba(0,0,0,.35)', color: '#f1ead9', font: '15px var(--serif)' } });
-    const fresh = el('button', { class: 'btn small', onclick: () => { if (!fresh.dataset.sure) { fresh.dataset.sure = '1'; nm.style.display = ''; nm.focus(); fresh.textContent = saved ? 'Start it — the term in this browser will be replaced' : 'Start on day 1'; return; } msg.textContent = 'Filling the building…'; G.newCareer(nm.value); } }, 'Begin a new career');
+    const pty = el('select', { 'aria-label': 'Your party', style: { display: 'none', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(255,255,255,.3)', background: 'rgba(0,0,0,.35)', color: '#f1ead9' } }, el('option', { value: 'FED' }, 'Federalist Union'), el('option', { value: 'COM' }, 'Commonwealth Party'));
+    const fresh = el('button', { class: 'btn small', onclick: () => { if (!fresh.dataset.sure) { fresh.dataset.sure = '1'; nm.style.display = ''; pty.style.display = ''; nm.focus(); fresh.textContent = saved ? 'Start it — the term in this browser will be replaced' : 'Start on day 1'; return; } msg.textContent = 'Filling the building…'; G.newCareer(nm.value, pty.value); } }, 'Begin a new career: a freshman Representative');
     nm.addEventListener('keydown', (e) => { if (e.key === 'Enter') fresh.click(); });
     const file = el('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' } });
     file.addEventListener('change', async () => {
@@ -248,14 +250,14 @@ async function boot() {
       try { localStorage.setItem('onu-next:save', JSON.stringify({ ...r.save, at: Date.now() })); location.reload(); } catch (e) { msg.textContent = 'This browser would not store the file.'; }
     });
     if (firstVisit) { start.prepend(el('div', { class: 'meta', style: { width: '100%' } }, 'Your career starts on day 1. Choose your name.')); fresh.className = 'btn primary'; fresh.dataset.sure = '1'; nm.style.display = ''; fresh.textContent = 'Begin your career'; }
-    start.append(fresh, nm, el('button', { class: 'btn small', onclick: () => file.click() }, 'Load a save'), file, msg);
+    start.append(fresh, nm, pty, el('button', { class: 'btn small', onclick: () => file.click() }, 'Load a save'), file, msg);
     if (firstVisit) setTimeout(() => nm.focus(), 50);
   }
   const d = dateOf(clock.day, seed.clock.year0 || 1812);
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222al'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222am'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;

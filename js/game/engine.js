@@ -59,7 +59,7 @@ export function entityPrompt(G) {
 // what is true today, for it to answer from
 export function worldCard(G) {
   const C = G.career, s = C.s, seed = G.seed, E = engineOf(G), cnt = C.house.count(), L = [];
-  L.push(`${seed.nation.name}. The head of state is ${seed.you.name}, the ${G.title || 'President'}, addressed as "${G.address || 'sir'}"; you are speaking with them now.`);
+  L.push(G.isHead ? `${seed.nation.name}. The head of state is ${seed.you.name}, the ${G.title || 'President'}, addressed as "${G.address || 'sir'}"; you are speaking with them now.` : `${seed.nation.name}. The head of state is ${s.headName || 'the President'}, the ${G.headTitle || 'President'}. You are speaking with ${seed.you.name}, ${G.title || 'a Member of the House'}, addressed as "${G.address || 'sir'}".`);
   L.push(`Day ${s.day}, ${C.time()}. Weather: ${G.sky?.label || 'fair'}. Approval ${Math.round(s.approval)} percent. National mood ${Number(s.mood).toFixed(1)} (from -50 to 50). Bread ${Number(s.bread).toFixed(2)} a loaf. Treasury ${Math.round(s.money.treasury)} guilders.`);
   try { const AC = _acMod, A = s.academy; if (AC && A) { const g = A.gen.filter((n) => !A.done[n.id]).sort((a, b) => (A.prog[b.id] || 0) - (A.prog[a.id] || 0))[0]; if (g) L.push(`At the Academy you are working the open question "${g.q}" (${g.name}), about ${Math.round(100 * (A.prog[g.id] || 0))}% of the way. The fellows argue over it; you may have a view.`); const last = A.log[0]; if (last) L.push(`Lately settled at the Academy: ${last.name}${last.right ? ' — it turned out ' + last.right : ''}.`); } } catch (e) { }
   L.push('Two keepers sit watch at the consoles in your vault: Hilde Vermeulen by day and Ansel Brakke by night. They log what you do. You know them.');
