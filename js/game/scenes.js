@@ -32,11 +32,15 @@ async function lines(G, who, list, choicesLast = null) {
 // ------------------------------------------------------------------ the Desk
 export async function deskScene(G) {
   const { ui, player, career: C } = G, s = C.s;
-  const seat = { x: -47.0, y: Y + 0.46, z: 0, yaw: Math.PI / 2, kind: 'desk', room: 'exec', taken: null };
-  await ui.fade(true, 260);
-  player.place(-47.0, Y, 0, Math.PI / 2); player.sitOn(seat); player._seatFrom.set(-47.4, Y, 1.5);
-  shot(G, V(-48.3, Y + 1.85, 1.15), V(-45.3, Y + 0.85, -0.25), 48, 0.01);
-  await sleep(120); await ui.fade(false, 300);
+  // already in the chair (you sat down yourself, or closed the papers and stayed): no fade, no walk back to the chair
+  const seated = player.state === 'seat' && player.seat?.kind === 'desk';
+  if (!seated) {
+    const seat = { x: -47.0, y: Y + 0.46, z: 0, yaw: Math.PI / 2, kind: 'desk', room: 'exec', taken: null };
+    await ui.fade(true, 260);
+    player.place(-47.0, Y, 0, Math.PI / 2); player.sitOn(seat); player._seatFrom.set(-47.4, Y, -1.3);
+  }
+  shot(G, V(-48.3, Y + 1.85, 1.15), V(-45.3, Y + 0.85, -0.25), 48, seated ? 0.6 : 0.01);
+  if (!seated) { await sleep(120); await ui.fade(false, 300); }
   // at the desk: what waits for your hand, the bills to read, the computer, a rest, or the end of the day
   for (;;) {
     const late = (G.clock.minute % 1440) >= 17 * 60;
@@ -51,12 +55,13 @@ export async function deskScene(G) {
       row('Wake the desk computer', 'Inbox, bills, schedule, the wire, polls, money, the parties, your staff, the lore, the statute book and your journal.', 'pc');
       row('Sit a while', 'Ten minutes. No paper, no telephone, nobody\u2019s name in your mouth.', 'rest');
       if (late) row('Finish here for the day', 'Put the pen down in your own chair. The day ends and the night passes.', 'night');
-      row('Stand up', 'Back to the room.', null);
+      row('Stand up', 'Back to the room. (Close this to stay in the chair: E opens the desk again.)', 'stand');
       doc.append(col);
     });
-    if (!pick) break;
+    if (!pick) { unshot(G); G.ui.toast('You stay in the chair. E: the desk again. Walk to stand up.', '', 3500); return; }   // closed: you stay seated
+    if (pick === 'stand') break;
     if (pick === 'sign') { while (s.desk.length) { const r = await actSheet(G, s.desk[0]); if (!r) break; } if (!s.desk.length) C.done('desk'); }
-    else if (pick === 'exec') { const m = await import('./executive.js'); await m.execDesk(G); break; }
+    else if (pick === 'exec') { const m = await import('./executive.js'); await m.execDesk(G); }
     else if (pick === 'bills') await deskComputer(G, 'bills');
     else if (pick === 'pc') await deskComputer(G, 'inbox');
     else if (pick === 'rest') { G.clock.minute += 10; C.log('You sat ten minutes at your desk and did nothing.'); ui.toast('Ten minutes. The building goes on without you, and is still there after.'); }
@@ -673,14 +678,32 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
     const nav = el('div', { class: 'tabs', style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '8px 0 10px' } }), body = el('div', { class: 'pc', style: { minHeight: '50vh' } });
     // the phone's pages, drawn here: a stand-in phone whose redraw is this screen
     const proxy = Object.create(ph); proxy.sub = null; proxy.stack = [];
+    // like a browser: every page you open goes on a history; B (or the back arrow) goes back, D goes forward again
+    const hist = [], fwd = [];
+    const here = () => ({ tab, sub: proxy.sub });
+    const goto = (t, sub = null) => { const h = here(); if (h.tab === t && h.sub === sub) return; hist.push(h); fwd.length = 0; tab = t; proxy.sub = sub; draw(); };
+    const back = () => { if (!hist.length) return false; fwd.push(here()); const h = hist.pop(); tab = h.tab; proxy.sub = h.sub; draw(); return true; };
+    const forward = () => { if (!fwd.length) return false; hist.push(here()); const h = fwd.pop(); tab = h.tab; proxy.sub = h.sub; draw(); return true; };
+    const bBack = el('button', { class: 'btn small', title: 'Back (B)', 'aria-label': 'Back', onclick: () => back() }, '\u2190 Back'), bFwd = el('button', { class: 'btn small', title: 'Forward (D)', 'aria-label': 'Forward', onclick: () => forward() }, 'Forward \u2192');
     const draw = () => {
-      nav.replaceChildren(...(opt.tabs || PC_TABS).map(([k, n]) => el('button', { class: 'btn small' + (k === tab ? ' primary' : ''), onclick: () => { tab = k; proxy.sub = null; draw(); } }, k === 'inbox' && C.unread() ? `${n} (${C.unread()})` : n)));
+      bBack.disabled = !hist.length; bFwd.disabled = !fwd.length;
+      nav.replaceChildren(bBack, bFwd, el('span', { style: { width: '10px' } }), ...(opt.tabs || PC_TABS).map(([k, n]) => el('button', { class: 'btn small' + (k === tab ? ' primary' : ''), onclick: () => goto(k) }, k === 'inbox' && C.unread() ? `${n} (${C.unread()})` : n)));
       body.replaceChildren();
       if (tabs[tab]) tabs[tab](body); else { const fn = ph['app_' + (tab === 'inbox' ? 'mail' : tab)]; if (fn) fn.call(proxy, body); }
     };
-    redrawPc = draw; proxy.render = draw; proxy.go = (k, sub = null) => { proxy.sub = sub; draw(); }; proxy.back = () => { proxy.sub = null; draw(); }; proxy.close = () => {};
-    Object.defineProperty(proxy, 'app', { get: () => (tab === 'inbox' ? 'mail' : tab), set: () => {} });
-    doc.append(kick(`${opt.title || 'The desk computer'} · day ${s.day} · ${C.time()}`), nav, body, acts(btn(opt.title ? 'Put the panels away' : 'Close the screen', () => done(), 'primary')));
+    redrawPc = draw; proxy.render = draw; proxy.go = (k, sub = null) => goto(k, sub); proxy.back = () => { if (!back()) { proxy.sub = null; draw(); } }; proxy.close = () => {};
+    Object.defineProperty(proxy, 'app', { get: () => (tab === 'inbox' ? 'mail' : tab), set: (v) => { if (v && v !== (tab === 'inbox' ? 'mail' : tab)) goto(v === 'mail' ? 'inbox' : v); } });
+    const keys = (e) => {
+      const a = document.activeElement; if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) return;
+      const isBack = e.code === 'KeyB' || (e.altKey && e.code === 'ArrowLeft') || e.code === 'BrowserBack', isFwd = e.code === 'KeyD' || (e.altKey && e.code === 'ArrowRight') || e.code === 'BrowserForward';
+      if (isBack || isFwd) { e.preventDefault(); e.stopPropagation(); isBack ? back() : forward(); }
+    };
+    window.addEventListener('keydown', keys, true);
+    // the pad: the left and right shoulders go back and forward
+    let padT = 0; const pad = () => { if (!doc.isConnected) return; const gp = navigator.getGamepads?.()[0]; if (gp) { const L = gp.buttons[4]?.pressed, R = gp.buttons[5]?.pressed, t = performance.now(); if ((L || R) && t - padT > 300) { padT = t; L ? back() : forward(); } } requestAnimationFrame(pad); }; requestAnimationFrame(pad);
+    const fin = () => { window.removeEventListener('keydown', keys, true); done(); };
+    doc.append(kick(`${opt.title || 'The desk computer'} · day ${s.day} · ${C.time()}`), nav, body, acts(btn(opt.title ? 'Put the panels away' : 'Close the screen', fin, 'primary')));
+    new MutationObserver((m, o) => { if (!doc.isConnected) { window.removeEventListener('keydown', keys, true); o.disconnect(); } }).observe(document.body, { childList: true, subtree: true });
     draw();
   }, { dark: true });
 }
