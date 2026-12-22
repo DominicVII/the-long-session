@@ -123,7 +123,7 @@ export class Director {
     if (sp.kind === 'desk') return s.desk.length ? (s.desk.length > 1 ? `Sign the ${s.desk.length} acts on your desk` : `Sign the ${s.desk[0].title}`) : 'Sit at the Desk';
     if (sp.kind === 'relic') { const L = SC.relicsFor(this.G, sp.room), seen = L.filter(r => s.relics.includes(r.i)).length; return `Read the relics (${seen}/${L.length})`; }
     if (sp.kind === 'house') { const hh = this.G.seed.town?.hh?.[sp.i]; return hh ? `Knock at the ${hh.fam} house` : 'Knock'; }
-    if (sp.kind === 'block') return `Step into ${sp.label.replace(/^The /, 'the ')}`;
+    if (sp.kind === 'block') return sp.inside ? `${sp.label}: see what you can do` : `Step into ${sp.label.replace(/^The /, 'the ')}`;
     if (sp.kind === 'pantry') return 'Eat from the pantry shelf';
     return sp.label;
   }
@@ -141,7 +141,7 @@ export class Director {
       case 'buffet': case 'pantry': return SC.eatScene(G, sp);
       case 'bed': return SC.bedScene(G);
       case 'elevator': return SC.liftScene(G, sp);
-      case 'block': if (sp.key === 'counter' && await CA.governorDesk(G)) return; return SC.blockScene(G, sp);
+      case 'block': if (sp.key === 'counter' && await CA.governorDesk(G)) return; return import('./shops.js').then((m) => m.storeScene(G, sp));
       case 'house': return SC.houseScene(G, sp);
       case 'rite': return SC.riteScene(G);
       case 'relic': return SC.relicScene(G, sp);
