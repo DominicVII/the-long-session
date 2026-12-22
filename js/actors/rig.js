@@ -947,6 +947,9 @@ export function buildCharacter(lookArr, opts = {}) {
 }
 
 let SHARED = null;
+// a soft key from above and to one side of the viewer, as a portrait painter lights a sitter: it gives faces their
+// planes (brow, cheekbone, the side of the nose) under the flat light of big rooms. Main sets its strength.
+export const CHAR_LIGHT = { uKeyI: { value: 0.6 }, uKeyDir: { value: new THREE.Vector3(-0.55, 0.6, 0.6).normalize() } };
 export function characterMaterial() {
   if (SHARED) return SHARED;
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
@@ -954,10 +957,11 @@ export function characterMaterial() {
   // Everywhere else aStr says what the surface is (see Mesher): skin scatters light under its surface, so its
   // shade stays warm and its edges soft; wool and cotton catch a soft sheen at grazing angles.
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uKeyI = CHAR_LIGHT.uKeyI; sh.uniforms.uKeyDir = CHAR_LIGHT.uKeyDir;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRough; attribute float aStr; varying float vRough; varying float vStr;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = aRough; vStr = aStr;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying float vRough; varying float vStr;
+varying float vRough; varying float vStr; uniform float uKeyI; uniform vec3 uKeyDir;
 float strandN(float s, float k) { float i = floor(s), f = fract(s); float a = fract(sin(i * k) * 43758.5453), b = fract(sin((i + 1.0) * k) * 43758.5453); return mix(a, b, f * f * (3.0 - 2.0 * f)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float isHair = step(1.5, vRough);
@@ -975,9 +979,19 @@ if (isHair > 0.5) {
   float fr = pow(1.0 - saturate(dot(normal, geometryViewDir)), 3.0);
   reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.06, 0.985, 0.95), isSkin) * (1.0 + isSkin * 0.35 * fr + isCloth * 0.6 * fr);
   reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.04, 0.99, 0.97), isSkin) * (1.0 + isCloth * 0.35 * fr);
+  // the key: wrapped on skin so the terminator stays soft and warm, plain on cloth and hair; the even fill is
+  // drawn down a little where the key falls so the face has a light side and a shade side
+  float nl = dot(normal, uKeyDir);
+  float wrapK = mix(saturate(nl), saturate((nl + 0.4) / 1.4), isSkin);
+  vec3 keyC = vec3(1.0, 0.93, 0.84) * uKeyI;
+  reflectedLight.indirectDiffuse *= 1.0 - 0.42 * uKeyI;
+  reflectedLight.directDiffuse += diffuseColor.rgb * diffuseColor.rgb * keyC * wrapK * 1.6 + diffuseColor.rgb * keyC * wrapK * 0.35;
+  reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.6, 0.18, 0.1) * isSkin * uKeyI * 0.22 * smoothstep(0.0, 0.25, wrapK) * (1.0 - smoothstep(0.25, 0.6, wrapK));   // the warm band at the edge of shadow on skin
+  float sp = pow(saturate(dot(normal, normalize(uKeyDir + geometryViewDir))), mix(10.0, 28.0, isSkin)) * (isSkin * 0.09 + isHair * 0.05);
+  reflectedLight.directSpecular += keyC * sp;
 }`);
   };
-  m.customProgramCacheKey = () => 'charRough3';
+  m.customProgramCacheKey = () => 'charRough4';
   SHARED = m; return m;
 }
 export function bronzeMaterial() {
