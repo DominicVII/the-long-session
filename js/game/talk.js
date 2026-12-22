@@ -27,20 +27,26 @@ export function roleLabel(G, n) {
   }
 }
 
-export async function talkTo(G, n) {
+export async function talkTo(G, n, opt = {}) {
   const { ui, player, camRig, career: C } = G;
   if (ui.busy || G.talking) return;
   G.talking = n; n.hold(true); if (n.id != null) C.met?.(n.id);
+  // from the gallery or your seat while a room sits: the camera stays where you are and turns to them
+  const afar = opt.afar;
+  if (afar) { const h = n.head; camRig.setShot({ pos: afar.pos, look: { x: h.x, y: h.y - 0.32, z: h.z }, fov: 20 }, 0.7); }
+  else {
   player.state = 'talk'; player.talkTo = n.pos;
   camRig._resume = camRig.mode === 'first' ? 'first' : 'third';
   camRig.talk = { me: player.head, them: G.talkHead.copy(n.head), side: 1, npc: n };
   camRig.setMode('talk', 0.6);
+  }
   bus.emit('talk', n);
   try { await converse(G, n); }
   catch (e) { console.error(e); }
   finally {
     ui.endTalk(); n.hold(false);
-    player.state = 'walk'; player.talkTo = null; camRig.setMode(camRig._resume || 'third', 0.6);
+    if (opt.afar) opt.afar.done?.();
+    else { player.state = 'walk'; player.talkTo = null; camRig.setMode(camRig._resume || 'third', 0.6); }
     G.talking = null; bus.emit('talk-end', n);
   }
 }
