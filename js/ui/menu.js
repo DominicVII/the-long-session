@@ -28,7 +28,7 @@ export class Menu {
     const d = dateOf(s.day, G.seed.clock.year0 || 1812);
     card.append(el('div', { class: 'kick', style: { fontSize: '11px', letterSpacing: '.2em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'Paused'),
       el('h2', null, 'One Nation, Under, ME.'),
-      el('div', { class: 'note' }, `Day ${s.day} · ${d.text} · ${fmtTime(((G.clock.minute % 1440) + 1440) % 1440)} · approval ${Math.round(s.approval)}%`));
+      el('div', { class: 'note' }, `Day ${s.day} · ${d.full} · ${fmtTime(((G.clock.minute % 1440) + 1440) % 1440)} · approval ${Math.round(s.approval)}%`));
     const tabs = el('div', { class: 'tabs' }, el('button', { class: 'btn primary', onclick: () => this.close() }, 'Resume'));
     for (const [k, t] of TABS) tabs.append(el('button', { class: 'btn' + (this.tab === k ? ' on' : ''), onclick: () => { this.tab = k; this.render(); } }, t));
     card.append(tabs);

@@ -2,7 +2,7 @@
 // a pooled set of real lights that follow the camera, and knockable props.
 import * as THREE from 'three';
 import { Cloth } from '../physics.js';
-import { G, flagTexture, partyFlagTexture } from './furniture.js';
+import { G, flagTexture, partyFlagTexture, no7StandardTexture, oranje7Texture, isConsular } from './furniture.js';
 import { buildCharacter, bronzeMaterial, randomLook } from '../actors/rig.js';
 import { clamp, damp, lerp, rng } from '../util.js';
 import { weather } from './materials.js';
@@ -74,9 +74,9 @@ function mergeList(list) {
 }
 
 // ---------- flags ----------
-export function buildFlags(scene, M, nationFlag, cityFlags, capitol, partyColors) {
+export function buildFlags(scene, M, nationFlag, cityFlags, capitol, partyColors, form) {
   const flags = [];
-  const natTex = flagTexture(nationFlag);
+  const natTex = flagTexture(nationFlag, form), seatTex = oranje7Texture();
   const pole = (x, y, z, h) => { const g = new THREE.CylinderGeometry(0.05, 0.08, h, 10); g.translate(0, h / 2, 0); const m = new THREE.Mesh(g, M.iron); m.position.set(x, y, z); m.castShadow = true; scene.add(m); const k = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), M.gold); k.position.set(x, y + h + 0.08, z); scene.add(k); };
   for (const f of cityFlags) {
     const y = f.y || 0; pole(f.x, y, f.z, f.h);
@@ -96,12 +96,43 @@ export function buildFlags(scene, M, nationFlag, cityFlags, capitol, partyColors
     flags.push({ cloth: c, outdoor: false, x: p.x, z: p.z, y: p.y + h, yaw });
   };
   const own = partyFlagTexture(partyColors.OWN || '#6B3FA0');
-  for (const p of capitol.flagsExec || []) stand(p, natTex, -Math.PI / 2 + 0.3);
-  for (const p of capitol.flagsSenate || []) stand(p, natTex, Math.PI / 2);
-  for (const p of capitol.flagsHouse || []) stand(p, natTex, Math.PI / 2);
+  // in pairs: the national flag, and beside it the First Consul's crimson Nieuw Oranje VII banner
+  (capitol.flagsExec || []).forEach((p, i) => stand(p, i ? seatTex : natTex, -Math.PI / 2 + 0.3));
+  (capitol.flagsSenate || []).forEach((p, i) => stand(p, i ? seatTex : natTex, Math.PI / 2));
+  (capitol.flagsHouse || []).forEach((p, i) => stand(p, i ? seatTex : natTex, Math.PI / 2));
   if (capitol.flagCommittee) stand(capitol.flagCommittee, natTex, Math.PI);
   if (capitol.flagCaucus) stand(capitol.flagCaucus, own, 0);
   return flags;
+}
+// ---------- the Republic's holidays: banners on every lamp post, and on Taylor Day wreaths at the First Consul's bronze ----------
+export function buildFestive(scene, M, lamps, bronze, form) {
+  const consular = isConsular(form), std = no7StandardTexture(), seat = oranje7Texture();
+  const all = new THREE.Group(), taylor = new THREE.Group(), plain = new THREE.Group(); all.add(taylor, plain); all.visible = false; scene.add(all);
+  const bw = 0.62, bh = 1.15;
+  const banner = new THREE.PlaneGeometry(bw, bh).translate(0.5, -bh / 2, 0);
+  const arm = new THREE.CylinderGeometry(0.02, 0.02, 0.8, 6).rotateZ(Math.PI / 2).translate(0.42, 0, 0);
+  const matOf = (tex) => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, side: THREE.DoubleSide });
+  const mStd = matOf(std), mSeat = matOf(seat);
+  const n = lamps.length, odd = lamps.filter((_, i) => i % 2), even = lamps.filter((_, i) => !(i % 2));
+  const inst = (geo, mat, list, grp, yOff, rot) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D(); list.forEach((l, i) => { o.position.set(l.x, l.y + yOff, l.z); o.rotation.set(0, rot(l, i), 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); im.castShadow = false; grp.add(im); };
+  // each banner faces along the street: hung from a short arm off the post, turned by the post's place so they read from the road
+  const yaw = (l) => (Math.abs(l.x) > Math.abs(l.z) ? 0 : Math.PI / 2) + ((Math.round(l.x * 3 + l.z * 7) & 1) ? Math.PI : 0);
+  inst(arm, M.iron, lamps, all, -0.55, yaw);
+  inst(banner, mStd, even, all, -0.55, yaw);
+  // on Taylor Day the odd posts fly the First Consul's crimson seat banner; on the Republic's other days the standard again
+  inst(banner, mSeat, consular ? odd : [], taylor, -0.55, yaw);
+  inst(banner, mStd, consular ? [] : odd, all, -0.55, yaw);
+  if (consular) inst(banner, mStd, odd, plain, -0.55, yaw);
+  // wreaths laid against the bronze's pedestal, ribbons crimson and gold
+  if (bronze) {
+    const Y = bronze.y - 1.6, wreathM = new THREE.MeshStandardMaterial({ color: 0x2f4a24, roughness: 0.95 }), ribbon = new THREE.MeshStandardMaterial({ color: 0x9B1B2E, roughness: 0.6 }), gold = M.gold;
+    for (let i = 0; i < 5; i++) {
+      const z = -0.72 + i * 0.36, x = 21.82 - (i % 2) * 0.06, s = 0.22 + (i === 2 ? 0.06 : 0);
+      const w = new THREE.Mesh(new THREE.TorusGeometry(s, s * 0.32, 8, 22), wreathM); w.position.set(x, Y + 0.26 + s, z); w.rotation.set(-0.18, Math.PI / 2, 0, 'YXZ'); taylor.add(w);
+      const r = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.32, 0.06), i % 2 ? gold : ribbon); r.position.set(x - 0.05, Y + 0.26 + s * 0.35, z); taylor.add(r);
+    }
+  }
+  return { group: all, set(h) { all.visible = !!h; taylor.visible = !!h && h.k === 'taylor'; plain.visible = !!h && h.k !== 'taylor'; } };
 }
 export function updateFlags(flags, dt, sky, cam, t) {
   const wd = sky.windDir, w = sky.wind;
