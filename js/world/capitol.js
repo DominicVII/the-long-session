@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { palaceRoom, girandole, torchere, bust, fauteuil, consoleMirror, orangeTub, PG } from './palace.js';
 import { G, flagTexture, portraitTexture, signTexture, muralTexture } from './furniture.js';
 import { rng } from '../util.js';
+import { furnishCapitol } from './furnish.js';
 
 export const Y = 3, YP = -1, YB = -2;
 // The building's footprint (main block and the two wings), below the roofline.
@@ -661,6 +662,7 @@ export function buildCapitol(B, M, seed, opt = {}) {
   };
   for (const k in RS) { const [x, y, z, ry] = RS[k]; B.relicSpots.push({ room: k, x, y, z, ry }); }
 
+  try { furnishCapitol(B, { Y, YB, ROYAL, chand, portrait }); } catch (e) { console.warn('furnish', e); }
   B.zone = 'out';
   B.zoneOf = (x, y, z) => (insideCapitol(x, y, z) ? 'in' : 'out');
   out.royalNation = ROYAL_ALL;

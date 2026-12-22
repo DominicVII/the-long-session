@@ -212,7 +212,7 @@ function draw(G, now) {
 const SETS = [
   { room: 'press', x: 12.32, z: 18.6, yaw: Math.PI / 2, w: 2.6, label: 'Watch the evening news' },
   { room: 'cloak', x: -39.88, z: 38.2, yaw: Math.PI / 2, w: 1.8, label: 'Watch the news' },
-  { room: 'anteroom', x: -37, z: -25.88, yaw: 0, w: 1.8, label: 'Watch the news' },
+  { room: 'anteroom', x: -37, z: -25.42, yaw: 0, w: 1.8, label: 'Watch the news' },
 ];
 function buildSets(G) {
   canvas(); tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
