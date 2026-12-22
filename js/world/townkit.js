@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G as F } from './furniture.js';
 import { rng } from '../util.js';
+import { dressTown, shopGlass, windowKinds, interiorOf } from './towndetail.js';
 
 export const STYLE_BY_CULT = { dutch: 'dutch_gable', yankee: 'clapboard', pacific: 'clapboard', prairie: 'clapboard', midlands: 'brick_row', delta: 'gallery', highplains: 'adobe', mountain: 'stone_cottage' };
 export const STYLES = {
@@ -79,13 +80,14 @@ function faceFns(B, ax, f, n) {
 
 // ------------------------------------------------------------------ the sign atlas: one texture per town
 function signAtlas(names, style) {
-  const W = 1024, H = 2048, cw = 512, ch = 64, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const W = 2048, H = 2048, cw = 512, ch = 64, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   const bgs = ['#1d2b22', '#2a1d14', '#1d2433', '#3a1a1c', '#2b2b2b', '#24331f', '#2f2416'];
-  names.forEach((nm, i) => { const cx = (i % 2) * cw, cy = Math.floor(i / 2) * ch; if (cy + ch > H) return;
-    x.fillStyle = bgs[i % bgs.length]; x.fillRect(cx, cy, cw, ch); x.strokeStyle = '#c9a45c'; x.lineWidth = 3; x.strokeRect(cx + 4, cy + 4, cw - 8, ch - 8);
-    x.fillStyle = i % 3 === 0 ? '#f0dfb5' : '#e8cf96'; x.textAlign = 'center'; x.textBaseline = 'middle'; let fs = 34; x.font = `600 ${fs}px Georgia, serif`; while (x.measureText(nm).width > cw - 40 && fs > 14) { fs -= 2; x.font = `600 ${fs}px Georgia, serif`; } x.fillText(nm, cx + cw / 2, cy + ch / 2 + 2); });
+  names.forEach((nm, i) => { const cx = (i % 4) * cw, cy = Math.floor(i / 4) * ch; if (cy + ch > H) return;
+    const st = /^\u2192/.test(nm); if (st) nm = nm.slice(1);
+    x.fillStyle = st ? '#1d3550' : bgs[i % bgs.length]; x.fillRect(cx, cy, cw, ch); x.strokeStyle = st ? '#e8e4da' : '#c9a45c'; x.lineWidth = 3; x.strokeRect(cx + 4, cy + 4, cw - 8, ch - 8);
+    x.fillStyle = st ? '#f4f1ea' : i % 3 === 0 ? '#f0dfb5' : '#e8cf96'; x.textAlign = 'center'; x.textBaseline = 'middle'; let fs = 34; x.font = `600 ${fs}px Georgia, serif`; while (x.measureText(nm).width > cw - 40 && fs > 14) { fs -= 2; x.font = `600 ${fs}px Georgia, serif`; } x.fillText(nm, cx + cw / 2, cy + ch / 2 + 2); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return { tex: t, uv: (i) => { const u0 = (i % 2) * cw / W, v1 = 1 - Math.floor(i / 2) * ch / H; return [u0, v1 - ch / H, u0 + cw / W, v1]; } };
+  return { tex: t, uv: (i) => { i = Math.min(i, 127); const u0 = (i % 4) * cw / W, v1 = 1 - Math.floor(i / 4) * ch / H; return [u0, v1 - ch / H, u0 + cw / W, v1]; } };
 }
 
 // ------------------------------------------------------------------ a town
@@ -99,27 +101,29 @@ export function buildTown(B, M, o) {
   out.bounds = { x0: X0, x1: X1, z0: Z0, z1: Z1 };
   const trimK = mc.paint(S.trim, 0.5), shutK = mc.paint(S.shut, 0.55), doorK = mc.paint(S.door, 0.5), roofK = mc.paint(S.roof, 0.85), darkK = mc.paint(0x1e1a16, 0.5);
   if (o.ground) { B.box(X0 - 160, -1, Z0 - 160, X1 + 160, 0, Z1 + 160, 'grass', { tag: 'ground', cast: false });
-    const g = new THREE.PlaneGeometry(9000, 9000); g.rotateX(-Math.PI / 2); g.translate((X0 + X1) / 2, -0.04, (Z0 + Z1) / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 750, uv.getY(i) * 750);
+    const g = new THREE.PlaneGeometry(9000, 9000, 30, 30); g.rotateX(-Math.PI / 2); g.translate((X0 + X1) / 2, -0.6, (Z0 + Z1) / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 750, uv.getY(i) * 750);
     const far = new THREE.Mesh(g, M.field); far.receiveShadow = true; far.userData.zone = 'out'; B.extra.push(far);
     for (const [a, b, c, d] of [[X0 - 170, Z0 - 170, X1 + 170, Z0 - 160], [X0 - 170, Z1 + 160, X1 + 170, Z1 + 170], [X0 - 170, Z0 - 170, X0 - 160, Z1 + 170], [X1 + 160, Z0 - 170, X1 + 170, Z1 + 170]]) B.box(a, 0, b, c, 8, d, 'white', { visible: false, tag: 'wall' }); }
   // ---- streets
   const road = (x0, z0, x1, z1) => B.box(x0, -0.3, z0, x1, 0.02, z1, 'asphalt', { tag: 'road', cast: false });
   const walk = (x0, z0, x1, z1) => B.box(x0, -0.3, z0, x1, 0.15, z1, 'concrete', { tag: 'walk', cast: false });
   const xa = xs[0] - rd - wk, xb = xs[xs.length - 1] + rd + wk, za = zs[0] - rd - wk, zb = zs[zs.length - 1] + rd + wk;
-  for (const z of zs) { road(xa, z - rd, xb, z + rd); walk(xa, z - rd - wk, xb, z - rd); walk(xa, z + rd, xb, z + rd + wk); out.lanes.push([xa, z - rd - 2, xb, z - rd - 2], [xa, z + rd + 2, xb, z + rd + 2]);
+  // the pavements stop at every crossing street, so the crossings are road (and the zebras show)
+  const cut = (cs, lo, hi) => { const segs = []; let a = lo; for (const c of [...cs, hi + rd + 99]) { const b = Math.min(c - rd, hi); if (b - a > 0.3) segs.push([a, b]); a = Math.max(a, c + rd); } return segs; };
+  for (const z of zs) { road(xa, z - rd, xb, z + rd); for (const [a, b] of cut(xs, xa, xb)) { walk(a, z - rd - wk, b, z - rd); walk(a, z + rd, b, z + rd + wk); } out.lanes.push([xa, z - rd - 2, xb, z - rd - 2], [xa, z + rd + 2, xb, z + rd + 2]);
     for (let x = xa + 6; x < xb; x += 22) { lampAt(x, z - rd - 0.6); lampAt(x + 11, z + rd + 0.6); } }
-  for (const x of xs) { road(x - rd, za, x + rd, zb); walk(x - rd - wk, za, x - rd, zb); walk(x + rd, za, x + rd + wk, zb); out.lanes.push([x - rd - 2, za, x - rd - 2, zb], [x + rd + 2, za, x + rd + 2, zb]); }
+  for (const x of xs) { road(x - rd, za, x + rd, zb); for (const [a, b] of cut(zs, za, zb)) { walk(x - rd - wk, a, x - rd, b); walk(x + rd, a, x + rd + wk, b); } out.lanes.push([x - rd - 2, za, x - rd - 2, zb], [x + rd + 2, za, x + rd + 2, zb]); }
   function lampAt(x, z) { B.instance('lampPost', F.lampPost, 'iron', x, 0.15, z, 0); B.instance('lampHead', F.lampHead, 'lampGlow', x, 0.15, z, 0, 1, 1, 1, false); B.phys.addCyl(x, z, 0.16, 0, 4, 'post'); out.lamps.push({ x, z }); }
   // painted centre lines
   { const parts = []; for (const z of zs) parts.push(new THREE.BoxGeometry(xb - xa, 0.006, 0.14).translate((xa + xb) / 2, 0.025, z)); for (const x of xs) parts.push(new THREE.BoxGeometry(0.14, 0.006, zb - za).translate(x, 0.026, (za + zb) / 2)); B.addGeo(mergeGeometries(parts), 'white', false); }
   // traffic: a loop round every other pair of blocks, and the length of the high street
-  for (let i = 0; i + 1 < xs.length; i += 2) for (let j = 0; j + 1 < zs.length; j += 2) { const a = xs[i] + 2.4, b = xs[i + 1] - 2.4, c = zs[j] + 2.4, d = zs[j + 1] - 2.4; out.traffic.push({ loop: true, pts: [[a, c], [a, d], [b, d], [b, c]].map(([x, z]) => new THREE.Vector3(x, 0.02, z)) }); }
-  if (o.main != null) out.traffic.push({ loop: true, pts: [[xa + 4, o.main + 2.4], [xb - 4, o.main + 2.4], [xb - 4, o.main - 2.4], [xa + 4, o.main - 2.4]].map(([x, z]) => new THREE.Vector3(x, 0.02, z)) });
+  for (let i = 0; i + 1 < xs.length; i += 2) for (let j = 0; j + 1 < zs.length; j += 2) { const a = xs[i] + 1.8, b = xs[i + 1] - 1.8, c = zs[j] + 1.8, d = zs[j + 1] - 1.8; out.traffic.push({ loop: true, pts: [[a, c], [a, d], [b, d], [b, c]].map(([x, z]) => new THREE.Vector3(x, 0.02, z)) }); }
+  if (o.main != null) out.traffic.push({ loop: true, pts: [[xa + 4, o.main + 1.8], [xb - 4, o.main + 1.8], [xb - 4, o.main - 1.8], [xa + 4, o.main - 1.8]].map(([x, z]) => new THREE.Vector3(x, 0.02, z)) });
 
   // ---- the names over the doors
   const names = [], used = new Set(); const pool = [...SIGNS].sort(() => R() - 0.5);
-  const nextName = () => { let n = pool.pop(); if (!n || used.has(n)) n = R.pick(OWNERS) + (R() < 0.5 ? "'S " : ' ') + R.pick(TRADES); if (used.has(n)) n = R.pick(OWNERS) + ' & SONS'; used.add(n); names.push(n); return names.length - 1; };
-  const signs = [];
+  const nextName = () => { if (names.length >= 104) return Math.floor(R() * 60); let n = pool.pop(); if (!n || used.has(n)) n = R.pick(OWNERS) + (R() < 0.5 ? "'S " : ' ') + R.pick(TRADES); if (used.has(n)) n = R.pick(OWNERS) + ' & SONS'; used.add(n); names.push(n); return names.length - 1; };
+  const signs = [], blds = [], doors = [], squares = [], WK = windowKinds(M);
   // ---- the buildings
   const civic = new Map((o.civic || []).map((c) => [c.block, c]));
   let bi = 0;
@@ -142,18 +146,20 @@ export function buildTown(B, M, o) {
     if (R() < 0.7) { for (const [tx, tz] of [[bx0 + (bx1 - bx0) * 0.3, (bz0 + bz1) / 2], [bx0 + (bx1 - bx0) * 0.7, (bz0 + bz1) / 2]]) tree(tx, tz, 0.9 + R() * 0.3); }
     bi++;
   }
-  function tree(x, z, s = 1) { B.instance('tk:trunk', P.trunk, 'bark', x, 0.15, z, R() * 6, s, s, s, true); B.instance('tk:crown', P.crown, 'leaf', x, 0.15, z, R() * 6, s, s, s, true); B.instance('tk:crown2', P.crown2, 'leaf', x, 0.15, z, R() * 6, s, s, s, true); B.phys.addCyl(x, z, 0.25 * s, 0, 3, 'tree'); out.trees.push({ x, z }); }
+  function tree(x, z, s = 1, street = false) { B.instance('tk:trunk', P.trunk, 'bark', x, 0.15, z, R() * 6, s, s, s, true); B.instance('tk:crown', P.crown, 'leaf', x, 0.15, z, R() * 6, s, s, s, true); B.instance('tk:crown2', P.crown2, 'leaf', x, 0.15, z, R() * 6, s, s, s, true); B.phys.addCyl(x, z, 0.25 * s, 0, 3, 'tree'); out.trees.push({ x, z, street }); }
   // trees along the pavements of the quieter streets
-  for (const z of zs) if (z !== o.main) for (let x = xa + 14; x < xb - 8; x += 26) { if (!xs.some((cx) => Math.abs(cx - x) < 10)) { tree(x, z - rd - 1.6, 0.8); tree(x + 13, z + rd + 1.6, 0.8); } }
+  for (const z of zs) if (z !== o.main) for (let x = xa + 14; x < xb - 8; x += 26) { if (!xs.some((cx) => Math.abs(cx - x) < 10)) { tree(x, z - rd - 1.6, 0.8, true); tree(x + 13, z + rd + 1.6, 0.8, true); } }
 
   function building(x0, x1, z0, z1, f, side, floors, shop, end) {
     const w = x1 - x0, H = 0.15 + 4.4 + (floors - 1) * 3.2, wallK = mc.wall(S.wall, S.cols[Math.floor(R() * S.cols.length)]), n = side, fc = faceFns(B, 'x', f, n);
     B.box(x0, 0, z0, x1, H, z1, wallK, { tag: 'building' });
+    const rec = { end, x0, x1, f, n, H, floors, style: S.wall, top: S.top, fc, trimK, shop, ax: 'x', windows: [] }; blds.push(rec);
+    const winK = () => (R() < 0.45 ? 'window' : WK[Math.floor(R() * WK.length)]);
     // ground floor
     if (shop) {
       const ni = nextName(), mid = (x0 + x1) / 2;
       fc.slab(x0, x0 + 0.4, 0.15, 4.4, 0, 0.18, trimK); fc.slab(x1 - 0.4, x1, 0.15, 4.4, 0, 0.18, trimK);
-      fc.slab(x0 + 0.4, x1 - 0.4, 0.15, 0.75, 0, 0.12, darkK); fc.slab(x0 + 0.4, x1 - 0.4, 0.75, 3.0, 0.01, 0.04, 'window');
+      fc.slab(x0 + 0.4, x1 - 0.4, 0.15, 0.75, 0, 0.12, darkK); rec.name = names[ni]; rec.interior = interiorOf(names[ni]); fc.slab(x0 + 0.4, x1 - 0.4, 0.75, 3.0, 0.01, 0.04, shopGlass(M, rec.interior)); doors.push(fc.at(mid, 1));
       for (let a = x0 + 1.6; a < x1 - 1.2; a += 1.5) if (Math.abs(a - mid) > 0.9) fc.slab(a - 0.04, a + 0.04, 0.75, 3.0, 0, 0.08, doorK);
       fc.slab(mid - 0.8, mid + 0.8, 0.15, 2.85, 0.0, 0.07, doorK); fc.slab(mid - 0.6, mid + 0.6, 1.3, 2.6, 0.07, 0.09, 'window');
       fc.slab(x0 + 0.25, x1 - 0.25, 3.0, 4.2, 0, 0.16, doorK); fc.slab(x0, x1, 4.2, 4.4, 0, 0.34, trimK);
@@ -162,16 +168,16 @@ export function buildTown(B, M, o) {
       // the door is somewhere to go: a shop spot on the pavement
       const [sx, sz] = fc.at(mid, 1.6); out.spots.push({ kind: 'tshop', key: 'tshop:' + o.name + ':' + ni, name: names[ni], x: sx, y: 1.1, z: sz, r: 2.0, label: titleCase(names[ni]) });
     } else {
-      const mid = (x0 + x1) / 2; fc.slab(mid - 0.6, mid + 0.6, 0.15, 2.6, 0, 0.06, doorK); fc.slab(mid - 0.9, mid + 0.9, 0.15, 0.45, 0, 1.1, 'ashlar', { collide: true, cast: false });
-      for (let a = x0 + 1.3; a < x1 - 1; a += 2.4) if (Math.abs(a - mid) > 1.3) { fc.inst('tk:glass', P.glass, 'window', a, 1.2, 0.0); fc.inst('tk:frame', P.frame, trimK, a, 1.2, 0.0); }
+      const mid = (x0 + x1) / 2; doors.push(fc.at(mid, 1)); fc.slab(mid - 0.6, mid + 0.6, 0.15, 2.6, 0, 0.06, doorK); fc.slab(mid - 0.9, mid + 0.9, 0.15, 0.45, 0, 1.1, 'ashlar', { collide: true, cast: false });
+      for (let a = x0 + 1.3; a < x1 - 1; a += 2.4) if (Math.abs(a - mid) > 1.3) { fc.inst('tk:glass', P.glass, winK(), a, 1.2, 0.0); fc.inst('tk:frame', P.frame, trimK, a, 1.2, 0.0); }
     }
     // upper floors: windows, shutters, a string course per floor
     const bays = Math.max(1, Math.round((w - 1.2) / 2.5)), step = (w - 1.2) / bays;
     for (let k = 1; k < floors; k++) { const y = 0.15 + 4.4 + (k - 1) * 3.2 + 0.7;
-      for (let b = 0; b < bays; b++) { const a = x0 + 0.6 + step * (b + 0.5); fc.inst('tk:glass', P.glass, 'window', a, y, 0.0); fc.inst('tk:frame', P.frame, trimK, a, y, 0.0); if (S.wall !== 'brick' || S.top === 'gable') fc.inst('tk:shut', P.shut, shutK, a, y, 0.0); }
+      for (let b = 0; b < bays; b++) { const a = x0 + 0.6 + step * (b + 0.5); rec.windows.push([a, y]); fc.inst('tk:glass', P.glass, winK(), a, y, 0.0); fc.inst('tk:frame', P.frame, trimK, a, y, 0.0); if (S.wall !== 'brick' || S.top === 'gable') fc.inst('tk:shut', P.shut, shutK, a, y, 0.0); }
       fc.slab(x0, x1, y - 0.85, y - 0.72, 0, 0.1, trimK); }
     // the end of a block shows its side to the cross street: windows there too
-    if (end) { const fx = end < 0 ? x0 : x1, sf = faceFns(B, 'z', fx, end); for (let k = 1; k < floors; k++) { const y = 0.15 + 4.4 + (k - 1) * 3.2 + 0.7; for (let a = Math.min(z0, z1) + 2; a < Math.max(z0, z1) - 1.5; a += 3) { sf.inst('tk:glass', P.glass, 'window', a, y, 0.0); sf.inst('tk:frame', P.frame, trimK, a, y, 0.0); } } }
+    if (end) { const fx = end < 0 ? x0 : x1, sf = faceFns(B, 'z', fx, end); for (let k = 1; k < floors; k++) { const y = 0.15 + 4.4 + (k - 1) * 3.2 + 0.7; for (let a = Math.min(z0, z1) + 2; a < Math.max(z0, z1) - 1.5; a += 3) { sf.inst('tk:glass', P.glass, winK(), a, y, 0.0); sf.inst('tk:frame', P.frame, trimK, a, y, 0.0); } } }
     // the top, in the state's own way
     const d = Math.abs(z1 - z0);
     if (S.top === 'gable') {
@@ -202,7 +208,7 @@ export function buildTown(B, M, o) {
       B.instance('tk:jet', () => new THREE.CylinderGeometry(0.4, 0.6, 2.6, 12).translate(0, 1.3, 0), 'ashlar', cx, 0.15, cz, 0);
       for (const [a, b] of [[x0 + 3, z0 + 3], [x1 - 3, z0 + 3], [x0 + 3, z1 - 3], [x1 - 3, z1 - 3]]) tree(a, b, 1.1);
       for (let k = 0; k < 6; k++) { const ang = k / 6 * Math.PI * 2; B.instance('tk:bench', P.bench, 'woodDark', cx + Math.cos(ang) * 8, 0.15, cz + Math.sin(ang) * 8, -ang + Math.PI / 2, 1, 1, 1, true); }
-      out.pois.square = { x: cx, y: 0.15, z: cz + 9, label: cv.label || 'The square' }; out.lanes.push([x0 + 2, z0 + 2, x1 - 2, z1 - 2], [x0 + 2, z1 - 2, x1 - 2, z0 + 2]);
+      squares.push({ x: cx, z: cz }); out.pois.square = { x: cx, y: 0.15, z: cz + 9, label: cv.label || 'The square' }; out.lanes.push([x0 + 2, z0 + 2, x1 - 2, z1 - 2], [x0 + 2, z1 - 2, x1 - 2, z0 + 2]);
       return;
     }
     const h = cv.kind === 'statehouse' ? 14 : cv.kind === 'church' ? 11 : cv.kind === 'station' ? 9 : 10;
@@ -222,10 +228,19 @@ export function buildTown(B, M, o) {
     const ni = names.length; names.push(cv.sign || cv.label.toUpperCase()); signs.push({ i: ni, a: cx, f: fz, n, w: Math.min(x1 - x0 - 6, 12), y: cv.kind === 'statehouse' ? h - 2.2 : 4.5 });
     spot(cv.label, cv.sub, cv.kind === 'agency' ? 'agency' : cv.kind, cv.key);
   }
+  // ---- the fine grain: kerbs, crossings, parked cars, wires, fire escapes, window boxes, hanging signs, cafe tables
+  const ZN = ['Front', 'Water', 'Wall', 'Crown', 'Pearl', 'Green', 'Fair', 'Union', 'Mill', 'Church', 'Market', 'Bridge', 'Maiden Lane', 'Orchard', 'Prince', 'Hurley', 'North Front', 'Kings'], XN = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'];
+  const nameIdx = new Map(), streetName = (ax, c) => { const k = ax + c; if (!nameIdx.has(k)) { const custom = o.streetNames?.[ax]?.[c]; const nm = custom || (ax === 'z' ? (ZN[(zs.indexOf(c) + (o.seed || 0)) % ZN.length] + (/Lane/.test(ZN[(zs.indexOf(c) + (o.seed || 0)) % ZN.length]) ? '' : ' Street')) : XN[xs.indexOf(c) % XN.length] + ' Avenue'); nameIdx.set(k, nm); } return nameIdx.get(k); };
+  const addSign = (nm, x, y, z, axis, w) => { let i = names.indexOf(nm); const street = /Street|Avenue|Lane/.test(nm) && !/[A-Z]{4}/.test(nm);
+    if (i < 0) { if (names.length >= 127) return; names.push(street ? '\u2192' + nm.toUpperCase() : nm); i = names.length - 1; }
+    B.instance('td:board', () => new THREE.BoxGeometry(1, 0.2, 0.03), street ? mc.paint(0x1d3550, 0.5) : darkK, x, y, z, axis === 'x' ? 0 : Math.PI / 2, w, w * 0.125 / 0.2 + 0.02, 1, false);
+    signs.push({ i, free: true, x, y, z, axis, w }); };
+  try { dressTown({ B, M, R, mc, out, xs, zs, rd, wk, main: o.main, blds, doors, squares, streetName, addSign }); } catch (e) { console.warn('town detail', e); }
   // ---- signs: one mesh for the whole town
   if (signs.length) {
     const A = signAtlas(names, o.style), parts = [];
     for (const s of signs) { const [u0, v0, u1, v1] = A.uv(s.i), g = new THREE.PlaneGeometry(s.w, s.w * 0.125); const uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) ? u1 : u0, uv.getY(k) ? v1 : v0);
+      if (s.free) { for (const side of [1, -1]) { const g2 = g.clone(); if (side < 0) g2.rotateY(Math.PI); if (s.axis === 'z') g2.rotateY(Math.PI / 2); const off = side * 0.022; g2.translate(s.x + (s.axis === 'z' ? off : 0), s.y, s.z + (s.axis === 'x' ? off : 0)); parts.push(g2); } continue; }
       if (s.n < 0) g.rotateY(Math.PI); g.translate(s.a, s.y ?? 3.62, s.f + s.n * 0.19); parts.push(g); }
     const mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ map: A.tex, roughness: 0.55, emissive: 0xffffff, emissiveMap: A.tex, emissiveIntensity: 0.12 }));
     mesh.userData.zone = 'out'; mesh.castShadow = false; B.extra.push(mesh);

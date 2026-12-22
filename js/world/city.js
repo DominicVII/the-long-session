@@ -547,8 +547,8 @@ export function buildCity(B, M) {
         { block: '3,5', kind: 'station', key: 'station:esopus', label: 'Esopus Union Station', sign: 'UNION STATION', face: -1, sub: 'Trains to every state capital in the Republic' },
       ];
       const T = [
-        buildTown(B, M, { name: 'Esopus East', style: 'dutch_gable', seed: 541, xs: [1130, 1186, 1242, 1298, 1354], zs: [-250, -200, -150, -100, -50, 0, 50, 100, 150, 200, 250], main: 0, floors: [3, 6], civic }),
-        buildTown(B, M, { name: 'Esopus South', style: 'dutch_gable', seed: 542, xs: [884, 940, 996, 1066], zs: [50, 100, 150, 200, 250], main: 50, floors: [3, 4] }),
+        buildTown(B, M, { name: 'Esopus East', style: 'dutch_gable', seed: 541, xs: [1130, 1186, 1242, 1298, 1354], zs: [-250, -200, -150, -100, -50, 0, 50, 100, 150, 200, 250], main: 0, streetNames: { z: { 0: 'Front Street', 50: 'Water Street', '-50': 'Kings Street', 150: 'Bleeker Street' }, x: { 1130: 'Quay Avenue' } }, floors: [3, 6], civic }),
+        buildTown(B, M, { name: 'Esopus South', style: 'dutch_gable', seed: 542, xs: [884, 940, 996, 1066], zs: [50, 100, 150, 200, 250], main: 50, streetNames: { z: { 50: 'Water Street', 150: 'Bleeker Street' } }, floors: [3, 4] }),
         buildTown(B, M, { name: 'Esopus North', style: 'dutch_gable', seed: 543, xs: [884, 940, 986], zs: [-250, -200, -150, -100, -50], main: -50, floors: [2, 4] }),
         buildTown(B, M, { name: 'Esopus Heights', style: 'dutch_gable', seed: 544, xs: [1000, 1066], zs: [-250, -180], floors: [2, 3] }),
       ];
