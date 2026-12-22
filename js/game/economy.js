@@ -68,7 +68,10 @@ function applyLaw(G, E, st, quiet) {
   if (!st?.title || !/carried|signed|law/.test(st.fate || '') || E.laws[st.title]) return;
   const text = st.title + ' ' + (st.text?.domain || '');
   const hits = [];
-  for (const [re, eff, word, gov] of LAWS) if (re.test(text)) {
+  // a bill drawn from the lawbook carries what it does with it; older bills are read from their title
+  const own = G.career.s.billFx?.[st.title];
+  const table = own ? [[/./, own.fx || {}, own.does, own.gov]] : LAWS;
+  for (const [re, eff, word, gov] of table) if (re.test(text)) {
     for (const [k, v] of Object.entries(eff)) { if (k === '_all') { for (const x of Object.values(E.sec)) x.cap *= 1 + v; } else if (E.sec[k]) E.sec[k].cap = clamp(E.sec[k].cap * (1 + v), 0.5, 2); }
     if (gov) { if (gov.breadAid) E.breadAid = clamp(E.breadAid + gov.breadAid, 0, 0.5); if (gov.army) E.army += gov.army; if (gov.relief) E.relief += gov.relief; if (gov.trust) E.conf = clamp(E.conf + gov.trust, 0, 1); }
     hits.push(word);

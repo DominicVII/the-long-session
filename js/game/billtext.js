@@ -118,6 +118,21 @@ export function billDoc(G, b, opt = {}) {
     else if (x.k === 'para') doc.append(el('p', { style: { margin: '3px 0 3px 2em', textIndent: '0' } }, el('span', { style: { marginRight: '.5em' } }, x.n), x.t));
     else if (x.k === 'attest') doc.append(el('div', { style: { whiteSpace: 'pre-line', marginTop: '28px', fontSize: '13px', textAlign: 'right', opacity: '.85' } }, x.t));
   }
+  // the clerk's note pinned to the back: what it does, who it reaches, what it costs, and the case each side makes
+  if (b.args) {
+    const note = el('div', { style: { marginTop: '22px', padding: '12px 14px', borderTop: '1px dashed currentColor', fontFamily: 'var(--sans, system-ui)', fontSize: '13px', lineHeight: '1.5' } });
+    const row = (k, v) => v ? note.append(el('div', { style: { margin: '3px 0' } }, el('b', null, k + ' '), v)) : null;
+    note.append(el('div', { style: { fontSize: '11px', letterSpacing: '.12em', opacity: '.7', marginBottom: '4px' } }, 'THE CLERK\u2019S NOTE'));
+    row('What it does:', `It ${b.does}.`);
+    row('Cost:', b.cost < 0 ? `raises \u0192${Math.abs(b.cost).toLocaleString('en-US')} a year` : `\u0192${(b.cost || 0).toLocaleString('en-US')}`);
+    row('States that gain:', (b.gain || []).join(', '));
+    row('States that pay:', (b.lose || []).join(', '));
+    if (b.cosponsor) row('Carried across the aisle by:', b.cosponsor);
+    row('The case for it:', b.args.pro[0]);
+    row('The case against:', b.args.con[0]);
+    row('What the waverers want:', b.args.ask.join('; '));
+    doc.append(note);
+  }
   return doc;
 }
 

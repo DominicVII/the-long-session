@@ -6,6 +6,8 @@ import { dateOf } from '../util.js';
 import { systemLines as psyLines } from './psyche.js';
 import { REALMS } from './state.js';
 import { standLine } from './stance.js';
+import { caseFor, argsOf } from './lawbook.js';
+import { rng } from '../util.js';
 
 const LS = 'onu-next:livetalk';
 const BRIDGE = 'http://127.0.0.1:11435', DIRECT = 'http://127.0.0.1:11434';
@@ -141,6 +143,7 @@ export class LiveTalk {
       const st = n.id != null ? C.house.stance(n.id) : null, res = s.whip.result;
       out.push(`Before the House today: the ${b.title}${b.sponsor ? ', sponsored by ' + b.sponsor : ''}. ${(b.clauses || []).slice(0, 3).join('; ')}. ${res ? `It ${res.passed ? 'passed' : 'failed'}, ${res.aye} to ${res.no}.` : `The vote is at ${b.voteHour}:00.`}${st ? ` You ${res ? 'voted' : 'mean to vote'} ${st === 'y' ? 'aye' : st === 'n' ? 'no' : 'undecided — you could go either way'}.` : ''}`);
     }
+    if (b) { const b = argsOf(C, s.bill), home = n.p?.state; out.push(`What the ${b.title} does: it ${b.does}. Its provisions: ${(b.clauses || []).join('; ')}. ${b.cost ? (b.cost < 0 ? 'It raises ' + Math.abs(b.cost) + ' guilders a year.' : 'It costs ' + b.cost + ' guilders.') : ''} States that gain: ${(b.gain || []).join(', ') || 'none in particular'}. States that pay: ${(b.lose || []).join(', ') || 'none in particular'}.${home && b.gain?.includes(home) ? ' Your own state, ' + home + ', gains from it.' : home && b.lose?.includes(home) ? ' Your own state, ' + home + ', pays for it.' : ''} The case made for it: ${b.args.pro.join(' ')} The case against: ${b.args.con.join(' ')} An undecided member might want: ${b.args.ask.join('; ')}. Argue it in your own words, from where you stand and what it does to your state, citing its provisions and figures.`); }
     { const sl = standLine(G); if (sl) out.push(sl); }
     if (n.id != null) { const r = C.rel(n.id); out.push(`Your feeling toward ${you}: ${relWord(r[0])}; trust ${r[1] > 60 ? 'high' : r[1] > 30 ? 'some' : 'little'}. Never say numbers for this.`); }
     out.push(`You are speaking face to face with ${you}, who holds the office of ${title}. Address them as "${G.address || 'sir'}"${title === 'Sovereign' ? ' (the state is an elective monarchy; they are the Sovereign, never "President")' : ''}. You are speaking aloud, face to face. Answer what was just said, then say why, in four to seven sentences. Name the place you answer to, the paper if there is one, and one thing you will not give. Plain spoken. Do not begin with your own name or title. Do not invent numbers that are not above. Never mistake another person's words for the player's.`);
@@ -180,6 +183,7 @@ export class LiveTalk {
     const r = n.id != null ? C.rel(n.id)[0] : 10, st = n.id != null ? C.house.stance(n.id) : null;
     if (n._benchSay) { const b = n._benchSay; n._benchSay = null; return b; }
     if (/\b(bill|act|vote|aye|no\b|floor|support|back)/.test(t) && s.bill) {
+      if (st) { const own = caseFor(argsOf(C, s.bill), n, st, rng('lt:' + n.name + ':' + s.day + ':' + t.length)); if (own) return own; }
       if (st) return st === 'y' ? `I am with you on the ${s.bill.title}, ${sir}. You need not spend breath on me.` : st === 'n' ? `I cannot vote for the ${s.bill.title}, ${sir}. My people at home would not forgive it.` : `I have not decided on the ${s.bill.title}, ${sir}. Give me a reason I can take home.`;
       return `The ${s.bill.title} is the House's business, ${sir}. I only watch how it falls.`;
     }

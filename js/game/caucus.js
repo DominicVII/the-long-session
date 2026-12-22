@@ -5,6 +5,7 @@
 // the view over the room. You decide only where the chair must: hold the line, a free vote, or what it will take.
 import * as THREE from 'three';
 import { el, clamp, rng, bus, sleep, fmtTime, lastName } from '../util.js';
+import { caseFor, argsOf } from './lawbook.js';
 
 const Y = 3;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -57,7 +58,7 @@ export async function caucusScene(G) {
     clearTimeout(timer); await aside(); return r;
   };
   const st = (n) => C.house?.stance(n.p.id) || 'u';
-  const H = C.house, b = s.bill, r = rng('caucus:' + s.day);
+  const H = C.house, b = argsOf(C, s.bill), r = rng('caucus:' + s.day);
   const cnt = () => H.count();
   const chairN = ppl[0];
   const ayes = ppl.filter((n) => st(n) === 'y'), noes = ppl.filter((n) => st(n) === 'n'), und = ppl.filter((n) => st(n) === 'u');
@@ -67,6 +68,7 @@ export async function caucusScene(G) {
   try {
     const c0 = cnt();
     await hear(chairN, `Order. ${pname} is in session, and the chair is here, so mind yourselves. One item: the ${b.title}. The roll is at ${fmtTime((b.voteHour || 17) * 60)}. The House stands ${c0.aye} for, ${c0.no} against, ${c0.und} still saying nothing. ${c0.need} carries it. Around this table: ${ayes.length} for, ${noes.length} against, ${und.length} who have not told me.`);
+    if (b.does) await hear(chairN, `For those who have not read it: it ${b.does}${b.clauses?.[0] ? ', ' + b.clauses[0] : ''}. ${b.cost ? (b.cost < 0 ? `It raises \u0192${Math.abs(b.cost).toLocaleString('en-US')} a year.` : `It costs \u0192${b.cost.toLocaleString('en-US')}.`) : ''} ${b.gain?.length ? `${b.gain.slice(0, 3).join(', ')} ${b.gain.length === 1 ? 'does' : 'do'} well out of it` : ''}${b.lose?.length ? `; ${b.lose.slice(0, 3).join(', ')} ${b.lose.length === 1 ? 'pays' : 'pay'} for it` : ''}. ${ppl.some((x) => b.lose?.includes(x.p.state)) ? 'Some of you sit for those states, and I know it.' : ''}`.replace(/\s+/g, ' ').trim());
     // the debate: they answer each other, for and against, the undecided in between
     const order = [];
     const A = ayes.filter((n) => n !== chairN), N = noes.filter((n) => n !== chairN), U = und.filter((n) => n !== chairN);
@@ -76,12 +78,15 @@ export async function caucusScene(G) {
     if (N.length + U.length < 2) { A.sort((a, c) => leanOf(a) - leanOf(c)); for (const d of A.splice(0, Math.min(2, Math.max(0, A.length - 1)))) { doubt.add(d); U.push(d); } }
     for (let i = 0; i < 6; i++) { const L = [A, N, U][i % 3]; if (L.length) order.push(L.shift()); }
     while (order.length < 4 && (A.length || N.length || U.length)) order.push((A.length ? A : N.length ? N : U).shift());
-    let prev = chairN;
+    let prev = chairN; const usedLines = new Set();
     for (const n of order) {
       const v = st(n), tr = n.p.traits || {}, hot = (tr.temper ?? 50) > 62, me = n.p.state || 'my state';
-      const reply = prev !== chairN && st(prev) !== v ? (hot ? `${nm(prev)} can say that with a straight face. I cannot. ` : `With respect to ${nm(prev)}: `) : prev !== chairN ? `${nm(prev)} has it right, and I will add one thing. ` : '';
+      const sideOf = (x) => doubt.has(x) ? 'd' : st(x), mine = sideOf(n);
+      const reply = prev !== chairN && sideOf(prev) !== mine ? (hot ? `${nm(prev)} can say that with a straight face. I cannot. ` : `With respect to ${nm(prev)}: `) : prev !== chairN ? `${nm(prev)} has it right, and I will add one thing. ` : '';
       let line;
-      if (v === 'y') line = reply + pick([`The ${b.title} is what we told ${me} we would do. If we lose it with our own votes we will not get to try again before the election.`, `${unemp}% out of work and bread at ${bread}. People in ${me} are not asking us whether the act is perfect, they are asking whether we did anything.`, `I have read every clause. The part on ${domain} is the best thing this House has written in a session. Vote for it and stop admiring the problem.`], r);
+      const own = b.args ? caseFor(b, n, doubt.has(n) ? 'doubt' : v, r, usedLines) : null;
+      if (own) line = reply + own;
+      else if (v === 'y') line = reply + pick([`The ${b.title} is what we told ${me} we would do. If we lose it with our own votes we will not get to try again before the election.`, `${unemp}% out of work and bread at ${bread}. People in ${me} are not asking us whether the act is perfect, they are asking whether we did anything.`, `I have read every clause. The part on ${domain} is the best thing this House has written in a session. Vote for it and stop admiring the problem.`], r);
       else if (v === 'n') line = reply + pick([`I was sent here by ${me}, not by this table. The ${b.title} costs ${me} more than it gives it, and I will say so in the roll.`, `Read section by section, it hands the ${domain} to the people who already run it. I will not put our name on that.`, `We are being told to vote for it because it is ours. That is the worst reason there is, and the country can smell it.`], r);
       else if (doubt.has(n)) line = reply + pick([`I will vote aye, and I want it written down that I said this: the part on ${domain} will cost ${me} before it pays. Somebody at this table should have a plan for the year in between.`, `Aye from me, because it is ours. But I have had three letters from ${me} this week and none of them thanked us. Ask yourselves why.`, `I am for it. I am not for how fast it is going. Bills that run this fast come back to bite the people who carried them.`], r);
       else line = reply + pick([`I could be brought round. ${me} needs a road mended and a school roof, and I would like to hear somebody at this table say the words.`, `I have not decided, and I resent being counted before I have. Tell me what happens to ${domain} in ${me} the morning after it passes.`, `My mail is split down the middle. I will go where the chair goes if the chair tells me why.`], r);
@@ -110,7 +115,7 @@ export async function caucusScene(G) {
       await hear(ppl[Math.min(1, ppl.length - 1)], 'That is the first time in a while anyone at the head of this table has trusted us. We will not waste it.');
     } else {
       const u = und[0] || noes[0] || ppl[1];
-      const price = pick(['a road from the county seat to the railway', 'a new roof on the school before the frost', 'a hearing for the mill that closed', 'the post office kept open'], r);
+      const price = b.args?.ask?.length ? pick(b.args.ask, r) : pick(['a road from the county seat to the railway', 'a new roof on the school before the frost', 'a hearing for the mill that closed', 'the post office kept open'], r);
       const j = await hear(u, `For ${u.p.state || 'my state'}? ${price[0].toUpperCase() + price.slice(1)}. In writing, before the roll.`, [{ t: 'In writing. You have it.', sub: 'a promise: kept if you deliver within the week' }, { t: 'I do not buy votes.' }]);
       if (j === 0) { H.win(u.p.id, true); C.bumpRel(u.p.id, 8, 0); (s.promises ||= []).push({ t: `${price} for ${u.p.state || 'their state'} (${u.name})`, d: s.day, due: s.day + 7 }); bus.emit('whip'); C.log(`You promised ${u.name} ${price}. They will vote aye.`, 'whip'); await hear(u, 'Then aye, and I will tell them at home who to thank.'); }
       else { C.bumpRel(u.p.id, -3, 0); await hear(u, 'Then I will decide at the roll, like everybody else.'); }
