@@ -314,7 +314,7 @@ export class Phone {
       el('button', { class: 'btn small', onclick: () => zoom(1.4) }, 'Closer'), el('button', { class: 'btn small', onclick: () => zoom(1 / 1.4) }, 'Wider'),
       el('button', { class: 'btn small', onclick: () => { Object.assign(view, { cx: 545, cz: 0, scale: 0.36 }); draw(); } }, 'Everything'),
       el('button', { class: 'btn small', onclick: () => { G.waypoint = null; draw(); } }, 'Clear waypoint'));
-    const places = [['The Capitol', 0, 0], ['The Academy', -180, 0], ['The Residence', 231, -31], ['The Cannon Building', -10, 159], ['Esopus', 990, -30]];
+    const places = [['The Capitol', 0, 0], ['The Academy', -180, 0], ['The Residence', 231, -31], ['The Situation Room (through the Engine)', -42, -20], ['The Cannon Building', -10, 159], ['Esopus', 990, -30]];
     const row2 = el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } });
     for (const [n, x, z] of places) row2.append(el('button', { class: 'btn small', onclick: () => { G.waypoint = { x, z, y: 0.2, label: n }; Object.assign(view, { cx: x, cz: z }); draw(); bus.emit('sfx', 'tick'); } }, n));
     b.append(cv, row, el('div', { class: 'm', style: { color: 'var(--dim)', fontSize: '12px', margin: '2px 2px 6px' } }, 'Tap the map to set a waypoint. Drag to look around.'), row2);
