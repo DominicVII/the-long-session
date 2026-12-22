@@ -26,7 +26,7 @@ function bakeFrames(look, seed) {
 
 export class StreetCrowd {
   constructor(scene, quality = 100) {
-    this.scene = scene; this.max = Math.round(Math.min(320, quality * 2.4)); this.areas = []; this.peds = []; this.meshes = []; this.ready = false; this.t = 0;
+    this.scene = scene; this.max = Math.round(Math.min(320, quality * 2.4)); this.areas = []; this.peds = []; this.pins = []; this.meshes = []; this.ready = false; this.t = 0;
     this.mat = characterMaterial();
     // bake in idle time so the first frame does not stall
     const looks = Array.from({ length: LOOKS }, (_, i) => randomLook(9100 + i * 37, { fem: i % 2 === 1 }));
@@ -43,6 +43,11 @@ export class StreetCrowd {
   addArea(name, lanes, bounds, weight = 1) { const L = lanes.map(([x0, z0, x1, z1]) => ({ x0, z0, x1, z1, len: Math.hypot(x1 - x0, z1 - z0) })).filter((l) => l.len > 4); const tot = L.reduce((a, l) => a + l.len, 0); this.areas.push({ name, lanes: L, tot, bounds, weight }); }
   pickLane(A) { let r = Math.random() * A.tot; for (const l of A.lanes) { r -= l.len; if (r <= 0) return l; } return A.lanes[0]; }
   spawn(A, p) { const l = this.pickLane(A); p.l = l; p.u = Math.random(); p.dir = Math.random() < 0.5 ? 1 : -1; p.v = 1.05 + Math.random() * 0.55; p.side = (Math.random() - 0.5) * 2.2; p.look = Math.floor(Math.random() * this.frames.length); p.ph = Math.random(); p.stop = 0; p.area = A; p.off = 0; }
+  // the walker nearest you, if any is close enough to stop
+  nearest(pos, r = 1.9) { let best = null, bd = r * r; for (const p of this.peds) { if (p.x == null) continue; const d = (p.x - pos.x) ** 2 + (p.z - pos.z) ** 2; if (d < bd) { bd = d; best = p; } } return best; }
+  hold(p, on) { p.held = on; if (!on) p.stop = 0.5; }
+  gather(x, z, n, r = 2.2) { const g = { x, z, r, seed: Math.random() * 6, people: Array.from({ length: n }, () => Math.floor(Math.random() * 99)) }; this.pins.push(g); return g; }
+  disperse(g) { this.pins = this.pins.filter((q) => q !== g); }
   density(h) { return h < 5.5 ? 0.06 : h < 7 ? 0.35 : h < 9.5 ? 1 : h < 11.5 ? 0.7 : h < 14 ? 0.95 : h < 16.5 ? 0.7 : h < 19 ? 1 : h < 21.5 ? 0.55 : h < 23.5 ? 0.25 : 0.08; }
   update(dt, player, minute, rain = 0) {
     if (!this.ready) return;
@@ -58,16 +63,20 @@ export class StreetCrowd {
       // step round the player
       const ox = -dz, oz = dx, rx = px - (x + ox * (p.side + p.off)), rz = pz - (z + oz * (p.side + p.off)), d2 = rx * rx + rz * rz;
       if (d2 < 2.2) p.off += (rx * ox + rz * oz > 0 ? -1 : 1) * dt * 2.2; else p.off *= Math.exp(-dt * 0.6);
-      if (p.stop > 0) p.stop -= dt;
+      if (p.held) { p.stop = 1; } else if (p.stop > 0) p.stop -= dt;
       else { p.u += (p.dir * p.v * dt) / l.len; p.ph = (p.ph + p.v * dt / 1.55) % 1; if (Math.random() < dt * 0.012) p.stop = 3 + Math.random() * 9; }
       if (p.u > 1 || p.u < 0) { if (Math.random() < 0.6) this.spawn(A, p); else { p.dir *= -1; p.u = Math.min(1, Math.max(0, p.u)); } }
-      x += ox * (p.side + p.off); z += oz * (p.side + p.off);
+      x += ox * (p.side + p.off); z += oz * (p.side + p.off); p.x = x; p.z = z;
       // far away people are not drawn
       const fx = x - px, fz = z - pz; if (fx * fx + fz * fz > 180 * 180) continue;
       const f = p.stop > 0 ? FR : Math.floor(p.ph * FR) % FR, im = this.im[p.look][f], k = counts[p.look][f]++;
       if (k >= im.instanceMatrix.count) continue;
-      _q.setFromAxisAngle(UP, Math.atan2(dx * p.dir, dz * p.dir)); im.setMatrixAt(k, _m.compose(_v.set(x, 0.15, z), _q, _s));
+      _q.setFromAxisAngle(UP, p.held ? Math.atan2(px - x, pz - z) : Math.atan2(dx * p.dir, dz * p.dir)); im.setMatrixAt(k, _m.compose(_v.set(x, 0.15, z), _q, _s));
     }
+    // the gathered: people standing round something happening in the street
+    for (const g of this.pins) { if ((g.x - px) ** 2 + (g.z - pz) ** 2 > 200 * 200) continue;
+      g.people.forEach((q, n) => { const a = (n / g.people.length) * Math.PI * 2 + g.seed, r = g.r + (n % 2) * 0.5, x = g.x + Math.sin(a) * r, z = g.z + Math.cos(a) * r, L = q % this.frames.length, im = this.im[L][FR], k = counts[L][FR]++;
+        if (k >= im.instanceMatrix.count) return; _q.setFromAxisAngle(UP, Math.atan2(g.x - x, g.z - z)); im.setMatrixAt(k, _m.compose(_v.set(x, 0.15, z), _q, _s)); }); }
     this.im.forEach((fs, a) => fs.forEach((im, f) => { im.count = counts[a][f]; im.instanceMatrix.needsUpdate = true; }));
   }
 }
