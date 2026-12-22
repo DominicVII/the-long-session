@@ -121,7 +121,7 @@ export function startPlaces(G) {
     if (h !== lastH) { if (h === 15 || h === 16) redrawBoard(); lastH = h; }
     if (room !== lastRoom) {
       if (room === 'engine' && !G.talking) try { G.ui.toast(`The Engine: ${engineHello(G)}`, '', 7000); } catch (e) { }
-      if (room === 'academy' && !G.talking) try { const co = colloquium(G); if (co?.on && saidCo !== G.career.s.day) { saidCo = G.career.s.day; G.ui.toast(`The colloquium is in session: ${co.who.name} is arguing that ${co.mine}. ${co.against[0] ? co.against[0].name + ' has stood up to say otherwise.' : ''}`, '', 8000); } } catch (e) { }
+      if (room === 'academy' && !G.talking) try { const co = colloquium(G); if (co?.on && saidCo !== G.career.s.day) { saidCo = G.career.s.day; G.ui.toast(`The colloquium is in session: ${co.who.name} is arguing that ${co.mine}. ${co.against[0] ? co.against[0].name + ' has stood up to say otherwise.' : ''}`, '', 8000); setTimeout(() => { if (!G.ui.busy && !G.talking) import('./academy.js').then((m) => m.colloquiumScene(G)); }, 1800); } } catch (e) { }
       lastRoom = room;
     }
   }, 500);
