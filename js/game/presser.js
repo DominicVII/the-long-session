@@ -66,7 +66,7 @@ function choose(G, n, beats, today, r) {
 const OPEN = {
   friend: ['{A}, thank you.', '{A}, good {tod}.', '{A}, if I may.', '{A}, {outlet}.'],
   foe: ['{A}, {outlet}.', '{A}, a straight question, I hope for a straight answer.', '{A}, people are asking.', '{A}.', 'With respect, {A}.'],
-  money: ['{A}, {outlet}, on the numbers.', '{A}, follow the money for a moment.', '{A}.', '{A}, the markets are watching this.'],
+  money: ['{A}, {outlet}, on the numbers.', '{A}, who pays for it?', '{A}.', '{A}, the markets are watching this.'],
   towns: ['{A}, from {outlet}. My readers are a long way from this room.', '{A}, out in the towns they want to know.', '{A}.', '{A}, a question from the country.'],
 };
 const ASK = {

@@ -284,6 +284,15 @@ export function buildCity(B, M) {
     B.instance('frame', G.frame, 'gold', 220.45, 1.0, -27.5, Math.PI / 2); B.instance('canvas', G.canvas, 'paint', 220.47, 1.0, -27.5, Math.PI / 2);
     { const g = new THREE.CylinderGeometry(0.03, 0.12, 1.6, 10); g.translate(237.6, Y0 + 0.8, -26); B.addGeo(g, 'brass'); const sh = new THREE.CylinderGeometry(0.14, 0.26, 0.3, 14, 1, true); sh.translate(237.6, Y0 + 1.7, -26); B.addGeo(sh, 'paper'); B.light(237.6, 1.6, -26, 0xffd6a0, 5, 6, 'home'); }
     B.light(225, 3.8, -27.5, 0xffd6a0, 14, 10, 'home'); B.light(223, 3.8, -38, 0xffd6a0, 10, 8, 'home');
+    // a television in the sitting room: a walnut console on legs, the glass, the dial and two knobs, facing the sofa
+    { const tx = 232, tz = -26.4, ty = Y0;
+      for (const dx of [-0.48, 0.48]) for (const dz of [-0.2, 0.2]) B.box(tx + dx - 0.03, ty, tz + dz - 0.03, tx + dx + 0.03, ty + 0.28, tz + dz + 0.03, 'woodDark', { collide: false });
+      B.box(tx - 0.58, ty + 0.28, tz - 0.27, tx + 0.58, ty + 1.12, tz + 0.27, 'walnut'); P.addBox(tx - 0.6, ty, tz - 0.3, tx + 0.6, ty + 1.12, tz + 0.3, 'tv');
+      B.box(tx - 0.5, ty + 0.4, tz - 0.285, tx + 0.14, ty + 1.0, tz - 0.27, 'black', { collide: false, cast: false });
+      B.box(tx - 0.45, ty + 0.45, tz - 0.292, tx + 0.09, ty + 0.95, tz - 0.285, 'glass', { collide: false, cast: false });
+      B.box(tx + 0.22, ty + 0.4, tz - 0.285, tx + 0.52, ty + 1.0, tz - 0.27, 'burlap', { collide: false, cast: false });
+      for (const y of [0.85, 0.62]) B.box(tx + 0.33, ty + y, tz - 0.3, tx + 0.41, ty + y + 0.08, tz - 0.27, 'brass', { collide: false, cast: false });
+      B.spot({ kind: 'tv', x: tx, y: ty + 0.8, z: tz - 1.0, r: 2.2, room: 'home', label: 'Turn on the television' }); }
     B.spot({ kind: 'bed', x: 222.8, y: Y0 + 0.6, z: -39.5, r: 2.2, room: 'home', label: 'Turn in for the night' });
     B.spot({ kind: 'wardrobe', x: 224.2, y: Y0 + 1.0, z: -35.2, r: 1.8, room: 'home', label: 'Your wardrobe and the mirror' });
     B.light(231, 3.8, -31, 0xffd6a0, 22, 14, 'home');

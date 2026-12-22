@@ -388,6 +388,8 @@ export function galleryView(G) {
 }
 export async function watch(G, room, opt = {}) {
   const W = WATCH[room], S = G.proceedings; if (!W || !S) return;
+  // the head of the government does not watch the cabinet from the wall: it is their table, and they take the chair at its head
+  if (room === 'cabinet' && G.isHead) { stopWatch(G, true); const SC = await import('./scenes.js'); if (!G.career.goal('cabinet')?.done) return SC.cabinetScene(G); return SC.cabinetScene(G, { again: true }); }
   stopWatch(G, true);
   const s = G.career.s, member = !opt.public && room === 'committee' && ['house', 'senate'].includes(s.office);
   await G.ui.fade?.(true);
@@ -405,9 +407,11 @@ export async function watch(G, room, opt = {}) {
   box.append(t, lines, a); document.body.append(box);
   const title = () => { t.textContent = `${member ? 'Your seat on the dais' : W.seat} \u00b7 ${W.name} \u00b7 ${sitting(G, room) ? 'in session' : 'waiting for the sitting'}`; };
   title();
-  const add = (who, text) => { const d = document.createElement('div'); d.className = 'ln'; const b = document.createElement('b'); b.textContent = who ? who + ': ' : ''; d.append(b, text); lines.append(d); while (lines.children.length > 4) lines.firstChild.remove(); };
+  const add = (who, text, npc) => { const d = document.createElement('div'); d.className = 'ln'; const b = document.createElement('b'); b.textContent = who ? who + ': ' : '';
+    // the little square by the name: the speaker's party, in its colour, as the old sittings showed it
+    { const pk = npc?.p?.party || npc?.party, pt = pk && G.seed.parties?.[pk]; if (pt) { const sq = document.createElement('span'); sq.textContent = pk; sq.title = pt.name + (npc.p?.state ? ', ' + npc.p.state : ''); sq.style.cssText = `display:inline-block;min-width:30px;text-align:center;font:700 9.5px/15px var(--sans,system-ui);letter-spacing:.06em;color:#fff;background:${pt.color};border-radius:3px;margin-right:6px;vertical-align:1px`; d.append(sq); } } d.append(b, text); lines.append(d); while (lines.children.length > 4) lines.firstChild.remove(); };
   if (!sitting(G, room)) { const nx = nextSit(G, room); add('', nx != null ? `The room is empty. It sits at ${fmtH(nx)}.` : 'The room has risen for the day.'); }
-  const onBark = ({ npc, name, text, why }) => { if (why !== 'work' || !npc || npc.roomKey !== room) return; add(name, text); if (S.follow && npc.pos && !G.talking) G.camRig.setShot({ pos: S.camPos, look: { x: npc.pos.x, y: npc.pos.y + 1.35, z: npc.pos.z }, fov: 34 }, 0.9); };
+  const onBark = ({ npc, name, text, why }) => { if (why !== 'work' || !npc || npc.roomKey !== room) return; add(name, text, npc); if (S.follow && npc.pos && !G.talking) G.camRig.setShot({ pos: S.camPos, look: { x: npc.pos.x, y: npc.pos.y + 1.35, z: npc.pos.z }, fov: 34 }, 0.9); };
   const offBark = bus.on('bark', onBark);
   const btn2 = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = fn; a.append(b); return b; };
   const fb = btn2('The whole room', () => { S.follow = !S.follow; fb.textContent = S.follow ? 'The whole room' : 'Follow the speaker'; if (!S.follow) { S.view = null; S.camLook = { x: look[0], y: look[1], z: look[2] }; G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov: 46 }, 0.8); } });

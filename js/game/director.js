@@ -170,6 +170,7 @@ export class Director {
       case 'tshop': return import('../world/shopinterior.js').then((m) => m.enterShop(G, sp));
       case 'shopc': return import('../world/shopinterior.js').then((m) => m.counterScene(G));
       case 'shopg': return import('../world/shopinterior.js').then((m) => m.waresScene(G, sp));
+      case 'tv': return import('./pong.js').then((m) => m.tvScene(G));
       case 'shopx': return import('../world/shopinterior.js').then((m) => m.exitShop(G));
       case 'agency': return import('./casework.js').then((m) => m.agencyScene(G, sp));
       case 'station': return import('./cities.js').then((m) => m.stationScene(G, sp));

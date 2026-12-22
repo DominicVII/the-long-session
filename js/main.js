@@ -79,6 +79,9 @@ async function boot() {
   try { const SN = (seed.states || []).map((x) => x.n).filter(Boolean);
     for (const p of seed.people || []) { if (!p.state || !p.lines) continue; for (const k of Object.keys(p.lines)) { const v = p.lines[k]; if (typeof v !== 'string') continue;
       p.lines[k] = v.replace(new RegExp(`\\b(In|From|Back in|Back home in|We in|Us in|the people of|my people in|home in) (${SN.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'g'), (m0, pre, st) => (st === p.state ? m0 : `${pre} ${p.state}`)); } } } catch (e) { console.warn('homes', e); }
+  // which Congress sits: the one the save began in, moved on by every general election since
+  G.congressNo = () => { const e = G.career?.s?.election?.congress; return e ? e - 1 : (G.seed?.clock?.congress || 1); };
+  G.congressName = () => { const n = G.congressNo(), v = n % 100; return `${n}${v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'} Congress`; };
   G.seed = seed; G.baseSeed = base; saver.worldKey = worldKey(seed); holidaysFor(!!seed.from?.fresh);
   // what you are called follows the form of the state in the record: under the Crown you are the Sovereign
   const crown = /monarch|crown|king/i.test(seed.nation.form || '');
@@ -275,7 +278,7 @@ async function boot() {
       if ((r.save.world || saver.worldKey) !== saver.worldKey) { msg.textContent = 'That term was played in a different world. Load the original save it began from first, then this file.'; return; }
       try { localStorage.setItem('onu-next:save', JSON.stringify({ ...r.save, at: Date.now() })); location.reload(); } catch (e) { msg.textContent = 'This browser would not store the file.'; }
     });
-    if (firstVisit) { start.prepend(el('div', { class: 'meta', style: { width: '100%' } }, 'Your career starts on day 1, as a freshman Representative. First, who you are.')); fresh.className = 'btn primary'; }
+    if (firstVisit) { start.prepend(el('div', { class: 'meta', style: { width: '100%' } }, 'Your career starts on day 1 of the 1st Congress, as a freshman Representative. First, who you are.')); fresh.className = 'btn primary'; }
     const anyone = el('button', { class: 'btn small', onclick: () => G.playAs() }, 'Play as someone already here');
     start.append(fresh, anyone, nm, pty, el('button', { class: 'btn small', onclick: () => file.click() }, 'Load a save'), file, msg);
   }
@@ -283,7 +286,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222by'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222bz'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -665,6 +668,7 @@ async function boot() {
     }; }
   try { startOffices(G); } catch (e) { console.warn('offices', e); }
   try { startLives(G); } catch (e) { console.warn('lives', e); }
+  import('./game/pong.js').then((m) => { G.league = m; try { m.startLeague(G); } catch (e) { console.warn('league', e); } }).catch((e) => console.warn(e));
   import('./game/ties.js').then((m) => { G.ties = m; setTimeout(() => { try { m.startTies(G); } catch (e) { console.warn('ties', e); } }, 1500); }).catch((e) => console.warn(e));
   bus.on('newday', () => { if (!car.driving) car.place(city.carHome.x, city.carHome.y, city.carHome.z, city.carHome.yaw); clock.speed = 1; props.tidy(); saver.save('morning'); });
   bus.on('goal', () => { goalKey = ''; });
@@ -690,7 +694,7 @@ async function boot() {
     const s = G.career.s;
     const m = ((clock.minute % 1440) + 1440) % 1440;
     hTime.textContent = fmtTime(m);
-    { const dd = dateOf(clock.day, seed.clock.year0 || 1812); hDate.textContent = `Day ${clock.day} · ${dd.holiday ? dd.holiday.name : dd.weekday}`; if (G.festive) G.festive.set(dd.holiday); }
+    { const dd = dateOf(clock.day, seed.clock.year0 || 1812); hDate.textContent = `Day ${clock.day} · ${dd.holiday ? dd.holiday.name : dd.weekday} · ${G.congressName()}`; if (G.festive) G.festive.set(dd.holiday); }
     hWx.textContent = `${sky.label} · ${seed.wx?.t ?? 75}°`;
     hSpd.textContent = clock.speed > 1 ? `×${clock.speed}` : '';
     const rk = G.room?.key || null;
