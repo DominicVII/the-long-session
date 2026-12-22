@@ -6,72 +6,12 @@ import { G, flagTexture, partyFlagTexture, no7StandardTexture, oranje7Texture, i
 import { buildCharacter, bronzeMaterial, randomLook } from '../actors/rig.js';
 import { clamp, damp, lerp, rng } from '../util.js';
 import { weather } from './materials.js';
+import { buildForest } from './trees.js';
 
 const _v = new THREE.Vector3();
 
 // ---------- trees: instanced trunks + crowns with a wind sway in the vertex shader ----------
-export function buildTrees(scene, list, M) {
-  if (!list.length) return null;
-  const trunkGeo = G.tree(), crownGeo = lumpyCrown();
-  const sway = { uTime: weather.uTime, uWind: { value: 0.5 }, uDir: { value: new THREE.Vector2(0.8, 0.35) } };
-  const leaf = new THREE.MeshStandardMaterial({ color: 0x46663a, roughness: 0.82, metalness: 0, vertexColors: true });
-  leaf.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, sway);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uWind; uniform vec2 uDir;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        { vec4 ip = instanceMatrix * vec4(0.0,0.0,0.0,1.0); float ph = ip.x*0.31 + ip.z*0.17;
-          float h = max(0.0, position.y - 2.4);
-          float s = (sin(uTime*1.3 + ph) * 0.6 + sin(uTime*2.9 + ph*1.7) * 0.25 + sin(uTime*6.1 + position.x*2.0 + ph) * 0.06) * uWind;
-          transformed.x += uDir.x * (s * 0.09 * h + uWind * 0.05 * h); transformed.z += uDir.y * (s * 0.09 * h + uWind * 0.05 * h);
-          transformed.y -= abs(s) * 0.02 * h; }`);
-  };
-  leaf.customProgramCacheKey = () => 'leafSway';
-  // chunk the forest so the camera only draws the trees in front of it
-  const cells = new Map();
-  for (const t of list) { const k = Math.floor(t.x / 90) + ',' + Math.floor(t.z / 90); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); }
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
-  const r = rng(77), meshes = [];
-  for (const group of cells.values()) {
-    const trunks = new THREE.InstancedMesh(trunkGeo, M.bark, group.length);
-    const crowns = new THREE.InstancedMesh(crownGeo, leaf, group.length);
-    group.forEach((t, i) => {
-      q.setFromAxisAngle(_v.set(0, 1, 0), r() * Math.PI * 2);
-      const k = t.s * (0.85 + r() * 0.3);
-      s.set(k, k * (0.9 + r() * 0.25), k); p.set(t.x, t.y || 0, t.z);
-      m.compose(p, q, s); trunks.setMatrixAt(i, m); crowns.setMatrixAt(i, m);
-      c.setHSL(0.24 + r() * 0.06, 0.35 + r() * 0.2, 0.75 + r() * 0.3); crowns.setColorAt(i, c);
-    });
-    for (const im of [trunks, crowns]) { im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); meshes.push(im); }
-  }
-  return { meshes, sway, count: list.length };
-}
-
-function lumpyCrown() {
-  // several displaced blobs with vertex colour (darker underneath, lighter at the top)
-  const parts = [], r = rng(5);
-  const blobs = [[0, 4.2, 0, 2.2], [0.9, 5.3, 0.4, 1.6], [-0.9, 5.0, -0.5, 1.5], [0.2, 6.1, -0.2, 1.2], [-0.3, 3.6, 0.9, 1.4]];
-  for (const [x, y, z, rad] of blobs) {
-    const g = new THREE.IcosahedronGeometry(rad, 2); const P = g.attributes.position;
-    const seed = r() * 10;
-    for (let i = 0; i < P.count; i++) {
-      _v.set(P.getX(i), P.getY(i), P.getZ(i)); const n = _v.clone().normalize();
-      const d = 1 + 0.16 * Math.sin(n.x * 5.1 + seed) * Math.sin(n.y * 4.3 + seed * 2) * Math.sin(n.z * 6.7 + seed) + 0.08 * Math.sin(n.x * 13 + n.z * 11 + seed);
-      _v.multiplyScalar(d); P.setXYZ(i, _v.x + x, _v.y * 0.85 + y, _v.z + z);
-    }
-    g.computeVertexNormals(); parts.push(g.index ? g.toNonIndexed() : g);
-  }
-  const merged = mergeList(parts);
-  const P = merged.attributes.position, col = new Float32Array(P.count * 3);
-  for (let i = 0; i < P.count; i++) { const y = P.getY(i), k = clamp((y - 2.4) / 4.6, 0, 1); const v = 0.45 + k * 0.55; col[i * 3] = v * 0.92; col[i * 3 + 1] = v; col[i * 3 + 2] = v * 0.8; }
-  merged.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  return merged;
-}
-function mergeList(list) {
-  let n = 0; for (const g of list) n += g.attributes.position.count;
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let o = 0;
-  for (const g of list) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); return g;
-}
+export function buildTrees(scene, list, M, opts) { return buildForest(scene, list, M, opts); }
 
 // ---------- flags ----------
 export function buildFlags(scene, M, nationFlag, cityFlags, capitol, partyColors, form) {

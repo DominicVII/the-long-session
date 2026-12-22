@@ -33,6 +33,35 @@ export function buildCity(B, M) {
     B.instance('lampPost', G.lampPost, 'iron', x, y, z, 0); B.instance('lampHead', G.lampHead, 'lampGlow', x, y, z, 0, 1, 1, 1, false);
     P.addCyl(x, z, 0.16, y, y + 4, 'post'); out.lamps.push({ x, y: y + 3.7, z }); B.light(x, y + 3.6, z, 0xffcf8a, 18, 16, 'street');
   };
+  // a cast-iron quay railing along z at x: square posts with ball finials, a moulded top rail, a foot rail, and between
+  // them close bars (drawn as a cut-out sheet so a kilometre of it costs two triangles a panel). Solid to walk into.
+  const barsMat = (() => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d');
+    x.clearRect(0, 0, 64, 64); x.fillStyle = '#fff'; x.fillRect(26, 0, 12, 64);              // one bar per tile
+    x.beginPath(); x.arc(32, 8, 9, 0, Math.PI * 2); x.fill();                               // a collar near the top
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true;
+    return new THREE.MeshStandardMaterial({ color: 0x1b1d1f, alphaMap: t, alphaTest: 0.5, side: THREE.DoubleSide, metalness: 0.55, roughness: 0.5 });
+  })();
+  const railing = (x, za, zb, y = 0.15) => {
+    if (zb - za < 0.5) return;
+    P.addBox(x - 0.08, y, za, x + 0.08, y + 1.1, zb, 'rail');
+    B.box(x - 0.045, y + 1.0, za, x + 0.045, y + 1.07, zb, 'iron', { collide: false, cast: false });
+    B.box(x - 0.06, y + 1.07, za, x + 0.06, y + 1.1, zb, 'iron', { collide: false, cast: false });
+    B.box(x - 0.035, y + 0.12, za, x + 0.035, y + 0.17, zb, 'iron', { collide: false, cast: false });
+    for (let z = za; z <= zb + 0.01; z += 2.4) {
+      B.instance('qrail:post', () => new THREE.BoxGeometry(0.1, 1.12, 0.1).translate(0, 0.56, 0), 'iron', x, y, z, 0, 1, 1, 1, false);
+      B.instance('qrail:ball', () => new THREE.SphereGeometry(0.065, 10, 8).translate(0, 1.18, 0), 'iron', x, y, z, 0, 1, 1, 1, false);
+    }
+    const L = zb - za, g = new THREE.PlaneGeometry(L, 0.83); g.rotateY(Math.PI / 2); g.translate(x, y + 0.585, (za + zb) / 2);
+    const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * L / 0.13);
+    const m = new THREE.Mesh(g, barsMat); m.userData.zone = 'out'; m.castShadow = false; B.extra.push(m);
+  };
+  // the quay's edge: a coping course of big dressed stones, iron bollards for the boats, and the dark tide line on the wall
+  const coping = (x, za, zb, dir) => {
+    // dir points inland from the water's edge at x; the stones overhang the wall by a hand's breadth
+    B.box(Math.min(x - dir * 0.12, x + dir * 0.6), 0.15, za, Math.max(x - dir * 0.12, x + dir * 0.6), 0.25, zb, 'ashlar', { collide: false });
+    B.box(Math.min(x - dir * 0.13, x), -1.75, za, Math.max(x - dir * 0.13, x), -1.15, zb, 'woodDark', { collide: false, cast: false });   // the tide line
+  };
   const tree = (x, z, s = 1, y = 0) => { out.trees.push({ x, y, z, s }); P.addCyl(x, z, 0.28 * s, y, y + 3, 'tree'); };
   // a proper shopfront: stall riser, display windows with mullions, a recessed door, a fascia for the sign, an awning,
   // upper storeys with sills and lintels, pilasters and a cornice. `front` is the face's z (or x when ax is 'x'); `side`
@@ -187,7 +216,8 @@ export function buildCity(B, M) {
     B.box(x0, -6, -300, x1, -4.5, 300, 'concrete', { tag: 'canalbed', cast: false });
     const g = new THREE.PlaneGeometry(x1 - x0, 600, 1, 1); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, water, 0); B.addGeo(g, 'water', false);
     for (const z of [-120, 0, 120]) { B.box(x0 - 4, -0.4, z - 7, x1 + 4, 0.15, z + 7, 'ashlar', { tag: 'bridge' }); B.box(x0 - 4, -2.2, z - 7, x1 + 4, -0.4, z + 7, 'ashlar', { collide: false }); road(x0 - 4, z - 6, x1 + 4, z + 6); }
-    for (const x of [x0 - 0.5, x1 + 0.5]) { for (const [za, zb] of [[-300, -127], [-113, -7], [7, 113], [127, 300]]) { B.box(x - 0.08, 0.15, za, x + 0.08, 1.1, zb, 'iron', { tag: 'rail' }); } }
+    for (const x of [x0 - 0.5, x1 + 0.5]) { for (const [za, zb] of [[-300, -127], [-113, -7], [7, 113], [127, 300]]) railing(x, za, zb); }
+    for (const [za, zb] of [[-300, -127], [-113, -7], [7, 113], [127, 300]]) { coping(x0, za, zb, -1); coping(x1, za, zb, 1); }
     for (const z of [-120, 0, 120]) for (const zz of [z - 7.1, z + 7.1]) B.box(x0 - 4, 0.15, zz - 0.1, x1 + 4, 1.0, zz + 0.1, 'ashlar', { tag: 'rail' });
     B.room('canal', 'The Canal', 'Water under the avenue', x0 - 4, -300, x1 + 4, 300, -6, 20, { indoor: false, surface: 'stone' });
   }
@@ -524,7 +554,9 @@ export function buildCity(B, M) {
     B.box(E.river0 + 5.9, 0.6, -14, E.river0 + 6.1, 1.6, 14, 'woodDark', { tag: 'rail' });
     // the quay rails, open where the bridges land
     const BR = [[-14, 14], [41, 59], [147, 153]];
-    for (const x of [E.river0, E.river1 + 0.1]) { let z = -300; for (const [a, b] of [...(x === E.river0 ? BR : BR.slice(1)), [300, 300]]) { if (a - z > 0.5) B.box(x - 0.1, 0.15, z, x + 0.1, 1.2, a, 'iron', { tag: 'rail' }); z = b; } }
+    for (const x of [E.river0, E.river1 + 0.1]) { let z = -300; for (const [a, b] of [...(x === E.river0 ? BR : BR.slice(1)), [300, 300]]) { if (a - z > 0.5) railing(x, z, a); z = b; } }
+    coping(E.river0, -300, -14, -1); coping(E.river0, 14, 41, -1); coping(E.river0, 59, 147, -1); coping(E.river0, 153, 300, -1);
+    coping(E.river1, -300, 41, 1); coping(E.river1, 59, 147, 1); coping(E.river1, 153, 300, 1);
     // Kings Bend Bridge: Water Street over the river to the east bank, on two stone piers
     B.box(E.river0, -0.7, 41, E.river1, -0.3, 59, 'ashlar'); B.box(E.river0, -0.3, 45, E.river1, 0.02, 55, 'asphalt', { tag: 'road', cast: false });
     B.box(E.river0, -0.3, 41, E.river1, 0.15, 45, 'concrete', { tag: 'walk', cast: false }); B.box(E.river0, -0.3, 55, E.river1, 0.15, 59, 'concrete', { tag: 'walk', cast: false });
@@ -556,6 +588,7 @@ export function buildCity(B, M) {
         buildTown(B, M, { name: 'Esopus Heights', style: 'dutch_gable', seed: 544, xs: [1000, 1066], zs: [-250, -180], floors: [2, 3] }),
       ];
       out.towns = T; out.agencies = {};
+      for (const t of T) for (const tr of t.trees) out.trees.push({ x: tr.x, y: tr.y, z: tr.z, s: (tr.s || 1) * (tr.street ? 0.85 : 1), kind: tr.street ? 2 + (Math.abs(Math.round(tr.x + tr.z)) % 2) : undefined });
       for (const t of T) { for (const sp of t.spots) B.spot({ ...sp, room: 'district' }); Object.assign(out.agencies, t.pois); out.traffic.push(...t.traffic.slice(0, 3)); t.lamps.forEach((l, k) => { if (k % 2 === 0) B.light(l.x, 3.6, l.z, 0xffcf8a, 16, 15, 'street'); }); }
       for (const c of civic) if (c.agencies) for (const a of c.agencies) out.agencies[a] = { ...(out.agencies[c.key] || {}), key: c.key, label: c.label };
       out.crowd = [{ name: 'esopus', lanes: [...T.flatMap((t) => t.lanes), [892, -12, 1070, -12], [892, 12, 1070, 12], [1015, -160, 1015, -14], [1033, -160, 1033, -14], [1114, -290, 1114, 290], [1118, -290, 1118, 290], [1080, 43, 1112, 43], [1080, 57, 1112, 57], [1080, 150, 1112, 150]], bounds: { x0: 870, x1: 1420, z0: -300, z1: 300 } }];

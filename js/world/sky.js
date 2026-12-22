@@ -220,7 +220,7 @@ export class Sky {
     // wet surfaces dry slowly after rain
     const wetT = W.rain > 0.1 ? 1 : 0;
     weather.uWet.value = damp(weather.uWet.value, wetT, wetT ? 0.6 : 0.03, dt);
-    weather.uTime.value = time;
+    weather.uTime.value = time; weather.uRain.value = W.rain; weather.uWind.value = this.wind;
 
     // environment map: outdoor sky captured when it changed enough; indoor uses the warm room
     const wq = Math.round(W.cloud * 10) + Math.round(night * 10) * 11;
