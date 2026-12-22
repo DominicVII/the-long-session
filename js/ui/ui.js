@@ -36,7 +36,21 @@ export class UI {
   bars(on) { this.lb.classList.toggle('on', !!on); }
 
   // the conversation panel. o: {name, role, rel, line, you, choices:[{t, dis, sub}]} → resolves with the index picked
-  say(o) {
+  // every conversation is free: a scripted scene keeps its choices, and you can also say anything in your own words.
+  // The one speaking answers you as themselves, and the scene goes on from where it was.
+  async say(o) {
+    try { this.onLine?.(o); } catch (e) { /* the voice is a nicety */ }
+    if (o.ask || !o.name || !this.freeTalk) return this.sayRaw(o);
+    let cur = o;
+    for (;;) {
+      const r = await this.sayRaw({ ...cur, ask: 'Or say it in your own words\u2026' });
+      if (typeof r === 'number' || r == null) return r;
+      const reply = await this.freeTalk(o, r.text).catch(() => null);
+      cur = { ...o, you: `You: ${r.text}`, line: reply || '\u2026' };
+      try { this.onLine?.(cur); } catch (e) { /* */ }
+    }
+  }
+  sayRaw(o) {
     this.micKeys();
     const d = this.dEl; clear(d); this.open('dialog');
     const hd = el('div', { class: 'hd' }, el('span', { class: 'nm' }, o.name || ''), o.role ? el('span', { class: 'rl' }, o.role) : null, o.rel != null ? el('span', { class: 'rel' }, o.rel) : null);

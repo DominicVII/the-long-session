@@ -1,0 +1,49 @@
+// Speaking aloud to the room: you say it, everyone in earshot hears it. Heads come round, people standing turn to
+// you, and when you finish the room answers in its own way: applause, a murmur, a heckle, and one or two who
+// answer you out loud, in their own voices and from where they stand.
+import { bus, clamp, rng } from '../util.js';
+
+const WARM = /\b(thank|together|people|families|work|bread|peace|future|freedom|republic|union|serve|promise|help|home|children|honest|fair|justice|hope|build)\w*/gi;
+const COLD = /\b(traitor|shut|fool|idiot|liar|hate|stupid|coward|crush|destroy|punish|silence|enemy|enemies)\w*/gi;
+const LEAN = [[/\b(tax cut|market|business|trade|enterprise)\w*/gi, 0], [/\b(law and order|police|order|security)\b/gi, 1], [/\b(army|defen[cs]e|war|soldier|navy)\w*/gi, 2], [/\b(relief|welfare|pension|poor|hungry|wages|union)\w*/gi, 3]];
+
+function score(said) {
+  const w = (said.match(WARM) || []).length, c = (said.match(COLD) || []).length;
+  const axis = [0, 0, 0, 0]; for (const [re, i] of LEAN) axis[i] += (said.match(re) || []).length;
+  return { tone: clamp((w - c * 1.6) / 4, -1, 1), axis, long: clamp(said.split(/\s+/).length / 60, 0, 1) };
+}
+
+export function roomAddress(G, said, player) {
+  const cast = G.cast, C = G.career, s = C.s, you = G.seed.you, P = player.body.pos;
+  const room = G.B.roomAt?.(P.x, P.y + 0.6, P.z)?.key || null;
+  const near = cast.list.filter((n) => n.shown && n.state !== 'gone' && n.pos.distanceTo(P) < (room ? 22 : 14) && (!room || n.roomKey === room || n.pos.distanceTo(P) < 8));
+  if (!near.length) { G.ui.toast(`You say aloud: \u201c${said}\u201d. Nobody is near enough to hear it.`, '', 5000); C.note(`Said aloud to nobody: \u201c${said.slice(0, 100)}\u201d`); return; }
+  const sc = score(said), hear = 2.5 + said.length * 0.045, r = rng('addr:' + s.day + said.length);
+  G._hush = performance.now() + hear * 1000 + 6000;   // the room falls quiet to hear you, and to answer
+  bus.emit('bark', { name: you.name, text: said, why: 'you' });
+  const rx = near.map((n) => {
+    const p = n.p || {}, mine = p.party && p.party === you.party, rel = (C.rel(p.id ?? -1)[0] || 0) / 100;
+    let v = sc.tone * 0.6 + (mine ? 0.25 : p.party ? -0.12 : 0.05) + rel * 0.4 + (s.approval - 50) / 200 + (r() - 0.5) * 0.3;
+    for (let i = 0; i < 4; i++) if (sc.axis[i] && p.pos) v += Math.sign(p.pos[i] || 0) * Math.sign((you.pos?.[i] ?? p.pos[i]) || 0) * 0.08 * sc.axis[i];
+    n.listenT = hear + 4; return { n, v };
+  });
+  const avg = rx.reduce((a, x) => a + x.v, 0) / rx.length;
+  setTimeout(() => {
+    for (const { n, v } of rx) { if (v > 0.2) n.clapT = 1.5 + v * 2.5; if (n.p?.id != null) C.bumpRel(n.p.id, Math.round(v * 3)); }
+    const howl = avg > 0.35 ? 'The room applauds.' : avg > 0.1 ? 'Some applause, and a murmur under it.' : avg > -0.15 ? 'A murmur. Nobody is sure yet what to make of it.' : 'Silence, then a voice from the back.';
+    bus.emit('bark', { name: '', text: howl, why: 'room' }); bus.emit('sfx', avg > 0.1 ? 'applause' : 'murmur');
+    // one or two answer, the ones who feel it most
+    const loud = rx.filter((x) => x.n.p).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, near.length > 6 ? 2 : 1);
+    loud.forEach(({ n, v }, i) => setTimeout(() => {
+      const rr = rng('ans:' + (n.p?.name || n.name) + said.length), P2 = (a) => a[Math.floor(rr() * a.length)];
+      const fb = v > 0.45 ? P2(['Hear, hear. Say it again louder, so the back rows have it.', 'Hear, hear!', 'That is the first thing said in here this week worth saying.', 'Yes! Put that in the record.']) : v > 0.15 ? P2(['Well said. Now let us see it written down.', 'Fine. I will hold you to it.', 'Good. Now do it.']) : v > -0.15 ? P2(['Fine words. What does it cost, and who pays?', 'And how, exactly?', 'We have all heard speeches.']) : v > -0.45 ? P2(['We have heard that before, and the bread is still dear.', 'Tell it to the county.', 'Words. Always words.']) : P2(['Sit down. You do not speak for this room.', 'Shame!', 'Not in my name.']);
+      const go = (t) => { n.listenT = 0; n.speak?.(Math.min(6, 1 + t.length * 0.045)); bus.emit('bark', { npc: n, name: n.p?.name || n.name, text: t, why: 'answer' }); };
+      const L = G.livetalk;
+      if (L?.up && !L.busy) L.line(n, `${you.name} (${G.address}) has just said aloud to the whole room, where you are: "${said}"\nYou heard it with everyone else. Answer out loud from where you are, in one or two sentences, in your own voice and from your own views; ${v > 0.2 ? 'you are moved by it' : v < -0.2 ? 'you disagree' : 'you are unconvinced'}.`, fb).then((a) => go(a?.text || fb)).catch(() => go(fb));
+      else go(fb);
+    }, 1200 + i * 4200));
+    C.nudge('standing', clamp(avg * 2 * (0.5 + sc.long), -2, 2), 0, 100);
+    C.note(`Spoke aloud to ${room ? 'the room' : 'the people near you'} (${near.length} heard): \u201c${said.slice(0, 140)}\u201d ${howl}`);
+    if (near.length >= 8) C.wire(`${you.name} speaks to ${room === 'floor' ? 'the House' : room === 'senate' ? 'the Senate' : 'a crowd'}: \u201c${said.slice(0, 70)}${said.length > 70 ? '\u2026' : ''}\u201d`);
+  }, hear * 1000);
+}
