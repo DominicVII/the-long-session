@@ -8,6 +8,18 @@ const LSW = 'onu-next:world', BUNDLED = 'o|541|Dominic Z. Taylor';
 const VERSION = 1;
 const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 const caps = (name) => (window.claude?.use ? window.claude.use(name) : Promise.resolve(null));
+// the download permission is asked for once, at load, so it is ready by the time you press the button
+let _dl, _dlP = null;
+const dlCap = () => (_dlP ||= caps('downloads').then((d) => (_dl = d || null)).catch(() => (_dl = null)));
+setTimeout(dlCap, 0);
+// an ordinary browser download, where the page is allowed one (the repository copy, a local copy, most browsers)
+function blobDownload(name, data) {
+  try {
+    const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; a.rel = 'noopener'; a.style.display = 'none';
+    document.body.append(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000); return true;
+  } catch (e) { return false; }
+}
 
 export class Saver {
   constructor(G) {
@@ -150,14 +162,17 @@ export class Saver {
   // ---- files
   async exportFile() {
     const snap = this.snapshot(); if (!snap) return { ok: false, why: 'nothing to save' };
-    const dl = await timeout(caps('downloads'), 8000).catch(() => null);
     const name = `one-nation-next-day-${snap.day}.json`;
     const data = JSON.stringify(snap, null, 1);
+    // inside Claude: the platform's own save dialog (ready from load; waited on a while longer if not yet)
+    const dl = _dl !== undefined ? _dl : window.claude?.use ? await timeout(dlCap(), 25000).catch(() => null) : null;
     if (dl) {
       try { await dl.save({ filename: name, data }); return { ok: true }; }
-      catch (e) { return { ok: false, why: e?.message || 'the download was not saved' }; }
+      catch (e) { if (!window.claude?.use) blobDownload(name, data); return { ok: false, why: e?.message || 'the download was declined', data, name }; }
     }
-    return { ok: false, why: 'downloads are not available in this view', data, name };
+    // anywhere else: the browser's own download
+    if (!window.claude?.use && blobDownload(name, data)) return { ok: true, data, name };
+    return { ok: false, why: 'this view does not allow downloads', data, name };
   }
   parse(text) {
     let v; try { v = JSON.parse(text); } catch (e) { return { ok: false, why: 'That file is not a saved term (it is not JSON).' }; }

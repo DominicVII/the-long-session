@@ -1,3 +1,4 @@
+import * as U from '../util.js';
 // The Wire along the bottom of the screen, as the original had it: tagged headlines that move in readable steps
 // (Floor, Money, Standings, Mood, Union, Guilder, Abroad, Bread, Dead, Diary, Wire, Rumour, Broadcast, Town),
 // written from the live state of the country, never from a fixed list. The organizations that put money behind
@@ -55,7 +56,8 @@ export function headlines(G) {
   tr(() => { const sts = (G.seed.states || []).filter((x) => x.unrest != null).sort((a, b) => b.unrest - a.unrest); const h = sts[0]; if (h) add('Union', `${h.n} unrest at ${Math.round(h.unrest)}${h.unrest > 66 ? ' \u2014 the governor wants federal help' : ''}`); });
   tr(() => { const E = s.eco; if (!E) return; add('Guilder', `${(E.unemp * 100).toFixed(1)}% out of work \u00b7 wages ${E.wage.toFixed(2)} of an ordinary year${E.why?.[0]?.t ? ' \u00b7 ' + E.why[0].t : ''}`); });
   tr(() => add('Bread', `A loaf is ${Number(s.bread).toFixed(2)}${(G.sky?.w?.rain ?? 0) > 0.3 ? ' \u00b7 rain on the river' : ''}`));
-  tr(() => { const W = G.seed.world || {}; if (W.war) add('Abroad', `${W.foe || 'The Reach'}: ${W.t || 'the frost war goes on'}`); if (W.dead) add('Dead', `${Number(W.dead).toLocaleString('en-US')} named and unnamed in the frost war`); });
+  tr(() => { const W = G.seed.world || {}; if (W.war) add('War', `${U.warName(W).replace(/^t/, 'T')} on the northern border goes on`); if (W.war && W.dead) add('War dead', `${Number(W.dead).toLocaleString('en-US')} named and unnamed, in ${U.warName(W)}`); });
+  tr(() => { const w = G.sky?.w; if (w?.name) add('Weather', `${w.name}${G.seed.world?.last && /frost|harvest|rain|flood|drought/i.test(G.seed.world.last) ? ' \u00b7 ' + G.seed.world.last : ''}`); });
   tr(() => { const d = s.dip; for (const n of (d?.news || []).slice(-2)) add('Abroad', n.t || n); });
   tr(() => { const m = G.seed.market && s.mkt; if (!m) return; const st = Object.entries(s.mkt.stocks).filter(([, x]) => !x.gone && x.day?.length > 1).map(([k, x]) => [k, (x.px - x.day[0]) / x.day[0]]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0]; if (st && Math.abs(st[1]) > 0.004) add('Exchange', `${st[0].toUpperCase()} ${st[1] > 0 ? 'up' : 'down'} ${(Math.abs(st[1]) * 100).toFixed(1)}% on the day`); });
   tr(() => { const now = ((G.clock.minute % 1440) + 1440) % 1440 / 60; const e = (s.events || []).find((x) => x.state === 'pending' && x.hour >= now); if (e) add('Diary', `${e.t} at ${fmtTime(e.hour * 60)}`); });
@@ -63,6 +65,7 @@ export function headlines(G) {
   tr(() => { const ppl = (G.seed.people || []).filter((p) => p.traits && p.traits.loyalty < 34 && p.kind !== 'civ'); const p = ppl[(s.day * 7) % Math.max(1, ppl.length)]; if (p) add('Rumour', `Talk that ${p.name} is unhappy where they sit`); });
   tr(() => { if (s.money?.treasury != null) add('Treasury', `${fmtG(s.money.treasury)} in the treasury`); });
   tr(() => { if (s.cast) add('Broadcast', s.cast); });
+  tr(() => (s.corridor || []).filter((x) => !x.live && x.d === s.day).slice(0, 3).forEach((x) => add('Corridor', x.t)));
   // dedupe
   const seen = new Set(); return H.filter(([, t]) => { const k = t.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
 }

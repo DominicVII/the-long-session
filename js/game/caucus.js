@@ -40,6 +40,12 @@ export async function caucusScene(G) {
   const mouse = PM.roomMouse(G, { pos: EYE, look: ROOM, fov: 52, whileTalking: true, hint: 'click: they will turn to you after this item', only: (n) => ppl.includes(n),
     pick: (n) => { asked = n; ui.toast(`You catch ${n.name.split(' ')[0]}\u2019s eye. They will turn to you when this is done.`, '', 3500); } });
   const vb = el('button', { class: 'btn small', style: { position: 'fixed', top: '14px', left: '50%', transform: 'translateX(-50%)', zIndex: 40 }, onclick: () => flip() }, el('kbd', null, 'V'), ' The view over the room');
+  G._meeting = 'caucus';
+  const rb = el('button', { class: 'btn small', style: { position: 'fixed', top: '14px', left: 'calc(50% + 150px)', zIndex: 40 }, onclick: () => import('../ui/reader.js').then((m) => m.toggleReader(G)) }, el('kbd', null, 'B'), ' Read the bill');
+  document.body.append(rb);
+  const SS = await import('./sessionspeech.js');
+  const sbx = el('div', { style: { position: 'fixed', top: '52px', left: '50%', transform: 'translateX(-50%)', width: 'min(560px, 92vw)', zIndex: 40, color: '#f0e6d2' } }, SS.speakBox(G, 'caucus', { people: ppl }));
+  document.body.append(sbx);
   document.body.append(vb);
   const flip = () => { eyes = !eyes; mouse.setPos(eyes ? EYE : OVER, eyes ? 52 : 44); vb.lastChild.textContent = eyes ? ' The view over the room' : ' Through your own eyes'; G.camRig.setShot({ pos: mouse.pos, look: G.camRig.shot?.look || ROOM, fov: eyes ? 52 : 44 }, 0.6); };
   const vkey = (e) => { if (e.code !== 'KeyV') return; const t = e.target; if (t && /INPUT|TEXTAREA/.test(t.tagName)) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.type === 'keydown' && !e.repeat) flip(); };
@@ -125,7 +131,7 @@ export async function caucusScene(G) {
     if (sore) await hear(sore, pick([`Other business. Some of us were not asked before the act was written. Next time, ask.`, `Other business: the committee seats. Some states have three and some have none. I will not say which; you can count.`, `Other business: we read about this act in the Record before we read it here. That is not how a party works.`], r));
     const c2 = cnt();
     await hear(chairN, `Then we stand ${c2.aye} for in the House, ${c2.need} needed. The caucus is adjourned. Go and find your members.`, [{ t: 'Adjourn' }]);
-  } finally { mouse.stop(); vb.remove(); window.removeEventListener('keydown', vkey, true); window.removeEventListener('keyup', vkey, true); }
+  } finally { mouse.stop(); vb.remove(); rb.remove(); sbx.remove(); G._meeting = null; import('../ui/reader.js').then((m) => { if (m.readerOpen()) m.toggleReader(G); }); window.removeEventListener('keydown', vkey, true); window.removeEventListener('keyup', vkey, true); }
   ui.endTalk();
   C.note(`The ${pname} caucus met on the ${b.title}.`); C.wire(`${pname} meets behind closed doors on the ${b.title}`, 'The Republic Record');
   await ui.fade(true);

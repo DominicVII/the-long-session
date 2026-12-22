@@ -27,7 +27,7 @@ export async function liveTalkPanel(G) {
           p('1. Easiest: in the game folder, run Fix Ollama.bat and leave its window open. It opens a bridge that this page is allowed to use.'),
           p('2. Or tell Ollama to trust this page. In a Command Prompt, run this, then quit Ollama from the tray (the ^ by the clock) and start it again:'), copy(`setx OLLAMA_ORIGINS "${d.origin}"`));
       } else if (nomodel) {
-        body.append(h2('Ollama is there, but it has no model'), p('Download the one the game speaks with. In a Command Prompt:'), copy('ollama pull llama3.2:3b'));
+        body.append(h2('Ollama is there, but it has no model'), p('Download the one the game speaks with. In a Command Prompt:'), copy('ollama pull qwen3:4b'));
       } else {
         body.append(h2('Nothing is answering on this machine'), p('Ollama is not running, or the browser is not letting this page reach it.'),
           p('1. Start Ollama (it sits in the tray by the clock), or run Fix Ollama.bat from the game folder and leave its window open.'),
