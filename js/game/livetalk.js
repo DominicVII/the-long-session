@@ -22,7 +22,13 @@ export class LiveTalk {
     this.cfg = { on: true, url: '', model: '', ...c };
   }
   // stop waiting for an answer that is not coming
-  abort() { try { this._ctl?.abort(); } catch (e) { /* */ } this.busy = false; }
+  abort() { this._stopped = true; try { this._ctl?.abort(); } catch (e) { /* */ } this.busy = false; }
+  // a conversation goes first: background talk (the corridor, the panel on the screen) is set aside for it, and it
+  // waits for the model to be free rather than giving up
+  async waitFree() {
+    if (this.busy && this._job === 'bg') { try { this._ctl?.abort(); } catch (e) { /* */ } }
+    while (this.busy) await new Promise((r) => setTimeout(r, 120));
+  }
   save() { try { localStorage.setItem(LS, JSON.stringify(this.cfg)); } catch (e) { /* off */ } }
   set(patch) { Object.assign(this.cfg, patch); this.up = null; this.base = null; this.downUntil = 0; this.refused = 0; this.save(); }
   get status() { return !this.cfg.on ? 'Switched off' : this.up ? `Connected · ${this.model}` : this.up === false ? (this.why || 'Not connected') : 'Not checked yet'; }
@@ -85,14 +91,18 @@ export class LiveTalk {
     return all;
   }
   async _once(messages, { max, temp, ms, model, onText }) {
-    const c = new AbortController(), t = setTimeout(() => c.abort(), ms); this._ctl = c;
+    // ms is how long the model may fall silent, not how long the whole answer may take: a slow answer that is still
+    // coming is never cut off. The first word may take longer (a large model loading). ms 0: no limit at all.
+    const c = new AbortController(); let t = null; this._ctl = c;
+    const arm = (w) => { if (!ms) return; clearTimeout(t); t = setTimeout(() => c.abort(), w); };
+    arm(Math.max(ms, 120000));
     try {
       const r = await fetch(this.base + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: c.signal,
         body: JSON.stringify({ model: model || this.model, messages, stream: true, think: false, options: { temperature: temp, num_predict: max, repeat_penalty: 1.18 } }) });
       if (!r.ok) { let em = ''; try { em = cut((await r.json()).error, 160); } catch (e) { /* */ } throw new Error('Ollama answered with an error' + (em ? ': ' + em : '')); }
       const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', out = '', reason = '';
       for (;;) {
-        const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true });
+        const { done, value } = await rd.read(); if (done) break; arm(ms); buf += dec.decode(value, { stream: true });
         let i; while ((i = buf.indexOf('\n')) >= 0) {
           const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!ln) continue;
           try { const j = JSON.parse(ln); if (j.message?.content) { out += j.message.content; onText?.(out); } if (j.done) reason = j.done_reason || ''; } catch (e) { /* a partial line */ }
@@ -152,9 +162,14 @@ export class LiveTalk {
 
   // a line of their own, unprompted (a greeting, a remark in passing, what is on their mind): live when the model
   // is there and free, else the line the record gives them
-  async line(n, instruction, fallback, onText = null, ms = 12000, max = 90) {
-    if (!this.cfg.on || this.busy || !(await this.probe())) return { live: false, text: fallback };
-    this.busy = true;
+  // pri: part of a conversation you are in (an answer to you, in a room or at a counter): it waits its turn and has no
+  // time limit. Without it, a line in passing: skipped while the model is busy or while you are talking with someone.
+  async line(n, instruction, fallback, onText = null, ms = 12000, max = 90, pri = false) {
+    if (!this.cfg.on) return { live: false, text: fallback };
+    if (!pri && (this.busy || this.G.talking)) return { live: false, text: fallback };
+    if (!(await this.probe())) return { live: false, text: fallback };
+    if (pri) { await this.waitFree(); ms = 0; } else if (this.busy) return { live: false, text: fallback };
+    this.busy = true; this._job = pri ? 'fg' : 'bg'; this._stopped = false;
     try { const t = await this.chat([{ role: 'system', content: this.system(n) }, { role: 'user', content: instruction }], { max, ms, onText }); return t ? { live: true, text: t.replace(/^["\u201c]|["\u201d]$/g, '') } : { live: false, text: fallback }; }
     catch (e) { return { live: false, text: fallback }; } finally { this.busy = false; }
   }
@@ -163,16 +178,17 @@ export class LiveTalk {
     const s = this.G.career.s, key = String(n.id ?? n.name);
     s.talkMem = s.talkMem || {}; const mem = s.talkMem[key] = s.talkMem[key] || [];
     const done = (r) => { mem.push({ r: 'u', c: cut(text, 1500), d: s.day }, { r: 'a', c: cut(r.text, 2500), d: s.day }); if (mem.length > 12) mem.splice(0, mem.length - 12); const ks = Object.keys(s.talkMem); if (ks.length > 60) delete s.talkMem[ks[0]]; return r; };
-    if (this.busy) return { live: false, text: this.offline(n, text), why: 'The model is already speaking.' };
     if (!(await this.probe())) return done({ live: false, text: this.offline(n, text), why: this.why });
-    this.busy = true;
+    await this.waitFree();
+    this.busy = true; this._job = 'fg'; this._stopped = false;
     try {
       const msgs = [{ role: 'system', content: this.system(n) }, ...mem.slice(-8).map((m) => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.c })), { role: 'user', content: cut(text, 6000) }];
-      const out = await this.chat(msgs, { onText });
+      const out = await this.chat(msgs, { onText, ms: 0 });
       if (!out) return done({ live: false, text: this.offline(n, text), why: 'The model returned no words.' });
       return done({ live: true, text: out });
     } catch (e) {
-      this.up = false; this.at = Date.now(); this.why = e?.name === 'AbortError' ? 'The model took too long to answer.' : cut(e?.message || 'The model did not answer.', 200);
+      if (e?.name === 'AbortError' && this._stopped) return done({ live: false, text: this.offline(n, text), why: 'You stopped waiting.' });
+      this.up = false; this.at = Date.now(); this.why = e?.name === 'AbortError' ? 'The model went silent and stopped answering.' : cut(e?.message || 'The model did not answer.', 200);
       return done({ live: false, text: this.offline(n, text), why: this.why });
     } finally { this.busy = false; }
   }

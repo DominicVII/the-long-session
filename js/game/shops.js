@@ -167,7 +167,7 @@ export async function storeScene(G, spot) {
     choices.push({ t: 'Leave', sub: `Purse ${fmt(s.cash || 0)} \u00b7 war chest ${fmt(s.funds || 0)}` });
     const i = await ui.say({ name, role, line, choices });
     // your own words: the person behind the counter answers, and the menu stays
-    if (i && typeof i === 'object') { line = await answer(G, keeper, i.text, name); continue; }
+    if (i && typeof i === 'object') { const stopP = ui.sayRaw({ name, role, you: `You: ${i.text}`, line: '\u2026', choices: [{ t: 'Stop waiting' }] }).then(() => { G.livetalk?.abort?.(); return null; }); line = (await Promise.race([answer(G, keeper, i.text, name), stopP])) || line; continue; }
     if (i == null || i < 0 || i >= list.length) break;
     let a = list[i];
     // a choice with a second menu (the cut, the cloth)
@@ -216,7 +216,7 @@ function greeting(G, kind, name) {
 
 async function answer(G, n, text, name) {
   const LT = G.livetalk;
-  if (n && LT?.up && LT.line) { try { const r = await LT.line(n, `You work at ${name} in Esopus and are serving the person in front of you at the counter. They say: "${text}". Answer in one or two sentences, in your own voice, about your trade, the town or what they asked.`, '', null, 20000, 120); if (r) return r; } catch (e) { } }
+  if (n && LT?.up && LT.line) { try { const r = await LT.line(n, `You work at ${name} in Esopus and are serving the person in front of you at the counter. They say: "${text}". Answer in one or two sentences, in your own voice, about your trade, the town or what they asked.`, '', (t) => G.ui.setLine(t), 0, 160, true); if (r?.text) return r.text; } catch (e) { } }
   if (n && LT?.offline) { try { const r = LT.offline(n, text); if (r) return r; } catch (e) { } }
   return pick(['“Can’t say I know,” they say, wiping the counter. “But I’ll ask around.”', '“That is the talk of the street,” they say. “Everyone has a view.”', '“Hm,” they say, and think about it properly before they go on.']);
 }

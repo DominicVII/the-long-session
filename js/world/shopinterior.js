@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Builder } from './kit.js';
 import { G as F } from './furniture.js';
+import { furnishShop } from './furnish.js';
 import { interiorOf } from './towndetail.js';
 import { keeperName } from '../game/cities.js';
 import { bus, rng, sleep } from '../util.js';
@@ -134,6 +135,7 @@ function build(G, kind) {
     B.instance('si:safe', () => mergeGeometries([cyl(0.9, 0.9, 0.2, 32).rotateX(Math.PI / 2), cyl(0.12, 0.12, 0.3, 16).rotateX(Math.PI / 2).translate(0, 0, 0.1), ...[0, 1, 2, 3].map((k) => box(0.06, 0.6, 0.06, 0, 0, 0.14).rotateZ(k * Math.PI / 4))]), 'iron', O.x + 3, 1.6, z1 - 0.15, 0, 1, 1, 1, false);
     browse.push([O.x - 2.2, O.z + 6.4, 0], [O.x - 3, O.z + 4.05, 0, 'seat']);
   }
+  try { furnishShop(B, M, kind, O, x0, x1, z0, z1, cx0, cx1, cz); } catch (e) { console.warn('furnish shop', e); }
   // the seats for anyone who sits: chairs and benches register themselves in the builder's autoSeats
   B.room(key, 'A shop', 'Inside', x0, z0 - 0.4, x1, z1, -1, H + 0.5, { indoor: true, reverb: 0.25, surface: /marble|checker/.test(L.floor) ? 'marble' : 'wood', pri: 3 });
   const meshes = B.finish(G.scene);

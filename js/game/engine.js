@@ -93,7 +93,7 @@ async function ask(G, q, onText) {
   try {
     const hist = E.talk.slice(0, 4).reverse().flatMap((t) => (t.live ? [{ role: 'user', content: t.q }, { role: 'assistant', content: t.a }] : []));
     const mem = recall(G, q, 6).map((m) => `(${m.src}, day ${m.d ?? '?'}) ${String(m.t).replace(/\s+/g, ' ').slice(0, 300)}`).join('\n');
-    const text = await LT.chat([{ role: 'system', content: entityPrompt(G) + ' Answer from the facts and from what you remember. If a number is not in the facts, say you do not have it. Four to eight sentences.\nFacts:\n' + worldCard(G).slice(0, 1800) + (mem ? '\nWhat you remember that bears on this (your own memory; cite it if you use it):\n' + mem.slice(0, 2200) : '') }, ...hist, { role: 'user', content: String(q).slice(0, 800) }], { max: 700, ms: 180000, temp: 0.8, onText, model: LT.cfg.engineModel || null });
+    const text = await LT.chat([{ role: 'system', content: entityPrompt(G) + ' Answer from the facts and from what you remember. If a number is not in the facts, say you do not have it. Four to eight sentences.\nFacts:\n' + worldCard(G).slice(0, 1800) + (mem ? '\nWhat you remember that bears on this (your own memory; cite it if you use it):\n' + mem.slice(0, 2200) : '') }, ...hist, { role: 'user', content: String(q).slice(0, 800) }], { max: 700, ms: 0, temp: 0.8, onText, model: LT.cfg.engineModel || null });
     if (!text) return { live: false, why: 'The model returned no words.' };
     return { live: true, text };
   } catch (e) { return { live: false, why: e?.name === 'AbortError' ? 'The model took too long to answer.' : String(e?.message || 'The model did not answer.').slice(0, 200) }; }

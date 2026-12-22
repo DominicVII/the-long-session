@@ -97,11 +97,13 @@ export function buildFlags(scene, M, nationFlag, cityFlags, capitol, partyColors
   };
   const own = partyFlagTexture(partyColors.OWN || '#6B3FA0');
   // in pairs: the national flag, and beside it the First Consul's crimson Nieuw Oranje VII banner
-  (capitol.flagsExec || []).forEach((p, i) => stand(p, i ? seatTex : natTex, -Math.PI / 2 + 0.3));
-  (capitol.flagsSenate || []).forEach((p, i) => stand(p, i ? seatTex : natTex, Math.PI / 2));
-  (capitol.flagsHouse || []).forEach((p, i) => stand(p, i ? seatTex : natTex, Math.PI / 2));
-  if (capitol.flagCommittee) stand(capitol.flagCommittee, natTex, Math.PI);
-  if (capitol.flagCaucus) stand(capitol.flagCaucus, own, 0);
+  // each flag shows its face to the room: yaw = atan2(v.x, v.z) for v pointing from the pole into the room, so the
+  // printed side faces the people in it and the fly runs to their right, as a flag hangs; a pair leans in a little
+  (capitol.flagsExec || []).forEach((p, i) => stand(p, i ? seatTex : natTex, Math.PI / 2 + (p.z > 0 ? 0.15 : -0.15)));
+  (capitol.flagsSenate || []).forEach((p, i) => stand(p, i ? seatTex : natTex, p.x < 9 ? 0.15 : -0.15));
+  (capitol.flagsHouse || []).forEach((p, i) => stand(p, i ? seatTex : natTex, Math.PI + (p.x < 2 ? -0.15 : 0.15)));
+  if (capitol.flagCommittee) stand(capitol.flagCommittee, natTex, Math.atan2(23 - capitol.flagCommittee.x, -14.5 - capitol.flagCommittee.z));
+  if (capitol.flagCaucus) stand(capitol.flagCaucus, own, Math.atan2(-31 - capitol.flagCaucus.x, 53 - capitol.flagCaucus.z));
   return flags;
 }
 // ---------- the Republic's holidays: banners on every lamp post, and on Taylor Day wreaths at the First Consul's bronze ----------

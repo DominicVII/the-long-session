@@ -45,8 +45,10 @@ export class UI {
     for (;;) {
       const r = await this.sayRaw({ ...cur, ask: 'Or say it in your own words\u2026' });
       if (typeof r === 'number' || r == null) return r;
-      const reply = await this.freeTalk(o, r.text).catch(() => null);
-      cur = { ...o, you: `You: ${r.text}`, line: reply || '\u2026' };
+      // no time limit: the answer streams in as it comes, and you can stop waiting whenever you like
+      const stopP = this.sayRaw({ name: o.name, role: o.role, rel: o.rel, you: `You: ${r.text}`, line: '\u2026', choices: [{ t: 'Stop waiting' }] }).then(() => { try { this.stopTalk?.(); } catch (e) { /* */ } return null; });
+      const reply = await Promise.race([this.freeTalk(o, r.text).catch(() => null), stopP]);
+      cur = { ...o, you: `You: ${r.text}`, line: reply || '(You let it go.)' };
       try { this.onLine?.(cur); } catch (e) { /* */ }
     }
   }

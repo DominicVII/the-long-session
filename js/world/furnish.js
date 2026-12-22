@@ -165,3 +165,145 @@ export function furnishCannon(B, F, signTexture) {
   I('rack', 'brass', -9.2, F, 152.9); I('coat', 'fabricBlue', -9.2, F, 152.9, 0.7, 1, false);
   B.box(-9.95, F + 1.2, 161, -9.9, F + 2.6, 163.4, 'gold', { collide: false, cast: false }); B.box(-9.9, F + 1.3, 161.1, -9.86, F + 2.5, 163.3, 'paper', { collide: false, cast: false });
 }
+
+// more pieces for homes and shops
+Object.assign(FG, {
+  piano: () => merge([bx(1.5, 1.2, 0.6, 0, 0.6, 0), bx(1.5, 0.06, 0.3, 0, 0.72, 0.42), bx(0.06, 0.7, 0.3, -0.72, 0.35, 0.42), bx(0.06, 0.7, 0.3, 0.72, 0.35, 0.42), bx(1.4, 0.4, 0.04, 0, 1.0, 0.31)]),
+  keys: () => bx(1.3, 0.02, 0.16, 0, 0.76, 0.48),
+  stool: () => merge([cy(0.18, 0.18, 0.05, 0, 0.66, 0, 14), ...[0, 1, 2, 3].map((i) => bx(0.035, 0.64, 0.035, Math.cos(i * 1.57 + 0.78) * 0.13, 0.32, Math.sin(i * 1.57 + 0.78) * 0.13))]),
+  barStool: () => merge([cy(0.19, 0.19, 0.06, 0, 0.78, 0, 14), cy(0.03, 0.03, 0.76, 0, 0.38, 0, 8), cy(0.2, 0.22, 0.03, 0, 0.015, 0, 14), new THREE.TorusGeometry(0.15, 0.012, 6, 16).rotateX(Math.PI / 2).translate(0, 0.32, 0)]),
+  sideboard: () => merge([bx(1.8, 0.85, 0.5, 0, 0.475, 0), bx(1.86, 0.04, 0.54, 0, 0.92, 0), ...[-0.6, 0, 0.6].map((x) => bx(0.5, 0.6, 0.02, x, 0.5, 0.26))]),
+  decanter: () => merge([lathe([[0.001, 0], [0.07, 0], [0.08, 0.08], [0.05, 0.18], [0.02, 0.22], [0.02, 0.27], [0.001, 0.27]], 12).translate(-0.25, 0.94, 0), lathe([[0.001, 0], [0.06, 0], [0.07, 0.1], [0.03, 0.2], [0.02, 0.26], [0.001, 0.26]], 12).translate(0.05, 0.94, 0)]),
+  pillow: () => bx(0.65, 0.14, 0.38, 0, 0.07, 0),
+  dresser: () => merge([bx(1.4, 0.9, 0.5, 0, 0.45, 0), ...[0.2, 0.45, 0.7].map((y) => bx(1.3, 0.02, 0.02, 0, y, 0.26))]),
+  kettle: () => merge([lathe([[0.001, 0], [0.11, 0], [0.12, 0.08], [0.09, 0.16], [0.03, 0.18], [0.001, 0.2]], 14), cy(0.015, 0.02, 0.12, 0.12, 0.1, 0, 6).rotateZ(-0.8)]),
+  pots: () => merge([bx(1.6, 0.03, 0.03, 0, 0, 0), cy(0.12, 0.11, 0.16, -0.5, -0.3, 0, 14), cy(0.1, 0.09, 0.14, 0, -0.28, 0, 14), cy(0.14, 0.12, 0.08, 0.5, -0.25, 0, 14), cy(0.006, 0.006, 0.2, -0.5, -0.12, 0, 4), cy(0.006, 0.006, 0.2, 0, -0.12, 0, 4), cy(0.006, 0.006, 0.2, 0.5, -0.12, 0, 4)]),
+  plates: () => merge([-0.6, -0.3, 0, 0.3, 0.6].map((x) => cy(0.12, 0.12, 0.015, x, 0.13, 0, 18).rotateX(Math.PI / 2 - 0.25))),
+  bowl: () => merge([lathe([[0.001, 0], [0.08, 0], [0.16, 0.08], [0.17, 0.09], [0.001, 0.02]], 16), ...[[0, 0.1, 0], [0.07, 0.09, 0.03], [-0.06, 0.09, 0.04], [0.02, 0.1, -0.07]].map(([x, y, z]) => new THREE.SphereGeometry(0.05, 8, 6).translate(x, y, z))]),
+  stove: () => merge([cy(0.32, 0.36, 0.9, 0, 0.55, 0, 18), cy(0.36, 0.36, 0.06, 0, 1.03, 0, 18), ...[0, 1, 2].map((i) => bx(0.05, 0.12, 0.05, Math.cos(i * 2.1) * 0.26, 0.06, Math.sin(i * 2.1) * 0.26)), cy(0.08, 0.08, 3.4, 0, 2.75, 0, 10)]),
+  sack: () => merge([lathe([[0.001, 0], [0.24, 0], [0.27, 0.2], [0.24, 0.45], [0.12, 0.6], [0.06, 0.62], [0.001, 0.62]], 12)]),
+  broom: () => merge([cy(0.015, 0.015, 1.3, 0, 0.9, 0, 6), bx(0.28, 0.3, 0.06, 0, 0.15, 0)]),
+  bucket: () => merge([lathe([[0.001, 0], [0.13, 0], [0.16, 0.3], [0.155, 0.3], [0.125, 0.01], [0.001, 0.01]], 14)]),
+  chalk: () => merge([bx(0.9, 1.2, 0.03, 0, 0, 0)]),
+  chalkFrame: () => merge([bx(0.98, 0.05, 0.05, 0, 0.62, 0.01), bx(0.98, 0.05, 0.05, 0, -0.62, 0.01), bx(0.05, 1.28, 0.05, -0.47, 0, 0.01), bx(0.05, 1.28, 0.05, 0.47, 0, 0.01)]),
+  bolts: () => merge(Array.from({ length: 8 }, (_, i) => cy(0.09, 0.09, 0.9, -0.7 + (i % 4) * 0.22, 0.85 + Math.floor(i / 4) * 0.17, 0, 12).rotateX(Math.PI / 2))),
+  hatStand: () => merge([cy(0.02, 0.02, 1.7, 0, 0.85, 0, 6), cy(0.22, 0.22, 0.03, 0, 0.015, 0, 12), ...[0, 1, 2].map((i) => cy(0.16, 0.16, 0.02, Math.cos(i * 2.1) * 0.18, 1.45 + i * 0.08, Math.sin(i * 2.1) * 0.18, 14)), ...[0, 1, 2].map((i) => cy(0.09, 0.1, 0.1, Math.cos(i * 2.1) * 0.18, 1.51 + i * 0.08, Math.sin(i * 2.1) * 0.18, 12))]),
+  globe: () => merge([cy(0.2, 0.25, 0.04, 0, 0.02, 0, 14), cy(0.025, 0.025, 0.7, 0, 0.37, 0, 8), new THREE.TorusGeometry(0.29, 0.015, 6, 24).translate(0, 1.0, 0)]),
+  globeBall: () => new THREE.SphereGeometry(0.27, 20, 14).translate(0, 1.0, 0),
+  vise: () => merge([bx(0.2, 0.14, 0.14, 0, 0.07, 0), bx(0.04, 0.12, 0.14, 0.12, 0.08, 0), cy(0.012, 0.012, 0.3, 0.2, 0.08, 0, 6).rotateZ(Math.PI / 2)]),
+  ladder: () => merge([bx(0.05, 2.6, 0.05, -0.22, 1.3, 0), bx(0.05, 2.6, 0.05, 0.22, 1.3, 0), ...Array.from({ length: 8 }, (_, k) => bx(0.44, 0.03, 0.04, 0, 0.25 + k * 0.32, 0))]).rotateX(-0.22),
+  showcase: () => merge([bx(1.6, 0.8, 0.6, 0, 0.4, 0)]),
+  showGlass: () => bx(1.56, 0.5, 0.56, 0, 1.05, 0),
+  inkwells: () => merge([cy(0.035, 0.04, 0.05, -0.5, 0.025, 0, 10), cy(0.035, 0.04, 0.05, 0.5, 0.025, 0, 10), cy(0.004, 0.004, 0.2, -0.48, 0.1, 0, 4).rotateZ(0.3), bx(0.22, 0.005, 0.3, 0, 0.003, 0), bx(0.22, 0.005, 0.3, -0.25, 0.003, 0.05)]),
+  mat: () => bx(1.4, 0.015, 0.8, 0, 0.008, 0),
+  pastry: () => merge([bx(1.0, 0.04, 0.45, 0, 0.02, 0)]),
+  pastryGlass: () => bx(0.98, 0.34, 0.43, 0, 0.21, 0),
+  buns: () => merge(Array.from({ length: 10 }, (_, i) => new THREE.SphereGeometry(0.055, 8, 6).scale(1, 0.6, 1).translate(-0.38 + (i % 5) * 0.19, 0.07, -0.08 + Math.floor(i / 5) * 0.17))),
+  checkers: () => bx(0.4, 0.01, 0.4, 0, 0, 0),
+});
+
+// ---- the Residence: a home lived in
+export function furnishResidence(B, Y0) {
+  const P = B.phys;
+  const I = (k, mat, x, y, z, ry = 0, s = 1, cast = true) => B.instance(K(k), FG[k], mat, x, y, z, ry, s, s, s, cast);
+  const lampTable = (x, z) => { I('sideTable', 'walnut', x, Y0, z); I('lampBase', 'brass', x, Y0, z, 0, 1, false); I('lampShade', 'lampGlow', x, Y0, z, 0, 1, false); P.addCyl(x, z, 0.3, Y0, Y0 + 0.65, 'table'); };
+  // the sitting room: a second armchair to the fire, lamps by the sofa, a mirror and a clock on the mantel, two chandeliers
+  B.instance('armchair', G.armchair, 'leather', 229.1, Y0, -28.2, Math.PI / 2); P.addCyl(229.1, -28.2, 0.5, Y0, Y0 + 0.9, 'chair');
+  lampTable(230.3, -30.3); lampTable(233.7, -30.3);
+  B.box(241.5, 2.0, -31.1, 241.56, 3.3, -28.9, 'giltSoft', { collide: false, cast: false }); B.box(241.44, 2.08, -31.0, 241.5, 3.22, -29.0, 'mirror', { collide: false, cast: false });
+  B.box(240.95, 1.62, -30.2, 241.15, 1.92, -29.8, 'walnut', { collide: false }); B.box(240.93, 1.72, -30.08, 240.95, 1.86, -29.92, 'white', { collide: false, cast: false });
+  for (const [x, z] of [[225, -27.5], [232, -28.6]]) { B.instance('chFrame', G.chandelierFrame, 'brass', x, Y0 + 4.2 - 0.84, z, 0, 0.6, 0.6, 0.6, false); B.instance('chBulbs', G.chandelierBulbs, 'lampGlow', x, Y0 + 4.2 - 0.84, z, 0, 0.6, 0.6, 0.6, false); }
+  // a runner from the door, a coat stand and umbrellas, palms at the windows
+  B.box(228.4, Y0 + 0.002, -24.8, 229.6, Y0 + 0.014, -20.5, 'carpetRed', { collide: false, cast: false });
+  I('rack', 'brass', 227.2, Y0, -20.8); I('coat', 'fabricBlue', 227.2, Y0, -20.8, 0.6, 1, false); I('coat', 'leatherBrown', 227.2, Y0, -20.8, 2.6, 1, false); P.addCyl(227.2, -20.8, 0.3, Y0, Y0 + 1.8, 'rack');
+  I('umbrella', 'black', 230.8, Y0, -20.7); P.addCyl(230.8, -20.7, 0.15, Y0, Y0 + 0.6, 'stand');
+  orangeTub(B, P, 221.0, Y0, -20.9); orangeTub(B, P, 241.2, Y0, -20.9);
+  // the piano against the west wall, and its stool
+  I('piano', 'ebony', 220.75, Y0, -23.4, Math.PI / 2); I('keys', 'white', 220.75, Y0, -23.4, Math.PI / 2, 1, false); I('stool', 'ebony', 221.85, Y0, -23.4); P.addBox(220.4, Y0, -24.2, 221.15, Y0 + 1.25, -22.6, 'piano');
+  // a sideboard with the decanters by the dining table; a bookcase by the desk
+  I('sideboard', 'walnut', 220.7, Y0, -30.2, Math.PI / 2); I('decanter', 'glass', 220.7, Y0, -30.2, Math.PI / 2, 1, false); P.addBox(220.4, Y0, -31.1, 220.8, Y0 + 0.95, -29.3, 'sideboard');
+  B.instance('shelf', G.shelf, 'woodDark', 241.4, Y0, -24.6, -Math.PI / 2); B.instance('books', G.books, 'leatherGreen', 241.4, Y0, -24.6, -Math.PI / 2); P.addBox(241.0, Y0, -25.5, 241.8, Y0 + 2.4, -23.7, 'shelf');
+  // the bedroom: pillows and a coverlet on the bed, a bench at its foot, a rug, a dresser with a looking glass, a second nightstand
+  for (const x of [222.0, 223.5]) I('pillow', 'white', x, Y0 + 0.55, -41.0);
+  B.box(220.95, Y0 + 0.55, -40.6, 224.55, Y0 + 0.6, -37.45, 'velvetRed', { collide: false }); B.box(220.95, Y0 + 0.1, -37.5, 224.55, Y0 + 0.6, -37.44, 'velvetRed', { collide: false, cast: false });
+  B.instance('bench', G.bench, 'walnut', 222.75, Y0, -36.95, Math.PI, 0.8, 1, 1); P.addBox(221.9, Y0, -37.25, 223.6, Y0 + 0.5, -36.65, 'bench');
+  B.box(225.0, Y0 + 0.002, -40.2, 227.4, Y0 + 0.012, -37.0, 'carpetGreen', { collide: false, cast: false });
+  I('dresser', 'walnut', 229.55, Y0, -38.4, -Math.PI / 2); P.addBox(229.2, Y0, -39.1, 229.9, Y0 + 0.9, -37.7, 'dresser');
+  B.box(229.86, 1.2, -39.0, 229.9, 2.4, -37.8, 'giltSoft', { collide: false, cast: false }); B.box(229.8, 1.27, -38.93, 229.86, 2.33, -37.87, 'mirror', { collide: false, cast: false });
+  I('vase', 'white', 229.55, Y0 + 0.9, -37.9, 0, 0.6, false);
+  B.box(220.42, Y0, -41.5, 220.98, Y0 + 0.6, -40.9, 'woodDark'); B.light(220.7, 0.9, -41.2, 0xffd6a0, 2, 3, 'home');
+  B.instance('chair', G.chair, 'leather', 228.6, Y0, -36.0, Math.PI * 0.8);
+  // the kitchen: an icebox, the kettle on the stove, pots on a rail, plates on a rack, fruit on the table
+  B.box(241.2, Y0, -36.6, 241.9, Y0 + 1.45, -35.3, 'white'); B.box(241.17, Y0 + 0.8, -36.5, 241.2, Y0 + 0.84, -36.3, 'silver', { collide: false, cast: false });
+  I('kettle', 'iron', 235.0, Y0 + 0.97, -41.1, 0, 1, false);
+  I('pots', 'copper', 235.3, Y0 + 2.4, -41.5, 0, 1, false);
+  B.box(238.1, 1.75, -41.6, 241.5, 1.79, -41.3, 'woodDark', { collide: false, cast: false }); I('plates', 'white', 239.8, 1.66, -41.45, 0, 1, false);
+  I('bowl', 'paint', 238.2, Y0 + 0.78, -37.4, 0, 1, false);
+}
+
+// ---- the shops: what every shop has (a mat at the door, a stool behind the counter, an umbrella stand, a chalkboard)
+// and what each trade has besides
+export function furnishShop(B, M, kind, O, x0, x1, z0, z1, cx0, cx1, cz) {
+  const P = B.phys;
+  const I = (k, mat, x, y, z, ry = 0, s = 1, cast = true) => B.instance(K(k), FG[k], mat, x, y, z, ry, s, s, s, cast);
+  const board = (x, y, z, ry) => { I('chalk', 'black', x, y, z, ry, 1, false); I('chalkFrame', 'woodDark', x, y, z, ry, 1, false); };
+  I('mat', kind === 'bank' ? 'carpetRed' : 'burlap', O.x, 0, O.z + 0.75, 0, 1, false);
+  I('stool', 'woodDark', cx1 - 0.35, 0, cz + 1.25);
+  { const ux = O.x - (kind === 'chemist' ? 1.3 : 1.55), uz = O.z + (kind === 'chemist' ? 2.3 : 1.3); I('umbrella', 'black', ux, 0, uz); P.addCyl(ux, uz, 0.14, 0, 0.6, 'stand'); }
+  if (kind !== 'bank' && kind !== 'books') board(x1 - 0.09, 2.3, O.z + 9.5, -Math.PI / 2);
+  if (kind === 'grocer' || kind === 'general') {
+    for (const [x, z, r] of [[x1 - 0.7, O.z + 2.6, 0], [x1 - 0.7, O.z + 3.3, 1], [x1 - 1.35, O.z + 2.9, 2], [x1 - 0.75, O.z + 2.95, 0.5]]) I('sack', 'burlap', x, r === 0.5 ? 0.55 : 0, z, r);
+    P.addBox(x1 - 1.7, 0, O.z + 2.2, x1 - 0.3, 1.1, O.z + 3.7, 'sacks');
+    I('pastry', 'woodDark', cx0 + 2.0, 1.06, cz - 0.05); I('buns', 'burlap', cx0 + 2.0, 1.06, cz - 0.05, 0, 1, false);
+  }
+  if (kind === 'general') { // the stove in the middle, the chairs round it and a game on a barrel
+    const sx = O.x + 3.2, sz = O.z + 7.2; I('stove', 'iron', sx, 0, sz); P.addCyl(sx, sz, 0.42, 0, 1.2, 'stove'); B.light(sx, 0.6, sz, 0xff8a3a, 3, 4, null);
+    for (const [dx, dz, ry] of [[-1.1, 0.3, Math.PI / 2 - 0.3], [0.2, 1.2, Math.PI + 0.2]]) B.instance('chair', G.chair, 'woodDark', sx + dx, 0, sz + dz, ry);
+    const bx2 = sx - 0.6, bz2 = sz + 1.6; B.instance('si:barrelG', () => merge([cy(0.36, 0.3, 0.9, 0, 0.45, 0, 16)]), 'wood', bx2, 0, bz2); I('checkers', 'checker', bx2, 0.91, bz2, 0.3, 1, false); P.addCyl(bx2, bz2, 0.37, 0, 0.9, 'prop');
+    for (const z of [O.z + 4.6, O.z + 4.9, O.z + 5.2]) I('broom', 'burlap', x1 - 0.2, 0, z, 0.15);
+  }
+  if (kind === 'cafe') {
+    for (const x of [cx0 + 1.0, cx1 - 1.0]) { I('barStool', 'brass', x, 0, cz - 0.95); P.addCyl(x, cz - 0.95, 0.22, 0, 0.8, 'stool'); }
+    I('pastry', 'woodDark', cx0 + 2.8, 1.06, cz - 0.05, 0, 0.9); I('pastryGlass', 'glass', cx0 + 2.8, 1.06, cz - 0.05, 0, 0.9, false); I('buns', 'giltSoft', cx0 + 2.8, 1.06, cz - 0.05, 0, 0.9, false);
+    I('rack', 'brass', O.x + 1.6, 0, O.z + 1.4); I('coat', 'fabricRed', O.x + 1.6, 0, O.z + 1.4, 0.4, 1, false); P.addCyl(O.x + 1.6, O.z + 1.4, 0.3, 0, 1.8, 'rack');
+    I('newsRack', 'woodDark', x1 - 0.45, 0, O.z + 5, -Math.PI / 2); I('papers', 'paper', x1 - 0.45, 0, O.z + 5, -Math.PI / 2, 1, false); P.addBox(x1 - 0.8, 0, O.z + 4.55, x1 - 0.1, 1.2, O.z + 5.45, 'rack');
+    orangeTub(B, P, x0 + 0.6, 0, O.z + 12.6);
+  }
+  if (kind === 'cloth') {
+    const tx = O.x + 3.0, tz = O.z + 7.0; B.box(tx - 1.2, 0.78, tz - 0.5, tx + 1.2, 0.84, tz + 0.5, 'walnut', { collide: false }); B.box(tx - 1.1, 0, tz - 0.4, tx + 1.1, 0.78, tz + 0.4, 'walnut', { collide: false }); P.addBox(tx - 1.2, 0, tz - 0.5, tx + 1.2, 0.84, tz + 0.5, 'table');
+    I('bolts', 'fabricBlue', tx, 0, tz - 0.1, 0, 1, false); B.box(tx - 0.3, 0.84, tz + 0.05, tx + 0.6, 0.85, tz + 0.4, 'fabricRed', { collide: false, cast: false });
+    // a fitting room with its curtain
+    B.box(x0, 0, z1 - 5.2, x0 + 1.6, 2.4, z1 - 5.14, 'walnut'); B.box(x0 + 1.54, 0.05, z1 - 5.14, x0 + 1.6, 2.4, z1 - 3.4, 'velvetRed', { collide: true }); B.box(x0 + 1.5, 2.4, z1 - 5.2, x0 + 1.62, 2.45, z1 - 3.4, 'brass', { collide: false, cast: false });
+    I('hatStand', 'brass', x1 - 0.7, 0, O.z + 4.5); I('hatStand', 'brass', x1 - 0.7, 0, O.z + 8.6); P.addCyl(x1 - 0.7, O.z + 4.5, 0.25, 0, 1.7, 'stand'); P.addCyl(x1 - 0.7, O.z + 8.6, 0.25, 0, 1.7, 'stand');
+    B.instance('armchair', G.armchair, 'velvetBlue', O.x + 4.5, 0, O.z + 10.8, -Math.PI / 2);
+  }
+  if (kind === 'books') {
+    B.instance('armchair', G.armchair, 'leatherGreen', O.x + 3.6, 0, O.z + 4.2, Math.PI); P.addCyl(O.x + 3.6, O.z + 4.2, 0.5, 0, 0.9, 'chair');
+    I('sideTable', 'walnut', O.x + 2.6, 0, O.z + 4.4); I('lampBase', 'brass', O.x + 2.6, 0, O.z + 4.4, 0, 1, false); I('lampShade', 'lampGlow', O.x + 2.6, 0, O.z + 4.4, 0, 1, false);
+    I('globe', 'brass', O.x + 2.4, 0, O.z + 8.8); I('globeBall', 'plasterBlue', O.x + 2.4, 0, O.z + 8.8, 0.4, 1, false); P.addCyl(O.x + 2.4, O.z + 8.8, 0.3, 0, 1.3, 'globe');
+    I('newsRack', 'woodDark', O.x + 1.6, 0, O.z + 1.5, 0); I('papers', 'paper', O.x + 1.6, 0, O.z + 1.5, 0, 1, false); P.addBox(O.x + 1.15, 0, O.z + 1.3, O.x + 2.05, 1.2, O.z + 1.7, 'rack');
+  }
+  if (kind === 'hardware') {
+    const wx = x1 - 0.55; B.box(wx - 0.45, 0.85, O.z + 5, wx + 0.45, 0.92, O.z + 8.4, 'wood', { collide: false }); B.box(wx - 0.4, 0, O.z + 5.1, wx + 0.4, 0.85, O.z + 8.3, 'woodDark', { collide: false }); P.addBox(wx - 0.45, 0, O.z + 5, wx + 0.45, 0.92, O.z + 8.4, 'bench');
+    I('vise', 'iron', wx - 0.25, 0.92, O.z + 5.6, Math.PI / 2, 1, false);
+    I('ladder', 'wood', x1 - 0.35, 0, O.z + 10.2, -Math.PI / 2);
+    for (let k = 0; k < 5; k++) I('bucket', 'silver', O.x + 2.2 + (k % 3) * 0.36, Math.floor(k / 3) * 0.3, O.z + 11.2);
+    for (const z of [O.z + 3.6, O.z + 3.85, O.z + 4.1]) I('broom', 'burlap', x1 - 0.2, 0, z, 0.15);
+    for (const [x, z] of [[O.x + 3.4, O.z + 2.6], [O.x + 3.9, O.z + 2.7]]) I('sack', 'burlap', x, 0, z); P.addBox(O.x + 3.0, 0, O.z + 2.2, O.x + 4.3, 0.65, O.z + 3.1, 'sacks');
+  }
+  if (kind === 'chemist') {
+    I('showcase', 'walnut', O.x + 3.4, 0, O.z + 6.5); I('showGlass', 'glass', O.x + 3.4, 0, O.z + 6.5, 0, 1, false); I('decanter', 'glass', O.x + 3.4, 0.86 - 0.94, O.z + 6.5, 0, 1, false); P.addBox(O.x + 2.6, 0, O.z + 6.2, O.x + 4.2, 1.3, O.z + 6.8, 'case');
+    B.instance('bench', G.bench, 'walnut', x1 - 0.5, 0, O.z + 9.8, -Math.PI / 2); P.addBox(x1 - 0.8, 0, O.z + 8.8, x1 - 0.2, 0.5, O.z + 10.8, 'bench');
+    B.instance('si:scaleC', () => merge([bx(0.4, 0.06, 0.3, 0, 0.03, 0), cy(0.02, 0.02, 0.4, 0, 0.26, 0, 8), bx(0.5, 0.02, 0.02, 0, 0.46, 0), cy(0.08, 0.08, 0.01, -0.24, 0.3, 0, 12), cy(0.08, 0.08, 0.01, 0.24, 0.3, 0, 12)]), 'brass', cx0 + 1.2, 1.06, cz, 0, 1, 1, 1, false);
+    orangeTub(B, P, x1 - 0.6, 0, O.z + 12.5);
+  }
+  if (kind === 'bank') {
+    // the clerks' desks behind the grille, the writing table with its inkwells, the rope for the queue, palms, a portrait
+    for (const x of [O.x - 3.4, O.x - 1.0]) { B.instance('desk', G.desk, 'walnut', x, 0, z1 - 1.3, Math.PI); B.instance('chair', G.chair, 'leather', x, 0, z1 - 0.7, Math.PI); P.addCyl(x, z1 - 1.3, 0.5, 0, 0.8, 'desk'); }
+    const tx = O.x + 3.4, tz = O.z + 6; B.box(tx - 0.9, 1.0, tz - 0.4, tx + 0.9, 1.06, tz + 0.4, 'marbleRouge', { collide: false }); B.box(tx - 0.8, 0, tz - 0.3, tx + 0.8, 1.0, tz + 0.3, 'walnut', { collide: false }); P.addBox(tx - 0.9, 0, tz - 0.4, tx + 0.9, 1.06, tz + 0.4, 'table'); I('inkwells', 'ebony', tx, 1.06, tz, 0, 1, false);
+    const ry = cz - 1.7; for (const x of [O.x - 2.0, O.x + 0.2, O.x + 2.4]) I('post', 'brass', x, 0, ry);
+    { const L = 2.2, g = () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.9, 0), new THREE.Vector3(L / 2, 0.72, 0), new THREE.Vector3(L, 0.9, 0)]), 10, 0.02, 6); for (const x of [O.x - 2.0, O.x + 0.2]) B.instance('fur:rope22', g, 'velvetRed', x, 0, ry, 0, 1, 1, 1, false); }
+    orangeTub(B, P, x0 + 0.6, 0, O.z + 1.4); orangeTub(B, P, x1 - 0.6, 0, O.z + 1.4);
+    B.box(x1 - 0.08, 1.6, O.z + 8.4, x1 - 0.04, 3.4, O.z + 9.9, 'giltSoft', { collide: false, cast: false }); B.box(x1 - 0.1, 1.7, O.z + 8.5, x1 - 0.08, 3.3, O.z + 9.8, 'paint', { collide: false, cast: false });
+  }
+}
