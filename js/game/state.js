@@ -150,7 +150,7 @@ export class Career {
     const realm = r.pick(Object.keys(REALMS));
     out.push({ id: id++, from: `The mission of ${REALMS[realm]}`, subject: `Cable — ${REALMS[realm]}`, body: `Overnight, by their clock. They note the weather, the grain price and the border, in that order. They would like an answer by the end of the week.`, day: this.s.day, at: at(6, 15), kind: 'cable', read: false, answered: false, options: ['Acknowledge it', 'Pass it to the Foreign advisor'], realm });
     const hh = this.seed.town?.hh || [];
-    if (hh.length) { const h = r.pick(hh); out.push({ id: id++, from: `${h.people[0]}, ${h.street}, Esopus`, subject: 'From home', body: `Writing about ${h.need}. ${h.kid} ${h.kidNews}. We are managing.`, day: this.s.day, at: at(6, 50), kind: 'home', read: false, answered: false, options: ['Have the counter look into it', 'Write back yourself'] }); }
+    if (false && hh.length) { const h = r.pick(hh); out.push({ id: id++, from: `${h.people[0]}, ${h.street}, Esopus`, subject: 'From home', body: `Writing about ${h.need}. ${h.kid} ${h.kidNews}. We are managing.`, day: this.s.day, at: at(6, 50), kind: 'home', read: false, answered: false, options: ['Have the counter look into it', 'Write back yourself'] }); }
     return out;
   }
 

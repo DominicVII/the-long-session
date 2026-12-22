@@ -227,6 +227,7 @@ export function buildCity(B, M) {
     { const g = new THREE.CylinderGeometry(0.03, 0.12, 1.6, 10); g.translate(237.6, Y0 + 0.8, -26); B.addGeo(g, 'brass'); const sh = new THREE.CylinderGeometry(0.14, 0.26, 0.3, 14, 1, true); sh.translate(237.6, Y0 + 1.7, -26); B.addGeo(sh, 'paper'); B.light(237.6, 1.6, -26, 0xffd6a0, 5, 6, 'home'); }
     B.light(225, 3.8, -27.5, 0xffd6a0, 14, 10, 'home'); B.light(223, 3.8, -38, 0xffd6a0, 10, 8, 'home');
     B.spot({ kind: 'bed', x: 222.8, y: Y0 + 0.6, z: -39.5, r: 2.2, room: 'home', label: 'Turn in for the night' });
+    B.spot({ kind: 'wardrobe', x: 224.2, y: Y0 + 1.0, z: -35.2, r: 1.8, room: 'home', label: 'Your wardrobe and the mirror' });
     B.light(231, 3.8, -31, 0xffd6a0, 22, 14, 'home');
     // rooms within the house: a bedroom behind a wall and a door, a kitchen with its stove, so it reads as a home
     // and not one hall; panelled to the dado like the rest, with door cases

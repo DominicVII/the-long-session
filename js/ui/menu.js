@@ -69,8 +69,8 @@ export class Menu {
     } }, `Begin again from day ${G.seed.clock.day}`);
     const nm = el('input', { type: 'text', placeholder: 'Your name', maxlength: 40, 'aria-label': 'Name for a new career', style: { display: 'none' } });
     const fresh = el('button', { class: 'btn', onclick: async () => {
-      if (!fresh.dataset.sure) { fresh.dataset.sure = '1'; nm.style.display = ''; pty.style.display = ''; nm.focus(); fresh.textContent = 'Press again to begin a new career on day 1 as a freshman Representative — this term will be lost'; return; }
-      this.close(); await G.newCareer(nm.value, pty.value);
+      if (!fresh.dataset.sure) { fresh.dataset.sure = '1'; fresh.textContent = 'Press again to begin a new career on day 1 as a freshman Representative — this term will be lost'; return; }
+      this.close(); G.makeYou((make) => { if (make) G.newCareer(make.name, make.party, make); });
     } }, 'Begin a new career');
     const pty = el('select', { 'aria-label': 'Your party', style: { display: 'none' } }, el('option', { value: 'FED' }, 'Federalist Union'), el('option', { value: 'COM' }, 'Commonwealth Party'));
     col.append(again, nm, pty, fresh);

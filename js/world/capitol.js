@@ -298,6 +298,7 @@ export function buildCapitol(B, M, seed, opt = {}) {
     const ad = [[-46, -22.5], [-42, -22.5], [-38, -22.5], [-34, -22.5], [-46, -17.5], [-34, -17.5]];
     out.staffDesks = ad.map(([x, z], i) => desk(x, Y, z, Math.PI, null, 'anteroom', 'staff' + i));
     if (ROYAL) girandole(B, -39, Y + 5.5, -19, 'anteroom', 0.85, 24, 14); else chand(-39, Y + 5.5, -19, 'anteroom', 0.8, 24, 14);
+    B.spot({ kind: 'xsec', x: -34, y: Y + 1.0, z: -15.6, r: 2.0, room: 'anteroom', label: 'The Executive\u2019s secretary: the diary' });
     B.room('anteroom', 'Staff Room', 'Where your advisers keep the day', -50, -26, -28, -12, Y, Y + 5.5);
     B.node('anD', -39, Y, -11.4); B.node('an', -39, Y, -15.5); B.node('an2', -40, Y, -20); B.link('ex2', 'anD', 'an', 'an2');
   }

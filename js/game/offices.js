@@ -55,14 +55,25 @@ export function dressPolice(G) {
   for (const o of P.officers) { const n = G.cast?.byId?.get(o.id); if (!n?.p) continue; n.title = `${o.rank}, Capitol Police`; n.police = o; n.p.role = `${o.rank} of the Capitol Police`; n.p.lines = n.p.lines || {}; n.p.lines.bio = `${o.rank} ${o.name}, badge ${o.badge}. On ${o.post}, ${o.shift}. ${o.years} years on the force, from ${o.from}; ${o.note}. Watches ${o.watch}.`; }
   applyUniform(G);
 }
+export function revokeUniform(G) {
+  const s = G.career.s; if (!s.uniform?.by) return;
+  s.uniform = { ...s.uniform, revoked: s.day }; applyUniform(G);
+  try { G.restyle?.(s.look?.length ? s.look : G.seed.you.look); } catch (e) { }
+  G.career.wire(`The ${G.title} lifts the uniform decree: members and officers wear their own clothes again.`); G.career.note('Revoked the uniform decree.');
+}
 export function uniformNow(G) { const s = G.career.s; return s.uniform || { ...UNIFORMS[FORM(G)][0], by: null, day: null, form: FORM(G) }; }
 export function applyUniform(G) {
-  const u = uniformNow(G);
+  const u = uniformNow(G), all = !!(G.career.s.uniform?.by && !G.career.s.uniform.revoked);
+  const PUBLIC = new Set(['guard', 'member', 'senator', 'cabinet', 'speaker', 'staff']);
   for (const n of G.cast?.list || []) {
-    if (n.role !== 'guard') continue;
-    const look = n.look.slice(); look[1] = u.suit; look[2] = u.shirt;
-    if (look[1] === n.look[1] && look[2] === n.look[2] && n.tie === u.tie) continue;
-    n.look = look; n.tie = u.tie;
+    if (!PUBLIC.has(n.role) || !n.look) continue;
+    if (!n.look0) n.look0 = n.look.slice();
+    // the guards always wear the state's uniform; everyone else in public life only while one is decreed
+    const look = n.role === 'guard' || all ? n.look0.slice() : n.look0.slice();
+    if (n.role === 'guard' || all) { look[1] = u.suit; look[2] = u.shirt; if (look[6]) look[19] = 2; else look[11] = 1; }
+    const tie = n.role === 'guard' || all ? u.tie : n.tie0 ?? n.tie; if (n.tie0 === undefined) n.tie0 = n.tie ?? null;
+    if (look.every((x, i) => x === n.look[i]) && n.tie === tie) continue;
+    n.look = look; n.tie = tie;
     // the body is drawn again in the new cloth the next time it is seen
     if (n.rig) { G.cast.scene.remove(n.rig.mesh); for (const g of n.geos) g?.dispose?.(); n.geos = [null, null, null]; n.rig = null; n.anim = null; n.lvl = -1; n.shown = false; }
   }
@@ -180,7 +191,8 @@ export async function officesSheet(G, tab = 'holders') {
         const can = isHead(G);
         if (!can) body.append(el('p', { class: 'note' }, `Only the ${G.headTitle || 'head of state'} decrees the uniform.`));
         const swatch = (c) => el('span', { style: { display: 'inline-block', width: '16px', height: '16px', borderRadius: '3px', background: hex(c), border: '1px solid rgba(255,255,255,.3)', verticalAlign: 'middle', marginRight: '3px' } });
-        const decree = (o) => { G.career.s.uniform = { ...o, by: G.seed.you.name, day: G.career.s.day, form: f }; applyUniform(G); G.career.wire(`By decree of the ${G.title}, the officers of the state now wear ${o.name.toLowerCase()}.`); G.career.note(`Decreed the uniform: ${o.name}.`); G.ui.toast('Decreed. The officers are in it by the next watch.', 'gold'); draw(); };
+        const decree = (o) => { G.career.s.uniform = { ...o, by: G.seed.you.name, day: G.career.s.day, form: f }; applyUniform(G); try { G.restyle?.(G.career.s.look?.length ? G.career.s.look : G.seed.you.look); } catch (e) { } G.career.wire(`By decree of the ${G.title}, the officers of the state now wear ${o.name.toLowerCase()}.`); G.career.note(`Decreed the uniform: ${o.name}.`); G.ui.toast('Decreed. The officers are in it by the next watch.', 'gold'); draw(); };
+        if (can && G.career.s.uniform?.by && !G.career.s.uniform.revoked) body.append(el('p', null, `By decree, everyone in public life wears the ${G.career.s.uniform.name.toLowerCase()}, the ${G.title} included.`), acts(btn('Revoke the uniform decree', () => { revokeUniform(G); draw(); })));
         for (const o of UNIFORMS[f]) body.append(el('div', { class: 'item' }, el('div', { class: 'h' }, swatch(o.suit), swatch(o.shirt), swatch(o.tie), ' ', o.name), el('div', { class: 'note' }, o.why), can ? acts(btn(u.k === o.k ? 'Worn now' : 'Decree it', () => decree(o), u.k === o.k ? '' : 'primary')) : ''));
         if (can) {
           body.append(kick('Or design it yourself'));
@@ -228,3 +240,68 @@ export function startOffices(G) {
   try { for (const a of G.career.s.appointed || []) appoint(G, a); } catch (e) { console.warn('appointments', e); }
   bus.on('newday', () => { try { officesDay(G); dressPolice(G); } catch (e) { console.warn('offices day', e); } });
 }
+
+// the Executive's secretary, at her desk in the Staff Room: the diary, who is waiting, and the pen for the address and the pardons
+export function secretaryDesk(G) {
+  const s = G.career.s;
+  if (!isHead(G)) { G.ui.toast(`The ${G.headTitle}\u2019s secretary looks up, kindly. \u201cThe diary is the ${G.headTitle}\u2019s. I can take a message.\u201d`, 6000); return; }
+  return G.ui.sheet((doc, done) => {
+    const draw = () => {
+      clear(doc);
+      doc.append(kick('The Staff Room \u00b7 the Executive\u2019s secretary'), h2('The diary, the pens, and who is waiting'));
+      const hr = (h) => (h == null ? '' : fmtTime(h * 60) + ' \u00b7 ');
+      const open = (s.goals || []).filter((g) => !g.done), ev = (s.events || []).filter((e) => e.state === 'pending' || e.state === 'active');
+      doc.append(kick('Today'));
+      if (!open.length && !ev.length) doc.append(p('Nothing else in the diary today. \u201cA rare thing,\u201d she says. \u201cEnjoy it.\u201d'));
+      for (const g of open) doc.append(el('div', { class: 'item' }, el('div', { class: 'h' }, g.t)));
+      for (const e of ev) {
+        const row = el('div', { class: 'item' }, el('div', { class: 'h' }, hr(e.hour) + e.t), e.d ? el('div', { class: 'note' }, e.d) : '');
+        if (e.state === 'pending' && e.realm) row.append(acts(btn('Send for them now', () => { G.director?.early(e.key); draw(); }, 'small')));
+        doc.append(row);
+      }
+      doc.append(kick('The pen'));
+      const last = s.addressDay ?? -99;
+      doc.append(p(s.day - last >= 30 ? 'The report on the state of the Union is due. She has the last one in a folder, with your notes in the margin.' : `You last reported on the state of the Union on day ${last}. Once a month.`));
+      doc.append(p(`Pardons signed: ${(s.pardons || []).length}. The petitions this week are on her desk, each with the file.`));
+      doc.append(acts(btn('The address and the pardons', () => { done(null); officesSheet(G, 'mine'); }), btn('The Situation Room', () => { done(null); import('./sitroom.js').then((m) => m.situationTable(G)); }, 'ghost'), btn('Thank her', () => done(null), 'ghost')));
+    };
+    draw();
+  });
+}
+
+// ------------------------------------------------------------------ the government: what the state is, who rules it, how it is holding, and the dress code
+export async function govCard(G) {
+  const { REGIMES } = await import('./regime.js');
+  const s = G.career.s, N = G.seed.nation || {}, f = N.form || 'republic', R = REGIMES[f] || { t: f, d: '' };
+  const seats = G.career.house?.seats || [], by = {}; for (const x of seats) by[x.party] = (by[x.party] || 0) + 1;
+  const top = Object.entries(by).sort((a, b) => b[1] - a[1]), bloc = top[0] ? `${({ FED: 'the Federalists', COM: 'the Commonwealth', OWN: 'the Movement', IND: 'the independents' })[top[0][0]] || top[0][0]}, ${top[0][1]} of ${seats.length} seats in the House${top[0][1] * 2 > seats.length ? '' : ', short of a majority and governing by arrangement'}` : 'no settled bloc';
+  const states = G.seed.states || [], unrest = states.length ? states.reduce((a, x) => a + (x.unrest || 0), 0) / states.length : 0;
+  const pop = Math.round(clamp(s.approval ?? 50, 0, 100)), stab = Math.round(clamp(100 - unrest - Math.max(0, -(s.mood || 0)) * 0.4, 0, 100));
+  const bar = (v) => el('span', { style: { display: 'inline-block', width: '140px', height: '8px', background: 'rgba(0,0,0,.15)', verticalAlign: 'middle', marginRight: '6px' } }, el('span', { style: { display: 'block', height: '8px', width: v * 1.4 + 'px', background: '#7a2a2a' } }));
+  const NICK = { republic: ['the Republic', 'the old firm', 'the House that talks'], democracy: ['the People\u2019s House', 'the mob\u2019s parliament', 'the franchise'], monarchy: ['the Crown', 'the court', 'the palace'], consular: ['the Consulate', 'the fasces', 'the Consul\u2019s men'] };
+  const nk = NICK[f] || [R.t.toLowerCase(), 'the government', 'them up there'];
+  return G.ui.sheet((doc, done) => {
+    const draw = () => {
+      clear(doc);
+      const u = s.uniform?.by && !s.uniform.revoked ? s.uniform : null, lead = isHead(G);
+      doc.append(kick('The government'), h2(N.name || 'The Republic'),
+        p(`${R.t}. ${R.d}`, { fontStyle: 'italic' }),
+        p(`What people call it. Officially ${N.name || R.t}. The press: \u201c${nk[0]}\u201d. Its rivals: \u201c${nk[1]}\u201d. In the street: \u201c${nk[2]}\u201d.`),
+        p(`Ruling bloc. ${bloc}. ${isHead(G) ? `You are the ${G.title}.` : `The head of state: the ${G.headTitle || 'President'}${holderOf(G, 'pres')?.n ? ', ' + holderOf(G, 'pres').n : ''}.`}`),
+        el('p', null, el('b', null, 'Popularity '), bar(pop), String(pop)), el('p', null, el('b', null, 'Stability '), bar(stab), String(stab)),
+        p(stab < 40 ? 'Drift. There is talk of the state turning into something else. Nothing is settled.' : 'Drift. The form is holding.'),
+        p((N.forms || []).length ? `History. The form of the state has changed ${N.forms.length} time${N.forms.length > 1 ? 's' : ''}: ${N.forms.map((x) => (x.t || x.form || x) + (x.day != null ? ' (day ' + x.day + ')' : '')).join(', ')}.` : `History. It has been ${R.t.toLowerCase().replace(/^the /, 'a ')} since it was founded.`),
+        el('p', null, el('b', null, 'Dress code. '), u ? `By decree of ${u.by} on day ${u.day}, everyone in public life wears the ${u.name.toLowerCase()}: members, officers and the ${G.title} alike.` : `No uniform is decreed. Members wear their own clothes and their home state\u2019s pin; only the Capitol Police are in uniform.${lead ? '' : ' Only the ' + (G.headTitle || 'head of state') + ' can change it.'}`));
+      const b = [];
+      if (lead) {
+        if (u) b.push(btn('Revoke the uniform decree', () => { revokeUniform(G); draw(); }));
+        else b.push(btn('Decree a uniform', () => { const o = uniformNow(G); s.uniform = { ...UNIFORMS[FORM(G)][0], ...(o.by ? o : {}), by: G.seed.you.name, day: s.day, form: FORM(G), revoked: null }; applyUniform(G); try { G.restyle?.(s.look?.length ? s.look : G.seed.you.look); } catch (e) { } G.career.wire(`By decree of the ${G.title}, everyone in public life now wears ${s.uniform.name.toLowerCase()}.`); G.career.note(`Decreed the uniform: ${s.uniform.name}.`); draw(); }, 'primary'));
+        b.push(btn('Choose or design the uniform', () => { done(null); officesSheet(G, 'uniform'); }));
+      }
+      b.push(btn('The Atlas', () => { done(null); import('../ui/atlas.js').then((m) => m.openAtlas(G)); }), btn('Back', () => done(null)));
+      doc.append(acts(...b));
+    };
+    draw();
+  });
+}
+
