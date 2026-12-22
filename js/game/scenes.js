@@ -238,11 +238,38 @@ export async function houseScene(G, spot) {
   G.player.state = 'locked';
   shot(G, V(spot.x + (spot.x < 1024 ? 2.4 : -2.4), 2.0, spot.z + 1.6), V(spot.x + (spot.x < 1024 ? -1.4 : 1.4), 1.3, spot.z - 0.2), 44);
   await sleep(500);
-  const who = hh.people[st.seen % hh.people.length];
   const CW = await import('./casework.js');
   const storm = (G.sky?.w?.rain ?? 0) > 0.3, A = G.address || 'sir';
+  // who is in: each of the family has their own day (work, the shops, home), and anyone who lodges here is at work in hours
+  const hr = (((G.clock.minute % 1440) + 1440) % 1440) / 60, dr = rng(hh.fam + ':day:' + s.day);
+  const lodgers = (G.cast?.list || []).filter((n) => n.job?.hmI === spot.i);
+  const lodgerIn = lodgers.find((n) => n.state !== 'gone' && n.goal && /^(f?home|f?bed)/.test(String(n.goalKey)));
+  const fam = hh.people.map((nm, k) => { const v = dr(); const works = k === 0 || v < 0.45; const out = works && hr >= 7.5 && hr < 17.5 ? 'at work' : hr >= 10 && hr < 16 && v > 0.7 ? 'at the shops' : null; return { nm, out }; });
+  const inFam = fam.filter((f) => !f.out);
+  if (!inFam.length && !lodgerIn) {
+    // nobody home: you can come back, leave a card (they will write), or ask next door
+    const where = fam.map((f) => `${f.nm.split(' ')[0]} is ${f.out}`).join(', ');
+    const nb = (G.seed.town?.hh || [])[(spot.i + 1) % (G.seed.town?.hh?.length || 1)];
+    const i0 = await ui.say({ name: `The ${hh.fam} house`, role: `${hh.street}, ${G.seed.town?.name || 'Esopus'}`, line: `No answer. The curtains are open and the stove is cold. ${nb && nb !== hh ? `Over the fence, the ${nb.fam}s' window: ` : ''}\u201cThey\u2019re out. ${where}. Back after six, most days.\u201d`, choices: [{ t: 'Leave a card through the letterbox', sub: 'They will write to you' }, { t: 'Knock again' }, { t: 'Come back later' }] });
+    if (i0 === 0) { const L = await import('./letters.js'); (s.pendingMail ||= []).push({ id: 76000 + spot.i * 50 + (s.day % 50), from: `${hh.people[0]}, ${hh.street}, ${G.seed.town?.name || 'Esopus'}`, subject: 'You called when we were out', kind: 'home', day: s.day + 1, at: '7:15 am', read: false, answered: false, body: `We found your card on the mat. ${hh.need ? `Since you ask: it is ${hh.need}.` : ''} ${hh.kid ? `${hh.kid} ${hh.kidNews}.` : ''} Come by after six and we will put the kettle on.` }); C.nudge('approval', 0.1, 0, 100); ui.toast('The card goes through the letterbox.'); void L; }
+    else if (i0 === 1) ui.toast('Nothing. A cat looks at you from the windowsill.');
+    ui.endTalk(); G.player.state = 'walk'; unshot(G); return;
+  }
+  const who = lodgerIn && (!inFam.length || dr() < 0.3) ? lodgerIn.name : inFam[st.seen % inFam.length].nm;
+  const night = hr >= 22 || hr < 6.5;
   const dl = CW.doorLine(G, spot.i); let c = dl.c;
-  let line = `${who} opens the door${storm ? ', a towel over one shoulder' : ''}. ${st.seen && !c ? '\u201cYou came back.\u201d ' : ''}${dl.line}${hh.kid && st.seen === 0 ? ` ${hh.kid} ${hh.kidNews}.` : ''}`;
+  // something new each time: what is on their minds today, never the same thing twice running
+  const heard = (st.heard ||= []), E = s.eco || {}, topics = [];
+  const add = (k, t) => { if (!heard.includes(k) && t) topics.push([k, t]); };
+  add('bread:' + Number(s.bread).toFixed(1), Number(s.bread) > 2.7 ? `Bread is ${Number(s.bread).toFixed(2)} now. We buy the day-old.` : Number(s.bread) < 2.3 ? `Bread came down to ${Number(s.bread).toFixed(2)}. First good news in a month.` : `Bread is ${Number(s.bread).toFixed(2)}. Not cheap, not dear.`);
+  add('work:' + Math.round((E.unemp || 0) * 100), E.unemp > 0.09 ? `Half the street is at the Union Hall board in the mornings.` : E.unemp < 0.05 ? `There is work if you want it. The bakery took someone on last week.` : `Work is steady. Nobody is getting rich.`);
+  const hire = Object.keys(s.town?.hires || {})[0]; if (hire) add('hire:' + hire, `${hire} got taken on, did you hear? After all those weeks at the board.`);
+  if (s.bill) add('bill:' + s.bill.id + ':' + (s.bill.stage || 'v'), `This ${s.bill.title}. ${s.bill.stage === 'committee' ? 'Still in committee, the paper says.' : s.bill.stage === 'floor' ? 'They are arguing it on the floor now.' : 'They vote on it today.'} ${st.mood > 60 ? 'I trust you on it.' : 'What does it do for us?'}`);
+  if (storm) add('storm:' + s.day, 'The water is up to the second step again. We moved the coal upstairs.');
+  if (hh.kid) add('kid', `${hh.kid} ${hh.kidNews}.`);
+  if (hh.last) add('last', `We still talk about ${hh.last}.`);
+  const tp = topics[Math.floor(dr() * Math.max(1, topics.length))]; if (tp) { heard.push(tp[0]); if (heard.length > 12) heard.shift(); }
+  let line = `${who} opens the door${night ? ' in a dressing gown, blinking at the hour' : storm ? ', a towel over one shoulder' : ''}. ${st.seen && !c ? `\u201cYou came back.\u201d ` : ''}${dl.line}${tp ? ` ${tp[1]}` : ''}`;
   st.seen++;
   const done = new Set();
   for (let t = 0; t < 6; t++) {
@@ -253,6 +280,10 @@ export async function houseScene(G, spot) {
     if (!done.has('else')) ch.push({ t: 'Is there anything else?', k: 'else' });
     ch.push({ t: storm ? 'Good night. Keep dry.' : 'I will let you get on.', k: 'bye' });
     const i = await ui.say({ name: `The ${hh.fam} house`, role: `${hh.street}, ${G.seed.town?.name || 'Esopus'}`, line, choices: ch });
+    if (i && typeof i === 'object' && i.text) {   // your own words: they answer as themselves
+      const n = { id: 'hh:' + spot.i + ':' + who, name: who, p: { name: who, role: `lives at the ${hh.fam} house on ${hh.street}, ${G.seed.town?.name || 'Esopus'}`, state: 'Nieuw Oranje', lines: { now: `The family needs ${hh.need}.`, bio: `${hh.kid ? hh.kid + ' ' + hh.kidNews + '. ' : ''}${hh.last ? 'Remembers ' + hh.last + '.' : ''}` } }, _ctx: `Standing at your own front door on ${hh.street}, talking with ${G.title || 'the visitor'} who knocked.` };
+      const r = G.livetalk ? await G.livetalk.reply(n, i.text) : null; line = r?.text || '\u201cI am not sure what to say to that.\u201d'; t--; continue;
+    }
     const k = ch[i]?.k; if (!k) break; done.add(k);
     if (k === 'bye') break;
     if (k === 'case') { line = CW.work(G, c, ch[i].w); }

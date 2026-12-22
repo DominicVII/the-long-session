@@ -28,7 +28,7 @@ const DEFAULT_OPTS = { cable: ['Acknowledge it', 'Pass it to the Foreign advisor
 
 export class Phone {
   constructor(G) {
-    this.G = G; this.el = $('#phone'); this.isOpen = false; this.notes = []; this.app = null; this.stack = [];
+    this.G = G; this.el = $('#phone'); import('../game/billstage.js').then((m) => { this.BS = m; }); import('../game/letters.js').then((m) => { this.L = m; bus.on('newday', () => setTimeout(() => { try { m.deliver(G); } catch (e) { } }, 50)); try { m.deliver(G); } catch (e) { } }); this.isOpen = false; this.notes = []; this.app = null; this.stack = [];
     window.addEventListener('keydown', (e) => {
       if (!this.isOpen) return;
       const a = document.activeElement; if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return;
@@ -126,7 +126,14 @@ export class Phone {
   // ------------------------------------------------------------- the bill before the House, and the acts on the desk, in full
   app_bill(b) {
     const s = this.C.s;
-    if (s.bill) { b.append(el('div', { class: 'm', style: { margin: '2px 2px 8px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'Before the House today')); b.append(billDoc(this.G, s.bill, { small: true })); }
+    if (s.bill) { b.append(el('div', { class: 'm', style: { margin: '2px 2px 8px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'Before the House today'));
+      // where it stands: the road from introduction to your desk
+      const SS = this.BS?.stageSteps(s) || [];
+      if (SS.length) { const track = el('div', { style: { display: 'flex', gap: '4px', margin: '0 0 12px', flexWrap: 'wrap' } });
+        for (const x of SS) track.append(el('div', { style: { flex: '1 1 90px', padding: '6px 7px', borderRadius: '6px', fontSize: '11.5px', lineHeight: '1.3', border: '1px solid ' + (x.state === 'now' ? 'var(--gold)' : 'rgba(255,255,255,.1)'), background: x.state === 'now' ? 'rgba(232,207,150,.14)' : x.state === 'done' ? 'rgba(127,209,154,.08)' : 'transparent', opacity: x.state === 'ahead' ? 0.6 : x.state === 'dead' ? 0.35 : 1 } },
+          el('div', { style: { fontWeight: '600' } }, (x.state === 'done' ? '\u2713 ' : x.state === 'now' ? '\u25b8 ' : '') + x.t), el('div', { style: { opacity: 0.75 } }, x.d)));
+        b.append(track, el('p', { class: 'note', style: { margin: '0 0 10px' } }, `Today: the ${s.bill.title} is ${this.BS.stageText(s)}.`)); }
+      b.append(billDoc(this.G, s.bill, { small: true })); }
     for (const a of s.desk || []) { b.append(el('div', { class: 'm', style: { margin: '22px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'On your desk, passed by both chambers')); b.append(billFold(this.G, a, { small: true, dark: true, label: a.title })); }
   }
 
@@ -145,12 +152,22 @@ export class Phone {
   mailItem(b, m) {
     if (!m) { this.sub = null; return this.app_mail(b); }
     const C = this.C; m.read = true;
-    b.append(el('div', { class: 'm', style: { color: 'var(--dim)', fontSize: '12px' } }, `${m.from || ''} · ${m.at || ''}`), el('div', { class: 'h', style: { fontFamily: 'var(--serif)', fontSize: '19px', margin: '4px 0 8px' } }, m.subject || ''), el('div', { style: { lineHeight: '1.55', fontSize: '14.5px', whiteSpace: 'pre-wrap' } }, m.body || ''));
+    // the whole letter, in the sender's hand: written from the world at once, and in their own words when the model is there
+    const L = this.L; const full = L ? L.writeOut(this.G, m) : m.body;
+    const paper = el('div', { style: { lineHeight: '1.6', fontSize: '14.5px', whiteSpace: 'pre-wrap', fontFamily: m.kind === 'cable' ? 'ui-monospace,Menlo,monospace' : 'var(--serif)', background: m.kind === 'cable' ? 'rgba(240,232,200,.06)' : 'rgba(255,250,235,.04)', padding: '12px 14px', borderRadius: '6px', border: '1px solid rgba(255,255,255,.07)' } }, full || '');
+    b.append(el('div', { class: 'm', style: { color: 'var(--dim)', fontSize: '12px' } }, `${m.from || ''} · ${m.at || ''}${m.penned ? ' · in their own words' : ''}`), el('div', { class: 'h', style: { fontFamily: 'var(--serif)', fontSize: '19px', margin: '4px 0 8px' } }, m.subject || ''), paper);
+    if (L && !m.penned && !m.penning) L.pen(this.G, m).then((ok) => { if (ok && this.isOpen && this.app === 'mail' && this.sub === m.id) this.render(); });
+    if (m.penning) b.append(el('p', { class: 'note' }, 'They are still writing…'));
     const opts = m.options?.length ? m.options : DEFAULT_OPTS[m.kind] || ['Acknowledge it'];
-    if (m.answered) { b.append(el('p', { class: 'note', style: { marginTop: '12px' } }, `You answered: “${m.reply || 'yes'}”.`)); return; }
+    if (m.answered) { b.append(el('p', { class: 'note', style: { marginTop: '12px', whiteSpace: 'pre-wrap' } }, `You answered: “${m.replyFull || m.reply || 'yes'}”.`)); return; }
     const row = el('div', { class: 'acts', style: { marginTop: '14px', display: 'flex', flexWrap: 'wrap', gap: '6px' } });
     opts.forEach((o, i) => row.append(el('button', { class: 'btn small', onclick: () => { this.answer(m, i, o); this.render(); } }, o)));
     b.append(row);
+    // or write back yourself
+    const ta = el('textarea', { rows: 5, placeholder: m.kind === 'cable' ? 'Write your reply to the mission…' : 'Write back in your own words…', style: { width: '100%', boxSizing: 'border-box', marginTop: '12px', font: '14px/1.5 var(--serif,Georgia,serif)', background: 'rgba(0,0,0,.25)', color: 'inherit', border: '1px solid rgba(255,255,255,.15)', borderRadius: '6px', padding: '8px' } });
+    ta.addEventListener('keydown', (e) => e.stopPropagation());
+    const send = el('button', { class: 'btn small primary', onclick: async () => { const t = ta.value.trim(); if (!t || !L) return; send.disabled = true; send.textContent = 'Sealed and sent'; const p = L.writeBack(this.G, m, t); bus.emit('sfx', 'send'); if (this.C.unread() === 0) this.C.done('mail'); this.render(); await p; } }, m.kind === 'cable' ? 'Send the reply' : 'Seal it and send');
+    b.append(ta, el('div', { style: { marginTop: '6px' } }, send), el('p', { class: 'note' }, 'They read what you write, and they may write back.'));
   }
   answer(m, i, o) {
     const C = this.C, s = C.s;

@@ -75,6 +75,10 @@ async function boot() {
   const saver = G.saver = new Saver(G);
   const own = await saver.loadWorld();
   const seed = own ? harden(own) : base;
+  // a person speaks for their own state: a line of theirs naming another state as home is turned to their own
+  try { const SN = (seed.states || []).map((x) => x.n).filter(Boolean);
+    for (const p of seed.people || []) { if (!p.state || !p.lines) continue; for (const k of Object.keys(p.lines)) { const v = p.lines[k]; if (typeof v !== 'string') continue;
+      p.lines[k] = v.replace(new RegExp(`\\b(In|From|Back in|Back home in|We in|Us in|the people of|my people in|home in) (${SN.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'g'), (m0, pre, st) => (st === p.state ? m0 : `${pre} ${p.state}`)); } } } catch (e) { console.warn('homes', e); }
   G.seed = seed; G.baseSeed = base; saver.worldKey = worldKey(seed); holidaysFor(!!seed.from?.fresh);
   // what you are called follows the form of the state in the record: under the Crown you are the Sovereign
   const crown = /monarch|crown|king/i.test(seed.nation.form || '');
@@ -279,7 +283,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222bx'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222by'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -661,6 +665,7 @@ async function boot() {
     }; }
   try { startOffices(G); } catch (e) { console.warn('offices', e); }
   try { startLives(G); } catch (e) { console.warn('lives', e); }
+  import('./game/ties.js').then((m) => { G.ties = m; setTimeout(() => { try { m.startTies(G); } catch (e) { console.warn('ties', e); } }, 1500); }).catch((e) => console.warn(e));
   bus.on('newday', () => { if (!car.driving) car.place(city.carHome.x, city.carHome.y, city.carHome.z, city.carHome.yaw); clock.speed = 1; props.tidy(); saver.save('morning'); });
   bus.on('goal', () => { goalKey = ''; });
 

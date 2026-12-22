@@ -256,7 +256,7 @@ export function startLives(G) {
         const homeIn = { ...hm.parlour, x: hm.parlour.x + ((i % 3) - 1) * 0.6 }, door = cast.B.nodes.get(hm.s);
         n.job.g.home = { type: 'spot', key: 'fhome:' + i, ...homeIn, enter: door ? { x: door.x, y: door.y, z: door.z } : exit };
         n.job.g.bed = { type: 'gone', key: 'fbed:' + i, exit: { x: hm.bed.x, y: hm.bed.y, z: hm.bed.z }, enter: n.job.g.home.enter };
-        n.job.home = `a house on Elm Street`; n.job.eveWhat = 'at home on Elm Street';
+        n.job.home = `a house on Elm Street`; n.job.hmI = hm.i; n.job.eveWhat = 'at home on Elm Street';
       }
       n.wset = 'esopus';
       try { const g = cast.goalFor(n, cast.minute ?? G.clock.minute); n.placeAt(g.type === 'gone' ? { ...g, x: exit.x, y: exit.y, z: exit.z } : g); } catch (e) { }

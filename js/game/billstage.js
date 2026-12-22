@@ -80,3 +80,22 @@ export function senateVote(G, quiet) {
   s.senateBill = null;
   return sen;
 }
+
+// where a bill stands, as the steps of its road: each step done, the one it is on, and those still ahead
+export function stageSteps(s, b = s.bill) {
+  if (!b) return [];
+  const P = N(b), res = s.whip?.result, st = b.stage || 'vote';
+  const steps = [
+    { k: 'intro', t: 'Introduced', d: b.introDay ? `day ${b.introDay}` : '' },
+    { k: 'committee', t: 'Committee', d: P.committee ? `${P.committee} hearing days` : 'skipped' },
+    { k: 'floor', t: 'Floor debate', d: P.floor ? `${P.floor} days` : 'skipped' },
+    { k: 'vote', t: 'House roll call', d: res ? `${res.aye}\u2013${res.no}, ${res.passed ? 'carried' : 'fell'}` : `day ${b.voteDay ?? s.day}, ${b.voteHour > 12 ? b.voteHour - 12 + ' pm' : (b.voteHour || 17) + ' am'}` },
+    { k: 'senate', t: 'Senate', d: res?.senate ? `${res.senate.aye}\u2013${res.senate.no}, ${res.senate.passed ? 'carried' : 'fell'}` : 'after the House' },
+    { k: 'desk', t: 'The desk', d: 'signed or vetoed' },
+  ];
+  const at = res ? (res.passed ? (res.senate ? 5 : 4) : 3) : st === 'committee' ? 1 : st === 'floor' ? 2 : 3;
+  steps.forEach((x, i) => { x.state = i < at ? 'done' : i === at ? 'now' : 'ahead'; if (res && !res.passed && i > 3) x.state = 'dead'; });
+  if (st === 'committee' && steps[1].state === 'now') steps[1].d = `hearing day ${b.stageDay} of ${P.committee}`;
+  if (st === 'floor' && steps[2].state === 'now') steps[2].d = `day ${b.stageDay} of ${P.floor}`;
+  return steps;
+}

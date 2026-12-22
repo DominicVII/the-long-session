@@ -7,6 +7,7 @@ import { weather } from './materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../util.js';
 import { buildTown } from './townkit.js';
+import { carMesh } from '../vehicle.js';
 
 export const CANAL = { x0: 196, x1: 212, water: -1.7 };
 export const ESOPUS = { x0: 880, x1: 1110, river0: 1080, river1: 1112 };
@@ -165,7 +166,10 @@ export function buildCity(B, M) {
     return mergeGeometries(parts.map((g) => g.toNonIndexed()).map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }), false); };
   const paints = ['#2b3a52', '#6b1f22', '#2f4a36', '#d9d2c2', '#1d1f22', '#7a6a4a'];
   paints.forEach((c, i) => { if (!M['carPaint' + i]) M['carPaint' + i] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.32, metalness: 0.45 }); });
-  const parked = (x, z, ry) => { const k = Math.floor(r() * paints.length), c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry)); B.instance('parkedCar' + k, car, 'carPaint' + k, x, 0.02, z, ry); const hx = 2.15 * c + 0.87 * sn, hz = 0.87 * c + 2.15 * sn; P.addBox(x - hx, 0, z - hz, x + hx, 1.5, z + hz, 'car'); };
+  // the same shaped car as the ones on the road (doors, pillars, glass, chrome), turned to lie along x as the old blocks did
+  const carGeo = (k) => { const g = carMesh(paints[k]).geometry.clone(); g.rotateY(Math.PI / 2); return g; };
+  if (!M.parkedCarMat) M.parkedCarMat = carMesh(paints[0]).material;
+  const parked = (x, z, ry) => { const k = Math.floor(r() * paints.length), c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry)); B.instance('parkedCar' + k, () => carGeo(k), 'parkedCarMat', x, 0.02, z, ry); const hx = 2.15 * c + 0.87 * sn, hz = 0.87 * c + 2.15 * sn; P.addBox(x - hx, 0, z - hz, x + hx, 1.5, z + hz, 'car'); };
   // city blocks outside the ring
   const facades = ['offCream', 'offRed', 'offGrey', 'offBrick'];
   // the four walls of an office block, each with its bays snapped to fit (the wall shader draws the windows from them)
@@ -241,10 +245,17 @@ export function buildCity(B, M) {
   {
     const X0 = 220, X1 = 242, Z0 = -42, Z1 = -20, Y0 = 0.15;
     B.roomShell(X0, Z0, X1, Z1, Y0, 4.2, 'plaster', { s: [D(229, 1.6, 2.6)] }, { floor: 'woodFloor', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
-    B.box(X0 - 0.6, 0.15, Z0 - 0.6, X1 + 0.6, 12, Z0, 'brick'); B.box(X0 - 0.6, 0.15, Z1, X1 + 0.6, 12, Z1 + 0.6, 'brick', { collide: false });
+    B.box(X0 - 0.6, 0.15, Z0 - 0.6, X1 + 0.6, 12, Z0, 'brick');   // (the front, Z1, is built round its doorway below)
     B.box(X0 - 0.6, 0.15, Z0, X0, 12, Z1, 'brick'); B.box(X1, 0.15, Z0, X1 + 0.6, 12, Z1, 'brick');
     B.box(X0 - 0.6, 4.35, Z1, X1 + 0.6, 12, Z1 + 0.6, 'brick', { collide: false });
     B.box(X0 - 0.6, 0.15, Z1, 228.2, 4.35, Z1 + 0.6, 'brick', { collide: false }); B.box(229.8, 0.15, Z1, X1 + 0.6, 4.35, Z1 + 0.6, 'brick', { collide: false });
+    // the front door: a stone case and pediment, a fanlight, and the door itself standing open into the hall
+    B.box(227.85, 0.15, Z1 + 0.55, 228.2, 3.05, Z1 + 0.78, 'ashlar', { collide: false }); B.box(229.8, 0.15, Z1 + 0.55, 230.15, 3.05, Z1 + 0.78, 'ashlar', { collide: false });
+    B.box(227.7, 3.05, Z1 + 0.55, 230.3, 3.3, Z1 + 0.85, 'ashlar', { collide: false }); B.box(227.5, 3.3, Z1 + 0.55, 230.5, 3.42, Z1 + 0.95, 'ashlar', { collide: false });
+    B.box(228.2, 2.62, Z1 + 0.28, 229.8, 3.05, Z1 + 0.34, 'window', { collide: false, cast: false });
+    B.box(228.2, 2.75, Z1, 229.8, 4.35, Z1 + 0.6, 'brick', { collide: false });
+    B.box(228.22, 0.17, Z1 - 1.55, 228.28, 2.58, Z1 - 0.02, 'woodDark', { collide: false });   // the leaf, swung back against the hall wall
+    B.box(228.28, 1.2, Z1 - 1.35, 228.33, 1.28, Z1 - 1.27, 'brass', { collide: false, cast: false });
     B.box(X0 - 1, 12, Z0 - 1, X1 + 1, 12.6, Z1 + 1, 'roofSlate', { collide: false });
     for (const x of [223.5, 235, 239]) B.box(x - 0.8, 1.2, Z1 + 0.6, x + 0.8, 3.4, Z1 + 0.66, 'window', { collide: false, cast: false });
     B.stairs('z', -16.4, Z1 + 0.6, 228, 230, 0.15, Y0 + 0.01, 'ashlar', 1);
@@ -526,7 +537,7 @@ export function buildCity(B, M) {
       return mergeGeometries(parts.map((g) => g.toNonIndexed()).map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }), false); };
     let ci = 0;
     for (let x = 905; x < 1062; x += 23) for (const side of [-1, 1]) { if ((x * 7 + side) % 3 === 0) continue; const z = side * 7.0, k = (ci++) % paints.length;
-      B.instance('parkedCar' + k, car, 'carPaint' + k, x + (side > 0 ? 6 : 0), 0.02, z, side < 0 ? Math.PI : 0); P.addBox(x + (side > 0 ? 6 : 0) - 2.15, 0, z - 0.87, x + (side > 0 ? 6 : 0) + 2.15, 1.5, z + 0.87, 'car'); }
+      B.instance('parkedCar' + k, () => carGeo(k), 'parkedCarMat', x + (side > 0 ? 6 : 0), 0.02, z, side < 0 ? Math.PI : 0); P.addBox(x + (side > 0 ? 6 : 0) - 2.15, 0, z - 0.87, x + (side > 0 ? 6 : 0) + 2.15, 1.5, z + 0.87, 'car'); }
     for (const [x, z] of [[915, -16.4], [944, -16.4], [987, 16.4], [1020, 16.4], [960, 16.4]]) { for (let k = 0; k < 3; k++) B.instance('bike', bike, 'iron', x + k * 0.55, 0.15, z, Math.PI / 2 + (k - 1) * 0.05); B.box(x - 0.4, 0.15, z - 0.05, x + 1.6, 0.85, z + 0.05, 'iron', { collide: false }); }
     for (let x = 908; x < 1062; x += 30) for (const side of [-1, 1]) {
       const z = side * 13.5; B.instance('benchSt', G.bench, 'woodDark', x, 0.15, z, side < 0 ? 0 : Math.PI, 0.8, 1, 0.8); P.addBox(x - 0.8, 0, z - 0.25, x + 0.8, 0.9, z + 0.25, 'bench');
