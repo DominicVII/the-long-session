@@ -18,7 +18,7 @@ import { Builder } from './world/kit.js';
 import { buildCapitol, insideCapitol } from './world/capitol.js';
 import { buildCity, inWater } from './world/city.js';
 import { buildFestive, buildTrees, buildFlags, updateFlags, updateDoors, buildBronze, buildNicheStatues, LightPool } from './world/dressing.js';
-import { buildCharacter, pinFor } from './actors/rig.js';
+import { buildCharacter, pinFor, CHAR_LIGHT } from './actors/rig.js';
 import { Animator } from './actors/anim.js';
 import { Player } from './actors/controller.js';
 import { Cast, Nav } from './actors/npc.js';
@@ -267,7 +267,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222ax'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222ay'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -473,6 +473,7 @@ async function boot() {
 
     // ---- the world ticks on
     const flash = sky.update(dt, ((clock.minute % 1440) + 1440) % 1440, player.body.pos, t, G.camIndoor);
+    CHAR_LIGHT.uKeyI.value = 0.2 + 0.4 * sky.indoor;
     R.grade.uniforms.uFlash.value = flash * (G.camIndoor ? 0.25 : 1);
     if (flash > 0.6 && !G._thunder) { G._thunder = true; bus.emit('thunder', G.camIndoor); } else if (flash < 0.2) G._thunder = false;
     if (G.trees) { G.trees.sway.uWind.value = sky.wind; G.trees.sway.uDir.value.copy(sky.windDir); }
