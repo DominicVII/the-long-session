@@ -185,8 +185,8 @@ export function characterGeometry(lookArr, opts = {}) {
     if (y < yb + 0.014 && y > ys - 0.009) {
       let N, Wn;
       if (y >= yb) { N = 0.0042 * smooth(yb + 0.014, yb, y); Wn = 0.0062; }
-      else if (y >= yt) { const k = (yb - y) / (yb - yt); N = lerp(0.0042, 0.0205 * L.noseL, Math.pow(k, 1.15)); Wn = lerp(0.0062, 0.0092, k); }
-      else if (y >= ys) { const k = (yt - y) / (yt - ys); N = lerp(0.0205 * L.noseL, 0.0075, smooth(0, 1, k)); Wn = lerp(0.0092, 0.0095, k); }
+      else if (y >= yt) { const k = (yb - y) / (yb - yt); N = lerp(0.0048, 0.024 * L.noseL, Math.pow(k, 1.1)); Wn = lerp(0.0062, 0.0092, k); }
+      else if (y >= ys) { const k = (yt - y) / (yt - ys); N = lerp(0.024 * L.noseL, 0.0085, smooth(0, 1, k)); Wn = lerp(0.0092, 0.0095, k); }
       else { N = 0.0075 * smooth(ys - 0.009, ys, y); Wn = 0.0095; }
       N += 0.0032 * L.noseL * gs(y - (yt + 0.002), 0.0062);
       d += N * gs(ax, Wn);
@@ -232,7 +232,7 @@ export function characterGeometry(lookArr, opts = {}) {
     x *= lerp(1, (fem ? 0.75 : 0.83) * L.jawW, low * front);          // jaw and chin narrow the lower face
     x *= lerp(1, fem ? 0.85 : 0.88, smooth(-0.1, -0.7, dy) * smooth(-0.8, -0.2, dz) * (1 - smooth(0.25, 0.65, dz)));   // and at the sides, under the cheekbones
     y -= low * front * 0.004;
-    y -= 0.17 * front * smin0(y - yM, 0.012);                          // a shorter chin
+    y -= 0.24 * front * smin0(y - yM, 0.012);                          // a shorter chin
     y -= 0.6 * front * smin0(y + 0.1, 0.009);                          // a firmer line under the jaw, rounded rather than creased
     const tuck = smooth(-0.3, -0.85, dy) * smooth(0.35, -0.25, dz);    // behind the jaw the skull lifts into the neck
     y = lerp(y, -0.052 + (y + 0.052) * 0.3, tuck); z *= 1 - 0.18 * tuck; x *= 1 - 0.25 * tuck;
@@ -824,9 +824,14 @@ export function characterGeometry(lookArr, opts = {}) {
     m.cls = 1;
     const hw = W(['hand' + sd, 1]), palmC = mixC(skin, C(0xe8c0a8), 0.22), knuck = mixC(skin, C(0xb4685a), 0.12), nailC = mixC(skin, C(0xf0dcd4), 0.5);
     const handCol = (x, y) => { const pal = smooth(0.002, -0.006, s * (x - H[0])); return mixC(mixC(skin, palmC, pal), knuck, (1 - pal) * smooth(H[1] - 0.075, H[1] - 0.095, y)); };
+    // the wrist: from up inside the cuff down into the back of the hand, so no daylight shows between sleeve and hand
+    tube(m, { pts: [[E[0] + (H[0] - E[0]) * 0.8, H[1] + 0.05, E[2] + (H[2] - E[2]) * 0.8 + 0.002], [H[0] + s * 0.0015, H[1] - 0.005, H[2] + 0.004], [H[0] + s * 0.002, H[1] - 0.04, H[2] + 0.006]], rings: R(8, 4, 3), segs: R(12, 8, 6), rough: 0.55,
+      rad: (t) => [lerp(0.019, 0.0175, smooth(0.3, 1, t)) * Math.sqrt(bw), lerp(0.023, 0.032, smooth(0.35, 1, t)) * Math.sqrt(bw)],
+      col: (t, a) => mixC(skin, palmC, 0.35 * smooth(0, -0.8, s * Math.cos(a))),
+      w: (t) => W(['foreArm' + sd, 1 - smooth(0.15, 0.55, t)], ['hand' + sd, smooth(0.15, 0.55, t)]), capBot: false, capTop: false });
     const plen = D === 2 ? 0.068 : 0.046, py = D === 2 ? H[1] - 0.066 : H[1] - 0.05;
     const palm = new THREE.SphereGeometry(1, R(16, 8, 6), R(12, 6, 5));
-    { const P = palm.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); P.setXYZ(i, spow(x, 0.75) * 0.0145 * (1 + 0.14 * y), spow(y, 0.7) * plen, spow(z, 0.7) * 0.037 * (1 - 0.09 * y)); } }
+    { const P = palm.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); P.setXYZ(i, spow(x, 0.75) * 0.0165 * (1 + 0.14 * y), spow(y, 0.7) * plen, spow(z, 0.7) * 0.037 * (1 - 0.09 * y)); } }
     m.geo(palm, new THREE.Matrix4().makeTranslation(H[0] + s * 0.002, py, H[2] + 0.006), (v) => handCol(v.x, v.y), hw, 0.5);
     if (D < 2) {   // the pad at the root of the thumb
       const pad = new THREE.SphereGeometry(1, R(12, 7, 5), R(9, 5, 4)); pad.scale(0.0105, 0.024, 0.0135);
