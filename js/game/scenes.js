@@ -475,6 +475,7 @@ function pressQuestions(G) {
   return [Q[0], ...rest];
 }
 
+const pickLine = (round, G) => [`${G.address}! Over here!`, 'Hands everywhere. Somebody at the back is standing.', `${G.address}, a follow-up!`, 'They are all on their feet now.', `${G.address}! One more!`][round % 5];
 export async function presserScene(G) {
   const { ui, player, career: C, cast, cap } = G, s = C.s;
   if (s.flags.presser) { ui.toast('You have taken their questions today. They will want more tomorrow.'); return; }
@@ -497,33 +498,68 @@ export async function presserScene(G) {
   shot(G, V(lec.x, Y + 2.7, 6.4), V(lec.x, Y + 1.5, 20), 48, 0.01);
   await sleep(300); await ui.fade(false, 600);
   bus.emit('sfx', 'gavel');
-  if (sec) { sec.speak(2.4); await ui.say({ name: sec.name, role: sec.staff.title, line: 'The President will take a few questions.', choices: [{ t: 'Go on' }] }); }
+  if (sec) { sec.speak(2.4); await ui.say({ name: sec.name, role: sec.staff.title, line: `The ${G.title || 'President'} will take your questions.`, choices: [{ t: 'Go on' }] }); }
 
-  const asked = new Set();
-  for (let round = 0; round < 3 && Q.length; round++) {
-    const up = corps.filter(n => !asked.has(n)).slice(0, 4);
+  // open questions: each reporter brings their own, about what is actually happening, never what was asked before
+  const PR = await import('./presser.js');
+  const std = (d) => (C2) => { C2.s.standing = clamp(C2.s.standing + d, 0, 100); };
+  const beats = PR.beatsOf(G, Q), today = new Set(); today.qs = [];
+  const asked = new Set(), times = new Map(), title = G.title || 'President';
+  const GEN = {
+    eco: [{ t: 'Prices are coming down, and I will not rest until they do.', sub: 'Reassuring: approval', fx: (C2) => C2.nudge('approval', 0.3, 0, 100) }, { t: 'It is hard out there. I know it, and I am not pretending otherwise.', sub: 'Candid: the country calms', fx: (C2) => C2.nudge('mood', 0.4) }, { t: 'The numbers are better than the headlines.', sub: 'Defensive: standing, a little approval lost', fx: (C2) => { std(0.3)(C2); C2.nudge('approval', -0.2, 0, 100); } }],
+    polls: [{ t: 'I do not govern by the polls.', sub: 'Firm: standing', fx: std(0.4) }, { t: 'The people will judge the work, not the week.', sub: 'Measured: a little approval', fx: (C2) => C2.nudge('approval', 0.2, 0, 100) }, { t: 'Ask me again in a month.', sub: 'A dodge', fx: () => {} }],
+    you: [{ t: 'It was a good day\u2019s work, and there is more tomorrow.', sub: 'Confident: standing', fx: std(0.4) }, { t: 'Judge it by what changes, not by what was said.', sub: 'Plain: approval', fx: (C2) => C2.nudge('approval', 0.2, 0, 100) }, { t: 'I will let it speak for itself.', sub: 'Guarded', fx: () => {} }],
+    abroad: [{ t: 'We talk to every realm, and we fear none of them.', sub: 'Strong: standing', fx: std(0.4) }, { t: 'I will not conduct diplomacy from a lectern.', sub: 'Guarded: a little standing', fx: std(0.2) }, { t: 'There is work to do, and it is being done.', sub: 'Reassuring: the country calms', fx: (C2) => C2.nudge('mood', 0.3) }],
+    corridor: [{ t: 'That is how a government talks to itself. It is not a scandal.', sub: 'Dismissive: standing up, approval down', fx: (C2) => { std(0.3)(C2); C2.nudge('approval', -0.2, 0, 100); } }, { t: 'Everything agreed will be on the record.', sub: 'Open: approval', fx: (C2) => C2.nudge('approval', 0.3, 0, 100) }, { t: 'I was not in that corridor.', sub: 'A dodge', fx: () => {} }],
+    promise: [{ t: 'I said it, and I own it.', sub: 'Accountable: approval', fx: (C2) => C2.nudge('approval', 0.4, 0, 100) }, { t: 'It was not for want of trying.', sub: 'Defensive', fx: std(0.1) }, { t: 'Next question.', sub: 'A dodge: approval lost', fx: (C2) => C2.nudge('approval', -0.4, 0, 100) }],
+    back: [{ t: 'I stand by every word.', sub: 'Firm: standing', fx: std(0.4) }, { t: 'Things have changed since, and so has the plan.', sub: 'Candid: approval, a little standing lost', fx: (C2) => { C2.nudge('approval', 0.2, 0, 100); std(-0.2)(C2); } }, { t: 'You will see the results soon enough.', sub: 'A promise of sorts', fx: () => {} }],
+    story: [{ t: 'I have read it. Some of it is right, and we will fix that part.', sub: 'Candid: approval', fx: (C2) => C2.nudge('approval', 0.3, 0, 100) }, { t: 'I do not answer for the wire.', sub: 'Dismissive: standing', fx: std(0.2) }, { t: 'There will be a statement.', sub: 'A dodge', fx: () => {} }],
+    misc: [{ t: 'The work goes on, and I am glad of it.', sub: 'Plain', fx: std(0.2) }, { t: 'I want the country to know I am listening.', sub: 'Warm: approval', fx: (C2) => C2.nudge('approval', 0.2, 0, 100) }, { t: 'Nothing I can say today.', sub: 'A dodge', fx: () => {} }],
+  };
+  GEN.bill = GEN.misc; GEN.desk = GEN.misc; GEN.war = GEN.abroad; GEN.trip = GEN.misc; GEN.engine = GEN.misc;
+  // a line from a reporter that is still being written: shown as it comes, and you may stop waiting
+  const hear = async (n, make) => {
+    const stopP = ui.sayRaw({ name: n.name, role: n.p.outlet, line: '\u2026', choices: [{ t: 'Stop waiting' }] }).then(() => { G.livetalk?.abort?.(); return null; });
+    n.speak(30);
+    return Promise.race([make((t) => ui.setLine(t)), stopP]);
+  };
+  const onReporter = (n) => { const hd = n.head.clone(), dx = lec.x - hd.x, dz = lec.z - hd.z, dd = Math.hypot(dx, dz) || 1, fx = dx / dd, fz = dz / dd; shot(G, V(hd.x + fx * 1.5 - fz * 0.32, hd.y + 0.36, hd.z + fz * 1.5 + fx * 0.32), V(hd.x, hd.y - 0.14, hd.z), 40, 0.01); };
+  const onYou = () => { shot(G, V(lec.x - 0.75, lec.y + 1.5, lec.z - 2.5), V(lec.x, lec.y + 1.42, lec.z), 38, 0.01); player.waveT = 0; };
+  for (let round = 0; round < 10; round++) {
+    const up = corps.slice().sort((x, y) => (times.get(x) || 0) - (times.get(y) || 0)).slice(0, 4);
     if (!up.length) break;
     for (const n of up) n.handUp = 60;
     shot(G, V(lec.x + 0.6, lec.y + 1.95, lec.z + 0.95), V(lec.x - 0.3, Y + 1.0, lec.z - 7), 52, round ? 0.5 : 0.9);
-    const pick = await ui.say({ name: 'The Press Room', role: round ? 'More hands go up' : 'Hands go up', line: round ? 'Sir! Mr. President, over here!' : 'Mr. President! Mr. President!', choices: [...up.map(n => ({ t: n.name, sub: n.p.outlet })), { t: round ? 'That will be all.' : 'Not today, after all.' }] });
+    const pick = await ui.say({ name: 'The Press Room', role: round ? 'More hands go up' : 'Hands go up', line: round ? pickLine(round, G) : `${G.address}! ${G.address}!`, choices: [...up.map(n => ({ t: n.name, sub: n.p.outlet + ((times.get(n) || 0) ? ' \u00b7 again' : '') })), { t: round ? 'That will be all.' : 'Not today, after all.' }] });
     for (const n of corps) n.handUp = 0;
-    if (pick >= up.length) break;
-    const n = up[pick], q = Q.shift(); asked.add(n);
+    if (pick == null || pick >= up.length) break;
+    const n = up[pick]; asked.add(n); times.set(n, (times.get(n) || 0) + 1);
     if (n.id != null) C.bumpRel(n.id, 3);
-    // on the reporter, from the lectern side
-    const hd = n.head.clone(), dx = lec.x - hd.x, dz = lec.z - hd.z, dd = Math.hypot(dx, dz) || 1, fx = dx / dd, fz = dz / dd;
-    shot(G, V(hd.x + fx * 1.5 - fz * 0.32, hd.y + 0.36, hd.z + fz * 1.5 + fx * 0.32), V(hd.x, hd.y - 0.14, hd.z), 40, 0.01);
-    n.speak(Math.min(5, 0.8 + q.q.length * 0.04));
-    const i = await ui.say({ name: n.name, role: n.p.outlet, line: q.q, choices: q.a.map(a => ({ t: a.t, sub: a.sub })) });
-    const a = q.a[i];
-    a.fx?.(C);
-    if (a.promise) { C.promise(a.pk, a.promise, n.p.outlet); made.push(a.promise); }
-    const head = `The President on ${q.topic}: “${a.t.replace(/\.$/, '')}”`;
+    const b = PR.choose(G, n, beats, today, rng('pc:' + s.day + ':' + round + ':' + n.name));
+    today.add(b.k + ':' + b.title);
+    onReporter(n);
+    const got = await hear(n, (on) => PR.askQ(G, n, b, today, on));
+    const q = got?.text || PR.composeQ(G, n, b, rng('pq2:' + s.day + ':' + round));
+    today.qs.push(q); n.speak(Math.min(5, 0.8 + q.length * 0.04)); G.voices?.say(n, q);
+    const opts = b.canned ? b.canned.a : (GEN[b.k] || GEN.misc);
+    const i = await ui.sayRaw({ name: n.name, role: n.p.outlet, line: q, choices: opts.map(a => ({ t: a.t, sub: a.sub })), ask: 'Or answer in your own words\u2026' });
+    let said, j;
+    if (i && typeof i === 'object') { said = i.text; j = PR.judge(G, n, said); }
+    else { const a = opts[i] || opts[opts.length - 1]; said = a.t; a.fx?.(C); if (a.promise) { C.promise(a.pk, a.promise, n.p.outlet); made.push(a.promise); } j = { v: 0, dodge: /comment|not from this lectern|ask me|next question|nothing i can say|a dodge/i.test(a.t + ' ' + (a.sub || '')) }; }
+    const head = `The ${title} on ${b.title}: \u201c${String(said).replace(/\s+/g, ' ').slice(0, 150).replace(/\.$/, '')}\u201d`;
     C.wire(head, n.p.outlet); heads.push([n.p.outlet, head]);
-    // on you, at the lectern
-    shot(G, V(lec.x - 0.75, lec.y + 1.5, lec.z - 2.5), V(lec.x, lec.y + 1.42, lec.z), 38, 0.01);
-    player.waveT = 0;
-    await ui.say({ name: G.seed.you.name, role: 'At the lectern', line: `“${a.t}”`, choices: [{ t: round < 2 && Q.length ? 'Next question' : 'Go on' }] });
+    PR.remember(G, n, b, q, said);
+    onYou();
+    await ui.say({ name: G.seed.you.name, role: 'At the lectern', line: `\u201c${said}\u201d`, choices: [{ t: 'Go on' }] });
+    // the reporter may press
+    onReporter(n);
+    const f = await hear(n, async (on) => ({ text: await PR.pressOn(G, n, b, q, said, j, on) }));
+    if (f?.text) {
+      n.speak(Math.min(4, 0.8 + f.text.length * 0.04)); G.voices?.say(n, f.text);
+      const k = await ui.sayRaw({ name: n.name, role: `${n.p.outlet} \u00b7 pressing`, line: f.text, choices: [{ t: 'I have answered that.', sub: 'Firm' }, { t: 'Next question.', sub: 'Cut it off: a little approval lost' }], ask: 'Or answer in your own words\u2026' });
+      if (k && typeof k === 'object') { PR.judge(G, n, k.text); PR.remember(G, n, { ...b, k: b.k }, f.text, k.text); C.wire(`The ${title}, pressed on ${b.title}: \u201c${k.text.replace(/\s+/g, ' ').slice(0, 140).replace(/\.$/, '')}\u201d`, n.p.outlet); onYou(); await ui.say({ name: G.seed.you.name, role: 'At the lectern', line: `\u201c${k.text}\u201d`, choices: [{ t: 'Next question' }] }); }
+      else { PR.remember(G, n, b, f.text, k === 1 ? 'Next question.' : 'I have answered that.'); if (k === 1) C.nudge('approval', -0.2, 0, 100); }
+    } else { G.livetalk?.abort?.(); }
   }
   if (sec) { sec.speak(2); await ui.say({ name: sec.name, role: sec.staff.title, line: asked.size ? 'Thank you, everyone. That is all for today.' : 'Nothing today, everyone. Thank you.', choices: [{ t: 'Step down' }] }); }
   ui.endTalk();

@@ -34,7 +34,7 @@ export function panelOf(G) {
 
 // ------------------------------------------------------------------ what they argue about, from the record
 function govSide(G) { const you = G.seed.you || {}, govP = G.career.s.headParty || G.seed.head?.party; return G.isHead ? 1 : govP && you.party ? (govP === you.party ? 1 : -1) : 0; }
-function topicsOf(G) {
+export function topicsOf(G) {
   const C = G.career, s = C.s, T = [], you = G.seed.you || {}, YN = you.name || 'the member', yl = lastName(YN);
   const b = s.bill;
   if (b) {
