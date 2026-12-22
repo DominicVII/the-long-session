@@ -18,7 +18,7 @@ export const QUALITY = {
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null }, uTime: { value: 0 }, uVignette: { value: 0.32 }, uGrain: { value: 0.035 },
-    uSat: { value: 1.04 }, uContrast: { value: 1.04 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
+    uSat: { value: 0.98 }, uContrast: { value: 1.04 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
     uFlash: { value: 0 }, uHurt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uCA: { value: 0.0012 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
@@ -49,7 +49,7 @@ export class Renderer {
     this.canvas = canvas;
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     r.outputColorSpace = THREE.SRGBColorSpace;
-    r.toneMapping = THREE.AgXToneMapping;
+    r.toneMapping = THREE.NeutralToneMapping;   // keeps skin warm and stone true, where AgX greyed them
     r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;

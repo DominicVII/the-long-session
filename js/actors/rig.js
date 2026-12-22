@@ -16,7 +16,7 @@ export function unpackLook(a) {
 // Random look for generated extras
 export function randomLook(seed, opts = {}) {
   const r = rng(seed);
-  const skins = [0xf3d9c5, 0xe9c3a3, 0xd9a47c, 0xc08a62, 0xa06a46, 0x7b4f33, 0x5a3825, 0xf0cdb0];
+  const skins = [0xecc9b0, 0xe2b694, 0xd29c74, 0xbb845c, 0x9c6644, 0x7a4d32, 0x583624, 0xe8c0a2];
   const suits = [0x1d2330, 0x2a2d33, 0x3a3f47, 0x21262e, 0x4a3b2e, 0x2e3a4a, 0x17191d, 0x5a5e66, 0x6b5a48, 0x2f2a3a];
   const hairs = [0x1a1410, 0x3a2a20, 0x5b3d26, 0x8a6a45, 0xb9925e, 0x2b1d14, 0x6e6e6e, 0xa8a8a8, 0x7a3b1e];
   const fem = opts.fem ?? r() < 0.45;
@@ -151,7 +151,7 @@ export function characterGeometry(lookArr, opts = {}) {
   const skin = C(L.skin), suit = C(L.wear === 'shirt_vest' ? L.shirt : L.suit), shirt = C(L.shirt), trou = C(L.suit);
   let hair = C(L.hair); hair = mixC(hair, C(0xb9b6b0), smooth(0.5, 0.95, L.age) * 0.85);
   const tie = C(opts.tie ?? 0x6b3fa0), vest = L.wear === 'shirt_vest' ? trou : mixC(suit, C(0x000000), 0.25), lapel = mixC(suit, C(0x000000), 0.18);
-  const shoe = C(r() < 0.5 ? 0x15110e : 0x2b1b12), lip = mixC(skin, C(0x94443f), fem ? 0.55 : 0.45), skinDark = mixC(skin, C(0x000000), 0.35);
+  const shoe = C(r() < 0.5 ? 0x15110e : 0x2b1b12), lip = mixC(skin, C(fem ? 0x9a3c3e : 0x8e4a44), fem ? 0.7 : 0.55), skinDark = mixC(skin, C(0x000000), 0.35);
   const stock = fem ? mixC(skin, C(0x1e1a1a), 0.45) : trou;
   const eye = C(L.eye), white = C(0xf2efe8), dark = C(0x0d0b0a), mouth = C(0x3a1716);
   const browC = mixC(hair, C(0x000000), 0.2);
@@ -463,7 +463,7 @@ export function characterGeometry(lookArr, opts = {}) {
     const keep = rowsD.filter(v => Math.abs(v - mU) > 0.022 && Math.abs(v - mD) > 0.022);
     keep.push(mU, mD, mU2, mD2); keep.sort((a, b) => b - a);
     const rows = [], radR = [], rad0 = [], bmR = [], bm0 = [];
-    const lum = 0.3 * skin.r + 0.59 * skin.g + 0.11 * skin.b, blush = mixC(skin, C(0xc0504a), 0.16 * lerp(0.35, 1, smooth(0.08, 0.45, lum))), lashC = mixC(hair, dark, 0.6), stub = mixC(skin, hair, 0.18), hairDk = mixC(hair, dark, 0.15), beardSkin = mixC(skin, mixC(hair, dark, 0.1 + 0.45 * smooth(0.05, 0.5, 0.3 * hair.r + 0.59 * hair.g + 0.11 * hair.b)), 0.85);
+    const lum = 0.3 * skin.r + 0.59 * skin.g + 0.11 * skin.b, blush = mixC(skin, C(0xc4504a), 0.27 * lerp(0.4, 1, smooth(0.08, 0.45, lum))), lashC = mixC(hair, dark, 0.6), stub = mixC(skin, hair, 0.18), hairDk = mixC(hair, dark, 0.15), beardSkin = mixC(skin, mixC(hair, dark, 0.1 + 0.45 * smooth(0.05, 0.5, 0.3 * hair.r + 0.59 * hair.g + 0.11 * hair.b)), 0.85);
     const pt = {};
     for (const dy0 of keep) {
       const row = [], sinT = Math.sqrt(Math.max(0, 1 - dy0 * dy0));
@@ -484,7 +484,7 @@ export function characterGeometry(lookArr, opts = {}) {
           if (lipU + lipD > 0.05) col = mixC(col, lip, Math.min(1, (lipU + lipD) * 1.2));
           if (mouthRow && ax < 0.02) col = mixC(col, mouth, smooth(0.02, 0.011, ax) * 0.88);
           const ue = gs(ax - EX, 0.012) * gs(y - (yE - 0.017), 0.0065);                       // under the eyes
-          if (ue > 0.02) col = shade(mixC(col, C(0x8a6070), 0.06 * ue), 0.1 * ue, 0.4);
+          if (ue > 0.02) col = shade(mixC(col, C(0x8a6070), 0.1 * ue), 0.16 * ue, 0.4);
           const nr = gs(ax, 0.012) * gs(y - (yE - 0.038), 0.012) + 0.6 * gs(ax - 0.013, 0.006) * gs(y - (yE - 0.045), 0.006);   // a warmer nose
           if (nr > 0.02) col = mixC(col, blush, Math.min(1, nr * 0.35));
           if (pt.lid > 0) col = mixC(col, lashC, pt.lid * 0.85);
@@ -958,20 +958,50 @@ export function characterMaterial() {
   // shade stays warm and its edges soft; wool and cotton catch a soft sheen at grazing angles.
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uKeyI = CHAR_LIGHT.uKeyI; sh.uniforms.uKeyDir = CHAR_LIGHT.uKeyDir;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRough; attribute float aStr; varying float vRough; varying float vStr;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = aRough; vStr = aStr;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRough; attribute float aStr; varying float vRough; varying float vStr; varying vec3 vLoc;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = aRough; vStr = aStr; vLoc = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying float vRough; varying float vStr; uniform float uKeyI; uniform vec3 uKeyDir;
+varying float vRough; varying float vStr; varying vec3 vLoc; uniform float uKeyI; uniform vec3 uKeyDir;
+float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float vn3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
 float strandN(float s, float k) { float i = floor(s), f = fract(s); float a = fract(sin(i * k) * 43758.5453), b = fract(sin((i + 1.0) * k) * 43758.5453); return mix(a, b, f * f * (3.0 - 2.0 * f)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float isHair = step(1.5, vRough);
 float isSkin = (1.0 - isHair) * (1.0 - step(0.5, abs(vStr - 1.0)));
 float isCloth = (1.0 - isHair) * step(1.5, vStr) * (1.0 - step(3.5, vStr));
+if (isSkin > 0.5) {
+  // living skin is never one colour: faint warm and cool patches, a few darker flecks
+  float mo = vn3(vLoc * 55.0) * 0.6 + vn3(vLoc * 140.0) * 0.4;
+  diffuseColor.rgb *= mix(vec3(0.965, 1.0, 1.025), vec3(1.035, 0.975, 0.955), mo);
+  float fk = smoothstep(0.78, 0.92, vn3(vLoc * 420.0)) * (1.0 - smoothstep(0.004, 0.012, fwidth(vLoc.x * 420.0) * 0.01));
+  diffuseColor.rgb *= 1.0 - fk * 0.06;
+}
+if (isCloth > 0.5) { float wv = vn3(vLoc * 90.0); diffuseColor.rgb *= 0.96 + wv * 0.08; }
 if (isHair > 0.5) {
   float s = vStr * 62.0, fw = fwidth(s);
   float n = strandN(s, 12.9898) * 0.62 + strandN(s * 2.7 + 9.0, 78.233) * 0.38;
   float amp = 1.0 - smoothstep(0.45, 1.3, fw);
   diffuseColor.rgb *= 1.0 + amp * (n - 0.5) * 0.55;
+  // locks: broader clumps along the head, darker in their partings
+  float clump = strandN(vStr * 9.0, 41.3) * 0.6 + vn3(vLoc * 38.0) * 0.4;
+  diffuseColor.rgb *= 0.84 + 0.3 * clump;
+}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  // fine relief: the grain of skin (pores, fine lines) and the weave of cloth, as a bump from screen derivatives;
+  // it fades out before it can shimmer at a distance
+  float hS = 0.0, A = 0.0;
+  if (isSkin > 0.5) { vec3 q = vLoc * 380.0; hS = vn3(q) * 0.65 + vn3(q * 2.7 + 3.1) * 0.35; A = 0.00028; }
+  else if (isCloth > 0.5) { vec3 q = vLoc * 520.0; hS = 0.5 + 0.35 * sin(q.x + q.y * 0.9 + q.z * 0.7) + 0.15 * vn3(q * 0.35); A = 0.0007; }
+  if (A > 0.0) {
+    vec3 sp = -vViewPosition, dpx = dFdx(sp), dpy = dFdy(sp);
+    float fwq = fwidth(hS); A *= 1.0 - smoothstep(0.25, 0.7, fwq);
+    vec2 dh = vec2(dFdx(hS), dFdy(hS)) * A;
+    vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
+    vec3 g = sign(det) * (dh.x * r1 + dh.y * r2);
+    normal = normalize(abs(det) * normal - g);
+  }
 }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRough - 2.0 * isHair;')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -989,9 +1019,15 @@ if (isHair > 0.5) {
   reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.6, 0.18, 0.1) * isSkin * uKeyI * 0.22 * smoothstep(0.0, 0.25, wrapK) * (1.0 - smoothstep(0.25, 0.6, wrapK));   // the warm band at the edge of shadow on skin
   float sp = pow(saturate(dot(normal, normalize(uKeyDir + geometryViewDir))), mix(10.0, 28.0, isSkin)) * (isSkin * 0.09 + isHair * 0.05);
   reflectedLight.directSpecular += keyC * sp;
+  // a catchlight in the eyes: the wet surface of the eye shows the key as a bright point
+  // hair: a soft sheen where the strands turn to the light, broken by the locks
+  { float hn = strandN(vStr * 62.0, 12.9898); float hh = pow(saturate(dot(normal, normalize(uKeyDir + geometryViewDir))), 7.0);
+    reflectedLight.directSpecular += keyC * isHair * hh * (0.06 + 0.12 * hn); }
+  float isEye = (1.0 - isHair) * step(vRough, 0.12);
+  reflectedLight.directSpecular += keyC * isEye * pow(saturate(dot(normal, normalize(uKeyDir + geometryViewDir))), 220.0) * 2.2;
 }`);
   };
-  m.customProgramCacheKey = () => 'charRough4';
+  m.customProgramCacheKey = () => 'charRough6';
   SHARED = m; return m;
 }
 export function bronzeMaterial() {
