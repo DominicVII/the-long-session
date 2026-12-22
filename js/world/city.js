@@ -1,5 +1,6 @@
 // The capital around the Capitol, the road out, and Esopus.
 import * as THREE from 'three';
+import { furnishCannon } from './furnish.js';
 import { G, signTexture, partyFlagTexture } from './furniture.js';
 import { girandole } from './palace.js';
 import { weather } from './materials.js';
@@ -283,6 +284,7 @@ export function buildCity(B, M) {
     B.spot({ kind: 'pantry', x: 6.5, y: F + 1, z: 154, r: 2, room: 'office', label: 'The pantry shelf' });
     B.light(-1, F + 3.3, 159, 0xffe0b8, 16, 10, 'office');
     B.room('office', 'Office 416', 'Cannon Building — your old suite', -10, 152, 8, 166, F - 0.5, F + 3.8, { reverb: 0.15, surface: 'wood' });
+    try { furnishCannon(B, F, signTexture); } catch (e) { console.warn('furnish cannon', e); }
     out.cannon = { lobby: { x: 1, y: 0.15, z: 154.5 }, floor4: { x: 1, y: F, z: 149 } };
     B.node('canD', -10, 0.15, 140); B.node('canL', -10, 0.15, 150); B.link('canD', 'canL');
   }
