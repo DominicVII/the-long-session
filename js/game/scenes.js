@@ -141,8 +141,16 @@ export async function cabinetScene(G) {
   const PM = await import('./proceedings.js');
   const mouse = PM.roomMouse(G, { pos: HEAD, look: ROOM, fov: 50, whileTalking: true, hint: 'click: they will speak with you after this item', only: (n) => staff.includes(n),
     pick: (n) => { asked = n; ui.toast(`You catch ${n.name.split(' ')[0]}\u2019s eye. They will turn to you when this item is done.`, '', 3500); } });
-  const turnTo = (n) => { if (!n?.head || mouse.looking) return; const h = n.head; G.camRig.setShot({ pos: HEAD, look: { x: h.x, y: h.y - 0.3, z: h.z }, fov: 30 }, 0.8); };
-  const aside = async () => { while (asked) { const n = asked; asked = null; ui.endTalk(); const TK = await import('./talk.js'); n._ctx = 'The cabinet is sitting at the long table, and the head of the table has turned to you between items. Answer as a member of the cabinet, on the business of the government.'; await TK.talkTo(G, n, { afar: { pos: HEAD, done: () => {} } }); n._ctx = null; } };
+  // your own eyes from the head of the table, or the view over the room from the far corner: V or the button switches
+  const EYE = { x: -46.75, y: Y + 1.22, z: 19 }, OVER = { x: -29.6, y: Y + 3.8, z: 24.6 };
+  let eyes = true; mouse.setPos(EYE, 50);
+  const vb = el('button', { class: 'btn small', style: { position: 'fixed', top: '14px', left: '50%', transform: 'translateX(-50%)', zIndex: 40 }, onclick: () => flip() }, el('kbd', null, 'V'), ' The view over the room');
+  document.body.append(vb);
+  const flip = () => { eyes = !eyes; mouse.setPos(eyes ? EYE : OVER, eyes ? 50 : 44); vb.lastChild.textContent = eyes ? ' The view over the room' : ' Through your own eyes'; G.camRig.setShot({ pos: mouse.pos, look: G.camRig.shot?.look || ROOM, fov: eyes ? 50 : 44 }, 0.6); };
+  const vkey = (e) => { if (e.code !== 'KeyV') return; const t = e.target; if (t && /INPUT|TEXTAREA/.test(t.tagName)) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.type === 'keydown' && !e.repeat) flip(); };
+  window.addEventListener('keydown', vkey, true); window.addEventListener('keyup', vkey, true);
+  const turnTo = (n) => { if (!n?.head || mouse.looking) return; const h = n.head; G.camRig.setShot({ pos: mouse.pos, look: { x: h.x, y: h.y - 0.3, z: h.z }, fov: eyes ? 34 : 26 }, 0.8); };
+  const aside = async () => { while (asked) { const n = asked; asked = null; ui.endTalk(); const TK = await import('./talk.js'); n._ctx = 'The cabinet is sitting at the long table, and the head of the table has turned to you between items. Answer as a member of the cabinet, on the business of the government.'; await TK.talkTo(G, n, { afar: { pos: mouse.pos, done: () => {} } }); n._ctx = null; } };
   const who = (k) => { const n = staff.find(x => x.staff?.k === k); return n ? { name: n.name, role: n.staff.title, npc: n } : null; };
   const say = async (k, line, choices) => { const w = who(k); if (!w) return 0; turnTo(w.npc); w.npc.speak(Math.min(5, 0.8 + line.length * 0.04)); const r = await ui.say({ name: w.name, role: w.role, line, choices: choices || [{ t: 'Go on' }] }); await aside(); return r; };
   try {
@@ -173,7 +181,7 @@ export async function cabinetScene(G) {
     if (ev) { s.flags.cameras = i === 0; await say('press', i === 0 ? 'Then wear the old coat, sir. The good one photographs badly in rain.' : 'Then you were never there. Understood.'); }
   }
   await say('chief', 'The cabinet stands adjourned.', [{ t: 'Adjourn' }]);
-  } finally { mouse.stop(); }
+  } finally { mouse.stop(); vb.remove(); window.removeEventListener('keydown', vkey, true); window.removeEventListener('keyup', vkey, true); }
   ui.endTalk();
   C.done('cabinet'); C.note('The cabinet stands adjourned.'); C.log('You convened the cabinet.', 'cabinet');
   await ui.fade(true);
