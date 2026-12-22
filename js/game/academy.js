@@ -371,13 +371,14 @@ export async function colloquiumScene(G) {
   const sideText = (x) => (A.includes(x) ? co.mine : co.other);
   const fill = (t, x, to) => cap(t.replace('{r}', sideText(x)).replace('{n}', to ? fn(to) : 'friends')).replace(/([.!?]\s+)([a-z])/g, (m0, a, b) => a + b.toUpperCase());
   // while a fellow is finding their words, the dialog shows who has the floor and their words as they come
-  const floor = (x) => { try { const nm = G.ui.dEl.querySelector('.nm'), rl = G.ui.dEl.querySelector('.rl'); if (nm) nm.textContent = x.name; if (rl) rl.textContent = 'has the floor\u2026'; G.ui.dEl.querySelector('.ch')?.replaceChildren(); G.ui.dEl.querySelector('form.ask')?.remove(); G.ui.dEl.querySelector('.you')?.remove(); G.ui.setLine('\u2026'); } catch (e) { } };
-  const live = async (x, ins, fb) => { floor(x); if (!LT?.up || LT.busy || !x.p) return fb; try { const a = await LT.line(x, `${ins}\nThe question: "${n.q}" (${n.name}).\nYour reading: ${sideText(x)}. The other reading: ${A.includes(x) ? co.other : co.mine}.\nWhat has been said:\n${heard.slice(-5).join('\n')}`, fb, (t) => G.ui.setLine(t), 25000, 160); return a?.text || fb; } catch (e) { return fb; } };
+  let leaving = false; const leave = () => { leaving = true; try { LT?.abort?.(); } catch (e) { } };
+  const floor = (x) => { try { const nm = G.ui.dEl.querySelector('.nm'), rl = G.ui.dEl.querySelector('.rl'); if (nm) nm.textContent = x.name; if (rl) rl.textContent = 'has the floor\u2026'; G.ui.dEl.querySelector('.ch')?.replaceChildren(el('button', { class: 'btn', onclick: leave }, el('kbd', null, 'Esc'), 'Leave the colloquium')); G.ui.dEl.querySelector('form.ask')?.remove(); G.ui.dEl.querySelector('.you')?.remove(); G.ui.setLine('\u2026'); } catch (e) { } };
+  const live = async (x, ins, fb) => { floor(x); if (!LT?.up || LT.busy || !x.p) return fb; try { let tm; const cap = new Promise((r) => { tm = setTimeout(() => { try { LT.abort?.(); } catch (e) { } r(null); }, 30000); }); const a = await Promise.race([cap, LT.line(x, `${ins}\nThe question: "${n.q}" (${n.name}).\nYour reading: ${sideText(x)}. The other reading: ${A.includes(x) ? co.other : co.mine}.\nWhat has been said:\n${heard.slice(-5).join('\n')}`, fb, (t) => G.ui.setLine(t), 28000, 160)]); clearTimeout(tm); return a?.text || fb; } catch (e) { return fb; } };
   const voice = (x, t) => { x.speak?.(Math.min(6, 1 + t.length * 0.045)); heard.push(`${x.name}: ${t}`); };
   let speaker = who, line = `${pick(['Friends.', 'Good afternoon.', 'Let us begin.'])} The question on the board is this: ${n.q} ${fill(pick(PRO), who)}`, last = who, you = null, turn = 0;
   voice(who, line);
   G.talking = who;
-  const esc = (e) => { if (e.code === 'Escape' && G.ui.choices && G.ui.choices.some((c) => /^Leave/.test(c.t))) { e.stopPropagation(); e.preventDefault(); G.ui.pick(G.ui.choices.findIndex((c) => /^Leave/.test(c.t))); } };
+  const esc = (e) => { if (e.code === 'Escape' && !G.ui.choices) { e.stopPropagation(); e.preventDefault(); leave(); return; } if (e.code === 'Escape' && G.ui.choices && G.ui.choices.some((c) => /^Leave/.test(c.t))) { e.stopPropagation(); e.preventDefault(); G.ui.pick(G.ui.choices.findIndex((c) => /^Leave/.test(c.t))); } };
   window.addEventListener('keydown', esc, true);
   try {
   for (;;) {
@@ -388,7 +389,7 @@ export async function colloquiumScene(G) {
     if (r2 === 3 || r2 == null) break;
     if (r2 === 0) {   // the floor passes to someone on the other side of whoever just spoke
       const other = A.includes(last) ? B : A, nx = other[turn++ % other.length], fb = fill(pick(A.includes(nx) ? PRO : CON), nx, last);
-      line = '\u2026'; speaker = nx; line = await live(nx, `You are at a colloquium of the Academy, arguing out loud with your colleagues. Answer ${last.name} in one to three sentences, in your own voice, holding to your reading.`, fb); last = nx; voice(nx, line); continue;
+      line = '\u2026'; speaker = nx; line = await live(nx, `You are at a colloquium of the Academy, arguing out loud with your colleagues. Answer ${last.name} in one to three sentences, in your own voice, holding to your reading.`, fb); last = nx; if (leaving) break; voice(nx, line); continue;
     }
     let said, lean;
     if (r2 === 1 || r2 === 2) { lean = r2 === 1 ? 'A' : 'B'; said = `I am with ${fn(r2 === 1 ? who : B[0])}: ${r2 === 1 ? co.mine : co.other}.`; }
@@ -397,11 +398,11 @@ export async function colloquiumScene(G) {
     // whoever you went against answers you; if you only asked, the one at the board answers
     const ans = lean === 'A' ? B[turn++ % B.length] : lean === 'B' ? who : (A.includes(last) ? who : last);
     const fb = lean ? fill(pick(CON), ans, null).replace(/^friends, /i, '') : `${pick(['A fair question.', 'That is the heart of it.', 'Good. Let me answer that directly.'])} ${fill(pick(PRO), ans)}`;
-    speaker = ans; line = await live(ans, `Someone in the gallery, ${G.seed.you.name} (${G.address}), has just said to the room: "${said}". Answer them directly, out loud, in one to three sentences, in your own voice and from your reading${lean ? ', which they have just argued against' : ''}.`, fb); last = ans; voice(ans, line);
+    speaker = ans; line = await live(ans, `Someone in the gallery, ${G.seed.you.name} (${G.address}), has just said to the room: "${said}". Answer them directly, out loud, in one to three sentences, in your own voice and from your reading${lean ? ', which they have just argued against' : ''}.`, fb); last = ans; if (leaving) break; voice(ans, line);
     if (lean) {   // and the side you backed takes heart and comes back
       const ally = lean === 'A' ? who : B[0], fb2 = fill(pick(BACK), ally);
       const r3 = await G.ui.say({ name: ans.name, role: `Fellow, ${side(ans)}`, line, you, choices: [{ t: 'Go on' }, { t: 'Leave the colloquium' }] }); if (r3 == null || r3 === 1) break;
-      you = null; speaker = ally; line = await live(ally, `${G.seed.you.name} in the gallery has just backed your reading. Pick up the argument against ${ans.name}, one or two sentences.`, fb2); last = ally; voice(ally, line);
+      you = null; speaker = ally; line = await live(ally, `${G.seed.you.name} in the gallery has just backed your reading. Pick up the argument against ${ans.name}, one or two sentences.`, fb2); last = ally; if (leaving) break; voice(ally, line);
     }
   }
   } finally { window.removeEventListener('keydown', esc, true); G.ui.endTalk(); G.talking = null; G.voices?.stop?.(); }

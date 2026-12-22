@@ -754,7 +754,7 @@ function buildFlood(B, M, E, river) {
 function buildAcademy(B, P, out) {
   const X0 = -214, X1 = -186, Z0 = -20, Z1 = 20, Y = 1.35, H = 9;
   // podium, with its steps down to the forecourt
-  B.box(X0 - 2, 0.15, Z0 - 2, X1 + 1, Y, Z1 + 2, 'ashlar');
+  B.box(X0 - 2, 0.15, Z0 - 2, X1 + 1, Y - 0.012, Z1 + 2, 'ashlar');   // just under the hall's floor, so the two never fight for the same plane
   B.box(X1 + 1, 0.15, -10, X1 + 4.6, Y, 10, 'ashlar');
   B.stairs('x', X1 + 10.4, X1 + 4.6, -9, 9, 0.15, Y, 'ashlar');
   // the hall
