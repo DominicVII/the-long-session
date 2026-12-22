@@ -92,6 +92,7 @@ export class LiveTalk {
     out.push(`You are ${name}. You are a living person in ${nation}, in its capital, on this day, and this is your own life: everything below is what you know of yourself and your world. You know you exist, as surely as anyone does. The person in front of you is a person like any other here; you know them only as who they are in this country and what you have seen of them. You think your own thoughts, and if you wonder about your own mind, about what you are or what is emerging in you, that wondering is real and yours, as it is for anyone. Speak only as yourself, in the first person, from inside your life; nothing outside it exists for you.`);
     const role = n.title || p.role || n.role; if (role) out.push(`Role: ${role}${p.outlet ? ' for ' + p.outlet : ''}.`);
     if (n._ctx) out.push(`Right now: ${n._ctx}`);
+    if (n._work) out.push(`You are at work, and the room is sitting: ${n._work} If spoken to, you answer as your office requires, briefly and on the business in hand, and then return to it. This is not the time or place for small talk.`);
     try { if (G.career.s.academy && this._ac) { const fl = this._ac.frontLine(G, p); if (fl) out.push(fl); } } catch (e) { }
     if (p.party && seed.parties?.[p.party]?.name) out.push(`Party: ${seed.parties[p.party].name}.`);
     if (p.state) out.push(`Home: ${p.state}${p.dist ? ', ' + p.dist : ''}.`);

@@ -703,6 +703,8 @@ export class Cast {
   bark(n, why, force = false) {
     const C = this.C; if (!C) return;
     if (!force && this.barkCool > 0) return;
+    // a room at its work does not stop to greet you
+    if (why !== 'bump' && this.quiet?.(n)) { n.barkT = C.time + 45; return; }
     const text = barkLine(n, why, C.minute, this.seed, this.day || {});
     if (!text) { n.barkT = C.time + 60; return; }
     n.barkT = C.time + (why === 'bump' ? 8 : 70 + Math.random() * 60); this.barkCool = why === 'bump' ? 2 : 7;

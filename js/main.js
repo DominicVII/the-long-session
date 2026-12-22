@@ -8,6 +8,7 @@ import { startLives } from './game/topics.js';
 import { startAcademy } from './game/academy.js';
 import { startPlaces } from './game/places.js';
 import { startResearch } from './game/research.js';
+import { startProceedings } from './game/proceedings.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Renderer } from './render/renderer.js';
 import { buildMaterials } from './world/materials.js';
@@ -253,7 +254,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222ai'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222aj'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -567,6 +568,7 @@ async function boot() {
   try { startAcademy(G); } catch (e) { console.warn('academy', e); }
   try { startPlaces(G); } catch (e) { console.warn('places', e); }
   try { startResearch(G); } catch (e) { console.warn('research', e); }
+  try { startProceedings(G); } catch (e) { console.warn('proceedings', e); }
   try { startClassic(G); } catch (e) { console.warn('classic', e); }
   // the offices of the Union: holders, duties, your powers, the Capitol Police and the uniform
   // every meeting is live chat: wherever someone speaks to you in a scene (the cabinet, a delegation, a hearing, a
@@ -579,7 +581,7 @@ async function boot() {
       for (let k = 0; k < 12; k++) {
         const r = await say0(cur);
         if (!r || typeof r !== 'object') return r;
-        const LT = G.livetalk; who._ctx = `${o.role ? o.role + '. ' : ''}You are in the middle of a meeting with ${G.seed.you.name}. You had just said: "${String(o.line || '').slice(0, 400)}"`;
+        const LT = G.livetalk; who._ctx = `${o.role ? o.role + '. ' : ''}You are in the middle of a working meeting with ${G.seed.you.name} (${G.address}). You had just said: "${String(o.line || '').slice(0, 400)}" This is work: answer as your office requires, on the business you were discussing and what was just put to you, with facts, a recommendation or an objection. Do not drift into small talk, pleasantries or your own life.`;
         say0({ name: o.name, role: o.role, you: `You: ${r.text}`, line: '\u2026', choices: [{ t: 'Stop waiting' }] }).then(() => LT?.abort?.());
         const a = LT ? ((await LT.reply(who, r.text, (t) => G.ui.setLine(t))) || { text: LT.offline(who, r.text) }) : { text: 'Let us keep to the matter in hand.' };
         who._ctx = null; try { who.speak?.(Math.min(5, 0.8 + a.text.length * 0.02)); G.voices?.say(who, a.text); } catch (e) { }
