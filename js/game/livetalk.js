@@ -65,21 +65,37 @@ export class LiveTalk {
     }
     out.ok = out.tries.some((r) => r.state === 'ok'); await this.probe(true); return out;
   }
-  async chat(messages, { max = 260, temp = 0.85, onText = null, ms = 45000, model = null } = {}) {
+  // Streams the answer. If the model stops because it ran out of room rather than because it was done, it is asked to go
+  // on from where it stopped, and the pieces are joined: a long answer comes back whole, never cut off mid-thought.
+  async chat(messages, { max = 260, temp = 0.85, onText = null, ms = 45000, model = null, rounds = null } = {}) {
+    const R = rounds ?? (max >= 400 ? 8 : 2);
+    let all = '', msgs = messages;
+    for (let k = 0; k <= R; k++) {
+      const { text, reason } = await this._once(msgs, { max, temp, ms, model, onText: onText ? (t) => onText((all ? all + (/\s$/.test(all) ? '' : ' ') : '') + t) : null });
+      all = all ? all + (/^[\s,.;:!?)]/.test(text) || /\s$/.test(all) ? '' : ' ') + text : text;
+      if (reason !== 'length' || !text) break;
+      msgs = [...messages, { role: 'assistant', content: all }, { role: 'user', content: 'You were cut off. Continue exactly where you stopped, mid-sentence if need be. Do not repeat anything already said and do not announce that you are continuing.' }];
+    }
+    all = all.trim();
+    // a short line that still ran out ends at its last whole sentence
+    if (all && !/[.!?\u2026"\u201d)]$/.test(all)) { const m = all.match(/^[\s\S]*[.!?\u2026]["\u201d)]?/); if (m && m[0].length > all.length * 0.5) all = m[0]; }
+    return all;
+  }
+  async _once(messages, { max, temp, ms, model, onText }) {
     const c = new AbortController(), t = setTimeout(() => c.abort(), ms); this._ctl = c;
     try {
       const r = await fetch(this.base + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: c.signal,
         body: JSON.stringify({ model: model || this.model, messages, stream: true, think: false, options: { temperature: temp, num_predict: max, repeat_penalty: 1.18 } }) });
       if (!r.ok) { let em = ''; try { em = cut((await r.json()).error, 160); } catch (e) { /* */ } throw new Error('Ollama answered with an error' + (em ? ': ' + em : '')); }
-      const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', out = '';
+      const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', out = '', reason = '';
       for (;;) {
         const { done, value } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true });
         let i; while ((i = buf.indexOf('\n')) >= 0) {
           const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!ln) continue;
-          try { const j = JSON.parse(ln); if (j.message?.content) { out += j.message.content; onText?.(out); } } catch (e) { /* a partial line */ }
+          try { const j = JSON.parse(ln); if (j.message?.content) { out += j.message.content; onText?.(out); } if (j.done) reason = j.done_reason || ''; } catch (e) { /* a partial line */ }
         }
       }
-      return out.trim();
+      return { text: out.trim(), reason };
     } finally { clearTimeout(t); }
   }
 
@@ -141,12 +157,12 @@ export class LiveTalk {
   async reply(n, text, onText) {
     const s = this.G.career.s, key = String(n.id ?? n.name);
     s.talkMem = s.talkMem || {}; const mem = s.talkMem[key] = s.talkMem[key] || [];
-    const done = (r) => { mem.push({ r: 'u', c: cut(text, 300), d: s.day }, { r: 'a', c: cut(r.text, 500), d: s.day }); if (mem.length > 12) mem.splice(0, mem.length - 12); const ks = Object.keys(s.talkMem); if (ks.length > 60) delete s.talkMem[ks[0]]; return r; };
+    const done = (r) => { mem.push({ r: 'u', c: cut(text, 1500), d: s.day }, { r: 'a', c: cut(r.text, 2500), d: s.day }); if (mem.length > 12) mem.splice(0, mem.length - 12); const ks = Object.keys(s.talkMem); if (ks.length > 60) delete s.talkMem[ks[0]]; return r; };
     if (this.busy) return { live: false, text: this.offline(n, text), why: 'The model is already speaking.' };
     if (!(await this.probe())) return done({ live: false, text: this.offline(n, text), why: this.why });
     this.busy = true;
     try {
-      const msgs = [{ role: 'system', content: this.system(n) }, ...mem.slice(-8).map((m) => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.c })), { role: 'user', content: cut(text, 600) }];
+      const msgs = [{ role: 'system', content: this.system(n) }, ...mem.slice(-8).map((m) => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.c })), { role: 'user', content: cut(text, 6000) }];
       const out = await this.chat(msgs, { onText });
       if (!out) return done({ live: false, text: this.offline(n, text), why: 'The model returned no words.' });
       return done({ live: true, text: out });
