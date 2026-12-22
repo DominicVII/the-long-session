@@ -197,7 +197,8 @@ export async function delegationScene(G, amb) {
   const { ui, career: C, cast } = G, s = C.s;
   const ev = s.events.find(e => e.key === 'reach'); if (!ev || ev.state !== 'active') return false;
   const realmK = ev.realm || 'reach', realm = REALMS[realmK];
-  amb.hold(true); G.player.state = 'talk'; G.player.talkTo = amb.pos;
+  const seated = G.player.state === 'seat';
+  amb.hold(true); if (!seated) { G.player.state = 'talk'; G.player.talkTo = amb.pos; }
   G.camRig.talk = { me: G.player.head, them: G.talkHead.copy(amb.head), side: 1, npc: amb }; G.camRig._resume = 'third'; G.camRig.setMode('talk', 0.6); G.talking = amb;
   const name = amb.name, role = `Envoy of ${realm}`;
   const speak = (t) => { amb.speak(Math.min(5, 0.8 + t.length * 0.04)); return t; };
@@ -216,7 +217,7 @@ export async function delegationScene(G, amb) {
     ui.endTalk();
     ev.state = 'done'; C.keep('peace', !res.broke);
   }
-  amb.hold(false); G.player.state = 'walk'; G.player.talkTo = null; G.camRig.setMode('third', 0.6); G.talking = null;
+  amb.hold(false); if (!seated) { G.player.state = 'walk'; G.player.talkTo = null; } G.camRig.setMode('third', 0.6); G.talking = null;
   for (const n of cast.list) if (n.deleg) cast.summon(n, { type: 'gone', key: 'gone' });
   return true;
 }

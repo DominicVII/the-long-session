@@ -580,6 +580,41 @@ export function buildCity(B, M) {
   out.peds.push([[60, -36], [128, -36], [128, 36], [60, 36]]);
   out.peds.push([[892, -12], [1070, -12], [1070, 12], [892, 12]]);
   out.peds.push([[176, -8], [320, -8], [320, 8], [176, 8]]);
+  // ---------------- every street meets another ----------------
+  // The grids were laid block by block, each paving only its own top and left street, so the outer rows stopped short of
+  // the ring road, the avenue and each other. Propose every grid line whole; pave only the stretches nothing already
+  // paves, never through a building or water, and only where the new stretch joins road to road (no dead ends).
+  {
+    const BLOCK = new Set(['building', 'wall', 'quay', 'canalbed', 'riverbed', 'water', 'column', 'stair', 'porch', 'wharf']);
+    const tmpQ = [], NOGO = [[RX0 + RW, RZ0 + RW, RX1 - RW, RZ1 - RW], [-96, 96, 32, 226], [208, -56, 256, -4]];
+    const join = (x0, z0, x1, z1) => {
+      const alongX = x1 - x0 >= z1 - z0, lo = alongX ? x0 : z0, hi = alongX ? x1 : z1, w0 = alongX ? z0 : x0, w1 = alongX ? z1 : x1;
+      const paved = [], blocked = [];
+      for (const k of P.query(x0 + 0.05, z0 + 0.05, x1 - 0.05, z1 - 0.05, tmpQ)) {
+        if (k.t === 1) continue;
+        const a0 = alongX ? k.x0 : k.z0, a1 = alongX ? k.x1 : k.z1, b0 = alongX ? k.z0 : k.x0, b1 = alongX ? k.z1 : k.x1;
+        if (a1 <= lo || a0 >= hi || b1 <= w0 || b0 >= w1) continue;
+        if (k.tag === 'road' || k.tag === 'bridge') { if (Math.min(b1, w1) - Math.max(b0, w0) >= (w1 - w0) * 0.8) paved.push([Math.max(lo, a0), Math.min(hi, a1)]); }
+        else if (BLOCK.has(k.tag) && k.y1 > 0.2 && k.y0 < 3 && Math.min(b1, w1) - Math.max(b0, w0) > (w1 - w0) * 0.25) blocked.push([Math.max(lo, a0 - 1), Math.min(hi, a1 + 1)]);
+      }
+      // ground that is not the street's to take: the Capitol grounds inside the ring, the Cannon building, the Residence
+      for (const [nx0, nz0, nx1, nz1] of NOGO) { if (nx1 <= x0 || nx0 >= x1 || nz1 <= z0 || nz0 >= z1) continue; blocked.push(alongX ? [Math.max(lo, nx0), Math.min(hi, nx1)] : [Math.max(lo, nz0), Math.min(hi, nz1)]); }
+      // walk the line: each run of open ground between two paved stretches becomes road
+      const ev = [...paved.map(([a, b]) => ({ a, b, k: 'p' })), ...blocked.map(([a, b]) => ({ a, b, k: 'b' }))].sort((p1, p2) => p1.a - p2.a);
+      let t = lo, prev = 'edge';
+      const flush = (end, next) => { if (end - t >= 1.5 && prev === 'p' && next === 'p') (alongX ? road(t, z0, end, z1) : road(x0, t, x1, end)); };
+      for (const e of ev) { if (e.a > t) flush(e.a, e.k); if (e.b > t) { t = e.b; prev = e.k; } else if (e.k === 'b') prev = 'b'; }
+    };
+    // the city grid: rows and columns 64 m apart, around the grounds, over the canal only at its bridges
+    for (let g = -256; g <= 384; g += 64) { join(g - 32, -290, g - 26, 294); }
+    for (let g = -256; g <= 320; g += 64) { join(-290, g - 32, 358, g - 26); }
+    // Esopus: the quarters down to the avenue and the river road, and across to the hill road
+    for (const x of [884, 940, 996]) join(x - 5, 4, x + 5, 56);      // Esopus South down to Front Street
+    join(1058.5, 4, 1066, 56);                                              // and the river street, between the chandlery and the wharf
+    for (const x of [884, 940, 986]) join(x - 5, -56, x + 5, -4);          // Esopus North down to Front Street
+    join(980, -55, 1032, -45);                                              // North's bottom street across to the hill road
+    join(1018, -190, 1030, -150);                                           // the hill road up to the Heights
+  }
   awnBucket.forEach((gs, i) => { if (!gs?.length) return; const m = new THREE.Mesh(mergeGeometries(gs, false), awnMats[i]); m.castShadow = true; m.receiveShadow = true; m.userData.zone = 'out'; B.extra.push(m); });
   return out;
 }

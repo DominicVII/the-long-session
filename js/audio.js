@@ -132,6 +132,7 @@ export class Sound {
       case 'send': { const b = this.burst(0.3, 'bandpass', 600, 1.2, 0.07); if (b) b.fl.frequency.exponentialRampToValueAtTime(3200, this.now + 0.28); break; }
       case 'ring': for (const t of [0, 0.45]) { this.tone(440, 0.35, 0.03, { delay: t }); this.tone(480, 0.35, 0.03, { delay: t }); } break;
       case 'chime': this.chime(); break;
+      case 'bell': for (const [f, t] of [[2637, 0], [3136, 0.11], [2637, 0.24]]) this.tone(f, 0.9, 0.05, { delay: t, verb: 0.2 }); break;   // the bell over a shop door
       case 'hangup': this.blip(480, 0.12, 0.05); this.tone(480, 0.12, 0.05, { delay: 0.2 }); break;
     }
   }

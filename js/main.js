@@ -223,6 +223,7 @@ async function boot() {
   G.talkHead = new THREE.Vector3();
   const director = G.director = new Director(G);
   bus.on('newday', () => { import('./game/regime.js').then((m) => m.regimeTick(G)).catch((e) => console.warn(e)); });
+  import('./ui/ticker.js').then((m) => m.startTicker(G)).catch((e) => console.warn('ticker', e));   // the Wire along the bottom, the organizations, the seven o'clock broadcast
   import('./game/casework.js').then((m) => { m.startCasework(G); m.casesOf(G); }).catch((e) => console.warn(e)); import('./game/economy.js').then((e) => e.startEconomy(G)).then(() => import('./game/town.js')).then((t) => t.startTown(G)).then(() => import('./game/diplomacy.js')).then((d) => d.startDiplomacy(G)).then(() => import('./game/whoever.js')).then((w) => w.startCallings(G)).then(() => import('./game/streetlife.js')).then((m) => m.startStreetLife(G)).then(() => import('./game/business.js')).then((m) => m.startBusiness(G)).catch((e) => console.warn(e)); import('./game/executive.js').then((m) => m.startExecutive(G)).catch((e) => console.warn(e)); import('./game/sitroom.js').then((m) => m.startSitroom(G)).catch((e) => console.warn(e));
   const sound = G.sound = new Sound(G);
   const phone = G.phone = new Phone(G);
@@ -276,7 +277,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222bl'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222bm'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -307,7 +308,7 @@ async function boot() {
   function enterCar() {
     if (car.driving || ui.busy) return;
     player.state = 'drive'; player.car = car; car.driving = true;
-    camRig.carPiv = null; camRig.yaw = car.yaw; camRig.pitch = 0.18; camRig.setMode('car', 0.7);
+    camRig.carPiv = null; camRig.yaw = car.yaw; camRig.pitch = G.store.get('carView', 'car') === 'carIn' ? 0.06 : 0.18; camRig.setMode(G.store.get('carView', 'car'), 0.7); player.mesh.visible = false;   // the car is lower than a seated body: the driver is behind the tinted glass, not through the roof
     $('#speedo').classList.remove('hide');
     bus.emit('sfx', 'door'); bus.emit('car', true);
   }
@@ -327,7 +328,7 @@ async function boot() {
     if (!spot) { if (!force) { ui.toast('No room to open the door.'); return false; } spot = [p.x + c * 1.6, p.y, p.z - s * 1.6]; }
     car.driving = false; player.car = null; player.state = 'walk';
     player.place(spot[0], spot[1], spot[2], car.yaw); camRig.pivotInit = false; camRig.yaw = car.yaw;
-    camRig.setMode('third', 0.6);
+    camRig.setMode('third', 0.6); player.mesh.visible = true;
     $('#speedo').classList.add('hide');
     bus.emit('sfx', 'door'); bus.emit('car', false);
     return true;
@@ -361,7 +362,7 @@ async function boot() {
   const ZERO = { x: 0, y: 0, mag: 0 };
   const carIn = { throttle: 0, brake: 0, steer: 0, handbrake: false };
   const carEnv = { wet: 0, night: 0, people: cast.list, traffic: traffic.list };
-  const carT = { pos: car.body.pos, yaw: 0, speed: 0 };
+  const carT = { pos: car.body.pos, yaw: 0, speed: 0, cabin: car.cabin?.g };
   // the barber and the tailor change you: build the new figure where the old one stands and hand it the controls
   G.restyle = (look) => {
     const old = player.rig, nr = buildCharacter(G.dressNow(look), rigOpts());
@@ -403,6 +404,7 @@ async function boot() {
       if (director.rolling && (input.hit('interact') || input.hit('jump'))) bus.emit('skip');
       if (live) {
         // V: a tap switches the view; held down, you speak aloud to whoever is in front of you
+        if (input.hit('view') && car.driving && (camRig.mode === 'car' || camRig.mode === 'carIn')) { const m = camRig.mode === 'car' ? 'carIn' : 'car'; camRig.pitch = m === 'carIn' ? 0.06 : 0.18; camRig.setMode(m, 0.35); G.store.set('carView', m); }
         if (input.hit('view') && !car.driving && player.state === 'walk') { G._vDown = performance.now(); G._vHeard = false; }
         if (G._vDown && !input.is('view')) { if (!G._vHeard) camRig.setMode(camRig.mode === 'first' ? 'third' : 'first', 0.35); else G._sr?.stop(); G._vDown = 0; }
         if (G._vDown && !G._vHeard && performance.now() - G._vDown > 320) { G._vHeard = true; speakAloud(); }
@@ -551,11 +553,15 @@ async function boot() {
     if (f.kind === 'npc') {
       const n = f.npc;
       if (n.deleg) { await delegationScene(G, n); return; }
+      if (n.shopKeeper) { const m = await import('./world/shopinterior.js'); return m.counterScene(G); }
       return talkTo(G, n);
     }
     if (f.kind === 'desk') { const m = await import('./game/scenes.js'); return m.deskScene(G); }
     if (f.kind === 'sit') {
       player.sitOn(f.seat);
+      // the chair at the head of the sitting area: if a delegation is waiting on the sofas, the audience begins
+      if (f.seat.kind === 'caucusHead' && G.career.s.bill && !G.career.s.whip?.result && G.career.s.flags?.caucusDay !== G.career.s.day) { const m = await import('./game/caucus.js'); return m.caucusScene(G); }
+      if (f.seat.kind === 'audience') { const amb = cast.list.find((x) => x.deleg && x.id === 'deleg:0' && x.state !== 'gone'); if (amb && G.career.s.events.some((e) => e.key === 'reach' && e.state === 'active') && Math.hypot(amb.pos.x - f.seat.x, amb.pos.z - f.seat.z) < 6) { await sleep(700); await delegationScene(G, amb); } return; }
       // the chair at the head of state's desk opens the desk, as if you had come to it by the door
       if (G.isHead && Math.hypot(f.seat.x + 47, f.seat.z) < 1.3 && Math.abs(f.seat.y - 0.46 - 3) < 1.2) { player.seat.kind = 'desk'; const m = await import('./game/scenes.js'); return m.deskScene(G); }
       return;
