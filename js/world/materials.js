@@ -170,7 +170,7 @@ const TEX = {
   }, { normal: 1.5 }),
   grass: () => gen(256, (u, v, o) => {
     const g = N.tile(u * 40, v * 40, 40, 4), c = N.tile(u * 5, v * 5, 5, 3), b = N.tile(u * 128, v * 30, 128, 2);
-    o.r = 0.17 + g * 0.08 + c * 0.05; o.g = 0.32 + g * 0.12 + b * 0.06; o.b = 0.1 + g * 0.04;
+    o.r = 0.2 + g * 0.08 + c * 0.06; o.g = 0.29 + g * 0.1 + b * 0.05; o.b = 0.12 + g * 0.04;   // olive turf, not paint
     o.h = b; o.ro = 0.92;
   }, { normal: 1.0 }),
   copper: () => gen(256, (u, v, o) => {
