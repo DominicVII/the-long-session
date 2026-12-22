@@ -88,7 +88,13 @@ async function boot() {
   // a different world needs the building filled again, so these start the page over
   G.setWorld = async (w) => { await G.ui?.fade?.(true, 400); await saver.wipe(); await saver.storeWorld(w); location.reload(); };
   G.importOriginal = async (d) => { await keepOriginal(d); return G.setWorld(seedFromSave(d)); };
-  G.newCareer = async (name, party) => G.setWorld(freshSeed(base, { name, party }));
+  G.newCareer = async (name, party, make) => G.setWorld(freshSeed(base, { name, party, make }));
+  // the swearing-in: the figure in front of you, your name, your seat, your faith, six questions, a ticket
+  G.makeYou = (done) => Promise.all([import('./ui/dresser.js'), import('./game/topics.js')]).then(([D, T]) => {
+    const P = base.namePool || { first: ['Anna'], last: ['Vos'] }, first = (P.first || []).filter((n) => n !== 'Dominic'), last = (P.last || []).filter((n) => !/Taylor/.test(n));
+    const nameFor = () => first[Math.floor(Math.random() * first.length)] + ' ' + last[Math.floor(Math.random() * last.length)];
+    D.openCreator(G, { states: base.states || [], creeds: T.CREEDS || {}, nameFor, done });
+  });
   // the saved career, if there is one (local copy first, the account copy when it answers)
   const savedP = saver.load().catch((e) => { console.warn(e); return null; });
 
@@ -175,8 +181,12 @@ async function boot() {
   saver.loadedAt = saved?.at || 0;
   G.minds = new Minds(G); G.voices = new Voices(G); G.livetalk = new LiveTalk(G); G.housePanels = (t) => housePanels(G, t); G.livetalk.probe().catch(() => {});
   city.flood?.set(G.career.s.flood);
-  const rigOpts = () => ({ seed: 0, tie: 0x6b3fa0, pin: /house|senate/.test(G.career?.s?.office || '') ? pinFor(G.career.s.officeState || seed.you.state, G.career.s.office === 'house' ? (seed.youDist || 1) : 0) : null });
-  const rig = buildCharacter(G.career.s.look?.length ? G.career.s.look : seed.you.look, rigOpts());
+  // a decreed uniform is worn by everyone in public life, you included; your own clothes wait in the wardrobe
+  const uniformOn = () => { const u = G.career?.s?.uniform; return u && u.by && !u.revoked ? u : null; };
+  G.dressNow = (look) => { const u = uniformOn(); if (!u || !look) return look; const l = look.slice(); l[1] = u.suit; l[2] = u.shirt; if (l[6]) l[19] = 2; else if (l[11] === 4 || l[11] === 0 || l[11] == null) l[11] = 1; return l; };
+  G.dressTie = () => { const u = uniformOn(); return u ? u.tie : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0); };
+  const rigOpts = () => ({ seed: 0, tie: G.dressTie ? G.dressTie() : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0), pin: /house|senate/.test(G.career?.s?.office || '') ? pinFor(G.career.s.officeState || seed.you.state, G.career.s.office === 'house' ? (seed.youDist || 1) : 0) : null });
+  const rig = buildCharacter(G.dressNow(G.career.s.look?.length ? G.career.s.look : seed.you.look), rigOpts());
   scene.add(rig.mesh);
   const anim = new Animator(rig, { gait: 0.55, seed: 3 });
   const player = G.player = new Player(rig, anim, phys, props);
@@ -205,7 +215,7 @@ async function boot() {
   G.talkHead = new THREE.Vector3();
   const director = G.director = new Director(G);
   bus.on('newday', () => { import('./game/regime.js').then((m) => m.regimeTick(G)).catch((e) => console.warn(e)); });
-  import('./game/sitroom.js').then((m) => m.startSitroom(G)).catch((e) => console.warn(e));
+  import('./game/casework.js').then((m) => { m.startCasework(G); m.casesOf(G); }).catch((e) => console.warn(e)); import('./game/sitroom.js').then((m) => m.startSitroom(G)).catch((e) => console.warn(e));
   const sound = G.sound = new Sound(G);
   const phone = G.phone = new Phone(G);
   const menu = G.menu = new Menu(G);
@@ -238,7 +248,7 @@ async function boot() {
     const msg = el('div', { class: 'meta', 'aria-live': 'polite', style: { width: '100%' } });
     const nm = el('input', { type: 'text', placeholder: 'Your name', maxlength: 40, 'aria-label': 'Name for a new career', style: { display: 'none', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(255,255,255,.3)', background: 'rgba(0,0,0,.35)', color: '#f1ead9', font: '15px var(--serif)' } });
     const pty = el('select', { 'aria-label': 'Your party', style: { display: 'none', padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(255,255,255,.3)', background: 'rgba(0,0,0,.35)', color: '#f1ead9' } }, el('option', { value: 'FED' }, 'Federalist Union'), el('option', { value: 'COM' }, 'Commonwealth Party'));
-    const fresh = el('button', { class: 'btn small', onclick: () => { if (!fresh.dataset.sure) { fresh.dataset.sure = '1'; nm.style.display = ''; pty.style.display = ''; nm.focus(); fresh.textContent = saved ? 'Start it — the term in this browser will be replaced' : 'Start on day 1'; return; } msg.textContent = 'Filling the building…'; G.newCareer(nm.value, pty.value); } }, 'Begin a new career: a freshman Representative');
+    const fresh = el('button', { class: 'btn small', onclick: () => { G.makeYou((make) => { if (!make) return; msg.textContent = 'Filling the building\u2026'; G.newCareer(make.name, make.party, make); }); } }, 'Begin a new career: a freshman Representative');
     nm.addEventListener('keydown', (e) => { if (e.key === 'Enter') fresh.click(); });
     const file = el('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' } });
     file.addEventListener('change', async () => {
@@ -250,15 +260,14 @@ async function boot() {
       if ((r.save.world || saver.worldKey) !== saver.worldKey) { msg.textContent = 'That term was played in a different world. Load the original save it began from first, then this file.'; return; }
       try { localStorage.setItem('onu-next:save', JSON.stringify({ ...r.save, at: Date.now() })); location.reload(); } catch (e) { msg.textContent = 'This browser would not store the file.'; }
     });
-    if (firstVisit) { start.prepend(el('div', { class: 'meta', style: { width: '100%' } }, 'Your career starts on day 1. Choose your name.')); fresh.className = 'btn primary'; fresh.dataset.sure = '1'; nm.style.display = ''; fresh.textContent = 'Begin your career'; }
+    if (firstVisit) { start.prepend(el('div', { class: 'meta', style: { width: '100%' } }, 'Your career starts on day 1, as a freshman Representative. First, who you are.')); fresh.className = 'btn primary'; }
     start.append(fresh, nm, pty, el('button', { class: 'btn small', onclick: () => file.click() }, 'Load a save'), file, msg);
-    if (firstVisit) setTimeout(() => nm.focus(), 50);
   }
   const d = dateOf(clock.day, seed.clock.year0 || 1812);
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222ao'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222ap'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -346,7 +355,7 @@ async function boot() {
   const carT = { pos: car.body.pos, yaw: 0, speed: 0 };
   // the barber and the tailor change you: build the new figure where the old one stands and hand it the controls
   G.restyle = (look) => {
-    const old = player.rig, nr = buildCharacter(look, rigOpts());
+    const old = player.rig, nr = buildCharacter(G.dressNow(look), rigOpts());
     nr.mesh.position.copy(old.mesh.position); nr.mesh.quaternion.copy(old.mesh.quaternion); nr.mesh.visible = old.mesh.visible;
     scene.add(nr.mesh); scene.remove(old.mesh);
     player.rig = nr; player.mesh = nr.mesh; player.body.pos = nr.mesh.position; player.anim = new Animator(nr, { gait: 0.55, seed: 3 });

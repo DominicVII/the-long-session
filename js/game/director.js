@@ -135,6 +135,7 @@ export class Director {
       case 'hearing': return CA.hearing(G);
       case 'cabinet': return SC.cabinetScene(G);
       case 'engine': return engineRoom(G);
+      case 'xsec': return import('./offices.js').then((m) => m.secretaryDesk(G));
       case 'sitroom': return import('./sitroom.js').then((m) => m.situationTable(G));
       case 'sitlines': return import('./sitroom.js').then((m) => m.directLines(G));
       case 'sitduty': return import('./sitroom.js').then((m) => m.dutyOfficer(G));
@@ -143,6 +144,7 @@ export class Director {
       case 'tally': return SC.tallyScene(G);
       case 'buffet': case 'pantry': return SC.eatScene(G, sp);
       case 'bed': return SC.bedScene(G);
+      case 'wardrobe': return import('../ui/dresser.js').then((m) => m.openDresser(G, 'home')).then((r) => { if (r) G.ui.toast(r); });
       case 'elevator': return SC.liftScene(G, sp);
       case 'block': if (sp.key === 'counter' && await CA.governorDesk(G)) return; return import('./shops.js').then((m) => m.storeScene(G, sp));
       case 'house': return SC.houseScene(G, sp);

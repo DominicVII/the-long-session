@@ -272,7 +272,7 @@ export function harden(seed) {
 }
 
 // a new career: the same country and building, a new President, new people in every seat, day one
-export function freshSeed(base, { name, party, seedNo = (Date.now() % 100000) | 0 } = {}) {
+export function freshSeed(base, { name, party, make = null, seedNo = (Date.now() % 100000) | 0 } = {}) {
   const s = structuredClone(base), R = rng(seedNo * 13 + 5);
   // the founder's name belongs to the history, not to anyone walking the halls
   const first = s.namePool.first.filter((n) => n !== 'Dominic'), last = s.namePool.last.filter((n) => !/Taylor/.test(n));
@@ -293,6 +293,7 @@ export function freshSeed(base, { name, party, seedNo = (Date.now() % 100000) | 
   s.senate = s.senate.map(([st, party]) => [st, party, newName()]);
   const fem = R() < 0.5;
   s.you = { id: s.you.id ?? 0, kind: 'you', name: (name || '').trim() || newName(), party: s.you.party, state: s.you.state, role: 'Member of the House', office: 'house', look: randomLook(seedNo + 1, { fem }), lines: {}, approval: 55, standing: 40, cash: 400, followers: 1200, family: {} };
+  if (make) { if (Array.isArray(make.look)) s.you.look = make.look.slice(); if (make.state) s.you.state = make.state; if (make.dist) s.you.dist = make.dist; if (make.creed) s.you.creed = make.creed; if (make.answers) s.you.answers = make.answers.slice(); if (make.pos) s.you.pos = { ...make.pos }; if (make.tie != null) s.you.tie = make.tie; }
   s.from = { fresh: true, seedNo }; s.clock = { ...s.clock, day: 1, minute: 8 * 60 + 30, congress: 1, term: 1 };
   s.mood = 0; s.money = { index: 100, treasury: 5000 }; s.world = { bread: 2, sky: 'clear', season: s.world.season };
   s.wx = { k: 'clear', t: 68, s: s.wx?.s || 'summer' };
@@ -346,7 +347,7 @@ function beginAtTheStart(s, base, R, newName, map, { party } = {}) {
   // the register of offices: their seats were never theirs. The chair has its own President; the House seat for
   // Nieuw Oranje 7 is yours, freshly won
   const pres = newName(), say = (t) => { if (typeof t !== 'string') return t; for (const [a, b] of map) if (t.includes(a)) t = t.split(a).join(b); return t; };
-  const youSeat = 'house:' + (s.you.state || 'Nieuw Oranje') + ' ' + (base.you?.dist || 7);
+  const youSeat = 'house:' + (s.you.state || 'Nieuw Oranje') + ' ' + (s.you.dist || base.you?.dist || 7);
   s.register = (s.register || []).map(([key, title, hs]) => {
     let H = (hs || []).filter((h) => h.i !== 'you' && h.n !== me).map((h) => ({ ...h, n: say(h.n), h: h.h && /you/i.test(h.h) ? 'gave way' : h.h }));
     if (key === 'pres') H = [{ n: pres, f: 1 }];
@@ -354,7 +355,7 @@ function beginAtTheStart(s, base, R, newName, map, { party } = {}) {
     return [key, title, H];
   });
   if (!s.register.find((r) => r[0] === youSeat)) s.register.push([youSeat, 'Representative for ' + youSeat.slice(6), [{ n: s.you.name, i: 'you', f: 1 }]]);
-  s.you = { ...s.you, party: P, dist: base.you?.dist || 7, role: 'Representative for ' + youSeat.slice(6), office: 'house', approval: 52, standing: 55, cash: 400, followers: 300, officeTerms: { house: 1 } };
+  s.you = { ...s.you, party: P, dist: s.you.dist || base.you?.dist || 7, role: 'Representative for ' + youSeat.slice(6), office: 'house', approval: 52, standing: 55, cash: 400, followers: 300, officeTerms: { house: 1 } };
   s.youDist = s.you.dist; s.youTerms = 1; s.youFunds = 38;
   // the first Congress, the first term
   s.clock = { ...s.clock, day: 1, congress: 1, term: 1 };

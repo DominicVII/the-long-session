@@ -204,22 +204,26 @@ export async function houseScene(G, spot) {
   shot(G, V(spot.x + (spot.x < 1024 ? 2.4 : -2.4), 2.0, spot.z + 1.6), V(spot.x + (spot.x < 1024 ? -1.4 : 1.4), 1.3, spot.z - 0.2), 44);
   await sleep(500);
   const who = hh.people[st.seen % hh.people.length];
-  const storm = (G.sky?.w?.rain ?? 0) > 0.3;
-  let line = `${who} opens the door${storm ? ', a towel over one shoulder' : ''}. “Mr. President. ${hh.kid} ${hh.kidNews}. ${st.seen ? 'You came back.' : `We need ${hh.need} — you know that.`}”`;
+  const CW = await import('./casework.js');
+  const storm = (G.sky?.w?.rain ?? 0) > 0.3, A = G.address || 'sir';
+  const dl = CW.doorLine(G, spot.i); let c = dl.c;
+  let line = `${who} opens the door${storm ? ', a towel over one shoulder' : ''}. ${st.seen && !c ? '\u201cYou came back.\u201d ' : ''}${dl.line}${hh.kid && st.seen === 0 ? ` ${hh.kid} ${hh.kidNews}.` : ''}`;
   st.seen++;
   const done = new Set();
-  for (let t = 0; t < 4; t++) {
+  for (let t = 0; t < 6; t++) {
     const ch = [];
-    if (!done.has('promise')) ch.push({ t: `I will see to ${hh.need} myself.`, k: 'promise' });
-    if (!done.has('give') && s.cash >= 50) ch.push({ t: 'Here — for the week.', k: 'give', sub: '50 from your own pocket' });
-    if (!done.has('listen')) ch.push({ t: 'Tell me what the storm took.', k: 'listen' });
-    ch.push({ t: 'Good night. Keep dry.', k: 'bye' });
-    const i = await ui.say({ name: `The ${hh.fam} house`, role: `${hh.street}, Esopus`, line, choices: ch });
-    const k = ch[i].k; done.add(k);
+    if (c && c.state === 'open') { const o = CW.caseOptions(G, c); o.forEach((x, k) => ch.push({ t: x, k: 'case', w: CW.wayFromOption(G, c, k) })); }
+    if (!done.has('give') && s.cash >= 50) ch.push({ t: 'Here, for the week.', k: 'give', sub: '\u0192 50 from your own pocket' });
+    if (!done.has('listen')) ch.push({ t: 'How are you all, really?', k: 'listen' });
+    if (!done.has('else')) ch.push({ t: 'Is there anything else?', k: 'else' });
+    ch.push({ t: storm ? 'Good night. Keep dry.' : 'I will let you get on.', k: 'bye' });
+    const i = await ui.say({ name: `The ${hh.fam} house`, role: `${hh.street}, ${G.seed.town?.name || 'Esopus'}`, line, choices: ch });
+    const k = ch[i]?.k; if (!k) break; done.add(k);
     if (k === 'bye') break;
-    if (k === 'promise') { st.mood = Math.min(100, st.mood + 8); C.nudge('mood', 0.5); C.note(`Promised the ${hh.fam}s of ${hh.street}: ${hh.need}.`); line = `“We will hold you to it.” ${firstName(who)} almost smiles.`; }
-    if (k === 'give') { s.cash -= 50; st.mood = Math.min(100, st.mood + 5); C.nudge('approval', 0.3, 0, 100); line = `“We do not need—” and then, quieter: “Thank you.” The door stays open a moment longer.`; }
-    if (k === 'listen') { st.mood = Math.min(100, st.mood + 4); line = `The cellar, the coal, ${rng(hh.fam)() < 0.5 ? 'and the photographs in the bottom drawer' : 'and the dog’s nerve'}. ${hh.last ? `They still talk about ${hh.last}.` : ''}`; }
+    if (k === 'case') { line = CW.work(G, c, ch[i].w); }
+    if (k === 'give') { s.cash -= 50; st.mood = Math.min(100, st.mood + 5); C.nudge('approval', 0.3, 0, 100); line = `\u201cWe do not need\u2014\u201d and then, quieter: \u201cThank you.\u201d The door stays open a moment longer.`; }
+    if (k === 'listen') { st.mood = Math.min(100, st.mood + 4); line = `${rng(hh.fam + s.day)() < 0.5 ? 'The cellar, the coal, and the photographs in the bottom drawer.' : 'Tired. Better than last month.'} ${hh.last ? `They still talk about ${hh.last}.` : ''}`; }
+    if (k === 'else') { const others = (G.seed.town?.hh || []).map((h, j) => [h, CW.openCaseFor(G, j)]).filter(([h, oc], j) => oc && h !== hh); line = others.length ? `\u201cThe ${others[0][0].fam}s on ${others[0][0].street} are waiting on ${others[0][1].t}. Nobody likes to say.\u201d` : `\u201cNo. That is the whole of it, ${A}.\u201d`; }
   }
   ui.endTalk(); G.player.state = 'walk'; unshot(G);
   if (ev) {
@@ -314,6 +318,14 @@ export async function engineScene(G) {
 export async function eatScene(G, spot) {
   const C = G.career, s = C.s, you = G.seed.you;
   const food = spot.kind === 'buffet' ? 'a plate from the steam tray' : (you.cult?.food || you.life?.dish || 'bread and cheese');
+  const L = s.larder || {}, have = Object.keys(L).filter((k) => L[k] > 0 && k !== 'flowers');
+  if (spot.kind === 'pantry' && have.length) {
+    const pick2 = have.slice(0, 3); for (const k of pick2) { L[k]--; if (!L[k]) delete L[k]; }
+    s.hunger = 0; G.clock.minute += 20; C.nudge('mood', 0.3);
+    const N = { bread: 'bread', cheese: 'Gouda', eggs: 'eggs', milk: 'milk', apples: 'an apple', coffee: 'coffee', herring: 'smoked herring', beef: 'cold beef', wine: 'a glass of Rhenish' };
+    const words = pick2.map((k) => N[k] || k); G.ui.toast(`From your own larder: ${words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1] : words[0]}. Better than anything in the Capitol.`);
+    return;
+  }
   s.hunger = 0; G.clock.minute += 10;
   G.ui.toast(spot.kind === 'buffet' ? `You eat ${food} standing up, like everyone else in the Cloakroom.` : `${food[0].toUpperCase() + food.slice(1)}, from the shelf. It will do.`);
 }

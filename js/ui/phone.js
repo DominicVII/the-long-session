@@ -11,7 +11,7 @@ import { academyView } from '../game/academy.js';
 
 const APPS = [
   ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['wire', 'The Wire', '¶'],
-  ['atlas', 'The Atlas', '⌖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
+  ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['offices', 'Offices', '⚖'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -138,6 +138,7 @@ export class Phone {
       else if (i === 2) C.nudge('approval', -0.2, 0, 100);
       if (m.fromId != null) C.bumpRel(m.fromId, i === 0 ? 3 : i === 1 ? 1 : -3);
     } else if (m.kind === 'cable' && realm) { s.realms[realm] = clamp((s.realms[realm] || 0) + (i === 0 ? 2 : 1), -100, 100); }
+    else if ((m.kind === 'home' || m.kind === 'homeback') && m.caseId) { import('../game/casework.js').then((cw) => { const r = cw.answerLetter(this.G, m, i); if (r) this.G.ui.toast(r); }); }
     else if (m.kind === 'home') { C.nudge('mood', 0.3); if (i === 1) C.nudge('approval', 0.2, 0, 100); }
     C.note(`Answered ${m.from}: “${o}”.`);
     bus.emit('sfx', 'send');
@@ -301,6 +302,7 @@ export class Phone {
   }
 
   // ------------------------------------------------------------- the map
+  app_gov(b) { this.close(); import('../game/offices.js').then((m) => m.govCard(this.G)); }
   app_atlas(b) { this.close(); import('./atlas.js').then((m) => m.openAtlas(this.G)); }
 
   app_map(b) {
