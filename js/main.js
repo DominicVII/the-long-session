@@ -51,7 +51,7 @@ G.store = store;
 window.addEventListener('error', (e) => { G.errors.push(String(e.message || e)); });
 window.addEventListener('unhandledrejection', (e) => { G.errors.push(String(e.reason?.stack || e.reason)); });
 
-const RATE = 840 / 5400; // game minutes per real second at 1x (8:00–22:00 in an hour and a half)
+const RATE = 840 / 8100; // game minutes per real second at 1x (8:00–22:00 in two and a quarter hours)
 const SPEEDS = [1, 3, 8];
 const START = { x: 21.2, y: 3.35, z: 20.2, yaw: Math.PI }; // the press room dais, just after the eleven o'clock briefing
 
@@ -257,7 +257,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222am'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222an'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -389,7 +389,7 @@ async function boot() {
         if (G._vDown && !G._vHeard && performance.now() - G._vDown > 320) { G._vHeard = true; speakAloud(); }
         if (input.hit('speed')) { const i = (SPEEDS.indexOf(clock.speed) + 1) % SPEEDS.length; clock.speed = SPEEDS[i]; ui.toast(clock.speed === 1 ? 'Time at its own pace' : `Time ×${clock.speed}`); }
         if (input.hit('phone')) phone.open();
-        else if (input.hit('map')) phone.open('map');
+        else if (input.hit('map') && !ui.busy) import('./ui/atlas.js').then((m) => m.openAtlas(G));
         else if (input.hit('panels') && !car.driving && !ui.busy && !G.talking) housePanels(G);
         else if (G.running && !G.testing && !ui.busy && !G.talking && !car.driving && standDue(G)) { G.career.s.standAsked = G.career.s.day; standSheet(G, { auto: true }); }
         else if (input.hit('pause')) menu.open();
