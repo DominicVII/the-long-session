@@ -102,7 +102,7 @@ class NPC {
   }
   // eye level: from the head bone when the body is drawn (so a seated or turning head is right), else estimated
   get head() {
-    if (this.rig && this.shown) { const k = this.rig.dims.eyeY / 1.684; return this.rig.bones.head.localToWorld(_s3.set(0, 0.111 * k, 0.035 * k)); }
+    if (this.rig && this.shown) { const k = this.rig.dims.eyeY / 1.676; return this.rig.bones.head.localToWorld(_s3.set(0, 0.111 * k, 0.035 * k)); }
     return _s3.set(this.pos.x, this.pos.y + (this.rig ? this.rig.dims.eyeY : 1.62) * (this.state === 'sit' ? 0.74 : 1), this.pos.z);
   }
 
