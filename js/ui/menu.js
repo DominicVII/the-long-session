@@ -62,8 +62,7 @@ export class Menu {
       msg.textContent = '';
     } }, 'Export this term (save file)');
     col.append(exBtn, out);
-    window.claude?.use?.('downloads').then((dl) => { if (!dl) dlBtn.remove(); }).catch(() => dlBtn.remove());
-    if (!window.claude?.use) dlBtn.remove();
+    dlBtn.remove();   // one button does it: “Export this term” saves a file, or gives you the text to keep where files cannot be saved
     const file = el('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' } });
     file.addEventListener('change', async () => {
       const f = file.files?.[0]; if (!f) return;
@@ -153,7 +152,7 @@ export class Menu {
     const ltSt = el('p', { class: 'note', 'aria-live': 'polite' }, LT.status);
     const on = el('input', { type: 'checkbox', checked: LT.cfg.on ? true : null, 'aria-label': 'Live talk' });
     const url = el('input', { type: 'text', value: LT.cfg.url, placeholder: 'http://127.0.0.1:11435', 'aria-label': 'Ollama address' });
-    const mdl = el('input', { type: 'text', value: LT.cfg.model, placeholder: 'llama3.2:3b (chosen for you)', 'aria-label': 'Model name' });
+    const mdl = el('input', { type: 'text', value: LT.cfg.model, placeholder: 'qwen3:4b (chosen for you)', 'aria-label': 'Model name' });
     const emdl = el('input', { type: 'text', value: LT.cfg.engineModel || '', placeholder: 'same as above', 'aria-label': 'Model for the Engine' });
     const test = el('button', { class: 'btn small', onclick: async () => { LT.set({ on: on.checked, url: url.value.trim().replace(/\/$/, ''), model: mdl.value.trim(), engineModel: emdl.value.trim() }); ltSt.textContent = 'Checking…'; await LT.probe(true); ltSt.textContent = LT.status + (LT.up && LT.why ? ' ' + LT.why : ''); } }, 'Test');
     on.addEventListener('change', () => { LT.set({ on: on.checked }); ltSt.textContent = LT.status; });
@@ -163,7 +162,7 @@ export class Menu {
   }
 
   tab_controls(b) {
-    const rows = [['W A S D / left stick', 'Walk · steer the car'], ['Shift / RT', 'Run · hold to sprint'], ['C / Alt', 'Walk slowly'], ['Space / B', 'Jump · handbrake'], ['H', 'House panels: the floor, amendments, members, risks, career'], ['Controller in prompts and menus', 'LB / RB change the tab along the top · D-pad or left stick moves within it · A chooses (hold A to speak aloud) · B backs out · right stick scrolls'], ['E / left click / A', 'Talk, sit, sign, use'], ['F / X', 'Into and out of the car'], ['H', 'House panels (on foot) · horn'], ['G', 'Wave'], ['Mouse / right stick', 'Look'], ['Wheel', 'Camera distance'], ['V', 'First or third person · in the car, the driver\u2019s seat or the chase view'], ['Tab / Y', 'Phone'], ['M / LB', 'The atlas: the states and the realms; click one for its legislature and history (the street map is on the phone)'], ['T / RB', 'Speed up the clock'], ['1 – 9', 'Choose a reply'], ['Esc / Start', 'This menu']];
+    const rows = [['W A S D / left stick', 'Walk · steer the car'], ['Shift / RT', 'Run · hold to sprint'], ['C / Alt', 'Walk slowly'], ['Space / B', 'Jump · handbrake'], ['H', 'House panels: the floor, amendments, members, risks, career'], ['Controller in prompts and menus', 'LB / RB change the tab along the top · D-pad or left stick moves within it · A chooses (hold A to speak aloud) · B backs out · right stick scrolls'], ['E / left click / A', 'Talk, sit, sign, use'], ['F / X', 'Into and out of the car'], ['H', 'House panels (on foot) · horn'], ['G', 'Wave'], ['Mouse / right stick', 'Look'], ['Wheel', 'Camera distance'], ['V', 'First or third person · in the car, the driver\u2019s seat or the chase view'], ['B', 'Read the bill, or the case, in front of you while the room goes on'], ['N', 'The papers: the Capitol Ledger, the Record, the Courier and the home paper, with back issues'], ['Tab / Y', 'Phone'], ['M / LB', 'The atlas: the states and the realms; click one for its legislature and history (the street map is on the phone)'], ['T / RB', 'Speed up the clock'], ['1 – 9', 'Choose a reply'], ['Esc / Start', 'This menu']];
     const k = el('div', { class: 'keys' }); for (const [a, t] of rows) k.append(el('kbd', null, a), el('span', null, t));
     b.append(k, el('p', { class: 'note', style: { marginTop: '12px' } }, 'On a touch screen: the left pad walks and drives, drag the right side to look, and the buttons do the rest.'));
   }

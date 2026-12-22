@@ -179,7 +179,7 @@ function realmCard(G, k) {
   if (g.lean) box.append(P('What moves them.', g.lean[0].toUpperCase() + g.lean.slice(1) + '.'));
   box.append(H('Towards us'));
   box.append(P('Relations.', `${relLabel(v)[0].toUpperCase() + relLabel(v).slice(1)} (${Math.round(v)}).`));
-  if (W.foe === k) box.append(P('The rival.', `Named this term as the country\u2019s chief rival; the heat stands at ${Math.round(W.heat || 0)}.${W.war ? ' ' + (W.last || '') : ''}`));
+  if (W.foe === k) box.append(P('The rival.', `Named this term as the country\u2019s chief rival; the heat stands at ${Math.round(W.heat || 0)}.${W.war ? ` At war: ${(W.dead || 0).toLocaleString('en-US')} dead so far.` : ''}`));
   const mail = (G.career.s.mail || []).concat(G.seed.mail || []).filter((m) => m.realm === k || (m.subject || '').includes(REALMS[k])).slice(0, 4);
   if (mail.length) { box.append(H('Dispatches')); for (const m of mail) box.append(P(null, `${m.from ? m.from + ': ' : ''}${m.subject || ''}`)); }
   box.append(P(null, 'Their envoy can be rung from the phone, under Calls.'));

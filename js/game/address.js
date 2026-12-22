@@ -7,10 +7,18 @@ const WARM = /\b(thank|together|people|families|work|bread|peace|future|freedom|
 const COLD = /\b(traitor|shut|fool|idiot|liar|hate|stupid|coward|crush|destroy|punish|silence|enemy|enemies)\w*/gi;
 const LEAN = [[/\b(tax cut|market|business|trade|enterprise)\w*/gi, 0], [/\b(law and order|police|order|security)\b/gi, 1], [/\b(army|defen[cs]e|war|soldier|navy)\w*/gi, 2], [/\b(relief|welfare|pension|poor|hungry|wages|union)\w*/gi, 3]];
 
-function score(said) {
+export function score(said) {
   const w = (said.match(WARM) || []).length, c = (said.match(COLD) || []).length;
   const axis = [0, 0, 0, 0]; for (const [re, i] of LEAN) axis[i] += (said.match(re) || []).length;
   return { tone: clamp((w - c * 1.6) / 4, -1, 1), axis, long: clamp(said.split(/\s+/).length / 60, 0, 1) };
+}
+
+// how one person takes what you said: the same judgement wherever you say it
+export function reception(G, n, sc, r = Math.random) {
+  const C = G.career, s = C.s, you = G.seed.you, p = n.p || {}, mine = p.party && p.party === you.party, rel = (C.rel(p.id ?? -1)[0] || 0) / 100;
+  let v = sc.tone * 0.6 + (mine ? 0.25 : p.party ? -0.12 : 0.05) + rel * 0.4 + (s.approval - 50) / 200 + (r() - 0.5) * 0.3;
+  for (let i = 0; i < 4; i++) if (sc.axis[i] && p.pos) v += Math.sign(p.pos[i] || 0) * Math.sign((you.pos?.[i] ?? p.pos[i]) || 0) * 0.08 * sc.axis[i];
+  return v;
 }
 
 export function roomAddress(G, said, player) {
@@ -18,15 +26,11 @@ export function roomAddress(G, said, player) {
   const room = G.B.roomAt?.(P.x, P.y + 0.6, P.z)?.key || null;
   const near = cast.list.filter((n) => n.shown && n.state !== 'gone' && n.pos.distanceTo(P) < (room ? 22 : 14) && (!room || n.roomKey === room || n.pos.distanceTo(P) < 8));
   if (!near.length) { G.ui.toast(`You say aloud: \u201c${said}\u201d. Nobody is near enough to hear it.`, '', 5000); C.note(`Said aloud to nobody: \u201c${said.slice(0, 100)}\u201d`); return; }
+  if (room && G.proceedings?.sits?.(room)) { import('./sessionspeech.js').then((m) => m.sessionSpeech(G, room, said)); return; }   // a sitting hears you as a sitting
   const sc = score(said), hear = 2.5 + said.length * 0.045, r = rng('addr:' + s.day + said.length);
   G._hush = performance.now() + hear * 1000 + 6000;   // the room falls quiet to hear you, and to answer
   bus.emit('bark', { name: you.name, text: said, why: 'you' });
-  const rx = near.map((n) => {
-    const p = n.p || {}, mine = p.party && p.party === you.party, rel = (C.rel(p.id ?? -1)[0] || 0) / 100;
-    let v = sc.tone * 0.6 + (mine ? 0.25 : p.party ? -0.12 : 0.05) + rel * 0.4 + (s.approval - 50) / 200 + (r() - 0.5) * 0.3;
-    for (let i = 0; i < 4; i++) if (sc.axis[i] && p.pos) v += Math.sign(p.pos[i] || 0) * Math.sign((you.pos?.[i] ?? p.pos[i]) || 0) * 0.08 * sc.axis[i];
-    n.listenT = hear + 4; return { n, v };
-  });
+  const rx = near.map((n) => { n.listenT = hear + 4; return { n, v: reception(G, n, sc, r) }; });
   const avg = rx.reduce((a, x) => a + x.v, 0) / rx.length;
   setTimeout(() => {
     for (const { n, v } of rx) { if (v > 0.2) n.clapT = 1.5 + v * 2.5; if (n.p?.id != null) C.bumpRel(n.p.id, Math.round(v * 3)); }

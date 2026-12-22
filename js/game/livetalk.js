@@ -11,7 +11,7 @@ import { rng } from '../util.js';
 
 const LS = 'onu-next:livetalk';
 const BRIDGE = 'http://127.0.0.1:11435', DIRECT = 'http://127.0.0.1:11434';
-const PREF = ['llama3.2:3b', 'llama3.2:latest', 'llama3.2', 'qwen2.5:3b', 'phi3:mini', 'gemma3:4b', 'llama3.2:1b', 'qwen2.5:1.5b'];
+const PREF = ['qwen3:8b', 'qwen3:4b', 'qwen2.5:7b', 'qwen2.5:3b', 'llama3.2:3b', 'llama3.2:latest', 'llama3.2', 'phi3:mini', 'gemma3:4b', 'qwen3:1.7b', 'llama3.2:1b', 'qwen2.5:1.5b'];
 const relWord = (a) => (a >= 60 ? 'warm, an ally' : a >= 20 ? 'friendly' : a > -20 ? 'neutral' : a > -60 ? 'cool' : 'hostile');
 const cut = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) : s; };
 
@@ -41,7 +41,7 @@ export class LiveTalk {
         const r = await fetch(u + '/api/tags', { signal: c.signal }); clearTimeout(t);
         if (!r.ok) continue;
         const j = await r.json(); this.models = (j.models || []).map((x) => x.name).filter((n) => !/embed/i.test(n));
-        if (!this.models.length) { this.why = 'Ollama is running but has no model. Run: ollama pull llama3.2:3b'; continue; }
+        if (!this.models.length) { this.why = 'Ollama is running but has no model. Run: ollama pull qwen3:4b'; continue; }
         const sz = (n) => { const m = /:(\d+(?:\.\d+)?)b/i.exec(n); return m ? +m[1] : 99; };
         this.picked = PREF.find((x) => this.models.includes(x)) || this.models.slice().sort((a, b) => sz(a) - sz(b))[0];
         if (this.cfg.model && !this.models.includes(this.cfg.model)) this.why = `The model "${this.cfg.model}" is not on this machine; using ${this.picked}.`, this.cfg.model = '';

@@ -128,3 +128,8 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // lower-case only the first letter, so names inside a sentence keep their capitals
 export const lc1 = (t) => (t ? t.charAt(0).toLowerCase() + t.slice(1) : '');
+
+// the war has a name of its own, from the realm it is fought with and where: never from the weather
+const FOE = { reach: 'the Reach', marches: 'the Marches', horn: 'the Horn', pale: 'the Pale', rift: 'the Rift', isles: 'the Isles' };
+export const foeName = (W) => FOE[W?.foe] || (W?.foe ? 'the ' + String(W.foe).charAt(0).toUpperCase() + String(W.foe).slice(1) : 'the Reach');
+export const warName = (W) => `the war with ${foeName(W)}`;

@@ -10,7 +10,7 @@ import { economyView } from '../game/economy.js';
 const HOUSE = [
   ['Gallery', '⌂', 'Sit in and watch: the House, the Senate, the High Court, a hearing, the cabinet'],
   ['Docket', '❡', 'The bill before you, clause by clause'], ['Phone', '☎', 'Calls and the whip by telephone'], ['Statutes', '§', 'Every law on the books'],
-  ['Purse', '¤', 'Your own money, the treasury and your books'], ['Ledger', '▤', 'The national sheet: the wire'], ['Family', '♡', 'Your family'],
+  ['Purse', '¤', 'Your own money, the treasury and your books'], ['Ledger', '▤', 'The Capitol Ledger and the other papers: today and back issues'], ['Family', '♡', 'Your family'],
   ['District Ledger', '▥', 'Your district: every ask from home and what you did'], ['World', '◍', 'The Atlas: states and realms'], ['Offices', '⚖', 'Who holds each office'],
   ['Academy', '✧', 'The Academy'], ['Engine', '⚙', 'The Engine'],
 ];
@@ -20,7 +20,7 @@ import { academyView } from '../game/academy.js';
 const APPS = [
   ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', '¤'],
   ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
-  ['offices', 'Offices', '⚖'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
+  ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const DEFAULT_OPTS = { cable: ['Acknowledge it', 'Pass it to the Foreign advisor'], note: ['Write back warmly', 'Leave it'], press: ['Give them a line', 'Background only', 'No comment'], home: ['Have the counter look into it', 'Write back yourself'] };
@@ -102,7 +102,7 @@ export class Phone {
       case 'Docket': return go('bill');
       case 'Phone': return go('calls');
       case 'Statutes': return go('record');
-      case 'Ledger': return go('wire');
+      case 'Ledger': return out(() => import('./papers.js').then((m) => m.openPapers(G, 'ledger')));
       case 'Purse': return out(() => import('../game/scenes.js').then((m) => m.deskComputer(G, 'money')));
       case 'District Ledger': return out(() => import('../game/casework.js').then((m) => m.caseBook(G)));
       case 'World': return out(() => import('./atlas.js').then((m) => m.openAtlas(G)));
@@ -301,6 +301,9 @@ export class Phone {
   app_market(b) { marketView(this.G, b, () => this.render()); }
   app_economy(b) { economyView(this.G, b, () => this.render()); }
   app_travel(b) { import('../game/cities.js').then((m) => m.timetable(this.G, b, () => this.render())); }
+  app_papers(b) { this.close?.(); import('./papers.js').then((m) => m.openPapers(this.G)); }
+  app_polls(b) { import('./polls.js').then((m) => m.pollsView(this.G, b)); }
+  app_corridor(b) { import('../game/statecraft.js').then((m) => m.corridorView(this.G, b)); }
   app_orgs(b) { import('./ticker.js').then((m) => m.orgsView(this.G, b)); }
   app_work(b) { import('../game/whoever.js').then((m) => m.jobsBoard(this.G, b, () => this.render())); }
   app_diplomacy(b) { import('../game/diplomacy.js').then((m) => m.diplomacyView(this.G, b, () => this.render())); }

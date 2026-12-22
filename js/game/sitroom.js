@@ -231,7 +231,8 @@ export function dutyOfficer(G) {
   const hot = (G.seed.states || []).slice().sort((a, b) => (b.unrest || 0) - (a.unrest || 0)).slice(0, 2);
   return G.ui.sheet((doc, done) => {
     doc.append(kick('The Situation Room \u00b7 the duty officer'), h2('The cables this morning'));
-    doc.append(p(`The rival this term is ${REALMS[foeOf(G)]}, heat ${Math.round(w.heat || 0)}. Bread stands at ${(s.bread || 1).toFixed(2)}${w.ration ? ', and the northern towns are rationed' : ''}.${w.last ? ' ' + cap(w.last) + '.' : ''}`));
+    doc.append(p(`Abroad. The rival this term is ${REALMS[foeOf(G)]}, heat ${Math.round(w.heat || 0)}.${w.war ? ` We are at war with them: ${(w.dead || 0).toLocaleString('en-US')} dead so far.` : ' No shots fired.'}`));
+    doc.append(p(`At home. Bread stands at ${(s.bread || 1).toFixed(2)}${w.ration ? ', and the northern towns are rationed' : ''}. The weather: ${(G.sky?.w?.name || 'fair').toLowerCase()}.${w.last ? ' The harvest: ' + w.last + '.' : ''}`, { fontSize: '13.5px' }));
     for (const l of lines) doc.append(p(l, { fontSize: '13.5px' }));
     doc.append(p(`At home, the restless states: ${hot.map((x) => `${x.n} (${Math.round(x.unrest || 0)})`).join(' and ')}.`, { fontSize: '13.5px' }));
     if (s.conflict) doc.append(p(`The measure under way against ${REALMS[s.conflict.k]} comes to its verdict on about day ${s.conflict.due}.`, { fontWeight: '600' }));

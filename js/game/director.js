@@ -153,6 +153,7 @@ export class Director {
       case 'caucus': return import('./caucus.js').then((m) => m.caucusScene(G));
       case 'engine': return engineRoom(G);
       case 'xsec': return import('./offices.js').then((m) => m.secretaryDesk(G));
+      case 'tv': return import('./newsdesk.js').then((m) => m.watchNews(G));
       case 'sitroom': return import('./sitroom.js').then((m) => m.situationTable(G));
       case 'sitlines': return import('./sitroom.js').then((m) => m.directLines(G));
       case 'sitduty': return import('./sitroom.js').then((m) => m.dutyOfficer(G));

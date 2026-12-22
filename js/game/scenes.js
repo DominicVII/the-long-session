@@ -3,7 +3,7 @@
 import { bizBlock } from './business.js';
 import { voteToday, stageText } from './billstage.js';
 import * as THREE from 'three';
-import { el, clamp, rng, bus, sleep, lastName, firstName, fmtTime } from '../util.js';
+import { el, clamp, rng, bus, sleep, lastName, firstName, fmtTime, warName } from '../util.js';
 import { h2, kick, p, acts, btn } from '../ui/ui.js';
 import { REALMS, fit } from './state.js';
 import { brief, nextThing, shortBill } from './talk.js';
@@ -145,13 +145,19 @@ export async function cabinetScene(G) {
   const EYE = { x: -46.75, y: Y + 1.22, z: 19 }, OVER = { x: -29.6, y: Y + 3.8, z: 24.6 };
   let eyes = true; mouse.setPos(EYE, 50);
   const vb = el('button', { class: 'btn small', style: { position: 'fixed', top: '14px', left: '50%', transform: 'translateX(-50%)', zIndex: 40 }, onclick: () => flip() }, el('kbd', null, 'V'), ' The view over the room');
+  G._meeting = 'cabinet';
+  const rb = el('button', { class: 'btn small', style: { position: 'fixed', top: '14px', left: 'calc(50% + 150px)', zIndex: 40 }, onclick: () => import('../ui/reader.js').then((m) => m.toggleReader(G)) }, el('kbd', null, 'B'), ' Read the bill');
+  document.body.append(rb);
+  const SS = await import('./sessionspeech.js');
+  const sbx = el('div', { style: { position: 'fixed', top: '52px', left: '50%', transform: 'translateX(-50%)', width: 'min(560px, 92vw)', zIndex: 40, color: '#f0e6d2' } }, SS.speakBox(G, 'cabinet', { people: staff }));
+  document.body.append(sbx);
   document.body.append(vb);
   const flip = () => { eyes = !eyes; mouse.setPos(eyes ? EYE : OVER, eyes ? 50 : 44); vb.lastChild.textContent = eyes ? ' The view over the room' : ' Through your own eyes'; G.camRig.setShot({ pos: mouse.pos, look: G.camRig.shot?.look || ROOM, fov: eyes ? 50 : 44 }, 0.6); };
   const vkey = (e) => { if (e.code !== 'KeyV') return; const t = e.target; if (t && /INPUT|TEXTAREA/.test(t.tagName)) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.type === 'keydown' && !e.repeat) flip(); };
   window.addEventListener('keydown', vkey, true); window.addEventListener('keyup', vkey, true);
   const turnTo = (n) => { if (!n?.head || mouse.looking) return; const h = n.head; G.camRig.setShot({ pos: mouse.pos, look: { x: h.x, y: h.y - 0.3, z: h.z }, fov: eyes ? 34 : 26 }, 0.8); };
   const aside = async () => { while (asked) { const n = asked; asked = null; ui.endTalk(); const TK = await import('./talk.js'); n._ctx = 'The cabinet is sitting at the long table, and the head of the table has turned to you between items. Answer as a member of the cabinet, on the business of the government.'; await TK.talkTo(G, n, { afar: { pos: mouse.pos, done: () => {} } }); n._ctx = null; } };
-  const who = (k) => { const n = staff.find(x => x.staff?.k === k); return n ? { name: n.name, role: n.staff.title, npc: n } : null; };
+  const who = (k) => { const n = staff.find(x => x.staff?.k === k); return n ? { name: n.name, role: n.title || n.staff.title, npc: n } : null; };
   const say = async (k, line, choices) => { const w = who(k); if (!w) return 0; turnTo(w.npc); w.npc.speak(Math.min(5, 0.8 + line.length * 0.04)); const r = await ui.say({ name: w.name, role: w.role, line, choices: choices || [{ t: 'Go on' }] }); await aside(); return r; };
   try {
   await say('chief', `The cabinet is in session, Mr. President. ${nextThing(G)}`);
@@ -182,7 +188,7 @@ export async function cabinetScene(G) {
     if (ev) { s.flags.cameras = i === 0; await say('press', i === 0 ? 'Then wear the old coat, sir. The good one photographs badly in rain.' : 'Then you were never there. Understood.'); }
   }
   await say('chief', 'The cabinet stands adjourned.', [{ t: 'Adjourn' }]);
-  } finally { mouse.stop(); vb.remove(); window.removeEventListener('keydown', vkey, true); window.removeEventListener('keyup', vkey, true); }
+  } finally { mouse.stop(); vb.remove(); rb.remove(); sbx.remove(); G._meeting = null; import('../ui/reader.js').then((m) => { if (m.readerOpen()) m.toggleReader(G); }); window.removeEventListener('keydown', vkey, true); window.removeEventListener('keyup', vkey, true); }
   ui.endTalk();
   C.done('cabinet'); C.note('The cabinet stands adjourned.'); C.log('You convened the cabinet.', 'cabinet');
   await ui.fade(true);
@@ -433,7 +439,7 @@ function pressQuestions(G) {
   const dl = s.events.find(e => e.key === 'reach' && (e.state === 'pending' || e.state === 'active'));
   if (W.war && (W.heat ?? 0) > 40) {
     const realm = REALMS[dl?.realm || W.foe || 'reach'] || 'the Reach';
-    Q.push({ topic: 'the frost war', q: `${(W.dead || 0).toLocaleString('en-US')} dead in the frost war${dl ? `, and ${realm} has a delegation here at ${fmtTime(dl.hour * 60)}` : ''}. Is peace coming?`, a: [
+    Q.push({ topic: warName(W), q: `${(W.dead || 0).toLocaleString('en-US')} dead in ${warName(W)}${dl ? `, and ${realm} has a delegation here at ${fmtTime(dl.hour * 60)}` : ''}. Is peace coming?`, a: [
       { t: 'We hold the line until they stop.', sub: 'Hawkish: approval up, the country weary', fx: (C2) => { C2.nudge('approval', 0.5, 0, 100); C2.nudge('mood', -0.6); } },
       dl ? { t: 'If they want peace, they can have it tonight.', sub: 'A promise: kept if the delegation leaves with a bargain', pk: 'peace', promise: `There will be a bargain with ${realm} tonight`, fx: (C2) => C2.nudge('mood', 0.8) }
         : { t: 'Peace is the only thing I want from them.', sub: 'Dovish: the country breathes', fx: (C2) => C2.nudge('mood', 0.6) },
@@ -649,6 +655,7 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
     },
     career(b) {
       campaignBlock(G, b, () => redrawPc());
+      { const pb = el('div'); b.append(pb); import('../ui/polls.js').then((m) => m.pollsView(G, pb)).catch(() => {}); }
       b.append(head(`${seed.you.name} · ${G.title} of ${seed.nation.name}`), item(null, null, `Day ${s.day}${seed.clock.congress ? ' of the ' + seed.clock.congress + 'th Congress' : ''}${seed.clock.term ? ' · term ' + seed.clock.term : ''}. ${(seed.lawCount || 0) + s.statute.filter((x) => x.fate === 'signed').length} laws carry your signature.`));
       if ((seed.career || []).length) { b.append(head('The ladder')); for (const c of seed.career) b.append(item(`Term ${c.term}`, c.post, c.note)); }
       if ((seed.races || []).length) { b.append(head('Your races')); for (const r of seed.races.slice().reverse()) b.append(item(`Day ${r.d} · Congress ${r.congress}`, `${r.seeking === 'pres' ? 'For the chair itself' : 'The midterm'}: ${r.won ? 'won' : 'lost'} by ${r.margin}`, `Polled at ${r.poll} in ${r.paper || 'the papers'}; approval ${r.approval}; swing ${r.swing > 0 ? '+' : ''}${r.swing}.`)); }
@@ -665,7 +672,7 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
     polls(b) {
       b.append(head('You'), item(null, `Approval ${Math.round(s.approval)} percent`, bar(s.approval), 'How the country answers when asked if you are doing the job. Votes carried, promises kept and being seen at home raise it.'),
         item(null, `Standing ${Math.round(s.standing)}`, bar(s.standing, '#8fb7d9'), 'Your weight inside the building: what members think crossing you would cost.'),
-        item(null, `The country ${Number(s.mood).toFixed(1)}`, bar(50 + s.mood, s.mood < 0 ? '#f0a08c' : '#8fd19e'), 'The national mood, from -50 to +50. Bread, weather, the dead of the frost and the border all move it.'),
+        item(null, `The country ${Number(s.mood).toFixed(1)}`, bar(50 + s.mood, s.mood < 0 ? '#f0a08c' : '#8fd19e'), 'The national mood, from -50 to +50. Two things move it, separately: life at home (bread, jobs, the weather and the harvest), and the war (the dead, and how the border stands).'),
         item(null, `${Math.round(s.followers || 0).toLocaleString()} follow you on Vox`));
       if ((seed.states || []).length) { b.append(head('The states')); for (const st of seed.states) b.append(item(`${st.seats ?? '?'} seats · lean ${st.lean ?? '?'} · unrest ${st.unrest != null ? Math.round(st.unrest) : '?'}${st.creed ? ' · ' + st.creed : ''}`, st.n, bar(st.unrest ?? 0, '#f0a08c'), st.note || null, st.bill ? `Its bill: ${st.bill}` : null)); }
     },

@@ -11,7 +11,7 @@ import { REALMS } from './state.js';
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 // each realm's own temper (where its relations rest), what it cares about, and its rival
 export const REALM = {
-  reach:   { base: -10, cares: ['grain', 'border', 'tariff'], rival: 'pale', word: 'proud, hungry in a bad year, and counting the dead on the frost line' },
+  reach:   { base: -10, cares: ['grain', 'border', 'tariff'], rival: 'pale', word: 'proud, hungry in a bad year, and counting its war dead on the northern border' },
   marches: { base: 0, cares: ['border', 'grain'], rival: 'rift', word: 'farmers with long memories about where a border runs' },
   horn:    { base: 10, cares: ['tariff', 'lanes'], rival: 'isles', word: 'merchants; everything has a price, and the price is negotiable' },
   pale:    { base: -5, cares: ['border', 'tariff'], rival: 'reach', word: 'patient, cold, and never first to blink' },

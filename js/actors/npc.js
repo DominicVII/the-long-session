@@ -537,6 +537,7 @@ export class Cast {
   }
   _goalFor(n, m) {
     if (n.script) return n.script;
+    { const dd = this.duties?.(n, m); if (dd) return dd; }   // a post with a timetable (duties.js)
     const h = ((m % 1440) + 1440) % 1440 / 60;
     const GONE = { type: 'gone', key: 'gone' };
     const home = n.homeGoal || GONE;

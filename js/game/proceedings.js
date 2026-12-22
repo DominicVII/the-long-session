@@ -62,8 +62,9 @@ function courtBeats(G, people, k) {
   B.push(['pet', pick(r, [`Because the Charter is the law above the law, and when they conflict this Court has always said so. The number who voted does not change what the Charter says.`, `${C.who} is one family, Justice, and the Charter protects each of them, not only the many.`])]);
   B.push(['j2', `Counsel, your time is nearly gone. Put it in one sentence for me.`]);
   B.push(['pet', `In one sentence: ${C.pet}. I ask to reserve the balance of my time for rebuttal.`]);
-  B.push(['chief', `Very well. ${R ? 'Counsel ' + rN : 'Counsel'}, for the Republic.`]);
-  B.push(['resp', `Chief Justice, may it please the Court. The Republic\u2019s answer is that ${C.resp}. The House acted within its powers and in plain view.`]);
+  const isAG = R && /Attorney General/.test(String(R.title || R.p?.role || ''));
+  B.push(['chief', `Very well. ${R ? (isAG ? 'General ' : 'Counsel ') + rN : 'Counsel'}, for the Republic.`]);
+  B.push(['resp', `Chief Justice, may it please the Court.${isAG ? ' I appear for the Republic, as its Attorney General.' : ''} The Republic\u2019s answer is that ${C.resp}. The House acted within its powers and in plain view.`]);
   B.push(['j1', pick(r, [`If the Republic can do this, counsel, what can it not do? Give me the limit.`, `Then tell me where your reading of the power stops. Every power has to stop somewhere.`])]);
   B.push(['resp', pick(r, [`It stops where the Charter names a right, Justice. The petitioner has not shown us one here, only an interest.`, `It stops at the rights the Charter lists. This is not one of them, however much it costs ${C.who}.`])]);
   B.push(['j3', pick(r, [`The petitioner says the plain text is against you. Read me the words you rely on.`, `What did the Republic tell the House this would cost, and was it true?`, `Suppose the next Act does the same thing to a church. Is your answer the same?`])]);
@@ -183,9 +184,16 @@ const FIRSTS = ['Margriet', 'Aurelio', 'Hester', 'Lucien', 'Ottilie', 'Bram', 'I
 function extras(G, room) {
   const cast = G.cast, rm = G.B?.rooms?.find((x) => x.key === room); if (!cast || !rm) return;
   const Y = rm.y0, day = G.career.s.day, want = room === 'court' ? [['pet', 'Counsel for the petitioner', -22, -47.0, Math.PI], ['resp', 'Counsel for the Republic', -18.6, -45.6, Math.PI]] : room === 'committee' ? [['witness', `Witness, for the department of ${G.career.s.bill?.domain || 'the interior'}`, 18.5, -11.8, Math.PI]] : [];
-  for (const [k, title, x, z, yaw] of want) {
+  for (let [k, title, x, z, yaw] of want) {
     const id = `work:${room}:${k}`; if (cast.list.some((n) => n.id === id)) continue;
-    const r = rng(id + ':' + day), fem = r() < 0.5, name = `${pick(r, FIRSTS)} ${pick(r, LASTS)}`, seed = 17000 + Math.floor(r() * 9000);
+    // the government's own people do this work when the government is yours, unless they have skipped it today
+    if (G.isHead && (k === 'resp' || (k === 'witness' && G.career.s.bill?.stage === 'committee'))) {
+      const sk = k === 'resp' ? 'legal' : 'econ', pl = G.career.s.duty?.[sk];
+      if (cast.list.some((n) => n.staff?.k === sk && n.state !== 'gone') && !(pl?.blocks || []).some((B) => B.fate === 'skip')) continue;
+      title = k === 'resp' ? 'Deputy Attorney General' : 'Deputy Secretary of the Treasury';
+    } else if (k === 'resp') title = 'Attorney General';
+    const r = rng(id + ':' + day), fem = r() < 0.5, seed = 17000 + Math.floor(r() * 9000); let name = `${pick(r, FIRSTS)} ${pick(r, LASTS)}`;
+    if (title === 'Attorney General') { name = G.career.s.agName || name; import('./duties.js').then((m) => { const ag = m.attorneyGeneral(G); if (ag && n.p) { n.p.name = ag.name; n.name = ag.name; } }); }
     const n = cast.spawn({ id, name, title, role: 'worker', seed, party: 'IND', x, y: Y, z, look: randomLook(seed, { fem }) });
     if (n.p) { n.p.name = name; n.p.role = title; n.p.lines = n.p.lines || {}; n.p.lines.bio = `${name}, ${lc(title)}, at work in ${rm.name}.`; }
     n.work = k; n.workRoom = room;
@@ -198,6 +206,8 @@ function dropExtras(G, room) { const cast = G.cast; if (!cast) return; for (cons
 export function startProceedings(G) {
   const S = { room: null, k: 0, i: 0, beats: null, next: 0, about: '', pre: null, heard: [] };
   G.proceedings = S;
+  S.caseNow = () => docket(G)[S.k % 2];
+  S.sits = (room) => !!SIT[room] && sitting(G, room);   // the case being argued, for the paper in your hand
   // people in a sitting room keep to their work: no greetings across the well of the Court
   if (G.cast) G.cast.quiet = (n) => !!n.roomKey && !!SIT[n.roomKey] && sitting(G, n.roomKey) && n.roomKey !== 'exec';
   const LT = () => G.livetalk;
@@ -411,6 +421,8 @@ export async function watch(G, room, opt = {}) {
     const L = S.camLook; G.camRig.setShot({ pos: S.camPos, look: L, fov: S.eyes ? 58 : 46 }, 0.6); };
   const vkey = (e) => { if (e.code !== 'KeyV' || G.ui.busy || G.talking) return; const tgt = e.target; if (tgt && /INPUT|TEXTAREA/.test(tgt.tagName)) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.type === 'keydown' && !e.repeat) toggleEyes(); };
   window.addEventListener('keydown', vkey, true); window.addEventListener('keyup', vkey, true);
+  import('./sessionspeech.js').then((m) => { if (document.getElementById('watch') === box) box.append(m.speakBox(G, room)); });
+  btn2(room === 'court' ? 'Read the case (B)' : 'Read the bill (B)', () => import('../ui/reader.js').then((m) => m.toggleReader(G)));
   btn2('Another room', () => { stopWatch(G); galleryView(G); });
   btn2(member ? 'Leave your seat' : 'Leave the gallery', () => stopWatch(G));
   const esc = (e) => { if (e.code === 'Escape' && !G.ui.busy) { e.stopPropagation(); stopWatch(G); } };
@@ -454,6 +466,7 @@ export async function watch(G, room, opt = {}) {
   S.room = null;   // the loop sees you arrive, fills the room and opens the sitting
 }
 export function stopWatch(G, quiet) {
+  import('../ui/reader.js').then((m) => { if (m.readerOpen()) m.toggleReader(G); }).catch(() => { });
   const S = G.proceedings; if (!S?.watching) return;
   S.unwatch?.(); S.unwatch = null; S.watching = null;
   if (G.player.mesh) G.player.mesh.visible = true; G.player.state = 'walk';
