@@ -162,6 +162,7 @@ export async function cabinetScene(G) {
   {
     const i = await say('econ', brief(G, 'econ') + ' The grain reserve is ours to open.', [{ t: 'Release the grain reserve.', sub: 'bread falls, the treasury pays' }, { t: 'Hold it for the winter.' }]);
     C.keep('reserve', i === 0);
+    if (i === 0 && s.eco) { s.eco.lever.reserveOpen = true; s.eco.why.unshift({ d: s.day, t: 'The cabinet opened the grain reserve.' }); }
     if (i === 0) { s.money.treasury -= 380; s.bread = Math.max(1, +(s.bread - 0.3).toFixed(2)); C.nudge('mood', 4); C.nudge('approval', 0.8, 0, 100); C.log('You opened the grain reserve. Bread fell.', 'cabinet'); C.wire('The reserve opens: bread falls in the capital', 'The Republic Record'); await say('econ', 'Then the price falls by Friday. The Pale will notice.'); }
     else { C.nudge('mood', -1); await say('econ', 'Held. The winter will thank you, if anyone does.'); }
   }
@@ -546,7 +547,7 @@ export async function presserScene(G) {
 
 // ------------------------------------------------------------------ the desk computer
 // Everything the office knows, on one screen. The phone's own pages are shown here too, so they read the same.
-const PC_TABS = [['inbox', 'Inbox'], ['bills', 'Bills'], ['schedule', 'Schedule'], ['wire', 'The wire'], ['polls', 'Polls'], ['money', 'Money'], ['market', 'Stock book'], ['party', 'Parties'], ['minds', 'Minds'], ['staff', 'Staff'], ['lore', 'Lore'], ['record', 'Statutes'], ['journal', 'Journal']];
+const PC_TABS = [['inbox', 'Inbox'], ['bills', 'Bills'], ['schedule', 'Schedule'], ['wire', 'The wire'], ['polls', 'Polls'], ['money', 'Money'], ['economy', 'Economy'], ['market', 'Stock book'], ['party', 'Parties'], ['minds', 'Minds'], ['staff', 'Staff'], ['lore', 'Lore'], ['record', 'Statutes'], ['journal', 'Journal']];
 // The house panels (H): the day in panes, with the things only you can do to a bill. The same screens as the desk
 // computer, opened wherever you stand, with the Floor first.
 const HOUSE_TABS = [['floor', 'Floor'], ['party', 'Members'], ['minds', 'Minds'], ['inbox', 'Inbox'], ['vox', 'Vox'], ['record', 'Book'], ['polls', 'Union'], ['risks', 'Risks'], ['journal', 'Journal'], ['career', 'Career'], ['schedule', 'Schedule'], ['market', 'Stock book'], ['lore', 'Lore']];
@@ -673,6 +674,7 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
         item(null, `${Math.round(s.followers || 0).toLocaleString()} follow you on Vox`));
       if ((seed.states || []).length) { b.append(head('The states')); for (const st of seed.states) b.append(item(`${st.seats ?? '?'} seats · lean ${st.lean ?? '?'} · unrest ${st.unrest != null ? Math.round(st.unrest) : '?'}${st.creed ? ' · ' + st.creed : ''}`, st.n, bar(st.unrest ?? 0, '#f0a08c'), st.note || null, st.bill ? `Its bill: ${st.bill}` : null)); }
     },
+    economy(b) { import('./economy.js').then((m) => m.economyView(G, b, () => redrawPc?.())); },
     money(b) {
       try { for (const x of bizBlock(G, head, item)) b.append(x); } catch (e) { console.warn(e); }
       b.append(head('Your purse'), item(null, `\u00a4${Math.round(s.cash).toLocaleString()}`, 'Guilders in your own pocket, for bread, a loaf at Market Row, a coat.'),

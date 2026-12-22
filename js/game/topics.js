@@ -9,6 +9,7 @@ import('./places.js').then((m) => { keeperLine = m.keeperLine; }).catch(() => { 
 import { rng, clamp, bus, lastName, firstName, dateOf } from '../util.js';
 import { REALMS } from './state.js';
 import { reg } from './careers.js';
+import { ecoLine } from './economy.js';
 
 // the original's confessions, as the people of the Republic hold them
 export const CREEDS = {
@@ -117,6 +118,7 @@ export function topicsFor(G, n) {
   if (n.fellow) try { const th = academyTheory(G, n); if (th.length) T('theory', 'Who is right about it, do you think?', th.join(' ')); } catch (e) { }
   try { const v = academyVoice(G, p); if (v) T('academy', n.fellow ? 'What are you working on?' : 'What is the Academy finding out?', v); } catch (e) { }
   // what anyone may be asked
+  try { const el2 = ecoLine(G, n); if (el2) T('economy', J?.kind ? 'How is trade, really?' : 'How is the economy treating you?', el2); } catch (e) { }
   const subj = pick(r, ['bread', 'realm', 'storm', 'you', 'bill']);
   T('think', 'What do you make of things?', opinion(G, n, subj));
   if (!out.some((x) => x.k === 'home')) T('life', `What do you do when you are not ${o ? 'on watch' : 'working'}?`, `${cap(life.hobby || 'Nothing worth saying')}. ${life.dish ? 'And ' + life.dish + ' on a Sunday, if anyone is cooking.' : ''}`);
