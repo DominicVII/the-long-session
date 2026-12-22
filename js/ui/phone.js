@@ -11,7 +11,7 @@ import { academyView } from '../game/academy.js';
 
 const APPS = [
   ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['wire', 'The Wire', '¶'],
-  ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
+  ['atlas', 'The Atlas', '⌖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['offices', 'Offices', '⚖'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -301,6 +301,8 @@ export class Phone {
   }
 
   // ------------------------------------------------------------- the map
+  app_atlas(b) { this.close(); import('./atlas.js').then((m) => m.openAtlas(this.G)); }
+
   app_map(b) {
     const G = this.G;
     const cv = el('canvas', { width: 700, height: 700, style: { width: '100%', aspectRatio: '1', borderRadius: '14px', background: '#0a0d12', touchAction: 'none', cursor: 'crosshair' }, 'aria-label': 'Map of the capital and Esopus' });
