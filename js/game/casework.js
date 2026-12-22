@@ -97,6 +97,9 @@ export function placeOf(G, agency) { const a = G.city?.agencies?.[agency]; if (!
 export function showWay(G, agency) { const pl = placeOf(G, agency); if (!pl) return null; G.waypoint = { x: pl.x, y: pl.y, z: pl.z, label: `${cap(agency)} \u00b7 ${pl.label}` }; return pl; }
 // at the window: every case that agency holds, pressed in person
 export async function agencyScene(G, sp) {
+  try { await agencyInner(G, sp); } finally { G.ui.endTalk(); }
+}
+async function agencyInner(G, sp) {
   const s = G.career.s, list = casesOf(G).filter((c) => (sp.agencies || []).includes(KINDS[c.kind].agency) && ['open', 'going', 'working', 'promised'].includes(c.state));
   const names = (sp.agencies || []).map(cap).join(', ');
   if (sp.key === 'agency:labour') { const W = await import('./whoever.js'); await G.ui.sheet((doc, done) => { const b = el('div'); const draw = () => { b.replaceChildren(); W.jobsBoard(G, b, draw); }; doc.append(kick('Esopus East'), h2('The jobs board'), b, acts(btn(list.length ? 'And the casework window\u2026' : 'Leave', () => done(null)))); draw(); }); if (!list.length) return; }

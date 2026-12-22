@@ -9,6 +9,7 @@ import { buildTown, styleFor, landmarkFor, titleCase } from '../world/townkit.js
 import { STATE_DEF } from './atlasdata.js';
 import { Traffic } from '../vehicle.js';
 import { el, bus, clamp, fmtTime, rng } from '../util.js';
+import { rep, repWord } from './streetlife.js';
 
 const BUILT = new Map();
 export const homeState = 'Nieuw Oranje';
@@ -67,7 +68,7 @@ export function timetable(G, b, redraw) {
   const here = whereAmI(G), s = G.career.s, now = ((G.clock.minute % 1440) + 1440) % 1440;
   b.append(el('p', { class: 'note' }, `You are in ${here === homeState ? (G.room?.key === 'district' ? 'Esopus' : 'the capital') : here}. The Republic\u2019s trains run from six in the morning; the last arrives by eleven at night. Purse \u0192${Math.round(s.cash || 0)}.`));
   const row = (to, sub) => { const t = trip(here, to === 'Esopus' || to === 'The Capitol' ? homeState : to), late = now + t.hours * 60 > 23 * 60;
-    b.append(el('div', { class: 'item' }, el('div', { class: 'h' }, to), el('div', { class: 'm' }, `${sub} \u00b7 ${t.hours} h \u00b7 \u0192${t.fare}${s.visited?.[to] ? ' \u00b7 last there day ' + s.visited[to] : ''}`),
+    b.append(el('div', { class: 'item' }, el('div', { class: 'h' }, to), el('div', { class: 'm' }, `${sub} \u00b7 ${t.hours} h \u00b7 \u0192${t.fare}${s.visited?.[to] ? ' \u00b7 last there day ' + s.visited[to] : ''}${s.rep?.[to === 'The Capitol' ? '' : to] != null ? ' \u00b7 you are ' + repWord(rep(G, to)) + ' there' : ''}`),
       el('div', { class: 'acts' }, el('button', { class: 'btn small' + (late ? '' : ' primary'), onclick: async () => { G.phone?.close?.(); G.ui.closeSheet?.(); await travel(G, to); redraw?.(); } }, late ? 'No train tonight' : 'Take the train')))); };
   row('The Capitol', 'Nieuw Oranje VII: the House, the Senate, the Court'); row('Esopus', 'Home: the seventh district, Kings Bend');
   for (const st of cityStates(G)) row(st.n, `${titleCase(st.cult || '')} country \u00b7 ${st.note || ''}`.replace(/^ \u00b7 /, ''));
@@ -79,6 +80,7 @@ export async function stationScene(G, sp) {
   return G.ui.sheet((doc, done) => { const b = el('div'); const draw = () => { b.replaceChildren(); timetable(G, b, () => done(null)); }; doc.append(el('div', { class: 'kick' }, sp.label), el('h2', null, 'The timetable'), b, el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => done(null) }, 'Not today'))); draw(); });
 }
 export async function stateHouseScene(G, sp) {
+  try {
   const s = G.career.s, n = sp.state || (sp.key || '').split(':')[1];
   if (s.office === 'gov' && s.officeState === n) { const CA = await import('./careers.js'); if (await CA.governorDesk?.(G)) return; }
   const st = (G.seed.states || []).find((x) => x.n === n) || {}, gov = (await import('./careers.js')).holderOf?.(G, 'gov:' + n);
@@ -90,9 +92,11 @@ export async function stateHouseScene(G, sp) {
     if (k === 'bill') { const ok = Math.random() < 0.5 + (s.standing || 40) / 300; if (ok && !s['sh:' + n + ':' + s.day]) { s['sh:' + n + ':' + s.day] = 1; G.career.nudge('standing', 1.5, 0, 100); G.career.log(`The governor of ${n} will put in a word for the ${s.bill?.title || 'bill'}.`, 'whip'); }
       await G.ui.say({ name: gov?.n || 'The governor', role: `Governor of ${n}`, line: ok ? '\u201cI will call our delegation tonight. You came all this way; that counts for something here.\u201d' : '\u201cI will read it. That is all I promise anyone from the capital.\u201d', choices: [{ t: 'Thank you.' }] }); }
   }
+  } finally { G.ui.endTalk(); }
 }
 // a shop on any high street: what it sells, a word with the keeper, the town's mood
 export async function townShopScene(G, sp) {
+  try {
   const s = G.career.s, nm = String(sp.name || sp.label), r = rng('shop:' + nm + ':' + s.day), where = sp.state || 'Esopus';
   const k = /DINER|CAFE|TEA|LUNCH|TAVERN|PASTRY/.test(nm) ? 'eat' : /BAKER|GROCER|BAKKERIJ|DAIRY|CHEESE|BUTCHER|FISH/.test(nm) ? 'food' : /LEDGER|NEWS|BOOK|STATIONER/.test(nm) ? 'paper' : /BARBER/.test(nm) ? 'barber' : /BANK|SAVINGS|INSURANCE|LOAN/.test(nm) ? 'bank' : 'shop';
   const keeper = pick(['Mrs. ', 'Mr. ', 'Old ', ''], r) + titleCase(nm.split(/[ ']/)[0]);
@@ -100,12 +104,15 @@ export async function townShopScene(G, sp) {
   const buy = { eat: ['A coffee and a slice of pie', 3, () => { s.hunger = Math.max(0, (s.hunger || 0) - 0.4); return 'Hot, and the pie is better than it has any right to be.'; }], food: ['A loaf and something for later', 4, () => { s.hunger = Math.max(0, (s.hunger || 0) - 0.3); return 'Wrapped in paper, still warm.'; }],
     paper: ['The paper', 1, () => { const w = s.wire?.[0]; return w ? `The front page: ${w.t || w}.` : 'Nothing on the front page you did not already know.'; }], barber: ['A shave', 4, () => { s.groomed = s.day; G.career.nudge('approval', 0.2, 0, 100); return 'Hot towel, a straight razor, and the chair\u2019s opinions on the capital.'; }],
     bank: ['Ask about the rates', 0, () => `\u201c${E.conf > 0.55 ? 'Lending, carefully' : 'Not lending, mostly'}. ${E.why?.[0]?.t || ''}\u201d`], shop: ['Something small for the house', 6, () => 'You leave with a parcel under your arm and the keeper\u2019s good opinion.'] }[k];
+  const SL = await import('./streetlife.js'), town = SL.townHere(G) || where, pf = SL.priceFactor(G, town), rv = SL.rep(G, town); buy[1] = Math.round(buy[1] * pf * 100) / 100;
+  const greet = rv >= 20 ? ` \u201cFor you, the friends\u2019 price.\u201d` : rv <= -20 ? ' The price on the card has been changed recently, in pencil.' : '';
   const ch = [{ t: `${buy[0]}${buy[1] ? ' \u00b7 \u0192' + buy[1] : ''}`, k: 'buy' }, { t: 'How is trade?', k: 'trade' }, { t: `What does ${where} think of the capital?`, k: 'think' }, { t: 'Good day.', k: 'bye' }];
   for (let round = 0; round < 4; round++) {
-    const i = await G.ui.say({ name: titleCase(nm), role: `${where} \u00b7 ${keeper}`, line: round ? 'Anything else?' : `${pick(['A bell over the door.', 'The smell of the trade.', 'A counter worn pale in the middle.'], r)} ${keeper} looks up. \u201c${G.address || 'Afternoon'}.\u201d`, choices: ch });
+    const i = await G.ui.say({ name: titleCase(nm), role: `${where} \u00b7 ${keeper}`, line: round ? 'Anything else?' : `${pick(['A bell over the door.', 'The smell of the trade.', 'A counter worn pale in the middle.'], r)} ${keeper} looks up. \u201c${G.address || 'Afternoon'}.\u201d${greet}`, choices: ch });
     const c = ch[i]?.k; if (!c || c === 'bye') break;
     if (c === 'buy') { if ((s.cash || 0) < buy[1]) { G.ui.toast('Your purse is short.'); continue; } s.cash -= buy[1]; await G.ui.say({ name: keeper, role: titleCase(nm), line: buy[2](), choices: [{ t: 'Thank you.' }] }); bus.emit('talk', { shop: nm }); }
     if (c === 'trade') await G.ui.say({ name: keeper, role: titleCase(nm), line: `\u201c${mood} Bread is \u0192${(E.bread ?? s.bread ?? 2).toFixed?.(2)}.\u201d`, choices: [{ t: 'I hear you.' }] });
     if (c === 'think') { const st = (G.seed.states || []).find((x) => x.n === where) || {}; await G.ui.say({ name: keeper, role: titleCase(nm), line: `\u201c${st.unrest > 30 ? 'That it has forgotten us.' : st.lean > 10 ? 'That it spends what we earn.' : st.lean < -10 ? 'That it listens to the banks and not the halls.' : 'That it is a long way off, and so are you, mostly.'}\u201d`, choices: [{ t: 'Fair.' }] }); G.career.nudge('approval', 0.05, 0, 100); }
   }
+  } finally { G.ui.endTalk(); }
 }

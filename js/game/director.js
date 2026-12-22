@@ -119,6 +119,7 @@ export class Director {
       if (s.kind === 'mydesk' && this.G.isHead) continue;
       best = s; bd = d;
     }
+    if (!best && this.G.crowd?.ready && !this.G.car?.driving) { const p = this.G.crowd.nearest(pos); if (p) { p.persona ||= {}; return { kind: 'passer', ped: p, x: p.x, y: pos.y + 1, z: p.z, r: 2, label: 'Stop and talk' }; } }
     return best;
   }
   label(sp) {
@@ -133,6 +134,8 @@ export class Director {
     if (sp.kind === 'agency') return `${sp.label}: ${(sp.agencies || []).length} windows`;
     if (sp.kind === 'station') return `${sp.label}: the timetable`;
     if (sp.kind === 'statehouse') return s.office === 'gov' && s.officeState === sp.state ? 'Your desk at the State House' : `Call at ${sp.label.replace(/^The /, 'the ')}`;
+    if (sp.kind === 'passer') return 'Stop and talk';
+    if (sp.kind === 'event') return sp.label;
     if (sp.kind === 'tshop') return `Step into ${sp.label}`;
     return sp.label;
   }
@@ -156,6 +159,8 @@ export class Director {
       case 'bed': return SC.bedScene(G);
       case 'wardrobe': return import('../ui/dresser.js').then((m) => m.openDresser(G, 'home')).then((r) => { if (r) G.ui.toast(r); });
       case 'elevator': return SC.liftScene(G, sp);
+      case 'passer': return import('./streetlife.js').then((m) => m.passerScene(G, sp));
+      case 'event': return import('./streetlife.js').then((m) => m.eventScene(G, sp));
       case 'tshop': return import('./cities.js').then((m) => m.townShopScene(G, sp));
       case 'agency': return import('./casework.js').then((m) => m.agencyScene(G, sp));
       case 'station': return import('./cities.js').then((m) => m.stationScene(G, sp));
