@@ -95,6 +95,11 @@ function committeeBeats(G, people, k) {
       B.push([key, 'Thank you. I yield back.']);
     }
   }
+  const mine = ['house', 'senate'].includes(s.office) && (G.proceedings?.watching === 'committee' || G.proceedings?.room === 'committee');
+  if (mine && s.cmteDay !== s.day) {
+    B.splice(Math.min(B.length, 5), 0, ['chair', `The Chair recognizes the ${s.office === 'senate' ? 'Senator' : 'Member'} from ${s.officeState || G.seed.you.state || 'the floor'}, ${G.seed.you.name}, for five minutes.`], ['YOU', '']);
+    B.push(['chair', `The question is on ordering the ${b.title} reported favourably to the ${s.office === 'senate' ? 'Senate' : 'House'}. The clerk will call the roll.`], ['VOTE', '']);
+  }
   B.push(['chair', `Without objection, the witness\u2019s full statement will be entered into the record. The committee stands in recess for ten minutes.`]);
   return { title: `Hearing on the ${b.title}`, about: `The committee is taking testimony on the ${b.title} (${cl.slice(0, 3).join('; ')}), sponsored by ${b.sponsor || 'its sponsor'}. ${wN} is the witness.`, beats: B };
 }
@@ -149,12 +154,12 @@ function cabinetBeats(G, people, k) {
 function castOf(G, room) {
   const list = (G.cast?.list || []).filter((n) => n.shown !== false && n.state !== 'gone' && n.goal?.type !== 'gone' && n.roomKey === room && !n.script?.deleg);
   const by = (f) => list.filter(f), role = (n) => String(n.p?.role || n.title || '');
-  if (room === 'court') return { chief: by((n) => /Chief Justice/.test(role(n))), justice: by((n) => n.role === 'justice' && !/Chief/.test(role(n))), marshal: by((n) => n.role === 'marshal'), pet: by((n) => n.work === 'pet'), resp: by((n) => n.work === 'resp') };
-  if (room === 'committee') { const mem = by((n) => n.role === 'member' || (n.p?.kind === 'member')); return { chair: mem.slice(0, 1), member: mem.slice(1).concat(mem.slice(0, 1)), witness: by((n) => n.work === 'witness') }; }
-  if (room === 'senate') { const sen = by((n) => n.role === 'senator'); return { chair: sen.filter((n) => /President pro tempore|Deputy to the Sovereign/.test(role(n))), clerk: sen.filter((n) => /Secretary of the Senate/.test(role(n))), leader: sen.filter((n) => /Leader/.test(role(n))), member: sen.filter((n) => !/President pro tempore|Deputy to the Sovereign|Secretary of the Senate/.test(role(n))) }; }
+  if (room === 'court') return { chief: by((n) => /Chief Justice/.test(role(n))), justice: by((n) => (n.role === 'justice' || n.work === 'justice') && !/Chief/.test(role(n))), marshal: by((n) => n.role === 'marshal'), pet: by((n) => n.work === 'pet'), resp: by((n) => n.work === 'resp') };
+  if (room === 'committee') { const mem = by((n) => n.role === 'member' || n.p?.kind === 'member' || n.work === 'member'); return { chair: mem.slice(0, 1), member: mem.slice(1).concat(mem.slice(0, 1)), witness: by((n) => n.work === 'witness') }; }
+  if (room === 'senate') { const sen = by((n) => n.role === 'senator' || n.work === 'senator'); return { chair: sen.filter((n) => /President pro tempore|Deputy to the Sovereign/.test(role(n))), clerk: sen.filter((n) => /Secretary of the Senate/.test(role(n))), leader: sen.filter((n) => /Leader/.test(role(n))), member: sen.filter((n) => !/President pro tempore|Deputy to the Sovereign|Secretary of the Senate/.test(role(n))) }; }
   if (room === 'floor') return { chair: by((n) => n.role === 'speaker'), clerk: [], member: by((n) => n.role === 'member') };
   // the cabinet: ministers on the sofas of the office, and the staff in the Cabinet Room
-  const all = by((n) => n.role === 'cabinet' || n.role === 'staff'), t = (re) => all.filter((n) => re.test(role(n)) || re.test(n.staff?.title || ''));
+  const all = by((n) => n.role === 'cabinet' || n.role === 'staff' || n.work === 'cabinet'), t = (re) => all.filter((n) => re.test(role(n)) || re.test(n.staff?.title || ''));
   return { chief: t(/Chief of Staff/), treasury: t(/Treasury|Econom/), ag: t(/Attorney General|Legal|Counsel/), state: t(/Secretary of State|Foreign/), war: t(/War|Defen/), any: all };
 }
 const BUILD = { court: courtBeats, committee: committeeBeats, senate: (G, p, k) => debateBeats(G, p, k, false), floor: (G, p, k) => debateBeats(G, p, k, true), exec: cabinetBeats, cabinet: cabinetBeats };
@@ -206,7 +211,7 @@ export function startProceedings(G) {
     return true;
   };
   setInterval(() => {
-    if (!G.ready || !G.player || G.talking || G.ui?.busy) return;
+    if (!G.ready || !G.player || G.talking || G.ui?.busy || S.paused) return;
     const P0 = G.player.body?.pos; if (!P0) return;
     const room = G.B?.roomAt(P0.x, P0.y + 0.6, P0.z)?.key || null;
     // the parts for the people in every sitting room, so that if you speak to one, they answer from their work
@@ -214,7 +219,7 @@ export function startProceedings(G) {
     if (room !== S.room) {
       if (S.room && S.room !== room) dropExtras(G, S.room);
       S.room = room; S.beats = null; S.heard = [];
-      if (room && BUILD[room] && sitting(G, room)) { extras(G, room); S.next = performance.now() + 2500; }
+      if (room && BUILD[room] && sitting(G, room)) { extras(G, room); try { fill(G, room); } catch (e) { console.warn('fill', e); } S.next = performance.now() + 2500; }
       return;
     }
     if (!room || !BUILD[room] || !sitting(G, room)) { S.beats = null; return; }
@@ -226,6 +231,7 @@ export function startProceedings(G) {
       G.ui?.toast?.(`In session \u00b7 ${m.title}`, '', 5000);
     }
     const [part, text] = S.beats[S.i++];
+    if (part === 'YOU' || part === 'VOTE') { S.next = performance.now() + 1e9; (part === 'YOU' ? yourTime(G, P) : yourVote(G, P)).catch((e) => console.warn('committee', e)).finally(() => { S.next = performance.now() + 1500; }); return; }
     if (!line(P, part, text)) S.next = performance.now() + 600;
   }, 400);
   // the business each room is on, known before you walk in
@@ -234,3 +240,176 @@ export function startProceedings(G) {
 }
 const BUILD_ABOUT = {};
 export function workOf(room) { return BUILD_ABOUT[room] || null; }
+
+// ------------------------------------------------------------------ the rooms full: every seat taken while a room sits
+const CAB_TITLES = ['Secretary of the Treasury', 'Secretary of State', 'Secretary of War', 'Attorney General', 'Secretary of the Interior', 'Secretary of Commerce', 'Secretary of Labour', 'Secretary of Agriculture', 'Postmaster General', 'Secretary of the Navy', 'Chief of Staff', 'Political Director'];
+function fill(G, room) {
+  const cast = G.cast, S0 = G.cap?.seats || {}, s = G.career.s, day = s.day, Y = G.B?.rooms?.find((x) => x.key === room)?.y0 ?? 3;
+  if (!cast || !['committee', 'court', 'senate', 'cabinet'].includes(room)) return;
+  const r = rng('fill:' + room + ':' + day), NP = G.seed.namePool || {}, fN = (NP.first || ['Anna']).filter((n) => n !== 'Dominic'), lN = (NP.last || ['Vos']).filter((n) => !/Taylor/.test(n));
+  const states = (G.seed.states || []).map((x) => x.n), name = () => `${pick(r, fN)} ${pick(r, lN)}`;
+  let i = 0;
+  const sit = (seat, title, work, party, nm) => {
+    if (!seat || seat.taken) return null;
+    const id = `fill:${room}:${i++}`; if (cast.list.some((n) => n.id === id)) return null;
+    const seed = 23000 + Math.floor(r() * 30000), fem = r() < 0.4, who = nm || name();
+    const n = cast.spawn({ id, name: who, title, role: 'worker', seed, party: party || 'IND', x: seat.x, y: Y, z: seat.z, look: randomLook(seed, { fem }), tie: party === 'FED' ? 0x8a1c1c : party === 'COM' ? 0x1c2a6a : 0x2a2d33 });
+    if (n.p) { n.p.name = who; n.p.role = title; n.p.party = party || 'IND'; n.p.lines = n.p.lines || {}; n.p.lines.bio = `${who}, ${lc(title)}.`; }
+    n.work = work; n.workRoom = room;
+    const g = { type: 'seat', key: id, seat }; cast.summon(n, g); try { n.placeAt(g); } catch (e) { }
+    return n;
+  };
+  const bench = (xs, zs, yaw, max, title) => { let k = 0; for (const z of zs) for (const x of xs) { if (k >= max) return; if (r() < 0.7) sit({ x, y: Y + 0.46, z, yaw, room, kind: 'bench', taken: null }, title, 'public'); k++; } };
+  const mine = ['house', 'senate'].includes(s.office);
+  if (room === 'committee') {
+    const dais = (S0.committee || []).filter((x) => x.kind !== 'witness');
+    dais.forEach((seat, k) => { if (mine && k === dais.length - 1) return; const st = pick(r, states.length ? states : ['the coast']); sit(seat, k === 4 ? 'Chair of the Committee' : `Member for ${st}`, 'member', r() < 0.5 ? 'FED' : 'COM'); });
+    bench([15.3, 16.3, 28.3, 29.3], [-9.6, -8.1, -6.6], Math.PI, 9, 'In the public seats');
+  } else if (room === 'court') {
+    const B2 = S0.court || [], mid = B2[Math.floor(B2.length / 2)];
+    const hasChief = cast.list.some((n) => n.roomKey === 'court' && /Chief Justice/.test(n.p?.role || n.title || ''));
+    if (!hasChief) sit(mid, 'Chief Justice', 'justice');
+    for (const seat of B2) sit(seat, 'Associate Justice', 'justice');
+    bench([-32.6, -31.4, -28.1, -26.9, -17.1, -15.9, -12.6, -11.4], [-40, -38.4, -36.8], Math.PI, 16, 'In the public seats');
+  } else if (room === 'senate') {
+    const here = new Set(cast.list.map((n) => n.p?.name || n.name)), sen = (G.seed.senate || []).filter(([, , nm]) => !here.has(nm));
+    const pro = cast.list.some((n) => n.roomKey === 'senate' && /President pro tempore|Deputy to the Sovereign/.test(n.p?.role || ''));
+    let k = 0;
+    for (const seat of (S0.senate || []).slice(0, 34)) { const e = sen[k++]; if (!e) break; sit(seat, k === 1 && !pro ? 'President pro tempore' : k === 2 ? 'Secretary of the Senate' : `Senator from ${e[0]}`, 'senator', e[1], e[2]); }
+  } else if (room === 'cabinet') {
+    const have = new Set(cast.list.filter((n) => n.roomKey === 'cabinet').map((n) => n.p?.role || n.title));
+    const T = CAB_TITLES.filter((t) => !have.has(t)); let k = 0;
+    for (const seat of (S0.cabinet || []).filter((x) => x.kind === 'cab' || x.room === 'cabinet')) { if (k >= T.length) break; if (sit(seat, T[k], 'cabinet')) k++; }
+  }
+}
+
+// ------------------------------------------------------------------ your own five minutes at the hearing, and your vote
+async function yourTime(G, P) {
+  const wb = document.getElementById('watch'); if (wb) wb.style.display = 'none';
+  try { return await yourTime2(G, P); } finally { if (wb) wb.style.display = ''; }
+}
+async function yourTime2(G, P) {
+  const C = G.career, s = C.s, b = s.bill || {}, ui = G.ui, W = P.witness?.[0], chair = P.chair?.[0];
+  const wN = W ? (W.p?.name || W.name) : 'The witness', A = s.office === 'senate' ? 'Senator' : 'Member';
+  const Q = [
+    ['What does it cost, and who pays?', () => `About ${b.cost ?? 'what the department says'}, ${A}. ${b.stakes === 'landmark' ? 'It is not small. The counties pay first.' : 'The treasury can bear it.'}`, 0.5, 'cost'],
+    [`What does it do for ${s.officeState || 'my state'}?`, () => `For ${s.officeState || 'your state'}? ${fit(G.seed.you.party, b.pos || {}) > 0 ? 'More than for most, honestly.' : 'Less than you would like. I will not pretend.'}`, 1, 'home'],
+    [`Isn\u2019t the third clause a giveaway?`, () => `${(b.clauses || [])[2] ? cap(b.clauses[2]) + ' was' : 'That clause was'} written by people who wanted it, ${A}. Not by me.`, 1.2, 'hostile'],
+    ['Who asked for this bill?', () => `${b.sponsor || 'Its sponsor'} did, ${A}${b.town ? ', for ' + b.town : ''}.`, 0.3, 'who'],
+    ['Would you stake your name on it?', () => `I am here under oath, ${A}. That is my name on the record.`, 0.8, 'name'],
+    ['What happens if we do nothing?', () => b.why || 'It gets worse, slowly, and then all at once.', 0.6, 'nothing'],
+  ];
+  const used = new Set(); let tone = 0;
+  const cam = (n) => { if (n?.pos && G.proceedings?.watching) G.camRig.setShot({ pos: G.proceedings.camPos, look: { x: n.pos.x, y: n.pos.y + 1.4, z: n.pos.z }, fov: 34 }, 0.7); };
+  for (let k = 0; k < 3; k++) {
+    const opts = Q.filter((q) => !used.has(q[3]));
+    cam(chair);
+    const i = await ui.say({ name: chair?.p?.name || 'The Chair', role: 'Chair of the Committee', line: k === 0 ? `The ${A} from ${s.officeState || G.seed.you.state} is recognised. Five minutes.` : `The ${A} has time remaining.`, choices: [...opts.map((q) => ({ t: q[0] })), { t: 'I yield back the balance of my time.' }], ask: 'Or put your own question to the witness\u2026' });
+    let ans, qt;
+    if (i && typeof i === 'object') {
+      qt = i.text; cam(W);
+      const LT = G.livetalk; let r2 = null;
+      if (LT?.up && W) try { r2 = await LT.reply(W, `(At the hearing on the ${b.title}, under oath, ${G.seed.you.name} asks you:) ${i.text}`, (t) => ui.setLine?.(t)); } catch (e) { }
+      ans = r2?.text || (LT?.offline ? LT.offline(W, i.text) : `I will have to come back to the committee on that, ${A}.`); C.nudge('standing', 0.6, 0, 100);
+    } else {
+      if (i == null || i >= opts.length) break;
+      const q = opts[i]; used.add(q[3]); qt = q[0]; ans = q[1](); C.nudge('standing', q[2], 0, 100); if (q[3] === 'hostile') tone--; else tone++;
+    }
+    cam(W); W?.speak?.(Math.min(6, 1 + ans.length * 0.04)); G.voices?.say?.(W, ans);
+    await ui.say({ name: wN, role: 'The witness', you: `You: ${qt}`, line: ans, choices: [{ t: 'Go on' }] });
+  }
+  ui.endTalk?.();
+  s.cmteTone = tone; C.done?.('hearing'); C.log(`You questioned ${wN} at the hearing on the ${b.title}.`, 'vote'); C.note(`Questioned ${wN} at the committee hearing on the ${b.title}.`);
+  bus.emit('bark', { npc: chair, name: chair?.p?.name || 'The Chair', text: `The ${A}\u2019s time has expired. Thank you.`, why: 'work' });
+}
+async function yourVote(G, P) {
+  const wb = document.getElementById('watch'); if (wb) wb.style.display = 'none';
+  try { return await yourVote2(G, P); } finally { if (wb) wb.style.display = ''; }
+}
+async function yourVote2(G, P) {
+  const C = G.career, s = C.s, b = s.bill || {}, ui = G.ui, chair = P.chair?.[0], H = C.house;
+  s.cmteDay = s.day;
+  const i = await ui.say({ name: chair?.p?.name || 'The Chair', role: 'Chair of the Committee', line: `The clerk calls the roll on ordering the ${b.title} reported favourably. The clerk reaches your name.`, choices: [{ t: 'Aye.' }, { t: 'No.' }, { t: 'Present.' }] });
+  ui.endTalk?.();
+  const mem = (P.member || []).filter((n, k, a) => a.indexOf(n) === k);
+  let aye = i === 0 ? 1 : 0, no = i === 1 ? 1 : 0;
+  for (const n of mem) { const st = H && n.p?.id != null ? H.stance(n.p.id) : null; const y = st ? st === 'y' : (fit(n.p?.party || 'IND', b.pos || {}) + (rng('cv' + n.id + s.day)() - 0.5) * 0.6) > 0; if (y) aye++; else no++; }
+  const ok = aye > no, me = ['aye', 'no', 'present'][i] || 'present';
+  const line = `On this vote the ayes are ${aye}, the noes ${no}. ${ok ? `The ${b.title} is ordered reported favourably.` : 'The motion is not agreed to. The bill stays in committee.'}`;
+  bus.emit('bark', { npc: chair, name: chair?.p?.name || 'The Chair', text: line, why: 'work' }); chair?.speak?.(5);
+  s.cmteReport = { day: s.day, ok, aye, no, me };
+  C.log(`Committee vote on the ${b.title}: ${aye} to ${no}, ${ok ? 'reported' : 'held in committee'}. You voted ${me}.`, 'vote');
+  C.wire(ok ? `Committee reports the ${b.title}, ${aye} to ${no}` : `The ${b.title} stalls in committee, ${aye} to ${no}`, 'The Wire');
+  if (H) H.seats.forEach((st, j) => { if (st.id != null && G.seed.people.find((x) => x.id === st.id)?.cmte) H.push(j, ok ? 0.02 : -0.02); });
+  C.nudge('standing', i === 2 ? -0.3 : 0.6, 0, 100); bus.emit('whip');
+}
+
+// ------------------------------------------------------------------ the gallery: go and sit in on any room that sits, and watch
+const WATCH = {
+  floor: { name: 'The House Floor', at: [2, 3, 31.4, 0], cam: [[2, 7.6, 30.5], [2, 5.4, 56]], seat: 'The public gallery' },
+  senate: { name: 'The Senate', at: [9, 3, -34.5, Math.PI], cam: [[9, 6.2, -33.2], [9, 4.0, -50]], seat: 'The Senate gallery' },
+  court: { name: 'The High Court', at: [-22, 3, -37.5, Math.PI], cam: [[-22, 6.9, -41.5], [-22, 5.0, -53.6]], seat: 'The public benches' },
+  committee: { name: 'The hearing room', at: [23, 3, -8, Math.PI], cam: [[23, 6.0, -7.4], [23, 4.6, -20.2]], seat: 'The public rows', dais: [[30.8, 4.95, -20.0], [23, 4.0, -12]] },
+  cabinet: { name: 'The Cabinet Room', at: [-30, 3, 19, -Math.PI / 2], cam: [[-29.2, 5.2, 19], [-42, 3.9, 19]], seat: 'Against the wall', head: true },
+};
+const fmtH = (h) => fmtTime(Math.round(h * 60));
+function nextSit(G, room) { const h = hour(G); for (const [a] of SIT[room] || []) if (a > h) return a; return null; }
+export function galleryView(G) {
+  const s = G.career.s, head = ['pres', 'sov'].includes(s.office);
+  return G.ui.sheet((doc, done) => {
+    const mk = (t, c) => { const n = document.createElement(t); if (c) n.className = c; return n; };
+    const k = mk('div', 'kick'); k.textContent = 'The gallery'; const h = mk('h2'); h.textContent = 'Sit in and watch';
+    const p0 = mk('p', 'note'); p0.textContent = 'Every room of the Republic that sits in public. Take a seat; they go on with their business in front of you.';
+    doc.append(k, h, p0);
+    for (const [room, W] of Object.entries(WATCH)) {
+      if (W.head && !head) continue;
+      const on = sitting(G, room), nx = nextSit(G, room), it = mk('div', 'item');
+      const hh = mk('div', 'h'); hh.textContent = W.name + (on ? ' \u00b7 sitting now' : '');
+      const m = mk('div', 'note'); m.textContent = on ? (BUILD_ABOUT[room] || 'In session.') : nx != null ? `Rises again at ${fmtH(nx)}. ${BUILD_ABOUT[room] || ''}` : 'Done for the day. It sits again tomorrow morning.';
+      const a = mk('div', 'acts'); const b = mk('button', 'btn' + (on ? ' primary' : '')); b.textContent = on ? 'Go and watch' : nx != null ? 'Go and wait for it' : 'Not today'; b.disabled = !on && nx == null;
+      b.onclick = () => { done(null); watch(G, room); };
+      a.append(b); it.append(hh, m, a); doc.append(it);
+    }
+    const a = mk('div', 'acts'); const c = mk('button', 'btn'); c.textContent = 'Close'; c.onclick = () => done(null); a.append(c); doc.append(a);
+  });
+}
+export async function watch(G, room) {
+  const W = WATCH[room], S = G.proceedings; if (!W || !S) return;
+  stopWatch(G, true);
+  const s = G.career.s, member = room === 'committee' && ['house', 'senate'].includes(s.office);
+  await G.ui.fade?.(true);
+  G.teleport(W.at[0], W.at[1], W.at[2], W.at[3]);
+  G.player.state = 'locked'; if (G.player.mesh) G.player.mesh.visible = false;
+  const [pos, look] = member ? W.dais : W.cam;
+  S.watching = room; S.camPos = { x: pos[0], y: pos[1], z: pos[2] }; S.camLook = { x: look[0], y: look[1], z: look[2] }; S.follow = true;
+  G.camRig._resume = G.camRig._resume || 'third'; G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov: 46 }, 0.01);
+  await G.ui.fade?.(false);
+  // the panel at the foot of the screen: what is said, and what you can do
+  if (!document.getElementById('watchCss')) { const st = document.createElement('style'); st.id = 'watchCss'; st.textContent = 'body.watching #subtitle{display:none!important}#watch{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;width:min(760px,94vw);z-index:20;background:rgba(12,10,8,.82);color:#f1e7cf;border:1px solid rgba(232,207,150,.35);border-radius:10px;padding:10px 14px;font:14px/1.45 var(--serif,Georgia,serif)}#watch .t{font:600 11px system-ui;letter-spacing:.14em;text-transform:uppercase;color:#e8cf96;margin-bottom:4px}#watch .ln{opacity:.6;margin:2px 0}#watch .ln:last-child{opacity:1}#watch .ln b{color:#e8cf96;font-weight:600}#watch .a{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#watch button{font:600 12px system-ui;color:#f1e7cf;background:rgba(60,48,26,.8);border:1px solid #e8cf96;border-radius:6px;padding:6px 10px;cursor:pointer}'; document.head.append(st); }
+  document.getElementById('watch')?.remove(); document.body.classList.add('watching');
+  const box = document.createElement('div'); box.id = 'watch';
+  const t = document.createElement('div'); t.className = 't'; const lines = document.createElement('div'); const a = document.createElement('div'); a.className = 'a';
+  box.append(t, lines, a); document.body.append(box);
+  const title = () => { t.textContent = `${member ? 'Your seat on the dais' : W.seat} \u00b7 ${W.name} \u00b7 ${sitting(G, room) ? 'in session' : 'waiting for the sitting'}`; };
+  title();
+  const add = (who, text) => { const d = document.createElement('div'); d.className = 'ln'; const b = document.createElement('b'); b.textContent = who ? who + ': ' : ''; d.append(b, text); lines.append(d); while (lines.children.length > 4) lines.firstChild.remove(); };
+  if (!sitting(G, room)) { const nx = nextSit(G, room); add('', nx != null ? `The room is empty. It sits at ${fmtH(nx)}.` : 'The room has risen for the day.'); }
+  const onBark = ({ npc, name, text, why }) => { if (why !== 'work' || !npc || npc.roomKey !== room) return; add(name, text); if (S.follow && npc.pos) G.camRig.setShot({ pos: S.camPos, look: { x: npc.pos.x, y: npc.pos.y + 1.35, z: npc.pos.z }, fov: 34 }, 0.9); };
+  const offBark = bus.on('bark', onBark);
+  const btn2 = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = fn; a.append(b); return b; };
+  const fb = btn2('The whole room', () => { S.follow = !S.follow; fb.textContent = S.follow ? 'The whole room' : 'Follow the speaker'; if (!S.follow) G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov: 46 }, 0.8); });
+  const nx = nextSit(G, room);
+  if (!sitting(G, room) && nx != null) btn2(`Wait until ${fmtH(nx)}`, () => { const d = Math.floor(G.clock.minute / 1440) * 1440; G.clock.minute = d + Math.round(nx * 60) + 1; title(); S.room = null; add('', 'The doors open. The room fills.'); });
+  btn2('Another room', () => { stopWatch(G); galleryView(G); });
+  btn2(member ? 'Leave your seat' : 'Leave the gallery', () => stopWatch(G));
+  const esc = (e) => { if (e.code === 'Escape' && !G.ui.busy) { e.stopPropagation(); stopWatch(G); } };
+  window.addEventListener('keydown', esc, true);
+  S.unwatch = () => { offBark(); document.body.classList.remove('watching'); window.removeEventListener('keydown', esc, true); box.remove(); };
+  S.room = null;   // the loop sees you arrive, fills the room and opens the sitting
+}
+export function stopWatch(G, quiet) {
+  const S = G.proceedings; if (!S?.watching) return;
+  S.unwatch?.(); S.unwatch = null; S.watching = null;
+  if (G.player.mesh) G.player.mesh.visible = true; G.player.state = 'walk';
+  if (!quiet) G.camRig.clearShot(0.6);
+}

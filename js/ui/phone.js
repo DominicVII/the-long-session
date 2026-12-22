@@ -5,7 +5,14 @@ import { REALMS } from '../game/state.js';
 import { phoneOdds, phoneWhip, oddsWord, relWord, shortBill } from '../game/talk.js';
 import { drawWorld, worldPick } from './minimap.js';
 import { marketView } from '../game/market.js';
-import { TOOLS } from '../game/classic.js';
+// the House: every panel the original had, drawn here, in this world
+const HOUSE = [
+  ['Gallery', '⌂', 'Sit in and watch: the House, the Senate, the High Court, a hearing, the cabinet'],
+  ['Docket', '❡', 'The bill before you, clause by clause'], ['Phone', '☎', 'Calls and the whip by telephone'], ['Statutes', '§', 'Every law on the books'],
+  ['Purse', '¤', 'Your own money, the treasury and your books'], ['Ledger', '▤', 'The national sheet: the wire'], ['Family', '♡', 'Your family'],
+  ['District Ledger', '▥', 'Your district: every ask from home and what you did'], ['World', '◍', 'The Atlas: states and realms'], ['Offices', '⚖', 'Who holds each office'],
+  ['Academy', '✧', 'The Academy'], ['Engine', '⚙', 'The Engine'],
+];
 import { billDoc, billFold } from '../game/billtext.js';
 import { academyView } from '../game/academy.js';
 
@@ -69,19 +76,14 @@ export class Phone {
     }
     const grid = el('div', { class: 'apps', style: { marginTop: '12px' } });
     for (const [k, name, glyph] of APPS) {
-      if (k === 'house' && !this.G.classic?.available) continue;
       const badge = k === 'mail' && unread ? el('span', { class: 'badge' }, String(unread)) : null;
       grid.append(el('button', { class: 'app', onclick: () => (k === 'settings' ? (this.close(), this.G.menu.open('settings')) : k === 'offices' ? (this.close(), import('../game/offices.js').then((m) => m.officesSheet(this.G))) : this.go(k)) }, el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name), badge));
     }
     b.append(grid);
-    // the original's panels, the same as the toolbar on the screen, reachable from here by pad and key
-    if (this.G.classic?.available) {
-      const GL = { Panels: '▦', Docket: '❡', Phone: '☎', Statutes: '§', Purse: '¤', Gallery: '⌂', Ledger: '▤', Family: '♡', Pocketbook: '◫', 'District Ledger': '▥', World: '◍', Offices: '⚖', Academy: '✧', Engine: '⚙' };
-      b.append(el('div', { class: 'm', style: { margin: '14px 2px 6px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'The House'));
-      const g2 = el('div', { class: 'apps' });
-      for (const [label, id, title] of TOOLS.filter((t) => t[0] !== 'Offices')) g2.append(el('button', { class: 'app', title, onclick: () => { this.close(); this.G.classic.show(id); } }, el('span', { class: 'g', 'aria-hidden': 'true' }, GL[label] || '◆'), el('span', null, label)));
-      b.append(g2);
-    }
+    b.append(el('div', { class: 'm', style: { margin: '14px 2px 6px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'The House'));
+    const g2 = el('div', { class: 'apps' });
+    for (const [label, glyph, title] of HOUSE) g2.append(el('button', { class: 'app', title, onclick: () => this.openHouse(label) }, el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, label)));
+    b.append(g2);
     const c = C.house.count();
     b.append(el('div', { class: 'item', style: { marginTop: '10px', borderBottom: 'none' } }, el('div', { class: 'm' }, `Day ${s.day} · ${dateOf(s.day, this.G.seed.clock.year0 || 1812).full}`),
       el('div', null, s.whip.result ? `${cap(shortBill(s.bill))}: ${s.whip.result.aye} to ${s.whip.result.no}, ${s.whip.result.passed ? 'carried' : 'lost'}.` : `${cap(shortBill(s.bill))} at ${fmtTime(s.bill.voteHour * 60)}: ${c.aye} aye, ${c.no} no, ${c.und} open; ${c.need} carries it.`)));
@@ -89,10 +91,29 @@ export class Phone {
 
   // ------------------------------------------------------------- the House: the original's panels
   app_house(b) {
-    b.append(el('p', { class: 'note', style: { margin: '0 0 8px' } }, 'The original panels. Pick one to open it.'));
-    for (const [label, id, title] of TOOLS.filter((t) => t[0] !== 'Academy')) {
-      b.append(el('button', { class: 'item', style: { display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', borderBottom: '1px solid rgba(255,255,255,.06)', cursor: 'pointer', color: 'inherit' }, onclick: () => { this.close(); this.G.classic.show(id); } },
-        el('div', { class: 'h' }, label), el('div', { style: { color: 'var(--dim)', fontSize: '12.5px', lineHeight: '1.4' } }, title)));
+    for (const [label, , title] of HOUSE) b.append(el('button', { class: 'item', style: { display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', borderBottom: '1px solid rgba(255,255,255,.06)', cursor: 'pointer', color: 'inherit' }, onclick: () => this.openHouse(label) },
+      el('div', { class: 'h' }, label), el('div', { style: { color: 'var(--dim)', fontSize: '12.5px', lineHeight: '1.4' } }, title)));
+  }
+  openHouse(label) {
+    const G = this.G, go = (k) => this.go(k), out = (fn) => { this.close(); fn(); };
+    switch (label) {
+      case 'Gallery': return out(() => import('../game/proceedings.js').then((m) => m.galleryView(G)));
+      case 'Docket': return go('bill');
+      case 'Phone': return go('calls');
+      case 'Statutes': return go('record');
+      case 'Ledger': return go('wire');
+      case 'Purse': return out(() => import('../game/scenes.js').then((m) => m.deskComputer(G, 'money')));
+      case 'District Ledger': return out(() => import('../game/casework.js').then((m) => m.caseBook(G)));
+      case 'World': return out(() => import('./atlas.js').then((m) => m.openAtlas(G)));
+      case 'Offices': return out(() => import('../game/offices.js').then((m) => m.officesSheet(G)));
+      case 'Academy': return go('academy');
+      case 'Engine': return out(() => import('../game/engine.js').then((m) => m.engineRoom(G)));
+      case 'Family': return out(() => G.ui.sheet((doc, done) => {
+        const f = G.career.s.family || G.seed.you.family || {}, rows = [...(f.parents || []), ...(f.siblings || []), ...(f.children || []).map((c) => typeof c === 'string' ? c : `${c.name}${c.age ? ', ' + c.age : ''}`)];
+        doc.append(el('div', { class: 'kick' }, 'Your family'), el('h2', null, G.seed.you.name), el('p', null, f.marital ? `Married: ${f.marital}.` : 'Unmarried.'));
+        if (rows.length) for (const r of rows) doc.append(el('div', { class: 'item' }, r)); else doc.append(el('p', { class: 'note' }, 'Your people are at home. They write when they write.'));
+        doc.append(el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => done(null) }, 'Close')));
+      }));
     }
   }
 

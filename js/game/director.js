@@ -17,7 +17,7 @@ export class Director {
   constructor(G) {
     this.G = G; const { B, cap, scene } = G;
     this.spots = B.spots.slice();
-    this.spots.push({ kind: 'hearing', x: 23, y: 3.9, z: -14.5, r: 2.6, room: 'committee', label: 'Sit the committee hearing' });
+    this.spots.push({ kind: 'hearing', x: 23, y: 3.9, z: -14.5, r: 2.6, room: 'committee', label: 'Take your seat at the committee' });
     { const f4 = G.city?.cannon?.floor4; if (f4) this.spots.push({ kind: 'mydesk', x: -1, y: f4.y + 0.9, z: 159, r: 2.8, room: 'office', label: 'Sit at your own desk' }); }
     const k = cap.bronzeKneel;
     this.spots.push({ kind: 'rite', x: k.x, y: k.y + 1, z: k.z, r: 1.7, room: 'corridor', label: 'Kneel before the First Consul' });
@@ -132,7 +132,7 @@ export class Director {
     switch (sp.kind) {
       case 'desk': if (!G.isHead) { G.ui.toast(`That is the ${G.headTitle}\u2019s desk, and ${G.career.s.headName || 'they'} will not thank you for sitting at it. Your own is in Office 416, Cannon Building.`, 6000); return; } return SC.deskScene(G);
       case 'mydesk': return CA.officeDesk(G);
-      case 'hearing': return CA.hearing(G);
+      case 'hearing': return import('./proceedings.js').then((m) => m.watch(G, 'committee'));
       case 'cabinet': return SC.cabinetScene(G);
       case 'engine': return engineRoom(G);
       case 'xsec': return import('./offices.js').then((m) => m.secretaryDesk(G));
@@ -140,7 +140,7 @@ export class Director {
       case 'sitlines': return import('./sitroom.js').then((m) => m.directLines(G));
       case 'sitduty': return import('./sitroom.js').then((m) => m.dutyOfficer(G));
       case 'academy': return import('./academy.js').then((m) => m.academySheet(G));
-      case 'gallery': return SC.galleryScene(G);
+      case 'gallery': return import('./proceedings.js').then((m) => m.watch(G, 'floor'));
       case 'tally': return SC.tallyScene(G);
       case 'buffet': case 'pantry': return SC.eatScene(G, sp);
       case 'bed': return SC.bedScene(G);
