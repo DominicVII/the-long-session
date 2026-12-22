@@ -8,6 +8,11 @@
 //   the laws you pass    -> lasting changes to whatever trade they touch
 //   jobs, bread, wages   -> the country's mood and your approval, and the unrest in each state
 //   each trade's profit  -> what its stock is worth on the exchange
+//   a deficit            -> bonds (debt, interest, yields that rise with the debt and crowd out private building)
+//                           or the mint (no debt, but prices climb and wages lag behind them)
+//   a tariff             -> protects the mills, seams and ordnance works, dearer goods, the realms answer it
+//   an excise            -> revenue from what Main Street buys, dearer goods, felt most by the poor
+//   out-of-work pay      -> rises by itself when jobs are lost, so the shops do not fall as far
 // Nothing here is scripted: a storm on a harvest day, a cold war with the Reach or a relief act ripples through
 // all of it, and you can read the chain back on the Economy page and hear it from the people in the street.
 import { el, clamp, rng, bus } from '../util.js';
@@ -58,10 +63,23 @@ export function ecoOf(G) {
       grain: 1, reserve: 1, conf: 0.5, wage: 1, cpi: 100, jobs: 0, unemp: 0.07, gdp: 0, rev: 0, spend: 0,
       hist: [], why: [], laws: {}, lever: {}, states: {},
     };
+    fiscalDefaults(s.eco, s);
     for (const st of s.statute || []) applyLaw(G, s.eco, st, true);
     settle(G, s.eco, rng('eco0'), true);
   }
+  fiscalDefaults(s.eco, s);
   return s.eco;
+}
+// the fiscal side, added to every economy (old careers included) the first time it is read
+function fiscalDefaults(E, s) {
+  if (E.fisc) return;
+  E.fisc = 1; E.excise = E.excise ?? 0; E.dole = E.dole ?? 0; E.cover = E.cover || 'bonds';
+  E.debt = E.debt || 0; E.yield = E.yield || 0.035; E.interest = 0; E.mintGap = 0;
+  E.pxA = E.pxT = 1 + ((E.tariff ?? 0.06) - 0.06) * 0.5 + (E.excise || 0) * 0.6;
+  E.seen = { tax: E.tax, excise: E.excise, tariff: E.tariff };
+  E.revBy = {}; E.spendBy = {};
+  // a treasury already overdrawn is a debt already owed
+  if ((s.money?.treasury || 0) < 0) { E.debt += -s.money.treasury; s.money.treasury = 0; }
 }
 
 function applyLaw(G, E, st, quiet) {
@@ -121,6 +139,11 @@ function settle(G, E, r, first) {
   S.mine.out = S.mine.cap * (0.8 + fear * 0.4) * noise();
   // 6. the papers sell on news: a close vote, a bad mood
   S.print.out = S.print.cap * (0.9 + Math.abs(s.mood || 0) / 100 + (s.bill && !s.whip?.result ? 0.1 : 0)) * noise();
+  // 6b. the tariff: home trades that compete with foreign goods are sheltered, the ships carry less
+  const tp = (E.tariff - 0.06);
+  for (const k of ['mill', 'coal', 'arms']) S[k].out *= clamp(1 + tp * 0.6, 0.85, 1.2);
+  S.ship.out *= clamp(1 - tp * 0.8, 0.7, 1.1); S.dock.out *= clamp(1 - tp * 0.6, 0.75, 1.05);
+  if (!first && E.tariff > 0.1 && s.realms) { const d = (E.tariff - 0.1) * 3; for (const k of Object.keys(s.realms)) s.realms[k] = clamp(s.realms[k] - d, -100, 100); if (r() < 0.25) cause.push(`the realms answer the ${Math.round(E.tariff * 100)}% tariff with duties of their own`); }
   // 7. public works: every hundred guilders a day puts hands to work
   // hands are hired and let go over weeks, not by the day's weather
   const hire = (x, target) => { x.jobs = first ? target : x.jobs + (target - x.jobs) * 0.18; };
@@ -130,12 +153,14 @@ function settle(G, E, r, first) {
   let jobs = 0, wageBill = 0, value = 0;
   for (const [k, d] of Object.entries(SECTORS)) {
     if (k === 'town' || k === 'works') continue;
-    const x = S[k]; hire(x, d.jobs * clamp(0.55 + 0.45 * x.out, 0.3, 1.5)); jobs += x.jobs; wageBill += x.jobs * d.wage; value += x.out * d.jobs * 1.6;
+    const x = S[k]; hire(x, d.jobs * clamp(0.55 + 0.45 * x.out, 0.3, 1.5) * (1 - Math.max(0, E.tax - 0.2) * 0.4)); jobs += x.jobs; wageBill += x.jobs * d.wage; value += x.out * d.jobs * 1.6;
   }
   // 8. households: what the hands earn, the relief they get, less the tax, is what Main Street sells
   const priceLevel = E.cpi / 100;
-  const income = (wageBill + S.works.jobs) * E.wage + E.relief * 0.5;
-  const spend = income * (1 - E.tax) * (0.75 + E.conf * 0.4) / priceLevel / 1.12;
+  // out-of-work pay follows the jobless: last week's count, so it rises by itself in a slump
+  const idle = Math.max(0, (E.unemp || 0.07) * LABOUR), dole = idle * (E.dole || 0);
+  const income = (wageBill + S.works.jobs) * E.wage + E.relief * 0.5 + dole;
+  const spend = income * (1 - E.tax) * (0.75 + E.conf * 0.4) / priceLevel / 1.12 * (1 - (E.excise || 0) * 0.5);
   S.town.out = clamp(spend / 520, 0.4, 1.8) * (0.75 + 0.25 * S.town.cap) * noise();
   hire(S.town, SECTORS.town.jobs * clamp(0.5 + 0.5 * S.town.out, 0.4, 1.5));
   jobs += S.town.jobs + S.works.jobs; wageBill += S.town.jobs * SECTORS.town.wage; value += S.town.out * SECTORS.town.jobs * 1.6;
@@ -147,20 +172,59 @@ function settle(G, E, r, first) {
   const bread = +clamp(s.bread * 0.7 + breadBase * 0.3, 0.9, 6).toFixed(2);
   if (!first) s.bread = bread;
   E.cpi = clamp(E.cpi * (1 + (bread / (prev.bread || bread) - 1) * 0.25 + (E.unemp < 0.05 ? 0.002 : E.unemp > 0.12 ? -0.002 : 0.0005)), 60, 250);
+  // dearer goods from the tariff and the excise reach the shelves over a week or two
+  E.pxT = 1 + (E.tariff - 0.06) * 0.5 + (E.excise || 0) * 0.6; const pxStep = Math.pow(E.pxT / (E.pxA || E.pxT), 0.2); E.pxA = (E.pxA || E.pxT) * pxStep;
+  // money from the mint chases the same goods
+  const mintPush = (E.mintGap || 0) * 0.002; E.mintGap = (E.mintGap || 0) * 0.9;
+  E.cpi = clamp(E.cpi * pxStep * (1 + mintPush), 60, 400);
+  // wages catch up with prices, but only part of the way and late: dear prices make poorer households
+  E.wage = clamp(E.wage * (1 + (E.cpi / prev.cpi - 1) * 0.4), 0.6, 3);
   // 11. the treasury: tax on wages and trade, tariffs on what crosses the docks; out goes works, relief, the army, the bread aid
   E.gdp = value * E.wage;
-  E.rev = income * E.tax + S.dock.out * 90 * E.tariff * 10 + value * 0.02;
-  E.spend = 120 + E.works + E.relief + E.army + E.breadAid * 600 + (E.lever.subsidy ? 60 : 0);
-  if (!first) { s.money = s.money || {}; s.money.treasury = Math.round((s.money.treasury || 0) + E.rev - E.spend); }
+  // above a fifth of a wage, more of it is hidden from the collector
+  const comply = 1 - Math.max(0, E.tax - 0.18) * 1.6;
+  E.revBy = { tax: income * E.tax * comply, tariff: S.dock.out * 900 * E.tariff * clamp(1 - E.tariff * 1.5, 0.4, 1), excise: spend * priceLevel * 1.12 * (E.excise || 0) * 0.6, duties: value * 0.02 };
+  E.rev = Object.values(E.revBy).reduce((a, b) => a + b, 0);
+  // the bond houses: they lend at a rate that climbs with the debt against a year's output, with prices, with doubt
+  const yearOut = Math.max(1, E.gdp * 365), ratio = (E.debt || 0) / yearOut, H0 = E.hist[Math.max(0, E.hist.length - 30)];
+  // prices over the last month (or as much of it as has passed)
+  const span = E.hist.length - Math.max(0, E.hist.length - 30);
+  E.inflM = H0 && span >= 7 ? clamp((E.cpi / H0.cpi - 1) * 30 / span, -0.3, 2) : 0;
+  const yT = clamp(0.03 + Math.max(0, ratio - 0.25) * 0.12 + Math.max(0, E.inflM - 0.02) * 0.6 + (0.5 - E.conf) * 0.03, 0.02, 0.2);
+  E.yield = first ? yT : E.yield + (yT - E.yield) * 0.12; E.ratio = ratio;
+  E.interest = (E.debt || 0) * E.yield / 365;
+  E.shut = ratio > 0.9 || E.yield > 0.14;   // no one will lend: what cannot be borrowed is minted
+  E.spendBy = { offices: 120, works: E.works, relief: E.relief, dole, army: E.army, aid: E.breadAid * 600, subsidy: E.lever.subsidy ? 60 : 0, interest: E.interest };
+  E.spend = Object.values(E.spendBy).reduce((a, b) => a + b, 0);
+  if (!first) {
+    s.money = s.money || {}; let cash = (s.money.treasury || 0) + E.rev - E.spend;
+    if (cash < 0) {
+      const short = -cash; cash = 0;
+      if (E.cover === 'mint' || E.shut) { E.mintGap = (E.mintGap || 0) + short / Math.max(1, E.gdp); if (E.shut && E.cover !== 'mint') cause.push('the bond houses would not lend, so the mint covered the day'); E.minted = (E.minted || 0) + short; }
+      else E.debt = (E.debt || 0) + short;
+    } else if (E.debt > 0 && cash > 2000) { const pay = Math.min(E.debt, (cash - 2000) * 0.5); E.debt -= pay; cash -= pay; }   // a surplus past a working balance retires bonds
+    s.money.treasury = Math.round(cash);
+    if (E.yield > 0.07 && r() < 0.3) cause.push(`the bond houses want ${(E.yield * 100).toFixed(1)}% to lend`);
+    if (E.inflM > 0.04 && r() < 0.3) cause.push(`prices rose ${Math.round(E.inflM * 100)}% in a month`);
+  }
+  // a tax raised or cut is felt the day it lands, before anything else moves
+  if (!first && E.seen) {
+    const dT = E.tax - E.seen.tax, dX = (E.excise || 0) - (E.seen.excise || 0);
+    if (Math.abs(dT) > 1e-4 || Math.abs(dX) > 1e-4) {
+      G.career.nudge('approval', clamp(-dT * 25 - dX * 15, -3, 3), 0, 100); G.career.nudge('mood', clamp(-dT * 40 - dX * 25, -4, 4), -50, 50);
+      cause.push(dT > 0 ? `the tax rise to ${Math.round(E.tax * 100)}% landed in the pay packets` : dT < 0 ? `the tax cut to ${Math.round(E.tax * 100)}% landed in the pay packets` : `the excise ${dX > 0 ? 'rise' : 'cut'} reached the counters`);
+    }
+    E.seen = { tax: E.tax, excise: E.excise || 0, tariff: E.tariff };
+  }
   // a high tariff starves the docks and sours the realms a little; a high tax cools confidence
   S.dock.cap = clamp(S.dock.cap * (1 - (E.tariff - 0.06) * 0.02), 0.5, 2);
-  E.conf = clamp(E.conf + ((0.07 - E.unemp) * 0.15 + (prev.bread - bread) * 0.05 - (E.tax - 0.12) * 0.08 + (E.works + E.relief) / 20000 + (s.money?.treasury < 0 ? -0.01 : 0) + (0.5 - E.conf) * 0.08), 0, 1);
+  E.conf = clamp(E.conf + ((0.07 - E.unemp) * 0.15 + (prev.bread - bread) * 0.05 - (E.tax - 0.12) * 0.08 + (E.works + E.relief) / 20000 - Math.max(0, E.yield - 0.06) * 0.08 - Math.max(0, E.inflM - 0.03) * 0.15 + (0.5 - E.conf) * 0.08), 0, 1);
   // profits: each trade's output above its wage bill, which is what the exchange values
   for (const [k, d] of Object.entries(SECTORS)) { const x = S[k]; x.profit = (x.out - 0.8 * E.wage) * d.jobs * 0.1; x.hist.push(+x.out.toFixed(3)); if (x.hist.length > 30) x.hist.shift(); }
   if (E.lever.subsidy && S[E.lever.subsidy]) S[E.lever.subsidy].cap = clamp(S[E.lever.subsidy].cap * 1.004, 0.5, 2);
   // capacity slowly follows how hard each trade has been worked: idle seams close, busy docks build
   // (a bad month wears it down slowly; it builds back toward its old size when the work returns)
-  for (const [k, x] of Object.entries(S)) if (k !== 'works') { const busy = x.out / x.cap - 1; x.cap = clamp(x.cap * (1 + (busy > 0 ? busy * 0.01 : busy * 0.003)) + (1 - x.cap) * 0.006, 0.6, 2); }
+  for (const [k, x] of Object.entries(S)) if (k !== 'works') { const busy = x.out / x.cap - 1; x.cap = clamp(x.cap * (1 + (busy > 0 ? busy * 0.01 : busy * 0.003) - Math.max(0, E.yield - 0.045) * 0.004) + (1 - x.cap) * 0.006, 0.6, 2); }   // dear money builds less
 
   // 12. how the country feels about all of it, and what each state feels
   if (!first) {
@@ -176,13 +240,18 @@ function settle(G, E, r, first) {
     for (const st of G.seed.states || []) {
       const k = industryOf(st), x = S[k], u = clamp(1 - (x?.out ?? 1), -0.5, 0.7);
       E.states[st.n] = { k, out: +(x?.out ?? 1).toFixed(2) };
-      st.unrest = +clamp((st.unrest || 0) + u * 0.02 + dB * 0.05 - 0.004, 0, 1).toFixed(2);
+      // what the budget does to this state in particular: the tariff shelters farms and seams and hurts ports; taxes and
+      // the excise are felt everywhere, the excise most where wages are low; relief and out-of-work pay soften it
+      const tf = (k === 'dock' || k === 'ship' || k === 'fish' ? 1 : k === 'farm' || k === 'coal' || k === 'mill' || k === 'arms' ? -0.6 : 0) * (E.tariff - 0.06) * 0.05;
+      const fisc = (E.tax - 0.12) * 0.03 + (E.excise || 0) * (k === 'town' || k === 'farm' || k === 'fish' ? 0.04 : 0.02) + tf - E.relief / 300 * 0.008 - (E.dole || 0) * E.unemp * 0.05 + Math.max(0, E.inflM - 0.03) * 0.1;
+      E.states[st.n].fisc = +fisc.toFixed(4);
+      st.unrest = +clamp((st.unrest || 0) + u * 0.02 + dB * 0.05 + fisc - 0.004, 0, 1).toFixed(2);
     }
     E.why.unshift({ d: s.day, t: cause.length ? cap1(cause.slice(0, 4).join('; ')) + '.' : 'A quiet day in the counting houses.' });
     if (E.why.length > 20) E.why.length = 20;
     if (cause.length) C.wire?.(`The economy, day ${s.day}: ${cause[0]}.`, 'money');
   }
-  E.hist.push({ d: s.day, gdp: Math.round(E.gdp), unemp: +E.unemp.toFixed(3), bread: Number(s.bread), cpi: +E.cpi.toFixed(1), tre: s.money?.treasury || 0, wage: +E.wage.toFixed(3) });
+  E.hist.push({ d: s.day, gdp: Math.round(E.gdp), unemp: +E.unemp.toFixed(3), bread: Number(s.bread), cpi: +E.cpi.toFixed(1), tre: s.money?.treasury || 0, wage: +E.wage.toFixed(3), debt: Math.round(E.debt || 0), net: Math.round((s.money?.treasury || 0) - (E.debt || 0)), yld: +(E.yield * 100).toFixed(2) });
   if (E.hist.length > 60) E.hist.shift();
   E.day = s.day;
 }
@@ -222,8 +291,26 @@ export const LEVERS = {
   works: { t: 'Public works, a day', lo: 0, hi: 600, step: 50, show: fmt, what: 'Roads, levees, the river wall: every hundred puts twenty-five thousand people to work, hired over a few weeks, who spend it in town.' },
   relief: { t: 'Relief, a day', lo: 0, hi: 300, step: 25, show: fmt, what: 'Money to families: spent at once on bread and rent. Main Street feels it; the treasury does too.' },
   army: { t: 'The army, a day', lo: 20, hi: 400, step: 20, show: fmt, what: 'Keeps the frontier. Feeds the ordnance works. Every guilder of it is a guilder not spent at home.' },
+  excise: { t: 'Excise on goods (spirits, sugar, tobacco)', lo: 0, hi: 0.2, step: 0.02, show: (v) => Math.round(v * 100) + '%', what: 'Raised from what Main Street buys. Dearer goods within a fortnight, and fewer of them sold; it weighs most where wages are low.' },
+  dole: { t: 'Out-of-work pay, a day per thousand idle', lo: 0, hi: 1.5, step: 0.25, show: (v) => '\u0192' + v.toFixed(2), what: 'Paid to whoever has lost their work, so it grows by itself in a slump and shrinks when work returns. It holds up Main Street when the trades let people go.' },
   breadAid: { t: 'Bread held at the ration price', lo: 0, hi: 0.5, step: 0.05, show: (v) => Math.round(v * 100) + '% off', what: 'Cheaper bread at once; it costs the treasury six hundred a day for every hundred percent.' },
 };
+
+// The Treasury's forecast: the same economy run forward four weeks in a sandbox, once as it stands and once with
+// the draft budget, under ordinary weather, so the difference is the budget's doing and nothing else's.
+const FC_KEYS = ['eco', 'bread', 'realms', 'money', 'mood', 'approval', 'flood', 'day', 'weather', 'bill', 'whip'];
+export function forecast(G, patch = null, days = 28) {
+  const s0 = G.career.s; const pick = {}; for (const k of FC_KEYS) if (s0[k] !== undefined) pick[k] = s0[k];
+  const s = structuredClone(pick);
+  const states = structuredClone((G.seed.states || []).map((st) => ({ n: st.n, note: st.note, cult: st.cult, unrest: st.unrest })));
+  const SG = { seed: { ...G.seed, states }, sky: { w: { name: 'clear', rain: 0 } }, career: { s, nudge: (k, v, lo = -100, hi = 100) => { s[k] = clamp((s[k] || 0) + v, lo, hi); }, wire() { } } };
+  const E = s.eco; if (patch) { for (const [k, v] of Object.entries(patch)) if (k === 'reserveOpen' || k === 'subsidy') E.lever[k] = v; else E[k] = v; }
+  const series = [];
+  for (let i = 0; i < days; i++) { s.day = (s.day || 1) + 1; settle(SG, E, rng('fc' + i)); series.push({ net: (s.money?.treasury || 0) - (E.debt || 0), unemp: E.unemp }); }
+  const unrest = states.reduce((a, st) => a + (st.unrest || 0), 0) / Math.max(1, states.length);
+  return { net: (s.money?.treasury || 0) - (E.debt || 0), cash: s.money?.treasury || 0, debt: E.debt || 0, unemp: E.unemp, bread: Number(s.bread), cpi: E.cpi, wage: E.wage, conf: E.conf, approval: s.approval, mood: s.mood, yield: E.yield, inflM: E.inflM, daily: E.rev - E.spend, unrest, gdp: E.gdp, series };
+}
+let DRAFT = null;   // the budget being drawn up on the Economy page, before it is put in force
 
 // the Economy page: the whole circuit, how it moved, why, and the levers
 export function economyView(G, b, redraw) {
@@ -241,13 +328,18 @@ export function economyView(G, b, redraw) {
     row('Reserve', Math.round(E.reserve * 100) + '%', null),
     row('Confidence', Math.round(E.conf * 100) + '%', null),
     row('Output (a day)', fmt(E.gdp), prev.gdp != null ? E.gdp - prev.gdp : null));
+  const RB = E.revBy || {}, SB = E.spendBy || {}, credit = E.shut ? 'shut out: no one will lend' : E.yield < 0.04 ? 'sound' : E.yield < 0.06 ? 'watched' : E.yield < 0.09 ? 'doubted' : 'near the edge';
   b.append(head('The treasury'),
-    row('Balance', fmt(s.money?.treasury || 0), (s.money?.treasury || 0) - (prev.tre ?? 0)),
-    row('In, a day (tax, tariffs, duties)', fmt(E.rev), null),
-    row('Out, a day (works, relief, army, aid, the offices)', fmt(E.spend), null),
+    row('Cash in the treasury', fmt(s.money?.treasury || 0), (s.money?.treasury || 0) - (prev.tre ?? 0)),
+    row('Bonds owed', fmt(E.debt || 0) + ` · ${Math.round((E.ratio || 0) * 100)}% of a year\u2019s output`, prev.debt != null ? -((E.debt || 0) - prev.debt) : null),
+    row('What the bond houses ask', (E.yield * 100).toFixed(2) + '% · ' + credit, prev.yld != null ? -(E.yield * 100 - prev.yld) : null),
+    row('Prices, over the last month', ((E.inflM || 0) >= 0 ? '+' : '') + ((E.inflM || 0) * 100).toFixed(1) + '%', null),
+    row('A deficit is met by', E.cover === 'mint' ? 'the mint (no debt; prices rise)' : 'bonds (debt and interest)', null));
+  b.append(head('In, a day'), row('Income tax' + (E.tax > 0.18 ? ` (${Math.round((1 - (1 - Math.max(0, E.tax - 0.18) * 1.6)) * 100)}% hidden from the collector)` : ''), fmt(RB.tax || 0), null), row('Tariffs at the docks', fmt(RB.tariff || 0), null), row('Excise', fmt(RB.excise || 0), null), row('Trade duties', fmt(RB.duties || 0), null), row('All in', fmt(E.rev), null));
+  b.append(head('Out, a day'), row('The offices of state', fmt(SB.offices || 0), null), row('Public works', fmt(SB.works || 0), null), row('Relief', fmt(SB.relief || 0), null), row(`Out-of-work pay (${Math.round(E.unemp * LABOUR)}k idle)`, fmt(SB.dole || 0), null), row('The army', fmt(SB.army || 0), null), row('Bread aid', fmt(SB.aid || 0), null), row('Subsidy', fmt(SB.subsidy || 0), null), row('Interest on the bonds', fmt(SB.interest || 0), null), row('All out', fmt(E.spend), null),
     row('Each day', fmt(E.rev - E.spend), E.rev - E.spend));
   if (H.length > 2) { const gbox = el('div', { style: { display: 'grid', gap: '6px', margin: '8px 0' } }); b.append(gbox);
-    for (const [key, col, label] of [['unemp', '#e39a8a', 'Out of work'], ['bread', '#c9a45c', 'Bread'], ['tre', '#9fd39a', 'Treasury']]) try { gbox.append(graph(H.map((x) => x[key]), { col, label })); } catch (e) { } }
+    for (const [key, col, label] of [['unemp', '#e39a8a', 'Out of work'], ['bread', '#c9a45c', 'Bread'], ['net', '#9fd39a', 'Treasury, less the bonds'], ['yld', '#8fb4e3', 'Bond yield %']]) try { gbox.append(graph(H.map((x) => x[key] ?? (key === 'net' ? x.tre : key === 'yld' ? 3.5 : 0)), { col, label })); } catch (e) { } }
   b.append(head('The trades'));
   for (const [k, d] of Object.entries(SECTORS)) {
     const x = E.sec[k]; if (k === 'works' && !E.works) continue;
@@ -258,19 +350,74 @@ export function economyView(G, b, redraw) {
   b.append(head('How it moves'), el('p', { style: { opacity: 0.8, fontSize: '13px', lineHeight: 1.45 } }, 'The weather makes the harvest, the harvest makes the grain, the grain makes the price of bread. The realms fill or empty the ships, the docks and the fleet; the frost burns coal; a hot border fills the ordnance works. Every trade hires or lays off, wages follow, households spend on Main Street, and your own shops with it. Taxes and tariffs come back to the treasury; works, relief, the army and the bread aid go out of it. Each law you pass changes the trade it touches for good. Jobs and bread move the country\u2019s mood, your approval and the unrest in each state, and each company\u2019s profit moves its stock.'));
   b.append(head('What happened'));
   for (const w of E.why.slice(0, 8)) b.append(el('div', { style: { fontSize: '13px', padding: '3px 0', opacity: 0.85 } }, `Day ${w.d}. ${w.t}`));
-  b.append(head(canSteer(G) ? 'Your levers' : 'The government\u2019s levers'));
-  if (!canSteer(G)) b.append(el('p', { style: { opacity: 0.75, fontSize: '13px' } }, 'These are set by the head of the government. You can move them only through the laws you carry and the votes you win.'));
+  // the budget: the head of the government draws it up and sees the Treasury's forecast before putting it in force;
+  // anyone else sees where the present course leads
+  const steer = canSteer(G), KEYS = Object.keys(LEVERS);
+  if (steer && !DRAFT) DRAFT = Object.fromEntries([...KEYS.map((k) => [k, E[k]]), ['cover', E.cover]]);
+  const D = steer ? DRAFT : null, changed = D && (KEYS.some((k) => Math.abs((D[k] ?? 0) - (E[k] ?? 0)) > 1e-6) || D.cover !== E.cover);
+  b.append(head(steer ? 'Your budget' : 'The government\u2019s budget'));
+  if (!steer) b.append(el('p', { style: { opacity: 0.75, fontSize: '13px' } }, 'These are set by the head of the government. You can move them only through the laws you carry and the votes you win.'));
+  else b.append(el('p', { style: { opacity: 0.75, fontSize: '13px' } }, 'Move the levers to draw up a budget. Nothing changes until you put it in force: first the Treasury runs it forward four weeks beside the present course, so you can see what it will do.'));
   for (const [k, L] of Object.entries(LEVERS)) {
-    const v = E[k], set = (nv) => { E[k] = +clamp(nv, L.lo, L.hi).toFixed(3); E.why.unshift({ d: s.day, t: `${L.t} set to ${L.show(E[k])}.` }); G.career.log(`${L.t}: ${L.show(E[k])}.`, 'money'); redraw(); };
+    const v = E[k] ?? 0, dv = D ? D[k] ?? v : v, set = (nv) => { D[k] = +clamp(nv, L.lo, L.hi).toFixed(3); redraw(); };
     b.append(el('div', { style: { padding: '6px 0', borderBottom: '1px solid rgba(255,255,255,.06)' } },
       el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' } }, el('span', null, L.t),
         el('span', { style: { display: 'flex', gap: '6px', alignItems: 'center' } },
-          canSteer(G) ? el('button', { class: 'btn small', onclick: () => set(v - L.step) }, '\u2212') : null, el('b', null, L.show(v)),
-          canSteer(G) ? el('button', { class: 'btn small', onclick: () => set(v + L.step) }, '+') : null)),
+          steer ? el('button', { class: 'btn small', onclick: () => set(dv - L.step) }, '\u2212') : null,
+          el('b', { style: { color: Math.abs(dv - v) > 1e-6 ? '#e8c56a' : '' } }, Math.abs(dv - v) > 1e-6 ? `${L.show(v)} \u2192 ${L.show(dv)}` : L.show(v)),
+          steer ? el('button', { class: 'btn small', onclick: () => set(dv + L.step) }, '+') : null)),
       el('div', { style: { fontSize: '12px', opacity: 0.65 } }, L.what)));
   }
-  if (canSteer(G)) {
-    b.append(el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '10px' } },
+  if (steer) b.append(el('div', { style: { padding: '6px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' } },
+    el('span', null, 'Meet a deficit with'),
+    el('span', { style: { display: 'flex', gap: '6px' } }, ...[['bonds', 'Bonds'], ['mint', 'The mint']].map(([c, t]) => el('button', { class: 'btn small' + (D.cover === c ? ' primary' : ''), onclick: () => { D.cover = c; redraw(); } }, t)))),
+    el('div', { style: { fontSize: '12px', opacity: 0.65 } }, 'Bonds add to the debt: the more is owed against a year\u2019s output, the more the lenders ask, the more interest the budget must carry, and the dearer money is for every trade that wants to build. The mint owes nothing, but the money it makes chases the same goods: prices climb and wages trail them. When no one will lend, the mint is all that is left.'));
+  // the forecast
+  try {
+    const base = forecast(G, null), alt = changed ? forecast(G, D) : null, now = { net: (s.money?.treasury || 0) - (E.debt || 0), unemp: E.unemp, bread: Number(s.bread), cpi: E.cpi, conf: E.conf, approval: s.approval, yield: E.yield, daily: E.rev - E.spend, wage: E.wage };
+    b.append(head(alt ? 'The Treasury\u2019s forecast: four weeks, as it stands and with your budget' : 'The Treasury\u2019s forecast: where the present course leads in four weeks'));
+    const F = [['Treasury, less the bonds', 'net', fmt, 1], ['Each day', 'daily', fmt, 1], ['Out of work', 'unemp', (x) => (x * 100).toFixed(1) + '%', -1], ['Bread', 'bread', (x) => x.toFixed(2), -1], ['Prices (index)', 'cpi', (x) => x.toFixed(1), -1], ['Wages', 'wage', (x) => x.toFixed(2), 1], ['Bond yield', 'yield', (x) => (x * 100).toFixed(2) + '%', -1], ['Confidence', 'conf', (x) => Math.round(x * 100) + '%', 1], ['Your approval', 'approval', (x) => Math.round(x) + '%', 1], ['Unrest in the states', 'unrest', (x) => Math.round(x * 100) + '%', -1]];
+    const grid = el('div', { style: { display: 'grid', gridTemplateColumns: alt ? '1.6fr 1fr 1fr 1fr' : '1.6fr 1fr 1fr', gap: '2px 10px', fontSize: '13px' } });
+    const hc = (t) => el('div', { style: { opacity: 0.6, fontSize: '11px', textTransform: 'uppercase', letterSpacing: '.08em' } }, t);
+    grid.append(hc(''), hc('Today'), hc('As it stands'), ...(alt ? [hc('Your budget')] : []));
+    for (const [t, k, f, good] of F) {
+      const a = base[k], c = alt?.[k], d = alt ? (c - a) * good : 0;
+      grid.append(el('div', null, t), el('div', { style: { opacity: 0.75 } }, now[k] != null ? f(now[k]) : '\u2014'), el('div', null, f(a)),
+        ...(alt ? [el('b', { style: { color: f(c) === f(a) ? '' : d > 0 ? '#9fd39a' : '#e39a8a' } }, f(c))] : []));
+    }
+    b.append(grid);
+    // the chain in words: what the draft moves and why, read from the forecast
+    if (alt) {
+      const why = [], dd = (k) => alt[k] - base[k];
+      if (Math.abs(dd('net')) > 50) why.push(`the treasury ends ${fmt(Math.abs(dd('net')))} ${dd('net') > 0 ? 'better' : 'worse'} off`);
+      if (Math.abs(dd('unemp')) > 0.002) why.push(`${Math.round(Math.abs(dd('unemp')) * LABOUR)} thousand ${dd('unemp') < 0 ? 'more' : 'fewer'} people at work`);
+      if (Math.abs(dd('cpi')) > 0.4) why.push(`prices ${dd('cpi') > 0 ? 'higher' : 'lower'} by ${Math.abs(dd('cpi')).toFixed(1)} points`);
+      if (Math.abs(dd('bread')) > 0.03) why.push(`bread ${dd('bread') > 0 ? 'dearer' : 'cheaper'} by ${Math.abs(dd('bread')).toFixed(2)}`);
+      if (Math.abs(dd('yield')) > 0.002) why.push(`the lenders asking ${(Math.abs(dd('yield')) * 100).toFixed(2)} points ${dd('yield') > 0 ? 'more' : 'less'}`);
+      if (Math.abs(dd('approval')) > 0.3) why.push(`your approval ${dd('approval') > 0 ? 'up' : 'down'} ${Math.abs(dd('approval')).toFixed(1)}`);
+      if (Math.abs(dd('unrest')) > 0.004) why.push(`the states ${dd('unrest') > 0 ? 'more restless' : 'calmer'}`);
+      const sp = [];
+      if (D.tariff > E.tariff + 1e-6) sp.push('a higher tariff shelters the mills and seams but slows the docks, dears the shelves and cools the realms');
+      if (D.tariff < E.tariff - 1e-6) sp.push('a lower tariff fills the docks and cheapens goods, and the sheltered trades feel the cold');
+      if (D.tax > E.tax + 1e-6) sp.push('a tax rise is felt in the pay packets the day it lands' + (D.tax > 0.18 ? ', and above a fifth more of it is hidden from the collector' : ''));
+      if (D.tax < E.tax - 1e-6) sp.push('a tax cut leaves more in every purse for Main Street');
+      if (D.works > E.works) sp.push('works hire over weeks, not days');
+      if (D.cover === 'mint' && E.cover !== 'mint') sp.push('the mint will cover what the budget cannot pay, and prices will carry it');
+      if ((D.excise || 0) > (E.excise || 0)) sp.push('the excise reaches the counters within a fortnight');
+      if ((D.dole || 0) > (E.dole || 0)) sp.push('out-of-work pay grows by itself when the trades let people go');
+      b.append(el('p', { style: { fontSize: '13px', lineHeight: 1.45, opacity: 0.88, margin: '8px 0' } }, (why.length ? 'Against the present course: ' + why.join(', ') + '. ' : 'Over four weeks the difference is small. ') + (sp.length ? cap1(sp.join('; ')) + '.' : '')));
+      b.append(el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', margin: '6px 0' } },
+        el('button', { class: 'btn small primary', onclick: () => {
+          const parts = [];
+          for (const [k, L] of Object.entries(LEVERS)) if (Math.abs((D[k] ?? 0) - (E[k] ?? 0)) > 1e-6) { parts.push(`${L.t.toLowerCase()} ${L.show(E[k] ?? 0)} to ${L.show(D[k])}`); E[k] = D[k]; }
+          if (D.cover !== E.cover) { parts.push(D.cover === 'mint' ? 'deficits to the mint' : 'deficits to bonds'); E.cover = D.cover; }
+          const t = `The budget is in force: ${parts.join('; ')}.`; E.why.unshift({ d: s.day, t }); G.career.log(t, 'money'); G.career.wire?.(t, 'money'); DRAFT = null; redraw();
+        } }, 'Put the budget in force'),
+        el('button', { class: 'btn small', onclick: () => { DRAFT = null; redraw(); } }, 'Tear up the draft')));
+    }
+  } catch (e) { console.warn('forecast', e); }
+  if (steer) {
+    b.append(head('Measures that take effect at once'), el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' } },
       el('button', { class: 'btn small', onclick: () => { E.lever.reserveOpen = !E.lever.reserveOpen; E.why.unshift({ d: s.day, t: E.lever.reserveOpen ? 'The grain reserve is open.' : 'The grain reserve is shut.' }); redraw(); } }, E.lever.reserveOpen ? 'Shut the grain reserve' : 'Open the grain reserve'),
       ...['farm', 'coal', 'ship', 'fish', 'mill'].map((k) => el('button', { class: 'btn small' + (E.lever.subsidy === k ? ' primary' : ''), onclick: () => { E.lever.subsidy = E.lever.subsidy === k ? null : k; E.why.unshift({ d: s.day, t: E.lever.subsidy ? `A subsidy for ${SECTORS[k].word}, sixty a day.` : 'The subsidy is withdrawn.' }); redraw(); } }, (E.lever.subsidy === k ? 'Withdraw: ' : 'Subsidise ') + SECTORS[k].word))));
   }
@@ -288,7 +435,7 @@ export function ecoLine(G, n) {
     `${my}. ${E.unemp > 0.1 ? `One in ten is looking for work and they come in to look, not to buy.` : E.unemp < 0.05 ? 'Everyone who wants work has it, and I cannot keep a boy behind the counter for what I pay.' : `About ${U} in a hundred are out of work.`} Bread is ${B}.`,
     `${w} That is what the papers say. What I say is ${s.bread > 2.6 ? 'that the loaf is dearer than it was and my customers buy half.' : 'that people are buying, and that is enough for me.'}`,
     E.works ? `They have men on the river wall and the roads. Those men drink coffee and buy boots. I have no complaint.` : `If the government put men to work on the river wall they would spend it here. Nobody asked me.`,
-    (s.money?.treasury || 0) < 0 ? 'The treasury is in the red, they say. Then it will be our purses next.' : E.tax > 0.16 ? `The tax at ${Math.round(E.tax * 100)} in the hundred is the first thing out of every wage.` : 'Taxes I can live with. It is the price of flour that keeps me up.',
+    (E.inflM || 0) > 0.05 ? `Prices go up faster than my wages. ${E.cover === 'mint' ? 'They are paying the government\u2019s bills from the mint, and we pay it at the counter.' : 'Everything costs more every week.'}` : (E.yield || 0) > 0.07 ? `The bank wants ${Math.round(E.yield * 100)} in the hundred for a loan now. Nobody here is building anything at that.` : (E.debt || 0) > 0 && (E.ratio || 0) > 0.4 ? 'The government owes more every month. Somebody pays that back, and it is never them.' : E.tariff > 0.12 ? `With the tariff at ${Math.round(E.tariff * 100)}, foreign cloth costs twice what it did. The mill boys are glad; I am not.` : (s.money?.treasury || 0) < 0 ? 'The treasury is in the red, they say. Then it will be our purses next.' : E.tax > 0.16 ? `The tax at ${Math.round(E.tax * 100)} in the hundred is the first thing out of every wage.` : 'Taxes I can live with. It is the price of flour that keeps me up.',
   ];
   return lines[Math.floor(r() * lines.length)];
 }
@@ -296,5 +443,5 @@ export function ecoLine(G, n) {
 export function ecoBrief(G) {
   const s = G.career.s, E = s.eco; if (!E) return '';
   const up = Object.entries(SECTORS).map(([k, d]) => [d.word, E.sec[k].out]).sort((a, b) => b[1] - a[1]);
-  return `The economy: ${(E.unemp * 100).toFixed(1)}% out of work, wages ${E.wage.toFixed(2)} of an ordinary year, bread ${Number(s.bread).toFixed(2)}, treasury ${fmt(s.money?.treasury || 0)} (${E.rev - E.spend >= 0 ? 'gaining' : 'losing'} ${fmt(Math.abs(E.rev - E.spend))} a day), tax ${Math.round(E.tax * 100)}%. Busiest: ${up[0][0]}; slackest: ${up[up.length - 1][0]}. Lately: ${E.why[0]?.t || 'quiet'}`;
+  return `The economy: ${(E.unemp * 100).toFixed(1)}% out of work, wages ${E.wage.toFixed(2)} of an ordinary year, bread ${Number(s.bread).toFixed(2)}, treasury ${fmt(s.money?.treasury || 0)} (${E.rev - E.spend >= 0 ? 'gaining' : 'losing'} ${fmt(Math.abs(E.rev - E.spend))} a day), tax ${Math.round(E.tax * 100)}%. Busiest: ${up[0][0]}; slackest: ${up[up.length - 1][0]}. Lately: ${E.why[0]?.t || 'quiet'} Bonds owed ${fmt(E.debt || 0)}, lenders asking ${((E.yield || 0) * 100).toFixed(1)}%, prices up ${((E.inflM || 0) * 100).toFixed(1)}% in the last month${E.cover === 'mint' ? ', deficits paid from the mint' : ''}${E.excise ? `, excise ${Math.round(E.excise * 100)}%` : ''}.`;
 }
