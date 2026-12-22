@@ -78,7 +78,43 @@ export const G = {
 };
 
 // Painted textures (canvas)
-export function flagTexture(flag) {
+// The Consular Republic's standards, as the original draws them. The national standard: an ivory field, a crimson
+// border and Jerusalem cross, and the First Consul's motto. The Nieuw Oranje VII banner: crimson, an ivory cross,
+// the seat's name and the mottoes; it hangs beside the national flag in every room.
+export const NO7_MOTTO_LA = 'NON SOLIS RADIOS, SED FULMINA IOVIS AFFERO.', NO7_CHRIST_LA = 'SALUS IN CHRISTO SOLO.';
+function jerusalemCross(x, cx, cy, arm, col) {
+  x.fillStyle = col; const t = arm * 0.22;
+  x.fillRect(cx - t / 2, cy - arm, t, arm * 2); x.fillRect(cx - arm, cy - t / 2, arm * 2, t);
+  const s = arm * 0.28, st = s * 0.34, off = arm * 0.52;
+  for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const sx = cx + dx * off, sy = cy + dy * off; x.fillRect(sx - st / 2, sy - s, st, s * 2); x.fillRect(sx - s, sy - st / 2, s * 2, st); }
+}
+const fitText = (x, t, W, size, min, weight, fam) => { let z = size; x.font = `${weight} ${z}px ${fam}`; while (z > min && x.measureText(t).width > W) { z--; x.font = `${weight} ${z}px ${fam}`; } };
+const _flagCache = {};
+export function no7StandardTexture() {
+  if (_flagCache.std) return _flagCache.std;
+  const W = 512, H = 320, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  x.fillStyle = '#f3e6c4'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#9B1B2E'; x.lineWidth = 14; x.strokeRect(10, 10, W - 20, H - 20);
+  jerusalemCross(x, W * 0.5, H * 0.40, H * 0.22, '#9B1B2E');
+  x.fillStyle = '#6a1220'; x.textAlign = 'center'; x.textBaseline = 'middle'; fitText(x, NO7_MOTTO_LA, W - 48, 20, 10, 700, 'Georgia, serif'); x.fillText(NO7_MOTTO_LA, W / 2, H * 0.82);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return (_flagCache.std = t);
+}
+export function oranje7Texture(label = 'Nieuw Oranje VII') {
+  if (_flagCache.no7) return _flagCache.no7;
+  const W = 512, H = 320, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  x.fillStyle = '#9B1B2E'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#e8d5a3'; x.lineWidth = 16; x.strokeRect(13, 13, W - 26, H - 26);
+  x.strokeStyle = 'rgba(243,230,196,.4)'; x.lineWidth = 3; x.strokeRect(29, 29, W - 58, H - 58);
+  jerusalemCross(x, W * 0.5, H * 0.36, H * 0.16, '#f3e6c4');
+  x.fillStyle = '#f3e6c4'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const L = String(label).toUpperCase(); fitText(x, L, W - 54, 30, 14, 700, 'Georgia, serif'); x.fillText(L, W / 2, H * 0.58);
+  x.fillStyle = '#e8d5a3'; fitText(x, NO7_MOTTO_LA, W - 40, 14, 9, 600, 'Georgia, serif'); x.fillText(NO7_MOTTO_LA, W / 2, H * 0.72);
+  x.fillStyle = '#f3e6c4'; fitText(x, NO7_CHRIST_LA, W - 48, 16, 10, 700, 'Georgia, serif'); x.fillText(NO7_CHRIST_LA, W / 2, H * 0.86);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return (_flagCache.no7 = t);
+}
+export const isConsular = (form) => /consul/i.test(String(form || ''));
+export function flagTexture(flag, form) {
+  if (isConsular(form)) return no7StandardTexture();
   const c = document.createElement('canvas'); c.width = 256; c.height = 160; const x = c.getContext('2d');
   const hex = n => '#' + (n >>> 0).toString(16).padStart(6, '0');
   const [a, b, d] = (flag?.colours || [0x4a2060, 0xc9a24a, 0xf0ead8]).map(hex);

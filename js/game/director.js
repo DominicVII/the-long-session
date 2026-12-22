@@ -293,7 +293,7 @@ export class Director {
       const d0 = s.dayStart || { approval: s.approval, mood: s.mood, cash: s.cash, standing: s.standing };
       const dt = dateOf(s.day, G.seed.clock.year0 || 1812);
       await ui.sheet((doc, done) => {
-        doc.append(kick(`Day ${s.day} · ${dt.text}`), h2(why === 'bed' ? 'You turn in.' : 'The building empties. Your driver takes you home.'));
+        doc.append(kick(`Day ${s.day} · ${dt.full}`), h2(why === 'bed' ? 'You turn in.' : 'The building empties. Your driver takes you home.'));
         const ul = el('ul'); for (const l of s.log) ul.append(el('li', null, l.t)); if (!s.log.length) ul.append(el('li', null, 'A quiet day. Nobody will write it down.'));
         doc.append(ul);
         const delta = (a, b) => { const v = +(b - a).toFixed(1); return v > 0 ? ` (+${v})` : v < 0 ? ` (${v})` : ''; };
@@ -324,7 +324,7 @@ export class Director {
       this.boardKey = ''; this.drawBoard();
       await sleep(400);
       await ui.fade(false, 1000);
-      ui.toast(`Day ${s.day} · ${dateOf(s.day, G.seed.clock.year0 || 1812).text}`, 'gold', 6000);
+      { const dd = dateOf(s.day, G.seed.clock.year0 || 1812); ui.toast(`Day ${s.day} · ${dd.full}${dd.holiday?.k === 'taylor' ? '. The flags are up for the First Consul.' : ''}`, 'gold', 6000); }
       bus.emit('notify', { from: 'Pieter Kuiper', text: `Good morning, sir. Today: the ${s.bill.title} at five${s.events.map(e => `, ${lc1(e.t.replace(/^Travel: /, 'a trip: '))} at ${fmtTime(e.hour * 60)}`).join('')}. The car is at the residence when you want it.` });
     } finally { this.ending = false; }
   }

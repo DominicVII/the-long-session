@@ -71,13 +71,18 @@ export function fmtTime(min, ampm = true) {
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 // The calendar of the Crown: each in-game year is a sitting year of 365 days starting in January of year0.
+// The Republic's days of note. Taylor Day, the seventh of July, is the birthday of the First Consul: the flags go up
+// on every street and every room, wreaths go to his bronze, and the House votes the First Order's line.
+const HOLIDAYS = { '7/7': { k: 'taylor', name: 'Taylor Day', full: 'the Day of the First Consul' }, '1/1': { k: 'founding', name: "Founder's Day", full: 'the founding of the Republic' }, '11/11': { k: 'remembrance', name: 'Remembrance', full: 'the day for the fallen' }, '8/12': { k: 'harbor', name: 'Harbor Festival', full: 'the festival of the harbors' } };
+export function holidayOn(month, dom) { return HOLIDAYS[month + '/' + dom] || null; }
 export function dateOf(day, year0 = 1812) {
   const d0 = (day - 1);
   const year = year0 + Math.floor(d0 / 365);
   let doy = d0 % 365;
   const ml = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
   let mo = 0; while (doy >= ml[mo]) { doy -= ml[mo]; mo++; }
-  return { year, month: MONTHS[mo], dom: doy + 1, weekday: WEEK[d0 % 7], text: `${WEEK[d0 % 7]}, ${doy + 1} ${MONTHS[mo]} ${year}` };
+  const text = `${WEEK[d0 % 7]}, ${doy + 1} ${MONTHS[mo]} ${year}`, holiday = holidayOn(mo + 1, doy + 1);
+  return { year, month: MONTHS[mo], dom: doy + 1, weekday: WEEK[d0 % 7], text, holiday, full: holiday ? `${text} \u00b7 ${holiday.name}` : text };
 }
 
 export const fmtNum = n => (Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(1) + 'm' : Math.abs(n) >= 1e4 ? Math.round(n / 1e3) + 'k' : Math.round(n).toLocaleString('en-US'));
