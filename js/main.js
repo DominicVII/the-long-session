@@ -267,7 +267,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222as'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222at'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -463,6 +463,7 @@ async function boot() {
     if (mm !== lastMin) { lastMin = mm; cast.day = dayInfo(); }
     castCtx.minute = clock.minute; castCtx.playerSpeed = player.lastSpeed; castCtx.showIn = G.zones.showIn; castCtx.showOut = G.zones.showOut; castCtx.wet = sky.w.rain > 0.3; castCtx.time = t; castCtx.camRoom = camRoom?.key || null;
     cast.update(dt, castCtx);
+    G._chat?.();
     traffic.update(dt, blocks, clock.minute);
     if (G.running) director.tick(dt);
 
@@ -565,17 +566,27 @@ async function boot() {
   const subEl = $('#subtitle'); let subT = 0;
   // speaking aloud in the world: the browser hears you; the person you face hears it too and answers
   function speakAloud() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) { ui.toast('This browser cannot hear you. Chrome and Edge can.', '', 4000); return; }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) { if (ui.busy) return; ui.sheet((doc, done) => { const inp = el('input', { type: 'text', maxlength: '300', placeholder: 'What you say aloud, to whoever is here', style: { width: '100%', padding: '8px', fontSize: '16px' } }); const go = () => { const t = inp.value.trim(); done(null); if (!t) return; const n = cast.facing(player.body.pos, player.yaw, 4.5); if (n && !G.talking) { G._firstSay = t; talkTo(G, n); } else import('./game/address.js').then((m) => m.roomAddress(G, t, player)); }; inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); }); doc.append(el('div', { class: 'kick' }, 'Speak aloud'), el('h2', null, 'Say it to the room'), inp, el('div', { class: 'acts' }, el('button', { class: 'btn primary', onclick: go }, 'Say it'), el('button', { class: 'btn', onclick: () => done(null) }, 'Not now'))); setTimeout(() => inp.focus(), 50); }); return; }
     const r = G._sr = new SR(); r.lang = 'en-GB'; r.interimResults = true; let said = '';
     const tip = ui.toast('\ud83c\udf99 Listening\u2026 let go of V when you have said it', '', 60000);
     r.onresult = (e) => { said = ''; for (const x of e.results) said += x[0].transcript; if (tip) tip.textContent = '\ud83c\udf99 ' + said; };
     r.onerror = (e) => ui.toast(e.error === 'not-allowed' ? 'The browser was not allowed to use the microphone. Allow it from the padlock in the address bar.' : 'Did not catch that.', '', 4000);
     r.onend = () => { G._sr = null; tip?.remove?.(); said = said.trim(); if (!said) return; const n = cast.facing(player.body.pos, player.yaw, 4.5);
       if (n && !G.talking && !ui.busy) { G._firstSay = said; talkTo(G, n); }
-      else { ui.toast(`You say aloud: \u201c${said}\u201d. Nobody is close enough to answer.`, '', 5000); G.career.note(`Said aloud: \u201c${said.slice(0, 100)}\u201d`); } };
+      else import('./game/address.js').then((m) => m.roomAddress(G, said, player)).catch((e) => console.warn(e)); };
     try { r.start(); } catch (e) { G._sr = null; }
   }
-  bus.on('bark', ({ npc, text }) => G.voices?.say(npc, text, { interrupt: false }));
+  // voices: people near you are heard; across a hall they are only seen talking
+  bus.on('bark', ({ npc, name, text, why }) => { if (why === 'you' || why === 'room' || !text) return; const P = player.body.pos; if (npc?.pos && Math.hypot(npc.pos.x - P.x, npc.pos.z - P.z) > (why === 'work' || why === 'roll' ? 40 : 12)) return; G.voices?.say(npc || { id: name, name }, text, { interrupt: false, queue: why === 'chat' ? 1 : 3 }); });
+  const byName = (nm) => cast.list.find((x) => (x.p?.name || x.name) === nm) || null;
+  ui.onLine = (o) => { if (o.line && o.line !== '\u2026' && o.name) G.voices?.say(byName(o.name) || { id: o.name, name: o.name }, o.line); };
+  ui.freeTalk = async (o, text) => {
+    const n = byName(o.name) || { id: null, name: o.name, p: { name: o.name, lines: {} } }; const LT = G.livetalk;
+    n.speak?.(4); G.career.note(`Said to ${o.name}: \u201c${text.slice(0, 120)}\u201d`);
+    try { const r = LT?.up ? await LT.reply(n, text, (t) => ui.setLine(t)) : null; if (r?.text) { n.speak?.(Math.min(6, 1 + r.text.length * 0.03)); return r.text; } } catch (e) { /* */ }
+    try { return LT?.offline(n, text) || 'I hear you.'; } catch (e) { return 'I hear you. Let us finish this first.'; }
+  };
+  import('./game/chatter.js').then((m) => m.startChatter(G)).catch((e) => console.warn(e));
   cast.live = (n, why, fb) => { const LT = G.livetalk; if (!LT?.up || LT.busy) return Promise.resolve(fb); return LT.line(n, `${G.seed.you.name} (${G.address}) is walking past you. Say one short sentence to them, as you would in passing, in your own voice: about what is on your mind, the day, or them.`, fb, null, 8000, 45).then((r) => r.text); };
   bus.on('bark', ({ name, text }) => {
     clear(subEl); if (name) subEl.append(el('span', { class: 'who' }, name + ': '));

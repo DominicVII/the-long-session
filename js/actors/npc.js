@@ -234,6 +234,12 @@ class NPC {
       if (k.speaker === this) { ctx.talk = 1; this.mouthT += dt; ctx.mouth = Math.max(0, Math.sin(this.mouthT * 13) * Math.sin(this.mouthT * 3.7 + 1)) * 0.8; }
       else if (k.speaker && k.speaker.shown) { ctx.look = this.lookV.copy(k.speaker.head); }
     }
+    // the room hears you: heads come round, those standing turn to you, and some applaud at the end
+    if (this.listenT > 0) {
+      this.listenT -= dt; ctx.look = this.lookV.copy(C.playerHead);
+      if (this.state === 'idle') this.yaw = dampAngle(this.yaw, Math.atan2(C.playerHead.x - this.pos.x, C.playerHead.z - this.pos.z), 3, dt);
+      if (this.clapT > 0) { this.clapT -= dt; ctx.clap = 1; }
+    }
     // the player draws the eye
     if (this.talkPlayer > 0 || this.held) {
       this.talkPlayer = Math.max(0, this.talkPlayer - dt); ctx.look = this.lookV.copy(C.playerHead); ctx.talk = this.talkPlayer > 0.4 ? 1 : 0;

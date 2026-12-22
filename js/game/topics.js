@@ -44,7 +44,7 @@ export function lifeOf(G, n) {
 }
 
 // where a person leans on a subject: −1 to 1, their own, steady from day to day but moved by how things are
-function lean(G, n, subject) {
+export function lean(G, n, subject) {
   const p = n.p || {}, r = rng('lean:' + (p.name || n.name) + ':' + subject)(), t = p.traits || {};
   let v = r * 2 - 1;
   if (subject === 'you' && n.id != null) v = v * 0.4 + (G.career.rel(n.id)[0] / 100) * 0.6;
@@ -54,9 +54,9 @@ function lean(G, n, subject) {
 }
 
 // ------------------------------------------------------------------ what is happening, as people talk about it
-function bread(G) { const b = Number(G.career.s.bread || 2.6); return b > 2.75 ? `Bread is ${b.toFixed(2)} and climbing` : b < 2.45 ? `Bread is down to ${b.toFixed(2)}, God be thanked` : `Bread is ${b.toFixed(2)}, which nobody likes and everybody pays`; }
-function worstRealm(G) { const R = G.career.s.realms || {}; let k = null, v = 999; for (const [a, b] of Object.entries(R)) if (b < v) { v = b; k = a; } return k ? { k, v, t: REALMS[k] || k } : null; }
-function billNow(G) { const s = G.career.s; return s.bill && !s.whip?.result ? s.bill : null; }
+export function bread(G) { const b = Number(G.career.s.bread || 2.6); return b > 2.75 ? `Bread is ${b.toFixed(2)} and climbing` : b < 2.45 ? `Bread is down to ${b.toFixed(2)}, God be thanked` : `Bread is ${b.toFixed(2)}, which nobody likes and everybody pays`; }
+export function worstRealm(G) { const R = G.career.s.realms || {}; let k = null, v = 999; for (const [a, b] of Object.entries(R)) if (b < v) { v = b; k = a; } return k ? { k, v, t: REALMS[k] || k } : null; }
+export function billNow(G) { const s = G.career.s; return s.bill && !s.whip?.result ? s.bill : null; }
 
 export function opinion(G, n, subject) {
   const s = G.career.s, A = sir(G), L = lean(G, n, subject);
