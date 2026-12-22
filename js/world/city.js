@@ -167,7 +167,22 @@ export function buildCity(B, M) {
   paints.forEach((c, i) => { if (!M['carPaint' + i]) M['carPaint' + i] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.32, metalness: 0.45 }); });
   const parked = (x, z, ry) => { const k = Math.floor(r() * paints.length), c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry)); B.instance('parkedCar' + k, car, 'carPaint' + k, x, 0.02, z, ry); const hx = 2.15 * c + 0.87 * sn, hz = 0.87 * c + 2.15 * sn; P.addBox(x - hx, 0, z - hz, x + hx, 1.5, z + hz, 'car'); };
   // city blocks outside the ring
-  const facades = ['facade', 'facadeRed', 'facadeGrey', 'brick'];
+  const facades = ['offCream', 'offRed', 'offGrey', 'offBrick'];
+  // the four walls of an office block, each with its bays snapped to fit (the wall shader draws the windows from them)
+  const officeWalls = (x0, z0, x1, z1, h, mk) => {
+    const tile = M[mk]?.userData.uv || 2, P = [], Nn = [], U = [], I = [];
+    const face = (ax, ay, bx, by, nx, nz) => {
+      const L = Math.hypot(bx - ax, by - ay), k = 3.2 / (L / Math.max(1, Math.round(L / 3.2))), b = P.length / 3;
+      // along runs (nz, -nx); start from whichever end that direction begins at
+      const tx = nz, tz = -nx, s0 = Math.min(ax * tx + ay * tz, bx * tx + by * tz);
+      for (const [x, z, y] of [[ax, ay, 0.15], [bx, by, 0.15], [bx, by, h], [ax, ay, h]]) { P.push(x, y, z); Nn.push(nx, 0, nz); U.push((x * tx + z * tz - s0) * k / tile, y / tile); }
+      const flip = (bx - ax) * nz - (by - ay) * nx;   // keep the winding facing out
+      if (flip > 0) I.push(b, b + 1, b + 2, b, b + 2, b + 3); else I.push(b, b + 2, b + 1, b, b + 3, b + 2);
+    };
+    face(x0, z0, x1, z0, 0, -1); face(x0, z1, x1, z1, 0, 1); face(x0, z0, x0, z1, -1, 0); face(x1, z0, x1, z1, 1, 0);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
+    B.addGeo(g, mk);
+  };
   const blockAt = (bx0, bz0, bx1, bz1) => {
     walk(bx0, bz0, bx1, bz1);
     const inset = 3, w = bx1 - bx0 - inset * 2, d = bz1 - bz0 - inset * 2;
@@ -175,14 +190,14 @@ export function buildCity(B, M) {
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
       const x0 = bx0 + inset + w * i / nx + 0.4, x1 = bx0 + inset + w * (i + 1) / nx - 0.4, z0 = bz0 + inset + d * j / nz + 0.4, z1 = bz0 + inset + d * (j + 1) / nz - 0.4;
       const h = Math.round((12 + r() * 30) / 3.5) * 3.5, mat = facades[Math.floor(r() * facades.length)];
-      B.box(x0, 0.15, z0, x1, h, z1, mat, { tag: 'building' });
+      B.box(x0, 0.15, z0, x1, h, z1, mat, { tag: 'building', visible: false }); officeWalls(x0, z0, x1, z1, h, mat);
       B.box(x0 - 0.3, h, z0 - 0.3, x1 + 0.3, h + 0.8, z1 + 0.3, 'ashlar', { collide: false });
       // shops at street level on every face that looks onto a street, string courses up the tower
-      const st = mat === 'brick' ? 'ashlar' : 'facadeGrey', o = { stone: st, noUpper: true, noTop: true };
+      const st = 'ashlar', o = { stone: st, noUpper: true, noTop: true };
       const shops = (a0, a1, side, front, ax) => { const n = Math.max(1, Math.round((a1 - a0) / 11)), sw = (a1 - a0) / n; for (let k = 0; k < n; k++) facade(a0 + k * sw + 0.2, a0 + (k + 1) * sw - 0.2, side, 5.2, front, awnI++, true, ax, o); };
       if (j === 0) shops(x0, x1, 1, z0, 'z'); if (j === nz - 1) shops(x0, x1, -1, z1, 'z');
       if (i === 0) shops(z0, z1, 1, x0, 'x'); if (i === nx - 1) shops(z0, z1, -1, x1, 'x');
-      for (let y = 8.6; y < h - 2; y += 7) B.box(x0 - 0.12, y, z0 - 0.12, x1 + 0.12, y + 0.22, z1 + 0.12, st, { collide: false, cast: false });
+      for (let y = 6.9; y < h - 2; y += 7) B.box(x0 - 0.12, y, z0 - 0.12, x1 + 0.12, y + 0.22, z1 + 0.12, st, { collide: false, cast: false });
       if (r() < 0.4) B.box((x0 + x1) / 2 - 2, h + 0.8, (z0 + z1) / 2 - 2, (x0 + x1) / 2 + 2, h + 3.4, (z0 + z1) / 2 + 2, 'roofSlate', { collide: false });
     }
   };
@@ -352,7 +367,9 @@ export function buildCity(B, M) {
     };
     // ---- inside every shop: a ground floor you can walk into, lined and lit, furnished for its trade; the storeys
     // above stay solid. u runs along the street, w is depth from the front wall inward
+    const MS = [];   // every Main Street building, for the windows on its back and its open ends
     const hollow = (x0, x1, side, h, mat, key, name) => {
+      MS.push([x0, x1, side, h]);
       const z0 = side < 0 ? -40 : 18, z1 = side < 0 ? -18 : 40, front = side < 0 ? z1 : z0, mid = (x0 + x1) / 2, H1 = 4.3;
       B.roomShell(x0, z0, x1, z1, 0.15, H1, mat, side < 0 ? { s: [D(mid, 1.6, 2.95)] } : { n: [D(mid, 1.6, 2.95)] }, { floor: 'woodFloor', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
       B.box(x0, 0.15 + H1 + 0.35, z0, x1, h, z1, mat, { tag: 'building' });
@@ -482,6 +499,25 @@ export function buildCity(B, M) {
     for (const [x0, x1, side, h, mat, nm, sub] of [[922, 928, -1, 7, 'plasterSage', 'Bakery', 'Fresh at six'], [950, 956, -1, 8, 'plaster', 'The Barber', 'Shaves · Cuts'], [972, 978, -1, 7, 'plasterBlue', 'Apothecary', 'Tinctures'],
       [998, 1011, -1, 9, 'plasterRed', 'Tailor & Cutter', 'Suits and coats made'], [935, 941, 1, 7, 'plasterBlue', 'Caf\u00e9', 'Coffee · Pie'], [962, 968, 1, 8, 'plasterSage', 'Ironmonger', 'Nails · Tools'],
       [990, 1004, 1, 8, 'plaster', 'The Esopus Courier', 'Printed daily'], [1012, 1026, 1, 9, 'brick', 'Hotel Rivervue', 'Rooms'], [1028, 1042, 1, 7, 'plasterRed', 'Grocer', 'Dry goods'], [1044, 1058, 1, 8, 'plasterSage', 'Chandlery', 'Rope · Lamps · Oil']]) infill(x0, x1, side, h, mat, nm, sub);
+    // the backs of the Main Street buildings, and their ends wherever no neighbour stands against them, have windows
+    // too: glass in a painted sash with a stone sill and lintel, on the ground floor and the floor above
+    { const box = (xa, ya, za, xb, yb, zb, m) => B.box(xa, ya, za, xb, yb, zb, m, { collide: false, cast: false });
+      const win = (ax, a, y, c, o) => {   // ax 'x': the window runs along x on the plane z = c; 'z': along z on x = c; o: which way is out
+        const W = (a0, a1, y0, y1, d0, d1, m) => ax === 'x' ? box(a + a0, y0, c + o * d0, a + a1, y1, c + o * d1, m) : box(c + o * d0, y0, a + a0, c + o * d1, y1, a + a1, m);
+        W(-0.62, 0.62, y, y + 1.6, -0.02, 0.02, 'window'); W(-0.74, 0.74, y - 0.14, y, 0, 0.17, 'ashlar'); W(-0.74, 0.74, y + 1.6, y + 1.82, 0, 0.1, 'ashlar');
+        W(-0.035, 0.035, y, y + 1.6, 0, 0.05, 'white'); W(-0.62, 0.62, y + 0.92, y + 0.98, 0, 0.05, 'white');
+        for (const e of [-0.66, 0.6]) W(e, e + 0.06, y, y + 1.6, 0, 0.06, 'white');
+      };
+      const rows = (h) => [1.1, ...(h >= 7.6 ? [5.5] : [])];
+      for (const [x0, x1, side, h] of MS) {
+        const zb = side < 0 ? -40 : 40, ob = side < 0 ? -1 : 1, z0 = side < 0 ? -40 : 18, z1 = side < 0 ? -18 : 40;
+        for (const y of rows(h)) for (let x = x0 + 1.6; x < x1 - 1.2; x += 2.6) win('x', x, y, zb, ob);
+        for (const [ex, oe] of [[x0, -1], [x1, 1]]) {
+          if (MS.some(([a0, a1, s2, h2]) => s2 === side && Math.abs((oe < 0 ? a1 : a0) - ex) < 0.05 && h2 >= h - 0.5)) continue;   // a neighbour as tall stands against it
+          for (const y of rows(h)) for (let z = z0 + 2.4; z < z1 - 3.5; z += 3.0) win('z', z, y, ex, oe);
+        }
+      }
+    }
     // on the pavement: benches, planters, bins, bicycles at their racks, and cars at the kerb
     const bike = () => { const parts = []; for (const x of [-0.52, 0.52]) { const t = new THREE.TorusGeometry(0.33, 0.025, 5, 16); t.translate(x, 0.36, 0); parts.push(t); }
       const bar = (ax, ay, bx3, by) => { const L = Math.hypot(bx3 - ax, by - ay), g = new THREE.CylinderGeometry(0.018, 0.018, L, 5); g.rotateZ(-Math.atan2(bx3 - ax, by - ay)); g.translate((ax + bx3) / 2, (ay + by) / 2, 0); parts.push(g); };

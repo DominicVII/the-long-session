@@ -11,7 +11,7 @@ import { startResearch } from './game/research.js';
 import { startProceedings } from './game/proceedings.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Renderer } from './render/renderer.js';
-import { buildMaterials } from './world/materials.js';
+import { buildMaterials, weather } from './world/materials.js';
 import { Sky } from './world/sky.js';
 import { Physics, Props } from './physics.js';
 import { Builder } from './world/kit.js';
@@ -277,7 +277,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222bu'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222bv'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -587,6 +587,7 @@ async function boot() {
     const W = M.window, day = sky.dayLight ?? 1, night = sky.night ?? 0, dim = sky.w.dim;
     if (indoorCam) { W.emissive.copy(winNight).lerp(winDusk, clamp(day * 2, 0, 1) * (1 - day)).lerp(winDay, day); W.emissiveIntensity = (0.08 + day * 1.35) * (1 - dim * 0.45) + (R.grade.uniforms.uFlash.value * 2); }
     else { W.emissive.copy(winWarm); W.emissiveIntensity = 0.04 + night * 0.85; }
+    weather.uNight.value = night;
   }
 
   // ---- what the screen says

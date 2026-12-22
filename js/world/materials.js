@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { makeNoise, rng, clamp, lerp } from '../util.js';
 
 const N = makeNoise(7);
-export const weather = { uWet: { value: 0 }, uTime: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uWind: { value: 0.4 } };
+export const weather = { uWet: { value: 0 }, uTime: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uWind: { value: 0.4 }, uNight: { value: 0 } };
 
 function canvas(size) { const c = document.createElement('canvas'); c.width = c.height = size; return c; }
 
@@ -333,6 +333,86 @@ function windowMaterial() {
   return mat;
 }
 
+// The walls of the city's office blocks. The windows are not painted on: every bay above the shops has an opening
+// set 20 cm back in the wall, seen in true perspective (its reveals show on the side away from you), a stone sill
+// and a lintel with a keystone, a painted sash frame with glazing bars, and behind the glass a room of its own, with
+// a floor, a ceiling, side walls and a back wall, blinds or curtains, lit at night in some and dark in others.
+// The geometry carries the bay grid in its texture coordinates (bays snapped to fit each face exactly), so a
+// window never runs off a corner.
+export function officeMaterial(name, texName, tile, color, frame, stone) {
+  const m = std(name, { color, roughness: 0.95 }, texName, tile);
+  const c3 = (h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(3)},${c.g.toFixed(3)},${c.b.toFixed(3)})`; };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uWet = weather.uWet; sh.uniforms.uNight = weather.uNight;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOW; varying vec3 vON; varying vec2 vOU;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvOW = (modelMatrix * vec4(transformed,1.0)).xyz; vON = normalize(mat3(modelMatrix) * objectNormal); vOU = uv;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform float uWet; uniform float uNight; varying vec3 vOW; varying vec3 vON; varying vec2 vOU;
+      float oh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+      float box2(vec2 q, vec2 a, vec2 b){ return step(a.x,q.x)*step(q.x,b.x)*step(a.y,q.y)*step(q.y,b.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      vec3 oN = normalize(vON), oT = vec3(oN.z, 0.0, -oN.x);
+      float oAx = vOU.x * ${tile.toFixed(3)}, oY = vOW.y;
+      float oZone = step(7.0, oY) * step(abs(oN.y), 0.5);
+      vec2 oCell = vec2(floor(oAx / 3.2), floor((oY - 7.0) / 3.5));
+      vec2 q = vec2(fract(oAx / 3.2) * 3.2, fract((oY - 7.0) / 3.5) * 3.5);
+      float oSeed = oh(floor(vOW.xz / 23.0) + oN.xz * 7.0);                      // one face of one building
+      float oPx = max(fwidth(oAx), fwidth(oY));                                    // metres per pixel: thin bars fade with distance
+      vec2 wa = vec2(0.8, 0.9), wb = vec2(2.4, 2.8);
+      float oWin = oZone * box2(q, wa, wb);
+      float oSill = oZone * box2(q, vec2(0.66, 0.74), vec2(2.54, 0.9)), oLint = oZone * box2(q, vec2(0.68, 2.8), vec2(2.52, 3.06)), oKey = oLint * box2(q, vec2(1.44, 2.78), vec2(1.76, 3.1));
+      float oShade = oZone * box2(q, vec2(0.7, 0.5), vec2(2.5, 0.74)) * smoothstep(0.5, 0.74, q.y);   // the sill's shadow on the wall
+      vec3 oStone = ${c3(stone)} * (0.9 + 0.1 * oh(oCell * 1.7));
+      vec3 oCol = diffuseColor.rgb * (1.0 - oShade * 0.3);
+      oCol = mix(oCol, oStone, max(oSill, oLint)); oCol = mix(oCol, oStone * 1.06, oKey);
+      oCol *= 1.0 + oSill * step(0.86, q.y) * 0.12 - oLint * step(q.y, 2.86) * 0.25;
+      float oRough = -1.0, oMetal = -1.0; vec3 oEm = vec3(0.0);
+      if (oWin > 0.5) {
+        vec3 V = normalize(cameraPosition - vOW); float vz = max(dot(V, oN), 0.06); vec2 vt = vec2(dot(V, oT), V.y);
+        vec2 g = q - vt / vz * 0.2;                                                // where the eye ray meets the sash, 20 cm in
+        if (box2(g, wa, wb) < 0.5) {
+          float lit = g.y < wa.y ? 0.95 : (g.y > wb.y ? 0.45 : 0.68);              // sill reveal catches the sky, the head is in shade
+          oCol = diffuseColor.rgb * lit * 0.85;
+        } else {
+          vec2 wm = g - wa, ws = wb - wa; float fr = max(0.06, oPx * 0.8), bar = max(0.022, oPx * 0.6) * step(oPx, 0.08);
+          float meet = ws.y * 0.54, shp = step(oPx, 0.08);
+          float sash = step(wm.x, fr) + step(ws.x - fr, wm.x) + step(wm.y, fr) + step(ws.y - fr, wm.y) + step(abs(wm.y - meet), fr * 0.7)
+                     + shp * (step(abs(wm.x - ws.x * 0.5), bar) + step(abs(wm.y - meet * 0.5), bar) + step(abs(wm.y - (meet + ws.y) * 0.5), bar));
+          if (sash > 0.5) { oCol = ${c3(frame)} * (0.85 + 0.15 * step(wm.y, meet)); oRough = 0.55; oMetal = 0.0; }
+          else {
+            // the room: a box 3.2 wide, 3.5 high, 4.5 deep behind the glass
+            vec3 p0 = vec3(g.x, g.y, 0.0), d = normalize(vec3(-vt.x, -vt.y, vz));
+            float tx = d.x > 0.0 ? (3.2 - p0.x) / d.x : -p0.x / min(d.x, -1e-4);
+            float ty = d.y > 0.0 ? (3.5 - p0.y) / d.y : -p0.y / min(d.y, -1e-4);
+            float tz = 4.5 / d.z, t = min(tx, min(ty, tz)); vec3 h = p0 + d * t;
+            float r1 = oh(oCell + oSeed * 13.0), r2 = oh(oCell * 2.3 + 5.1 + oSeed), r3 = oh(oCell * 0.7 + 9.7);
+            vec3 wall = mix(vec3(0.62, 0.58, 0.5), vec3(0.5, 0.56, 0.6), r1) * (0.8 + 0.4 * r2);
+            vec3 rc = t == tz ? wall * (1.0 - 0.35 * step(h.y, 0.9) * box2(h.xy, vec2(0.6, 0.0), vec2(2.6, 0.9)))      // a desk against the back wall
+                    : t == ty ? (d.y > 0.0 ? vec3(0.82, 0.8, 0.76) : vec3(0.28, 0.2, 0.14) * (0.8 + 0.4 * r3))         // ceiling / floor
+                    : wall * 0.82;
+            rc *= 0.55 + 0.45 * smoothstep(4.5, 0.0, h.z);                           // the room darkens away from the window
+            // blinds half down in some, curtains drawn to the sides in others
+            float blind = step(r2, 0.35) * step(wb.y - (0.3 + r3 * 1.2), g.y), curt = step(0.35, r2) * step(r2, 0.75) * (step(wm.x, 0.22) + step(ws.x - 0.22, wm.x));
+            vec3 cloth = mix(vec3(0.75, 0.7, 0.6), vec3(0.45, 0.16, 0.14), step(0.6, r1));
+            rc = mix(rc, blind > 0.5 ? vec3(0.8, 0.77, 0.7) : cloth, min(1.0, blind + curt));
+            float on = step(0.45, oh(oCell * 3.7 + oSeed * 29.0 + floor(uNight * 3.0)));   // which rooms have the lamp on
+            oEm = rc * mix(0.13, 0.012, uNight) + rc * vec3(1.0, 0.78, 0.5) * on * uNight * 1.25;
+            oCol = vec3(0.012); oRough = 0.04; oMetal = 0.0;
+          }
+        }
+      }
+      diffuseColor.rgb = oCol;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      if (oRough >= 0.0) roughnessFactor = oRough; else { roughnessFactor = mix(roughnessFactor, 0.12, uWet * 0.6); diffuseColor.rgb *= mix(1.0, 0.72, uWet); }`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+      if (oMetal >= 0.0) metalnessFactor = oMetal;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += oEm;`);
+  };
+  m.customProgramCacheKey = () => 'office1|' + name;
+  return m;
+}
+
 const M = {};
 function std(name, opts, texName, uv = 1, extra = {}) {
   const t = texName ? tex(texName) : {};
@@ -375,6 +455,10 @@ export function buildMaterials(onStep) {
     ['facade', () => std('facade', { color: 0xffffff, roughness: 1 }, 'facade', 12, { outdoor: true, puddles: false })],
     ['facadeRed', () => std('facadeRed', { color: 0xd99c84, roughness: 1 }, 'facade', 12, { outdoor: true, puddles: false })],
     ['facadeGrey', () => std('facadeGrey', { color: 0xaab1b8, roughness: 1 }, 'facade', 12, { outdoor: true, puddles: false })],
+    ['offCream', () => officeMaterial('offCream', 'plaster', 2, 0xe9dcc2, 0xf2efe6, 0xd8ccb4)],
+    ['offRed', () => officeMaterial('offRed', 'plaster', 2, 0xc4836a, 0xf0ece2, 0xe2d6c0)],
+    ['offGrey', () => officeMaterial('offGrey', 'ashlar', 3.2, 0xb3b6b8, 0x2a2e33, 0xd2d0ca)],
+    ['offBrick', () => officeMaterial('offBrick', 'brick', 2, 0xffffff, 0xf0ece2, 0xe0d6c2)],
     ['leather', () => std('leather', { color: 0xffffff, roughness: 1 }, 'leather', 0.5)],
     ['leatherGreen', () => std('leatherGreen', { color: 0x4a7a5a, roughness: 1 }, 'leather', 0.5)],
     ['brass', () => std('brass', { color: 0xc9a45c, roughness: 0.28, metalness: 1 })],
