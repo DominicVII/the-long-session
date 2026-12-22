@@ -21,7 +21,7 @@ import { academyView } from '../game/academy.js';
 const APPS = [
   ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', '¤'],
   ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
-  ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
+  ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const DEFAULT_OPTS = { cable: ['Acknowledge it', 'Pass it to the Foreign advisor'], note: ['Write back warmly', 'Leave it'], press: ['Give them a line', 'Background only', 'No comment'], home: ['Have the counter look into it', 'Write back yourself'] };
@@ -321,6 +321,7 @@ export class Phone {
   app_economy(b) { economyView(this.G, b, () => this.render()); }
   app_travel(b) { import('../game/cities.js').then((m) => m.timetable(this.G, b, () => this.render())); }
   app_papers(b) { this.close?.(); import('./papers.js').then((m) => m.openPapers(this.G)); }
+  app_league(b) { import('../game/pong.js').then((m) => m.leagueView(this.G, b, () => this.render())); }
   app_polls(b) { import('./polls.js').then((m) => m.pollsView(this.G, b)); }
   app_corridor(b) { import('../game/statecraft.js').then((m) => m.corridorView(this.G, b)); }
   app_orgs(b) { import('./ticker.js').then((m) => m.orgsView(this.G, b)); }

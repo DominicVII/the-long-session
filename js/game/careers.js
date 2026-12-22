@@ -172,7 +172,7 @@ export async function electionNight(G) {
   }, { closable: false });
   C.note(yours ? (yours.won.you ? `Won ${yours.title} by ${margin}.` : `Lost ${yours.title} to ${yours.won.name} by ${margin}.`) : 'Not on the ballot this time.');
   const ch = results.find((x) => x.key === 'pres'); C.wire(yours ? `${yours.won.name} wins ${yours.title}` : ch ? `${ch.won.name} takes the chair` : `${changed} seats change hands`);
-  s.election = { day: s.election.day + TL(G), congress: E + 1 }; s.camp = { spent: 0, rallies: 0, doors: 0, posts: 0, ads: 0 };
+  s.election = { day: s.election.day + TL(G), congress: E + 1 }; try { C.wire(`The ${G.congressName()} convenes. Members take the oath on the floor of the House.`, 'The Capitol Ledger'); C.log(`The ${G.congressName()} convened.`, 'career'); } catch (e) { } s.camp = { spent: 0, rallies: 0, doors: 0, posts: 0, ads: 0 };
   s.running = defaultRun(G);
 }
 

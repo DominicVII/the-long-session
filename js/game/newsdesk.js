@@ -11,7 +11,7 @@ import { rng, clamp, el, bus, lastName, fmtTime } from '../util.js';
 const Y = 3;
 const OUTLETS = [
   { k: 'record', outlet: 'The Republic Record', lean: 1, col: '#9b2c2c', style: 'the government\u2019s friend at the table' },
-  { k: 'ledger', outlet: 'The Capitol Ledger', lean: 0, col: '#a87b2c', style: 'follows the money and trusts nobody' },
+  { k: 'ledger', outlet: 'The Capitol Ledger', lean: 0, col: '#a87b2c', style: 'the business paper: read by the mill owners and the bankers, and careful not to bite them' },
   { k: 'courier', outlet: 'The Commonwealth Courier', lean: -1, col: '#1f5f6a', style: 'the opposition\u2019s voice, and proud of it' },
   { k: 'home', outlet: null, lean: 0, col: '#4c6a2c', style: 'speaks for the towns, not the capital' },
   { k: 'vox', outlet: 'Vox', lean: 0.3, col: '#5b3fa0', style: 'reads the feed aloud and loves a fight' },
@@ -22,6 +22,21 @@ const pick = (r, a) => a[Math.floor(r() * a.length)];
 
 function homeName(G) { const st = G.career.s.officeState || G.seed.you?.state || 'the district'; const town = G.seed.you?.town || ''; return town ? `The ${town} Courier` : `The ${st} Gazette`; }
 
+// what each of them has riding on it: who owns their paper, where they are from and who they answer to there, what they
+// said on the record that they cannot now take back, and who at the table they have a history with
+const STAKES = {
+  record: ['the paper is owned by a party donor who also holds grain contracts', 'they wrote the government\u2019s line on the last budget and were thanked for it in public', 'their brother works in the Treasury'],
+  ledger: ['the paper lives on bank and mill advertising', 'they own shares in the river mills and have said so on air once', 'their readers are the people a tariff costs or pays'],
+  courier: ['the paper is the opposition\u2019s own and its editor sits on their council', 'they called the last election for the opposition and were wrong', 'they want a seat in the House at the next election'],
+  home: ['their readers are farmers and mill hands, and bread is the only number they print on the front page', 'their town lost its rail stop last year and they blame the capital', 'they owe their job to a family that runs the town\u2019s bank'],
+  vox: ['they are paid by how many people listen, and a fight brings more', 'they were taken off the air once for a story that turned out false', 'they want a show of their own on the evening channel'],
+};
+export function stakeOf(G, p) {
+  const r = rng('stake:' + p.k + ':' + p.name), st = (G.seed.states || [])[Math.floor(r() * (G.seed.states || []).length)]?.n || 'the capital';
+  const others = panelOf0(G).filter((o) => o.k !== p.k), foe = others[Math.floor(r() * others.length)];
+  return { home: st, own: STAKES[p.k][Math.floor(r() * 3)], foe: foe?.name, grudge: pick(r, ['who called their last scoop a fabrication', 'who took their old job', 'who laughed at them on air last month', 'whose paper ran a cartoon of them']) };
+}
+function panelOf0(G) { return (G.career.s.pundits || []).map((p) => ({ ...p })); }
 export function panelOf(G) {
   const s = G.career.s;
   if (!s.pundits) {
@@ -44,7 +59,7 @@ export function topicsOf(G) {
       open: `Tonight, the ${b.title}. ${k.y} for, ${k.n} against, ${k.u} still out. ${close ? 'Too close to call.' : ''}`,
       pro: [a.pro?.[0], `Look, the ${b.title} does what it says. ${a.gain?.[0] ? a.gain[0] + ' gains, and so does everyone who works there.' : ''}`, `The count is moving. You can feel it in the corridor. It passes.`],
       con: [a.con?.[0], `Who pays? ${a.pay?.length ? a.pay.slice(0, 2).join(' and ') + ', that is who.' : 'The ones who always pay.'} ${a.cost ? 'And ' + a.cost + ' of it.' : ''}`, `${k.u} undecided is not a mandate, it is a hostage situation.`],
-      mid: [`Follow the money on this one. ${a.cost ? a.cost + ',' : 'The cost'} and nobody has said where it comes from.`, `${a.ask?.[0] ? 'The waverers want ' + a.ask[0].replace(/^[A-Z]/, (c) => c.toLowerCase()) : 'The waverers want something in writing'}, and they will get it.`] });
+      mid: [`${a.cost ? a.cost + '.' : 'Nobody has put a figure on it.'} I asked the Treasury twice where that comes from. Twice I got a press release.`, `${a.ask?.[0] ? 'The waverers want ' + a.ask[0].replace(/^[A-Z]/, (c) => c.toLowerCase()) : 'The waverers want something in writing'}, and they will get it.`] });
   }
   const E = s.eco;
   if (E) {
@@ -133,7 +148,8 @@ function advance(G) {
     const n = { id: 'tv:' + sp.k, name: sp.name, title: `political commentator for ${sp.outlet}`, fem: sp.fem, p: { name: sp.name, role: `Political commentator for ${sp.outlet}`, outlet: sp.outlet, lines: { i: sp.style } },
       _ctx: `You are live on the evening news panel, at the desk with the other commentators (${panelOf(G).filter((p) => p.k !== sp.k).map((p) => p.name + ' of ' + p.outlet).join(', ')}), arguing about the news. You talk over each other; it is heated but you are professionals.` };
     const fb = tn.text;
-    L.line(n, `The topic: ${S.topic.title}. What is known: ${S.topic.facts}\n${prevT}\nSay your piece now in one or two short spoken sentences, in your own voice and your paper's view (${sp.style}). ${tn.over ? 'You are cutting in before they finish.' : ''} No stage directions.`, fb, null, 9000, 70)
+    const k = stakeOf(G, sp);
+    L.line(n, `The topic: ${S.topic.title}. What is known: ${S.topic.facts}\n${prevT}\nWHAT YOU HAVE RIDING ON IT: you are from ${k.home}; ${k.own}. You have a history with ${k.foe}, ${k.grudge}. You are not a neutral analyst: you argue for your side and your own interest, the way a person with something to lose does. When the facts are against you, you do what people do: change the subject to where your side looks better, question the other's motives or record, concede a small point to keep the big one. When they are with you, you press with a specific number or name from what is known. Never summarise both sides, never sound wise or balanced, and never use stock phrases (no 'follow the money', 'at the end of the day', 'the reality is', 'it's important to note', 'let's be clear', 'make no mistake', 'the American people'). Say your piece in one or two short spoken sentences, as you would actually say them on air, in your paper's view (${sp.style}). ${tn.over ? 'You are cutting in before they finish.' : ''} No stage directions.`, fb, null, 9000, 70)
       .then((a) => start(String(a?.text || fb).replace(/^[A-Z][a-z]+ [A-Z][a-z]+:\s*/, ''))).catch(() => start(fb));
   } else start(tn.text);
 }

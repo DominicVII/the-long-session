@@ -121,9 +121,11 @@ function decide(G, a, kind, need) {
 }
 
 // ------------------------------------------------------------------ the cabinet
-export async function cabinetScene(G) {
+export async function cabinetScene(G, opt = {}) {
   const { ui, player, career: C, cast, cap } = G, s = C.s;
-  if (C.goal('cabinet')?.done) { ui.toast('The cabinet has met today.'); return; }
+  // already met today: you can still take your chair and sit with them while they work through the rest of the day
+  if (C.goal('cabinet')?.done && !opt.again) { ui.toast('The cabinet has met today. From the gallery you can sit in your chair while they work.'); return; }
+  if (opt.again) return sitAtHead(G);
   const staff = cast.list.filter(n => n.role === 'staff' && n.state !== 'gone');
   if (staff.length < 3) { ui.toast('Your staff have gone home.'); return; }
   await ui.fade(true); ui.bars(true);
@@ -802,4 +804,16 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
     new MutationObserver((m, o) => { if (!doc.isConnected) { window.removeEventListener('keydown', keys, true); o.disconnect(); } }).observe(document.body, { childList: true, subtree: true });
     draw();
   }, { dark: true });
+}
+
+// in the chair at the head of the cabinet table, through your own eyes, while the room works the day's business
+async function sitAtHead(G) {
+  const { ui, player, cap } = G;
+  await ui.fade(true);
+  player.place(cap.cabinetHead.x + 0.6, Y, cap.cabinetHead.z, Math.PI / 2); player.sitOn(cap.cabinetHead);
+  const PM = await import('./proceedings.js');
+  const mouse = PM.roomMouse(G, { pos: { x: -46.75, y: Y + 1.22, z: 19 }, look: { x: -38.5, y: Y + 0.85, z: 19 }, fov: 50, whileTalking: true, hint: 'the cabinet at work', only: () => true, pick: () => { } });
+  await ui.fade(false);
+  const done = await ui.say({ name: 'The Cabinet Room', role: 'In your chair at the head of the table', line: 'They go on with the day’s papers around you: the count, the treasury, the cables. Nobody stands when you sit; they know you came to listen.', choices: [{ t: 'Rise and leave them to it' }] });
+  void done; ui.endTalk(); mouse?.stop?.(); await ui.fade(true); player.stand(); unshot(G); await sleep(150); await ui.fade(false);
 }
