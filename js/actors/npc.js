@@ -460,6 +460,15 @@ export class Cast {
     const TRADE = { bakery: ['Baker', 5.5, 14], cafe: ['Keeps the café', 7, 19], barber: ['Barber', 9, 18], apothecary: ['Apothecary', 8.5, 18], tailor: ['Tailor and cutter', 9, 18], iron: ['Ironmonger', 8, 17.5], courier: ['Printer at the Courier', 7, 16], hotel: ['Desk clerk at the hotel', 7, 19], grocer: ['Grocer', 7, 18], chandlery: ['Chandler', 8, 17], market: ['Stallholder on Market Row', 6, 14], wharf: ['Weighman at the Grain Exchange', 6, 15], parish: ['Sexton of the parish', 7, 17], union: ['Organiser for Local 7', 9, 18], campaign: ['Volunteer at the campaign office', 9, 19], counter: ['Clerk at your district counter', 8.5, 17], townhall: ['Clerk of the town', 8.5, 17], shop: ['Shop assistant', 8, 18] };
     const nT = esop.length ? Math.max(10, Math.min(18, PL.shops.length)) : 0;
     const cafe = PL.shops.find((x) => x.kind === 'cafe'), wharfN = this.B.nodes.get('wharf'), parish = PL.shops.find((x) => x.kind === 'parish');
+    // the places people like to be: each has its regulars, who gather there in a ring and talk
+    const outsideOf = (sh, dx = 0, dz = 0) => { const q = sh && this.B.nodes.get(String(sh.p).replace(/:p$/, ':o')); return q ? { x: q.x + dx, y: q.y, z: q.z + dz } : null; };
+    const union = PL.shops.find((x) => x.kind === 'union'), sq = this.B.nodes.get('esM');
+    const HANG = [[wharfN && { x: wharfN.x + 2, y: wharfN.y, z: wharfN.z }, 'at the wharf rail with the regulars, watching the river'],
+      [outsideOf(cafe, 2.2, cafe?.side < 0 ? 1.6 : -1.6), 'outside the café with the usual crowd'],
+      [outsideOf(parish, -2, parish?.side < 0 ? 1.8 : -1.8), 'on the parish steps, talking'],
+      [outsideOf(union, 2.5, union?.side < 0 ? 1.8 : -1.8), 'on the Union Hall corner, arguing about wages'],
+      [sq && { x: sq.x + 3, y: sq.y, z: sq.z + 4 }, 'in the square with friends']].filter((h) => h[0]).map(([p0, what]) => ({ k: knot(p0.x, p0.y, p0.z), what, n: 0 }));
+    this.hangouts = HANG; this.hangSpot = (hg, idx) => ({ ...knotSpot(hg.k, idx % 6, 6), key: 'hang:' + HANG.indexOf(hg) + ':' + (idx % 6) });
     for (let i = 0; i < nT; i++) {
       const look = randomLook(9100 + i * 29), nd = this.B.nodes.get(esop[i % esop.length]);
       const sh = PL.shops[i % Math.max(1, PL.shops.length)], hm = PL.homes[i % Math.max(1, PL.homes.length)];
@@ -471,14 +480,16 @@ export class Cast {
         const st = start + ((i * 7) % 3) * 0.25, en = end + ((i * 5) % 3) * 0.25;
         const homeIn = { ...hm.parlour, x: hm.parlour.x + ((i % 3) - 1) * 0.7 }, enter = { x: homeIn.x, y: homeIn.y, z: homeIn.z };
         const workAt = PL.shops.filter((x) => x === sh).length ? { ...sh.work, x: sh.work.x + ((Math.floor(i / PL.shops.length)) * 1.2) } : sh.work;
-        const eve = i % 3 === 0 && wharfN ? { x: wharfN.x + (i % 4), y: wharfN.y, z: wharfN.z + ((i % 5) - 2), what: 'at the wharf, watching the river' } : i % 3 === 1 && cafe ? { ...cafe.seat, what: 'at the café after work' } : parish ? { ...parish.seat, what: 'at the parish for the evening office' } : null;
+        const hg = HANG.length ? HANG[(i * 7 + 3) % HANG.length] : null, hk = hg ? hg.n++ : 0;
+        const eveHang = hg ? { ...knotSpot(hg.k, hk % 6, 6), what: hg.what } : null;
+        const eve = eveHang ? eveHang : i % 3 === 0 && wharfN ? { x: wharfN.x + (i % 4), y: wharfN.y, z: wharfN.z + ((i % 5) - 2), what: 'at the wharf, watching the river' } : i % 3 === 1 && cafe ? { ...cafe.seat, what: 'at the café after work' } : parish ? { ...parish.seat, what: 'at the parish for the evening office' } : null;
         // the shop's doorstep, and the other shops a day's errands go to
         const oN = this.B.nodes.get(String(sh.p).replace(/:p$/, ':o')), others = PL.shops.filter((x) => x !== sh && x.kind !== 'parish');
         const step = oN ? { type: 'spot', key: 'step:' + i, x: oN.x + ((i % 3) - 1) * 0.6, y: oN.y, z: oN.z, yaw: sh.side < 0 ? 0 : Math.PI } : null;
         const errands = [0, 1, 2].map((k) => others[(i * 3 + k * 5) % Math.max(1, others.length)]).filter(Boolean).map((x, k) => { const q = this.B.nodes.get(String(x.p).replace(/:p$/, ':o')); return q ? { g: { type: 'spot', key: 'errand:' + i + ':' + k, x: q.x + (k - 1) * 0.5, y: q.y, z: q.z, yaw: x.side < 0 ? Math.PI : 0 }, to: x.name } : null; }).filter(Boolean);
-        n.job = { trade, place: sh.name, kind: sh.kind, start: st, end: en, step, errands, home: `the ${['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'][hm.i] || 'last'} house on Elm Street`,
+        n.job = { trade, place: sh.name, kind: sh.kind, start: st, end: en, step, errands, hmI: hm.i, home: `the ${['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'][hm.i] || 'last'} house on Elm Street`,
           g: { work: { type: 'spot', key: 'work:' + i, ...workAt, enter }, lunch: cafe && sh !== cafe ? { type: 'spot', key: 'lunch:' + i, ...cafe.seat, x: cafe.seat.x + (i % 3) * 0.8, enter } : null,
-            eve: eve ? { type: 'spot', key: 'eve:' + i, x: eve.x, y: eve.y, z: eve.z, yaw: eve.yaw ?? 0, enter } : null, home: { type: 'spot', key: 'home:' + i, ...homeIn, enter }, bed: { type: 'gone', key: 'bed:' + i, exit: { x: hm.bed.x, y: hm.bed.y, z: hm.bed.z }, enter } }, eveWhat: eve?.what || 'at home' };
+            eve: eve ? { type: 'spot', key: 'eve:' + i, x: eve.x, y: eve.y, z: eve.z, yaw: eve.yaw ?? 0, enter, knot: eve.knot } : null, home: { type: 'spot', key: 'home:' + i, ...homeIn, enter }, bed: { type: 'gone', key: 'bed:' + i, exit: { x: hm.bed.x, y: hm.bed.y, z: hm.bed.z }, enter } }, eveWhat: eve?.what || 'at home' };
         const fmt = (h) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
         pt.role = `${trade} at ${sh.name}`; pt.lines = pt.lines || {};
         pt.lines.bio = `${pt.name}, ${trade.toLowerCase()} at ${sh.name} in Esopus, ${fmt(st)} to ${fmt(en)}. Lives in ${n.job.home}. After work: ${n.job.eveWhat}.`;
@@ -579,7 +590,8 @@ export class Cast {
           }
           return G2.work;
         }
-        if (h >= J.end && h < J.end + 1.6 && G2.eve) { n.doing = J.eveWhat; return G2.eve; }
+        if (h >= J.end && h < J.end + (G2.eve?.knot ? 2.6 : 1.6) && G2.eve) { n.doing = J.eveWhat; return G2.eve; }
+        if (G2.eve?.knot && h >= 7 && h < J.start - 0.4 && (n.seed % 3) === 0) { n.doing = J.eveWhat.replace(/watching the river|talking|arguing about wages|with friends/, 'before work'); return G2.eve; }
         if (h >= 6 && h < 22.5) { n.doing = `at home in ${J.home}`; return G2.home; }
         n.doing = `asleep in ${J.home}`; return G2.bed;
       }
