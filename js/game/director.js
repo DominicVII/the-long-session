@@ -130,6 +130,10 @@ export class Director {
     if (sp.kind === 'house') { const hh = this.G.seed.town?.hh?.[sp.i]; return hh ? `Knock at the ${hh.fam} house` : 'Knock'; }
     if (sp.kind === 'block') return sp.inside ? `${sp.label}: see what you can do` : `Step into ${sp.label.replace(/^The /, 'the ')}`;
     if (sp.kind === 'pantry') return 'Eat from the pantry shelf';
+    if (sp.kind === 'agency') return `${sp.label}: ${(sp.agencies || []).length} windows`;
+    if (sp.kind === 'station') return `${sp.label}: the timetable`;
+    if (sp.kind === 'statehouse') return s.office === 'gov' && s.officeState === sp.state ? 'Your desk at the State House' : `Call at ${sp.label.replace(/^The /, 'the ')}`;
+    if (sp.kind === 'tshop') return `Step into ${sp.label}`;
     return sp.label;
   }
   async use(sp) {
@@ -152,6 +156,11 @@ export class Director {
       case 'bed': return SC.bedScene(G);
       case 'wardrobe': return import('../ui/dresser.js').then((m) => m.openDresser(G, 'home')).then((r) => { if (r) G.ui.toast(r); });
       case 'elevator': return SC.liftScene(G, sp);
+      case 'tshop': return import('./cities.js').then((m) => m.townShopScene(G, sp));
+      case 'agency': return import('./casework.js').then((m) => m.agencyScene(G, sp));
+      case 'station': return import('./cities.js').then((m) => m.stationScene(G, sp));
+      case 'statehouse': return import('./cities.js').then((m) => m.stateHouseScene(G, sp));
+      case 'church': G.ui.toast(`${sp.label}. ${sp.sub || ''} You sit a while in the quiet at the back.`, 5000); G.career.nudge?.('mood', 0.05, -100, 100); return;
       case 'block': if (sp.key === 'counter' && await CA.governorDesk(G)) return; return import('./shops.js').then((m) => m.storeScene(G, sp));
       case 'house': return SC.houseScene(G, sp);
       case 'rite': return SC.riteScene(G);

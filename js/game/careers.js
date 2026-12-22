@@ -4,6 +4,7 @@
 // Standing for an office needs what the original asked of it (approval, standing, funds, terms served), and the
 // law decides term limits; yours are as you left them (the limit on the chair abolished). Every seat in the
 // Republic has a named holder from your record, and when a race changes hands, the register changes with it.
+import { callingGoals } from './whoever.js';
 import { el, clamp, rng, lastName, bus } from '../util.js';
 import { h2, kick, p, acts, btn } from '../ui/ui.js';
 import { fit } from './state.js';
@@ -16,7 +17,7 @@ export const OFF = {
 };
 export const OFFICES = { sov: 'the head of state', house: 'the House', senate: 'the Senate', gov: 'a governor\u2019s chair', none: 'no office' };
 const LIM = { sov: 'pres', house: 'house', senate: 'senate', gov: 'gov' };
-const FROM_SAVE = { pres: 'sov', sov: 'sov', president: 'sov', house: 'house', member: 'house', senate: 'senate', senator: 'senate', gov: 'gov', governor: 'gov' };
+const FROM_SAVE = { none: 'none', pres: 'sov', sov: 'sov', president: 'sov', house: 'house', member: 'house', senate: 'senate', senator: 'senate', gov: 'gov', governor: 'gov' };
 const kindOf = (key) => (key === 'pres' ? 'sov' : key.startsWith('house:') ? 'house' : key.startsWith('gov:') ? 'gov' : /^sen2?:/.test(key) && !/^sen:(maj|min|ppt)$/.test(key) ? 'senate' : null);
 const crownOf = (G) => /monarch|crown|king/i.test(G.seed.nation.form || '');
 export const headTitle = (G) => (crownOf(G) ? 'Sovereign' : 'President');
@@ -47,7 +48,8 @@ export function careerOf(G) {
   if (!s.office) {
     const k = youKey(G); s.office = k ? kindOf(k) : FROM_SAVE[String(seed.you.office || 'house').toLowerCase()] || 'house'; s.seatKey = k || seatFor(G, s.office, seed.you.state);
     s.officeState = s.office === 'sov' ? seed.you.state : (s.seatKey.split(':')[1] || seed.you.state).replace(/ \d+$/, '');
-    if (!holderOf(G, s.seatKey) || holderOf(G, s.seatKey).n !== seed.you.name) give(G, s.seatKey, seed.you.name, 'gave way', 'you');
+    if (s.office === 'none') { s.seatKey = null; s.officeState = seed.you.state; }
+    else if (!holderOf(G, s.seatKey) || holderOf(G, s.seatKey).n !== seed.you.name) give(G, s.seatKey, seed.you.name, 'gave way', 'you');
     s.offTerms = {}; for (const [k2, v] of Object.entries(seed.you.officeTerms || {})) s.offTerms[FROM_SAVE[k2] || k2] = v; if (!s.offTerms[s.office]) s.offTerms[s.office] = 1;
     s.termsServed = seed.youTerms || 1; s.funds = seed.youFunds ?? 100;
   }
@@ -78,7 +80,7 @@ export function applyTitle(G) {
   else if (s.office === 'house') { G.title = seatTitle(G, s.seatKey); G.address = `Representative ${last}`; }
   else if (s.office === 'senate') { G.title = seatTitle(G, s.seatKey); G.address = `Senator ${last}`; }
   else if (s.office === 'gov') { G.title = seatTitle(G, s.seatKey); G.address = `Governor ${last}`; }
-  else { G.title = 'a private citizen'; G.address = you.name; }
+  else { G.title = you.calling && you.role ? you.role : 'a private citizen'; G.address = /justice/i.test(you.role || '') ? `Justice ${last}` : /marshal|sheriff/i.test(you.role || '') ? `Marshal ${last}` : you.name; }
   bus.emit('title', G.title);
 }
 
@@ -93,6 +95,7 @@ export function officeGoals(G, s) {
   if (s.office === 'house') G0.push(...(vt ? [{ key: 'vote', t: `Vote on the ${bill} at 5 pm (H \u2192 Floor, or from your seat)`, room: 'floor' }] : [{ key: 'pos', t: `Take a position on the ${bill}: the House votes on day ${s.bill.voteDay} (H \u2192 Floor)`, room: 'floor' }]), { key: 'hearing', t: hearT, room: 'committee' }, { key: 'press', t: 'Take questions in the Press Room', room: 'press' }, { key: 'mail', t: 'Answer the mail from home' });
   else if (s.office === 'senate') G0.push(...(s.senateBill && s.senateBill.voteDay === s.day ? [{ key: 'svote', t: `The Senate votes on the ${s.senateBill.title} this evening`, room: 'senate' }] : [{ key: 'svote', t: `Take your position on the ${bill} before it reaches the Senate (H \u2192 Floor)`, room: 'senate' }]), { key: 'hearing', t: hearT, room: 'committee' }, { key: 'press', t: 'Take questions in the Press Room', room: 'press' }, { key: 'mail', t: 'Answer your mail' });
   else if (s.office === 'gov') { s.stateDesk = stateActs(G, s); G0.push({ key: 'statedesk', t: `Sign or veto ${s.officeState}\u2019s acts at your office in Esopus (the counter on Main Street)`, room: 'district' }, { key: 'press', t: 'Take questions in the Press Room', room: 'press' }, { key: 'mail', t: 'Answer your mail' }); }
+  else if (G.seed.you.calling) return callingGoals(G, s);   // a justice, a reporter, a teacher: their own day (whoever.js)
   else G0.push({ key: 'mail', t: 'Answer your mail' });
   if (s.running && s.election.day - s.day <= 10) G0.push({ key: 'camp', t: `Campaign for ${OFF[s.running.office]?.seek || 'office'}: election in ${s.election.day - s.day} days` });
   s.goals = G0.map((g) => ({ ...g, done: false }));

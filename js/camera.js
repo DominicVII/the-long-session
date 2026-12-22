@@ -121,7 +121,7 @@ export class CameraRig {
       // spring-arm collision
       const back = dir.clone().negate();
       let want = this.dist;
-      const hitD = this.phys.raycast(piv, back, want + 0.3, this.hit, (c) => c.tag !== 'prop' && c.tag !== 'post' && c.tag !== 'tree');
+      const hitD = this.phys.raycast(piv, back, want + 0.3, this.hit, (c) => c.tag !== 'prop' && c.tag !== 'post' && c.tag !== 'tree' && c.tag !== 'rail');
       if (hitD < want + 0.3) want = Math.max(0.35, hitD - 0.3);
       // shorten fast, lengthen slowly
       this.cur = want < this.cur ? damp(this.cur, want, 28, dt) : damp(this.cur, want, 3.2, dt);

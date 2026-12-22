@@ -18,7 +18,7 @@ import { billDoc, billFold } from '../game/billtext.js';
 import { academyView } from '../game/academy.js';
 
 const APPS = [
-  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['wire', 'The Wire', '¶'],
+  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'],
   ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['offices', 'Offices', '⚖'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
@@ -53,7 +53,7 @@ export class Phone {
     bus.emit('sfx', 'phone');
   }
   close() { if (!this.isOpen) return; this.isOpen = false; this.el.classList.add('hide'); clear(this.el); this.G.ui.close('phone'); }
-  go(app, sub = null) { this.stack.push([this.app, this.sub]); this.app = app; this.sub = sub; this.render(); }
+  go(app, sub = null) { this.stack.push([this.app, this.sub]); this.app = app; this.sub = sub; this.render(); bus.emit('phoneApp', app); }
   back() { const [a, s] = this.stack.pop() || [null, null]; this.app = a; this.sub = s; this.render(); }
 
   // ------------------------------------------------------------- frame
@@ -242,7 +242,9 @@ export class Phone {
   }
   app_journal(b) {
     const s = this.C.s, seed = this.G.seed;
-    if (!s.journal.length && !(seed.journal || []).length) b.append(el('p', { class: 'note' }, 'Nothing written yet today.'));
+    const ta = el('textarea', { placeholder: 'Write tonight\u2019s entry\u2026', maxlength: '600', 'aria-label': 'Write in your journal' });
+    b.append(ta, el('div', { class: 'acts', style: { margin: '6px 0 10px' } }, el('button', { class: 'btn small primary', onclick: () => { const t = ta.value.trim(); if (!t) return; this.C.note(t); this.render(); } }, 'Write it down')));
+    if (!s.journal.length && !(seed.journal || []).length) b.append(el('p', { class: 'note' }, 'Nothing written yet. Each evening the day is set down here on its own; write your own entry above whenever you like.'));
     for (const j of s.journal.slice(0, 60)) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `Day ${j.day}${j.at ? ' · ' + j.at : ''}`), el('div', null, j.t)));
     for (const j of (seed.journal || [])) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `Day ${j.day}`), el('div', null, j.t)));
     if ((seed.annals || []).length) {
@@ -298,6 +300,8 @@ export class Phone {
   }
   app_market(b) { marketView(this.G, b, () => this.render()); }
   app_economy(b) { economyView(this.G, b, () => this.render()); }
+  app_travel(b) { import('../game/cities.js').then((m) => m.timetable(this.G, b, () => this.render())); }
+  app_work(b) { import('../game/whoever.js').then((m) => m.jobsBoard(this.G, b, () => this.render())); }
   app_diplomacy(b) { import('../game/diplomacy.js').then((m) => m.diplomacyView(this.G, b, () => this.render())); }
   // the lore box: what the country tells about itself, as the record holds it
   app_lore(b) {

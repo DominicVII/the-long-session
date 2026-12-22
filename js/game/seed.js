@@ -3,6 +3,7 @@
 // the bundled day-541 record, so any save of the original picks up where it left off.
 import { randomLook } from '../actors/rig.js';
 import { rng } from '../util.js';
+import { become } from './whoever.js';
 
 const A = (v) => (Array.isArray(v) ? v : []);
 const O = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -272,7 +273,7 @@ export function harden(seed) {
 }
 
 // a new career: the same country and building, a new President, new people in every seat, day one
-export function freshSeed(base, { name, party, make = null, seedNo = (Date.now() % 100000) | 0 } = {}) {
+export function freshSeed(base, { name, party, make = null, as = null, seedNo = (Date.now() % 100000) | 0 } = {}) {
   const s = structuredClone(base), R = rng(seedNo * 13 + 5);
   // the founder's name belongs to the history, not to anyone walking the halls
   const first = s.namePool.first.filter((n) => n !== 'Dominic'), last = s.namePool.last.filter((n) => !/Taylor/.test(n));
@@ -309,6 +310,7 @@ export function freshSeed(base, { name, party, make = null, seedNo = (Date.now()
   s.engine = {}; s.exec = {}; delete s.career; delete s.lastRace; s.lawCount = 0; s.mailWaiting = 0;
   s.town = { ...s.town, hh: s.town.hh.map((h) => ({ fam: h.fam, street: h.street, people: h.people, need: h.need, mood: 0 })) };
   beginAtTheStart(s, base, R, newName, map, { party });
+  if (as) become(s, as, { newName, randomLook, seedNo });
   return harden(s);
 }
 

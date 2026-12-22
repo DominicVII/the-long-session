@@ -22,6 +22,7 @@ import { buildCharacter, pinFor, CHAR_LIGHT } from './actors/rig.js';
 import { Animator } from './actors/anim.js';
 import { Player } from './actors/controller.js';
 import { Cast, Nav } from './actors/npc.js';
+import { StreetCrowd } from './actors/streetcrowd.js';
 import { CameraRig } from './camera.js';
 import { Input } from './input.js';
 import { Car, Traffic, carMesh } from './vehicle.js';
@@ -88,7 +89,8 @@ async function boot() {
   // a different world needs the building filled again, so these start the page over
   G.setWorld = async (w) => { await G.ui?.fade?.(true, 400); await saver.wipe(); await saver.storeWorld(w); location.reload(); };
   G.importOriginal = async (d) => { await keepOriginal(d); return G.setWorld(seedFromSave(d)); };
-  G.newCareer = async (name, party, make) => G.setWorld(freshSeed(base, { name, party, make }));
+  G.newCareer = async (name, party, make) => G.setWorld(freshSeed(base, { name, party, make, as: make?.as || null, seedNo: make?.seedNo }));
+  G.playAs = () => import('./game/whoever.js').then((W) => W.pickSomeone(G, base, freshSeed, (pick) => { if (pick) G.newCareer(pick.name, pick.party, pick); }));
   // the swearing-in: the figure in front of you, your name, your seat, your faith, six questions, a ticket
   G.makeYou = (done) => Promise.all([import('./ui/dresser.js'), import('./game/topics.js')]).then(([D, T]) => {
     const P = base.namePool || { first: ['Anna'], last: ['Vos'] }, first = (P.first || []).filter((n) => n !== 'Dominic'), last = (P.last || []).filter((n) => !/Taylor/.test(n));
@@ -168,7 +170,12 @@ async function boot() {
 
   // ---- the state car and the traffic
   const car = G.car = new Car({ scene, phys, props, nationFlag: seed.nation.flag, spawn: city.carSpawn });
-  const traffic = G.traffic = new Traffic(scene, city.traffic, coarse ? 5 : 8);
+  const traffic = G.traffic = new Traffic(scene, city.traffic, coarse ? 10 : 22);
+  // the people on the pavements: Esopus, and the walks round the Capitol
+  const crowd = G.crowd = new StreetCrowd(scene, R.q.crowd ?? 80);
+  for (const a of city.crowd || []) crowd.addArea(a.name, a.lanes, a.bounds);
+  { const segs = []; for (const poly of city.peds.filter((pp) => pp[0][0] < 400)) poly.forEach((pt, i) => { const q2 = poly[(i + 1) % poly.length]; segs.push([pt[0], pt[1], q2[0], q2[1]]); }); crowd.addArea('capital', segs, { x0: -120, x1: 340, z0: -140, z1: 140 }, 0.55); }
+  G.tickers = [];
   zoneOut.push(car.root, ...traffic.list.map(c => c.m));
 
   // ---- you
@@ -215,7 +222,7 @@ async function boot() {
   G.talkHead = new THREE.Vector3();
   const director = G.director = new Director(G);
   bus.on('newday', () => { import('./game/regime.js').then((m) => m.regimeTick(G)).catch((e) => console.warn(e)); });
-  import('./game/casework.js').then((m) => { m.startCasework(G); m.casesOf(G); }).catch((e) => console.warn(e)); import('./game/economy.js').then((e) => e.startEconomy(G)).then(() => import('./game/town.js')).then((t) => t.startTown(G)).then(() => import('./game/diplomacy.js')).then((d) => d.startDiplomacy(G)).then(() => import('./game/business.js')).then((m) => m.startBusiness(G)).catch((e) => console.warn(e)); import('./game/executive.js').then((m) => m.startExecutive(G)).catch((e) => console.warn(e)); import('./game/sitroom.js').then((m) => m.startSitroom(G)).catch((e) => console.warn(e));
+  import('./game/casework.js').then((m) => { m.startCasework(G); m.casesOf(G); }).catch((e) => console.warn(e)); import('./game/economy.js').then((e) => e.startEconomy(G)).then(() => import('./game/town.js')).then((t) => t.startTown(G)).then(() => import('./game/diplomacy.js')).then((d) => d.startDiplomacy(G)).then(() => import('./game/whoever.js')).then((w) => w.startCallings(G)).then(() => import('./game/business.js')).then((m) => m.startBusiness(G)).catch((e) => console.warn(e)); import('./game/executive.js').then((m) => m.startExecutive(G)).catch((e) => console.warn(e)); import('./game/sitroom.js').then((m) => m.startSitroom(G)).catch((e) => console.warn(e));
   const sound = G.sound = new Sound(G);
   const phone = G.phone = new Phone(G);
   const menu = G.menu = new Menu(G);
@@ -261,13 +268,14 @@ async function boot() {
       try { localStorage.setItem('onu-next:save', JSON.stringify({ ...r.save, at: Date.now() })); location.reload(); } catch (e) { msg.textContent = 'This browser would not store the file.'; }
     });
     if (firstVisit) { start.prepend(el('div', { class: 'meta', style: { width: '100%' } }, 'Your career starts on day 1, as a freshman Representative. First, who you are.')); fresh.className = 'btn primary'; }
-    start.append(fresh, nm, pty, el('button', { class: 'btn small', onclick: () => file.click() }, 'Load a save'), file, msg);
+    const anyone = el('button', { class: 'btn small', onclick: () => G.playAs() }, 'Play as someone already here');
+    start.append(fresh, anyone, nm, pty, el('button', { class: 'btn small', onclick: () => file.click() }, 'Load a save'), file, msg);
   }
   const d = dateOf(clock.day, seed.clock.year0 || 1812);
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222bi'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222bj'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -465,6 +473,8 @@ async function boot() {
     cast.update(dt, castCtx);
     G._chat?.();
     traffic.update(dt, blocks, clock.minute);
+    crowd.update(dt, player.body.pos, clock.minute, sky.w.rain || 0);
+    for (const f of G.tickers) f(dt, blocks, clock.minute);
     if (G.running) director.tick(dt);
 
     // ---- what you could do here
