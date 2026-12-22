@@ -6,6 +6,8 @@
 import { rng, bus, dateOf, lastName, fmtTime } from '../util.js';
 import { fit, REALMS } from './state.js';
 import { randomLook } from '../actors/rig.js';
+import * as THREE from 'three';
+import { signTexture } from '../world/furniture.js';
 
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 const cap = (t) => String(t || '').charAt(0).toUpperCase() + String(t || '').slice(1);
@@ -95,7 +97,7 @@ function committeeBeats(G, people, k) {
       B.push([key, 'Thank you. I yield back.']);
     }
   }
-  const mine = ['house', 'senate'].includes(s.office) && (G.proceedings?.watching === 'committee' || G.proceedings?.room === 'committee');
+  const mine = ['house', 'senate'].includes(s.office) && (G.proceedings?.watching === 'committee' ? G.proceedings.member : G.proceedings?.room === 'committee');
   const inCmte = !b.stage || b.stage === 'committee', lastDay = !b.stage || (b.stage === 'committee' && b.stageDay >= (b.plan?.committee || 0));
   if (mine && inCmte && (s.cmteAsked !== s.day || (lastDay && s.cmteDay !== s.day))) {
     if (s.cmteAsked !== s.day) B.splice(Math.min(B.length, 5), 0, ['chair', `The Chair recognizes the ${s.office === 'senate' ? 'Senator' : 'Member'} from ${s.officeState || G.seed.you.state || 'the floor'}, ${G.seed.you.name}, for five minutes.`], ['YOU', '']);
@@ -220,7 +222,7 @@ export function startProceedings(G) {
     if (room !== S.room) {
       if (S.room && S.room !== room) dropExtras(G, S.room);
       S.room = room; S.beats = null; S.heard = [];
-      if (room && BUILD[room] && sitting(G, room)) { extras(G, room); try { fill(G, room); } catch (e) { console.warn('fill', e); } S.next = performance.now() + 2500; }
+      if (room && BUILD[room] && sitting(G, room)) { extras(G, room); try { fill(G, room); } catch (e) { console.warn('fill', e); } try { plates(G, room); } catch (e) { console.warn('plates', e); } S.next = performance.now() + 2500; }
       return;
     }
     if (!room || !BUILD[room] || !sitting(G, room)) { S.beats = null; return; }
@@ -374,15 +376,15 @@ export function galleryView(G) {
     const a = mk('div', 'acts'); const c = mk('button', 'btn'); c.textContent = 'Close'; c.onclick = () => done(null); a.append(c); doc.append(a);
   });
 }
-export async function watch(G, room) {
+export async function watch(G, room, opt = {}) {
   const W = WATCH[room], S = G.proceedings; if (!W || !S) return;
   stopWatch(G, true);
-  const s = G.career.s, member = room === 'committee' && ['house', 'senate'].includes(s.office);
+  const s = G.career.s, member = !opt.public && room === 'committee' && ['house', 'senate'].includes(s.office);
   await G.ui.fade?.(true);
   G.teleport(W.at[0], W.at[1], W.at[2], W.at[3]);
   G.player.state = 'locked'; if (G.player.mesh) G.player.mesh.visible = false;
   const [pos, look] = member ? W.dais : W.cam;
-  S.watching = room; S.camPos = { x: pos[0], y: pos[1], z: pos[2] }; S.camLook = { x: look[0], y: look[1], z: look[2] }; S.follow = true;
+  S.watching = room; S.member = member; S.camPos = { x: pos[0], y: pos[1], z: pos[2] }; S.camLook = { x: look[0], y: look[1], z: look[2] }; S.follow = true;
   G.camRig._resume = G.camRig._resume || 'third'; G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov: 46 }, 0.01);
   await G.ui.fade?.(false);
   // the panel at the foot of the screen: what is said, and what you can do
@@ -413,4 +415,34 @@ export function stopWatch(G, quiet) {
   S.unwatch?.(); S.unwatch = null; S.watching = null;
   if (G.player.mesh) G.player.mesh.visible = true; G.player.state = 'walk';
   if (!quiet) G.camRig.clearShot(0.6);
+}
+
+// ------------------------------------------------------------------ nameplates: whoever sits on the dais, the bench or the rostrum has their name in front of them
+const PLATE = { committee: { d: 0.84, h: 0.39 }, court: { d: 2.28, h: 0.6 }, floor: { d: 2.02, h: -0.2 } };
+const plateTex = new Map();
+function plateAt(G, seat, text, room) {
+  const o = PLATE[room] || { d: 0.6, h: 0.35 }, P = G.__plates || (G.__plates = new Map());
+  const key = seat.id || (seat.x.toFixed(2) + ',' + seat.z.toFixed(2)); const old = P.get(key);
+  if (old && old.userData.text === text) return; if (old) { G.scene.remove(old); old.geometry.dispose(); old.material.dispose(); }
+  let tex = plateTex.get(text); if (!tex) { tex = signTexture([text], { w: 640, h: 128, size: text.length > 22 ? 40 : 48, bg: '#241a10', fg: '#f0d79a' }); plateTex.set(text, tex); if (plateTex.size > 200) plateTex.delete(plateTex.keys().next().value); }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(room === 'floor' ? 1.3 : 0.74, room === 'floor' ? 0.26 : 0.15), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.2 }));
+  const fx = Math.sin(seat.yaw), fz = Math.cos(seat.yaw);
+  m.position.set(seat.x + fx * o.d, seat.y + o.h, seat.z + fz * o.d); m.rotation.y = seat.yaw; m.rotation.order = 'YXZ'; m.rotation.x = room === 'committee' ? -0.3 : 0;
+  m.userData.text = text; G.scene.add(m); P.set(key, m);
+}
+export function plates(G, room) {
+  const cast = G.cast, S0 = G.cap?.seats || {}, s = G.career.s, sur = (n) => lastName(n.p?.name || n.name || '');
+  const who = (seat) => cast.list.find((n) => n.seat === seat && n.state !== 'gone');
+  if (room === 'committee') {
+    const dais = (S0.committee || []).filter((x) => x.kind !== 'witness');
+    dais.forEach((seat, k) => {
+      const mine = ['house', 'senate'].includes(s.office) && k === dais.length - 1;
+      const n = who(seat); const t = mine ? `${s.office === 'senate' ? 'Sen.' : 'Rep.'} ${lastName(G.seed.you.name)}` : n ? `${/Chair/.test(n.p?.role || '') ? 'The Chair, ' : (n.p?.party === 'FED' || n.p?.party === 'COM' ? 'Rep. ' : 'Mr. ')}${sur(n)}` : null;
+      if (t) plateAt(G, seat, t, room);
+    });
+  } else if (room === 'court') {
+    for (const seat of S0.court || []) { const n = who(seat); if (n) plateAt(G, seat, `${/Chief/.test(n.p?.role || n.title || '') ? 'The Chief Justice' : 'Justice ' + sur(n)}`, room); }
+  } else if (room === 'floor') {
+    const sp = G.cap?.speakerSeat; if (sp) { const sk = (G.seed.people || []).find((x) => /^Speaker/.test(x.role || '')); plateAt(G, sp, sk ? `The Speaker \u00b7 ${sk.name}` : 'The Speaker of the House', room); }
+  }
 }

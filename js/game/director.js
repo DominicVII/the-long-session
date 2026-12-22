@@ -19,6 +19,10 @@ export class Director {
     this.G = G; const { B, cap, scene } = G;
     this.spots = B.spots.slice();
     this.spots.push({ kind: 'hearing', x: 23, y: 3.9, z: -14.5, r: 2.6, room: 'committee', label: 'Take your seat at the committee' });
+    // a seat among the public in every room that sits: sit down and watch it work
+    this.spots.push({ kind: 'watch', key: 'court', x: -22, y: 3.9, z: -38.6, r: 2.4, room: 'court', label: 'Sit on the public benches and watch the Court' },
+      { kind: 'watch', key: 'senate', x: 9, y: 3.9, z: -34.6, r: 2.4, room: 'senate', label: 'Sit in the Senate gallery and watch' },
+      { kind: 'watch', key: 'committee', x: 16.6, y: 3.9, z: -7.6, r: 1.6, room: 'committee', label: 'Sit in the public rows and watch the hearing' });
     { const f4 = G.city?.cannon?.floor4; if (f4) this.spots.push({ kind: 'mydesk', x: -1, y: f4.y + 0.9, z: 159, r: 2.8, room: 'office', label: 'Sit at your own desk' }); }
     const k = cap.bronzeKneel;
     this.spots.push({ kind: 'rite', x: k.x, y: k.y + 1, z: k.z, r: 1.7, room: 'corridor', label: 'Kneel before the First Consul' });
@@ -133,6 +137,7 @@ export class Director {
     switch (sp.kind) {
       case 'desk': if (!G.isHead) { G.ui.toast(`That is the ${G.headTitle}\u2019s desk, and ${G.career.s.headName || 'they'} will not thank you for sitting at it. Your own is in Office 416, Cannon Building.`, 6000); return; } return SC.deskScene(G);
       case 'mydesk': return CA.officeDesk(G);
+      case 'watch': return import('./proceedings.js').then((m) => m.watch(G, sp.key, { public: true }));
       case 'hearing': return import('./proceedings.js').then((m) => m.watch(G, 'committee'));
       case 'cabinet': return SC.cabinetScene(G);
       case 'engine': return engineRoom(G);

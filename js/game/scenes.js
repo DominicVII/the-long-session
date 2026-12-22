@@ -1,5 +1,6 @@
 // The set pieces you walk into: the Desk, the cabinet, the Reach at six, the bronze, the relic cases, the Engine,
 // Esopus doors and shops, food, the lift and the bed.
+import { bizBlock } from './business.js';
 import { voteToday, stageText } from './billstage.js';
 import * as THREE from 'three';
 import { el, clamp, rng, bus, sleep, lastName, firstName, fmtTime } from '../util.js';
@@ -45,6 +46,7 @@ export async function deskScene(G) {
       const col = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '14px' } });
       const row = (t, sub, k, primary) => col.append(el('button', { class: 'btn' + (primary ? ' primary' : ''), style: { textAlign: 'left' }, onclick: () => done(k) }, t, el('div', { style: { fontSize: '12px', opacity: '.75', marginTop: '2px' } }, sub)));
       if (s.desk.length) row(`Read and sign or veto: ${s.desk[0].title}`, 'The text, the votes it passed by, and what each choice does.', 'sign', true);
+      if (G.isHead) row('The business of the office', 'Your cabinet and its nominations, the High Court, clemency, a treaty, a call to a foreign capital, your party called in, orders and war.', 'exec', !s.desk.length);
       row('Read the bills', `The ${s.bill.title}, ${stageText(s)}.${s.senateBill ? ` In the Senate: the ${s.senateBill.title}, vote on day ${s.senateBill.voteDay}.` : ''} Then what is coming.`, 'bills');
       row('Wake the desk computer', 'Inbox, bills, schedule, the wire, polls, money, the parties, your staff, the lore, the statute book and your journal.', 'pc');
       row('Sit a while', 'Ten minutes. No paper, no telephone, nobody\u2019s name in your mouth.', 'rest');
@@ -54,6 +56,7 @@ export async function deskScene(G) {
     });
     if (!pick) break;
     if (pick === 'sign') { while (s.desk.length) { const r = await actSheet(G, s.desk[0]); if (!r) break; } if (!s.desk.length) C.done('desk'); }
+    else if (pick === 'exec') { const m = await import('./executive.js'); await m.execDesk(G); break; }
     else if (pick === 'bills') await deskComputer(G, 'bills');
     else if (pick === 'pc') await deskComputer(G, 'inbox');
     else if (pick === 'rest') { G.clock.minute += 10; C.log('You sat ten minutes at your desk and did nothing.'); ui.toast('Ten minutes. The building goes on without you, and is still there after.'); }
@@ -265,7 +268,7 @@ export async function riteScene(G) {
   const { ui, player, career: C, cap } = G, s = C.s, L = G.seed.lore || {};
   const k = cap.bronzeKneel;
   player.kneelLocked = true; player.kneelAt({ x: k.x, y: k.y, z: k.z, yaw: k.yaw });
-  ui.bars(true); shot(G, V(k.x - 2.6, Y + 1.3, 1.9), V(k.x + 1.6, Y + 2.2, 0), 42, 1.4);
+  ui.bars(true); shot(G, V(k.x + 2.4, Y + 1.5, 1.7), V(k.x - 1.9, Y + 3.0, 0), 44, 1.4);
   const words = (L.rite || []).filter(r => r.t).map(r => r.t);
   const tales = (L.tales || []).slice(0, 6);
   const seq = [s.riteSince > 30 ? `${s.riteSince} days since you last knelt here.` : 'The bronze is warm where the hands go.', ...(words.length ? [words[s.day % words.length]] : []), tales.length ? `They say ${tales[s.day % tales.length]}.` : '', L.note || ''].filter(Boolean);
@@ -642,6 +645,7 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
       if ((seed.states || []).length) { b.append(head('The states')); for (const st of seed.states) b.append(item(`${st.seats ?? '?'} seats · lean ${st.lean ?? '?'} · unrest ${st.unrest != null ? Math.round(st.unrest) : '?'}${st.creed ? ' · ' + st.creed : ''}`, st.n, bar(st.unrest ?? 0, '#f0a08c'), st.note || null, st.bill ? `Its bill: ${st.bill}` : null)); }
     },
     money(b) {
+      try { for (const x of bizBlock(G, head, item)) b.append(x); } catch (e) { console.warn(e); }
       b.append(head('Your purse'), item(null, `\u00a4${Math.round(s.cash).toLocaleString()}`, 'Guilders in your own pocket, for bread, a loaf at Market Row, a coat.'),
         head('The Republic'), item(null, `Treasury \u00a4${Math.round(s.money.treasury).toLocaleString()}`, 'What the state holds. Relief, the grain reserve and bargains with the realms are paid from it.'),
         item(null, `Price index ${Number(s.money.index).toFixed(1)}`, 'One hundred was the first day of the Republic.'),
