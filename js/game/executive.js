@@ -207,25 +207,31 @@ export function partySheet(G) {
 }
 
 // ---- the cabinet: every post, who holds it, and the pen to change it
-export function cabinetSheet(G) {
+export async function cabinetSheet(G) {
   execOf(G);
-  return G.ui.sheet((doc, done) => {
+  for (;;) {
+  const post = await G.ui.sheet((doc, done) => {
     doc.append(el('div', 'kick', 'Your cabinet'), el('h2', null, 'Who runs the departments'), el('p', 'note', 'Choose who holds each post. Three names for each; the Senate confirms.'));
     for (const post of POSTS) {
       const h = holder(G, post), pend = (G.career.s.noms || []).find((n) => !n.done && n.seat === post), it = el('div', 'item');
-      it.append(el('div', 'h', post), el('div', 'note', h ? `${h.name}${h.bg ? ', ' + h.bg : ''}. For ${words(h.pos)}.` : 'Empty.'), pend ? el('div', 'note', `${pend.name} before the Senate, vote on day ${pend.vote}.`) : acts(btn(h ? 'Replace' : 'Fill the post', () => { done(null); postSheet(G, post); }, 'btn small')));
+      it.append(el('div', 'h', post), el('div', 'note', h ? `${h.name}${h.bg ? ', ' + h.bg : ''}. For ${words(h.pos)}.` : 'Empty.'), pend ? el('div', 'note', `${pend.name} before the Senate, vote on day ${pend.vote}.`) : acts(btn(h ? 'Replace' : 'Fill the post', () => done(post), 'btn small')));
       doc.append(it);
     }
-    doc.append(acts(btn('Close', () => done(null))));
+    doc.append(acts(btn('Back', () => done(null))));
   });
+  if (!post) return;
+  await postSheet(G, post);
+  }
 }
 
 // ---- the executive desk: everything the office does, in one place
-export function execDesk(G) {
+export async function execDesk(G) {
   const s = G.career.s, E = execOf(G);
-  return G.ui.sheet((doc, done) => {
+  // each choice opens its own page, and when it closes you are back here, until you close this page
+  for (;;) {
+  const fn = await G.ui.sheet((doc, done) => {
     doc.append(el('div', 'kick', 'The executive'), el('h2', null, 'The business of the office'));
-    const row = (t, sub, fn) => { const b = btn(t, () => { done(null); fn(); }, 'btn'); b.style.textAlign = 'left'; b.style.display = 'block'; b.style.width = '100%'; b.append(el('div', 'note', sub)); doc.append(b); };
+    const row = (t, sub, fn) => { const b = btn(t, () => done(fn), 'btn'); b.style.textAlign = 'left'; b.style.display = 'block'; b.style.width = '100%'; b.append(el('div', 'note', sub)); doc.append(b); };
     const empty = POSTS.filter((p) => !holder(G, p)).length;
     row('Your cabinet', `${POSTS.length - empty} of ${POSTS.length} posts filled. Appoint or replace a secretary: three names, the Senate confirms.`, () => cabinetSheet(G));
     row('The High Court', E.vac ? (E.vac.nom ? 'Your nominee is before the Senate.' : `A seat is open: ${E.vac.was} ${E.vac.how}. Nominate.`) : 'The bench is full.', () => benchSheet(G));
@@ -234,9 +240,11 @@ export function execDesk(G) {
     row('Call a foreign capital', 'Their words, then yours.', () => callSheet(G));
     row('Call your party in', 'They are not one voice.', () => partySheet(G));
     row('Orders, war, the address', 'Executive orders, a request for war, the report on the state of the Union.', () => import('./offices.js').then((m) => m.officesSheet(G, 'mine')));
-    row('The Situation Room', 'What the law lets you do.', () => import('./sitroom.js').then((m) => m.situationRoom?.(G)));
-    doc.append(acts(btn('Close', () => done(null))));
+    doc.append(acts(btn('Back to the desk', () => done(null))));
   });
+  if (!fn) return;
+  try { await fn(); } catch (e) { console.warn(e); }
+  }
 }
 
 export function startExecutive(G) {

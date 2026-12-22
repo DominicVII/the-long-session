@@ -267,7 +267,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222at'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222au'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -499,6 +499,8 @@ async function boot() {
   // ---- focus: the person, the place or the car in front of you
   function findFocus() {
     if (car.driving) return Math.abs(car.vF) < 3.5 ? { kind: 'exit', key: 'F', verb: 'Leave the car', who: '' } : null;
+    // in the desk chair: the papers are a key away
+    if (player.state === 'seat' && player.seat?.kind === 'desk') return { kind: 'desk', verb: 'Use the desk', who: '' };
     if (player.state !== 'walk') return null;
     const pp = player.body.pos;
     let n = cast.facing(pp, player.yaw);
@@ -538,7 +540,13 @@ async function boot() {
       if (n.deleg) { await delegationScene(G, n); return; }
       return talkTo(G, n);
     }
-    if (f.kind === 'sit') { player.sitOn(f.seat); return; }
+    if (f.kind === 'desk') { const m = await import('./game/scenes.js'); return m.deskScene(G); }
+    if (f.kind === 'sit') {
+      player.sitOn(f.seat);
+      // the chair at the head of state's desk opens the desk, as if you had come to it by the door
+      if (G.isHead && Math.hypot(f.seat.x + 47, f.seat.z) < 1.3 && Math.abs(f.seat.y - 0.46 - 3) < 1.2) { player.seat.kind = 'desk'; const m = await import('./game/scenes.js'); return m.deskScene(G); }
+      return;
+    }
     if (f.kind === 'spot') {
       try { await director.use(f.spot); } catch (e) { console.error(e); G.errors.push(String(e?.stack || e)); ui.endTalk(); player.state = player.state === 'locked' ? 'walk' : player.state; }
     }
