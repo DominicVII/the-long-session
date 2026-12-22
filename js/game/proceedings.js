@@ -403,6 +403,14 @@ export async function watch(G, room, opt = {}) {
   const fb = btn2('The whole room', () => { S.follow = !S.follow; fb.textContent = S.follow ? 'The whole room' : 'Follow the speaker'; if (!S.follow) { S.view = null; S.camLook = { x: look[0], y: look[1], z: look[2] }; G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov: 46 }, 0.8); } });
   const nx = nextSit(G, room);
   if (!sitting(G, room) && nx != null) btn2(`Wait until ${fmtH(nx)}`, () => { const d = Math.floor(G.clock.minute / 1440) * 1440; G.clock.minute = d + Math.round(nx * 60) + 1; title(); S.room = null; add('', 'The doors open. The room fills.'); });
+  // through your own eyes, from where you sit, or the view over the room: the button or V switches between them
+  const over = { ...S.camPos }, eye = member ? { x: pos[0], y: pos[1] - 0.35, z: pos[2] } : { x: W.at[0], y: W.at[1] + 1.22, z: W.at[2] };
+  S.eyes = false;
+  const eb = btn2('Through your own eyes', () => toggleEyes());
+  const toggleEyes = () => { S.eyes = !S.eyes; S.camPos = S.eyes ? { ...eye } : { ...over }; eb.textContent = S.eyes ? 'The view over the room' : 'Through your own eyes';
+    const L = S.camLook; G.camRig.setShot({ pos: S.camPos, look: L, fov: S.eyes ? 58 : 46 }, 0.6); };
+  const vkey = (e) => { if (e.code !== 'KeyV' || G.ui.busy || G.talking) return; const tgt = e.target; if (tgt && /INPUT|TEXTAREA/.test(tgt.tagName)) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.type === 'keydown' && !e.repeat) toggleEyes(); };
+  window.addEventListener('keydown', vkey, true); window.addEventListener('keyup', vkey, true);
   btn2('Another room', () => { stopWatch(G); galleryView(G); });
   btn2(member ? 'Leave your seat' : 'Leave the gallery', () => stopWatch(G));
   const esc = (e) => { if (e.code === 'Escape' && !G.ui.busy) { e.stopPropagation(); stopWatch(G); } };
@@ -442,7 +450,7 @@ export async function watch(G, room, opt = {}) {
     const back = () => { box.style.display = ''; if (S.watching === room) G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov }, 0.7); };
     box.style.display = 'none'; import('./talk.js').then((m) => m.talkTo(G, b.n, { afar: { pos: S.camPos, done: back } })); };
   cv.addEventListener('mousemove', move); cv.addEventListener('click', click, true);
-  S.unwatch = () => { offBark(); document.body.classList.remove('watching'); window.removeEventListener('keydown', esc, true); box.remove(); cv.removeEventListener('mousemove', move); cv.removeEventListener('click', click, true); cv.removeEventListener('mousedown', down); window.removeEventListener('mouseup', up); window.removeEventListener('mousemove', lookMove); cv.removeEventListener('wheel', wheel); cv.removeEventListener('contextmenu', noMenu); tip.remove(); cv.style.cursor = ''; S.view = null; };
+  S.unwatch = () => { offBark(); document.body.classList.remove('watching'); window.removeEventListener('keydown', esc, true); window.removeEventListener('keydown', vkey, true); window.removeEventListener('keyup', vkey, true); box.remove(); cv.removeEventListener('mousemove', move); cv.removeEventListener('click', click, true); cv.removeEventListener('mousedown', down); window.removeEventListener('mouseup', up); window.removeEventListener('mousemove', lookMove); cv.removeEventListener('wheel', wheel); cv.removeEventListener('contextmenu', noMenu); tip.remove(); cv.style.cursor = ''; S.view = null; };
   S.room = null;   // the loop sees you arrive, fills the room and opens the sitting
 }
 export function stopWatch(G, quiet) {
@@ -490,7 +498,7 @@ export function roomMouse(G, o) {
   const tip = document.createElement('div');
   tip.style.cssText = 'position:fixed;pointer-events:none;z-index:30;padding:4px 9px;border-radius:6px;background:rgba(20,16,12,.85);color:#f0e6d2;font:13px/1.3 var(--sans,system-ui);display:none;transform:translate(-50%,-130%);white-space:nowrap';
   document.body.append(tip);
-  const v = new THREE.Vector3(), pos = o.pos; let fov = o.fov || 46, look = { ...o.look }, view = null, drag = null, dragged = false;
+  const v = new THREE.Vector3(); let pos = o.pos, fov = o.fov || 46, look = { ...o.look }, view = null, drag = null, dragged = false;
   const hit = (e) => { const r = cv.getBoundingClientRect(); let best = null, bd = 46;
     for (const n of G.cast.list) { if (n.state === 'gone' || !n.shown || (o.only && !o.only(n))) continue; const h = n.head; v.set(h.x, h.y - 0.35, h.z); if (v.distanceTo(G.camera.position) > 45) continue; v.project(G.camera); if (v.z > 1 || v.z < -1) continue;
       const x = r.left + (v.x + 1) / 2 * r.width, y = r.top + (1 - v.y) / 2 * r.height, d = Math.hypot(x - e.clientX, (y - e.clientY) * 0.6); if (d < bd) { bd = d; best = { n, x, y }; } }
@@ -511,5 +519,6 @@ export function roomMouse(G, o) {
   return {
     stop() { cv.removeEventListener('mousemove', move); cv.removeEventListener('mousedown', down); window.removeEventListener('mouseup', up); window.removeEventListener('mousemove', lookMove); cv.removeEventListener('wheel', wheel); cv.removeEventListener('click', click, true); cv.removeEventListener('contextmenu', noMenu); tip.remove(); cv.style.cursor = ''; },
     get looking() { return !!view; }, get fov() { return fov; }, reset() { view = null; fov = o.fov || 46; },
+    get pos() { return pos; }, setPos(p, f) { pos = p; if (f) fov = f; if (view) aim(); },
   };
 }
