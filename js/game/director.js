@@ -131,7 +131,7 @@ export class Director {
     if (sp.kind === 'house') { const hh = this.G.seed.town?.hh?.[sp.i]; return hh ? `Knock at the ${hh.fam} house` : 'Knock'; }
     if (sp.kind === 'block') return sp.inside ? `${sp.label}: see what you can do` : `Step into ${sp.label.replace(/^The /, 'the ')}`;
     if (sp.kind === 'pantry') return 'Eat from the pantry shelf';
-    if (sp.kind === 'agency') return `${sp.label}: ${(sp.agencies || []).length} windows`;
+    if (sp.kind === 'agency') { const n = (sp.agencies || []).length; return `Go in: ${sp.label}${n > 1 ? ` (${n} windows)` : ''}`; }
     if (sp.kind === 'station') return `${sp.label}: the timetable`;
     if (sp.kind === 'statehouse') return s.office === 'gov' && s.officeState === sp.state ? 'Your desk at the State House' : `Call at ${sp.label.replace(/^The /, 'the ')}`;
     if (sp.kind === 'passer') return 'Stop and talk';

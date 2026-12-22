@@ -9,10 +9,12 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vect
 // Box geometry with UVs in world meters (divided by the material's tile size).
 function worldBox(x0, y0, z0, x1, y1, z1, uvs, skip = 0) {
   const P = [], Nn = [], U = [], I = [];
+  // far from the origin, keep the texture coordinates small (whole tiles off), or the textures smear
+  const per = uvs * 256, ox = Math.round(x0 / per) * per, oz = Math.round(z0 / per) * per;
   const face = (bit, verts, n, uvf) => {
     if (skip & bit) return;
     const b = P.length / 3;
-    for (const v of verts) { P.push(v[0], v[1], v[2]); Nn.push(n[0], n[1], n[2]); const uv = uvf(v); U.push(uv[0] / uvs, uv[1] / uvs); }
+    for (const v of verts) { P.push(v[0], v[1], v[2]); Nn.push(n[0], n[1], n[2]); const uv = uvf([v[0] - ox, v[1], v[2] - oz]); U.push(uv[0] / uvs, uv[1] / uvs); }
     I.push(b, b + 1, b + 2, b, b + 2, b + 3);
   };
   face(1, [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], v => [-v[2], v[1]]);
