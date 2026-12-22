@@ -287,6 +287,8 @@ export function buildTown(B, M, o) {
     else if (k === 'campus') { B.box(lx - 10, 0, lz - 40, lx + 50, 12, lz - 20, 'ashlar', { tag: 'building' }); B.box(lx - 10, 0, lz + 20, lx + 50, 12, lz + 40, 'ashlar', { tag: 'building' }); B.box(lx + 14, 0, lz - 4, lx + 26, 30, lz + 4, 'ashlar', { tag: 'building' }); B.instance('tk:spire', () => new THREE.ConeGeometry(3.6, 12, 4).rotateY(Math.PI / 4).translate(0, 6, 0), roofK, lx + 20, 30, lz, 0, 0.8, 0.8, 0.8, true); }
   }
   if (o.room) B.room(o.room.key, o.room.name, o.room.sub, X0 - 170, Z0 - 170, X1 + 170, Z1 + 170, -6, 80, { indoor: false, reverb: 0.05, surface: 'stone', pri: o.room.pri ?? 0 });
+  // the street doors, for the people of the town to come out of and go into
+  out.doors = [...doors.map(([x, z]) => ({ x, z, k: 'home' })), ...out.spots.filter((sp) => sp.kind === 'tshop').map((sp) => ({ x: sp.x, z: sp.z, k: 'shop' }))];
   return out;
 }
 export const titleCase = (n) => String(n).toLowerCase().replace(/(^|[\s'&-])([a-z])/g, (m, a, b) => a + b.toUpperCase());

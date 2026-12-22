@@ -66,6 +66,18 @@ function townDay(G) {
     if (avg > 1.12 && r() < 0.12 && T.listed.filter((x) => x.sec === k && !x.gone).length < 2) list(G, k, r);
     if (avg < 0.72 && r() < 0.15) { const f = T.listed.find((x) => x.sec === k && !x.gone); if (f) strike(G, f); }
   }
+  // the out of work get taken on: a shop doing well hires, and more readily when hands are scarce
+  T.hires ||= {};
+  const open = Object.values(T.firms).filter((f) => f.open && f.health > 0.5).sort((a, b) => b.health - a.health);
+  for (const n of G.cast?.list || []) {
+    const J = n.job; if (!J?.out || !open.length) continue;
+    const f = open[Math.floor(r() * Math.min(3, open.length))], p = clamp(0.15 + (0.09 - E.unemp) * 2 + (f.health - 0.5), 0.05, 0.6);
+    if (r() < p) {
+      T.hires[n.name] = f.key;
+      C.log(`${n.name} has been taken on at ${f.name}.`, 'town'); C.wire(`Esopus: ${n.name}, laid off when the old shop shut, is taken on at ${f.name}.`, 'The Esopus Courier');
+      E.why.unshift({ d: s.day, t: `${f.name} in Esopus took on ${n.name}: trade is good enough to need another pair of hands.` });
+    }
+  }
   T.day = s.day; dress(G);
 }
 
@@ -136,14 +148,29 @@ function dress(G) {
     for (let i = 0; i < n * 2; i++) { V.set(w.x - 6 + (i % 5) * 0.65, w.y + 0.3 + Math.floor(i / 10) * 0.42, w.z - 3 + Math.floor((i % 10) / 5) * 0.62); Q.identity(); si.setMatrixAt(i, M.compose(V, Q, S1)); }
     ci.castShadow = si.castShadow = true; layer.add(ci, si);
   }
-  // who is laid off: their working hours are spent outside the Union Hall, looking
+  // who is laid off: their working hours go on asking at every shop that is open, and the board at the Union Hall
   const union = PL.find((x) => x.kind === 'union'), up = union && node(union.p);
+  const front = (sh, k2) => { const q = node(String(sh.p).replace(/:p$/, ':o')); return q ? { type: 'spot', key: 'ask:' + sh.key + ':' + k2, x: q.x + ((k2 % 3) - 1) * 0.7, y: q.y, z: q.z, yaw: sh.side < 0 ? Math.PI : 0 } : null; };
   let k = 0;
   for (const n of G.cast?.list || []) {
     const J = n.job; if (!J?.g || !J.kind) continue;
+    // taken on somewhere new: the new shop is where they work now
+    const hk = T.hires?.[n.name], hf = hk && T.firms[hk], hsh = hf && PL.find((p) => p.key === hk);
+    if (hf && hsh && hf.open && J.place !== hsh.name) {
+      J.orig ||= { place: J.place, kind: J.kind, trade: J.trade };
+      J.place = hsh.name; J.kind = hsh.kind; J.trade = `Hand at ${hf.name}`; J.g.work = { type: 'spot', key: 'work:' + n.id + ':h', ...hsh.work, x: hsh.work.x - 1.2 - (k % 3) * 0.7, enter: J.g.work.enter };
+      const st = front(hsh, 0); if (st) J.step = st;
+      if (n.p) { n.p.role = `Hand at ${hf.name}`; n.title = `Hand · ${hf.name}`; }
+    }
     const firm = Object.values(T.firms).find((x) => PL.find((p) => p.key === x.key)?.name === J.place);
-    if (firm && !firm.open && up) { J.out = { type: 'spot', key: 'idle:' + n.id, x: up.x - 3 + (k % 6) * 1.1, y: up.y, z: up.z + (union.side < 0 ? -1.5 : 1.5) - Math.floor(k / 6) * 0.9, yaw: union.side < 0 ? Math.PI : 0, enter: J.g.work.enter }; J.outWhy = `laid off from ${J.place}, looking for work`; k++; }
-    else { J.out = null; J.outWhy = null; }
+    if (firm && !firm.open && up) {
+      J.out = { type: 'spot', key: 'idle:' + n.id, x: up.x - 3 + (k % 6) * 1.1, y: up.y, z: up.z + (union.side < 0 ? -1.5 : 1.5) - Math.floor(k / 6) * 0.9, yaw: union.side < 0 ? Math.PI : 0, enter: J.g.work.enter }; J.outWhy = `laid off from ${J.place}, looking for work`;
+      const asks = PL.filter((p) => { const f2 = T.firms[p.key]; return f2 && f2.open; }).map((p, j) => ({ g: front(p, k + j), why: `asking for work at ${T.firms[p.key].name}` })).filter((x) => x.g);
+      for (let a = asks.length - 1; a > 0; a--) { const b2 = (n.seed * 7 + a * 13) % (a + 1); [asks[a], asks[b2]] = [asks[b2], asks[a]]; }   // each in their own order
+      J.hunt = [{ g: J.out, why: `reading the board at the Union Hall: laid off from ${J.place}` }, ...asks.slice(0, 5)];
+      k++;
+    }
+    else { J.out = null; J.outWhy = null; J.hunt = null; }
     if (firm && firm.open && firm.sign) J.place2 = firm.name;
   }
   if (G.cast) G.cast.lastMin = -1;   // everyone looks at their schedule again

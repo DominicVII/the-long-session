@@ -18,6 +18,32 @@ const GOODS = [['bread', 'A loaf of bread', 1], ['cheese', 'A pound of Gouda', 3
 export const GOOD_NAME = Object.fromEntries(GOODS.map(([k, t]) => [k, t]));
 const CUTS_SUIT = [[1, 'Single-breasted, with a tie'], [2, 'Three-piece'], [0, 'Open collar, no tie']];
 
+// what a thing costs here today: the usual price moves with prices across the country (the index), and each shop
+// sets its own markup, a little different each day. The word says how it stands against the usual: cheap, fair, dear.
+const hash = (t) => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return ((h >>> 0) % 10000) / 10000; };
+// which trade makes what is on the shelf: when that trade is short its goods come in dear, when it is flush they are
+// cheap. Laws move the trades (the land acts open farms, the harbour acts the docks), so a law shows at the counter.
+const TRADE_OF = { apples: 'farm', pears: 'farm', plums: 'farm', potatoes: 'farm', onions: 'farm', kale: 'farm', eggs: 'farm', milk: 'farm', cheese: 'farm', beef: 'farm',
+  bread: 'mill', flour: 'mill', pie: 'mill', cake: 'mill', herring: 'fish', pickles: 'farm', coffee: 'ship', candles: 'town', soap: 'town', soap2: 'town', lamp: 'ship',
+  scarf: 'mill', gloves: 'mill', hat: 'mill', shirt: 'mill', tie: 'ship', socks: 'mill', novel: 'print', history: 'print', verse: 'print', newbook: 'print', almanac: 'print', map: 'print',
+  hammer: 'arms', saw: 'arms', nails: 'arms', paint: 'ship', brush: 'town', rope: 'dock', tonic: 'ship', lozenges: 'ship', powders: 'ship', cologne: 'ship', razor: 'arms' };
+const TRADE_WORD = { farm: 'the harvest', mill: 'the mills', fish: 'the fleet', ship: 'shipping', town: 'Main Street', print: 'the presses', arms: 'the ironworks', dock: 'the docks' };
+function supply(G, item) {
+  const E = G.career.s.eco, k = TRADE_OF[item], x = k && E?.sec?.[k]; if (!x) return { f: 1, why: '' };
+  const f = Math.max(0.8, Math.min(1.35, Math.pow(1 / Math.max(0.4, x.out || 1), 0.45)));
+  // the law most lately passed that touched this trade, if any, is what people at the counter name
+  const law = Object.entries(E.laws || {}).sort((a, b) => b[1] - a[1]).find(([t]) => (E.why || []).some((w) => w.t.includes(t) && w.t.toLowerCase().includes((TRADE_WORD[k] || '').split(' ').pop())));
+  const why = f > 1.06 ? `${TRADE_WORD[k]} ${k === 'farm' ? 'is' : 'are'} short` : f < 0.95 ? `${TRADE_WORD[k]} ${k === 'farm' ? 'is' : 'are'} doing well${law ? ` since the ${law[0]}` : ''}` : '';
+  return { f, why };
+}
+export function priceHere(G, shop, item, base) {
+  const s = G.career.s, sup = supply(G, item), lvl = (s.eco?.cpi || 100) / 100, usual = base * lvl;
+  const mk = 0.84 + hash(shop + '|' + item + '|' + s.day) * 0.4 * (0.6 + 0.4 * hash(shop));   // 0.84 to about 1.24
+  const p = Math.max(0.5, Math.round(usual * mk * sup.f * (usual < 5 ? 10 : 1)) / (usual < 5 ? 10 : 1)), r = p / usual;
+  const word = r < 0.93 ? 'cheap' : r > 1.12 ? 'dear' : 'fair';
+  return { p, word, usual, why: (r < 0.93 ? `under the usual ${fmt2(usual)}` : r > 1.12 ? `over the usual ${fmt2(usual)}` : `about the usual`) + (sup.why ? `; ${sup.why}` : '') };
+}
+const fmt2 = (n) => '\u0192' + (n < 10 ? n.toFixed(1).replace(/\.0$/, '') : Math.round(n).toLocaleString('en-US'));
 export function lookOf(G) { const s = G.career.s; return (s.look && s.look.length ? s.look : G.seed.you.look).slice(); }
 function restyle(G, look, why) { const s = G.career.s; s.look = look; try { G.restyle?.(look); } catch (e) { console.warn(e); } s.groomed = s.day; C(G).log(why, 'town'); }
 const C = (G) => G.career;
@@ -63,7 +89,7 @@ function acts(G, kind, name) {
       if (kind === 'bakery') add({ t: 'Rolls for the volunteers', sub: 'Two dozen to the campaign block', cash: 10, min: 15, daily: true, run: () => { stand(0.5); approval(0.4); s.camp = s.camp || { spent: 0, rallies: 0, doors: 0, posts: 0, ads: 0 }; s.camp.morale = (s.camp.morale || 0) + 1; return 'Two dozen rolls in a basket. The volunteers will knock harder on a full stomach.'; } });
       if (kind === 'grocer') {
         const L = (s.larder = s.larder || {}), n = Object.values(L).reduce((a, b) => a + b, 0);
-        const goods = () => GOODS.map(([k, t, p0]) => { const p1 = k === 'bread' ? +Math.max(0.4, 0.5 * (s.bread ?? 1)).toFixed(1) : p0; return { t: `${t} \u00b7 ${fmt(p1)}${L[k] ? ' \u00b7 ' + L[k] + ' at home' : ''}`, dis: (s.cash || 0) < p1, run: () => { s.cash = +((s.cash || 0) - p1).toFixed(1); L[k] = (L[k] || 0) + 1; G.clock.minute += 2; bus.emit('shop', { kind, t }); return { next: goods() }; } }; });
+        const goods = () => GOODS.map(([k, t, p0]) => { const P = k === 'bread' ? { p: +Math.max(0.4, 0.5 * (s.bread ?? 1)).toFixed(1), word: (s.bread ?? 1) > 2.7 ? 'dear' : (s.bread ?? 1) < 2.3 ? 'cheap' : 'fair' } : priceHere(G, name, k, p0), p1 = P.p; return { t: `${t} \u00b7 ${fmt2(p1)}, ${P.word}${L[k] ? ' \u00b7 ' + L[k] + ' at home' : ''}`, dis: (s.cash || 0) < p1, run: () => { s.cash = +((s.cash || 0) - p1).toFixed(1); L[k] = (L[k] || 0) + 1; G.clock.minute += 2; bus.emit('shop', { kind, t }); return { next: goods() }; } }; });
         add({ t: 'Do the shopping', sub: n ? `${n} thing${n === 1 ? '' : 's'} in the larder at home` : 'The larder at home is bare', menu: goods });
       }
       if (kind === 'grocer') add({ t: 'A basket for a family in need', sub: hh[0] ? `For the ${pick(hh).fam} family` : 'For a family in need', cash: 12, min: 30, daily: true, run: () => { const h = pick(hh); if (h) { h.mood = clamp((h.mood ?? 60) + 3, 0, 100); h.last = 'a basket of groceries from you'; } approval(1.5); return h ? `You carry it to ${h.street} yourself. ${h.people?.[0] || 'They'} cries a little and pretends not to.` : 'Delivered. Nobody photographs it, which is how it should be.'; } });
@@ -158,10 +184,11 @@ export async function storeScene(G, spot) {
   let line = greeting(G, kind, name);
   for (let guard = 0; guard < 40; guard++) {
     const list = acts(G, kind, name);
+    for (const a of list) if (a.cash) { const P = priceHere(G, name, a.t, a.cash); a.cash = P.p; a.word = P.word; a.why = P.why; }
     const today = (a) => a.daily && s.shopDay[kind + ':' + a.t] === s.day;
     const choices = list.map((a) => {
-      const why = today(a) ? 'Done today' : a.off || ((a.cash || 0) > (s.cash || 0) ? `Your purse is short: ${fmt(a.cash)}` : '');
-      const cost = [a.cash ? fmt(a.cash) : '', a.min ? (a.min >= 60 ? `${+(a.min / 60).toFixed(1)} h` : `${a.min} min`) : ''].filter(Boolean).join(' \u00b7 ');
+      const why = today(a) ? 'Done today' : a.off || ((a.cash || 0) > (s.cash || 0) ? `Your purse is short: ${fmt2(a.cash)}` : '');
+      const cost = [a.cash ? `${fmt2(a.cash)}, ${a.word}` : '', a.min ? (a.min >= 60 ? `${+(a.min / 60).toFixed(1)} h` : `${a.min} min`) : ''].filter(Boolean).join(' \u00b7 ');
       return { t: a.t, sub: [a.sub, cost, why].filter(Boolean).join(' \u00b7 '), dis: !!why };
     });
     choices.push({ t: 'Leave', sub: `Purse ${fmt(s.cash || 0)} \u00b7 war chest ${fmt(s.funds || 0)}` });
@@ -180,7 +207,7 @@ export async function storeScene(G, spot) {
     }
     if (a.menu && chosen == null) { line = 'Anything else?'; continue; }
     const res = a.menu ? chosen : await a.run();
-    if (a.cash) s.cash = (s.cash || 0) - a.cash;
+    if (a.cash) s.cash = +((s.cash || 0) - a.cash).toFixed(1);
     if (a.min) G.clock.minute += a.min;
     if (a.daily) s.shopDay[kind + ':' + a.t] = s.day;
     bus.emit('shop', { kind, t: a.t });

@@ -135,6 +135,25 @@ function build(G, kind) {
     B.instance('si:safe', () => mergeGeometries([cyl(0.9, 0.9, 0.2, 32).rotateX(Math.PI / 2), cyl(0.12, 0.12, 0.3, 16).rotateX(Math.PI / 2).translate(0, 0, 0.1), ...[0, 1, 2, 3].map((k) => box(0.06, 0.6, 0.06, 0, 0, 0.14).rotateZ(k * Math.PI / 4))]), 'iron', O.x + 3, 1.6, z1 - 0.15, 0, 1, 1, 1, false);
     browse.push([O.x - 2.2, O.z + 6.4, 0], [O.x - 3, O.z + 4.05, 0, 'seat']);
   }
+  // ---- the goods themselves, where they sit: walk up to a crate, a rack or a shelf and buy from it
+  const W2 = {
+    grocer: [[O.x - 3.4, O.z + 4, 'the fruit crates', [['apples', 'A bag of apples', 2, 'food'], ['pears', 'Pears, a pound', 2, 'food'], ['plums', 'A punnet of plums', 2, 'food']]],
+      [O.x - 3.4, O.z + 7, 'the vegetables', [['potatoes', 'Potatoes, five pounds', 2, 'food'], ['onions', 'Onions, a string', 1, 'food'], ['kale', 'A head of kale', 1, 'food']]],
+      [x0 + 1.4, z1 - 2.9, 'the barrels', [['herring', 'Smoked herring', 3, 'food'], ['pickles', 'Pickles from the barrel', 1, 'food'], ['flour', 'Flour, a sack', 4, 'food']]]],
+    general: [[O.x - 3.4, O.z + 4, 'the crates', [['apples', 'A bag of apples', 2, 'food'], ['candles', 'A box of candles', 2, 'house'], ['soap', 'Soap, three bars', 1, 'house']]],
+      [x0 + 1.4, z1 - 2.9, 'the barrels', [['flour', 'Flour, a sack', 4, 'food'], ['coffee', 'Coffee, a pound', 4, 'food'], ['lamp', 'Lamp oil, a quart', 2, 'house']]]],
+    cafe: [[(cx0 + cx1) / 2 - 1.6, cz - 1.0, 'the cake stand', [['pie', 'A slice of apple pie', 2, 'eat'], ['cake', 'Chocolate cake', 3, 'eat'], ['coffee', 'A cup of coffee', 1, 'eat']]]],
+    cloth: [[O.x - 1.4, O.z + 4, 'the coat rack', [['scarf', 'A wool scarf', 6, 'wear'], ['gloves', 'Kid gloves', 8, 'wear'], ['hat', 'A felt hat', 12, 'wear']]],
+      [O.x - 1.4, O.z + 7.5, 'the shirts', [['shirt', 'A white shirt', 9, 'wear'], ['tie', 'A silk tie', 5, 'wear'], ['socks', 'Socks, three pair', 2, 'wear']]]],
+    books: [[x0 + 1.2, O.z + 3.2, 'the shelves', [['novel', 'A novel', 4, 'book'], ['history', 'A history of the Republic', 7, 'book'], ['verse', 'A book of verse', 3, 'book']]],
+      [O.x - 2.5, O.z + 6, 'the new books table', [['newbook', 'Something new this month', 5, 'book'], ['almanac', 'The almanac', 2, 'book'], ['map', 'A map of the state', 3, 'book']]]],
+    hardware: [[x0 + 1.0, O.z + 5, 'the tool wall', [['hammer', 'A claw hammer', 5, 'house'], ['saw', 'A hand saw', 8, 'house'], ['nails', 'Nails, a pound', 1, 'house']]],
+      [O.x + 0.8, O.z + 5.5, 'the paint cans', [['paint', 'Paint, a gallon', 6, 'house'], ['brush', 'A good brush', 2, 'house'], ['rope', 'Rope, fifty feet', 3, 'house']]]],
+    chemist: [[x0 + 1.2, O.z + 4, 'the jars', [['tonic', 'A tonic', 3, 'tonic'], ['lozenges', 'Lozenges', 1, 'tonic'], ['powders', 'Headache powders', 2, 'tonic']]],
+      [O.x - 1, O.z + 9, 'the soaps and scents', [['soap2', 'Lavender soap', 2, 'house'], ['cologne', 'Bay rum cologne', 6, 'wear'], ['razor', 'A safety razor', 5, 'wear']]]],
+  }[kind] || [];
+  const wares = W2.map(([x, z, where, items]) => ({ kind: 'shopg', x, y: 1.1, z, r: 1.4, room: key, label: where, where, items }));
+  G.director?.spots.push(...wares);
   try { furnishShop(B, M, kind, O, x0, x1, z0, z1, cx0, cx1, cz); } catch (e) { console.warn('furnish shop', e); }
   // the seats for anyone who sits: chairs and benches register themselves in the builder's autoSeats
   B.room(key, 'A shop', 'Inside', x0, z0 - 0.4, x1, z1, -1, H + 0.5, { indoor: true, reverb: 0.25, surface: /marble|checker/.test(L.floor) ? 'marble' : 'wood', pri: 3 });
@@ -181,6 +200,33 @@ export function leave(G, quiet) {
   for (const n of visit.people) { try { G.cast.remove(n); } catch (e) { n.placeAt?.({ type: 'gone', key: 'gone' }); } }
   const o = visit.out; visit = G.inShop = null;
   if (!quiet) G.teleport(o.x, o.y, o.z, o.yaw);
+}
+// standing at the goods: what is here, what it costs today and whether that is cheap, fair or dear; buy it where it sits
+export async function waresScene(G, sp) {
+  if (!visit) return;
+  const s = G.career.s, SH = await import('../game/shops.js'), SL = await import('../game/streetlife.js'), pf = SL.priceFactor(G, visit.town);
+  const keeper = keeperOf(G, visit.name);
+  let line = `${titleCase(sp.where)}. Each has a card with the price written on it in the keeper's hand.`;
+  try {
+    for (let g = 0; g < 12; g++) {
+      const P = sp.items.map(([k, t, base]) => { const q = SH.priceHere(G, visit.name, k, base * pf); return { k, t, ...q }; });
+      const ch = P.map((q) => ({ t: `${q.t} · ƒ${q.p < 10 ? q.p.toFixed(1).replace(/\.0$/, '') : Math.round(q.p)}, ${q.word}`, sub: q.why + (pf < 1 ? ' · the friends’ price' : pf > 1 ? ' · the price for you has gone up' : ''), dis: (s.cash || 0) < q.p }));
+      ch.push({ t: 'Ask what is good today' }, { t: 'Leave it', sub: `Purse ƒ${(s.cash || 0).toFixed(1).replace(/\.0$/, '')}` });
+      const i = await G.ui.say({ name: titleCase(visit.name), role: titleCase(sp.where), line, choices: ch });
+      if (i == null || typeof i === 'object' || i >= ch.length - 1) break;
+      if (i === P.length) { const c = P.slice().sort((a, b) => a.p / a.usual - b.p / b.usual)[0], d = P.slice().sort((a, b) => b.p / b.usual - a.p / a.usual)[0];
+        line = `${keeper}, from the counter: “${c.word === 'cheap' ? `The ${c.t.replace(/^(A|An) /, '').toLowerCase()} is going cheap today.` : 'Everything is about what it was.'}${d.word === 'dear' ? ` I won’t pretend the ${d.t.replace(/^(A|An) /, '').toLowerCase()} is a bargain; it came in dear and I sell it dear.` : ''}”`; continue; }
+      const it = P[i], kind = sp.items[i][3];
+      s.cash = +((s.cash || 0) - it.p).toFixed(1); G.clock.minute += 2; bus.emit('sfx', 'coin');
+      const L = (s.larder ||= {}); if (kind === 'food') L[it.k] = (L[it.k] || 0) + 1;
+      if (kind === 'eat') { s.hunger = Math.max(0, (s.hunger ?? 0.5) - 0.3); }
+      if (kind === 'tonic') { s.tired = Math.max(0, (s.tired || 0) - 0.15); }
+      (s.bought ||= []).unshift({ d: s.day, t: it.t, where: visit.name, p: it.p }); if (s.bought.length > 40) s.bought.length = 40;
+      if (kind === 'book') { (s.shelf ||= []).unshift({ d: s.day, t: it.t, from: visit.name }); }
+      G.career.log(`Bought ${it.t.replace(/^(A|An) /, 'a ').toLowerCase()} at ${titleCase(visit.name)}, ƒ${it.p} (${it.word}).`, 'town');
+      line = `${keeper} wraps it in brown paper and takes your ƒ${it.p}. ${it.word === 'dear' ? '“I know. It came in dear.”' : it.word === 'cheap' ? '“You caught it on a good day.”' : '“Thank you kindly.”'}${kind === 'food' ? ' It goes in the larder at home.' : kind === 'eat' ? ' You eat it standing.' : kind === 'book' ? ' It will go on the shelf at home.' : ''}`;
+    }
+  } finally { G.ui.endTalk(); }
 }
 export async function counterScene(G) {
   if (!visit) return;

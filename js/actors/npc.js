@@ -185,7 +185,8 @@ class NPC {
     if (dist < (last ? 0.16 : 0.55)) { this.segFrom = t; this.pi++; if (this.pi >= P.length) this.arrive(); return; }
     dx /= dist; dz /= dist;
     let sp = this.speed * (last ? clamp(dist / 0.9, 0.4, 1) : 1);
-    if (this.active) {
+    if (this.ghost > 0) this.ghost -= dt;
+    if (this.active && !(this.ghost > 0)) {
       const av = this.cast.avoid(this, dx, dz);
       dx += av.x; dz += av.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; sp *= av.slow;
     }
@@ -201,9 +202,11 @@ class NPC {
     const vs = Math.hypot(this.vel.x, this.vel.z);
     if (vs > 0.08) this.yaw = dampAngle(this.yaw, Math.atan2(this.vel.x, this.vel.z), 7, dt);
     // stuck: no progress toward the waypoint for a while
-    if (dist > this.lastD - 0.002) this.stuck += dt; else this.stuck = Math.max(0, this.stuck - dt * 2);
+    // (crawling counts: someone standing in a doorway can hold a walker to a few centimetres a second)
+    if (dist > this.lastD - this.speed * dt * 0.3) this.stuck += dt; else this.stuck = Math.max(0, this.stuck - dt * 2);
     this.lastD = dist;
-    if (this.stuck > (this.onScreen ? 6 : 1.5)) { this.pos.x = t.x; this.pos.z = t.z; this.pos.y = t.y; this.stuck = 0; }
+    if (this.stuck > 1.6 && !(this.ghost > 0)) this.ghost = 2.5;   // first, squeeze past whoever is in the way
+    if (this.stuck > (this.onScreen ? 7 : 1.5)) { this.pos.x = t.x; this.pos.z = t.z; this.pos.y = t.y; this.stuck = 0; }
     this.insideT -= dt; if (this.insideT < 0) { this.insideT = 0.4; this.where(); }
   }
 
@@ -469,7 +472,11 @@ export class Cast {
         const homeIn = { ...hm.parlour, x: hm.parlour.x + ((i % 3) - 1) * 0.7 }, enter = { x: homeIn.x, y: homeIn.y, z: homeIn.z };
         const workAt = PL.shops.filter((x) => x === sh).length ? { ...sh.work, x: sh.work.x + ((Math.floor(i / PL.shops.length)) * 1.2) } : sh.work;
         const eve = i % 3 === 0 && wharfN ? { x: wharfN.x + (i % 4), y: wharfN.y, z: wharfN.z + ((i % 5) - 2), what: 'at the wharf, watching the river' } : i % 3 === 1 && cafe ? { ...cafe.seat, what: 'at the café after work' } : parish ? { ...parish.seat, what: 'at the parish for the evening office' } : null;
-        n.job = { trade, place: sh.name, kind: sh.kind, start: st, end: en, home: `the ${['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'][hm.i] || 'last'} house on Elm Street`,
+        // the shop's doorstep, and the other shops a day's errands go to
+        const oN = this.B.nodes.get(String(sh.p).replace(/:p$/, ':o')), others = PL.shops.filter((x) => x !== sh && x.kind !== 'parish');
+        const step = oN ? { type: 'spot', key: 'step:' + i, x: oN.x + ((i % 3) - 1) * 0.6, y: oN.y, z: oN.z, yaw: sh.side < 0 ? 0 : Math.PI } : null;
+        const errands = [0, 1, 2].map((k) => others[(i * 3 + k * 5) % Math.max(1, others.length)]).filter(Boolean).map((x, k) => { const q = this.B.nodes.get(String(x.p).replace(/:p$/, ':o')); return q ? { g: { type: 'spot', key: 'errand:' + i + ':' + k, x: q.x + (k - 1) * 0.5, y: q.y, z: q.z, yaw: x.side < 0 ? Math.PI : 0 }, to: x.name } : null; }).filter(Boolean);
+        n.job = { trade, place: sh.name, kind: sh.kind, start: st, end: en, step, errands, home: `the ${['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'][hm.i] || 'last'} house on Elm Street`,
           g: { work: { type: 'spot', key: 'work:' + i, ...workAt, enter }, lunch: cafe && sh !== cafe ? { type: 'spot', key: 'lunch:' + i, ...cafe.seat, x: cafe.seat.x + (i % 3) * 0.8, enter } : null,
             eve: eve ? { type: 'spot', key: 'eve:' + i, x: eve.x, y: eve.y, z: eve.z, yaw: eve.yaw ?? 0, enter } : null, home: { type: 'spot', key: 'home:' + i, ...homeIn, enter }, bed: { type: 'gone', key: 'bed:' + i, exit: { x: hm.bed.x, y: hm.bed.y, z: hm.bed.z }, enter } }, eveWhat: eve?.what || 'at home' };
         const fmt = (h) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
@@ -556,8 +563,22 @@ export class Cast {
       case 'town': return n.goal?.type === 'wander' ? n.goal : { type: 'wander', key: 'wander' };
       case 'worker': {
         const J = n.job, G2 = J.g;
-        if (J.out && h >= J.start - 0.35 && h < J.end) { n.doing = J.outWhy || 'looking for work'; return J.out; }
-        if (h >= J.start - 0.35 && h < J.end) { n.doing = J.doing || `at work: ${J.trade.toLowerCase()} at ${J.place}`; if (G2.lunch && J.end - J.start > 7 && h >= 12.5 && h < 13.1) { n.doing = 'at lunch at the café'; return G2.lunch; } return G2.work; }
+        // out of work: the working day goes door to door, asking, and back to the board at the Union Hall
+        if (J.out && h >= J.start - 0.35 && h < J.end) {
+          if (J.hunt?.length) { const k = Math.floor((h * 60 + (n.seed % 40)) / 40) % J.hunt.length, H = J.hunt[k]; n.doing = H.why; return H.g; }
+          n.doing = J.outWhy || 'looking for work'; return J.out;
+        }
+        if (h >= J.start - 0.35 && h < J.end) {
+          n.doing = J.doing || `at work: ${J.trade.toLowerCase()} at ${J.place2 || J.place}`;
+          if (G2.lunch && J.end - J.start > 7 && h >= 12.5 && h < 13.1) { n.doing = 'at lunch at the café'; return G2.lunch; }
+          // a working day is not one spot: out to sweep the step or take the air, an errand to another shop, then back
+          if (h > J.start + 0.5 && h < J.end - 0.5) {
+            const slot = Math.floor((h * 60 + (n.seed % 31)) / 30), q = (Math.sin(slot * 12.9898 + n.seed * 78.233) * 43758.5453) % 1, v = q < 0 ? q + 1 : q;
+            if (v < 0.11 && J.step) { n.doing = [`sweeping the step outside ${J.place2 || J.place}`, `taking the air outside ${J.place2 || J.place}`, `chalking the board outside ${J.place2 || J.place}`][slot % 3]; return J.step; }
+            if (v < 0.2 && J.errands?.length) { const E2 = J.errands[slot % J.errands.length]; n.doing = [`taking a delivery to ${E2.to}`, `on an errand to ${E2.to}`, `settling an account at ${E2.to}`][slot % 3]; return E2.g; }
+          }
+          return G2.work;
+        }
         if (h >= J.end && h < J.end + 1.6 && G2.eve) { n.doing = J.eveWhat; return G2.eve; }
         if (h >= 6 && h < 22.5) { n.doing = `at home in ${J.home}`; return G2.home; }
         n.doing = `asleep in ${J.home}`; return G2.bed;
