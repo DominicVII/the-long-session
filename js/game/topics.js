@@ -10,6 +10,7 @@ import { rng, clamp, bus, lastName, firstName, dateOf } from '../util.js';
 import { REALMS } from './state.js';
 import { reg } from './careers.js';
 import { ecoLine } from './economy.js';
+import { caseFor, argsOf } from './lawbook.js';
 
 // the original's confessions, as the people of the Republic hold them
 export const CREEDS = {
@@ -64,7 +65,7 @@ export function opinion(G, n, subject) {
   const hard = L > 0.35, soft = L < -0.35;
   switch (subject) {
     case 'bread': return `${bread(G)}. ${hard ? 'People will stand a lot, ' + A + ', but not an empty table. Somebody in this building should be counting loaves, not votes.' : soft ? 'It was worse in the Pale winter. We will live.' : 'My neighbours buy half a loaf now and say nothing about it. That is how you know.'}`;
-    case 'bill': { const b = billNow(G); if (!b) return opinion(G, n, 'bread'); return `The ${b.title}? ${hard ? 'It is about time. If it fails I will think less of this House, and I do not think much of it now.' : soft ? 'I would not have written it. It helps the people who already have help.' : 'I read what the Courier said about it and I still do not know who it is for. Tell me and I will tell you what I think.'}`; }
+    case 'bill': { const b = argsOf(G.career, billNow(G)); if (!b) return opinion(G, n, 'bread'); if (b.args) { const v = n.id != null && G.career.house?.stance(n.id) || (L > 0.35 ? 'y' : L < -0.35 ? 'n' : 'u'); return `The ${b.title}? ${caseFor(b, n, v, rng('op:' + (n.p?.name || n.name) + ':' + s.day))}`; } return `The ${b.title}? ${hard ? 'It is about time. If it fails I will think less of this House, and I do not think much of it now.' : soft ? 'I would not have written it. It helps the people who already have help.' : 'I read what the Courier said about it and I still do not know who it is for. Tell me and I will tell you what I think.'}`; }
     case 'you': return hard ? `You want the truth? People here think you mean it, ${A}. They have not decided if meaning it is enough.` : soft ? `They say you listen to the House more than the street, ${A}. I only say what they say.` : `Half the street likes you and half is waiting to see the river road. Build it and the other half comes round.`;
     case 'realm': { const w = worstRealm(G); if (!w) return opinion(G, n, 'you'); return w.v < -40 ? `${w.t}. ${hard ? 'If they come over the line we should be ready, and I would rather we were ready now.' : 'My cousin trades there. They are people like us with worse rulers. Talk to them, ' + A + '.'}` : `${w.t} is quiet, for once. ${hard ? 'Quiet is when they are planning something.' : 'Long may it last.'}`; }
     case 'storm': return (s.flood || 0) > 0.25 ? `The river. ${hard ? 'We were promised a levee in my father\u2019s time. The water does not read promises.' : 'It will go down. It always goes down. It is what it leaves that I mind.'}` : `The river is back in its bed. ${soft ? 'Everyone has forgotten already.' : 'Now is when you mend the banks, before anyone is frightened again.'}`;

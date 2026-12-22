@@ -2,6 +2,7 @@
 // Also the House: 181 seats, each leaning on today's bill, and what moves them.
 import { rng, clamp, hashStr, fmtTime, bus } from '../util.js';
 import { stageBill, advanceBill, toSenate, senateVote, voteToday, stageText } from './billstage.js';
+import { draftBill } from './lawbook.js';
 
 export const REALMS = { reach: 'the Reach', marches: 'the Free Marches', horn: 'the Horn League', pale: 'the Pale', rift: 'the Rift', isles: 'the Salt Isles' };
 export const IDEO = { FED: { econ: 35, lib: -20, def: 40, wel: -25 }, COM: { econ: -30, lib: 30, def: -20, wel: 45 }, OWN: { econ: 15, lib: 0, def: 10, wel: 15 }, IND: { econ: 0, lib: 0, def: 0, wel: 0 } };
@@ -29,6 +30,14 @@ export class Career {
     this.s = saved && saved.v === 1 ? saved : Career.fresh(seed);
     if (!Number.isFinite(this.s.flood)) this.s.flood = 1;
     this.house = new House(this);
+    // a new career begins on a bill of its own, drawn from the country as it stands, not on the old one
+    if (!saved && seed.from?.fresh) {
+      const r = rng('first:' + (seed.from.seedNo ?? 0));
+      this.s.bill = this.inventBill(r); this.s.bill.voteHour = 17; this.s.hopper = [];
+      for (let i = 0; i < 3; i++) { const nb = this.inventBill(r); nb.id += 100 + i; this.s.hopper.push(nb); }
+      const g = this.s.goals.find((x) => x.key === 'vote'); if (g) g.t = `Carry the ${this.s.bill.title} at 5 pm`;
+      this.house = new House(this);
+    }
   }
 
   static fresh(seed) {
@@ -115,8 +124,8 @@ export class Career {
     if (s.bill?.stage) {
       if (res) {
         const b = s.bill;
-        if (res.passed) { const d = toSenate(this, res, r); s.statute.unshift({ title: b.title, day: s.day - 1, pos: b.pos ? { ...b.pos } : null, text: { id: b.id, domain: b.domain, sponsor: b.sponsor, state: b.state, why: b.why, cost: b.cost, clauses: (b.clauses || []).slice(0, 8) }, aye: res.aye, no: res.no, fate: 'before the Senate' }); this.log(`The ${b.title} goes to the Senate, which votes in ${d} days.`, 'vote'); }
-        else s.statute.unshift({ title: b.title, day: s.day - 1, pos: b.pos ? { ...b.pos } : null, text: { id: b.id, domain: b.domain, sponsor: b.sponsor }, aye: res.aye, no: res.no, fate: 'rejected' });
+        if (res.passed) { const d = toSenate(this, res, r); s.statute.unshift({ title: b.title, kind: b.kind, day: s.day - 1, pos: b.pos ? { ...b.pos } : null, text: { id: b.id, domain: b.domain, sponsor: b.sponsor, state: b.state, why: b.why, cost: b.cost, clauses: (b.clauses || []).slice(0, 8) }, aye: res.aye, no: res.no, fate: 'before the Senate' }); this.log(`The ${b.title} goes to the Senate, which votes in ${d} days.`, 'vote'); }
+        else s.statute.unshift({ title: b.title, kind: b.kind, day: s.day - 1, pos: b.pos ? { ...b.pos } : null, text: { id: b.id, domain: b.domain, sponsor: b.sponsor }, aye: res.aye, no: res.no, fate: 'rejected' });
       } else nextBill = advanceBill(this, r) === 'next';
     } else {
     if (res?.passed && res.senate?.passed) s.desk.push({ id: s.bill.id, title: s.bill.title, party: s.bill.party, sponsor: s.bill.sponsor, house: [res.aye, res.no], senate: [res.senate.aye, res.senate.no], clauses: s.bill.clauses || [], note: s.bill.why || '' });
@@ -143,14 +152,7 @@ export class Career {
     return s;
   }
 
-  inventBill(r) {
-    const doms = [['the railways', 'Rail'], ['the docks', 'Harbour'], ['the schools', 'Schools'], ['public land', 'Land'], ['the army', 'Defence'], ['the courts', 'Courts'], ['bread', 'Grain'], ['the mills', 'Mills']];
-    const [domain, word] = r.pick(doms), kind = r.pick(['Reform', 'Relief', 'Authorization', 'Regulation', 'Appropriation']);
-    const members = this.seed.people.filter(p => p.kind === 'member');
-    const sp = r.pick(members);
-    const pos = {}; for (const k of AXES) pos[k] = Math.round(r.range(-45, 45));
-    return { id: 900 + this.s.day, title: `${r.pick(['National', 'Federal', 'Interstate', 'Public', 'Emergency'])} ${word} ${kind} Act`, domain, sponsor: sp.name, sponsorId: sp.id, party: sp.party, state: sp.state, pos, clauses: [`a charge on ${domain} set by the Congress, not the counties`, 'the money to follow the census', 'a sunset in three sessions'], why: `${sp.name} has been carrying it since the spring.`, stakes: 'ordinary' };
-  }
+  inventBill(r) { return draftBill(this, r); }
 
   inventMail(r) {
     const P = this.seed.people, out = [];
