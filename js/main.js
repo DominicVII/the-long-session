@@ -120,7 +120,7 @@ async function boot() {
   await step(0.36, 'Laying the Capitol…');
   const phys = G.phys = new Physics();
   const B = G.B = new Builder(phys, M);
-  const cap = G.cap = buildCapitol(B, M, 541, { royal: /monarch|crown|king|sovereign/i.test(String(seed.nation?.form || '') + ' ' + String(seed.nation?.name || '')) });
+  const cap = G.cap = buildCapitol(B, M, 541, { officeStyle: (() => { try { return localStorage.getItem('onu.officeStyle') || ''; } catch (e) { return ''; } })(), royal: /monarch|crown|king|sovereign/i.test(String(seed.nation?.form || '') + ' ' + String(seed.nation?.name || '')) });
   await step(0.55, 'Paving the capital…');
   const city = G.city = buildCity(B, M);
   city.homeBed = { x: 225.6, y: 0.15, z: -38.4, yaw: Math.PI / 2 };
@@ -267,7 +267,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261222az'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261222ba'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;

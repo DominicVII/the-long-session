@@ -53,6 +53,8 @@ export async function deskScene(G) {
       if (G.isHead) row('The business of the office', 'Your cabinet and its nominations, the High Court, clemency, a treaty, a call to a foreign capital, your party called in, orders and war.', 'exec', !s.desk.length);
       row('Read the bills', `The ${s.bill.title}, ${stageText(s)}.${s.senateBill ? ` In the Senate: the ${s.senateBill.title}, vote on day ${s.senateBill.voteDay}.` : ''} Then what is coming.`, 'bills');
       row('Wake the desk computer', 'Inbox, bills, schedule, the wire, polls, money, the parties, your staff, the lore, the statute book and your journal.', 'pc');
+      { let st = ''; try { st = localStorage.getItem('onu.officeStyle') || ''; } catch (e) { }
+        if (G.cap?.royalNation) row(st === 'engine' ? 'Redecorate: back to the palace' : 'Redecorate: the Engine\u2019s design', st === 'engine' ? 'Crimson damask, gilt and mirrors again. It is done when you next come back to the Capitol (the next time the game is opened).' : 'The office as the Engine drew it: dark wood, brown walls with a gilt pattern, black granite, blue velvet and a crimson rug. It is done when you next come back to the Capitol (the next time the game is opened).', 'deco'); }
       row('Sit a while', 'Ten minutes. No paper, no telephone, nobody\u2019s name in your mouth.', 'rest');
       if (late) row('Finish here for the day', 'Put the pen down in your own chair. The day ends and the night passes.', 'night');
       row('Stand up', 'Back to the room. (Close this to stay in the chair: E opens the desk again.)', 'stand');
@@ -64,6 +66,9 @@ export async function deskScene(G) {
     else if (pick === 'exec') { const m = await import('./executive.js'); await m.execDesk(G); }
     else if (pick === 'bills') await deskComputer(G, 'bills');
     else if (pick === 'pc') await deskComputer(G, 'inbox');
+    else if (pick === 'deco') { let st = ''; try { st = localStorage.getItem('onu.officeStyle') || ''; localStorage.setItem('onu.officeStyle', st === 'engine' ? 'palace' : 'engine'); } catch (e) { }
+      C.log(st === 'engine' ? 'You had the office put back as the palace had it.' : 'You had the office redone as the Engine drew it.', 'office');
+      ui.toast(st === 'engine' ? 'The palace decorators come tonight. It is done when you next come back to the Capitol.' : 'The decorators come tonight with the Engine\u2019s drawings. It is done when you next come back to the Capitol.', '', 6000); }
     else if (pick === 'rest') { G.clock.minute += 10; C.log('You sat ten minutes at your desk and did nothing.'); ui.toast('Ten minutes. The building goes on without you, and is still there after.'); }
     else if (pick === 'night') { player.stand(); unshot(G); await G.director.dayEnd('desk'); return; }
   }
