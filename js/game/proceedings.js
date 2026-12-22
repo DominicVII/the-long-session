@@ -75,7 +75,7 @@ function courtBeats(G, people, k) {
 
 // ------------------------------------------------------------------ the committee's hearing on the bill
 function committeeBeats(G, people, k) {
-  const s = G.career.s, b = s.bill || {}, r = rng('cmte:' + s.day + ':' + k), H = G.career.house;
+  const s = G.career.s, b = (!s.bill?.stage || s.bill.stage === 'committee' ? s.bill : (s.hopper || [])[0] || s.bill) || {}, r = rng('cmte:' + s.day + ':' + k), H = G.career.house;
   const cl = b.clauses || [], W = people.witness?.[0], wN = W ? (W.p?.name || W.name) : 'the witness', wT = W?.p?.role || 'for the department';
   const mem = people.member || [], st = (n) => (H && n.p?.id != null ? H.stance(n.p.id) : null);
   const where = (n) => n?.p?.state ? `the Member from ${n.p.state}` : 'the Member';
@@ -96,9 +96,10 @@ function committeeBeats(G, people, k) {
     }
   }
   const mine = ['house', 'senate'].includes(s.office) && (G.proceedings?.watching === 'committee' || G.proceedings?.room === 'committee');
-  if (mine && s.cmteDay !== s.day) {
-    B.splice(Math.min(B.length, 5), 0, ['chair', `The Chair recognizes the ${s.office === 'senate' ? 'Senator' : 'Member'} from ${s.officeState || G.seed.you.state || 'the floor'}, ${G.seed.you.name}, for five minutes.`], ['YOU', '']);
-    B.push(['chair', `The question is on ordering the ${b.title} reported favourably to the ${s.office === 'senate' ? 'Senate' : 'House'}. The clerk will call the roll.`], ['VOTE', '']);
+  const inCmte = !b.stage || b.stage === 'committee', lastDay = !b.stage || (b.stage === 'committee' && b.stageDay >= (b.plan?.committee || 0));
+  if (mine && inCmte && (s.cmteAsked !== s.day || (lastDay && s.cmteDay !== s.day))) {
+    if (s.cmteAsked !== s.day) B.splice(Math.min(B.length, 5), 0, ['chair', `The Chair recognizes the ${s.office === 'senate' ? 'Senator' : 'Member'} from ${s.officeState || G.seed.you.state || 'the floor'}, ${G.seed.you.name}, for five minutes.`], ['YOU', '']);
+    if (lastDay && s.cmteDay !== s.day) B.push(['chair', `The question is on ordering the ${b.title} reported favourably to the ${s.office === 'senate' ? 'Senate' : 'House'}. The clerk will call the roll.`], ['VOTE', '']);
   }
   B.push(['chair', `Without objection, the witness\u2019s full statement will be entered into the record. The committee stands in recess for ten minutes.`]);
   return { title: `Hearing on the ${b.title}`, about: `The committee is taking testimony on the ${b.title} (${cl.slice(0, 3).join('; ')}), sponsored by ${b.sponsor || 'its sponsor'}. ${wN} is the witness.`, beats: B };
@@ -106,7 +107,7 @@ function committeeBeats(G, people, k) {
 
 // ------------------------------------------------------------------ debate in the Senate, and on the House floor
 function debateBeats(G, people, k, house) {
-  const s = G.career.s, b = s.bill || {}, r = rng((house ? 'floor:' : 'sen:') + s.day + ':' + k), cl = b.clauses || [];
+  const s = G.career.s, b = (!house && s.senateBill ? { ...s.senateBill, voteHour: 18 } : s.bill) || {}, r = rng((house ? 'floor:' : 'sen:') + s.day + ':' + k), cl = b.clauses || [];
   const chairT = house ? 'The Chair' : 'The Chair', title = (n) => house ? `the Member from ${n?.p?.state || 'the floor'}` : `the Senator from ${n?.p?.state || 'the floor'}`;
   const mem = people.member || [], parties = G.seed.parties || {};
   const favour = (n) => { const p = n?.p?.party || 'IND', l = fit(p, b.pos || {}) + (p === b.party ? 0.3 : 0) + (rng('fv' + (n?.p?.id ?? 0) + b.id)() - 0.5) * 0.5; return l > 0; };
@@ -128,7 +129,7 @@ function debateBeats(G, people, k, house) {
     if (r() < 0.4) B.push(['chair', pick(r, [`The ${house ? 'Member' : 'Senator'}\u2019s time has expired.`, `Does the ${house ? 'Member' : 'Senator'} yield?`, 'Without objection.'])]);
   }
   if (!house) B.push(['leader', pick(r, [`I ask unanimous consent that the vote on the ${b.title} occur at ${fmtTime((b.voteHour || 17) * 60 + 60)}, with the time equally divided.`, `I suggest the absence of a quorum.`])]);
-  B.push(['chair', house ? `The question is on passage of the bill. The vote will be at ${fmtTime((b.voteHour || 17) * 60)}. Debate continues.` : 'Without objection, so ordered.']);
+  B.push(['chair', house ? (b.stage && b.stage !== 'vote' ? `The House will vote on the bill on day ${b.voteDay}. Debate continues.` : `The question is on passage of the bill. The vote will be at ${fmtTime((b.voteHour || 17) * 60)}. Debate continues.`) : 'Without objection, so ordered.']);
   const p = parties[b.party]?.name || b.party;
   return { title: house ? `The House debates the ${b.title}` : `The Senate debates the ${b.title}`, about: `The ${house ? 'House' : 'Senate'} is debating the ${b.title}, sponsored by ${b.sponsor || 'its sponsor'} of the ${p}: ${cl.slice(0, 3).join('; ')}.`, beats: B };
 }
@@ -319,7 +320,7 @@ async function yourTime2(G, P) {
     await ui.say({ name: wN, role: 'The witness', you: `You: ${qt}`, line: ans, choices: [{ t: 'Go on' }] });
   }
   ui.endTalk?.();
-  s.cmteTone = tone; C.done?.('hearing'); C.log(`You questioned ${wN} at the hearing on the ${b.title}.`, 'vote'); C.note(`Questioned ${wN} at the committee hearing on the ${b.title}.`);
+  s.cmteTone = tone; s.cmteAsked = s.day; C.done?.('hearing'); C.log(`You questioned ${wN} at the hearing on the ${b.title}.`, 'vote'); C.note(`Questioned ${wN} at the committee hearing on the ${b.title}.`);
   bus.emit('bark', { npc: chair, name: chair?.p?.name || 'The Chair', text: `The ${A}\u2019s time has expired. Thank you.`, why: 'work' });
 }
 async function yourVote(G, P) {
@@ -337,7 +338,7 @@ async function yourVote2(G, P) {
   const ok = aye > no, me = ['aye', 'no', 'present'][i] || 'present';
   const line = `On this vote the ayes are ${aye}, the noes ${no}. ${ok ? `The ${b.title} is ordered reported favourably.` : 'The motion is not agreed to. The bill stays in committee.'}`;
   bus.emit('bark', { npc: chair, name: chair?.p?.name || 'The Chair', text: line, why: 'work' }); chair?.speak?.(5);
-  s.cmteReport = { day: s.day, ok, aye, no, me };
+  s.cmteReport = { id: b.id, day: s.day, ok, aye, no, me };
   C.log(`Committee vote on the ${b.title}: ${aye} to ${no}, ${ok ? 'reported' : 'held in committee'}. You voted ${me}.`, 'vote');
   C.wire(ok ? `Committee reports the ${b.title}, ${aye} to ${no}` : `The ${b.title} stalls in committee, ${aye} to ${no}`, 'The Wire');
   if (H) H.seats.forEach((st, j) => { if (st.id != null && G.seed.people.find((x) => x.id === st.id)?.cmte) H.push(j, ok ? 0.02 : -0.02); });

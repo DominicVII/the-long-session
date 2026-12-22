@@ -1,5 +1,6 @@
 // The set pieces you walk into: the Desk, the cabinet, the Reach at six, the bronze, the relic cases, the Engine,
 // Esopus doors and shops, food, the lift and the bed.
+import { voteToday, stageText } from './billstage.js';
 import * as THREE from 'three';
 import { el, clamp, rng, bus, sleep, lastName, firstName, fmtTime } from '../util.js';
 import { h2, kick, p, acts, btn } from '../ui/ui.js';
@@ -44,7 +45,7 @@ export async function deskScene(G) {
       const col = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '14px' } });
       const row = (t, sub, k, primary) => col.append(el('button', { class: 'btn' + (primary ? ' primary' : ''), style: { textAlign: 'left' }, onclick: () => done(k) }, t, el('div', { style: { fontSize: '12px', opacity: '.75', marginTop: '2px' } }, sub)));
       if (s.desk.length) row(`Read and sign or veto: ${s.desk[0].title}`, 'The text, the votes it passed by, and what each choice does.', 'sign', true);
-      row('Read the bills', `Today: the ${s.bill.title}, called at ${fmtTime(s.bill.voteHour * 60)}. Then what is coming to the floor.`, 'bills');
+      row('Read the bills', `The ${s.bill.title}, ${stageText(s)}.${s.senateBill ? ` In the Senate: the ${s.senateBill.title}, vote on day ${s.senateBill.voteDay}.` : ''} Then what is coming.`, 'bills');
       row('Wake the desk computer', 'Inbox, bills, schedule, the wire, polls, money, the parties, your staff, the lore, the statute book and your journal.', 'pc');
       row('Sit a while', 'Ten minutes. No paper, no telephone, nobody\u2019s name in your mouth.', 'rest');
       if (late) row('Finish here for the day', 'Put the pen down in your own chair. The day ends and the night passes.', 'night');
@@ -445,7 +446,7 @@ export async function presserScene(G) {
   if (s.flags.presser) { ui.toast('You have taken their questions today. They will want more tomorrow.'); return; }
   const h = G.director.min() / 60;
   if (h < 9 || h >= 20) { ui.toast('The press corps keeps its own hours: nine until eight.'); return; }
-  if (!s.whip.result && h >= s.bill.voteHour - 0.6 && h < s.bill.voteHour + 0.3) { ui.toast('Not now. The House is about to vote.'); return; }
+  if (!s.whip.result && voteToday(s) && h >= s.bill.voteHour - 0.6 && h < s.bill.voteHour + 0.3) { ui.toast('Not now. The House is about to vote.'); return; }
   const named = cast.list.filter(n => n.role === 'press' && n.p?.outlet && n.state !== 'gone' && !n.held);
   if (named.length < 2) { ui.toast('The seats are empty. The press corps is elsewhere.'); return; }
   const lec = cap.lectern;
@@ -533,13 +534,14 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
       cnt ? `The count now: ${cnt.aye} aye, ${cnt.no} no, ${cnt.und} undecided. ${cnt.aye > cnt.no + cnt.und ? 'It carries as it stands.' : 'It turns on the undecided: speak to them before the roll.'}` : today && s.whip.result ? `It ${s.whip.result.passed ? 'passed' : 'failed'}, ${s.whip.result.aye} to ${s.whip.result.no}.` : null);
   };
   if (!Number.isFinite(s.influence)) s.influence = Math.round(seed.you.influence ?? 40);
-  const voteOpen = () => !s.whip.result && (G.clock.minute % 1440) < s.bill.voteHour * 60;
+  const voteOpen = () => !s.whip.result && (!voteToday(s) || (G.clock.minute % 1440) < s.bill.voteHour * 60);
   const spendT = (min) => { G.clock.minute += min; };
   const act = (b, t, sub, cost, off, run) => b.append(el('div', { class: 'item' }, el('div', { class: 'acts' }, el('button', { class: 'btn', disabled: off ? true : null, onclick: () => { const r = run(); if (r) G._pcMsg = r; redrawPc(); } }, t), el('span', { class: 'm', style: { alignSelf: 'center' } }, cost)), el('div', null, sub)));
   const tabs = {
     floor(b) {
       const cnt = C.house.count(), H = C.house;
-      b.append(head('Before the House today'), billBlock(s.bill, true));
+      b.append(head('Before the House'), el('p', { class: 'note' }, `The ${s.bill.title} is ${stageText(s)}.`), billBlock(s.bill, true));
+      if (s.senateBill) b.append(head('In the Senate'), el('p', { class: 'note' }, `The ${s.senateBill.title} passed the House ${s.senateBill.house[0]} to ${s.senateBill.house[1]}. The Senate votes on day ${s.senateBill.voteDay}.`));
       if ((s.bill.amended || []).length) { b.append(head('Amendments you have filed')); for (const a of s.bill.amended) b.append(item(`Day ${a.d} · ${a.at}`, null, a.t)); }
       b.append(head(`What you can do · influence ${Math.round(s.influence)} · standing ${Math.round(s.standing)}`));
       if (G._pcMsg) { b.append(el('p', { class: 'note', 'aria-live': 'polite', style: { color: 'var(--gold2)' } }, G._pcMsg)); G._pcMsg = ''; }
@@ -549,7 +551,7 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
           for (const [pk, x] of Object.entries(d.parties)) box.append(el('div', { class: 'm', style: { borderLeft: `3px solid ${seed.parties?.[pk]?.color || '#ccc'}`, paddingLeft: '8px', margin: '4px 0' } }, `${seed.parties?.[pk]?.name || pk}: ${x.read} ${x.heard}`));
           box.append(el('button', { class: 'btn', onclick: () => { G._restand = 1; redrawPc(); } }, 'Change where you stand')); }
         else buildStand(G, box, () => { G._restand = 0; redrawPc(); }); }
-      if (voteOpen() && s.office === 'house') { if (s.myVoteDay === s.day && s.myVote) b.append(el('p', { class: 'note', style: { color: 'var(--gold2)' } }, `You have voted ${s.myVote === 'y' ? 'aye' : 'no'} from your seat.`)); else { act(b, `Vote aye on the ${s.bill.title}`, 'Your own seat. Recorded when the roll is called at five.', 'your vote', false, () => { s.myVote = 'y'; s.myVoteDay = s.day; C.done('vote'); C.note(`Voted aye on the ${s.bill.title}.`); return 'Recorded: aye.'; }); act(b, `Vote no on the ${s.bill.title}`, 'Your own seat. Recorded when the roll is called at five.', 'your vote', false, () => { s.myVote = 'n'; s.myVoteDay = s.day; C.done('vote'); C.note(`Voted no on the ${s.bill.title}.`); return 'Recorded: no.'; }); } }
+      if (voteOpen() && s.office === 'house') { if ((s.myVoteFor === s.bill.id || s.myVoteDay === s.day) && s.myVote) b.append(el('p', { class: 'note', style: { color: 'var(--gold2)' } }, `You have voted ${s.myVote === 'y' ? 'aye' : 'no'} from your seat.`)); else { act(b, `Vote aye on the ${s.bill.title}`, 'Your own seat. Recorded when the roll is called at five.', 'your vote', false, () => { s.myVote = 'y'; s.myVoteDay = s.day; C.done('vote'); C.note(`Voted aye on the ${s.bill.title}.`); return 'Recorded: aye.'; }); act(b, `Vote no on the ${s.bill.title}`, 'Your own seat. Recorded when the roll is called at five.', 'your vote', false, () => { s.myVote = 'n'; s.myVoteDay = s.day; C.done('vote'); C.note(`Voted no on the ${s.bill.title}.`); return 'Recorded: no.'; }); } }
       if (s.office === 'senate' && !(s.whip.result?.sDone)) { if (s.mySVoteDay === s.day && s.mySVote) b.append(el('p', { class: 'note', style: { color: 'var(--gold2)' } }, `You will vote ${s.mySVote === 'y' ? 'aye' : 'no'} when the Senate takes it up.`)); else { act(b, 'Vote aye in the Senate', 'If the House carries it, the Senate takes it up this evening.', 'your vote', false, () => { s.mySVote = 'y'; s.mySVoteDay = s.day; C.done('svote'); return 'Recorded: aye.'; }); act(b, 'Vote no in the Senate', 'If the House carries it, the Senate takes it up this evening.', 'your vote', false, () => { s.mySVote = 'n'; s.mySVoteDay = s.day; C.done('svote'); return 'Recorded: no.'; }); } }
       if (!voteOpen()) { b.append(el('p', { class: 'note' }, s.whip.result ? 'The roll has been called. Nothing more can be done to this bill today.' : 'The House is voting. It is too late to move it.')); }
       else {
@@ -627,9 +629,10 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
       const fam = seed.you.family || {}; if ((fam.parents || []).length || (fam.siblings || []).length) { b.append(head('Your people')); for (const x of [...(fam.parents || []), ...(fam.siblings || [])]) b.append(item(null, null, x)); }
     },
     bills(b) {
-      b.append(head('Before the House today'), billBlock(s.bill, true));
+      b.append(head('Before the House'), el('p', { class: 'note' }, `The ${s.bill.title} is ${stageText(s)}.`), billBlock(s.bill, true));
+      if (s.senateBill) b.append(head('In the Senate'), el('p', { class: 'note' }, `The ${s.senateBill.title} passed the House ${s.senateBill.house[0]} to ${s.senateBill.house[1]}. The Senate votes on day ${s.senateBill.voteDay}.`));
       if (s.desk.length) { b.append(head('On your desk, passed by both chambers')); for (const a of s.desk) b.append(item(a.house ? `House ${a.house[0]}–${a.house[1]}${a.senate ? ' · Senate ' + a.senate[0] + '–' + a.senate[1] : ''}` : null, a.title, a.clauses?.length ? el('ol', { style: { margin: '6px 0', paddingLeft: '20px' } }, ...a.clauses.map((c) => el('li', null, c))) : null, a.note || null)); }
-      if (s.hopper.length) { b.append(head('Coming to the floor')); s.hopper.forEach((h, i) => { const x = billBlock(h, false); x.prepend(el('div', { class: 'm' }, i === 0 ? 'Tomorrow' : `In ${i + 1} days`)); b.append(x); }); }
+      if (s.hopper.length) { b.append(head('Coming to the floor')); s.hopper.forEach((h, i) => { const x = billBlock(h, false); x.prepend(el('div', { class: 'm' }, i === 0 ? 'Next, when the House is done with this one' : `After that (${i + 1})`)); b.append(x); }); }
     },
     polls(b) {
       b.append(head('You'), item(null, `Approval ${Math.round(s.approval)} percent`, bar(s.approval), 'How the country answers when asked if you are doing the job. Votes carried, promises kept and being seen at home raise it.'),
