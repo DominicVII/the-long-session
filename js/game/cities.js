@@ -95,11 +95,19 @@ export async function stateHouseScene(G, sp) {
   } finally { G.ui.endTalk(); }
 }
 // a shop on any high street: what it sells, a word with the keeper, the town's mood
+// who keeps a shop: the name over the door (DE VRIES GROCER is Mr. or Mrs. De Vries), or the street's own families
+export function keeperName(nm, day) {
+  const r = rng('shop:' + nm + ':' + day), t = pick(['Mrs. ', 'Mr. ', 'Old ', ''], r); nm = String(nm).toUpperCase();
+  let own = null; const pos = nm.match(/^([A-Z][A-Z .-]*?)'S\b/); if (pos) own = pos[1];
+  else if (!/^THE\b/.test(nm)) { const w = nm.split(/\s+/).filter((x) => x !== '&'); if (w.length > 1) own = w.slice(0, -1).join(' ').replace(/\s*&.*$/, ''); }
+  if (!own || own.length < 2) own = pick(['MABIE', 'HASBROUCK', 'DE WITT', 'ELTING', 'ROOSA', 'TEN BROECK', 'OSTRANDER'], r);
+  return (t + titleCase(own.toLowerCase())).trim();
+}
 export async function townShopScene(G, sp) {
   try {
   const s = G.career.s, nm = String(sp.name || sp.label), r = rng('shop:' + nm + ':' + s.day), where = sp.state || 'Esopus';
   const k = /DINER|CAFE|TEA|LUNCH|TAVERN|PASTRY/.test(nm) ? 'eat' : /BAKER|GROCER|BAKKERIJ|DAIRY|CHEESE|BUTCHER|FISH/.test(nm) ? 'food' : /LEDGER|NEWS|BOOK|STATIONER/.test(nm) ? 'paper' : /BARBER/.test(nm) ? 'barber' : /BANK|SAVINGS|INSURANCE|LOAN/.test(nm) ? 'bank' : 'shop';
-  const keeper = pick(['Mrs. ', 'Mr. ', 'Old ', ''], r) + titleCase(nm.split(/[ ']/)[0]);
+  const keeper = keeperName(nm, s.day);
   const E = s.eco || {}, mood = E.unemp > 0.09 ? 'Trade is thin. Half the street is buying on tick.' : E.unemp < 0.05 ? 'Busy. I could take on a hand if I could find one.' : 'Steady. Nobody is getting rich.';
   const buy = { eat: ['A coffee and a slice of pie', 3, () => { s.hunger = Math.max(0, (s.hunger || 0) - 0.4); return 'Hot, and the pie is better than it has any right to be.'; }], food: ['A loaf and something for later', 4, () => { s.hunger = Math.max(0, (s.hunger || 0) - 0.3); return 'Wrapped in paper, still warm.'; }],
     paper: ['The paper', 1, () => { const w = s.wire?.[0]; return w ? `The front page: ${w.t || w}.` : 'Nothing on the front page you did not already know.'; }], barber: ['A shave', 4, () => { s.groomed = s.day; G.career.nudge('approval', 0.2, 0, 100); return 'Hot towel, a straight razor, and the chair\u2019s opinions on the capital.'; }],

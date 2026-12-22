@@ -98,7 +98,7 @@ export class Director {
     if (ev && room !== 'district') return G.car && !G.car.driving && G.player.body.pos.x < 300 && G.car.body.pos.distanceTo(G.player.body.pos) > 6 ? { label: 'The state car', x: G.car.body.pos.x, y: G.car.body.pos.y + 1.2, z: G.car.body.pos.z } : { label: 'Esopus', x: 962, y: 0.15, z: -6 };
     if (ev && room === 'district') return { label: 'Elm Street', x: 1024, y: 0.15, z: -40 };
     const dl = s.events.find(e => e.state === 'active' && e.key === 'reach');
-    if (dl) return { label: `The delegation · your office`, x: -42.2, y: Y, z: 0 };
+    if (dl) return { label: `The delegation · the sofas in your office`, x: -34.4, y: Y, z: 0 };
     if (!s.whip.result && voteToday(s) && m >= s.bill.voteHour * 60 - 45 && m < s.bill.voteHour * 60 + 5) return { label: 'The House floor', x: 2, y: Y, z: 31 };
     const g = s.goals.find(x => !x.done && (x.key === 'desk' || x.key === 'cabinet'));
     if (g?.key === 'desk') return { label: 'Your desk', x: -45.4, y: Y, z: 0 };
@@ -117,6 +117,7 @@ export class Director {
       if ((s.kind === 'cabinet') && !this.G.isHead) continue;
       if (s.kind === 'hearing' && !['house', 'senate'].includes(this.G.career.s.office)) continue;
       if (s.kind === 'mydesk' && this.G.isHead) continue;
+      if (s.kind === 'caucus' && (!this.G.career.s.bill || this.G.career.s.whip?.result || this.G.career.s.flags?.caucusDay === this.G.career.s.day)) continue;   // a party meets on a bill still to be voted, once a day
       best = s; bd = d;
     }
     if (!best && this.G.crowd?.ready && !this.G.car?.driving) { const p = this.G.crowd.nearest(pos); if (p) { p.persona ||= {}; return { kind: 'passer', ped: p, x: p.x, y: pos.y + 1, z: p.z, r: 2, label: 'Stop and talk' }; } }
@@ -136,7 +137,9 @@ export class Director {
     if (sp.kind === 'statehouse') return s.office === 'gov' && s.officeState === sp.state ? 'Your desk at the State House' : `Call at ${sp.label.replace(/^The /, 'the ')}`;
     if (sp.kind === 'passer') return 'Stop and talk';
     if (sp.kind === 'event') return sp.label;
-    if (sp.kind === 'tshop') return `Step into ${sp.label}`;
+    if (sp.kind === 'tshop') return `Go into ${sp.label}`;
+    if (sp.kind === 'shopc') return 'Step up to the counter';
+    if (sp.kind === 'shopx') return 'Go back out to the street';
     return sp.label;
   }
   async use(sp) {
@@ -147,6 +150,7 @@ export class Director {
       case 'watch': return import('./proceedings.js').then((m) => m.watch(G, sp.key, { public: true }));
       case 'hearing': return import('./proceedings.js').then((m) => m.watch(G, 'committee'));
       case 'cabinet': return SC.cabinetScene(G);
+      case 'caucus': return import('./caucus.js').then((m) => m.caucusScene(G));
       case 'engine': return engineRoom(G);
       case 'xsec': return import('./offices.js').then((m) => m.secretaryDesk(G));
       case 'sitroom': return import('./sitroom.js').then((m) => m.situationTable(G));
@@ -161,7 +165,9 @@ export class Director {
       case 'elevator': return SC.liftScene(G, sp);
       case 'passer': return import('./streetlife.js').then((m) => m.passerScene(G, sp));
       case 'event': return import('./streetlife.js').then((m) => m.eventScene(G, sp));
-      case 'tshop': return import('./cities.js').then((m) => m.townShopScene(G, sp));
+      case 'tshop': return import('../world/shopinterior.js').then((m) => m.enterShop(G, sp));
+      case 'shopc': return import('../world/shopinterior.js').then((m) => m.counterScene(G));
+      case 'shopx': return import('../world/shopinterior.js').then((m) => m.exitShop(G));
       case 'agency': return import('./casework.js').then((m) => m.agencyScene(G, sp));
       case 'station': return import('./cities.js').then((m) => m.stationScene(G, sp));
       case 'statehouse': return import('./cities.js').then((m) => m.stateHouseScene(G, sp));
@@ -254,7 +260,9 @@ export class Director {
     at.forEach((a, i) => {
       const n = cast.spawn({ id: 'deleg:' + i, name: i === 0 ? amb : E.attache, title: i === 0 ? `Ambassador of ${E.realmName}` : `Attach\u00e9 of ${E.realmName}`, role: 'envoy', seed: E.seed + i * 7, look: null, party: 'IND', x: -24, y: Y, z: (i - 0.5) * 1.4 });
       n.deleg = true; n.envoyRec = E; if (n.p) { n.p.lines = n.p.lines || {}; n.p.lines.bio = i === 0 ? `${amb}, ambassador of ${E.realmName} since day ${E.since}, ${E.temper}. ${E.before ? 'Succeeded ' + E.before.name + ' (' + E.before.why.toLowerCase() + ').' : ''} ${E.want}` : `${E.attache}, attach\u00e9 to ${amb} of ${E.realmName}.`; n.p.lines.want = E.want; }
-      cast.summon(n, { type: 'spot', key: 'deleg' + i, x: a.x, y: Y, z: a.z, yaw: Math.PI / 2 });
+      const sofa = (G.cap?.seats?.cabinet || []).filter((q) => q.room === 'exec' && q.kind === 'sofa')[i];
+      if (sofa && !sofa.taken) cast.summon(n, { type: 'seat', key: 'deleg:sofa' + i, seat: sofa });
+      else cast.summon(n, { type: 'spot', key: 'deleg' + i, x: a.x, y: Y, z: a.z, yaw: Math.PI / 2 });
     });
   }
 

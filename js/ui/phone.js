@@ -18,7 +18,7 @@ import { billDoc, billFold } from '../game/billtext.js';
 import { academyView } from '../game/academy.js';
 
 const APPS = [
-  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'],
+  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', '¤'],
   ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['offices', 'Offices', '⚖'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
@@ -301,6 +301,7 @@ export class Phone {
   app_market(b) { marketView(this.G, b, () => this.render()); }
   app_economy(b) { economyView(this.G, b, () => this.render()); }
   app_travel(b) { import('../game/cities.js').then((m) => m.timetable(this.G, b, () => this.render())); }
+  app_orgs(b) { import('./ticker.js').then((m) => m.orgsView(this.G, b)); }
   app_work(b) { import('../game/whoever.js').then((m) => m.jobsBoard(this.G, b, () => this.render())); }
   app_diplomacy(b) { import('../game/diplomacy.js').then((m) => m.diplomacyView(this.G, b, () => this.render())); }
   // the lore box: what the country tells about itself, as the record holds it

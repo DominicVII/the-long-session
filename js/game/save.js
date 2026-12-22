@@ -90,11 +90,11 @@ export class Saver {
     const G = this.G, C = G.career; if (!C) return null;
     const s = C.s;
     trim(s);
-    const p = G.player?.body?.pos, car = G.car;
+    const p = G.inShop?.out || G.player?.body?.pos, car = G.car;   // inside a shop, you are saved at its door
     return {
       v: VERSION, at: Date.now(), game: 'onu-next', world: this.worldKey || BUNDLED, day: s.day, minute: G.clock?.minute ?? s.minute,
       career: { ...s, minute: G.clock?.minute ?? s.minute },
-      player: p ? { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +(G.player.yaw || 0).toFixed(3), drive: !!car?.driving } : null,
+      player: p ? { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +((G.inShop ? G.inShop.out.yaw : G.player.yaw) || 0).toFixed(3), drive: !!car?.driving } : null,
       car: car ? { x: +car.body.pos.x.toFixed(2), y: +car.body.pos.y.toFixed(2), z: +car.body.pos.z.toFixed(2), yaw: +car.yaw.toFixed(3) } : null,
       wx: G.sky?.wKey || null,
     };

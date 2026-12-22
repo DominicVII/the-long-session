@@ -290,7 +290,9 @@ export function buildCapitol(B, M, seed, opt = {}) {
     out.flagsExec = [{ x: -49.1, y: Y, z: -2.4 }, { x: -49.1, y: Y, z: 2.4 }];
     // sitting area
     for (const z of [-3.2, 3.2]) { if (ROYAL) { B.instance('pal:canF', PG.canapeFrame, 'giltSoft', -36.5, Y, z, z < 0 ? 0 : Math.PI); B.instance('pal:can', PG.canape, 'damaskRed', -36.5, Y, z, z < 0 ? 0 : Math.PI); } else B.instance('sofa', G.sofa, 'leatherBrown', -36.5, Y, z, z < 0 ? 0 : Math.PI); P.addBox(-37.6, Y, z - 0.45, -35.4, Y + 0.8, z + 0.45, 'sofa'); out.seats.cabinet.push(B.seat(-36.5, Y + 0.42, z, z < 0 ? 0 : Math.PI, 'exec', 'sofa')); }
-    if (ROYAL) { B.instance('pal:lowT', PG.lowTable, 'giltSoft', -36.5, Y, 0, Math.PI / 2); B.instance('pal:lowTT', PG.lowTableTop, 'marbleRouge', -36.5, Y, 0, Math.PI / 2); fauteuil(B, -33.6, Y, 0, -Math.PI / 2); } else B.box(-37.4, Y + 0.42, -1.2, -35.6, Y + 0.48, 1.2, 'walnut', { collide: false });
+    if (ROYAL) { B.instance('pal:lowT', PG.lowTable, 'giltSoft', -36.5, Y, 0, Math.PI / 2); B.instance('pal:lowTT', PG.lowTableTop, 'marbleRouge', -36.5, Y, 0, Math.PI / 2); fauteuil(B, -33.6, Y, 0, -Math.PI / 2); } else { B.box(-37.4, Y + 0.42, -1.2, -35.6, Y + 0.48, 1.2, 'walnut', { collide: false }); B.instance('armchairX', G.armchair, 'leatherBrown', -33.6, Y, 0, -Math.PI / 2); }
+    // the chair at the head: where you receive callers, with the delegation on the sofas either side
+    out.audienceSeat = B.seat(-33.6, Y + 0.44, 0, -Math.PI / 2, 'exec', 'audience', 'audience'); P.addBox(-33.95, Y, -0.4, -33.25, Y + 0.5, 0.4, 'sofa');
     P.addBox(-37.4, Y, -1.2, -35.6, Y + 0.48, 1.2, 'table');
     for (const z of [-10.6, 10.6]) { B.instance('shelf', G.shelf, ROYAL ? 'ebony' : 'woodDark', -44, Y, z, z < 0 ? 0 : Math.PI); B.instance('books', G.books, 'fabricBlue', -44, Y, z, z < 0 ? 0 : Math.PI); P.addBox(-45, Y, z - 0.3, -43, Y + 2.4, z + 0.3, 'shelf'); }
     portrait(-28.55, Y + 3.6, -6, -Math.PI / 2, 31); portrait(-28.55, Y + 3.6, 6, -Math.PI / 2, 32);
@@ -557,6 +559,9 @@ export function buildCapitol(B, M, seed, opt = {}) {
     B.roomShell(-40, 44, -22, 62, Y, 5, 'plaster', { n: [D(-31, 2.2, 3.2)] }, { floor: 'carpetGreen', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
     B.box(-36, Y + 0.74, 51, -26, Y + 0.8, 55, 'woodDark', { collide: false }); P.addBox(-36, Y, 51, -26, Y + 0.8, 55, 'table');
     for (let i = 0; i < 5; i++) for (const side of [-1, 1]) { const x = -35 + i * 2.2, z = 53 + side * 2.6, ry = side < 0 ? 0 : Math.PI; B.instance('chair', G.chair, 'leather', x, Y, z, ry); out.seats.caucus.push(B.seat(x, Y + 0.46, z, ry, 'caucus', 'chair')); }
+    // the chair at the head of the table: whoever calls the party into session sits here
+    B.instance('armchair', G.armchair, 'leather', -37.4, Y, 53, Math.PI / 2); out.caucusHead = B.seat(-37.4, Y + 0.46, 53, Math.PI / 2, 'caucus', 'caucusHead', 'caucusHead');
+    B.spot({ kind: 'caucus', x: -31, y: Y + 0.8, z: 48.2, r: 3.2, room: 'caucus', label: 'Call the party into session' });
     out.flagCaucus = { x: -38.8, y: Y, z: 58.8 };
     chand(-31, Y + 5, 53, 'caucus', 0.9, 28, 14);
     B.room('caucus', 'Caucus Room', 'The Second Order meets here', -40, 44, -22, 62, Y, Y + 5, { reverb: 0.3 });

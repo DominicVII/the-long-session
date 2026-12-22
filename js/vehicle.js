@@ -51,6 +51,41 @@ export function carParts(paint = 0x101318, { lite = false } = {}) {
   return { body, glass: strip(glass), lamps, wheel: w };
 }
 
+// the driver's view: everything the car is from inside, left-hand drive (the driver sits at +x, the car faces +z)
+function cabin() {
+  const g = new THREE.Group();
+  const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, side: THREE.DoubleSide, ...o });
+  const leather = M(0x3a2a20), dash = M(0x1c1a18, { roughness: 0.5 }), wood = M(0x5a3620, { roughness: 0.35 }), liner = M(0xb8ae98, { roughness: 0.95 }), chrome = M(0xb8bec6, { metalness: 0.9, roughness: 0.25 }), paint = M(0x0c0e12, { metalness: 0.6, roughness: 0.3 }), face = M(0xe8e0cc, { emissive: 0xffe2a8, emissiveIntensity: 0.35 }), red = M(0xb02a1a);
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
+  const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  // dashboard, its wooden fascia, the glovebox, the floor and the tunnel
+  add(B(1.78, 0.24, 0.42), dash, 0, 0.86, 0.92); add(B(1.74, 0.12, 0.03), wood, 0, 0.86, 0.705); add(B(1.8, 0.05, 0.5), dash, 0, 0.99, 0.94, -0.12);
+  add(B(1.76, 0.04, 2.6), M(0x24201c), 0, 0.3, -0.3); add(B(0.3, 0.16, 1.6), M(0x24201c), 0, 0.38, -0.1);
+  // the inside of the doors, the sills under the windows, the roof lining
+  for (const x of [-0.9, 0.9]) { add(B(0.05, 0.56, 2.5), leather, x, 0.66, -0.3); add(B(0.08, 0.04, 2.5), wood, x * 0.98, 0.95, -0.3); add(B(0.04, 0.05, 0.22), chrome, x * 0.95, 0.78, 0.25); }
+  add(B(1.72, 0.03, 2.3), liner, 0, 1.385, -0.35); add(B(0.12, 0.06, 0.1), liner, 0.38, 1.35, 0.62);
+  // pillars: A (leaning back from the windscreen), B, C
+  for (const x of [-0.86, 0.86]) { add(B(0.07, 0.55, 0.08), paint, x, 1.18, 0.62, -0.95); add(B(0.08, 0.44, 0.14), paint, x * 1.02, 1.18, -0.42); add(B(0.08, 0.44, 0.3), paint, x, 1.18, -1.42, 0.5); }
+  add(B(1.7, 0.06, 0.08), paint, 0, 1.39, 0.24);   // the header rail above the windscreen
+  // the mirror
+  add(B(0.26, 0.07, 0.03), M(0x111111), 0, 1.31, 0.5); add(B(0.24, 0.055, 0.005), M(0x9fb2c4, { metalness: 1, roughness: 0.05 }), 0, 1.31, 0.484);
+  // the steering wheel on its column, in front of the driver
+  const col = add(new THREE.CylinderGeometry(0.03, 0.04, 0.42, 10), dash, 0.4, 0.86, 0.72, Math.PI / 2 - 0.5);
+  const wheel = new THREE.Group(); wheel.position.set(0.4, 0.98, 0.54); wheel.rotation.x = -0.5 + Math.PI; g.add(wheel);
+  { const rim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.016, 8, 36), M(0x2a1a10, { roughness: 0.4 })); wheel.add(rim);
+    for (const a of [0, 2.1, -2.1]) { const sp = new THREE.Mesh(B(0.17, 0.018, 0.01), chrome); sp.position.set(Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0); sp.rotation.z = a; wheel.add(sp); }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 16), chrome); hub.rotation.x = Math.PI / 2; wheel.add(hub); }
+  // two dials behind the wheel: speed and revolutions, lit at night
+  const dial = (x) => { const f = add(new THREE.CircleGeometry(0.075, 28), face, x, 0.93, 0.69, 0, Math.PI); add(new THREE.TorusGeometry(0.078, 0.008, 6, 28), chrome, x, 0.93, 0.688, 0, Math.PI); const n = new THREE.Group(); n.position.set(x, 0.93, 0.684); const nd = new THREE.Mesh(B(0.006, 0.065, 0.003), red); nd.position.y = 0.03; n.add(nd); n.rotation.y = Math.PI; g.add(n); return n; };
+  const needle = dial(0.31), rev = dial(0.49); void col;
+  // the radio and its dial in the middle
+  add(B(0.3, 0.09, 0.02), chrome, 0, 0.84, 0.692); add(B(0.26, 0.05, 0.005), face, 0, 0.845, 0.68);
+  // seats: two fronts and the bench behind
+  for (const x of [-0.4, 0.4]) { add(B(0.56, 0.12, 0.55), leather, x, 0.52, -0.2); add(B(0.56, 0.62, 0.12), leather, x, 0.86, -0.52, -0.12); add(B(0.3, 0.16, 0.1), leather, x, 1.22, -0.58, -0.12); }
+  add(B(1.6, 0.14, 0.6), leather, 0, 0.55, -1.15); add(B(1.6, 0.6, 0.12), leather, 0, 0.88, -1.5, -0.15);
+  return { g, wheel, needle, rev };
+}
+
 const mats = {};
 function carMats() {
   if (mats.body) return mats;
@@ -88,6 +123,7 @@ export class Car {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.36, 5), M.wheel); pole.position.set(x, 1.02, 2.2); this.bodyG.add(pole);
       const f = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), fm); f.position.set(x, 1.12, 2.06); f.rotation.y = Math.PI / 2; this.bodyG.add(f); this.flags.push(f);
     }
+    this.cabin = cabin(); this.bodyG.add(this.cabin.g);   // the inside: dashboard, wheel, gauges, seats, lining (seen from the driver's seat)
     this.wheels = [[0.8, 1.5], [-0.8, 1.5], [0.8, -1.5], [-0.8, -1.5]].map(([x, z]) => { const m = new THREE.Mesh(P.wheel, M.wheel); m.castShadow = true; const g = new THREE.Group(); g.position.set(x, R_WHEEL, z); g.add(m); this.root.add(g); return { g, m, x, z, front: z > 0, comp: 0 }; });
     this.head = new THREE.SpotLight(0xfff1d8, 0, 60, 0.55, 0.5, 1.4); this.head.position.set(0, 0.7, 2.4); this.head.target.position.set(0, -0.6, 14);
     // the headlamp lives in the scene, not in the car: when the car is out of sight indoors the scene keeps the same lights, so nothing recompiles
@@ -182,6 +218,7 @@ export class Car {
     this.bodyG.position.y = Math.sin(performance.now() / 70) * Math.min(0.006, Math.abs(vF) * 0.0002);
     // wheels: spin with the road, fronts steer, each finds its own height
     this.spin += vF * dt / R_WHEEL;
+    if (this.cabin) { this.cabin.wheel.rotation.z = -this.steer * 2.6; const sp = Math.min(1, Math.abs(vF) / 40); this.cabin.needle.rotation.z = 1.2 - sp * 2.4; this.cabin.rev.rotation.z = 1.2 - Math.min(1, this.rpm ?? 0.2) * 2.4; }
     this.wheels.forEach((w, i) => { w.g.rotation.set(0, w.front ? this.steer : 0, 0); w.m.rotation.x = this.spin; w.g.position.y = R_WHEEL + clamp(hs[i] - p.y, -0.25, 0.25); });
     // water: the canal and the river take the car; a minute later it is back on the road
     if (p.y < -0.9 && inWater(p)) { this.sunk += dt; this.vel.multiplyScalar(Math.exp(-3 * dt)); if (this.sunk > 1.6) { bus.emit('sunk'); this.place(this.safe.x, this.safe.y, this.safe.z, this.safeYaw); this.sunk = 0; } }

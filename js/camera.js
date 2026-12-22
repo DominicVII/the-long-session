@@ -9,6 +9,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 // conversation framings, best first: over your shoulder (either side), a two-shot from the side, beside your head
 const TALK_SHOTS = [['ots', 1], ['ots', -1], ['two', 1], ['two', -1], ['close', 1], ['close', -1]];
 
+const _eye = new THREE.Vector3(0.4, 1.2, -0.16);   // the driver's eyes, in the car's own frame
 export class CameraRig {
   constructor(camera, phys) {
     this.cam = camera; this.phys = phys;
@@ -153,6 +154,16 @@ export class CameraRig {
       P.copy(T.pc);
       _m.lookAt(P, T.lc, UP); Q.setFromRotationMatrix(_m);
       this.fov = damp(this.fov, fov, 3, dt);
+    } else if (this.mode === 'carIn' && target.car) {
+      // from the driver's seat: the eye rides the body (pitch, roll, the bump of the road); you can look about, and it settles forward again
+      const c = target.car; if (c.cabin) c.cabin.updateMatrixWorld(true);
+      P.copy(_eye).applyMatrix4(c.cabin ? c.cabin.matrixWorld : new THREE.Matrix4().makeRotationY(c.yaw).setPosition(c.pos));
+      let off = Math.atan2(Math.sin(this.yaw - c.yaw), Math.cos(this.yaw - c.yaw)); off = clamp(off, -2.3, 2.3); this.yaw = c.yaw + off;
+      if (this.idleLook > 1.4) { this.yaw = dampAngle(this.yaw, c.yaw, 3.5, dt); this.pitch = damp(this.pitch, 0.06, 3, dt); }
+      this.pitch = clamp(this.pitch, -0.5, 0.6);
+      const cp = Math.cos(this.pitch), dir = _v2.set(Math.sin(this.yaw) * cp, -Math.sin(this.pitch), Math.cos(this.yaw) * cp);
+      _m.lookAt(P, _t.copy(P).add(dir), UP); Q.setFromRotationMatrix(_m);
+      this.fov = damp(this.fov, this.fovBase + 4 + Math.min(Math.abs(c.speed), 32) * 0.18, 2.5, dt);
     } else if (this.mode === 'car' && target.car) {
       const c = target.car;
       if (this.idleLook > 1.2) this.yaw = dampAngle(this.yaw, c.yaw + (c.speed < -0.5 ? Math.PI : 0), 2.2, dt);

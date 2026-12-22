@@ -400,7 +400,7 @@ export class Cast {
       else if (room === 'press' && role === 'press') home = seatGoal(reserve(free(seats.press)));
       else if (room === 'committee' && role !== 'press') home = seatGoal(reserve(free(seats.committee)));
       else if (room === 'cloak') home = seatGoal(reserve(free(seats.cloak)));
-      else if (role === 'cabinet') { const sofa = free(seats.cabinet, s => s.room === 'exec' && s.kind === 'sofa'); home = sofa ? seatGoal(reserve(sofa)) : null; }
+      else if (role === 'cabinet') { const k = nextKnot('corridor'); home = k ? knotSpot(k, k.members.size + [...this.list].filter(m => m.homeGoal?.knot === k).length, 4) : null; }   // waiting on the head of state in the corridor, not sitting on the office sofas all day
       if (!home || (home.type === 'seat' && !home.seat)) {
         const kroom = room === 'steps' ? (this.wetNow() ? 'wet' : 'dry') : (knots[room] ? room : 'corridor');
         const k = nextKnot(kroom);
