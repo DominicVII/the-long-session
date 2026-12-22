@@ -78,7 +78,7 @@ export class Animator {
 
     // ---- idle life: weight shift, breathing, occasional pose change
     this.idleT -= dt;
-    if (this.idleT < 0) { this.idleT = 4 + Math.random() * 8; this.idleTarget = Math.random() < 0.35 ? 1 : 0; }
+    if (this.idleT < 0) { this.idleT = 4 + Math.random() * 8; this.idleTarget = 0; }   // arms hang at the sides; no clasped hands held out in front
     this.idlePose = damp(this.idlePose, this.idleTarget * (1 - moving) * stand * (1 - this.talk), 2, dt);
     const breath = Math.sin(this.t * (moving > 0.5 ? 3.2 : 1.6));
     const shift = Math.sin(this.t * 0.37) * (1 - moving) * stand;
@@ -95,9 +95,9 @@ export class Animator {
 
     // arms (FK): swing opposite to legs
     const armL = Math.cos((ph) * TAU), armR = Math.cos((ph + 0.5) * TAU);
-    const elbowBase = 0.24 + 0.02 * moving + 1.1 * runB;
+    const elbowBase = 0.08 + 0.14 * moving + 1.1 * runB;
     T.upperArmL.x = armL * swingA * 0.55 + 0.04; T.upperArmR.x = armR * swingA * 0.55 + 0.04;
-    T.upperArmL.z = 0.07 + 0.06 * runB; T.upperArmR.z = -0.07 - 0.06 * runB;
+    T.upperArmL.z = 0.1 + 0.06 * runB; T.upperArmR.z = -0.1 - 0.06 * runB;
     T.foreArmL.x = -(elbowBase + Math.max(0, -armL) * 0.35 * moving); T.foreArmR.x = -(elbowBase + Math.max(0, -armR) * 0.35 * moving);
     T.handL.z = 0.1; T.handR.z = -0.1;
     // idle pose 1: hands clasped in front
@@ -109,12 +109,12 @@ export class Animator {
     // talking gestures
     if (this.talk > 0.01) {
       const k = this.talk * stand + this.talk * seated * 0.6, tt = this.t;
-      const beatL = Math.max(0, Math.sin(tt * 3.1 + Math.sin(tt * 1.3) * 2)), beatR = Math.max(0, Math.sin(tt * 2.7 + 1.9 + Math.sin(tt * 0.9)));
-      T.upperArmL.x += -(0.25 + beatL * 0.25) * k; T.upperArmR.x += -(0.2 + beatR * 0.3) * k;
-      T.upperArmL.z += 0.12 * k; T.upperArmR.z -= 0.12 * k;
-      T.foreArmL.x += -(0.75 + beatL * 0.45) * k; T.foreArmR.x += -(0.7 + beatR * 0.5) * k;
-      T.foreArmL.y += -0.3 * k; T.foreArmR.y += 0.3 * k;
-      T.handL.x += -0.2 * k * beatL; T.handR.x += -0.2 * k * beatR;
+      // gestures start from the arms at the sides: now and then one hand comes up a little to make a point, then drops
+      const beatL = Math.pow(Math.max(0, Math.sin(tt * 0.9 + Math.sin(tt * 0.37) * 2)), 3), beatR = Math.pow(Math.max(0, Math.sin(tt * 1.1 + 1.9 + Math.sin(tt * 0.53))), 3);
+      T.upperArmL.x += -0.1 * beatL * k; T.upperArmR.x += -0.14 * beatR * k;
+      T.foreArmL.x += -0.55 * beatL * k; T.foreArmR.x += -0.65 * beatR * k;
+      T.foreArmL.y += -0.15 * beatL * k; T.foreArmR.y += 0.15 * beatR * k;
+      T.handL.x += -0.15 * k * beatL; T.handR.x += -0.15 * k * beatR;
       T.head.x += Math.sin(tt * 4.3) * 0.035 * k; T.head.z += Math.sin(tt * 1.7) * 0.03 * k;
       T.chest.y += Math.sin(tt * 1.1) * 0.05 * k;
     }

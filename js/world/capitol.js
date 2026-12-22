@@ -132,8 +132,8 @@ export function buildCapitol(B, M, seed, opt = {}) {
   B.node('cor1', 15, Y, 0); B.node('cor2n', 23, Y, -2.4); B.node('cor2s', 23, Y, 2.4); B.node('cor3', 30, Y, 0); B.node('corE', 33.2, Y, 0);
   B.node('cmD', 18, Y, -5.6); B.node('prD', 28, Y, 5.6);
   B.link('dE', 'cor1', 'cor2n', 'cor3', 'corE'); B.link('cor1', 'cor2s', 'cor3'); B.link('cor1', 'cmD'); B.link('cor3', 'prD');
-  B.node('bronzeW', 21, Y, 0); B.link('cor1', 'bronzeW');
-  out.bronzeKneel = { x: 21.1, y: Y, z: 0, yaw: Math.PI / 2 };
+  B.node('bronzeW', 21, Y, 0); B.link('cor1', 'bronzeW'); B.node('bronzeE', 25.4, Y, 0); B.link('cor3', 'bronzeE');
+  out.bronzeKneel = { x: 24.9, y: Y, z: 0, yaw: -Math.PI / 2 };   // in front of the bronze, which faces the doors to the east
 
   // ======================= COMMITTEE ROOM (north of corridor) =======================
   {

@@ -2,6 +2,7 @@
 // hold a town hall, do casework. Every action costs time (and often money) and moves something you can see.
 // Most can be done again tomorrow; the small purchases any time you can pay for them.
 import { clamp, bus } from '../util.js';
+import { ownerActs, ownsHere } from './business.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -131,7 +132,9 @@ function acts(G, kind, name) {
     default:
       add({ t: 'Ask what they need', min: 15, daily: true, run: () => { approval(0.5); return 'They tell you, plainly. You write it down.'; } });
   }
-  return A;
+  // the business side: your own shop's till and books first; any other shop can be bought
+  const O = []; try { ownerActs(G, kind, name, (o) => O.push(o)); } catch (e) { console.warn('business', e); }
+  return ownsHere(G, kind, name) ? [...O, ...A] : [...A, ...O];
 }
 const approval0 = (s) => s.approval ?? 50;
 

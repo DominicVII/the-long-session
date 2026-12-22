@@ -171,6 +171,8 @@ export class Builder {
   // Instanced geometry: register a transform.
   instance(key, geoFn, matKey, x, y, z, ry = 0, sx = 1, sy = 1, sz = 1, cast = true) {
     if (geoFn && geoFn.wood) this.instance(key + ':w', geoFn.wood, geoFn.woodMat || 'woodDark', x, y, z, ry, sx, sy, sz, cast);   // the joinery under the upholstery
+    // anything made to be sat on can be sat on: a seat at its height, facing the way it faces
+    if (/^(chair|armchair|armchairJ|sofa|bench|benchSt|pal:can|pal:fauteuil|pal:throne|fauteuil|stool)$/.test(key)) { const h = /bench/.test(key) ? 0.45 : /sofa|can/.test(key) ? 0.44 : 0.46; (this.autoSeats || (this.autoSeats = [])).push({ x, y: y + h * sy, z, yaw: ry, room: null, kind: /bench/.test(key) ? 'bench' : 'chair', id: null, taken: null, auto: true }); }
     const k = key + '|' + matKey + '|' + this.zone;
     let e = this.inst.get(k);
     if (!e) this.inst.set(k, e = { geo: geoFn(), mat: matKey, list: [], cast, zone: this.zone });

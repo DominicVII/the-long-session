@@ -224,7 +224,7 @@ export function appoint(G, a) {
 // each morning: a nomination comes to its vote, a blockade bites
 export function officesDay(G) {
   const C = G.career, s = C.s;
-  for (const nm of (s.noms || []).filter((x) => !x.done && x.vote <= s.day)) {
+  for (const nm of (s.noms || []).filter((x) => !x.exec && !x.done && x.vote <= s.day)) {
     const m = (G.seed.people || []).find((x) => x.id === nm.id), lean = clamp((C.rel(nm.id)[0] || 0) / 100, -0.6, 0.6) + (m?.party === G.seed.you.party ? 0.4 : -0.1) + (s.approval - 50) / 100;
     const ayes = clamp(Math.round(24 + lean * 12 + (rng('nom' + nm.id + nm.day)() - 0.5) * 8), 4, 46); nm.done = true; nm.aye = ayes; nm.ok = ayes > 23;
     if (nm.ok) { const seat = (G.seed.people || []).find((x) => x.id === nm.seatId); const old = seat?.name; if (seat && m) { (s.appointed = s.appointed || []).push({ seatId: seat.id, id: m.id, role: nm.seat, day: s.day, old }); appoint(G, s.appointed[s.appointed.length - 1]); } C.wire(`The Senate confirms ${nm.name} as ${nm.seat}, ${ayes} to ${46 - ayes}.${old ? ` ${old} leaves the office.` : ''}`); }

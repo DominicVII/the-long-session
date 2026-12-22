@@ -370,6 +370,58 @@ export function buildCity(B, M) {
         counter(3.5, ix0 + 0.6, ix1 - 0.6); shelves();
         if (kind === 'tailor') { const [za, zb] = [Z(7), Z(8.4)].sort((q, r2) => q - r2); B.box(ix0 + 0.8, 0.15, za, ix1 - 0.8, 0.9, zb, 'wood'); for (let i = 0; i < 5; i++) { const g = new THREE.CylinderGeometry(0.14, 0.14, 1.2, 12); g.rotateZ(Math.PI / 2); g.translate(ix0 + 1.6 + i * 0.32, 1.05, (za + zb) / 2); B.addGeo(g, i % 2 ? 'fabricRed' : 'fabricBlue'); } fur('armchair', G.armchair, 'fabricBlue', ix1 - 1.3, 12, face + Math.PI); }
       } else { counter(3); shelves(); crates(ix1 - 2, 6); }
+      dressShop(kind, { x0, x1, ix0, ix1, mid, dp, back, fz, dir, Z, face, rk, w, H1, name });
+    };
+    // ---- every room finished like somebody keeps it: beams, hanging lamps and sconces, a clock, a price board in the
+    // trade's own words, goods on the shelves, a till, plants in the window, a door to the back and a mat at the front
+    const PRICES = { grocer: ['Bread \u0192 1 \u00b7 Eggs \u0192 2', 'Cheese \u0192 3 \u00b7 Coffee \u0192 4'], market: ['Apples \u0192 2 \u00b7 Fish \u0192 3', 'Potatoes \u0192 1 \u00b7 Herring \u0192 2'], bakery: ['Rye \u0192 1 \u00b7 Krentenbol \u0192 1', 'Apple tart \u0192 3'], cafe: ['Coffee \u0192 1 \u00b7 Soup \u0192 2', 'Today: pea soup and bread'],
+      barber: ['Cut \u0192 6 \u00b7 Shave \u0192 3', 'Colour \u0192 8 \u00b7 Hot towel'], tailor: ['Suits made to measure', 'Shirts \u0192 12 \u00b7 Ties \u0192 5'], apothecary: ['Tonics \u00b7 Salts \u00b7 Powders', 'Ask the dispenser'], iron: ['Nails by the pound', 'Tools \u00b7 Stoves \u00b7 Wire'], chandlery: ['Rope \u00b7 Lamp oil \u00b7 Tar', 'Candles by the dozen'],
+      courier: ['Letters \u0192 1 \u00b7 Parcels \u0192 3', 'Telegrams sent'], hotel: ['Rooms by the night', 'Supper at seven'], counter: ['Your Representative', 'Letters taken \u00b7 Cases opened'], townhall: ['County business', 'Clerk in the back'], wharf: ['Grain \u00b7 Coal \u00b7 Timber', 'Weighed at the scale'], union: ['Members meet Thursdays', 'Dues at the table'], campaign: ['Volunteers welcome', 'Every door, every street'] };
+    const GOODS_MAT = ['paint', 'brass', 'glass', 'burlap', 'fabricRed', 'fabricBlue', 'paper', 'leatherGreen', 'copper'];
+    const dressShop = (kind, o) => {
+      const { x0, x1, ix0, ix1, mid, dp, back, fz, dir, Z, face, rk, w, H1 } = o, Y0 = 0.15, top = Y0 + H1, rr = rng('dress:' + kind + ':' + x0);
+      const zs = (a, b) => [Z(a), Z(b)].sort((q, r2) => q - r2);
+      // ceiling beams across the room
+      for (let wd = 2; wd < dp - 0.5; wd += 3.2) { const [za, zb] = zs(wd, wd + 0.28); B.box(x0 + 0.2, top - 0.3, za, x1 - 0.2, top - 0.02, zb, 'woodDark', { collide: false, cast: false }); }
+      // hanging lamps: a rod, a brass shade and a glowing bulb
+      for (let wd = 3.5; wd < dp - 2; wd += Math.max(5, dp / 3)) for (const u of (w > 12 ? [mid - w / 4, mid + w / 4] : [mid])) {
+        const rod = new THREE.CylinderGeometry(0.012, 0.012, 0.9, 5); rod.translate(u, top - 0.45, Z(wd)); B.addGeo(rod, 'iron', false);
+        const sh = new THREE.ConeGeometry(0.32, 0.26, 14, 1, true); sh.translate(u, top - 1.0, Z(wd)); B.addGeo(sh, 'brass', false);
+        const bulb = new THREE.SphereGeometry(0.09, 10, 8); bulb.translate(u, top - 1.1, Z(wd)); B.addGeo(bulb, 'lampGlow', false);
+      }
+      // sconces along both side walls
+      for (let wd = 3; wd < dp - 1; wd += 4.5) { B.instance('sconce', G.sconce, 'brass', x0 + 0.42, 2.4, Z(wd), Math.PI / 2, 1, 1, 1, false); B.instance('sconce', G.sconce, 'brass', x1 - 0.42, 2.4, Z(wd), -Math.PI / 2, 1, 1, 1, false); }
+      // a wall clock over the back wall
+      { const c = new THREE.CylinderGeometry(0.32, 0.32, 0.06, 24); c.rotateX(Math.PI / 2); c.translate(ix1 - 1.4, 3.1, back + dir * -0.06); B.addGeo(c, 'white', false); const r2 = new THREE.TorusGeometry(0.33, 0.035, 6, 24); r2.translate(ix1 - 1.4, 3.1, back + dir * -0.08); B.addGeo(r2, 'brass', false);
+        for (const [a, L] of [[0.6, 0.2], [2.4, 0.27]]) { const hnd = new THREE.BoxGeometry(0.02, L, 0.01); hnd.translate(0, L / 2, 0); hnd.rotateZ(a); hnd.translate(ix1 - 1.4, 3.1, back + dir * -0.1); B.addGeo(hnd, 'black', false); } }
+      // the price board, in the trade's own words
+      const pb = PRICES[kind]; if (pb && kind !== 'parish') { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.9), new THREE.MeshStandardMaterial({ map: signTexture(pb, { w: 768, h: 314, size: 52, bg: '#1d2420', fg: '#f3ecd6' }), roughness: 0.9 })); m.position.set(ix0 + 1.6, 2.75, back + dir * -0.07); m.rotation.y = face; B.extra.push(m); B.box(ix0 + 0.45, 2.27, back + dir * -0.05 - 0.02, ix0 + 2.75, 3.23, back + dir * -0.05 + 0.02, 'woodDark', { collide: false, cast: false }); }
+      // goods: jars, tins and bolts in rows along the side wall, on two shelves
+      if (!['parish', 'union', 'campaign', 'barber', 'hotel'].includes(kind)) {
+        for (const yy of [1.25, 1.85]) { const [za, zb] = zs(3, Math.min(dp - 3, 11)); B.box(x0 + 0.42, yy - 0.04, za, x0 + 0.85, yy, zb, 'woodDark', { collide: false, cast: false });
+          for (let z = za + 0.2; z < zb - 0.1; z += 0.24) { const hgt = 0.14 + rr() * 0.16, g = rr() < 0.5 ? new THREE.CylinderGeometry(0.07, 0.07, hgt, 8) : new THREE.BoxGeometry(0.13, hgt, 0.13); g.translate(x0 + 0.62, yy + hgt / 2, z); B.addGeo(g, GOODS_MAT[Math.floor(rr() * GOODS_MAT.length)], false); } }
+      }
+      // a till on the counter, if there is a counter in the front of the shop
+      if (!['parish', 'union', 'campaign', 'barber'].includes(kind)) { const wd = ['cafe', 'bakery', 'hotel'].includes(kind) ? dp - 3.6 : kind === 'counter' || kind === 'townhall' || kind === 'courier' ? 4.35 : ['apothecary', 'tailor'].includes(kind) ? 3.85 : ['market', 'grocer', 'wharf', 'chandlery', 'iron'].includes(kind) ? 2.55 : 3.35;
+        const tx = ix0 + 1.3; B.box(tx - 0.24, 1.12, Z(wd) - 0.18, tx + 0.24, 1.36, Z(wd) + 0.18, 'brass', { collide: false }); B.box(tx - 0.2, 1.36, Z(wd) - 0.1, tx + 0.2, 1.5, Z(wd) + 0.08, 'brass', { collide: false }); B.box(tx - 0.12, 1.5, Z(wd) - 0.02, tx + 0.12, 1.6, Z(wd), 'white', { collide: false, cast: false }); }
+      // plants in the window and by the door
+      for (const u of [x0 + 0.9, x1 - 0.9]) { const pot = new THREE.CylinderGeometry(0.22, 0.17, 0.42, 12); pot.translate(u, Y0 + 0.21, Z(0.9)); B.addGeo(pot, 'brick'); const lf = new THREE.IcosahedronGeometry(0.36, 1); lf.scale(1, 1.2, 1); lf.translate(u, Y0 + 0.75, Z(0.9)); B.addGeo(lf, 'leaf'); }
+      // a mat inside the door, and a door to the back room
+      { const [za, zb] = zs(0.2, 1.4); B.box(mid - 0.9, Y0, za, mid + 0.9, Y0 + 0.02, zb, 'burlap', { collide: false, cast: false }); }
+      { const bu = ix0 + 1.1 > mid - 2 ? mid + 2.2 : ix1 - 1.3; if (kind !== 'parish') { B.box(bu - 0.6, Y0, back + dir * -0.04 - 0.03, bu + 0.6, Y0 + 2.3, back + dir * -0.04 + 0.03, 'panel', { collide: false, cast: false }); B.box(bu - 0.7, Y0 + 2.3, back + dir * -0.05 - 0.04, bu + 0.7, Y0 + 2.42, back + dir * -0.05 + 0.04, 'woodDark', { collide: false, cast: false }); const kn = new THREE.SphereGeometry(0.04, 8, 6); kn.translate(bu + 0.42, Y0 + 1.05, back + dir * -0.09); B.addGeo(kn, 'brass', false); } }
+      // produce stands down the middle of the floor: low tables heaped with the trade's goods
+      if (['grocer', 'market', 'bakery', 'apothecary', 'iron', 'chandlery', 'tailor'].includes(kind) && dp > 12) {
+        const PROD = { grocer: ['paint', 'leaf', 'burlap', 'copper'], market: ['leaf', 'paint', 'copper', 'burlap'], bakery: ['burlap', 'copper', 'wood'], apothecary: ['glass', 'brass', 'white'], iron: ['iron', 'black', 'copper'], chandlery: ['burlap', 'white', 'wood'], tailor: ['fabricBlue', 'fabricRed', 'paper', 'leatherGreen'] }[kind];
+        for (let wd = 8; wd < dp - 4; wd += 4.2) for (const u of [mid - 2.6, mid + 2.6]) {
+          if (u < ix0 + 1.4 || u > ix1 - 1.4) continue;
+          const [za, zb] = zs(wd, wd + 1.6); B.box(u - 1.1, Y0, za, u + 1.1, Y0 + 0.78, zb, 'wood'); B.box(u - 1.18, Y0 + 0.78, za - 0.06, u + 1.18, Y0 + 0.84, zb + 0.06, 'woodDark', { collide: false });
+          for (let i = 0; i < 18; i++) { const px = u - 0.95 + (i % 6) * 0.38, pz = za + 0.25 + Math.floor(i / 6) * 0.52, m = PROD[(i + Math.floor(wd)) % PROD.length];
+            const g = kind === 'tailor' ? new THREE.BoxGeometry(0.34, 0.08 + rr() * 0.1, 0.46) : kind === 'iron' ? new THREE.CylinderGeometry(0.1, 0.1, 0.22, 8) : new THREE.SphereGeometry(0.11 + rr() * 0.05, 8, 6);
+            g.translate(px, Y0 + 0.95, pz); B.addGeo(g, m, false); }
+        }
+      }
+      // a framed licence by the till, and a warm light over the counter
+      B.light(mid, top - 1.2, Z(Math.min(dp - 2, 3.5)), 0xffe0b4, 8, 9, rk);
     };
     const shop = (x0, x1, side, h, mat, name, sub, key, enter = false) => {
       const z0 = side < 0 ? -40 : 18, z1 = side < 0 ? -18 : 40, front = side < 0 ? z1 : z0;
