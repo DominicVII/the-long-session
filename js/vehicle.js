@@ -3,7 +3,7 @@
 // Also the traffic that circles the ring road and the avenue.
 import * as THREE from 'three';
 import { inWater } from './world/city.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, damp, dampAngle, wrapAngle, lerp, bus, rng } from './util.js';
 import { flagTexture } from './world/furniture.js';
 
@@ -28,6 +28,33 @@ function colorize(g, hex) { const c = new THREE.Color(hex), n = g.attributes.pos
 function box(w, h, d, x, y, z, hex) { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.translate(x, y, z); return colorize(g, hex); }
 function strip(g) { for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k); return g; }
 
+// coachwork is never a box: the sides lean in above the belt line (tumblehome), the shoulders roll, the sills tuck
+// under, and the corners round off in plan. Every part goes through the same shaping so pillars meet the glass.
+function sculpt(g) {
+  const P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), az = Math.min(1, Math.abs(z) / 2.66);
+    let k = 1 - 0.075 * Math.pow(az, 4);
+    if (y > 0.98) k *= 1 - 0.2 * Math.min(1, (y - 0.98) / 0.47);
+    else if (y > 0.74) k *= 1 - 0.03 * (y - 0.74) / 0.24;
+    if (y < 0.52) k *= 1 - 0.05 * Math.min(1, (0.52 - y) / 0.2);
+    // the bonnet and the boot fall away a little toward the ends
+    const dy = y > 0.8 ? -0.05 * Math.pow(Math.max(0, az - 0.55) / 0.45, 2) : 0;
+    P.setXYZ(i, x * k, y + dy, z);
+  }
+  return toCreasedNormals(g, 0.6);
+}
+// a tyre with a rounded sidewall, a dished steel wheel and a chrome hubcap; axis along x
+function wheelGeo(lite) {
+  const seg = lite ? 14 : 24, r = R_WHEEL, w = 0.27;
+  const prof = [[0.2, -w / 2], [r - 0.05, -w / 2], [r - 0.01, -w / 2 + 0.03], [r, -w / 2 + 0.07], [r, w / 2 - 0.07], [r - 0.01, w / 2 - 0.03], [r - 0.05, w / 2], [0.2, w / 2]].map(([a, b]) => new THREE.Vector2(a, b));
+  const tyre = new THREE.LatheGeometry(prof, seg); tyre.rotateZ(Math.PI / 2);
+  const rim = new THREE.CylinderGeometry(0.205, 0.205, w - 0.03, seg); rim.rotateZ(Math.PI / 2);
+  const cap = new THREE.SphereGeometry(0.13, seg, 6, 0, Math.PI * 2, 0, Math.PI / 2); cap.scale(1, 0.35, 1);
+  const capL = cap.clone().rotateZ(Math.PI / 2).translate(-(w / 2 - 0.02), 0, 0), capR = cap.clone().rotateZ(-Math.PI / 2).translate(w / 2 - 0.02, 0, 0);
+  return strip(mergeGeometries([colorize(tyre.toNonIndexed(), 0x161616), colorize(rim.toNonIndexed(), 0x8e939a), colorize(capL.toNonIndexed(), 0xc4c9d0), colorize(capR.toNonIndexed(), 0xc4c9d0)].map(strip)));
+}
+
 // body (paint + chrome + lamps as vertex colours), glass, and lamp glow; wheels apart so they can turn
 export function carParts(paint = 0x101318, { lite = false } = {}) {
   const parts = [];
@@ -42,13 +69,21 @@ export function carParts(paint = 0x101318, { lite = false } = {}) {
   for (const x of [-0.955, 0.955]) { parts.push(box(0.03, 0.05, 4.2, x, 0.98, -0.25, 0x8a9098)); parts.push(box(0.04, 0.06, 2.0, x, 0.37, 0, 0x6d727a)); }
   // mirrors
   for (const x of [-1.02, 1.02]) parts.push(box(0.16, 0.1, 0.2, x, 1.08, 0.95, paint));
-  const body = strip(mergeGeometries(parts.map(strip)));
+  // the glasshouse's frame: A pillars along the windscreen, B pillars between the doors, broad C pillars, and a drip rail
+  for (const sx of [-1, 1]) {
+    const pill = (z0, y0, z1, y1, t) => { const L2 = Math.hypot(z1 - z0, y1 - y0), g = new THREE.BoxGeometry(0.05, L2, t).toNonIndexed(); g.rotateX(Math.atan2(z1 - z0, y1 - y0));
+      let ny = -(z1 - z0) / L2, nz = (y1 - y0) / L2; if (ny > 0) { ny = -ny; nz = -nz; }   // set in from the roof line by half its breadth
+      g.translate(sx * 0.835, (y0 + y1) / 2 + ny * t / 2, (z0 + z1) / 2 + nz * t / 2); parts.push(colorize(g, paint)); };
+    pill(0.96, 0.99, 0.24, 1.41, 0.07); pill(-0.32, 1.0, -0.3, 1.42, 0.09); pill(-1.0, 1.42, -1.58, 1.0, 0.07);
+    parts.push(box(0.04, 0.03, 2.5, sx * 0.84, 1.43, -0.38, 0x8a9098));
+    // door shut lines and handles
+    for (const z of [0.97, -0.31, -1.18]) parts.push(box(0.012, 0.58, 0.012, sx * 0.958, 0.67, z, 0x050607));
+    for (const z of [0.62, -0.62]) parts.push(box(0.025, 0.03, 0.16, sx * 0.962, 0.9, z, 0xb8bec6));
+  }
+  const body = sculpt(strip(mergeGeometries(parts.map(strip))));
   // lamps: emissive, so they bloom at night
   const lamps = strip(mergeGeometries([box(0.4, 0.12, 0.05, -0.62, 0.66, 2.66, 0xffffff), box(0.4, 0.12, 0.05, 0.62, 0.66, 2.66, 0xffffff), box(0.36, 0.12, 0.05, -0.66, 0.78, -2.68, 0xff2a1a), box(0.36, 0.12, 0.05, 0.66, 0.78, -2.68, 0xff2a1a)].map(strip)));
-  const wheel = new THREE.CylinderGeometry(R_WHEEL, R_WHEEL, 0.27, lite ? 10 : 20); wheel.rotateZ(Math.PI / 2);
-  const hub = new THREE.CylinderGeometry(0.2, 0.2, 0.28, lite ? 8 : 14); hub.rotateZ(Math.PI / 2);
-  const w = strip(mergeGeometries([colorize(wheel.toNonIndexed(), 0x141414), colorize(hub.toNonIndexed(), 0xa8adb4)].map(strip)));
-  return { body, glass: strip(glass), lamps, wheel: w };
+  return { body, glass: sculpt(strip(glass)), lamps: sculpt(lamps), wheel: wheelGeo(lite) };
 }
 
 // the driver's view: everything the car is from inside, left-hand drive (the driver sits at +x, the car faces +z)
@@ -89,7 +124,7 @@ function cabin() {
 const mats = {};
 function carMats() {
   if (mats.body) return mats;
-  mats.body = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.65, roughness: 0.28 });
+  mats.body = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.45, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.06 });   // lacquer over the colour
   mats.glass = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.4, roughness: 0.04 });
   mats.lamps = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.4 });
   mats.wheel = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.6 });

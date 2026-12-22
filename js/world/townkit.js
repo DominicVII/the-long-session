@@ -65,6 +65,23 @@ const P = {
   logs: () => mergeGeometries(Array.from({ length: 10 }, (_, i) => new THREE.CylinderGeometry(0.32, 0.32, 9, 8).rotateZ(Math.PI / 2).translate(0, 0.33 + Math.floor(i / 4) * 0.58, (i % 4) * 0.66 - 1 + (Math.floor(i / 4) % 2) * 0.33))),
   derrick: () => mergeGeometries([new THREE.ConeGeometry(2.4, 18, 4, 1, true).translate(0, 9, 0), box(5, 0.4, 5, 0, 0.2, 0)]),
   windmill: () => mergeGeometries([new THREE.CylinderGeometry(2.2, 3.6, 12, 8).translate(0, 6, 0), new THREE.ConeGeometry(2.8, 3, 8).translate(0, 13.5, 0), ...[0, 1, 2, 3].map((i) => box(0.5, 9, 0.12, 0, 0, 0).translate(0, 4.5, 0).rotateZ(i * Math.PI / 2).translate(0, 13, 3.1))]),
+  // a window's dressing in the wall: a projecting sill on corbels, a flat-arch lintel with a keystone, and dark
+  // reveals at the jambs so the glass reads as set back in the thickness of the wall
+  surr: () => mergeGeometries([box(1.42, 0.09, 0.2, 0, -0.1, 0.1), box(0.12, 0.08, 0.14, -0.5, -0.19, 0.07), box(0.12, 0.08, 0.14, 0.5, -0.19, 0.07),
+    box(1.46, 0.24, 0.1, 0, 1.68, 0.05), box(0.24, 0.32, 0.14, 0, 1.69, 0.07)]),
+  reveal: () => mergeGeometries([box(0.06, 1.56, 0.12, -0.57, 0.75, 0.06), box(0.06, 1.56, 0.12, 0.57, 0.75, 0.06), box(1.2, 0.06, 0.12, 0, 1.56, 0.06)]),
+  // a panelled street door: the leaf with four raised fields and a lock rail, in its painted case
+  doorLeaf: () => mergeGeometries([box(1.06, 2.3, 0.05, 0, 1.15, 0.025),
+    ...[[-0.24, 0.55], [0.24, 0.55], [-0.24, 1.65], [0.24, 1.65]].map(([x, y]) => box(0.38, y > 1 ? 0.95 : 0.75, 0.025, x, y, 0.062)),
+    box(1.0, 0.1, 0.02, 0, 1.08, 0.06)]),
+  doorCase: () => mergeGeometries([box(0.16, 2.9, 0.12, -0.63, 1.45, 0.06), box(0.16, 2.9, 0.12, 0.63, 1.45, 0.06), box(1.42, 0.1, 0.12, 0, 2.35, 0.06),
+    box(1.6, 0.14, 0.18, 0, 2.97, 0.09), box(1.75, 0.08, 0.32, 0, 3.08, 0.16), box(0.12, 0.3, 0.2, -0.72, 2.8, 0.1), box(0.12, 0.3, 0.2, 0.72, 2.8, 0.1)]),
+  knob: () => mergeGeometries([new THREE.SphereGeometry(0.035, 10, 8).translate(0.38, 1.05, 0.1), box(0.06, 0.16, 0.012, 0.38, 1.05, 0.056), box(0.2, 0.04, 0.012, 0, 1.4, 0.058)]),
+  // a shopfront pilaster's plinth, its capital, and the carved console that carries the end of the fascia
+  plinth: () => mergeGeometries([box(0.52, 0.42, 0.26, 0, 0.21, 0.13), box(0.56, 0.06, 0.3, 0, 0.45, 0.15)]),
+  capital: () => mergeGeometries([box(0.5, 0.08, 0.24, 0, 0, 0.12), box(0.56, 0.12, 0.3, 0, 0.1, 0.15)]),
+  console: () => { const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(0, 1.1); s.lineTo(0.32, 1.1); s.quadraticCurveTo(0.34, 0.6, 0.12, 0.25); s.quadraticCurveTo(0.06, 0.08, 0, 0);
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.24, bevelEnabled: false, curveSegments: 6 }); g.rotateY(-Math.PI / 2); g.translate(0.12, 0, 0); return g; },
   bench: () => mergeGeometries([box(1.8, 0.06, 0.45, 0, 0.45, 0), box(1.8, 0.4, 0.06, 0, 0.7, -0.2), box(0.06, 0.45, 0.4, -0.8, 0.22, 0), box(0.06, 0.45, 0.4, 0.8, 0.22, 0)]),
 };
 
@@ -155,6 +172,8 @@ export function buildTown(B, M, o) {
     B.box(x0, 0, z0, x1, H, z1, wallK, { tag: 'building' });
     const rec = { end, x0, x1, f, n, H, floors, style: S.wall, top: S.top, fc, trimK, shop, ax: 'x', windows: [] }; blds.push(rec);
     const winK = () => (R() < 0.45 ? 'window' : WK[Math.floor(R() * WK.length)]);
+    const surrK = S.wall === 'brick' ? 'ashlar' : trimK;
+    const win = (ff, a, y) => { ff.inst('tk:glass', P.glass, winK(), a, y, 0.0); ff.inst('tk:frame', P.frame, trimK, a, y, 0.0); ff.inst('tk:reveal', P.reveal, darkK, a, y, 0.0); ff.inst('tk:surr', P.surr, surrK, a, y, 0.0); };
     // ground floor
     if (shop) {
       const ni = nextName(), mid = (x0 + x1) / 2;
@@ -163,21 +182,28 @@ export function buildTown(B, M, o) {
       for (let a = x0 + 1.6; a < x1 - 1.2; a += 1.5) if (Math.abs(a - mid) > 0.9) fc.slab(a - 0.04, a + 0.04, 0.75, 3.0, 0, 0.08, doorK);
       fc.slab(mid - 0.8, mid + 0.8, 0.15, 2.85, 0.0, 0.07, doorK); fc.slab(mid - 0.6, mid + 0.6, 1.3, 2.6, 0.07, 0.09, 'window');
       fc.slab(x0 + 0.25, x1 - 0.25, 3.0, 4.2, 0, 0.16, doorK); fc.slab(x0, x1, 4.2, 4.4, 0, 0.34, trimK);
+      for (const pa of [x0 + 0.2, x1 - 0.2]) { fc.inst('tk:plinth', P.plinth, trimK, pa, 0.15, 0.0); fc.inst('tk:cap', P.capital, trimK, pa, 2.88, 0.0); fc.inst('tk:console', P.console, trimK, pa, 3.05, 0.0); }
+      fc.slab(x0 + 0.4, x1 - 0.4, 0.73, 0.8, 0, 0.2, trimK); fc.slab(x0 + 0.25, x1 - 0.25, 2.98, 3.06, 0, 0.22, trimK); fc.slab(x0 + 0.25, x1 - 0.25, 4.1, 4.2, 0, 0.24, trimK);
+      fc.slab(mid - 0.62, mid + 0.62, 0.2, 0.45, 0.07, 0.085, 'brass'); fc.slab(mid + 0.4, mid + 0.52, 1.0, 1.12, 0.07, 0.12, 'brass');
       signs.push({ i: ni, a: mid, f, n, w: Math.min(w - 1.2, 7.5) });
       if (R() < 0.75) fc.inst('tk:awn' + (ni % 6), P.awning, mc.awn[ni % 6], mid, 2.95, 0.02, w - 0.9, 1, 1);
       // the door is somewhere to go: a shop spot on the pavement
       const [sx, sz] = fc.at(mid, 1.6); out.spots.push({ kind: 'tshop', key: 'tshop:' + o.name + ':' + ni, name: names[ni], x: sx, y: 1.1, z: sz, r: 2.0, label: titleCase(names[ni]) });
     } else {
-      const mid = (x0 + x1) / 2; doors.push(fc.at(mid, 1)); fc.slab(mid - 0.6, mid + 0.6, 0.15, 2.6, 0, 0.06, doorK); fc.slab(mid - 0.9, mid + 0.9, 0.15, 0.45, 0, 1.1, 'ashlar', { collide: true, cast: false });
-      for (let a = x0 + 1.3; a < x1 - 1; a += 2.4) if (Math.abs(a - mid) > 1.3) { fc.inst('tk:glass', P.glass, winK(), a, 1.2, 0.0); fc.inst('tk:frame', P.frame, trimK, a, 1.2, 0.0); }
+      const mid = (x0 + x1) / 2; doors.push(fc.at(mid, 1));
+      // two stone steps up to a panelled door in a pedimented case, a brass knob and letter plate, a fanlight over it
+      fc.slab(mid - 0.95, mid + 0.95, 0.15, 0.3, 0, 0.78, 'ashlar', { collide: true, cast: false }); fc.slab(mid - 0.85, mid + 0.85, 0.3, 0.45, 0, 0.42, 'ashlar', { collide: true, cast: false });
+      fc.inst('tk:door', P.doorLeaf, doorK, mid, 0.45, -0.02); fc.inst('tk:dcase', P.doorCase, trimK, mid, 0.45, 0.0); fc.inst('tk:knob', P.knob, 'brass', mid, 0.45, -0.02);
+      fc.inst('tk:glass', P.glass, 'window', mid, 2.86, 0.0, 1.1, 0.26, 1);
+      for (let a = x0 + 1.3; a < x1 - 1; a += 2.4) if (Math.abs(a - mid) > 1.3) win(fc, a, 1.2);
     }
     // upper floors: windows, shutters, a string course per floor
     const bays = Math.max(1, Math.round((w - 1.2) / 2.5)), step = (w - 1.2) / bays;
     for (let k = 1; k < floors; k++) { const y = 0.15 + 4.4 + (k - 1) * 3.2 + 0.7;
-      for (let b = 0; b < bays; b++) { const a = x0 + 0.6 + step * (b + 0.5); rec.windows.push([a, y]); fc.inst('tk:glass', P.glass, winK(), a, y, 0.0); fc.inst('tk:frame', P.frame, trimK, a, y, 0.0); if (S.wall !== 'brick' || S.top === 'gable') fc.inst('tk:shut', P.shut, shutK, a, y, 0.0); }
+      for (let b = 0; b < bays; b++) { const a = x0 + 0.6 + step * (b + 0.5); rec.windows.push([a, y]); win(fc, a, y); if (S.wall !== 'brick' || S.top === 'gable') fc.inst('tk:shut', P.shut, shutK, a, y, 0.0); }
       fc.slab(x0, x1, y - 0.85, y - 0.72, 0, 0.1, trimK); }
     // the end of a block shows its side to the cross street: windows there too
-    if (end) { const fx = end < 0 ? x0 : x1, sf = faceFns(B, 'z', fx, end); for (let k = 1; k < floors; k++) { const y = 0.15 + 4.4 + (k - 1) * 3.2 + 0.7; for (let a = Math.min(z0, z1) + 2; a < Math.max(z0, z1) - 1.5; a += 3) { sf.inst('tk:glass', P.glass, winK(), a, y, 0.0); sf.inst('tk:frame', P.frame, trimK, a, y, 0.0); } } }
+    if (end) { const fx = end < 0 ? x0 : x1, sf = faceFns(B, 'z', fx, end); for (let k = 1; k < floors; k++) { const y = 0.15 + 4.4 + (k - 1) * 3.2 + 0.7; for (let a = Math.min(z0, z1) + 2; a < Math.max(z0, z1) - 1.5; a += 3) { win(sf, a, y); } } }
     // the top, in the state's own way
     const d = Math.abs(z1 - z0);
     if (S.top === 'gable') {
