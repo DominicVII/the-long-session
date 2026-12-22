@@ -151,7 +151,7 @@ export function characterGeometry(lookArr, opts = {}) {
   const skin = C(L.skin), suit = C(L.wear === 'shirt_vest' ? L.shirt : L.suit), shirt = C(L.shirt), trou = C(L.suit);
   let hair = C(L.hair); hair = mixC(hair, C(0xb9b6b0), smooth(0.5, 0.95, L.age) * 0.85);
   const tie = C(opts.tie ?? 0x6b3fa0), vest = L.wear === 'shirt_vest' ? trou : mixC(suit, C(0x000000), 0.25), lapel = mixC(suit, C(0x000000), 0.18);
-  const shoe = C(r() < 0.5 ? 0x15110e : 0x2b1b12), lip = mixC(skin, C(0x9a4a44), fem ? 0.36 : 0.22), skinDark = mixC(skin, C(0x000000), 0.35);
+  const shoe = C(r() < 0.5 ? 0x15110e : 0x2b1b12), lip = mixC(skin, C(0x94443f), fem ? 0.55 : 0.45), skinDark = mixC(skin, C(0x000000), 0.35);
   const stock = fem ? mixC(skin, C(0x1e1a1a), 0.45) : trou;
   const eye = C(L.eye), white = C(0xf2efe8), dark = C(0x0d0b0a), mouth = C(0x3a1716);
   const browC = mixC(hair, C(0x000000), 0.2);
@@ -170,7 +170,7 @@ export function characterGeometry(lookArr, opts = {}) {
   };
   // ----- head: one sculpted surface (cranium, brow, orbits, nose, cheeks, lips, chin, jaw).
   // Head-local frame: origin HC, +Z the face, +Y up, +X the character's left.
-  const HC = [0, 1.668, 0.006], HX = 0.0785 * L.faceW, HY = 0.1175, HZf = 0.1, HZb = 0.106;
+  const HC = [0, 1.66, 0.008], HX = 0.0785 * L.faceW, HY = 0.1175, HZf = 0.1, HZb = 0.106;
   const yE = 0.004, yM = -0.071, male = fem ? 0 : 1;
   const gs = (v, s) => Math.exp(-(v * v) / (s * s));
   const spow = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
@@ -196,8 +196,8 @@ export function characterGeometry(lookArr, opts = {}) {
     d -= 0.0012 * gs(ax - 0.022, 0.006) * gs(y - (yM + 0.012), 0.012) * (0.4 + L.age);          // smile lines
     d -= (0.0012 + 0.0014 * male + 0.001 * L.age) * gs(ax - 0.049, 0.013) * gs(y - (yM + 0.012), 0.015);   // under the cheekbones
     d += 0.0038 * gs(ax, 0.023) * gs(y - (yM + 0.003), 0.018);                                  // muzzle
-    d += 0.0035 * L.lipF * gs(ax, 0.0165) * gs(y - (yM + 0.0042), 0.0036) * (1 + 0.3 * gs(ax - 0.0055, 0.0035)); // upper lip, bow
-    d += 0.0041 * L.lipF * gs(ax, 0.0145) * gs(y - (yM - 0.0058), 0.0042);                       // lower lip
+    d += 0.0041 * L.lipF * gs(ax, 0.0165) * gs(y - (yM + 0.0042), 0.0036) * (1 + 0.3 * gs(ax - 0.0055, 0.0035)); // upper lip, bow
+    d += 0.0048 * L.lipF * gs(ax, 0.0145) * gs(y - (yM - 0.0058), 0.0042);                       // lower lip
     d -= 0.0013 * gs(ax, 0.0042) * gs(y - (yM + 0.0125), 0.005);                                 // philtrum groove
     d -= 0.0016 * gs(ax - 0.0225, 0.0042) * gs(y - yM, 0.0045);                                  // corners of the mouth
     d -= 0.0022 * gs(ax, 0.011) * gs(y - (yM - 0.0165), 0.0038);                                 // under the lower lip
@@ -371,8 +371,8 @@ export function characterGeometry(lookArr, opts = {}) {
   }
   // collar
   m.cls = 3;
-  const cy0 = fem ? 1.46 : 1.47, cy1 = fem ? 1.51 : 1.522;
-  tube(m, { pts: [[0, cy0, -0.008], [0, cy1, -0.013]], rings: R(3, 2, 1), segs: R(28, 14, 10), warp: true, rad: (t) => [0.064 - t * 0.004, 0.061 - t * 0.003], yoff: (t, a) => t * (0.02 * (0.5 - 0.5 * Math.sin(a)) - 0.01 * Math.max(0, Math.sin(a))) - (1 - t) * 0.012 * Math.max(0, Math.sin(a)),
+  const cy0 = fem ? 1.46 : 1.47, cy1 = fem ? 1.52 : 1.535;   // the collar stands up round the neck
+  tube(m, { pts: [[0, cy0, -0.008], [0, cy1, -0.013]], rings: R(3, 2, 1), segs: R(28, 14, 10), warp: true, rad: (t) => [0.064 - t * 0.004, 0.061 - t * 0.003], yoff: (t, a) => t * (0.016 * (0.5 - 0.5 * Math.sin(a)) - 0.006 * Math.max(0, Math.sin(a))) - (1 - t) * 0.01 * Math.max(0, Math.sin(a)),
     col: () => shirt, w: (t) => W(['chest', 1 - t * 0.6], ['neck', t * 0.6]), rough: 0.7 });
   {
     // collar points: two flaps folding down from the band toward the chest, both faces
@@ -396,7 +396,7 @@ export function characterGeometry(lookArr, opts = {}) {
   // running down into the notch of the lapels (its ends bury themselves in the chest)
   if (wear !== 'blouse_skirt' && !jacketless && D < 2) {
     m.cls = 2;
-    const NC = R(28, 14, 8), yb0 = fem ? 1.47 : 1.49, yt0 = fem ? 1.503 : 1.524, yF = fem ? 1.446 : 1.458;
+    const NC = R(28, 14, 8), yb0 = fem ? 1.47 : 1.49, yt0 = fem ? 1.512 : 1.534, yF = fem ? 1.446 : 1.458;
     const band = [[], [], [], []];      // outer foot, outer roll, top edge, inner foot
     for (let i = 0; i <= NC; i++) {
       const a = lerp(Math.PI / 2 + 0.78, Math.PI * 2.5 - 0.78, i / NC), sa = Math.sin(a), ca = Math.cos(a), f = Math.max(0, sa);
@@ -414,11 +414,11 @@ export function characterGeometry(lookArr, opts = {}) {
   // it darkens under the jaw and where the collar meets it
   m.cls = 1;
   const nf = fem ? 0.94 : 1;
-  tube(m, { pts: [[0, 1.452, -0.014], [0, 1.632, -0.02]], rings: R(9, 4, 2), segs: R(20, 12, 8),
+  tube(m, { pts: [[0, 1.452, -0.014], [0, 1.624, -0.016]], rings: R(9, 4, 2), segs: R(20, 12, 8),
     rad: (t, a) => {
-      const sa = Math.sin(a), rx = lerp(0.061, 0.048, smooth(0, 0.8, t)) * nf;
+      const sa = Math.sin(a), rx = lerp(0.063, 0.054, smooth(0, 0.8, t)) * nf;   // a neck with some muscle in it
       if (sa < 0) return [rx, (lerp(0.0525, 0.049, smooth(0, 0.5, t)) + 0.024 * smooth(0.55, 1, t)) * nf];
-      return [rx, (lerp(0.052, 0.041, smooth(0, 0.85, t)) + male * 0.0055 * gs(t - 0.5, 0.11) * gs(Math.cos(a), 0.22)) * nf];
+      return [rx, (lerp(0.054, 0.045, smooth(0, 0.85, t)) + male * 0.0055 * gs(t - 0.5, 0.11) * gs(Math.cos(a), 0.22)) * nf];
     },
     col: (t, a) => { const sa = Math.sin(a); return shade(skin, 0.3 * smooth(0.42, 0.85, t) * smooth(-0.1, 0.7, sa) + 0.22 * smooth(0.2, 0.02, t) + 0.12 * smooth(0.55, 1, t) * smooth(0.1, -0.7, sa), 1); },
     w: (t) => W(['neck', 1 - smooth(0.55, 0.95, t)], ['head', smooth(0.55, 0.95, t)], ['chest', smooth(0.2, 0, t) * 0.5]), rough: 0.5 });
@@ -482,7 +482,7 @@ export function characterGeometry(lookArr, opts = {}) {
           if (male && !L.beard && L.age > 0.12) { const st = smooth(yM + 0.012, yM - 0.012, y) * smooth(0.9, 0.3, Math.abs(dx)) + gs(y - (yM + 0.012), 0.006) * smooth(0.022, 0.01, ax) * 0.25; if (st > 0.05) col = mixC(col, stub, Math.min(1, st) * 0.4); }
           const lipU = gs(y - (yM + 0.0045), 0.0042) * smooth(0.021, 0.014, ax), lipD = gs(y - (yM - 0.0058), 0.005) * smooth(0.019, 0.012, ax);
           if (lipU + lipD > 0.05) col = mixC(col, lip, Math.min(1, (lipU + lipD) * 1.2));
-          if (mouthRow && ax < 0.02) col = mixC(col, mouth, smooth(0.02, 0.011, ax) * 0.72);
+          if (mouthRow && ax < 0.02) col = mixC(col, mouth, smooth(0.02, 0.011, ax) * 0.88);
           const ue = gs(ax - EX, 0.012) * gs(y - (yE - 0.017), 0.0065);                       // under the eyes
           if (ue > 0.02) col = shade(mixC(col, C(0x8a6070), 0.06 * ue), 0.1 * ue, 0.4);
           const nr = gs(ax, 0.012) * gs(y - (yE - 0.038), 0.012) + 0.6 * gs(ax - 0.013, 0.006) * gs(y - (yE - 0.045), 0.006);   // a warmer nose
@@ -913,7 +913,7 @@ export function characterGeometry(lookArr, opts = {}) {
   geo.computeBoundingSphere(); geo.boundingSphere.radius = 1.4 * sc; geo.boundingSphere.center.set(0, 0.9 * sc, 0);
   const dims = {
     sc, thigh: (J.thighL[1] - J.shinL[1]) * sc, shin: (J.shinL[1] - J.footL[1]) * sc, ankle: J.footL[1] * sc, hipY: J.hips[1] * sc, hipX: hipX * sc,
-    upperArm: (J.upperArmL[1] - J.foreArmL[1]) * sc, foreArm: (J.foreArmL[1] - J.handL[1]) * sc, eyeY: 1.684 * sc, headTop: 1.79 * sc, shX: shX * sc,
+    upperArm: (J.upperArmL[1] - J.foreArmL[1]) * sc, foreArm: (J.foreArmL[1] - J.handL[1]) * sc, eyeY: 1.676 * sc, headTop: 1.782 * sc, shX: shX * sc,
   };
   return { geo, J, dims, L, sc };
 }
