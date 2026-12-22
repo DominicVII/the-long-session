@@ -134,8 +134,18 @@ export async function cabinetScene(G) {
   player.place(cap.cabinetHead.x + 0.6, Y, cap.cabinetHead.z, Math.PI / 2); player.sitOn(cap.cabinetHead);
   shot(G, V(-48.9, Y + 1.95, 20.6), V(-38.5, Y + 0.85, 18.7), 50, 0.01);
   await sleep(300); await ui.fade(false);
+  // as in the gallery: the camera turns to whoever speaks, the mouse looks round the table, and a click on anyone at it
+  // catches their eye: they turn to you when the item in hand is done
+  const HEAD = { x: -46.9, y: Y + 1.6, z: 19 }, ROOM = { x: -38.5, y: Y + 0.85, z: 19 };
+  let asked = null;
+  const PM = await import('./proceedings.js');
+  const mouse = PM.roomMouse(G, { pos: HEAD, look: ROOM, fov: 50, whileTalking: true, hint: 'click: they will speak with you after this item', only: (n) => staff.includes(n),
+    pick: (n) => { asked = n; ui.toast(`You catch ${n.name.split(' ')[0]}\u2019s eye. They will turn to you when this item is done.`, '', 3500); } });
+  const turnTo = (n) => { if (!n?.head || mouse.looking) return; const h = n.head; G.camRig.setShot({ pos: HEAD, look: { x: h.x, y: h.y - 0.3, z: h.z }, fov: 30 }, 0.8); };
+  const aside = async () => { while (asked) { const n = asked; asked = null; ui.endTalk(); const TK = await import('./talk.js'); n._ctx = 'The cabinet is sitting at the long table, and the head of the table has turned to you between items. Answer as a member of the cabinet, on the business of the government.'; await TK.talkTo(G, n, { afar: { pos: HEAD, done: () => {} } }); n._ctx = null; } };
   const who = (k) => { const n = staff.find(x => x.staff?.k === k); return n ? { name: n.name, role: n.staff.title, npc: n } : null; };
-  const say = async (k, line, choices) => { const w = who(k); if (!w) return 0; w.npc.speak(Math.min(5, 0.8 + line.length * 0.04)); return ui.say({ name: w.name, role: w.role, line, choices: choices || [{ t: 'Go on' }] }); };
+  const say = async (k, line, choices) => { const w = who(k); if (!w) return 0; turnTo(w.npc); w.npc.speak(Math.min(5, 0.8 + line.length * 0.04)); const r = await ui.say({ name: w.name, role: w.role, line, choices: choices || [{ t: 'Go on' }] }); await aside(); return r; };
+  try {
   await say('chief', `The cabinet is in session, Mr. President. ${nextThing(G)}`);
   if (!s.whip.result) {
     const i = await say('polit', brief(G, 'polit'), [{ t: 'Put the whole staff on the phones.' }, { t: 'Go on' }]);
@@ -163,6 +173,7 @@ export async function cabinetScene(G) {
     if (ev) { s.flags.cameras = i === 0; await say('press', i === 0 ? 'Then wear the old coat, sir. The good one photographs badly in rain.' : 'Then you were never there. Understood.'); }
   }
   await say('chief', 'The cabinet stands adjourned.', [{ t: 'Adjourn' }]);
+  } finally { mouse.stop(); }
   ui.endTalk();
   C.done('cabinet'); C.note('The cabinet stands adjourned.'); C.log('You convened the cabinet.', 'cabinet');
   await ui.fade(true);

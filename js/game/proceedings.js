@@ -303,7 +303,7 @@ async function yourTime2(G, P) {
     ['What happens if we do nothing?', () => b.why || 'It gets worse, slowly, and then all at once.', 0.6, 'nothing'],
   ];
   const used = new Set(); let tone = 0;
-  const cam = (n) => { if (n?.pos && G.proceedings?.watching) G.camRig.setShot({ pos: G.proceedings.camPos, look: { x: n.pos.x, y: n.pos.y + 1.4, z: n.pos.z }, fov: 34 }, 0.7); };
+  const cam = (n) => { if (n?.pos && G.proceedings?.watching && !G.talking) G.camRig.setShot({ pos: G.proceedings.camPos, look: { x: n.pos.x, y: n.pos.y + 1.4, z: n.pos.z }, fov: 34 }, 0.7); };
   for (let k = 0; k < 3; k++) {
     const opts = Q.filter((q) => !used.has(q[3]));
     cam(chair);
@@ -397,17 +397,52 @@ export async function watch(G, room, opt = {}) {
   title();
   const add = (who, text) => { const d = document.createElement('div'); d.className = 'ln'; const b = document.createElement('b'); b.textContent = who ? who + ': ' : ''; d.append(b, text); lines.append(d); while (lines.children.length > 4) lines.firstChild.remove(); };
   if (!sitting(G, room)) { const nx = nextSit(G, room); add('', nx != null ? `The room is empty. It sits at ${fmtH(nx)}.` : 'The room has risen for the day.'); }
-  const onBark = ({ npc, name, text, why }) => { if (why !== 'work' || !npc || npc.roomKey !== room) return; add(name, text); if (S.follow && npc.pos) G.camRig.setShot({ pos: S.camPos, look: { x: npc.pos.x, y: npc.pos.y + 1.35, z: npc.pos.z }, fov: 34 }, 0.9); };
+  const onBark = ({ npc, name, text, why }) => { if (why !== 'work' || !npc || npc.roomKey !== room) return; add(name, text); if (S.follow && npc.pos && !G.talking) G.camRig.setShot({ pos: S.camPos, look: { x: npc.pos.x, y: npc.pos.y + 1.35, z: npc.pos.z }, fov: 34 }, 0.9); };
   const offBark = bus.on('bark', onBark);
   const btn2 = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = fn; a.append(b); return b; };
-  const fb = btn2('The whole room', () => { S.follow = !S.follow; fb.textContent = S.follow ? 'The whole room' : 'Follow the speaker'; if (!S.follow) G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov: 46 }, 0.8); });
+  const fb = btn2('The whole room', () => { S.follow = !S.follow; fb.textContent = S.follow ? 'The whole room' : 'Follow the speaker'; if (!S.follow) { S.view = null; S.camLook = { x: look[0], y: look[1], z: look[2] }; G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov: 46 }, 0.8); } });
   const nx = nextSit(G, room);
   if (!sitting(G, room) && nx != null) btn2(`Wait until ${fmtH(nx)}`, () => { const d = Math.floor(G.clock.minute / 1440) * 1440; G.clock.minute = d + Math.round(nx * 60) + 1; title(); S.room = null; add('', 'The doors open. The room fills.'); });
   btn2('Another room', () => { stopWatch(G); galleryView(G); });
   btn2(member ? 'Leave your seat' : 'Leave the gallery', () => stopWatch(G));
   const esc = (e) => { if (e.code === 'Escape' && !G.ui.busy) { e.stopPropagation(); stopWatch(G); } };
   window.addEventListener('keydown', esc, true);
-  S.unwatch = () => { offBark(); document.body.classList.remove('watching'); window.removeEventListener('keydown', esc, true); box.remove(); };
+  // the mouse is yours while you watch: point at anyone in the room to see who they are, click to speak with them
+  G._noMenuOnUnlock = true; G.input?.releaseLock(); setTimeout(() => { G._noMenuOnUnlock = false; }, 400);
+  const cv = G.input?.canvas || document.querySelector('canvas'), tip = document.createElement('div');
+  tip.style.cssText = 'position:fixed;pointer-events:none;z-index:30;padding:4px 9px;border-radius:6px;background:rgba(20,16,12,.85);color:#f0e6d2;font:13px/1.3 var(--sans,system-ui);display:none;transform:translate(-50%,-130%);white-space:nowrap';
+  document.body.append(tip);
+  const v = new THREE.Vector3();
+  const hit = (e) => {
+    const r = cv.getBoundingClientRect(); let best = null, bd = 46;
+    for (const n of G.cast.list) {
+      if (n.state === 'gone' || !n.shown) continue;
+      const h = n.head; v.set(h.x, h.y - 0.35, h.z); if (v.distanceTo(G.camera.position) > 45) continue;
+      v.project(G.camera); if (v.z > 1 || v.z < -1) continue;
+      const x = r.left + (v.x + 1) / 2 * r.width, y = r.top + (1 - v.y) / 2 * r.height, d = Math.hypot(x - e.clientX, (y - e.clientY) * 0.6);
+      if (d < bd) { bd = d; best = { n, x, y }; }
+    }
+    return best;
+  };
+  const move = (e) => { if (G.ui.busy || G.talking) { tip.style.display = 'none'; return; } const b = hit(e); cv.style.cursor = b ? 'pointer' : ''; if (!b) { tip.style.display = 'none'; return; }
+    const n = b.n; tip.textContent = `${n.p?.name || n.name}${n.title || n.p?.role ? ' \u00b7 ' + (n.title || n.p.role) : ''} \u2014 click to speak`; tip.style.left = b.x + 'px'; tip.style.top = (b.y - 20) + 'px'; tip.style.display = ''; };
+  // and look where you like: drag to turn your head from your seat, the wheel to look closer or wider
+  let drag = null, dragged = false, fov = 46;
+  const dir0 = () => { const dx = S.camLook.x - S.camPos.x, dy = S.camLook.y - S.camPos.y, dz = S.camLook.z - S.camPos.z; return { yaw: Math.atan2(dx, dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) }; };
+  const aim = () => { const d = S.view; S.camLook = { x: S.camPos.x + Math.sin(d.yaw) * Math.cos(d.pitch) * 10, y: S.camPos.y + Math.sin(d.pitch) * 10, z: S.camPos.z + Math.cos(d.yaw) * Math.cos(d.pitch) * 10 }; G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov }, 0.01); };
+  const down = (e) => { if (G.ui.busy || G.talking) return; drag = { x: e.clientX, y: e.clientY }; dragged = false; if (!S.view) S.view = dir0(); };
+  const up = () => { drag = null; };
+  const lookMove = (e) => { if (!drag || G.ui.busy || G.talking) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!dragged && Math.hypot(dx, dy) < 5) return;
+    if (!dragged) { dragged = true; if (S.follow) { S.follow = false; fb.textContent = 'Follow the speaker'; } }
+    drag = { x: e.clientX, y: e.clientY }; S.view.yaw -= dx * 0.004; S.view.pitch = Math.max(-1.1, Math.min(0.9, S.view.pitch - dy * 0.004)); aim(); };
+  const wheel = (e) => { if (G.ui.busy || G.talking) return; e.preventDefault(); fov = Math.max(14, Math.min(70, fov * (e.deltaY > 0 ? 1.08 : 0.93))); if (!S.view) S.view = dir0(); if (S.follow) { S.follow = false; fb.textContent = 'Follow the speaker'; } aim(); };
+  const noMenu = (e) => e.preventDefault();
+  cv.addEventListener('mousedown', down); window.addEventListener('mouseup', up); window.addEventListener('mousemove', lookMove); cv.addEventListener('wheel', wheel, { passive: false }); cv.addEventListener('contextmenu', noMenu);
+  const click = (e) => { if (dragged) { dragged = false; e.stopPropagation(); return; } if (e.button !== 0 || G.ui.busy || G.talking) return; const b = hit(e); if (!b) return; e.stopPropagation(); tip.style.display = 'none'; cv.style.cursor = '';
+    const back = () => { box.style.display = ''; if (S.watching === room) G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov }, 0.7); };
+    box.style.display = 'none'; import('./talk.js').then((m) => m.talkTo(G, b.n, { afar: { pos: S.camPos, done: back } })); };
+  cv.addEventListener('mousemove', move); cv.addEventListener('click', click, true);
+  S.unwatch = () => { offBark(); document.body.classList.remove('watching'); window.removeEventListener('keydown', esc, true); box.remove(); cv.removeEventListener('mousemove', move); cv.removeEventListener('click', click, true); cv.removeEventListener('mousedown', down); window.removeEventListener('mouseup', up); window.removeEventListener('mousemove', lookMove); cv.removeEventListener('wheel', wheel); cv.removeEventListener('contextmenu', noMenu); tip.remove(); cv.style.cursor = ''; S.view = null; };
   S.room = null;   // the loop sees you arrive, fills the room and opens the sitting
 }
 export function stopWatch(G, quiet) {
@@ -445,4 +480,36 @@ export function plates(G, room) {
   } else if (room === 'floor') {
     const sp = G.cap?.speakerSeat; if (sp) { const sk = (G.seed.people || []).find((x) => /^Speaker/.test(x.role || '')); plateAt(G, sp, sk ? `The Speaker \u00b7 ${sk.name}` : 'The Speaker of the House', room); }
   }
+}
+
+// ------------------------------------------------------------------ the mouse in a room you sit in: look where you like, point at people, click one
+// o: { pos, look, fov, pick(n) } → { stop(), view(): the current look target }. Drag (either button) turns your head,
+// the wheel looks closer or wider, pointing at someone names them, clicking them calls o.pick(n).
+export function roomMouse(G, o) {
+  const cv = G.input?.canvas || document.querySelector('canvas'); G._noMenuOnUnlock = true; G.input?.releaseLock(); setTimeout(() => { G._noMenuOnUnlock = false; }, 400);
+  const tip = document.createElement('div');
+  tip.style.cssText = 'position:fixed;pointer-events:none;z-index:30;padding:4px 9px;border-radius:6px;background:rgba(20,16,12,.85);color:#f0e6d2;font:13px/1.3 var(--sans,system-ui);display:none;transform:translate(-50%,-130%);white-space:nowrap';
+  document.body.append(tip);
+  const v = new THREE.Vector3(), pos = o.pos; let fov = o.fov || 46, look = { ...o.look }, view = null, drag = null, dragged = false;
+  const hit = (e) => { const r = cv.getBoundingClientRect(); let best = null, bd = 46;
+    for (const n of G.cast.list) { if (n.state === 'gone' || !n.shown || (o.only && !o.only(n))) continue; const h = n.head; v.set(h.x, h.y - 0.35, h.z); if (v.distanceTo(G.camera.position) > 45) continue; v.project(G.camera); if (v.z > 1 || v.z < -1) continue;
+      const x = r.left + (v.x + 1) / 2 * r.width, y = r.top + (1 - v.y) / 2 * r.height, d = Math.hypot(x - e.clientX, (y - e.clientY) * 0.6); if (d < bd) { bd = d; best = { n, x, y }; } }
+    return best; };
+  const aim = () => { look = { x: pos.x + Math.sin(view.yaw) * Math.cos(view.pitch) * 10, y: pos.y + Math.sin(view.pitch) * 10, z: pos.z + Math.cos(view.yaw) * Math.cos(view.pitch) * 10 }; G.camRig.setShot({ pos, look, fov }, 0.01); o.onLook?.(); };
+  const dir0 = () => { const c = G.camRig.shot?.look || look, dx = c.x - pos.x, dy = c.y - pos.y, dz = c.z - pos.z; return { yaw: Math.atan2(dx, dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) }; };
+  const free = () => !G.talking || o.whileTalking;
+  const move = (e) => { if (drag || !free()) { tip.style.display = 'none'; return; } const b = hit(e); cv.style.cursor = b ? 'pointer' : ''; if (!b) { tip.style.display = 'none'; return; }
+    const n = b.n; tip.textContent = `${n.p?.name || n.name}${n.title || n.p?.role || n.staff?.title ? ' \u00b7 ' + (n.staff?.title || n.title || n.p.role) : ''} \u2014 ${o.hint || 'click to speak'}`; tip.style.left = b.x + 'px'; tip.style.top = (b.y - 20) + 'px'; tip.style.display = ''; };
+  const down = (e) => { drag = { x: e.clientX, y: e.clientY }; dragged = false; };
+  const up = () => { drag = null; };
+  const lookMove = (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!dragged && Math.hypot(dx, dy) < 5) return;
+    if (!dragged) { dragged = true; view = dir0(); tip.style.display = 'none'; } drag = { x: e.clientX, y: e.clientY }; view.yaw -= dx * 0.004; view.pitch = Math.max(-1.1, Math.min(0.9, view.pitch - dy * 0.004)); aim(); };
+  const wheel = (e) => { e.preventDefault(); fov = Math.max(14, Math.min(70, fov * (e.deltaY > 0 ? 1.08 : 0.93))); if (!view) view = dir0(); aim(); };
+  const click = (e) => { if (dragged) { dragged = false; e.stopPropagation(); return; } if (e.button !== 0 || !free()) return; const b = hit(e); if (!b) return; e.stopPropagation(); tip.style.display = 'none'; cv.style.cursor = ''; o.pick?.(b.n); };
+  const noMenu = (e) => e.preventDefault();
+  cv.addEventListener('mousemove', move); cv.addEventListener('mousedown', down); window.addEventListener('mouseup', up); window.addEventListener('mousemove', lookMove); cv.addEventListener('wheel', wheel, { passive: false }); cv.addEventListener('click', click, true); cv.addEventListener('contextmenu', noMenu);
+  return {
+    stop() { cv.removeEventListener('mousemove', move); cv.removeEventListener('mousedown', down); window.removeEventListener('mouseup', up); window.removeEventListener('mousemove', lookMove); cv.removeEventListener('wheel', wheel); cv.removeEventListener('click', click, true); cv.removeEventListener('contextmenu', noMenu); tip.remove(); cv.style.cursor = ''; },
+    get looking() { return !!view; }, get fov() { return fov; }, reset() { view = null; fov = o.fov || 46; },
+  };
 }
