@@ -1,7 +1,7 @@
 // The controller in every prompt, menu and panel: the D-pad (or the left stick) moves between choices,
 // A presses the one that is lit, B backs out, the right stick scrolls. It works on whatever is open on top:
 // a sheet, the pause menu, the phone, a conversation, or the opening screen.
-const LAYERS = ['#bookread', '#pongtv', '#sheet', '#menu', '#phone', '#dialog', '#boot'];
+const LAYERS = ['#bookread', '#pongtv', '#sheet', '#menu', '#phone', '#dialog', '#watch', '#boot'];
 const BACK_WORDS = /^(\d\s*)?(goodbye|carry on|not yet|leave|leave it|stand up|go on|no\b|never mind|close|put the|resume|back)/i;
 
 export function startPadNav(G) {
@@ -9,7 +9,7 @@ export function startPadNav(G) {
   st.textContent = '.padfocus{outline:3px solid #e8cf96 !important;outline-offset:2px;box-shadow:0 0 0 6px rgba(232,207,150,.18)}';
   document.head.append(st);
   let prev = [], rep = 0, cur = null, lastDir = 0, aT = 0, aHeard = false;
-  const vis = (e) => e && !e.classList.contains('hide') && e.offsetParent !== null;
+  const vis = (e) => e && !e.classList.contains('hide') && (e.offsetParent !== null || e.getClientRects().length > 0);   // a fixed box (a sitting, the news) has no offsetParent
   const top = () => { for (const s of LAYERS) { const e = document.querySelector(s); if (vis(e) && (s !== '#boot' || document.querySelector('#boot-start button'))) return e; } return null; };
   const all = (L) => [...L.querySelectorAll('button, summary, select, input[type=checkbox], input[type=range], a[href]')].filter((e) => !e.disabled && e.offsetParent !== null);
   // the tabs along the top belong to the bumpers; the D-pad moves through what the open tab holds
@@ -21,7 +21,7 @@ export function startPadNav(G) {
   const scroller = (L) => { let e = cur || L.querySelector('.doc, .body, .line') || L; while (e && e !== document.body) { if (e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e; e = e.parentElement; } return L.querySelector('.doc, .body') || L; };
   const back = (L) => {
     if (L.id === 'bookread' || L.id === 'pongtv') { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); return; }
-    if (L.id === 'sheet') { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); return; }
+    if (L.id === 'sheet' || L.id === 'watch') { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); return; }   // a sitting or the news: B leaves, as Esc does
     if (L.id === 'menu') { G.menu?.close(); return; }
     if (L.id === 'phone') { const ph = G.phone; if (ph?.app) ph.back(); else ph?.close(); return; }
     if (L.id === 'dialog') { const list = items(L).filter((e) => e.closest('.ch')); const b = list.reverse().find((e) => BACK_WORDS.test(e.textContent.trim())); if (b) b.click(); }

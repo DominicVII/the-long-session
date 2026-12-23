@@ -248,6 +248,11 @@ class NPC {
       if (k.speaker === this) { ctx.talk = 1; this.mouthT += dt; ctx.mouth = Math.max(0, Math.sin(this.mouthT * 13) * Math.sin(this.mouthT * 3.7 + 1)) * 0.8; }
       else if (k.speaker && k.speaker.shown) { ctx.look = this.lookV.copy(k.speaker.head); }
     }
+    // on the air: the panel at the news desk looks at whoever has the floor, and whoever has it moves their mouth
+    if (this.onAir) {
+      const a = this.onAir; if (a.look) ctx.look = this.lookV.copy(a.look); else if (a.lens) ctx.look = this.lookV.copy(C.camPos);
+      if (a.talk > 0) { a.talk -= dt; ctx.talk = 1; this.mouthT += dt; ctx.mouth = Math.max(0, Math.sin(this.mouthT * 12) * Math.sin(this.mouthT * 3.1)) * 0.85; }
+    }
     // the room hears you: heads come round, those standing turn to you, and some applaud at the end
     if (this.listenT > 0) {
       this.listenT -= dt; ctx.look = this.lookV.copy(C.playerHead);
@@ -259,7 +264,7 @@ class NPC {
       this.talkPlayer = Math.max(0, this.talkPlayer - dt); ctx.look = this.lookV.copy(C.playerHead); ctx.talk = this.talkPlayer > 0.4 ? 1 : 0;
       this.mouthT += dt; ctx.mouth = ctx.talk ? Math.max(0, Math.sin(this.mouthT * 12) * Math.sin(this.mouthT * 3.1)) * 0.85 : 0;
       if (this.state === 'idle') this.yaw = dampAngle(this.yaw, Math.atan2(C.playerPos.x - this.pos.x, C.playerPos.z - this.pos.z), 5, dt);
-    } else if (this.dist < 5 && this.state !== 'walk') {
+    } else if (this.dist < 5 && this.state !== 'walk' && !this.onAir) {   // on the air they look at each other and the lens, not at you
       const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), px = C.playerPos.x - this.pos.x, pz = C.playerPos.z - this.pos.z, pl = Math.hypot(px, pz) || 1;
       if ((fx * px + fz * pz) / pl > -0.1 && (this.dist < 2.6 || C.playerSpeed > 0.4)) ctx.look = this.lookV.copy(C.playerHead);
     }
