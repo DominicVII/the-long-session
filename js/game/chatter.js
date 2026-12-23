@@ -72,6 +72,8 @@ export function startChatter(G) {
     if (here.length < 2) { convs.delete(k); return; }
     const r = rng('chat:' + cv.seed + ':' + cv.turn + ':' + cv.used.size);
     const prev = cv.last, n = here.filter((m) => m !== prev)[Math.floor(r() * (here.length - (prev ? 1 : 0)))] || here[0];
+    // at the Ground on a League night, they talk about the match in front of them
+    if (n.watching && G._groundChat) { let t = null; for (let i = 0; i < 5 && (!t || cv.used.has(t)); i++) t = G._groundChat(n, prev, r); if (t && !cv.used.has(t)) { cv.used.add(t); cv.heard.push(`${n.p?.name || n.name}: ${t}`); cv.last = n; cv.turn++; cv.at = performance.now() + 1400 + t.length * 62; say(n, t); return; } }
     let text = cv.turn === 0 ? opener(G, n, cv.subj, r) : reply(G, n, prev, cv.subj, r);
     for (let tries = 0; text && cv.used.has(text) && tries < 6; tries++) text = r() < 0.5 ? reply(G, n, prev || n, cv.subj, r) : own(G, n, r);
     if (cv.turn > 0 && r() < 0.18) text = own(G, n, r) || text;

@@ -56,6 +56,7 @@ function speech(G, w) {
 }
 
 const live = new Map();   // rally -> { npc, crowd, extras, i, t }
+export const rallyOn = () => live.size > 0;   // the pitch is the rally's tonight (the Ground's League match keeps to the screen)
 function start(G, R) {
   const S = ground(G), cast = G.cast; if (!S || !cast) return;
   const pod = { x: S.cx + 7.2, y: 0.24, z: S.cz, yaw: -Math.PI / 2 };
@@ -114,14 +115,19 @@ export async function stadiumScene(G, sp) {
   const kings = N?.m?.find((x) => [T[x.a]?.st, T[x.b]?.st].includes('Nieuw Oranje'));
   const ch = [];
   if (R) ch.push({ t: R.you ? 'Your rally: go to the stand' : `${R.who.name}'s rally`, sub: m >= R.at ? 'On now' : `Half past six`, k: 'rally' });
-  if (kings) ch.push({ t: `The Kings: ${T[kings.a].name} v ${T[kings.b].name}`, sub: kings.done ? 'Finished: watch the replay' : m >= kings.at ? '\u25cf Live: watch from the stands' : 'Later tonight', k: 'kings' });
+  const hm = (x) => `${((Math.floor(x / 60) + 11) % 12) + 1}:${String(Math.round(x % 60)).padStart(2, '0')}`;
+  const pitch = !!R && !R.done && m >= R.at;   // a rally has the pitch: the match keeps to the screen
+  if (kings) ch.push({ t: `The Kings: ${T[kings.a].name} v ${T[kings.b].name}`, sub: kings.done ? 'Finished: watch the replay' : pitch ? `The rally has the pitch: ${m >= kings.at ? 'on now' : 'from ' + hm(kings.at)} on the screen in the gatehouse` : m >= kings.at ? '\u25cf Live on the court: take your seat in the stands' : `First serve at ${hm(kings.at)}: take your seat in the stands`, k: 'kings' });
+  if (kings && !kings.done && m >= kings.at && !pitch) ch.push({ t: 'Follow it on the screen in the gatehouse', sub: 'The League channel: the commentary, the numbers and the Vox', k: 'tv' });
   if (!R && s.running && inSeason(G)) ch.push({ t: 'Book the Ground for your own rally', sub: 'Half past six, tonight or tomorrow', k: 'book' });
   ch.push({ t: 'Leave' });
   const i = await ui.say({ name: 'Kings Bend Ground', role: 'The gate', line: R || kings ? 'The gatekeeper nods you through.' : 'The gates are chained. A poster for the Kings\u2019 next home match, and another for a rally, half torn.', choices: ch });
   ui.endTalk();
   const k = ch[i]?.k;
   if (k === 'rally' && R) { const S = ground(G); if (S) G.waypoint = { x: S.cx + (R.you ? 6 : 2), y: 0.3, z: S.cz, label: R.you ? 'The stand' : 'The terraces' }; }
-  if (k === 'kings') P.watchMatch(G, { ...kings, d: N.d, season: N.season, phase: N.phase, round: N.round, live: !kings.done });
+  const asOn = () => ({ ...kings, d: N.d, season: N.season, phase: N.phase, round: N.round, live: !kings.done });
+  if (k === 'kings') { if (kings.done) P.watchMatch(G, asOn()); else { const GR = await import('./ground.js'); if (!GR.takeSeat(G)) { if (m >= kings.at) P.watchMatch(G, asOn()); else ui.toast(`The match is on the screen in the gatehouse from ${hm(kings.at)}. Come back then.`, '', 5000); } } }
+  if (k === 'tv') P.watchMatch(G, asOn());
   if (k === 'book') ui.toast(bookYours(G), '', 5000);
 }
 
