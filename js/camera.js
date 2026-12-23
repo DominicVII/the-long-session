@@ -157,7 +157,7 @@ export class CameraRig {
     } else if (this.mode === 'carIn' && target.car) {
       // from the driver's seat: the eye rides the body (pitch, roll, the bump of the road); you can look about, and it settles forward again
       const c = target.car; if (c.cabin) c.cabin.updateMatrixWorld(true);
-      P.copy(_eye).applyMatrix4(c.cabin ? c.cabin.matrixWorld : new THREE.Matrix4().makeRotationY(c.yaw).setPosition(c.pos));
+      P.copy(c.eye || _eye).applyMatrix4(c.cabin ? c.cabin.matrixWorld : new THREE.Matrix4().makeRotationY(c.yaw).setPosition(c.pos));
       let off = Math.atan2(Math.sin(this.yaw - c.yaw), Math.cos(this.yaw - c.yaw)); off = clamp(off, -2.3, 2.3); this.yaw = c.yaw + off;
       if (this.idleLook > 1.4) { this.yaw = dampAngle(this.yaw, c.yaw, 3.5, dt); this.pitch = damp(this.pitch, 0.06, 3, dt); }
       this.pitch = clamp(this.pitch, -0.5, 0.6);
@@ -168,10 +168,10 @@ export class CameraRig {
       const c = target.car;
       if (this.idleLook > 1.2) this.yaw = dampAngle(this.yaw, c.yaw + (c.speed < -0.5 ? Math.PI : 0), 2.2, dt);
       const pitch = clamp(this.pitch, -0.2, 0.7) * 0.6 + 0.12;
-      const d = 6.4 + Math.min(Math.abs(c.speed), 30) * 0.05;
+      const d = 7.6 + Math.min(Math.abs(c.speed), 30) * 0.05;
       const cp = Math.cos(pitch);
       const dir = _v2.set(Math.sin(this.yaw) * cp, -Math.sin(pitch), Math.cos(this.yaw) * cp);
-      const piv = _v.set(c.pos.x, c.pos.y + 1.55, c.pos.z);
+      const piv = _v.set(c.pos.x, c.pos.y + 1.8, c.pos.z);
       if (!this.carPiv) this.carPiv = piv.clone();
       this.carPiv.x = damp(this.carPiv.x, piv.x, 14, dt); this.carPiv.z = damp(this.carPiv.z, piv.z, 14, dt); this.carPiv.y = damp(this.carPiv.y, piv.y, 6, dt);
       const back = dir.clone().negate();

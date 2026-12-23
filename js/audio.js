@@ -126,6 +126,7 @@ export class Sound {
       case 'gavel': for (const t of [0, 0.32]) { this.thump(210, 0.12, 0.25, { delay: t, verb: room + 0.3 }); this.burst(0.04, 'bandpass', 2600, 1, 0.12, { delay: t, verb: room }); } break;
       case 'pen': for (let i = 0; i < 16; i++) this.burst(0.03 + Math.random() * 0.03, 'bandpass', 3800 + Math.random() * 1500, 2, 0.025, { delay: i * 0.075 + Math.random() * 0.03 }); break;
       case 'stamp': this.thump(85, 0.18, 0.3, { verb: room }); this.burst(0.08, 'lowpass', 900, 0.6, 0.2); break;
+      case 'click': this.burst(0.03, 'highpass', 2400, 0.7, 0.07); this.tone(1800, 0.02, 0.03); break;
       case 'door': this.thump(120, 0.14, 0.18); this.burst(0.07, 'bandpass', 1200, 0.8, 0.08, { delay: 0.02 }); break;
       case 'phone': this.blip(1500, 0.04, 0.04); this.blip(1900, 0.05, 0.035); break;
       case 'tick': this.blip(1200, 0.03, 0.04); break;
