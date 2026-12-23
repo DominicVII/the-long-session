@@ -85,7 +85,8 @@ export function dateOf(day, year0 = 1812) {
   const ml = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
   let mo = 0; while (doy >= ml[mo]) { doy -= ml[mo]; mo++; }
   const text = `${WEEK[d0 % 7]}, ${doy + 1} ${MONTHS[mo]} ${year}`, holiday = holidayOn(mo + 1, doy + 1);
-  return { year, month: MONTHS[mo], dom: doy + 1, weekday: WEEK[d0 % 7], text, holiday, full: holiday ? `${text} \u00b7 ${holiday.name}` : text };
+  const season = ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'][mo];
+  return { season, short: `${WEEK[d0 % 7].slice(0, 3)} ${doy + 1} ${MONTHS[mo]}`, year, month: MONTHS[mo], dom: doy + 1, weekday: WEEK[d0 % 7], text, holiday, full: holiday ? `${text} \u00b7 ${holiday.name}` : text };
 }
 
 export const fmtNum = n => (Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(1) + 'm' : Math.abs(n) >= 1e4 ? Math.round(n / 1e3) + 'k' : Math.round(n).toLocaleString('en-US'));

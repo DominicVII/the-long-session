@@ -286,7 +286,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223cb'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223cc'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -695,7 +695,7 @@ async function boot() {
     const s = G.career.s;
     const m = ((clock.minute % 1440) + 1440) % 1440;
     hTime.textContent = fmtTime(m);
-    { const dd = dateOf(clock.day, seed.clock.year0 || 1812); hDate.textContent = `Day ${clock.day} · ${dd.holiday ? dd.holiday.name : dd.weekday} · ${G.congressName()}`; if (G.festive) G.festive.set(dd.holiday); }
+    { const dd = dateOf(clock.day, seed.clock.year0 || 1812); hDate.textContent = `Day ${clock.day} · ${dd.holiday ? dd.holiday.name + ', ' + dd.dom + ' ' + dd.month : dd.short} · ${dd.season} · ${G.congressName()}`; hDate.title = `Day ${clock.day} of your time in office, ${dd.text}`; if (G.festive) G.festive.set(dd.holiday); }
     hWx.textContent = `${sky.label} · ${seed.wx?.t ?? 75}°`;
     hSpd.textContent = clock.speed > 1 ? `×${clock.speed}` : '';
     const rk = G.room?.key || null;

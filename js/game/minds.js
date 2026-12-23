@@ -214,6 +214,18 @@ export class Minds {
     }
     bus.emit('vox', v);
   }
+  // you, on one reply in a thread: like, dislike, repost it as a post of yours, answer that person
+  youReply(v, q, what, text) {
+    const C = this.G.career, who = q.by ? C.person(q.by) : null; q.you = q.you || {};
+    if (what === 'like' || what === 'dislike') { const was = q.you.r; if (was === 'like') q.likes--; if (was === 'dislike') q.dislikes--; if (was === what) q.you.r = null; else { q.you.r = what; if (what === 'like') q.likes++; else q.dislikes++; if (who) { C.bumpRel(who.id, what === 'like' ? 1 : -2); this.train(who, { intent: what === 'like' ? 'praise' : 'disagree', aboutThem: true }); } } }
+    else if (what === 'repost' && !q.you.rp) { q.you.rp = 1; q.reposts = (q.reposts || 0) + 1; this.post(null, q.t, 'repost', { repostOf: v.id, repostBy: q.by || 0 }); if (who) C.bumpRel(who.id, 2); }
+    else if (what === 'reply' && text && who) {
+      const t = String(text).slice(0, 280), r = { by: 0, t: `@${String(who.handle || who.name).replace(/^@+/, '')} ${t}`, to: q.by, day: this.s.day, at: C.time(), min: this.absMin(), likes: 0, dislikes: 0, who: {}, you: {}, mine: true }; v.replies.push(r);
+      this.train(who, this.intentOf(t)); this.remember(who, 'experience', `${this.G.seed.you.name} answered what I said on Vox (\u201c${q.t.slice(0, 60)}\u201d): \u201c${t.slice(0, 100)}\u201d`);
+      (this.s.voxDue = this.s.voxDue || []).push({ post: v.id, who: who.id, at: this.absMin() + 5 + Math.random() * 20 });
+    }
+    bus.emit('vox', v);
+  }
   // every few minutes of game time somebody somewhere is reading the feed
   voxTick() {
     const s = this.s, now = this.absMin(), feed = s.vox.filter((v) => v.id && now - (v.min ?? now) < 2 * 1440).slice(0, 30); if (!feed.length) return;

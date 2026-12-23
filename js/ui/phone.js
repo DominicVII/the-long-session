@@ -23,6 +23,16 @@ const APPS = [
   ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
+// the home screen: the car, the house and the bill first; then the day's own row; then folders
+const TOP = ['car', 'house', 'bill'], ROW2 = ['diplomacy', 'mail', 'calls', 'schedule'];
+const FOLDERS = [
+  ['gov', 'Government', '⚖', ['gov', 'bill', 'house', 'offices', 'record', 'ballot', 'polls', 'corridor']],
+  ['money', 'Markets', '≋', ['market', 'economy', 'wire', 'orgs', 'papers']],
+  ['life', 'Life & town', '⌂', ['work', 'travel', 'map', 'league', 'vox', 'journal']],
+  ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
+  ['mind', 'Learning', '✧', ['academy', 'lore']],
+];
+const appOf = (k) => APPS.find((a) => a[0] === k);
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const DEFAULT_OPTS = { cable: ['Acknowledge it', 'Pass it to the Foreign advisor'], note: ['Write back warmly', 'Leave it'], press: ['Give them a line', 'Background only', 'No comment'], home: ['Have the counter look into it', 'Write back yourself'] };
 
@@ -60,7 +70,7 @@ export class Phone {
   // ------------------------------------------------------------- frame
   render() {
     const E = this.el, oldBody = E.querySelector(':scope > .body'); if (oldBody) oldBody._top = oldBody.scrollTop; clear(E);
-    const title = this.app ? (APPS.find(a => a[0] === this.app)?.[1] || '') : 'Phone';
+    const title = this.app === 'folder' ? (FOLDERS.find((f) => f[0] === this.sub)?.[1] || '') : this.app ? (APPS.find(a => a[0] === this.app)?.[1] || '') : 'Phone';
     const bar = el('div', { class: 'bar' },
       this.app ? el('button', { class: 'btn small', 'aria-label': 'Back', onclick: () => this.back() }, '‹') : el('span', { class: 'clock' }, fmtTime(((this.G.clock.minute % 1440) + 1440) % 1440)),
       el('span', { class: 't' }, title),
@@ -71,18 +81,28 @@ export class Phone {
     holdScroll(`${this.app}|${this.sub}`, oldBody, body, this._scroll ||= {});   // a redraw of the same page keeps its place
   }
 
+  launch(k) { if (k === 'settings') { this.close(); this.G.menu.open('settings'); } else if (k === 'offices') { this.close(); import('../game/offices.js').then((m) => m.officesSheet(this.G)); } else this.go(k); }
+  app_folder(b) {
+    const F = FOLDERS.find((f) => f[0] === this.sub); if (!F) return;
+    const g = el('div', { class: 'apps', style: { marginTop: '8px' } });
+    for (const k of F[3]) { const [, name, glyph] = appOf(k) || [k, k, '·']; g.append(el('button', { class: 'app', onclick: () => this.launch(k) }, el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name))); }
+    b.append(g);
+  }
   app_home(b) {
     const C = this.C, s = C.s, unread = C.unread();
     if (this.notes.length) {
       b.append(el('div', { class: 'm', style: { margin: '2px 2px 6px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'Notices'));
       for (const n of this.notes.slice(0, 4)) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `${n.at}${n.from ? ' · ' + n.from : ''}`), el('div', null, n.text)));
     }
-    const grid = el('div', { class: 'apps', style: { marginTop: '12px' } });
-    for (const [k, name, glyph] of APPS) {
-      const badge = k === 'mail' && unread ? el('span', { class: 'badge' }, String(unread)) : null;
-      grid.append(el('button', { class: 'app', onclick: () => (k === 'settings' ? (this.close(), this.G.menu.open('settings')) : k === 'offices' ? (this.close(), import('../game/offices.js').then((m) => m.officesSheet(this.G))) : this.go(k)) }, el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name), badge));
-    }
-    b.append(grid);
+    const icon = (k) => { const [, name, glyph] = appOf(k) || [k, k, '·']; const badge = k === 'mail' && unread ? el('span', { class: 'badge' }, String(unread)) : null;
+      return el('button', { class: 'app', onclick: () => this.launch(k) }, el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name), badge); };
+    const row = (ks, mt) => { const g = el('div', { class: 'apps', style: { marginTop: mt } }); for (const k of ks) g.append(icon(k)); return g; };
+    b.append(row(TOP, '12px'), row(ROW2, '8px'));
+    const fg = el('div', { class: 'apps', style: { marginTop: '8px' } });
+    for (const [k, name, glyph, ks] of FOLDERS) fg.append(el('button', { class: 'app', title: ks.map((x) => appOf(x)?.[1]).join(', '), onclick: () => this.go('folder', k), style: { background: 'rgba(255,255,255,.07)' } },
+      el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name), el('span', { style: { fontSize: '10px', opacity: 0.6 } }, `${ks.length} inside`)));
+    fg.append(icon('settings'));
+    b.append(fg);
     b.append(el('div', { class: 'm', style: { margin: '14px 2px 6px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'The House'));
     const g2 = el('div', { class: 'apps' });
     for (const [label, glyph, title] of HOUSE) g2.append(el('button', { class: 'app', title, onclick: () => this.openHouse(label) }, el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, label)));
@@ -248,7 +268,13 @@ export class Phone {
       if (!v.mine) box.append(el('div', { class: 'acts', style: { display: 'flex', gap: '4px', flexWrap: 'wrap' } }, small('Like', () => { M.you(v, 'like'); this.render(); }, you.r === 'like'), small('Dislike', () => { M.you(v, 'dislike'); this.render(); }, you.r === 'dislike'), small(you.rp ? 'Reposted' : 'Repost', () => { M.you(v, 'repost'); this.render(); }, you.rp), small(open ? 'Hide' : `Answer${v.replies.length ? ' · ' + v.replies.length : ''}`, () => { this._voxOpen = open ? null : v.id; this.render(); })));
       else box.append(el('div', { class: 'acts' }, small(open ? 'Hide' : `Answers${v.replies.length ? ' · ' + v.replies.length : ''}`, () => { this._voxOpen = open ? null : v.id; this.render(); })));
       const shown = open ? v.replies.slice(-20) : v.replies.slice(-2);
-      for (const q of shown) box.append(el('div', { style: { borderLeft: '2px solid rgba(201,164,92,.4)', padding: '3px 8px', margin: '4px 0 0 6px', fontSize: '13.5px' } }, el('div', { class: 'm' }, `${nameOf(q.by, q.mine)} · ${q.at || ''}${q.live ? ' · live' : ''}`), q.t, el('div', null, count(q.likes, '\u2665'), count(q.dislikes, '\u2717'))));
+      for (const q of shown) { const qy = q.you || {}, qi = v.replies.indexOf(q), ans = this._voxQ === `${v.id}:${qi}`;
+        const row = el('div', { style: { borderLeft: '2px solid rgba(201,164,92,.4)', padding: '3px 8px', margin: '4px 0 0 6px', fontSize: '13.5px' } }, el('div', { class: 'm' }, `${nameOf(q.by, q.mine)} · ${q.at || ''}${q.live ? ' · live' : ''}`), q.t,
+          el('div', { style: { display: 'flex', alignItems: 'center', gap: '3px', flexWrap: 'wrap', marginTop: '2px' } }, count(q.likes, '\u2665', qy.r === 'like'), count(q.dislikes, '\u2717', qy.r === 'dislike'), count(q.reposts, '\u27f2', qy.rp),
+            ...(q.mine || !q.by ? [] : [small('Like', () => { M.youReply(v, q, 'like'); this.render(); }, qy.r === 'like'), small('Dislike', () => { M.youReply(v, q, 'dislike'); this.render(); }, qy.r === 'dislike'), small(qy.rp ? 'Reposted' : 'Repost', () => { M.youReply(v, q, 'repost'); this.render(); }, qy.rp), small(ans ? 'Hide' : 'Answer', () => { this._voxQ = ans ? null : `${v.id}:${qi}`; this._voxOpen = v.id; this.render(); })])));
+        if (ans) { const inp = el('input', { type: 'text', maxlength: '260', placeholder: `Answer ${nameOf(q.by)}…`, 'aria-label': 'Answer this reply', style: { flex: '1', minWidth: '0', padding: '5px 8px', borderRadius: '8px', border: '1px solid rgba(255,255,255,.2)', background: 'rgba(0,0,0,.35)', color: 'var(--text)' } }); inp.addEventListener('keydown', (e) => e.stopPropagation());
+          row.append(el('form', { style: { display: 'flex', gap: '6px', marginTop: '4px' }, onsubmit: (e) => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; this._voxQ = null; M.youReply(v, q, 'reply', t); this.render(); } }, inp, el('button', { class: 'btn small primary', type: 'submit' }, 'Send'))); setTimeout(() => inp.focus(), 0); }
+        box.append(row); }
       if (open) { const inp = el('input', { type: 'text', maxlength: '280', placeholder: 'Your answer…', 'aria-label': 'Answer on Vox', style: { flex: '1', minWidth: '0', padding: '6px 8px', borderRadius: '8px', border: '1px solid rgba(255,255,255,.2)', background: 'rgba(0,0,0,.35)', color: 'var(--text)' } }); inp.addEventListener('keydown', (e) => e.stopPropagation()); box.append(el('form', { style: { display: 'flex', gap: '6px', marginTop: '6px' }, onsubmit: (e) => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; M.you(v, 'reply', t); this.render(); } }, inp, el('button', { class: 'btn small primary', type: 'submit' }, 'Answer'))); }
       b.append(box);
     }
