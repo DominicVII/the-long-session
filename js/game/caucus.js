@@ -58,7 +58,7 @@ export async function caucusScene(G) {
   document.body.append(vb);
   const flip = () => { eyes = !eyes; mouse.setPos(eyes ? EYE : OVER, eyes ? 52 : 44); vb.lastChild.textContent = eyes ? ' The view over the room' : ' Through your own eyes'; G.camRig.setShot({ pos: mouse.pos, look: G.camRig.shot?.look || ROOM, fov: eyes ? 52 : 44 }, 0.6); };
   const vkey = (e) => { if (e.code !== 'KeyV') return; const t = e.target; if (t && /INPUT|TEXTAREA/.test(t.tagName)) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.type === 'keydown' && !e.repeat) flip(); };
-  window.addEventListener('keydown', vkey, true); window.addEventListener('keyup', vkey, true);
+  window.addEventListener('keydown', vkey, true); window.addEventListener('keyup', vkey, true); mouse.setFlip(flip);   // the controller's view button does what V does
   const turnTo = (n) => { if (!n?.head || mouse.looking) return; const h = n.head; G.camRig.setShot({ pos: mouse.pos, look: { x: h.x, y: h.y - 0.3, z: h.z }, fov: eyes ? 34 : 26 }, 0.8); };
   const aside = async () => { while (asked) { const n = asked; asked = null; ui.endTalk(); const TK = await import('./talk.js'); n._ctx = `${PN} caucus is sitting round the table in the Caucus Room, and the chair has turned to you between speakers. Answer as a member of the party, on the business in hand: the ${s.bill?.title || 'bill'}.`; await TK.talkTo(G, n); n._ctx = null; } };
   // a line from someone at the table: it is spoken, the camera turns to them, and it moves on by itself unless you stop it

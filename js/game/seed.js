@@ -2,6 +2,7 @@
 // what they remember of you, the bill on the floor, the mail, the lore, the town. The same reading that made
 // the bundled day-541 record, so any save of the original picks up where it left off.
 import { randomLook } from '../actors/rig.js';
+import { firstFor } from './names.js';
 import { rng } from '../util.js';
 import { become } from './whoever.js';
 
@@ -278,11 +279,12 @@ export function freshSeed(base, { name, party, make = null, as = null, seedNo = 
   const s = structuredClone(base), R = rng(seedNo * 13 + 5);
   // the founder's name belongs to the history, not to anyone walking the halls
   const first = s.namePool.first.filter((n) => n !== 'Dominic'), last = s.namePool.last.filter((n) => !/Taylor/.test(n));
-  const used = new Set(), newName = () => { for (let i = 0; i < 40; i++) { const n = R.pick(first) + ' ' + R.pick(last); if (!used.has(n)) { used.add(n); return n; } } return R.pick(first) + ' ' + R.pick(last); };
+  // a new name of the person's own sex: the body they keep, and the name that goes with it
+  const used = new Set(), newName = (fem) => { for (let i = 0; i < 40; i++) { const n = firstFor(first, fem, R.pick) + ' ' + R.pick(last); if (!used.has(n)) { used.add(n); return n; } } return firstFor(first, fem, R.pick) + ' ' + R.pick(last); };
   const map = new Map();
   for (const p of s.people) {
-    const old = p.name; p.name = newName(); map.set(old, p.name);
     const fem = p.look ? !!p.look[6] : R() < 0.45;
+    const old = p.name; p.name = newName(fem); map.set(old, p.name);
     if (p.look) { const suit = p.look[1]; p.look = randomLook(seedNo + p.id * 7 + 3, { fem }); if (p.kind === 'civ' && p.room === 'court') p.look[1] = suit; }
     if (p.rel) p.rel = [Math.round((R() - 0.5) * 30), Math.round(20 + R() * 25), 0, 0];
     const town = p.lines?.town;

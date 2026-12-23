@@ -10,7 +10,9 @@
 // (how a bill becomes law here, who does what, how a vote is counted, the states, the neighbours, reading a map). The
 // teacher puts questions to the class and now and then to you; what you answer right you have learned, and the school
 // keeps count. The school has wants you can see: the roof the storm took (a bucket under the drip) and books two to
-// a desk. Mend them and you see them mended.
+// a desk. Mend them and you see them mended. Each term the teacher decides what the class will learn, a subject to
+// each hour and a topic to each week (terms.js): with live talk up the teacher decides and writes each lesson; with
+// it off, the standing lessons below. Sit at the back, or in any free chair, and you are in the lesson.
 import * as THREE from 'three';
 import { Builder } from '../world/kit.js';
 import { G as FURN } from '../world/furniture.js';
@@ -18,6 +20,7 @@ import { randomLook } from '../actors/rig.js';
 import { ONUM_CONTINENTS } from './atlasdata.js';
 import { rng, clamp, el, bus, sleep, dateOf, hashStr } from '../util.js';
 import { V3, headOf, faceTo, paintChalk, runLesson, stopLesson, lessonOn } from './lessonrun.js';
+import * as TM from './terms.js';
 
 const CO = { x: -4600, z: -3000 }, W = 11, D = 14, H = 4.3, DAIS = 0.18;
 const X0 = CO.x - W / 2, X1 = CO.x + W / 2, Z0 = CO.z - D / 2, Z1 = CO.z + D / 2;
@@ -314,7 +317,7 @@ function build(G) {
     B.instance('sc:desk', deskGeo, deskW, x, 0, z, Math.PI); B.instance('sc:deskIron', deskIronGeo, iron, x, 0, z, Math.PI);
     B.instance('sc:chair', FURN.chair, 'woodDark', x, 0, z + 0.55, Math.PI, 0.8, 0.8, 0.8);
     P.addBox(x - 0.34, 0, z - 0.26, x + 0.34, 0.7, z + 0.26, 'desk');
-    seats.push({ x, y: SEAT_Y, foot: 0, z: z + 0.55, yaw: Math.PI, kind: 'chair', taken: null, desk: { x, z } });   // (hands in the lap: a grown-up's writing pose does not fit a child's desk)
+    seats.push({ x, y: SEAT_Y, foot: 0, z: z + 0.55, yaw: Math.PI, kind: 'chair', lecture: 'school', taken: null, desk: { x, z } });   // (hands in the lap: a grown-up's writing pose does not fit a child's desk)
   }
   B.instance('chair', FURN.chair, 'woodDark', CO.x + 4.4, 0, Z1 - 0.9, Math.PI);
   // the bookcase, the stove and its pipe, the coats on their pegs, the globe
@@ -348,6 +351,7 @@ function build(G) {
     { kind: 'schoollesson', x: CO.x + 4.4, y: 1.1, z: Z1 - 1.6, r: 1.3, room: ROOM, label: 'Sit in on the lesson' },
     { kind: 'schoolhead', x: CO.x + 0.9, y: 1.1, z: Z0 + 3.3, r: 1.5, room: ROOM, label: 'The school: a word with the teacher' },
     { kind: 'schoolboard', x: CO.x - 0.8, y: 1.1, z: Z0 + 3.4, r: 1.5, room: ROOM, label: 'Read the blackboard' });
+  visitorSeat.lecture = 'school'; visitorSeat.gallery = 1; (G.extraSeats ||= []).push(...seats, visitorSeat);   // the children's chairs and the visitor's: sit, and if a lesson is on you are in it
   SC = { seats, visitorSeat, deskSeat, board: BD, hands: [hH, hM], bucket, water, drip, stain, books, door: { x: CO.x, y: 0.05, z: Z1 - 1.2, yaw: Math.PI } };
   (G.tickers ||= []).push((dt) => tick(G, dt));
   return SC;
@@ -409,6 +413,19 @@ function dress(G) {   // the room as this school has it: the roof, the books, th
   const les = subj ? pickLesson(G, subj) : null;
   paintBoard(les ? les.board.slice(0, 1) : ['Good morning, class.'], les ? `${SUBJECT_NAME[subj]}: ${les.t}` : visit.name, `${dt.weekday} ${dt.dom} ${dt.month}`);
 }
+const BLURB = { letters: 'Reading and writing well: sentences, spelling, letters that say what they mean.', sums: 'Sums for everyday use: fractions, per cents, interest and averages.', nature: 'How the natural world works: water, weather, plants and simple machines.', country: 'How the country is run: the Congress, the vote, the states and the neighbours.', places: 'Geography: the states, the rivers, the realms and how to read a map.' };
+export function instOf(G) {
+  const L = lessons(G), V = visit;
+  return { key: V?.key || 'school:esopus', name: V?.name || 'the Common School', kind: 'school',
+    standing: TM.HOURS.map((h) => { const subj = SUBJECT_BY_HOUR[h]; return { h, subj, title: SUBJECT_NAME[subj], blurb: BLURB[subj], lessons: L[subj] }; }),
+    ctx: () => { const dt = dateOf(G.career.s.day), nat = G.seed?.nation?.name || 'the Republic', t = V?.teacher;
+      return `You are ${t?.name || 'the teacher'}, who teaches the upper class at ${V?.name || 'the Common School'} in ${V?.town || 'Esopus'}, ${nat}: some thirty children of nine to twelve. It is ${dt.month} ${dt.year}. You decide, yourself, what your class learns. Teach real, correct things, put simply and clearly for children. Any example place is in this country. Do not name real people or real countries. Plain text, no markdown.`; } };
+}
+function prepare(G) {
+  const hrs = hoursNow(G); if (!hrs.class) return;
+  const I = instOf(G);
+  TM.decide(G, I).then((t) => { const c = t.courses.find((x) => x.h === hrs.hour); if (c && c.src === 'model' && visit) return TM.session(G, I, c, { who: visit.teacher?.call }); }).catch(() => {});
+}
 function pickLesson(G, subj) { const all = lessons(G)[subj] || []; return all.length ? all[(G.career.s.day + hashStr(visit?.key || '')) % all.length] : null; }
 function paintBoard(lines, title, date) { paintChalk(SC.board, lines, title, date); }
 
@@ -423,7 +440,7 @@ export async function enterSchool(G, sp) {
     visit = G.inSchool = { key, name, town: sp.town || sp.state || 'Esopus', sch: schoolOf(G, key, name), out: { x: p.x, y: p.y, z: p.z, yaw: G.player.yaw + Math.PI }, people: [], kids: [] };
     const room = G.B.rooms.find((r) => r.key === ROOM); if (room) { room.name = name; room.sub = `${visit.town} \u00b7 ${hrs.class ? 'lessons on' : 'between lessons'}`; }
     G.teleport(S.door.x, S.door.y, S.door.z, Math.PI);
-    people(G); dress(G);
+    people(G); dress(G); prepare(G);
   } catch (e) { console.warn('school', e); G.errors?.push(String(e?.stack || e)); }
   await sleep(250); await G.ui.fade(false, 500);
   G.ui.toast(hrs.class ? `${name}. ${visit?.teacher?.call || 'The teacher'} is at the blackboard; twenty heads turn, and turn back.` : `${name}. ${hrs.why}`, 6000);
@@ -506,26 +523,45 @@ function shotOf(kind, who) {
   if (kind === 'class') return { pos: V3(CO.x + 4.7, 2.35, Z0 + 1.2), look: V3(CO.x - 0.8, 0.85, CO.z + 2.0), fov: 56 };
   return { pos: V3(CO.x - 4.7, 2.6, Z1 - 0.8), look: V3(CO.x + 0.3, 1.3, Z0 + 0.6), fov: 54 };
 }
-export async function lessonScene(G) {
+export async function sitLesson(G, seat) {
+  if (!visit || lessonOn()) return;
+  const hrs = hoursNow(G);
+  if (!hrs.class || !visit.kids.length) { G.ui.toast(`${hrs.why || 'No lesson this hour.'} You sit a while.`, 5000); return; }
+  return lessonScene(G, seat);
+}
+export async function lessonScene(G, seat = null) {
   if (!visit || lessonOn()) return;
   const hrs = hoursNow(G), subj = SUBJECT_BY_HOUR[hrs.hour];
   if (!hrs.class || !subj || !visit.kids.length) { G.ui.toast(hrs.why || 'No lesson this hour. Lessons are nine till twelve and one till three.', 5000); return; }
-  const les = pickLesson(G, subj), s = G.career.s, dt = dateOf(s.day), date = `${dt.weekday} ${dt.dom} ${dt.month}`, head = `${SUBJECT_NAME[subj]}: ${les.t}`;
+  const I = instOf(G), t = visit.teacher, still = () => visit && !lessonOn() && (!seat || (G.player.state === 'seat' && G.player.seat === seat));
+  let course = null, les = null, live = false;
+  try {
+    const term = await TM.decide(G, I, { fg: true }); course = term.courses.find((x) => x.h === hrs.hour) || null;
+    if (course?.src === 'model') {
+      const tm = setTimeout(() => { if (still()) G.ui.toast(`${t?.call || 'The teacher'} looks through the lesson book; the class gets out its slates.`, 6000); }, 700);
+      const r = await TM.session(G, I, course, { fg: true, who: t?.call }); clearTimeout(tm); les = r.les; live = r.live;
+    }
+  } catch (e) { console.warn('lesson', e); }
+  if (!still()) return;
+  const standing = !les; if (standing) les = pickLesson(G, subj);
+  const T = TM.termOf(G.career.s.day), cname = course && !standing ? course.title : SUBJECT_NAME[subj];
+  const s = G.career.s, dt = dateOf(s.day), date = `${dt.weekday} ${dt.dom} ${dt.month}`, head = live ? `${cname} \u00b7 week ${T.week}` : `${SUBJECT_NAME[subj]}: ${les.t}`;
+  les.live = live;
   await runLesson(G, {
-    title: `${visit.name} \u00b7 ${SUBJECT_NAME[subj]} \u00b7 ${les.t}`, les, teacher: visit.teacher, pupils: visit.kids, seat: SC.visitorSeat,
+    title: `${visit.name} \u00b7 ${cname} \u00b7 ${live ? `Week ${T.week}: ` : ''}${les.t}`, les, teacher: t, pupils: visit.kids, seat: seat || SC.visitorSeat, eyes: !!seat && !seat.gallery,
     paint: (lines) => paintBoard(lines, head, date), shot: shotOf, centre: V3(CO.x, 1.0, CO.z + 0.8), key: 'lesson:' + visit.key + ':' + subj,
-    open: `Good ${hrs.hour < 12 ? 'morning' : 'afternoon'}, class. We have a visitor at the back, so sit up. ${SUBJECT_NAME[subj]}: ${les.t.toLowerCase()}.`,
+    open: `Good ${hrs.hour < 12 ? 'morning' : 'afternoon'}, class. We have a visitor ${seat && !seat.gallery ? 'sitting with us' : 'at the back'}, so sit up. ${cname}: ${TM.lower(G, les.t)}.`,
     close: 'That is the bell. Books away, quietly. Thank you for sitting in with us.', bell: 'schoolbell',
-    onEnd: (l) => recordLesson(G, l, subj),
+    onEnd: (l) => { recordLesson(G, l, subj, live ? course : null); if (course && (l.done || l.asked)) TM.attended(G, I, live ? course : { id: subj, title: SUBJECT_NAME[subj] }, l); },
   });
 }
 // what you sat through, and what you got right, kept: the school's tally and your own
-function recordLesson(G, l, subj) {
+function recordLesson(G, l, subj, course) {
   if (!visit) return;
   const C = G.career, s = C.s, sch = visit.sch;
   sch.sat++; sch.asked += l.asked; sch.right += l.right; sch.lessons.unshift({ d: s.day, subj, t: l.les.t, right: l.right, asked: l.asked }); if (sch.lessons.length > 30) sch.lessons.length = 30;
   const me = (s.learned ||= { lessons: 0, right: 0, asked: 0, topics: {} }); me.lessons++; me.right += l.right; me.asked += l.asked; me.topics[l.les.t] = (me.topics[l.les.t] || 0) + 1;
-  C.log(`Sat in on ${SUBJECT_NAME[subj].toLowerCase()} (${l.les.t.toLowerCase()}) at the ${bare(visit.name)}${l.asked ? `: ${l.right} of ${l.asked} right` : ''}.`, 'town');
+  C.log(`Sat in on ${TM.lower(G, course?.title || SUBJECT_NAME[subj])} (${TM.lower(G, l.les.t)}) at the ${bare(visit.name)}${l.asked ? `: ${l.right} of ${l.asked} right` : ''}.`, 'town');
   // a member in the schoolroom, once a week, is noticed
   const wk = Math.floor(s.day / 7);
   if (l.done && s.office && s.office !== 'none' && sch.wk !== wk) { sch.wk = wk; C.nudge('approval', 0.2, 0, 100); C.wire(`${G.isHead ? `The ${G.headTitle}` : 'The member for the district'} sat at the back of a ${SUBJECT_NAME[subj].toLowerCase()} lesson at the ${bare(visit.name)}, and answered when asked`, 'The Commonwealth Courier'); }

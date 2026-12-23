@@ -8,6 +8,7 @@ import * as IN from './interests.js';
 import { rng, bus, dateOf, lastName, fmtTime } from '../util.js';
 import { fit, REALMS } from './state.js';
 import { randomLook } from '../actors/rig.js';
+import { firstFor } from './names.js';
 import * as THREE from 'three';
 import { signTexture } from '../world/furniture.js';
 
@@ -208,7 +209,7 @@ function extras(G, room) {
       if (cast.list.some((n) => n.staff?.k === sk && n.state !== 'gone') && !(pl?.blocks || []).some((B) => B.fate === 'skip')) continue;
       title = k === 'resp' ? 'Deputy Attorney General' : 'Deputy Secretary of the Treasury';
     } else if (k === 'resp') title = 'Attorney General';
-    const r = rng(id + ':' + day), fem = r() < 0.5, seed = 17000 + Math.floor(r() * 9000); let name = `${pick(r, FIRSTS)} ${pick(r, LASTS)}`;
+    const r = rng(id + ':' + day), fem = r() < 0.5, seed = 17000 + Math.floor(r() * 9000); let name = `${firstFor(FIRSTS, fem, (L) => pick(r, L))} ${pick(r, LASTS)}`;
     if (title === 'Attorney General') { name = G.career.s.agName || name; import('./duties.js').then((m) => { const ag = m.attorneyGeneral(G); if (ag && n.p) { n.p.name = ag.name; n.name = ag.name; } }); }
     const n = cast.spawn({ id, name, title, role: 'worker', seed, party: 'IND', x, y: Y, z, look: randomLook(seed, { fem }) });
     if (n.p) { n.p.name = name; n.p.role = title; n.p.lines = n.p.lines || {}; n.p.lines.bio = `${name}, ${lc(title)}, at work in ${rm.name}.`; }
@@ -288,12 +289,12 @@ function fill(G, room) {
   const cast = G.cast, S0 = G.cap?.seats || {}, s = G.career.s, day = s.day, Y = G.B?.rooms?.find((x) => x.key === room)?.y0 ?? 3;
   if (!cast || !['committee', 'court', 'senate', 'cabinet'].includes(room)) return;
   const r = rng('fill:' + room + ':' + day), NP = G.seed.namePool || {}, fN = (NP.first || ['Anna']).filter((n) => n !== 'Dominic'), lN = (NP.last || ['Vos']).filter((n) => !/Taylor/.test(n));
-  const states = (G.seed.states || []).map((x) => x.n), name = () => `${pick(r, fN)} ${pick(r, lN)}`;
+  const states = (G.seed.states || []).map((x) => x.n), name = (fem) => `${firstFor(fN, fem, (L) => pick(r, L))} ${pick(r, lN)}`;
   let i = 0;
   const sit = (seat, title, work, party, nm) => {
     if (!seat || seat.taken) return null;
     const id = `fill:${room}:${i++}`; if (cast.list.some((n) => n.id === id)) return null;
-    const seed = 23000 + Math.floor(r() * 30000), fem = r() < 0.4, who = nm || name();
+    const seed = 23000 + Math.floor(r() * 30000), fem = r() < 0.4, who = nm || name(fem);
     const n = cast.spawn({ id, name: who, title, role: 'worker', seed, party: party || 'IND', x: seat.x, y: Y, z: seat.z, look: randomLook(seed, { fem }), tie: party === 'FED' ? 0x8a1c1c : party === 'COM' ? 0x1c2a6a : 0x2a2d33 });
     if (n.p) { n.p.name = who; n.p.role = title; n.p.party = party || 'IND'; n.p.lines = n.p.lines || {}; n.p.lines.bio = `${who}, ${lc(title)}.`; }
     n.work = work; n.workRoom = room;
@@ -501,8 +502,9 @@ export async function watch(G, room, opt = {}) {
   const down = (e) => { if (G.ui.busy || G.talking) return; drag = { x: e.clientX, y: e.clientY }; dragged = false; if (!S.view) S.view = dir0(); };
   const up = () => { drag = null; };
   const lookMove = (e) => { if (!drag || G.ui.busy || G.talking) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!dragged && Math.hypot(dx, dy) < 5) return;
-    if (!dragged) { dragged = true; if (S.follow) { S.follow = false; fb.textContent = 'Follow the speaker'; } }
-    drag = { x: e.clientX, y: e.clientY }; S.view.yaw -= dx * 0.004; S.view.pitch = Math.max(-1.1, Math.min(0.9, S.view.pitch - dy * 0.004)); aim(); };
+    if (!dragged) dragged = true; };
+  // turning your head: a drag of the mouse or a finger, or the right stick, all through the game's look input
+  const seatLook = (dx, dy) => { if (G.talking || S.watching !== room) return; if (!S.view) S.view = dir0(); if (S.follow) { S.follow = false; fb.textContent = 'Follow the speaker'; } S.view.yaw -= dx; S.view.pitch = Math.max(-1.1, Math.min(0.9, S.view.pitch - dy)); aim(); };
   const wheel = (e) => { if (G.ui.busy || G.talking) return; e.preventDefault(); fov = Math.max(14, Math.min(70, fov * (e.deltaY > 0 ? 1.08 : 0.93))); if (!S.view) S.view = dir0(); if (S.follow) { S.follow = false; fb.textContent = 'Follow the speaker'; } aim(); };
   const noMenu = (e) => e.preventDefault();
   cv.addEventListener('mousedown', down); window.addEventListener('mouseup', up); window.addEventListener('mousemove', lookMove); cv.addEventListener('wheel', wheel, { passive: false }); cv.addEventListener('contextmenu', noMenu);
@@ -510,7 +512,8 @@ export async function watch(G, room, opt = {}) {
     const back = () => { box.style.display = ''; if (S.watching === room) G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov }, 0.7); };
     box.style.display = 'none'; import('./talk.js').then((m) => m.talkTo(G, b.n, { afar: { pos: S.camPos, done: back } })); };
   cv.addEventListener('mousemove', move); cv.addEventListener('click', click, true);
-  S.unwatch = () => { offBark(); document.body.classList.remove('watching'); window.removeEventListener('keydown', esc, true); window.removeEventListener('keydown', vkey, true); window.removeEventListener('keyup', vkey, true); box.remove(); cv.removeEventListener('mousemove', move); cv.removeEventListener('click', click, true); cv.removeEventListener('mousedown', down); window.removeEventListener('mouseup', up); window.removeEventListener('mousemove', lookMove); cv.removeEventListener('wheel', wheel); cv.removeEventListener('contextmenu', noMenu); tip.remove(); cv.style.cursor = ''; S.view = null; };
+  G._seatLook = seatLook; G._seatFlip = () => toggleEyes();
+  S.unwatch = () => { if (G._seatLook === seatLook) { G._seatLook = null; G._seatFlip = null; } offBark(); document.body.classList.remove('watching'); window.removeEventListener('keydown', esc, true); window.removeEventListener('keydown', vkey, true); window.removeEventListener('keyup', vkey, true); box.remove(); cv.removeEventListener('mousemove', move); cv.removeEventListener('click', click, true); cv.removeEventListener('mousedown', down); window.removeEventListener('mouseup', up); window.removeEventListener('mousemove', lookMove); cv.removeEventListener('wheel', wheel); cv.removeEventListener('contextmenu', noMenu); tip.remove(); cv.style.cursor = ''; S.view = null; };
   S.room = null;   // the loop sees you arrive, fills the room and opens the sitting
 }
 export function stopWatch(G, quiet) {
@@ -572,13 +575,17 @@ export function roomMouse(G, o) {
   const down = (e) => { drag = { x: e.clientX, y: e.clientY }; dragged = false; };
   const up = () => { drag = null; };
   const lookMove = (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!dragged && Math.hypot(dx, dy) < 5) return;
-    if (!dragged) { dragged = true; view = dir0(); tip.style.display = 'none'; } drag = { x: e.clientX, y: e.clientY }; view.yaw -= dx * 0.004; view.pitch = Math.max(-1.1, Math.min(0.9, view.pitch - dy * 0.004)); aim(); };
+    if (!dragged) { dragged = true; tip.style.display = 'none'; } };
+  // the turning itself comes from the game's own look input: a drag of the mouse or a finger, or the right stick
+  const seatLook = (dx, dy) => { if (!free()) return; if (!view) view = dir0(); view.yaw -= dx; view.pitch = Math.max(-1.1, Math.min(0.9, view.pitch - dy)); aim(); };
+  G._seatLook = seatLook;
   const wheel = (e) => { e.preventDefault(); fov = Math.max(14, Math.min(70, fov * (e.deltaY > 0 ? 1.08 : 0.93))); if (!view) view = dir0(); aim(); };
   const click = (e) => { if (dragged) { dragged = false; e.stopPropagation(); return; } if (e.button !== 0 || !free()) return; const b = hit(e); if (!b) return; e.stopPropagation(); tip.style.display = 'none'; cv.style.cursor = ''; o.pick?.(b.n); };
   const noMenu = (e) => e.preventDefault();
   cv.addEventListener('mousemove', move); cv.addEventListener('mousedown', down); window.addEventListener('mouseup', up); window.addEventListener('mousemove', lookMove); cv.addEventListener('wheel', wheel, { passive: false }); cv.addEventListener('click', click, true); cv.addEventListener('contextmenu', noMenu);
   return {
-    stop() { cv.removeEventListener('mousemove', move); cv.removeEventListener('mousedown', down); window.removeEventListener('mouseup', up); window.removeEventListener('mousemove', lookMove); cv.removeEventListener('wheel', wheel); cv.removeEventListener('click', click, true); cv.removeEventListener('contextmenu', noMenu); tip.remove(); cv.style.cursor = ''; },
+    setFlip(fn) { G._seatFlip = fn; },
+    stop() { if (G._seatLook === seatLook) { G._seatLook = null; G._seatFlip = null; } cv.removeEventListener('mousemove', move); cv.removeEventListener('mousedown', down); window.removeEventListener('mouseup', up); window.removeEventListener('mousemove', lookMove); cv.removeEventListener('wheel', wheel); cv.removeEventListener('click', click, true); cv.removeEventListener('contextmenu', noMenu); tip.remove(); cv.style.cursor = ''; },
     get looking() { return !!view; }, get fov() { return fov; }, reset() { view = null; fov = o.fov || 46; },
     get pos() { return pos; }, setPos(p, f) { pos = p; if (f) fov = f; if (view) aim(); },
   };

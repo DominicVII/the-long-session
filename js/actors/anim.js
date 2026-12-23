@@ -18,7 +18,7 @@ export class Animator {
     this.gait = gait; this.t = (seed % 100) * 0.37;
     this.phase = (seed % 13) / 13; this.walk = 0; this.run = 0; this.speed = 0;
     this.lean = 0; this.bank = 0; this.prevYaw = null; this.turn = 0;
-    this.sit = 0; this.kneel = 0; this.drive = 0; this.talk = 0; this.clap = 0; this.wave = 0; this.write = 0; this.point = 0; this.hand = 0;
+    this.sit = 0; this.kneel = 0; this.drive = 0; this.talk = 0; this.clap = 0; this.wave = 0; this.salute = 0; this.write = 0; this.point = 0; this.hand = 0;
     this.stag = 0; this.stagDir = new THREE.Vector3();
     this.look = new THREE.Vector2(); this.lookW = 0;
     this.blinkT = 1 + (seed % 7) * 0.4; this.blink = 0;
@@ -49,7 +49,7 @@ export class Animator {
     this.drive = damp(this.drive, ctx.drive || 0, 6, dt);
     this.talk = damp(this.talk, ctx.talk || 0, 4, dt);
     this.clap = damp(this.clap, ctx.clap || 0, 6, dt);
-    this.wave = damp(this.wave, ctx.wave || 0, 5, dt);
+    this.wave = damp(this.wave, ctx.wave || 0, 5, dt); this.salute = damp(this.salute, ctx.salute || 0, 7, dt);
     this.write = damp(this.write, ctx.write || 0, 5, dt);
     this.point = damp(this.point, ctx.point || 0, 5, dt);
     this.hand = damp(this.hand, ctx.hand || 0, 6, dt);
@@ -129,6 +129,8 @@ export class Animator {
       const k = this.wave;
       T.upperArmR.z += -2.3 * k; T.upperArmR.x += -0.25 * k; T.foreArmR.x += -0.25 * k; T.foreArmR.z += Math.sin(this.t * 9) * 0.45 * k;
     }
+    // salute (the right hand up to the brow, the elbow out to the side)
+    if (this.salute > 0.01) { const k = this.salute; T.upperArmR.z += -1.45 * k; T.upperArmR.y += -1.05 * k; T.foreArmR.x += -0.25 * k; T.foreArmR.z += -2.55 * k; }
     // point (right hand forward)
     if (this.point > 0.01) { const k = this.point; T.upperArmR.x += -1.35 * k; T.foreArmR.x += 0.1 * k; T.upperArmR.z += 0.1 * k; }
 

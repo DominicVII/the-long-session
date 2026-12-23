@@ -281,7 +281,7 @@ export class Director {
       import('./diplomacy.js').then((m) => m.missedMeeting(G, e.realm || 'reach')).catch(() => { }); C.keep('peace', false);
       C.log(`You kept ${REALMS[e.realm || 'reach']} waiting. They left with nothing.`, 'foreign');
       bus.emit('notify', { from: 'Freya Dahl', text: 'They waited ninety minutes, sir. They have gone. I said you were detained.' });
-      for (const n of G.cast.list) if (n.deleg) G.cast.summon(n, { type: 'gone', key: 'gone' });
+      for (const n of G.cast.list) if (n.deleg && (n.realm || 'reach') === (e.realm || 'reach')) G.cast.summon(n, { type: 'gone', key: 'gone' });   // only theirs: another delegation may be waiting
     } else {
       C.nudge('approval', -1, 0, 100); C.log('The cameras went to the river without you.', 'trip'); C.keep('trip', false);
       bus.emit('notify', { from: 'Mercy Sewall', text: 'The cameras went to the river without you, sir. They will say so.' });
@@ -301,8 +301,8 @@ export class Director {
     at.forEach((a, i) => {
       // one of their own people, in their own dress
       const who = i === 0 ? amb : E.attache, fem = femOf(who, realm), look = PEOPLES[realm] ? lookFor(realm, E.seed + i * 7, fem == null ? {} : { fem }) : null;
-      const n = cast.spawn({ id: 'deleg:' + i, name: who, title: i === 0 ? `Ambassador of ${E.realmName}` : `Attach\u00e9 of ${E.realmName}`, role: 'envoy', seed: E.seed + i * 7, look, tie: PEOPLES[realm]?.dress.tie, party: 'IND', x: -24, y: Y, z: (i - 0.5) * 1.4 });
-      n.deleg = true; n.envoyRec = E; n.realm = realm; if (n.p) { n.p.lines = n.p.lines || {}; n.p.lines.bio = i === 0 ? `${amb}, ambassador of ${E.realmName} since day ${E.since}, ${E.temper}. ${E.before ? 'Succeeded ' + E.before.name + ' (' + E.before.why.toLowerCase() + ').' : ''} ${E.want}` : `${E.attache}, attach\u00e9 to ${amb} of ${E.realmName}.`; n.p.lines.want = E.want; }
+      const n = cast.spawn({ id: 'deleg:' + realm + ':' + i, name: who, title: i === 0 ? `Ambassador of ${E.realmName}` : `Attach\u00e9 of ${E.realmName}`, role: 'envoy', seed: E.seed + i * 7, look, tie: PEOPLES[realm]?.dress.tie, party: 'IND', x: -24, y: Y, z: (i - 0.5) * 1.4 });
+      n.deleg = true; n.delegIdx = i; n.envoyRec = E; n.realm = realm; if (n.p) { n.p.lines = n.p.lines || {}; n.p.lines.bio = i === 0 ? `${amb}, ambassador of ${E.realmName} since day ${E.since}, ${E.temper}. ${E.before ? 'Succeeded ' + E.before.name + ' (' + E.before.why.toLowerCase() + ').' : ''} ${E.want}` : `${E.attache}, attach\u00e9 to ${amb} of ${E.realmName}.`; n.p.lines.want = E.want; }
       const sofa = (G.cap?.seats?.cabinet || []).filter((q) => q.room === 'exec' && q.kind === 'sofa')[i];
       if (sofa && !sofa.taken) cast.summon(n, { type: 'seat', key: 'deleg:sofa' + i, seat: sofa });
       else cast.summon(n, { type: 'spot', key: 'deleg' + i, x: a.x, y: Y, z: a.z, yaw: Math.PI / 2 });

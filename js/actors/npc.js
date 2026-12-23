@@ -3,6 +3,7 @@
 // and a seated House that fills for the five o'clock vote.
 import * as THREE from 'three';
 import { buildCharacter, characterGeometry, characterMaterial, randomLook, pinFor, fitLook } from './rig.js';
+import { firstFor } from '../game/names.js';
 // what townspeople put on in the morning is their own affair: most are not in suits. Shirtsleeves and a pair of
 // work trousers, a knit jumper, a waistcoat; a blouse and a coloured skirt; now and then someone in their good suit.
 function streetLook(L, seed) {
@@ -126,7 +127,7 @@ class NPC {
     this.rig = r; this.geos[2] = r.mesh.geometry; this.lvl = 2;
     this.anim = new Animator(r, { gait: this.gait, seed: this.seed }); this.anim.lod = 2;
     this.ctx.ground = (x, z, y) => this.cast.phys.groundAt(x, z, y, 0);
-    if (this.state === 'sit' && this.seat) { this.ctx.sit = 1; this.ctx.seatTop = this.seat.y; this.ctx.desk = this.seat.kind === 'desk' || this.seat.kind === 'cab'; }
+    if (this.state === 'sit' && this.seat) { this.ctx.sit = 1; this.ctx.seatTop = this.seat.y; this.ctx.desk = this.seat.kind === 'desk' || this.seat.kind === 'cab' || this.seat.kind === 'lecture'; }
     for (let i = 0; i < 12; i++) this.anim.update(1 / 15, this.ctx);
     this.cast.scene.add(r.mesh);
   }
@@ -235,8 +236,8 @@ class NPC {
         const s = this.seat;
         this.pos.x = damp(this.pos.x, s.x, 8, dt); this.pos.z = damp(this.pos.z, s.z, 8, dt); this.pos.y = damp(this.pos.y, s.foot ?? s.y - 0.46, 8, dt);   // (a seat may say where the floor is: a child's chair is low)
         this.yaw = dampAngle(this.yaw, s.yaw, 6, dt);
-        ctx.sit = 1; ctx.seatTop = s.y; ctx.desk = s.kind === 'desk' || s.kind === 'cab';
-        if (s.kind === 'desk') { this.writeT -= dt; if (this.writeT < 0) { this.writing = this.writing ? 0 : 1; this.writeT = this.writing ? 4 + this.r() * 10 : 6 + this.r() * 16; } ctx.write = this.writing; }
+        ctx.sit = 1; ctx.seatTop = s.y; ctx.desk = s.kind === 'desk' || s.kind === 'cab' || s.kind === 'lecture';
+        if (s.kind === 'desk' || s.kind === 'lecture') { this.writeT -= dt; if (this.writeT < 0) { this.writing = this.writing ? 0 : 1; this.writeT = this.writing ? 4 + this.r() * 10 : 6 + this.r() * 16; } ctx.write = this.writing; }
       } else if (this.state === 'idle') {
         const g = this.goal;
         if (this.knot) { const k = this.knot; this.yaw = dampAngle(this.yaw, Math.atan2(k.x - this.pos.x, k.z - this.pos.z), 4, dt); }
@@ -442,7 +443,7 @@ export class Cast {
     const FEARS = ['the rent going up again', 'being let go without a word', 'the river coming higher next time', 'a letter from the bank', 'growing old in the same room', 'being forgotten by their own street', 'the frost coming early', 'saying the wrong thing to the wrong person'];
     const towns = (S.states || []).map((x) => x.n).filter(Boolean), NPn = S.namePool || {}, fN = NPn.first || ['Anna', 'Pieter'], lN = (NPn.last || ['Visser', 'Kelly']).filter((l) => !/Taylor/.test(l));
     const person = (id, role, look, where, says) => {
-      const rr = rng('who:' + id), name = rr.pick(fN) + ' ' + rr.pick(lN), town = where || rr.pick(towns.length ? towns : ['the capital']);
+      const rr = rng('who:' + id), name = firstFor(fN, Array.isArray(look) ? look[6] : look?.fem, rr.pick) + ' ' + rr.pick(lN), town = where || rr.pick(towns.length ? towns : ['the capital']);
       const goal = rr.pick(GOALS), fear = rr.pick(FEARS);
       return { id, kind: 'civ', name, role, state: town, look, party: 'IND', pos: [Math.round((rr() - 0.5) * 80), Math.round((rr() - 0.5) * 80), Math.round((rr() - 0.5) * 80), Math.round((rr() - 0.5) * 80)], rel: [Math.round(rr() * 30), 30, 0, 0],
         traits: { ambition: Math.round(25 + rr() * 60), conviction: Math.round(25 + rr() * 60), loyalty: Math.round(25 + rr() * 60), temper: Math.round(25 + rr() * 60) },
