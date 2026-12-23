@@ -1,7 +1,7 @@
 // The controller in every prompt, menu and panel: the D-pad (or the left stick) moves between choices,
 // A presses the one that is lit, B backs out, the right stick scrolls. It works on whatever is open on top:
 // a sheet, the pause menu, the phone, a conversation, or the opening screen.
-const LAYERS = ['#sheet', '#menu', '#phone', '#dialog', '#boot'];
+const LAYERS = ['#bookread', '#pongtv', '#sheet', '#menu', '#phone', '#dialog', '#boot'];
 const BACK_WORDS = /^(\d\s*)?(goodbye|carry on|not yet|leave|leave it|stand up|go on|no\b|never mind|close|put the|resume|back)/i;
 
 export function startPadNav(G) {
@@ -20,6 +20,7 @@ export function startPadNav(G) {
   const move = (L, d) => { const list = items(L); if (!list.length) return; let i = list.indexOf(cur); if (i < 0) i = list.findIndex((e) => e.classList.contains('hl') || e.classList.contains('primary')); if (i < 0) i = d > 0 ? -1 : 0; light(list[(i + d + list.length) % list.length]); };
   const scroller = (L) => { let e = cur || L.querySelector('.doc, .body, .line') || L; while (e && e !== document.body) { if (e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e; e = e.parentElement; } return L.querySelector('.doc, .body') || L; };
   const back = (L) => {
+    if (L.id === 'bookread' || L.id === 'pongtv') { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); return; }
     if (L.id === 'sheet') { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); return; }
     if (L.id === 'menu') { G.menu?.close(); return; }
     if (L.id === 'phone') { const ph = G.phone; if (ph?.app) ph.back(); else ph?.close(); return; }
@@ -35,6 +36,12 @@ export function startPadNav(G) {
     if (cur && (!L.contains(cur) || cur.offsetParent === null)) { cur.classList.remove('padfocus'); cur = null; }
     const ay = g.axes[1] || 0, ax = g.axes[0] || 0;
     const dir = now[13] || ay > 0.6 ? 1 : now[12] || ay < -0.6 ? -1 : now[15] || ax > 0.6 ? 2 : now[14] || ax < -0.6 ? -2 : 0, t = performance.now();
+    // a book: left and right (D-pad, stick or bumpers) turn the pages
+    if (L.id === 'bookread') { const turn = (d) => window.dispatchEvent(new KeyboardEvent('keydown', { key: d > 0 ? 'ArrowRight' : 'ArrowLeft', bubbles: true }));
+      if (Math.abs(dir) === 2 && (dir !== lastDir || t > rep)) { rep = t + (dir === lastDir ? 260 : 420); turn(dir); }
+      if (hit(4)) turn(-1); if (hit(5)) turn(1); if (hit(1)) back(L); if (hit(0)) turn(1);
+      const ry0 = g.axes[3] || 0, sc = L.querySelector('div[style*="overflow"]'); if (sc && Math.abs(ry0) > 0.25) sc.scrollTop += ry0 * 22; if (sc && Math.abs(dir) === 1) sc.scrollTop += dir * 30;
+      lastDir = dir; prev = now; return; }
     if (dir && (dir !== lastDir || t > rep)) {
       rep = t + (dir === lastDir ? 140 : 380);
       if (cur && cur.type === 'range' && Math.abs(dir) === 2) { cur.value = String(+cur.value + Math.sign(dir) * (+cur.step || 1)); cur.dispatchEvent(new Event('input', { bubbles: true })); }

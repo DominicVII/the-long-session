@@ -71,8 +71,12 @@ export function read(G, b) {
     let pg = -1; const box = el('div', { id: 'bookread', style: { position: 'fixed', inset: '0', background: 'rgba(12,10,8,.78)', zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center' } });
     const page = el('div', { style: { width: 'min(560px, 90vw)', height: 'min(720px, 84vh)', background: 'linear-gradient(#f4ecd8,#e9dfc6)', color: '#2a2218', padding: '44px 48px', boxSizing: 'border-box', font: '17px/1.6 Georgia, serif', boxShadow: '0 20px 60px rgba(0,0,0,.6)', display: 'flex', flexDirection: 'column', borderRadius: '2px 6px 6px 2px' } });
     const body = el('div', { style: { flex: '1', overflow: 'auto', whiteSpace: 'pre-line' } }), foot = el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', opacity: 0.8, marginTop: '14px' } });
-    page.append(body, foot); box.append(page); document.body.append(box);
-    const close = () => { window.removeEventListener('keydown', key, true); box.remove(); const s = G.career.s; (s.read ||= []).includes(b.key) || s.read.push(b.key); done(); };
+    // a close button that is always there, and the mouse set free to use it (without the pause menu taking over)
+    const X = el('button', { 'aria-label': 'Close the book', style: { position: 'absolute', top: '14px', right: '18px', background: 'rgba(0,0,0,.55)', color: '#f4ecd8', border: '1px solid rgba(244,236,216,.35)', borderRadius: '6px', padding: '6px 12px', cursor: 'pointer', font: '14px var(--sans,system-ui)' }, onclick: () => close() }, '\u2715 Close  (Esc / B)');
+    const hint = el('div', { style: { position: 'absolute', bottom: '12px', left: '50%', transform: 'translateX(-50%)', color: 'rgba(244,236,216,.7)', font: '12px var(--sans,system-ui)' } }, 'Turn pages: \u2190 \u2192, A / D, or LB / RB and the D-pad on a controller');
+    page.append(body, foot); box.append(page, X, hint); document.body.append(box);
+    G._noMenuOnUnlock = true; try { document.exitPointerLock?.(); } catch (e) { }
+    const close = () => { window.removeEventListener('keydown', key, true); box.remove(); setTimeout(() => { G._noMenuOnUnlock = false; }, 300); const s = G.career.s; (s.read ||= []).includes(b.key) || s.read.push(b.key); done(); };
     const go = (d) => { pg = Math.max(-1, Math.min(b.P.length - 1, pg + d)); show(); };
     function show() {
       body.innerHTML = '';
@@ -82,7 +86,7 @@ export function read(G, b) {
       const bs = { background: '#3a2c1c', color: '#f4ecd8', border: 'none', padding: '6px 14px', borderRadius: '4px', cursor: 'pointer', font: '14px var(--sans,system-ui)' };
       foot.append(el('button', { style: { ...bs, opacity: pg < 0 ? 0.3 : 1 }, onclick: () => go(-1) }, '\u2190 Back'), el('span', null, pg < 0 ? 'Title page' : `${pg + 1} / ${b.P.length}`), pg < b.P.length - 1 ? el('button', { style: bs, onclick: () => go(1) }, 'Turn \u2192') : el('button', { style: bs, onclick: close }, 'Put it back'));
     }
-    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } else if (e.key === 'ArrowRight' || e.key === 'd') go(1); else if (e.key === 'ArrowLeft' || e.key === 'a') go(-1); };
+    const key = (e) => { if (e.key === 'Escape' || e.key === 'Backspace') { e.stopPropagation(); e.preventDefault(); close(); } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); go(1); } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'PageUp') { e.preventDefault(); e.stopPropagation(); go(-1); } };
     window.addEventListener('keydown', key, true); show();
   });
 }
