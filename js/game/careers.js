@@ -292,3 +292,62 @@ export async function hearing(G) {
   await say(chair, 'The committee thanks the witness. We stand in recess.');
   G.ui.endTalk(); C.done('hearing'); C.note(`Sat the hearing on the ${b.title} and questioned ${wit.name}.`); C.log(`You questioned ${wit.name} at the hearing on the ${b.title}.`, 'vote'); bus.emit('whip'); void moved;
 }
+
+// ---------------------------------------------------------------- the desk at home: an evening's work in your own hand
+// The journal (yours, kept with the day's record), a letter to anyone you choose (they answer by post), the papers,
+// your money, and the bills to read before tomorrow.
+export async function homeDesk(G) {
+  const C = G.career, s = C.s, SC = await import('./scenes.js');
+  for (;;) {
+    const pick = await G.ui.sheet((doc, done) => {
+      const mine = (s.journal || []).filter((j) => j.mine).slice(0, 3);
+      doc.append(kick(`Your desk at home \u00b7 day ${s.day}`), h2('The lamp, the blotter, a fresh sheet of paper.'),
+        p(mine.length ? `The last thing you wrote, on day ${mine[0].day}: \u201c${mine[0].t.slice(0, 140)}${mine[0].t.length > 140 ? '\u2026' : ''}\u201d` : 'Nothing in your hand on it yet.'));
+      const col = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '14px' } });
+      for (const [t, sub, k] of [['Write in your journal', 'What happened today and what you make of it. It stays in your record.', 'journal'], ['Write a letter', 'To anyone you choose. They will write back.', 'letter'], ['Read the papers', 'Today\u2019s editions.', 'papers'], ['Go over your money', 'Your purse, your holdings, what comes in and goes out.', 'money'], ['Read the bills', 'What is before the House, and what is coming.', 'bills'], ['Stand up', 'Leave the desk.', null]])
+        col.append(el('button', { class: 'btn', style: { textAlign: 'left' }, onclick: () => done(k) }, t, el('div', { style: { fontSize: '12px', opacity: '.75', marginTop: '2px' } }, sub)));
+      doc.append(col);
+    });
+    if (!pick) return;
+    if (pick === 'papers') { const P = await import('../ui/papers.js'); P.openPapers(G); return; }
+    if (pick === 'money') { await SC.deskComputer(G, 'money'); continue; }
+    if (pick === 'bills') { await SC.deskComputer(G, 'bills'); continue; }
+    if (pick === 'journal') {
+      const t = await G.ui.sheet((doc, done) => {
+        doc.append(kick(`Your journal \u00b7 day ${s.day}`), h2('Write what you will.'));
+        const ta = el('textarea', { rows: 9, style: { width: '100%', boxSizing: 'border-box', font: '16px/1.5 Georgia, serif', background: '#f4ecd8', color: '#2a2218', padding: '12px', borderRadius: '4px', border: 'none' }, placeholder: 'Today\u2026' });
+        ta.addEventListener('keydown', (e) => e.stopPropagation());
+        doc.append(ta, acts(btn('Put it in the book', () => done(ta.value), 'primary'), btn('Not tonight', () => done(null))));
+        const back = (s.journal || []).filter((j) => j.mine).slice(0, 8);
+        if (back.length) { doc.append(el('div', { class: 'm', style: { margin: '16px 0 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'Earlier pages'));
+          for (const j of back) doc.append(el('div', { style: { padding: '6px 0', borderBottom: '1px solid rgba(255,255,255,.08)', fontSize: '13.5px' } }, el('b', null, `Day ${j.day}  `), j.t)); }
+        setTimeout(() => ta.focus(), 60);
+      });
+      const v = String(t || '').trim();
+      if (v) { s.journal.unshift({ day: s.day, at: C.time ? C.time() : 'evening', t: v, mine: true }); if (s.journal.length > 220) s.journal.length = 220; G.ui.toast('Written in your journal.'); }
+      continue;
+    }
+    if (pick === 'letter') {
+      const people = (G.seed.people || []).filter((x) => x.name && x.kind !== 'envoy' && x.name !== G.seed.you?.name);
+      const rel = s.rel || {}, known = people.filter((x) => rel[x.id] != null).sort((a, b) => Math.abs(rel[b.id] || 0) - Math.abs(rel[a.id] || 0));
+      const order = [...known, ...people.filter((x) => rel[x.id] == null).sort((a, b) => a.name.localeCompare(b.name))];
+      const got = await G.ui.sheet((doc, done) => {
+        doc.append(kick('A letter'), h2('To whom, and what do you want to say?'));
+        const sel = el('select', { style: { width: '100%', padding: '8px', font: '15px var(--sans,system-ui)', margin: '4px 0 10px' } });
+        for (const x of order.slice(0, 400)) sel.append(el('option', { value: String(x.id) }, `${x.name}${x.role ? ' \u2014 ' + x.role : ''}${x.state ? ', ' + x.state : ''}`));
+        const subj = el('input', { type: 'text', placeholder: 'What it is about', style: { width: '100%', boxSizing: 'border-box', padding: '8px', font: '15px var(--sans,system-ui)', marginBottom: '8px' } });
+        const ta = el('textarea', { rows: 9, style: { width: '100%', boxSizing: 'border-box', font: '16px/1.5 Georgia, serif', background: '#f4ecd8', color: '#2a2218', padding: '12px', borderRadius: '4px', border: 'none' }, placeholder: 'Dear \u2026' });
+        for (const f of [subj, ta]) f.addEventListener('keydown', (e) => e.stopPropagation());
+        doc.append(sel, subj, ta, acts(btn('Seal it and send it', () => done({ id: sel.value, subj: subj.value, t: ta.value }), 'primary'), btn('Tear it up', () => done(null))));
+      });
+      const t = String(got?.t || '').trim(); if (!t) continue;
+      const to = people.find((x) => String(x.id) === got.id); if (!to) continue;
+      const L = await import('./letters.js');
+      const m = { id: (s.day * 1000 + Math.floor(Math.random() * 900)) | 0, from: to.name, fromId: to.id, subject: String(got.subj || '').trim() || 'Your letter', kind: 'note', day: s.day, body: '', full: '(There was no letter before yours: you wrote first.)' };
+      await L.writeBack(G, m, t);
+      { const j = s.journal?.[0]; if (j && /^You wrote back to /.test(j.t)) j.t = `You wrote to ${to.name}: \u201c${(m.subject)}\u201d.`; }
+      G.ui.toast(`Sealed and sent to ${to.name}. An answer should come by the morning post.`);
+      continue;
+    }
+  }
+}

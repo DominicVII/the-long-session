@@ -317,7 +317,7 @@ export function buildCity(B, M) {
     B.instance('sofa', G.sofa, 'fabricBlue', 232, Y0, -30, 0); P.addBox(231, Y0, -30.45, 233, Y0 + 0.8, -29.55, 'sofa');
     B.instance('armchair', G.armchair, 'leather', 236, Y0, -27, -Math.PI / 2); P.addCyl(236, -27, 0.5, Y0, Y0 + 0.9, 'chair');
     B.box(230.5, Y0 + 0.42, -28.4, 233.5, Y0 + 0.48, -27.2, 'woodDark', { collide: false });
-    B.instance('shelf', G.shelf, 'woodDark', 224, Y0, -41.4, 0); B.instance('books', G.books, 'fabricRed', 224, Y0, -41.4, 0); P.addBox(223, Y0, -41.7, 225, Y0 + 2.4, -41.1, 'shelf');
+    B.instance('shelf', G.shelf, 'woodDark', 220.6, Y0, -35.4, Math.PI / 2); B.instance('books', G.books, 'fabricRed', 220.6, Y0, -35.4, Math.PI / 2); P.addBox(220.2, Y0, -36.4, 221.0, Y0 + 2.4, -34.4, 'shelf');
     B.box(238, Y0, -41.6, 241.6, Y0 + 0.9, -39.6, 'white'); B.box(238, Y0 + 0.9, -41.6, 241.6, Y0 + 0.95, -39.6, 'marbleWall', { collide: false });
     B.box(221, Y0, -41.5, 224.5, Y0 + 0.55, -37.5, 'fabricBlue'); B.box(221, Y0, -41.6, 224.6, Y0 + 1.2, -41.3, 'woodDark', { collide: false });
     B.spot({ kind: 'pantry', x: 239.8, y: Y0 + 1, z: -40.2, r: 2.2, room: 'home', label: 'The pantry shelf' });
@@ -333,7 +333,9 @@ export function buildCity(B, M) {
     for (const [dx, dz, ry] of [[-1.1, 0, Math.PI / 2], [1.1, 0, -Math.PI / 2], [0, -1.1, 0], [0, 1.1, Math.PI]]) B.instance('chair', G.chair, 'leather', 225 + dx, Y0, -27.5 + dz, ry);
     B.instance('desk', G.desk, 'woodDark', 238.8, Y0, -21.4, Math.PI); B.instance('chair', G.chair, 'leather', 238.8, Y0, -22.3, 0); P.addBox(238.2, Y0, -21.8, 239.4, Y0 + 0.8, -21.0, 'desk');
     B.box(238.4, Y0 + 0.8, -21.6, 238.7, Y0 + 0.82, -21.2, 'paper', { collide: false, cast: false }); B.light(239.2, 1.3, -21.4, 0xffd6a0, 4, 5, 'home');
-    B.box(226.4, Y0, -41.6, 228.4, 2.3, -40.9, 'woodDark'); B.box(227.38, 0.4, -40.9, 227.42, 2.1, -40.86, 'brass', { collide: false });
+    B.box(226.0, Y0, -41.65, 228.4, 2.3, -40.85, 'walnut'); B.box(225.92, 2.3, -41.7, 228.48, 2.42, -40.78, 'woodDark', { collide: false }); B.box(225.95, Y0, -40.87, 228.45, Y0 + 0.14, -40.8, 'woodDark', { collide: false, cast: false });
+    for (const [a, b2] of [[226.1, 227.15], [227.25, 228.3]]) B.box(a, 0.4, -40.86, b2, 2.18, -40.83, 'woodDark', { collide: false, cast: false });
+    for (const x of [227.08, 227.32]) B.box(x - 0.02, 1.1, -40.84, x + 0.02, 1.4, -40.79, 'brass', { collide: false, cast: false });
     B.box(224.7, Y0, -41.4, 225.3, Y0 + 0.6, -40.8, 'woodDark'); B.light(225, 0.9, -41.1, 0xffd6a0, 3, 4, 'home');
     for (const [x, z, ry] of [[231.5, -41.55, 0], [236, -41.55, 0]]) { B.instance('frame', G.frame, 'gold', x, 1.0, z, ry); B.instance('canvas', G.canvas, 'paint', x, 1.0, z - 0.02, ry); }
     B.instance('frame', G.frame, 'gold', 220.45, 1.0, -27.5, Math.PI / 2); B.instance('canvas', G.canvas, 'paint', 220.47, 1.0, -27.5, Math.PI / 2);
@@ -349,7 +351,8 @@ export function buildCity(B, M) {
       for (const y of [0.85, 0.62]) B.box(tx + 0.33, ty + y, tz - 0.3, tx + 0.41, ty + y + 0.08, tz - 0.27, 'brass', { collide: false, cast: false });
       B.spot({ kind: 'tv', x: tx, y: ty + 0.8, z: tz - 1.0, r: 2.2, room: 'home', label: 'Turn on the television' }); }
     B.spot({ kind: 'bed', x: 222.8, y: Y0 + 0.6, z: -39.5, r: 2.2, room: 'home', label: 'Turn in for the night' });
-    B.spot({ kind: 'wardrobe', x: 224.2, y: Y0 + 1.0, z: -35.2, r: 1.8, room: 'home', label: 'Your wardrobe and the mirror' });
+    B.spot({ kind: 'wardrobe', x: 227.6, y: Y0 + 1.0, z: -39.6, r: 1.6, room: 'home', label: 'Your wardrobe and the mirror' });
+    B.spot({ kind: 'homedesk', x: 238.8, y: Y0 + 0.9, z: -22.6, r: 1.5, room: 'home', label: 'Sit at your desk' });
     B.light(231, 3.8, -31, 0xffd6a0, 22, 14, 'home');
     // rooms within the house: a bedroom behind a wall and a door, a kitchen with its stove, so it reads as a home
     // and not one hall; panelled to the dado like the rest, with door cases

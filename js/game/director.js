@@ -153,6 +153,7 @@ export class Director {
     switch (sp.kind) {
       case 'desk': if (!G.isHead) { G.ui.toast(`That is the ${G.headTitle}\u2019s desk, and ${G.career.s.headName || 'they'} will not thank you for sitting at it. Your own is in Office 416, Cannon Building.`, 6000); return; } return SC.deskScene(G);
       case 'mydesk': return CA.officeDesk(G);
+      case 'homedesk': return CA.homeDesk(G);
       case 'watch': return import('./proceedings.js').then((m) => m.watch(G, sp.key, { public: true }));
       case 'hearing': return import('./proceedings.js').then((m) => m.watch(G, 'committee'));
       case 'cabinet': return SC.cabinetScene(G);
