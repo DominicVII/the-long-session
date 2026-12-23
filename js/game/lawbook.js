@@ -340,7 +340,7 @@ export function argsOf(C, b) {
   const ok = (t) => !/\{\w+\}/.test(t);
   const lines = (a) => a.map((t) => fill(t, P)).filter(ok);
   const first = (b.clauses || [])[0];
-  const view = Object.assign(Object.create(b), { gain, lose, does: K.does, args: {
+  const view = Object.assign(Object.create(b), { gain, lose, does: K.does, orgsFor: K.orgsFor || [], orgsAgainst: K.orgsAgainst || [], fx: K.fx || {}, args: {
     pro: [...lines(K.pro), ...(first ? [`Read the first section: ${first}. That alone is worth the vote.`] : [])].slice(0, 4),
     con: [...lines(K.con), ...(first ? [`${first[0].toUpperCase() + first.slice(1)}. Somebody pays for that, and it is not the sponsor.`] : [])].slice(0, 4),
     ask: [...lines(K.ask), ...(b.town ? [`the first call on the money moved from ${b.town} to my own counties`] : [])],

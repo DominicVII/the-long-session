@@ -4,7 +4,7 @@ import { weekendOf, weekendGoals } from './week.js';
 import { fixSeats } from './party.js';
 import { rng, clamp, hashStr, fmtTime, bus } from '../util.js';
 import { stageBill, advanceBill, toSenate, senateVote, voteToday, stageText } from './billstage.js';
-import { draftBill } from './lawbook.js';
+import { draftBill, argsOf } from './lawbook.js';
 
 export const REALMS = { reach: 'the Reach', marches: 'the Free Marches', horn: 'the Horn League', pale: 'the Pale', rift: 'the Rift', isles: 'the Salt Isles' };
 export const IDEO = { FED: { econ: 35, lib: -20, def: 40, wel: -25 }, COM: { econ: -30, lib: 30, def: -20, wel: 45 }, OWN: { econ: 15, lib: 0, def: 10, wel: 15 }, IND: { econ: 0, lib: 0, def: 0, wel: 0 } };
@@ -14,7 +14,7 @@ export function fit(party, pos) {
   for (const k of AXES) { const b = pos?.[k] || 0; d += a[k] * b; na += a[k] * a[k]; nb += b * b; }
   return na && nb ? d / Math.sqrt(na * nb) : 0;
 }
-const BAND = 0.05; // |lean| under this: could go either way
+export const BAND = 0.05; // |lean| under this: could go either way
 
 // the relief act that came out of Congress before the save, waiting on the President's desk
 function reliefAct() {
@@ -209,13 +209,17 @@ export class House {
     this.leans();
   }
 
-  // each seat's lean on today's bill: fit, party, your standing, the country's mood, and what you have done today
+  // each seat's lean on today's bill: fit, party, what the bill does at home, your standing, the country's mood,
+  // and what you have done today
   leans() {
     const b = this.bill, s = this.c.s, W = s.whip;
     const opp = (p) => p !== b.party && p !== 'IND';
+    let V = b; try { V = b.gain ? b : argsOf(this.c, b) || b; } catch (e) { V = b; }
+    const gain = new Set(V.gain || []), lose = new Set(V.lose || []);
     const base = this.seats.map((st, i) => {
       const r = rng('lean' + b.id + ':' + i);
       let l = fit(st.party, b.pos) * 0.8 + (st.party === b.party ? 0.32 : opp(st.party) ? -0.1 : 0) + (r() - 0.5) * 0.7;
+      l += gain.has(st.state) ? 0.22 : lose.has(st.state) ? -0.26 : 0;   // a member answers to home first
       if (st.id != null) {
         const p = this.c.person(st.id), rel = this.c.rel(st.id), tr = p?.traits || {};
         l += rel[0] / 100 * 0.14 + ((tr.loyalty ?? 50) - 50) / 420 * (st.party === b.party ? 1 : -1);
@@ -230,7 +234,9 @@ export class House {
     const off = BAND + 0.001 - pivot;
     this.lean = base.map((l, i) => l + off + (W.d[i] || 0) + (s.approval - 60) / 900);
   }
-  vote(i) { const l = this.lean[i] + (this.bias?.[i] || 0); return l > BAND ? 'y' : l < -BAND ? 'n' : 'u'; }   // bias: what each member's own mind says (see minds.js)
+  vote(i) { const l = this.lean[i] + (this.bias?.[i] || 0) + this.pull(i); return l > BAND ? 'y' : l < -BAND ? 'n' : 'u'; }   // bias: what each member's own mind says (see minds.js)
+  // what the money spent in a seat's state does to it (interests.js keeps the account): half as much on a named member
+  pull(i) { const L = this.c.s.lobby, st = this.seats[i]; if (!L?.press || L.bill !== this.bill?.id || !st) return 0; const m = L.press[st.state] || 0; return st.id != null ? m / 2 : m; }
   count() { let y = 0, n = 0, u = 0; for (let i = 0; i < this.seats.length; i++) { const v = this.vote(i); if (v === 'y') y++; else if (v === 'n') n++; else u++; } return { aye: y, no: n, und: u, need: Math.floor(this.seats.length / 2) + 1, total: this.seats.length }; }
   seatOf(id) { return this.seats.findIndex(st => st.id === id); }
   stance(id) { const i = this.seatOf(id); return i < 0 ? null : this.vote(i); }
