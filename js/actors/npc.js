@@ -779,7 +779,7 @@ function barkLine(n, why, minute, seed, D) {
     }
     case 'press': return pick([`Mr. President! A word on ${bill}?`, desk ? `Sir — will you sign the ${desk}?` : 'Sir — anything for tonight?', trip ? 'Mr. President, are you going down to the river?' : 'Sir, a line on the count?', deleg ? `Anything on ${deleg.realm || 'the Reach'}, sir?` : 'Sir! The Clarion would like a line.']);
     case 'town': return pick(['Mr. President! The water came up to the second step.', 'Sir — Elm Street flooded at the bottom.', 'You came. Good.', 'The wharf is under, sir.', `Good ${tod}, Mr. President.`, 'Is the bridge on Mill Road coming, sir?']);
-    case 'public': return pick(['Mr. President!', 'God keep you, sir.', 'Sir — the river road is out past Esopus.', 'We voted for you, sir!', 'Sir, the levee!', `Good ${tod}, Mr. President.`]);
+    case 'public': return pick(['Mr. President!', 'God keep you, sir.', 'Sir — the River Road out to Esopus is still broken up from the storm.', 'We voted for you, sir!', 'Sir, the levee!', `Good ${tod}, Mr. President.`]);
     case 'tourist': return pick(['Is that — it is. Mr. President!', `Good ${tod}, sir!`, 'Sir, a photograph?']);
     case 'wander': return pick(['Sir.', 'Mr. President.', `${tod === 'morning' ? 'Morning' : 'Afternoon'}, sir.`]);
   }

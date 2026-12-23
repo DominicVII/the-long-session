@@ -118,7 +118,8 @@ export function buildCapitol(B, M, seed, opt = {}) {
   const CX0 = RO, CX1 = 34;
   B.roomShell(CX0, -5, CX1, 5, Y, 9, 'ashlarIn', { w: [D(0, 3.4, 6.2)], e: [D(0, 3.8, 6.6)], n: [D(18, 2.4, 3.6)], s: [D(28, 2.4, 3.6)] },
     { floor: 'marble', ceiling: 'domeIn', wainscot: 'marbleWall', cornice: 'marbleWall', trim: 'marbleWall' });
-  for (let x = 14.5; x <= 32; x += 3.5) { B.column(x, -3.7, Y, 8.6, 0.36); B.column(x, 3.7, Y, 8.6, 0.36); }
+  // the colonnade stands clear of the two doors: the committee wing to the north (x 18) and the Press Room to the south (x 28)
+  for (let x = 14.5; x <= 32; x += 3.5) { if (Math.abs(x - 18) > 2) B.column(x, -3.7, Y, 8.6, 0.36); if (Math.abs(x - 28) > 2) B.column(x, 3.7, Y, 8.6, 0.36); }
   for (let x = 16; x <= 31; x += 7) { windowPanel(x - 1.4, Y + 8.98, -2, x + 1.4, Y + 9.02, 2); B.light(x, Y + 7.5, 0, 0xfff1dd, 26, 16, 'corridor'); }
   sconce(15.5, Y + 3.2, -4.55, 0, 'corridor'); sconce(31, Y + 3.2, 4.55, Math.PI, 'corridor');
   // pedestal of the bronze
