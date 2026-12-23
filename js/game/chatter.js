@@ -86,10 +86,11 @@ export function startChatter(G) {
   G._chat = () => {
     const t = performance.now(); if (t - last < 400) return; last = t;
     if (G.talking || G.ui?.busy || G.proceedings?.watching || t < (G._hush || 0)) return;
+    if (G.proceedings?.room && G.proceedings.sits?.(G.proceedings.room)) return;   // the room you are in is sitting: nobody talks over it
     const P = near(); if (!P) return;
     // anyone standing or sitting together near you can strike up a conversation, not only the Capitol's knots
     if (!G._pairsAt || t > G._pairsAt) { G._pairsAt = t + 2500; G._pairs ||= new Map();
-      const idle = (C.list || []).filter((m) => m.shown && !m.knot && !CAP_ROLES.has(m.role) && (m.state === 'idle' || m.state === 'sit') && Math.hypot(m.pos.x - P.x, m.pos.z - P.z) < 12);
+      const idle = (C.list || []).filter((m) => m.shown && !m.knot && !CAP_ROLES.has(m.role) && !C.quiet?.(m) && (m.state === 'idle' || m.state === 'sit') && Math.hypot(m.pos.x - P.x, m.pos.z - P.z) < 12);   // nobody chats across a sitting
       for (const [key, k] of G._pairs) if ([...k.members].some((m) => !idle.includes(m))) { G._pairs.delete(key); convs.delete(k); }
       for (let i = 0; i < idle.length; i++) for (let j = i + 1; j < idle.length; j++) { const a = idle[i], b2 = idle[j]; if (Math.hypot(a.pos.x - b2.pos.x, a.pos.z - b2.pos.z) > 2.4) continue; const key = Math.min(a.id, b2.id) + ':' + Math.max(a.id, b2.id); if (!G._pairs.has(key) && G._pairs.size < 4) G._pairs.set(key, { x: (a.pos.x + b2.pos.x) / 2, y: a.pos.y, z: (a.pos.z + b2.pos.z) / 2, members: new Set([a, b2]), speaker: null, t: 0, adhoc: true }); } }
     const ks = [...(C.knots || []), ...(G._pairs ? G._pairs.values() : [])].map((k, i) => ({ k, i, d: Math.hypot(k.x - P.x, k.z - P.z) })).sort((a, b) => a.d - b.d);

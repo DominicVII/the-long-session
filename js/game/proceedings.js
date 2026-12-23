@@ -4,6 +4,7 @@
 // its clauses, the acts lately signed, the treasury, the count, the events), it goes in order like a real
 // proceeding, and when the model is running they say it in their own words, but on the matter, not small talk.
 import * as CM from './committees.js';
+import * as IN from './interests.js';
 import { rng, bus, dateOf, lastName, fmtTime } from '../util.js';
 import { fit, REALMS } from './state.js';
 import { randomLook } from '../actors/rig.js';
@@ -78,6 +79,8 @@ function courtBeats(G, people, k) {
 }
 
 // ------------------------------------------------------------------ the committee's hearing on the bill
+// the bill the committee is hearing: the sitting committee's own, or the House's bill while it is in committee
+function heard(G) { const SIT = CM.now(G), s = G.career.s; if (SIT) return SIT.bill || null; return (!s.bill?.stage || s.bill.stage === 'committee' ? s.bill : (s.hopper || [])[0] || s.bill) || null; }
 function committeeBeats(G, people, k) {
   const SIT = CM.now(G), s = G.career.s, b = SIT ? (SIT.bill || { title: `oversight of ${SIT.c.field}`, oversight: true, clauses: [], domain: SIT.c.field }) : (!s.bill?.stage || s.bill.stage === 'committee' ? s.bill : (s.hopper || [])[0] || s.bill) || {}, r = rng('cmte:' + s.day + ':' + k), H = G.career.house, CT = SIT ? `The Committee on ${SIT.c.t}` : 'The committee';
   const cl = b.clauses || [], W = people.witness?.[0], wN = W ? (W.p?.name || W.name) : 'the witness', wT = W?.p?.role || 'for the department';
@@ -86,8 +89,19 @@ function committeeBeats(G, people, k) {
   const B = [];
   B.push(['chair', b.oversight ? `${CT} will come to order. This is an oversight hearing on ${SIT.c.field}. The witness${W ? ', ' + wN + ',' : ''} is under oath.` : `${CT} will come to order. We continue the hearing on the ${b.title}. The witness${W ? ', ' + wN + ',' : ''} is still under oath.`]);
   B.push(['witness', `Thank you, Chair. The ${b.title} does ${['nothing', 'one thing', 'two things', 'three things', 'four things', 'five things', 'six things'][cl.length] || cl.length + ' things'}. ${cl[0] ? cap(cl[0]) + '. ' : ''}${cl[1] ? cap(cl[1]) + '. ' : ''}The department\u2019s estimate of the cost is ${b.cost ?? 'in my written statement'}.`]);
+  // the interests: a witness for the bill and one against it, at the witness table
+  const iw = b.oversight ? [] : ['iw0', 'iw1'].filter((x) => people[x]?.[0]?._iw);
+  if (iw.length) {
+    B.push(['chair', `The committee will also hear ${iw.map((x) => { const w = people[x][0]._iw; return `${w.name}, ${w.role}, for ${IN.nameOf(w.org)}`; }).join('; and ')}.`]);
+    for (const x of iw) B.push([x, IN.statement(G, people[x][0]._iw, b)]);
+  }
   for (let i = 0; i < Math.min(3, mem.length || 2); i++) {
     const m = mem[i], v = m ? st(m) : null, hostile = v === 'n' || (v == null && r() < 0.5), key = `m${i}`;
+    if (i === 1 && iw.length) {   // the second member takes the interest on the other side of the question
+      const wk = iw.find((x) => people[x][0]._iw.side === (v === 'y' ? -1 : 1)) || iw[0], [q, a] = IN.exchange(G, people[wk][0]._iw, b, m, r);
+      B.push(['chair', `The Chair recognizes ${where(m)} for five minutes.`], [key, q], [wk, a], [key, pick(r, ['I yield back.', 'The record will show it. I yield back.', 'Thank you. I yield back.'])]);
+      continue;
+    }
     B.push(['chair', `The Chair recognizes ${where(m)} for five minutes.`]);
     if (hostile) {
       B.push([key, pick(r, [`${wN}, the third clause \u2014 ${cl[2] || 'the section on the money'} \u2014 who asked for that? Because it was not my county.`, `You say ${b.cost ?? 'a modest sum'}. Your own department said more last spring. Which number do you want on the record?`, `Who in ${m?.p?.state || 'my state'} gets anything from this, ${wN}? Name one town.`, `Why must ${cl[4] ? lc(cl[4]) : 'all of it happen at once'}? What is the hurry?`])]);
@@ -106,7 +120,7 @@ function committeeBeats(G, people, k) {
     if (lastDay && s.cmteDay !== s.day) B.push(['chair', `The question is on ordering the ${b.title} reported favourably to the ${s.office === 'senate' ? 'Senate' : 'House'}. The clerk will call the roll.`], ['VOTE', '']);
   }
   B.push(['chair', `Without objection, the witness\u2019s full statement will be entered into the record. The committee stands in recess for ten minutes.`]);
-  return { title: b.oversight ? `${CT}: oversight hearing` : `${SIT ? SIT.c.t + ': h' : 'H'}earing on the ${b.title}`, about: `The committee is taking testimony on the ${b.title} (${cl.slice(0, 3).join('; ')}), sponsored by ${b.sponsor || 'its sponsor'}. ${wN} is the witness.`, beats: B };
+  return { title: b.oversight ? `${CT}: oversight hearing` : `${SIT ? SIT.c.t + ': h' : 'H'}earing on the ${b.title}`, about: `The committee is taking testimony on the ${b.title} (${cl.slice(0, 3).join('; ')}), sponsored by ${b.sponsor || 'its sponsor'}. ${wN} is the witness${iw.length ? `; ${iw.map((x) => `${people[x][0]._iw.name} testifies ${people[x][0]._iw.side > 0 ? 'for' : 'against'} it for ${IN.nameOf(people[x][0]._iw.org)}`).join(', and ')}` : ''}.`, beats: B };
 }
 
 // ------------------------------------------------------------------ debate in the Senate, and on the House floor
@@ -160,7 +174,7 @@ function castOf(G, room) {
   const list = (G.cast?.list || []).filter((n) => n.shown !== false && n.state !== 'gone' && n.goal?.type !== 'gone' && n.roomKey === room && !n.script?.deleg);
   const by = (f) => list.filter(f), role = (n) => String(n.p?.role || n.title || '');
   if (room === 'court') return { chief: by((n) => /Chief Justice/.test(role(n))), justice: by((n) => (n.role === 'justice' || n.work === 'justice') && !/Chief/.test(role(n))), marshal: by((n) => n.role === 'marshal'), pet: by((n) => n.work === 'pet'), resp: by((n) => n.work === 'resp') };
-  if (room === 'committee') { const mem = by((n) => n.role === 'member' || n.p?.kind === 'member' || n.work === 'member'); return { chair: mem.slice(0, 1), member: mem.slice(1).concat(mem.slice(0, 1)), witness: by((n) => n.work === 'witness') }; }
+  if (room === 'committee') { const mem = by((n) => n.role === 'member' || n.p?.kind === 'member' || n.work === 'member'); return { chair: mem.slice(0, 1), member: mem.slice(1).concat(mem.slice(0, 1)), witness: by((n) => n.work === 'witness'), iw0: by((n) => n.work === 'iw0'), iw1: by((n) => n.work === 'iw1') }; }
   if (room === 'senate') { const sen = by((n) => n.role === 'senator' || n.work === 'senator'); return { chair: sen.filter((n) => /President pro tempore|Deputy to the Sovereign/.test(role(n))), clerk: sen.filter((n) => /Secretary of the Senate/.test(role(n))), leader: sen.filter((n) => /Leader/.test(role(n))), member: sen.filter((n) => !/President pro tempore|Deputy to the Sovereign|Secretary of the Senate/.test(role(n))) }; }
   if (room === 'floor') return { chair: by((n) => n.role === 'speaker'), clerk: [], member: by((n) => n.role === 'member') };
   // the cabinet: ministers on the sofas of the office, and the staff in the Cabinet Room
@@ -199,6 +213,18 @@ function extras(G, room) {
     if (n.p) { n.p.name = name; n.p.role = title; n.p.lines = n.p.lines || {}; n.p.lines.bio = `${name}, ${lc(title)}, at work in ${rm.name}.`; }
     n.work = k; n.workRoom = room;
     const g = { type: 'spot', key: id, x, y: Y, z, yaw }; cast.summon(n, g); try { n.placeAt(g); } catch (e) { }
+  }
+  // the committee hears the interests too: one for the bill and one against it, in the two witness chairs
+  if (room === 'committee') {
+    const hb = heard(G), seats = (G.cap?.seats?.committee || []).filter((x) => x.kind === 'witness');
+    let W2 = []; try { W2 = IN.witnessesOf(G, hb); } catch (e) { console.warn('witnesses', e); }
+    W2.forEach((w, j) => {
+      const seat = seats[j], id = `work:committee:iw${j}`; if (!seat || seat.taken || cast.list.some((n) => n.id === id)) return;
+      const n = cast.spawn({ id, name: w.name, title: w.role, role: 'worker', seed: w.seed, party: 'IND', x: seat.x, y: Y, z: seat.z, look: randomLook(w.seed, { fem: w.fem }) });
+      if (n.p) { n.p.name = w.name; n.p.role = w.role; n.p.lines = n.p.lines || {}; n.p.lines.bio = IN.bioOf(G, w, hb); }
+      n.work = 'iw' + j; n.workRoom = room; n._iw = w;
+      const g = { type: 'seat', key: id, seat }; cast.summon(n, g); try { n.placeAt(g); } catch (e) { }
+    });
   }
 }
 function dropExtras(G, room) { const cast = G.cast; if (!cast) return; for (const n of cast.list.slice()) if (n.workRoom === room && !G.talking) cast.remove(n); }
@@ -313,24 +339,28 @@ async function yourTime2(G, P) {
     ['Would you stake your name on it?', () => `I am here under oath, ${A}. That is my name on the record.`, 0.8, 'name'],
     ['What happens if we do nothing?', () => b.why || 'It gets worse, slowly, and then all at once.', 0.6, 'nothing'],
   ];
+  const IWs = [P.iw0?.[0], P.iw1?.[0]].filter((n) => n?._iw);
+  for (const n of IWs) { const w = n._iw; Q.push([`To ${w.name}, for ${IN.nameOf(w.org)}: ${w.side > 0 ? 'what is in this bill for your members?' : 'who is paying for you to be here?'}`, () => IN.answerYou(G, w, b, A), w.side > 0 ? 0.5 : 0.8, 'iw' + w.side, n]); }
   const used = new Set(); let tone = 0;
   const cam = (n) => { if (n?.pos && G.proceedings?.watching && !G.talking) G.camRig.setShot({ pos: G.proceedings.camPos, look: { x: n.pos.x, y: n.pos.y + 1.4, z: n.pos.z }, fov: 34 }, 0.7); };
   for (let k = 0; k < 3; k++) {
     const opts = Q.filter((q) => !used.has(q[3]));
     cam(chair);
     const i = await ui.say({ name: chair?.p?.name || 'The Chair', role: 'Chair of the Committee', line: k === 0 ? `The ${A} from ${s.officeState || G.seed.you.state} is recognised. Five minutes.` : `The ${A} has time remaining.`, choices: [...opts.map((q) => ({ t: q[0] })), { t: 'I yield back the balance of my time.' }], ask: 'Or put your own question to the witness\u2026' });
-    let ans, qt;
+    let ans, qt, who2 = W;
     if (i && typeof i === 'object') {
-      qt = i.text; cam(W);
+      // a typed question goes to whichever witness it names, or to the department's
+      const t = String(i.text).toLowerCase(); who2 = IWs.find((n) => [lastName(n._iw.name), n._iw.org.k].some((x) => x && t.includes(String(x).toLowerCase()))) || W;
+      qt = i.text; cam(who2);
       const LT = G.livetalk; let r2 = null;
-      if (LT?.up && W) try { r2 = await LT.reply(W, `(At the hearing on the ${b.title}, under oath, ${G.seed.you.name} asks you:) ${i.text}`, (t) => ui.setLine?.(t)); } catch (e) { }
-      ans = r2?.text || (LT?.offline ? LT.offline(W, i.text) : `I will have to come back to the committee on that, ${A}.`); C.nudge('standing', 0.6, 0, 100);
+      if (LT?.up && who2) try { r2 = await LT.reply(who2, `(At the hearing on the ${b.title}, under oath${who2._iw ? `, testifying ${who2._iw.side > 0 ? 'for' : 'against'} it for ${IN.nameOf(who2._iw.org)}` : ''}, ${G.seed.you.name} asks you:) ${i.text}`, (t2) => ui.setLine?.(t2)); } catch (e) { }
+      ans = r2?.text || (LT?.offline ? LT.offline(who2, i.text) : `I will have to come back to the committee on that, ${A}.`); C.nudge('standing', 0.6, 0, 100);
     } else {
       if (i == null || i >= opts.length) break;
-      const q = opts[i]; used.add(q[3]); qt = q[0]; ans = q[1](); C.nudge('standing', q[2], 0, 100); if (q[3] === 'hostile') tone--; else tone++;
+      const q = opts[i]; used.add(q[3]); qt = q[0]; ans = q[1](); who2 = q[4] || W; C.nudge('standing', q[2], 0, 100); if (q[3] === 'hostile') tone--; else tone++;
     }
-    cam(W); W?.speak?.(Math.min(6, 1 + ans.length * 0.04)); G.voices?.say?.(W, ans);
-    await ui.say({ name: wN, role: 'The witness', you: `You: ${qt}`, line: ans, choices: [{ t: 'Go on' }] });
+    cam(who2); who2?.speak?.(Math.min(6, 1 + ans.length * 0.04)); G.voices?.say?.(who2, ans);
+    await ui.say({ name: who2 && who2 !== W ? (who2.p?.name || who2.name) : wN, role: who2?._iw ? `${who2._iw.role}, for ${IN.nameOf(who2._iw.org)}` : 'The witness', you: `You: ${qt}`, line: ans, choices: [{ t: 'Go on' }] });
   }
   ui.endTalk?.();
   s.cmteTone = tone; s.cmteAsked = s.day; C.done?.('hearing'); C.log(`You questioned ${wN} at the hearing on the ${b.title}.`, 'vote'); C.note(`Questioned ${wN} at the committee hearing on the ${b.title}.`);

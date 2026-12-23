@@ -406,7 +406,7 @@ export class Phone {
   app_league(b) { import('../game/pong.js').then((m) => m.leagueView(this.G, b, () => this.render())); }
   app_polls(b) { import('./polls.js').then((m) => m.pollsView(this.G, b)); }
   app_corridor(b) { import('../game/statecraft.js').then((m) => m.corridorView(this.G, b)); }
-  app_orgs(b) { import('./ticker.js').then((m) => m.orgsView(this.G, b)); }
+  app_orgs(b) { import('../game/interests.js').then((m) => m.page(this.G, b)).catch((e) => { console.warn('interests', e); import('./ticker.js').then((m) => m.orgsView(this.G, b)); }); }
   app_work(b) { import('../game/whoever.js').then((m) => m.jobsBoard(this.G, b, () => this.render())); }
   app_diplomacy(b) { import('../game/diplomacy.js').then((m) => m.diplomacyView(this.G, b, () => this.render())); }
   // the lore box: what the country tells about itself, as the record holds it

@@ -22,13 +22,24 @@ export function orgsOf(G) {
   for (const o of ORGS) s.orgs[o.k] ||= { spent: 0, backing: 0, met: 0 };
   return s.orgs;
 }
-// how hard each one is pushing today's bill, and which way (−100 … 100)
-export function orgStance(G) {
-  const s = G.career.s, b = s.bill, O = orgsOf(G);
-  return ORGS.map((o) => { const p = b?.pos?.[o.axis] ?? 0, aligned = (o.want > 0) === (p > 0), str = Math.abs(p) / 100 * (o.purse / 70); const v = Math.round((aligned ? 1 : -1) * str * 100); O[o.k].backing = v; return { ...o, backing: v, rec: O[o.k] }; });
+// how hard each one is pushing a bill (today's, unless another is named), and which way (−100 … 100). A body the
+// bill's kind of law sets for or against (the lawbook's orgsFor and orgsAgainst) is always in the fight.
+export const HOOK = { sides: null, day: null };   // interests.js: the sides of an old bill, and the day's spending
+export function orgStance(G, bill) {
+  const s = G.career.s, b = bill || s.bill, O = orgsOf(G), cur = b === s.bill;
+  let sd = null; try { sd = b && (b.orgsFor || b.orgsAgainst) ? { f: b.orgsFor || [], a: b.orgsAgainst || [] } : b && HOOK.sides ? HOOK.sides(G, b) : null; } catch (e) { sd = null; }
+  sd ||= { f: [], a: [] };
+  return ORGS.map((o) => {
+    const p = b?.pos?.[o.axis] ?? 0, aligned = (o.want > 0) === (p > 0), str = Math.abs(p) / 100 * (o.purse / 70);
+    let v = Math.round((aligned ? 1 : -1) * str * 100);
+    if (sd.f.includes(o.k)) v = Math.max(v, 30 + Math.round(o.purse / 2)); else if (sd.a.includes(o.k)) v = Math.min(v, -30 - Math.round(o.purse / 2));
+    if (cur) O[o.k].backing = v;
+    return { ...o, backing: v, rec: O[o.k] };
+  });
 }
 // what the money does in a day: it spends where the bill moves it, and the papers notice
 function orgDay(G) {
+  if (HOOK.day) return HOOK.day(G);   // interests.js spends it state by state, and the papers take their lines
   const s = G.career.s, C = G.career, r = rng('orgs:' + s.day);
   const st = orgStance(G).sort((a, b) => Math.abs(b.backing) - Math.abs(a.backing));
   const top = st[0];
@@ -47,7 +58,7 @@ export function headlines(G) {
   const C = G.career, s = C.s, H = [], add = (tag, t) => { if (t) H.push([tag, t]); };
   const tr = (fn) => { try { fn(); } catch (e) { /* a headline that cannot be written is left out */ } };
   // what came over the wire today first
-  tr(() => (s.wire || []).filter((w) => w.d >= s.day - 1).slice(0, 4).forEach((w) => add(w.paper === 'The Ledger' ? 'Money' : 'Wire', w.h)));
+  tr(() => (s.wire || []).filter((w) => w.d >= s.day - 1).slice(0, 4).forEach((w) => add(/Ledger/.test(w.paper || '') ? 'Money' : 'Wire', w.h)));
   tr(() => { const b = s.bill; if (!b) return; const res = s.whip?.result;
     if (res) add('Floor', `The ${b.title} ${res.passed ? 'carried' : 'fell'}, ${res.aye} to ${res.no}`);
     else { const n = C.house?.count?.(), today = !b.stage || b.stage === 'vote'; add('Floor', today ? `${b.title} \u2014 roll call at ${fmtTime((b.voteHour || 17) * 60)}${n ? `, projected ${n.aye ?? n[0]} aye, ${n.no ?? n[1]} no` : ''}` : `${b.title} \u2014 ${b.stage === 'committee' ? `in committee, hearing day ${b.stageDay} of ${b.plan?.committee}` : `floor debate, day ${b.stageDay} of ${b.plan?.floor}`}; the roll is called on day ${b.voteDay}${n ? `; count so far ${n.aye ?? n[0]} aye, ${n.no ?? n[1]} no` : ''}`); } });
