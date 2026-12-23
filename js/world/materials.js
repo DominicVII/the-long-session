@@ -320,8 +320,10 @@ export function waterMaterial() {
 // Mullioned sash windows: painted frames, dark glass that reflects outside and glows from inside.
 function windowMaterial() {
   const S = 256, c = canvas(S), e = canvas(S), r = canvas(S), x = c.getContext('2d'), ex = e.getContext('2d'), rx = r.getContext('2d');
-  x.fillStyle = '#1a2128'; x.fillRect(0, 0, S, S);
-  const g = ex.createLinearGradient(0, 0, 0, S); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#9aa4ad'); ex.fillStyle = g; ex.fillRect(0, 0, S, S);
+  { const gg = x.createLinearGradient(0, 0, 0, S); gg.addColorStop(0, '#3a4a58'); gg.addColorStop(0.55, '#1f2a33'); gg.addColorStop(1, '#151b21'); x.fillStyle = gg; x.fillRect(0, 0, S, S); }
+  const g = ex.createLinearGradient(0, 0, 0, S); g.addColorStop(0, '#ffffff'); g.addColorStop(0.6, '#b4bec8'); g.addColorStop(1, '#7c8690'); ex.fillStyle = g; ex.fillRect(0, 0, S, S);
+  // a sheen across the panes: the sky caught at a slant, brighter in two diagonal streaks, as old crown glass does
+  for (const [o, w, a] of [[0.18, 0.16, 0.22], [0.52, 0.07, 0.14]]) { for (const cx of [x, ex]) { cx.save(); cx.globalAlpha = a; cx.fillStyle = '#ffffff'; cx.beginPath(); cx.moveTo(S * o, 0); cx.lineTo(S * (o + w), 0); cx.lineTo(S * (o + w - 0.35), S); cx.lineTo(S * (o - 0.35), S); cx.fill(); cx.restore(); } }
   rx.fillStyle = 'rgb(0,10,0)'; rx.fillRect(0, 0, S, S);
   const bar = (px, py, w, h) => { x.fillStyle = '#e9e4da'; x.fillRect(px, py, w, h); ex.fillStyle = '#000'; ex.fillRect(px, py, w, h); rx.fillStyle = 'rgb(0,150,0)'; rx.fillRect(px, py, w, h); };
   const f = 10, m = 6;
@@ -438,6 +440,7 @@ export function buildMaterials(onStep) {
     ['plasterBlue', () => std('plasterBlue', { color: 0x7b8fa6, roughness: 0.9 }, 'plaster', 2)],
     ['ceiling', () => std('ceiling', { color: 0xf4efe4, roughness: 0.95 }, 'plaster', 3)],
     ['panel', () => std('panel', { color: 0xffffff, roughness: 1 }, 'woodPanel', 2.4)],
+    ['woodPanel', () => std('woodPanel', { color: 0xd8c0a0, roughness: 0.6 }, 'woodPanel', 2.4)],   // shops ask for it by this name
     ['woodFloor', () => std('woodFloor', { color: 0xffffff, roughness: 1 }, 'woodFloor', 3)],
     ['wood', () => std('wood', { color: 0x6b4128, roughness: 0.45 }, 'woodFloor', 1.5)],
     ['woodDark', () => std('woodDark', { color: 0x3a2216, roughness: 0.4 }, 'woodFloor', 1.5)],

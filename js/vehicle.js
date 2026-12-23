@@ -22,7 +22,7 @@ function extrude(pts, width, bevel = 0.05) {
   const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y)));
   const g = new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 4 });
   g.translate(0, 0, -(width - bevel * 2) / 2); g.rotateY(-Math.PI / 2);   // length along +z (forward), width along x
-  return g.toNonIndexed();
+  return g.index ? g.toNonIndexed() : g;
 }
 function colorize(g, hex) { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); if (g.index) return g.toNonIndexed(); return g; }
 function box(w, h, d, x, y, z, hex) { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.translate(x, y, z); return colorize(g, hex); }

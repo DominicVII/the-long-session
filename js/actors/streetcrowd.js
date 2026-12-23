@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { buildCharacter, characterMaterial, randomLook } from './rig.js';
 import { Animator } from './anim.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const FR = 8, LOOKS = 10, clamp01 = (t) => Math.max(0, Math.min(1, t));
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -38,6 +39,13 @@ export class StreetCrowd {
   build() {
     const per = Math.ceil(this.max / Math.max(1, this.frames.length)) + 4;
     this.im = this.frames.map((fs) => fs.map((g) => { const m = new THREE.InstancedMesh(g, this.mat, per); m.count = 0; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.userData.zone = 'out'; this.scene.add(m); this.meshes.push(m); return m; }));
+    // umbrellas, for the rain: a ribbed canopy over a shaft, black mostly, some navy, bottle green, oxblood, a striped one
+    { const can = new THREE.ConeGeometry(0.56, 0.26, 8, 1, true); can.translate(0, 2.12, 0); const tip = new THREE.CylinderGeometry(0.008, 0.008, 0.12, 4); tip.translate(0, 2.3, 0);
+      const sh = new THREE.CylinderGeometry(0.011, 0.011, 0.95, 5); sh.translate(0, 1.6, 0); const parts = [can, tip, sh].map((g) => g.index ? g.toNonIndexed() : g);
+      for (const g of parts) for (const k of Object.keys(g.attributes)) if (!['position', 'normal'].includes(k)) g.deleteAttribute(k);
+      const g = mergeGeometries(parts); this.umb = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, side: THREE.DoubleSide }), this.max + 8);
+      this.umb.count = 0; this.umb.frustumCulled = false; this.umb.userData.zone = 'out'; const C = [0x16171a, 0x16171a, 0x16171a, 0x1c2840, 0x1f3a2c, 0x4a1b1c, 0x2a2a2e, 0x6a5a3a];
+      for (let i = 0; i < this.max + 8; i++) this.umb.setColorAt(i, new THREE.Color(C[(i * 7 + 3) % C.length])); this.scene.add(this.umb); this.meshes.push(this.umb); }
     this.ready = true;
   }
   // an area: a town's pavements, and where it is (only the area you are in is walked)
@@ -49,6 +57,7 @@ export class StreetCrowd {
   }
   pickLane(A) { let r = Math.random() * A.tot; for (const l of A.lanes) { r -= l.len; if (r <= 0) return l; } return A.lanes[0]; }
   spawn(A, p, fresh = true) {
+    if (p.brolly == null) p.brolly = Math.random();
     const l = A.doored.length && Math.random() < 0.75 ? A.doored[Math.floor(Math.random() * A.doored.length)] : this.pickLane(A);
     p.l = l; p.u = Math.random(); p.dir = Math.random() < 0.5 ? 1 : -1; p.v = 1.05 + Math.random() * 0.55; p.side = (Math.random() - 0.5) * 2.2; p.look = Math.floor(Math.random() * this.frames.length); p.ph = Math.random(); p.stop = 0; p.area = A; p.off = 0;
     p.leg = 'lane'; p.d0 = p.d1 = null;
@@ -76,6 +85,7 @@ export class StreetCrowd {
     this._warm = this.peds.length > 0;
     if (this.peds.length > want) this.peds.length = want;
     const counts = this.im.map((fs) => fs.map(() => 0));
+    const wet = rain > 0.12 ? Math.min(0.85, 0.35 + rain) : 0; let nu = 0;   // in the rain most people have an umbrella up
     for (const p of this.peds) {
       if (p.area !== A) this.spawn(A, p);
       const l = p.l, dx = (l.x1 - l.x0) / l.len, dz = (l.z1 - l.z0) / l.len;
@@ -88,7 +98,7 @@ export class StreetCrowd {
         const x = ax + (bx - ax) * Math.min(1, p.t), z = az + (bz - az) * Math.min(1, p.t); p.x = x; p.z = z;
         const fx = x - px, fz = z - pz; if (fx * fx + fz * fz > 180 * 180) continue;
         const f = Math.floor(p.ph * FR) % FR, im = this.im[p.look][f], k = counts[p.look][f]++; if (k >= im.instanceMatrix.count) continue;
-        _q.setFromAxisAngle(UP, Math.atan2(bx - ax, bz - az)); im.setMatrixAt(k, _m.compose(_v.set(x, 0.15, z), _q, _s)); continue;
+        _q.setFromAxisAngle(UP, Math.atan2(bx - ax, bz - az)); im.setMatrixAt(k, _m.compose(_v.set(x, 0.15, z), _q, _s)); if (wet && p.brolly < wet) this.umb.setMatrixAt(nu++, _m); continue;
       }
       // arrived at the door they were walking to: go in
       if (p.d1 && (p.dir > 0 ? p.u >= p.d1.u : p.u <= p.d1.u)) { p.u = p.d1.u; p.leg = 'in'; p.t = 0; continue; }
@@ -105,11 +115,13 @@ export class StreetCrowd {
       const f = p.stop > 0 ? FR : Math.floor(p.ph * FR) % FR, im = this.im[p.look][f], k = counts[p.look][f]++;
       if (k >= im.instanceMatrix.count) continue;
       _q.setFromAxisAngle(UP, p.held ? Math.atan2(px - x, pz - z) : Math.atan2(dx * p.dir, dz * p.dir)); im.setMatrixAt(k, _m.compose(_v.set(x, 0.15, z), _q, _s));
+      if (wet && p.brolly < wet) this.umb.setMatrixAt(nu++, _m);
     }
     // the gathered: people standing round something happening in the street
     for (const g of this.pins) { if ((g.x - px) ** 2 + (g.z - pz) ** 2 > 200 * 200) continue;
       g.people.forEach((q, n) => { const a = (n / g.people.length) * Math.PI * 2 + g.seed, r = g.r + (n % 2) * 0.5, x = g.x + Math.sin(a) * r, z = g.z + Math.cos(a) * r, L = q % this.frames.length, im = this.im[L][FR], k = counts[L][FR]++;
         if (k >= im.instanceMatrix.count) return; _q.setFromAxisAngle(UP, Math.atan2(g.x - x, g.z - z)); im.setMatrixAt(k, _m.compose(_v.set(x, 0.15, z), _q, _s)); }); }
     this.im.forEach((fs, a) => fs.forEach((im, f) => { im.count = counts[a][f]; im.instanceMatrix.needsUpdate = true; }));
+    if (this.umb) { this.umb.count = nu; this.umb.instanceMatrix.needsUpdate = true; }
   }
 }
