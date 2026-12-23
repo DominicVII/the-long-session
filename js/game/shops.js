@@ -140,6 +140,7 @@ function acts(G, kind, name) {
       add({ t: 'Meet the county clerk', min: 30, daily: true, run: () => { infl(2); return 'The roads out, the pumps, the schools. You leave with a list and the clerk’s private number. +2 influence'; } });
       break;
     case 'parish':
+      add({ t: 'Sit in on the Sunday meeting of the Consular Rite', sub: 'Sunday mornings, ten to half past twelve', min: 0, off: G.faith?.sundayOpen?.(G) ? '' : 'The Rite meets here on Sunday mornings.', run: () => G.faith.sundayMeeting(G).then(() => 'You come out into the day.') });
       add({ t: 'Kneel a minute', min: 10, run: () => { stand(0.5); return G.seed.you.lines?.prayer || 'You pray where nobody is scoring it.'; } });
       add({ t: 'Give to the flood fund', cash: 20, min: 10, daily: true, run: () => { approval(1); return 'The verger enters it in the book. The parish will know by Sunday. +1 approval'; } });
       add({ t: 'Stay and help with the shelter', min: 60, daily: true, run: () => { approval(1.5); C(G).nudge('mood', 0.5); return 'Soup, cots and sandbags in the back pews. Nobody makes a speech. +1.5 approval'; } });

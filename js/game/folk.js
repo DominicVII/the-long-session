@@ -139,29 +139,67 @@ export async function shift(G, kind) {
   ui.toast(`The day\u2019s calls are done.${pay ? ` Extra work paid ${fmt(pay)}.` : ''}${rank2 !== rank ? ` You are made ${rank2}.` : ''}`, '', 4200);
   if (rank2 !== rank) C.wire(`${G.seed.you.name}, once in office, is made ${rank2.toLowerCase()} in Esopus.`, 'The Esopus Courier');
 }
-// ---------------------------------------------------------------- the ballot: who is standing, and who they are
-export function ballotView(G, b, redraw) {
-  const s = G.career.s, E = s.election?.congress, home = s.officeState || G.seed.you?.state, F = folkOf(G);
+// ---------------------------------------------------------------- the ballot: the whole country, only the seats that are up
+// A seat is on the ballot only when its term is out: the House every Congress, governors and the chair every two,
+// the Senate every three. Whoever sits through a midterm is not listed, you included: your name appears only when
+// you are standing.
+let ballotOpen = null, ballotFilter = 'all';
+export async function ballotView(G, b, redraw) {
+  const CA = await import('./careers.js');
+  const s = G.career.s, E = s.election?.congress, F = folkOf(G), R = CA.reg(G), YN = G.seed.you?.name, run = s.running;
+  const home = s.officeState || G.seed.you?.state;
   const head = (t) => el('div', { style: { margin: '14px 0 4px', font: '600 11px/1 var(--sans,system-ui)', letterSpacing: '.12em', textTransform: 'uppercase', opacity: 0.7 } }, t);
-  b.append(el('h3', null, 'The next election'), el('p', { style: { opacity: 0.8 } }, `For the ${E}th Congress, on day ${s.election?.day} (${Math.max(0, (s.election?.day || 0) - s.day)} days). Who stands, and who they are.`));
-  const R = G.career.s.reg || {}, used = new Set([G.seed.you?.name]);
-  const races = Object.keys(R).filter((k) => /^(house|sen2?|gov):/.test(k) && k.includes(home)).slice(0, 6);
   const P = (k) => G.seed.parties?.[k];
+  const kind = (k) => (k === 'pres' ? 'chair' : k.startsWith('house:') ? 'house' : k.startsWith('gov:') ? 'gov' : /^sen2?:/.test(k) && !/^sen:(maj|min|ppt)$/.test(k) ? 'senate' : null);
+  const stateOf = (k) => (k.split(':')[1] || '').replace(/ \d+$/, '');
+  // the House: every seat on the roll, district by district (the register only remembers the seats with a history)
+  const H = G.career.house, dn = {}, HS = {}, SY = {};
+  for (const st of H?.seats || []) { const st0 = st.state; dn[st0] = (dn[st0] || 0) + 1; const p = st.id != null ? G.career.person(st.id) : null, d = p?.dist || dn[st0], k = `house:${st0} ${d}`;
+    if (HS[k]) continue; HS[k] = { name: st.name, party: st.party, id: st.id }; if (!R[k]) SY[k] = { title: `Representative for ${st0} ${d}`, holders: [{ n: st.name, i: st.id, f: 1 }] }; }
+  const RV = (k) => R[k] || SY[k];
+  const up = [...Object.keys(R), ...Object.keys(SY)].filter((k) => kind(k) && (SY[k] || CA.isUp(G, k)) && (kind(k) !== 'house' || HS[k] || R[k]?.holders?.some((h) => h.t == null && (h.i === 'you' || h.n === YN))));
+  const left = Math.max(0, (s.election?.day || 0) - s.day);
+  b.append(el('h3', null, `The ${E}th Congress: the ballot`), el('p', { style: { opacity: 0.8, fontSize: '13px' } },
+    `Election day is day ${s.election?.day}${left ? `, in ${left} day${left === 1 ? '' : 's'}` : ', today'}. On the ballot: every House seat, ${up.filter((k) => kind(k) === 'senate').length} Senate seats, ${up.filter((k) => kind(k) === 'gov').length} governorships${up.includes('pres') ? ', and the chair itself' : ''}. Seats whose term runs on are not listed.`));
+  // you: standing, or not on the ballot
+  if (run?.key) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, 'Your race'), el('div', { style: { fontWeight: 600 } }, `${YN} stands for ${R[run.key]?.title || run.key}`)));
+  else b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, 'Your race'), el('div', null, s.office !== 'none' && s.seatKey && !CA.isUp(G, s.seatKey) ? 'You are not on the ballot: your term runs on through this election.' : 'You are not standing at this election.')));
   const card = (c, label) => {
-    const pt = P(c.party), box = el('div', { style: { margin: '6px 0', padding: '8px 10px', borderRadius: '8px', background: 'rgba(255,255,255,.04)' } });
+    const pt = P(c.party), box = el('div', { style: { margin: '6px 0', padding: '8px 10px', borderRadius: '8px', background: c.you ? 'rgba(201,164,92,.14)' : 'rgba(255,255,255,.04)' } });
     let open = false; const body = el('div', { style: { display: 'none', marginTop: '6px', fontSize: '12.5px' } });
-    box.append(el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }, onclick: () => { open = !open; body.style.display = open ? 'block' : 'none'; if (open && !body.firstChild) for (const [k, v] of profile(G, c.name)) body.append(el('div', { style: { padding: '2px 0' } }, el('b', null, k + ': '), v)); } },
+    box.append(el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', cursor: c.you ? 'default' : 'pointer', flexWrap: 'wrap' }, onclick: () => { if (c.you) return; open = !open; body.style.display = open ? 'block' : 'none'; if (open && !body.firstChild) for (const [k, v] of profile(G, c.name)) body.append(el('div', { style: { padding: '2px 0' } }, el('b', null, k + ': '), v)); } },
       pt ? el('span', { style: { display: 'inline-block', minWidth: '30px', textAlign: 'center', font: '700 9.5px/15px var(--sans,system-ui)', color: '#fff', background: pt.color, borderRadius: '3px' } }, c.party) : null,
-      el('span', { style: { fontWeight: 600 } }, c.name), el('span', { style: { opacity: 0.7, fontSize: '12px' } }, `${label}${c.from === 'town' ? ' \u00b7 lives in Esopus' : c.from === 'grown' ? ' \u00b7 grew up here' : ''}`)), body);
+      el('span', { style: { fontWeight: 600 } }, c.name), el('span', { style: { opacity: 0.7, fontSize: '12px' } }, label)), body);
     return box;
   };
-  const holder = (k) => { const h = R[k]?.holders; if (!h) return null; for (let i = h.length - 1; i >= 0; i--) if (h[i].t == null) return h[i]; return null; };
-  for (const k of races) {
-    const st = (k.split(':')[1] || '').replace(/ \d+$/, ''), inc = holder(k), incP = inc && ((G.seed.people || []).find((x) => x.name === inc.n)?.party || leanOf(G, inc.n));
-    const parties = Object.keys(G.seed.parties || {}).filter((x) => x !== 'IND' && x !== 'OWN'), other = (p) => parties.find((x) => x !== p) || 'COM';
-    b.append(head(R[k].title || k));
-    if (inc && inc.n !== G.seed.you?.name) b.append(card({ name: inc.n, party: incP, from: 'record' }, 'holds the seat'));
-    const ch = pickFor(G, E, k, st, other(incP || parties[0]), used, 0); b.append(card(ch, 'standing against'));
+  const used = new Set([YN]);
+  const race = (k, out) => {
+    const st = stateOf(k), h = CA.holderOf(G, k) || SY[k]?.holders[0], mine = h && (h.i === 'you' || h.n === YN), youRun = run?.key === k;
+    const incP = h && !mine ? (HS[k]?.party || (G.seed.people || []).find((x) => x.name === h.n)?.party || leanOf(G, h.n)) : null;
+    const parties = Object.keys(G.seed.parties || {}).filter((x) => x !== 'IND'), other = (p) => parties.find((x) => x !== p) || 'COM';
+    out.append(el('div', { style: { margin: '10px 0 2px', fontSize: '13px', color: 'var(--gold)' } }, RV(k).title || k));
+    if (youRun) out.append(card({ name: YN, party: G.seed.you?.party, you: true }, mine ? 'you, standing again' : 'you'));
+    if (h && !mine) out.append(card({ name: h.n, party: incP }, 'holds the seat, standing again'));
+    const n = (youRun ? 1 : 0) + (h && !mine ? 1 : 0), first = youRun ? G.seed.you?.party : incP;
+    if (n === 0) out.append(el('div', { style: { fontSize: '12px', opacity: 0.7 } }, 'An open seat: the holder is not standing again.'));
+    for (let i = n; i < 2; i++) { const ch = pickFor(G, E, k, st, i === 0 && !first ? parties[0] : other(first || parties[0]), used, i); out.append(card(ch, i === 0 && n === 0 ? 'standing' : 'standing against')); }
+  };
+  // the chair first, then state by state
+  if (up.includes('pres')) { b.append(head(R.pres?.title || 'The chair')); race('pres', b); }
+  const states = [...new Set(up.filter((k) => k !== 'pres').map(stateOf))].sort((a, c) => (c === home) - (a === home) || a.localeCompare(c));
+  const sel = el('select', { style: { margin: '10px 0 4px', width: '100%' }, onchange: () => { ballotFilter = sel.value; redraw(); } },
+    el('option', { value: 'all' }, 'The whole country'), ...states.map((x) => el('option', { value: x }, x + (x === home ? ' (home)' : ''))));
+  sel.value = states.includes(ballotFilter) ? ballotFilter : 'all';
+  b.append(sel);
+  for (const st of states) {
+    if (sel.value !== 'all' && sel.value !== st) continue;
+    const ks = up.filter((k) => k !== 'pres' && stateOf(k) === st).sort((a, c) => ['gov', 'senate', 'house'].indexOf(kind(a)) - ['gov', 'senate', 'house'].indexOf(kind(c)) || a.localeCompare(c, undefined, { numeric: true }));
+    const cnt = { gov: 0, senate: 0, house: 0 }; for (const k of ks) cnt[kind(k)]++;
+    const isOpen = sel.value === st || ballotOpen === st;
+    const sum = [cnt.gov ? 'governor' : null, cnt.senate ? `${cnt.senate} Senate` : null, cnt.house ? `${cnt.house} House` : null].filter(Boolean).join(' \u00b7 ');
+    b.append(el('div', { class: 'item', style: { cursor: 'pointer' }, onclick: () => { ballotOpen = ballotOpen === st ? null : st; redraw(); } },
+      el('div', { style: { display: 'flex', justifyContent: 'space-between' } }, el('b', null, st + (st === home ? ' \u00b7 home' : '')), el('span', { style: { opacity: 0.7, fontSize: '12px' } }, `${sum} ${isOpen ? '\u25be' : '\u25b8'}`))));
+    if (isOpen) { const box = el('div', { style: { padding: '0 4px 8px' } }); for (const k of ks) race(k, box); b.append(box); }
   }
   if (F.grown.length || F.kids.length) {
     b.append(head('Growing up'));

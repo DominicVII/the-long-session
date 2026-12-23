@@ -96,6 +96,7 @@ async function converse(G, n) {
     for (const tp of topics.filter((x) => !asked.has(x.k)).slice(0, 3)) ch.push({ t: tp.q, k: 'topic', tp });
     if (p?.lines && (L.thought || L.now || L.want || L.hope) && said.size < 6) ch.push({ t: n.role === 'press' ? 'Off the record — how is it out there?' : 'What is on your mind?', k: 'mind' });
     if (p?.life && (p.life.team || p.life.music) && !s.talked[n.id + ':life']) ch.push({ t: smallTalkQ(p.life), k: 'life' });
+    try { for (const c of (G.court?.courtChoices?.(G, n, p) || [])) ch.push(c); } catch (e) { }
     ch.push({ t: n.role === 'guard' ? 'Carry on.' : 'Goodbye.', k: 'bye' });
     const sayP = ui.say({ name, role, rel: header(), line, you: youSaid, note: talkNote, choices: ch.map(c => ({ t: c.t, sub: c.sub })), ask: 'Or say something in your own words…' });
     if (liveAsk) { const la = liveAsk; liveAsk = null; n.speak(20); G.livetalk.line(n, la.ins, la.fb, (t) => ui.setLine(t), 0, 220, true).then((r) => { ui.setLine(r.text); n.speak(Math.min(5, 0.8 + r.text.length * 0.03)); G.voices?.say(n, r.text); }); }
@@ -103,6 +104,11 @@ async function converse(G, n) {
     youSaid = null; talkNote = null;
     if (i && typeof i === 'object') {   // your own words, answered live by the model on this machine when it is there
       const LT = G.livetalk; turn--;
+      // a request to go or do something: they decide, and if they agree they really do it (errands.js)
+      const RQ = G.errands?.requestOf?.(G, i.text);
+      if (RQ) { const out = G.errands.ask(G, n, RQ); youSaid = `You: ${i.text}`; line = speak(n, out.line); talkNote = out.yes && RQ.k !== 'release' ? 'They will do it, until about ' + (G.errands.until(n) || 'later') + '.' : null;
+        if (LT?.up) { liveAsk = { ins: `${G.seed.you.name} just asked you: "${i.text}". You have decided ${out.yes ? 'to do it' : 'not to'}${out.yes ? '' : ' (' + out.line + ')'}. Say so in your own voice, one or two sentences, and do not change your decision.`, fb: out.line }; line = '\u2026'; }
+        continue; }
       const ltState = () => (LT.up ? `Live talk: connected \u00b7 ${LT.model}. Waiting for their words\u2026` : 'Live talk: checking for the model on this machine\u2026');
       const stopP = ui.say({ name, role, rel: header(), you: `You: ${i.text}`, line: '…', note: ltState(), choices: [{ t: 'Stop waiting' }] }).then(() => { LT.abort(); return null; });
       n.speak(30);
@@ -125,6 +131,7 @@ async function converse(G, n) {
     if (k === 'brief') { try { const AD = await import('./advisors.js'), A = await AD.advise(G, n.staff?.k); recs = A.recs.length ? A.recs : null; line = speak(n, A.read + (recs ? ' Here is what I would do.' : '')); } catch (e) { line = speak(n, brief(G, n.staff?.k)); } continue; }
     if (k === 'rec') { const r = ch[i].r; recs = null; youSaid = `You: ${r.t}${r.act ? '.' : '?'}`; line = speak(n, r.act ? (await r.act()) || 'Done.' : `${r.effect}${r.no ? ' ' + r.no : ''}`); continue; }
     if (k === 'next') { line = speak(n, nextThing(G)); continue; }
+    if (['woo', 'date', 'propose', 'unwoo'].includes(k)) { youSaid = `You: ${ch[i].t}`; line = speak(n, G.court.courtAct(G, n, p, k)); continue; }
     if (k === 'court') { const PT = await import('./party.js'); youSaid = `You: ${ch[i].t}`; line = speak(n, PT.court(G, { id: p.id })); continue; }
     if (k === 'hand') {
       s.asked['hand:' + n.name] = 1; C.nudge('approval', 0.15, 0, 100);

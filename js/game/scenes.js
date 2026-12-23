@@ -337,7 +337,7 @@ export async function riteScene(G) {
   const tales = (L.tales || []).slice(0, 6);
   const seq = [s.riteSince > 30 ? `${s.riteSince} days since you last knelt here.` : 'The bronze is warm where the hands go.', ...(words.length ? [words[s.day % words.length]] : []), tales.length ? `They say ${tales[s.day % tales.length]}.` : '', L.note || ''].filter(Boolean);
   for (const t of seq) { bus.emit('bark', { name: '', text: t, why: 'rite' }); await sleep(Math.max(2400, t.length * 55)); }
-  s.riteSince = 0; s.standing = clamp(s.standing + 1, 0, 100); C.log('You knelt at the bronze of the First Consul.', 'rite');
+  s.riteSince = 0; s.standing = clamp(s.standing + 1, 0, 100); C.log('You knelt at the bronze of the First Consul.', 'rite'); G.faith?.knelt?.(G);
   ui.bars(false); unshot(G); player.kneelLocked = false; player.stand();
 }
 
