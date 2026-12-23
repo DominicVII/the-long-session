@@ -30,9 +30,11 @@ export class Input {
     });
     // drag-to-look when pointer lock is unavailable
     let drag = null;
-    canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && !this.locked) drag = { x: e.clientX, y: e.clientY }; });
-    window.addEventListener('pointermove', (e) => { if (drag && e.pointerType === 'mouse') { this.look.x += (e.clientX - drag.x) * 0.004 * this.sens; this.look.y += (e.clientY - drag.y) * 0.004 * this.sens * (this.invertY ? -1 : 1); drag.x = e.clientX; drag.y = e.clientY; } });
-    window.addEventListener('pointerup', () => { drag = null; });
+    // a finger on the open screen too (the touch pad hides while talk is on screen, and a seat still lets you look about)
+    canvas.addEventListener('pointerdown', (e) => { if (drag || (e.pointerType === 'mouse' && this.locked)) return; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, kx: e.pointerType === 'mouse' ? 0.004 : 0.006, ky: e.pointerType === 'mouse' ? 0.004 : 0.005 }; });
+    window.addEventListener('pointermove', (e) => { if (!drag || e.pointerId !== drag.id) return; this.look.x += (e.clientX - drag.x) * drag.kx * this.sens; this.look.y += (e.clientY - drag.y) * drag.ky * this.sens * (this.invertY ? -1 : 1); drag.x = e.clientX; drag.y = e.clientY; });
+    const undrag = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
+    window.addEventListener('pointerup', undrag); window.addEventListener('pointercancel', undrag);
     canvas.addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); e.preventDefault(); }, { passive: false });
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; });
     canvas.addEventListener('mousedown', (e) => { if (e.button === 0 && this.locked) this.edge.add('Mouse0'); });   // the left button does what E and A do, once the mouse is in the game
@@ -53,7 +55,7 @@ export class Input {
   // gamepad mapping (standard)
   _pad(action, edge) {
     const g = this.gpad; if (!g) return false;
-    const map = { interact: this.padHoldA ? -1 : 0, back: 1, car: 2, phone: 3, sprint: 7, jump: 1, pause: 9, view: 8, map: 4, speed: 5, wave: 12, lights: 12, wipers: 14, radio: 15 };
+    const map = { interact: this.padHoldA ? -1 : 0, back: 1, car: 2, phone: 3, sprint: 7, jump: 1, pause: 9, view: 8, map: 4, speed: 5, wave: 12, lights: 12, cruise: 13, wipers: 14, radio: 15 };
     const i = map[action]; if (i == null) return false;
     const bt = g.buttons[i]; if (!bt) return false;
     if (!edge) return bt.pressed || bt.value > 0.5;
@@ -99,7 +101,7 @@ export class Input {
     lookPad.addEventListener('pointermove', (e) => { if (e.pointerId !== lid) return; this.look.x += (e.clientX - lx) * 0.006 * this.sens; this.look.y += (e.clientY - ly) * 0.005 * this.sens; lx = e.clientX; ly = e.clientY; });
     lookPad.addEventListener('pointerup', () => { lid = null; });
     // positions live in the stylesheet (classes tb-<action>), so portrait, landscape and tablet can each place them
-    const place = [['interact', 'E'], ['jump', 'Jump'], ['sprint', 'Run'], ['car', 'Car'], ['phone', 'Phone'], ['pause', 'II']];
+    const place = [['interact', 'E'], ['jump', 'Jump'], ['sprint', 'Run'], ['car', 'Car'], ['phone', 'Phone'], ['view', 'View'], ['pause', 'II']];
     document.body.classList.add('touch');
     for (const [a, label, css] of (buttons || place)) {
       const b = document.createElement('button'); b.className = 'tb tb-' + a; b.textContent = label; if (css) b.style.cssText = css;

@@ -25,6 +25,7 @@ This edition rebuilds the original game with real-time lighting, weather, physic
 13. [How it is built](#how-it-is-built)
 14. [Running it outside claude.ai](#running-it-outside-claudeai)
 15. [Known limits](#known-limits)
+16. [Notes for later](#notes-for-later)
 
 ---
 
@@ -54,7 +55,8 @@ This edition rebuilds the original game with real-time lighting, weather, physic
 | Horn | H | — | — |
 | Wave | G | D-pad up | — |
 | Camera distance | Mouse wheel | — | — |
-| First or third person | V | Back / Select | — |
+| First or third person (seated too) | V | Back / Select | **View** |
+| Cruise control in the car | X | D-pad down | — |
 | Phone | Tab or P | Y | **Phone** |
 | Map | M | LB | (in the phone) |
 | Clock speed (×1, ×3, ×8) | T | RB | (Settings) |
@@ -108,6 +110,7 @@ This edition rebuilds the original game with real-time lighting, weather, physic
 - **Warnings:** you get a message 30 minutes before each event, and before the vote.
 - **The Esopus trip** stays open for three hours. If you are already in Esopus, it stays open for five. Miss it and the cameras go without you, which costs approval.
 - **The delegation** waits 90 minutes. Keep them waiting longer and they leave, and your relations with that realm drop.
+- When more than one realm has sent a delegation, each waits on its own. Meet one, then go straight on to the next.
 - **The roll call:** if you stand on the House Floor at 17:00, you watch it from the floor. The clerk calls each member, and the board counts the ayes and noes. If you are anywhere else, the vote is called without you and you hear the result.
 - **Going to bed:** you can sleep early in your bed at the Residence. Before 19:00 it asks first.
 
@@ -217,6 +220,16 @@ While you talk, the camera moves round to show the other person's face: over you
 - 22 in the Statuary Corridor;
 - the rest spread through other Capitol rooms, Office 416 and Esopus.
 
+**Lectures**, at the Military College and the Common Schools.
+- Lectures run on weekdays at 9, 10, 11, 1 and 2. Each term (spring, summer and autumn) the college decides what it will teach: a course for each hour, and a syllabus with a topic for each week of the term.
+- Go in at the hour and sit in any free chair in the rows. You are in the lecture, seeing it from where you sit. **V** (or the View button) switches between your own eyes and following whoever is speaking. Answer when you are asked.
+- What is chalked up goes into your notebook. The phone's **Classes** app (under Learning) shows the term's courses, each syllabus, your attendance, the notebook and the term reports.
+- With live talk on, the instructors decide the courses and write each lecture themselves, so what is taught is not fixed in the game. Without it, the college keeps its standing lectures.
+
+**Hats, the laurel and the crown.**
+- The tailor sells hats: a bowler, a silk top hat, a felt hat, a narrow-brimmed black hat and a knitted cap.
+- A head of state also has the golden laurel and the crown, kept with the office. Put either on at the wardrobe or the mirror at home, or choose on the saluting base before the parade at the Military College. They change only how you look, and they go back with the office.
+
 **The Engine**, in the sub-basement down the Stairs to the Engine.
 - Ask it about five o'clock, or hear another of its lines.
 - You can also guard it for the night or open it again.
@@ -235,6 +248,8 @@ While you talk, the camera moves round to show the other person's face: over you
 - **Your Residence:** your bed and the pantry.
 - **The Cannon Building:** take the lift to the fourth floor and Office 416.
 - **The River Road** out of the capital, east to **Esopus** (about a kilometre).
+- **The Military College**, off the River Road: the lecture theatre, the Hall and the parade square.
+- **The Common Schools**, the Esopus Common School at the top of Elm Street among them.
 
 The Capitol's doors open as you walk up to them, and the inside and outside are one continuous world with no loading screens.
 
@@ -469,3 +484,24 @@ A term belongs to the world it was played in. The world you brought in is kept i
 - **A new career** reuses the country, the building and the bills of the day-541 record with new people in every seat. It isn't a newly generated country.
 - **Internet:** three.js has to download, so the first load needs a connection.
 - **Close-ups:** when you walk up to someone, the game builds their detailed body. On a slow device that can cause a brief stutter.
+
+## Notes for later
+
+### Virtual reality (WebXR)
+
+VR is not built yet. This note is kept for when headsets and browsers can carry a world like this one. The aim is to stand inside it in VR, if that becomes possible.
+
+What already fits:
+
+- The game draws with three.js, which supports WebXR through `renderer.xr`.
+- The first-person view carries over, including the seated views in meetings, lectures and the car.
+- The controller mapping carries over.
+
+What VR would still need:
+
+- A steady 72 to 90 frames a second for each eye. That is well above what the game asks of a laptop now.
+- Hands or VR controllers in place of the mouse.
+- Comfortable ways to move: teleporting, or smooth movement with a vignette.
+- Menus, the phone and the lecture panel drawn in the world rather than on the page.
+
+When the hardware and the browsers reach that point, start here.

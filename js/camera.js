@@ -134,6 +134,8 @@ export class CameraRig {
       this.fovKick = damp(this.fovKick, target.sprint && sp > 3.5 ? 7 : 0, 3, dt);
       this.fov = this.fovBase + this.fovKick;
     } else if (this.mode === 'first') {
+      // from a chair: the head turns well round to either side, not right round through the chair back
+      if (target.seatYaw != null) { let off = Math.atan2(Math.sin(this.yaw - target.seatYaw), Math.cos(this.yaw - target.seatYaw)); off = clamp(off, -2.1, 2.1); this.yaw = target.seatYaw + off; this.pitch = clamp(this.pitch, -0.95, 1.05); }
       P.copy(target.head);
       const cp = Math.cos(this.pitch), sp2 = Math.sin(this.pitch);
       const dir = _v2.set(Math.sin(this.yaw) * cp, -sp2, Math.cos(this.yaw) * cp);

@@ -17,7 +17,7 @@ export class Player {
     this.ctx = { vel: new THREE.Vector3(), grounded: true, ground: (x, z, y) => this.phys.groundAt(x, z, y, 0), look: null, mouth: 0, sit: 0, kneel: 0, drive: 0, talk: 0, clap: 0, wave: 0, write: 0, point: 0, seatTop: null, accel: 0 };
     this.lookTarget = new THREE.Vector3(); this.hasLook = false;
     this.prevPhase = 0; this.surface = 'marble'; this.indoor = true;
-    this.lastSpeed = 0; this.waveT = 0;
+    this.lastSpeed = 0; this.waveT = 0; this.saluteT = 0;
     this.head = new THREE.Vector3();
   }
 
@@ -46,6 +46,7 @@ export class Player {
     const b = this.body, a = this.anim, ctx = this.ctx;
     ctx.sit = 0; ctx.kneel = 0; ctx.drive = 0; ctx.seatTop = null; ctx.write = 0; ctx.point = 0;
     if (this.waveT > 0) { this.waveT -= dt; ctx.wave = 1; } else ctx.wave = 0;
+    if (this.saluteT > 0) { this.saluteT -= dt; ctx.salute = 1; } else ctx.salute = 0;
 
     if (this.state === 'seat' && this.seat) {
       const s = this.seat;

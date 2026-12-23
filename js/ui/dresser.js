@@ -18,7 +18,12 @@ export const WEAR_M = [[1, 'Suit and tie'], [2, 'Three-piece suit'], [0, 'Suit, 
 export const WEAR_F = [[0, 'Blouse and skirt'], [1, 'Skirt suit'], [2, 'Trouser suit']];
 // the face: index in the look, label, low and high
 const FACE = [[12, 'Face width', 0.86, 1.14], [13, 'Jaw', 0.84, 1.16], [14, 'Brow', 0.86, 1.14], [15, 'Nose', 0.86, 1.16], [16, 'Lips', 0.84, 1.16], [17, 'Cheekbones', 0.86, 1.14], [18, 'Age', 0.15, 0.85]];
-const PRICE = { cut: 6, colour: 8, shave: 3, beard: 3, suit: 60, shirt: 12, tie: 5, glasses: 15 };
+const PRICE = { cut: 6, colour: 8, shave: 3, beard: 3, suit: 60, shirt: 12, tie: 5, glasses: 15, hat: { 3: 12, 4: 4, 6: 14, 7: 28, 8: 16 } };
+// headwear: the tailor's hats (index 22 of the look), and the regalia that go with the head of state's office
+export const HATS = [[0, 'Bare-headed'], [8, 'A bowler'], [7, 'A silk top hat'], [3, 'A wide-brimmed felt hat'], [6, 'A narrow-brimmed black hat'], [4, 'A knitted cap']];
+export const REGALIA = [[9, 'The golden laurel'], [10, 'The crown']];
+const REG = REGALIA.map((x) => x[0]);
+const hatName = (k) => (HATS.concat(REGALIA).find((x) => x[0] === k) || [0, 'A hat'])[1];
 
 export function fullLook(a) {
   const L = (a || []).slice();
@@ -134,7 +139,8 @@ function actions(list) { const a = H('div', 'act'); for (const [t, fn, cls, dis]
 export function wardrobeOf(G) {
   const s = G.career.s, L = fullLook(s.look?.length ? s.look : G.seed.you.look);
   const W = (s.wardrobe = s.wardrobe || { wear: [], suit: [], shirt: [], tie: [] });
-  for (const k of ['wear', 'suit', 'shirt', 'tie']) W[k] = W[k] || [];
+  for (const k of ['wear', 'suit', 'shirt', 'tie', 'hat']) W[k] = W[k] || [];
+  if (L[22] && !REG.includes(L[22]) && L[22] !== 1 && !W.hat.includes(L[22])) W.hat.push(L[22]);
   const add = (a, v) => { if (v != null && !a.includes(v)) a.push(v); };
   add(W.wear, L[6] ? 'f' + (L[19] || 0) : 'm' + L[11]); add(W.suit, L[1]); add(W.shirt, L[2]); add(W.tie, s.tie ?? 0x6b3fa0);
   if (!W.seeded) { W.seeded = 1; add(W.shirt, 0xe8e8e2); add(W.shirt, 0xc9d6e6); add(W.wear, L[6] ? 'f0' : 'm1'); add(W.wear, L[6] ? 'f1' : 'm0'); }
@@ -161,6 +167,7 @@ export function openDresser(G, shop = 'home') {
         if (v[2] !== base[2] && !W.shirt.includes(v[2])) it.push(['A shirt', PRICE.shirt]);
         if (tie !== baseTie && !W.tie.includes(tie)) it.push(['A tie', PRICE.tie]);
         if (v[8] !== base[8] && v[8]) it.push(['Glasses', PRICE.glasses]);
+        if ((v[22] || 0) !== (base[22] || 0) && v[22] && !REG.includes(v[22]) && !W.hat.includes(v[22])) it.push([hatName(v[22]), PRICE.hat[v[22]] || 12]);
       }
       return it;
     };
@@ -190,6 +197,14 @@ export function openDresser(G, shop = 'home') {
       if (atT) { const r = H('div', 'row'); const c = H('input'); c.type = 'checkbox'; c.checked = bespoke; c.onchange = () => { bespoke = c.checked; draw(); }; const l = H('label', 'note'); l.append(c, ` Made to measure (${fmt(PRICE.suit * 3)}) rather than off the rail (${fmt(PRICE.suit)})`); r.append(l); g2.append(r); }
       if (atB) g2.append(H('p', 'note', 'The tailor two doors down does the cloth.'));
       R.append(g2);
+      // headwear: hats from the tailor; the laurel and the crown are kept with the head of state's office
+      { const g3 = H('div', 'grp'), head = !!G.isHead, cur = v[22] === 1 ? 0 : (v[22] || 0);
+        g3.append(H('b', null, 'Headwear'));
+        const ok = (x) => x === 0 || (REG.includes(x) ? head && !atT : atT || W.hat.includes(x));
+        g3.append(opts('Hat', HATS, cur, (x) => set(22, x), (x) => atB || !ok(x)));
+        if (head) g3.append(opts(G.headTitle === 'Sovereign' ? 'The regalia' : 'Of the office', REGALIA, cur, (x) => set(22, x), (x) => atB || atT));
+        g3.append(H('p', 'note', head ? `The laurel and the crown are kept with the office of ${G.headTitle || 'head of state'}: wear either when you like, from the wardrobe or the mirror. Hats are the tailor\u2019s.` : atT ? 'A hat bought here hangs in the wardrobe at home.' : 'The tailor on Main Street sells hats.'));
+        R.append(g3); }
       R.append(H('div', 'bill', it.length ? it.map((x) => `${x[0]}: ${fmt(x[1])}`).join(' \u00b7 ') + ` \u00b7 Total ${fmt(tot)}` : 'Nothing to pay.'));
       R.append(H('div', 'msg', msg));
       R.append(actions([['Leave it', () => { F.close(); res(null); }, 'x'], [tot ? `Pay ${fmt(tot)}` : 'Done', () => {
@@ -197,11 +212,12 @@ export function openDresser(G, shop = 'home') {
         if (!changed) { F.close(); res(null); return; }
         if (tot > (s.cash || 0)) { msg = `Your purse does not cover ${fmt(tot)}.`; draw(); return; }
         s.cash = +((s.cash || 0) - tot).toFixed(1);
-        if (atT || atB) { const add = (a, x) => { if (!a.includes(x)) a.push(x); }; add(W.wear, (v[6] ? 'f' + v[19] : 'm' + v[11])); add(W.suit, v[1]); add(W.shirt, v[2]); add(W.tie, tie); }
+        if (atT || atB) { const add = (a, x) => { if (!a.includes(x)) a.push(x); }; add(W.wear, (v[6] ? 'f' + v[19] : 'm' + v[11])); add(W.suit, v[1]); add(W.shirt, v[2]); add(W.tie, tie); if (atT && v[22] && !REG.includes(v[22])) add(W.hat, v[22]); }
         s.look = v.slice(); s.tie = tie; s.groomed = s.day;
         try { G.restyle?.(s.look); } catch (e) { console.warn(e); }
         G.clock.minute += atB ? 40 : atT ? 60 : 10;
         G.career.log(atB ? 'A new look from the barber.' : atT ? 'New clothes from the tailor.' : 'You changed at home.', 'town');
+        if (atH && REG.includes(v[22]) && v[22] !== base[22]) G.career.log(`You put on ${hatName(v[22]).toLowerCase()}.`, 'town');
         F.close(); res(atH ? 'You dress for the day.' : `Paid ${fmt(tot)}. ${atB ? 'The barber holds up the hand mirror. People will notice.' : 'The cutter brushes the shoulders and steps back. It is you, and better.'}`);
       }]]));
     };

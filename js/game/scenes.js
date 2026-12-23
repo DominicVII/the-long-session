@@ -157,7 +157,7 @@ export async function cabinetScene(G, opt = {}) {
   document.body.append(vb);
   const flip = () => { eyes = !eyes; mouse.setPos(eyes ? EYE : OVER, eyes ? 50 : 44); vb.lastChild.textContent = eyes ? ' The view over the room' : ' Through your own eyes'; G.camRig.setShot({ pos: mouse.pos, look: G.camRig.shot?.look || ROOM, fov: eyes ? 50 : 44 }, 0.6); };
   const vkey = (e) => { if (e.code !== 'KeyV') return; const t = e.target; if (t && /INPUT|TEXTAREA/.test(t.tagName)) return; e.stopImmediatePropagation(); e.preventDefault(); if (e.type === 'keydown' && !e.repeat) flip(); };
-  window.addEventListener('keydown', vkey, true); window.addEventListener('keyup', vkey, true);
+  window.addEventListener('keydown', vkey, true); window.addEventListener('keyup', vkey, true); mouse.setFlip(flip);   // the controller's view button does what V does
   const turnTo = (n) => { if (!n?.head || mouse.looking) return; const h = n.head; G.camRig.setShot({ pos: mouse.pos, look: { x: h.x, y: h.y - 0.3, z: h.z }, fov: eyes ? 34 : 26 }, 0.8); };
   const aside = async () => { while (asked) { const n = asked; asked = null; ui.endTalk(); const TK = await import('./talk.js'); n._ctx = 'The cabinet is sitting at the long table, and the head of the table has turned to you between items. Answer as a member of the cabinet, on the business of the government.'; await TK.talkTo(G, n, { afar: { pos: mouse.pos, done: () => {} } }); n._ctx = null; } };
   const who = (k) => { const n = staff.find(x => x.staff?.k === k); return n ? { name: n.name, role: n.title || n.staff.title, npc: n } : null; };
@@ -204,7 +204,8 @@ export async function cabinetScene(G, opt = {}) {
 const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 export async function delegationScene(G, amb) {
   const { ui, career: C, cast } = G, s = C.s;
-  const ev = s.events.find(e => e.key === 'reach' && e.state === 'active'); if (!ev) return false;
+  // the meeting is with this ambassador's own realm: two delegations can be in the building on one afternoon
+  const ev = s.events.find(e => e.key === 'reach' && e.state === 'active' && (e.realm || 'reach') === (amb.realm || 'reach')) || (!amb.realm && s.events.find(e => e.key === 'reach' && e.state === 'active')); if (!ev) return false;
   const realmK = ev.realm || 'reach', realm = REALMS[realmK];
   const seated = G.player.state === 'seat';
   amb.hold(true); if (!seated) { G.player.state = 'talk'; G.player.talkTo = amb.pos; }
@@ -230,7 +231,7 @@ export async function delegationScene(G, amb) {
     ev.state = 'done'; C.keep('peace', !res.broke);
   }
   amb.hold(false); if (!seated) { G.player.state = 'walk'; G.player.talkTo = null; } G.camRig.setMode('third', 0.6); G.talking = null;
-  for (const n of cast.list) if (n.deleg) cast.summon(n, { type: 'gone', key: 'gone' });
+  for (const n of cast.list) if (n.deleg && (n.realm || 'reach') === realmK) cast.summon(n, { type: 'gone', key: 'gone' });   // they go; the next delegation stays where it is
   return true;
 }
 

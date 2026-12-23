@@ -20,7 +20,7 @@ import { academyView } from '../game/academy.js';
 
 const APPS = [
   ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
-  ['home', 'Your house', '⌂'], ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
+  ['household', 'Your house', '⌂'], ['classes', 'Classes', '✎'], ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['craft', 'Craft book', '❖'], ['settings', 'Settings', '⚙'],
 ];
 // the home screen: the car, the house and the bill first; then the day's own row; then folders
@@ -28,9 +28,9 @@ const TOP = ['car', 'house', 'bill'], ROW2 = ['diplomacy', 'mail', 'calls', 'sch
 const FOLDERS = [
   ['gov', 'Government', '⚖', ['advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor']],
   ['money', 'Markets', '≋', ['market', 'forbes', 'economy', 'wire', 'orgs', 'papers']],
-  ['life', 'Life & town', '⌂', ['work', 'craft', 'home', 'gatherings', 'faith', 'law', 'library', 'travel', 'map', 'league', 'vox', 'journal']],
+  ['life', 'Life & town', '⌂', ['work', 'craft', 'household', 'gatherings', 'faith', 'law', 'library', 'travel', 'map', 'league', 'vox', 'journal']],
   ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
-  ['mind', 'Learning', '✧', ['academy', 'lore', 'craft']],
+  ['mind', 'Learning', '✧', ['classes', 'academy', 'lore', 'craft']],
 ];
 const appOf = (k) => APPS.find((a) => a[0] === k);
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -422,10 +422,57 @@ export class Phone {
   app_corridor(b) { import('../game/statecraft.js').then((m) => m.corridorView(this.G, b)); }
   app_orgs(b) { import('../game/interests.js').then((m) => m.page(this.G, b)).catch((e) => { console.warn('interests', e); import('./ticker.js').then((m) => m.orgsView(this.G, b)); }); }
   app_work(b) { import('../game/whoever.js').then((m) => m.jobsBoard(this.G, b, () => this.render())); }
-  app_home(b) { import('../game/household.js').then((m) => m.houseView(this.G, b, () => this.render())); }
+  // the house on the canal (its own key: 'home' is the phone's own front page)
+  app_household(b) { import('../game/household.js').then((m) => m.houseView(this.G, b, () => this.render())); }
   app_craft(b) { import('../game/craft.js').then((m) => m.bookView(this.G, b, () => this.render())); }
   app_diplomacy(b) { import('../game/diplomacy.js').then((m) => m.diplomacyView(this.G, b, () => this.render())); }
   // the lore box: what the country tells about itself, as the record holds it
+  // the colleges' terms: what is taught at each hour, the syllabus for the term, your notebook and the term reports
+  app_classes(b) {
+    const G = this.G, s = this.C.s, again = () => { if (this.app === 'classes') this.render(); };
+    Promise.all([import('../game/terms.js'), import('../game/college.js')]).then(([TM, CL]) => {
+      const T = TM.termOf(s.day), dt = dateOf(s.day), mins = ((G.clock.minute % 1440) + 1440) % 1440;
+      const head = (t) => b.append(el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, t));
+      b.append(el('div', { class: 'item' }, el('div', { class: 'h' }, `${T.name.charAt(0).toUpperCase() + T.name.slice(1)}, ${T.year}`), el('div', { class: 'm' }, `Week ${T.week} of ${T.weeks}. Lectures on weekdays at 9, 10, 11, 1 and 2. Go in at the hour and take any free chair, and you are in the lecture.`)));
+      const open = (this._clsOpen ||= {});
+      const block = (title, sub, inst, term, decideFn, where) => {
+        head(title);
+        if (!term) {
+          b.append(el('div', { class: 'item' }, el('div', null, `${sub} has not posted this term\u2019s courses where you have seen them.`), el('div', { class: 'acts' },
+            el('button', { class: 'btn small', onclick: (e) => { e.target.disabled = true; e.target.textContent = 'Asking\u2026'; decideFn().then(again, again); } }, 'Ask for the term\u2019s courses'))));
+          return;
+        }
+        for (const c of term.courses) {
+          const k = inst + ':' + c.id, W = c.weeks, wk = W?.[T.week - 1], a = term.att?.[c.id], now = dt.weekday !== 'Saturday' && dt.weekday !== 'Sunday' && Math.floor(mins / 60) === c.h;
+          const card = el('div', { class: 'item' },
+            el('div', { class: 'm', style: { color: now ? 'var(--gold2)' : 'var(--dim)' } }, `${TM.hourName(c.h)}, every weekday${now ? ' \u00b7 on now' : ''}${c.src === 'standing' ? ' \u00b7 the standing course' : ''}`),
+            el('div', { class: 'h' }, c.title), el('div', null, c.blurb || ''),
+            wk ? el('div', { class: 'm', style: { marginTop: '4px' } }, `This week: ${wk.t}${wk.d ? ` \u2014 ${wk.d}` : ''}`) : null,
+            a?.sat ? el('div', { class: 'm', style: { color: '#8fd19e' } }, `You have sat in ${a.sat} time${a.sat > 1 ? 's' : ''}${a.asked ? `, ${a.right} of ${a.asked} right` : ''}`) : null);
+          const acts = el('div', { class: 'acts' }, el('button', { class: 'btn small', onclick: (e) => {
+            open[k] = !open[k]; if (open[k] && !c.weeks) { e.target.disabled = true; e.target.textContent = 'Writing it out\u2026'; TM.syllabus(G, where(), c).then(again, again); } else again();
+          } }, open[k] ? 'Hide the syllabus' : 'The syllabus'));
+          card.append(acts);
+          if (open[k] && W) { const ol = el('ol', { style: { margin: '8px 0 0 18px', padding: 0, fontSize: '13px', lineHeight: '1.45' } });
+            W.forEach((x, i) => ol.append(el('li', { style: { color: i + 1 === T.week ? 'var(--gold2)' : i + 1 < T.week ? 'var(--dim)' : '' } }, `${x.t}${x.d ? ` \u2014 ${x.d}` : ''}${a?.weeks?.includes(i + 1) ? ' \u2713' : ''}`))); card.append(ol); }
+          b.append(card);
+        }
+      };
+      const I = CL.instOf(G);
+      block('The Military College, on the River Road', 'The College', 'college', TM.current(G, 'college'), () => TM.decide(G, I, { fg: true }), () => CL.instOf(G));
+      b.append(el('div', { class: 'acts', style: { margin: '6px 2px' } }, el('button', { class: 'btn small', onclick: () => { const sp = G.director?.spots?.find((x) => x.kind === 'college'); if (sp) { G.waypoint = { x: sp.x, y: sp.y, z: sp.z, label: 'The Military College' }; G.ui.toast('Waypoint: the Hall of the Military College.'); } } }, 'Set a waypoint to the College')));
+      for (const [key, t] of Object.entries(TM.termsOf(G))) if (key.startsWith('school') && t && t.key === T.key)
+        block(t.name, t.name, key, t, () => Promise.resolve(t), () => ({ key, name: t.name, kind: 'school', standing: [], ctx: () => `You teach the upper class at ${t.name}: children of nine to twelve. Teach real, correct things, put simply. Plain text, no markdown.` }));
+      const N = TM.notebook(G);
+      head('Your notebook');
+      if (!N.length) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, 'Nothing yet. What is chalked up in a lecture you sit through is copied in here.')));
+      for (const n of N.slice(0, 24)) { const d = dateOf(n.d);
+        b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `${d.short} \u00b7 ${n.inst} \u00b7 ${n.course}${n.week ? `, week ${n.week}` : ''}${n.asked ? ` \u00b7 ${n.right} of ${n.asked} right` : ''}`),
+          el('div', { class: 'h' }, n.t), el('ul', { style: { margin: '4px 0 0 18px', padding: 0, fontFamily: 'var(--serif)', fontSize: '14px', lineHeight: '1.45' } }, ...(n.board || []).map((x) => el('li', null, x))))); }
+      const R = s.termReports || [];
+      if (R.length) { head('Term reports'); for (const r of R.slice(0, 8)) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `${r.key.replace(':', ', the ')} term \u00b7 ${r.inst}`), ...r.lines.map((x) => el('div', null, x)))); }
+    }).catch((e) => { b.append(el('div', { class: 'item' }, 'The timetable could not be read.')); console.warn(e); });
+  }
   app_lore(b) {
     const seed = this.G.seed, L = seed.lore || {}, s = this.C.s;
     const head = (t) => b.append(el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, t));

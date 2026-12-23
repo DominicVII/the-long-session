@@ -1,4 +1,6 @@
 // One Nation, Under, ME. — Next Gen. Boot, world assembly and the frame loop.
+// For later, virtual reality: three.js can put this world in a headset (renderer.xr, WebXR) once headsets and
+// browsers can hold the frame rate it needs. Kept as a note, not built: see NEXT-GEN.md, "Notes for later".
 import * as THREE from 'three';
 import { nightly } from './game/enginemind.js';
 import { standSheet, standDue } from './game/stance.js';
@@ -205,7 +207,8 @@ async function boot() {
   city.flood?.set(G.career.s.flood);
   // a decreed uniform is worn by everyone in public life, you included; your own clothes wait in the wardrobe
   const uniformOn = () => { const u = G.career?.s?.uniform; return u && u.by && !u.revoked ? u : null; };
-  G.dressNow = (look) => { const u = uniformOn(); if (!u || !look) return look; const l = look.slice(); l[1] = u.suit; l[2] = u.shirt; if (l[6]) l[19] = 2; else if (l[11] === 4 || l[11] === 0 || l[11] == null) l[11] = 1; return l; };
+  // the laurel and the crown go with the head of state's office: out of it, they stay in the chest
+  G.dressNow = (look) => { if (look && !G.isHead && (look[22] === 9 || look[22] === 10)) { look = look.slice(); look[22] = 0; } const u = uniformOn(); if (!u || !look) return look; const l = look.slice(); l[1] = u.suit; l[2] = u.shirt; if (l[6]) l[19] = 2; else if (l[11] === 4 || l[11] === 0 || l[11] == null) l[11] = 1; return l; };
   G.dressTie = () => { const u = uniformOn(); return u ? u.tie : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0); };
   const rigOpts = () => ({ seed: 0, tie: G.dressTie ? G.dressTie() : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0), pin: /house|senate/.test(G.career?.s?.office || '') ? pinFor(G.career.s.officeState || seed.you.state, G.career.s.office === 'house' ? (seed.youDist || 1) : 0) : null });
   const rig = buildCharacter(G.dressNow(G.career.s.look?.length ? G.career.s.look : seed.you.look), rigOpts());
@@ -291,7 +294,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223da'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223db'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -324,7 +327,7 @@ async function boot() {
     player.state = 'drive'; player.car = car; car.driving = true;
     camRig.carPiv = null; camRig.yaw = car.yaw; camRig.pitch = G.store.get('carView', 'car') === 'carIn' ? 0.06 : 0.18; camRig.setMode(G.store.get('carView', 'car'), 0.7); player.mesh.visible = false;   // the car is lower than a seated body: the driver is behind the tinted glass, not through the roof
     $('#speedo').classList.remove('hide'); car.setRadio(G.radio?.station || null);
-    if (!G._carHint || G._carHint < 3) { G._carHint = (G._carHint || 0) + 1; ui.toast(input.lastDevice === 'pad' ? 'D-pad: \u2191 lamps \u00b7 \u2192 radio \u00b7 \u2190 wipers' : 'L lamps \u00b7 R radio \u00b7 Y wipers \u00b7 V the driver\u2019s seat', '', 3500); }
+    if (!G._carHint || G._carHint < 3) { G._carHint = (G._carHint || 0) + 1; ui.toast(input.lastDevice === 'pad' ? 'D-pad: \u2191 lamps \u00b7 \u2193 cruise control \u00b7 \u2192 radio \u00b7 \u2190 wipers' : 'L lamps \u00b7 R radio \u00b7 Y wipers \u00b7 V the driver\u2019s seat', '', 3500); }
     bus.emit('sfx', 'door'); bus.emit('car', true);
   }
   function freeAt(x, z, y) {
@@ -411,7 +414,9 @@ async function boot() {
     const inp0 = input.poll();
     const look = input.consumeLook();
     const inp = live ? inp0 : ZERO;
-    if (live) camRig.addLook(look.x, look.y);
+    // from a seat in a meeting or a sitting the stick, a finger or a drag turns your head, with the talk still on screen
+    if (G._seatLook && !phone.isOpen && !ui.layers.has('menu') && !ui.layers.has('sheet')) { if (look.x || look.y) G._seatLook(look.x, look.y); }
+    else if (live) camRig.addLook(look.x, look.y);
     const wheel = input.consumeWheel(); if (wheel && live) camRig.distWant = clamp(camRig.distWant + wheel * 0.4, 1.4, 7);
 
     // ---- buttons
@@ -419,11 +424,14 @@ async function boot() {
       if (director.rolling && (input.hit('interact') || input.hit('jump'))) bus.emit('skip');
       // in a meeting or a conversation you can still take out your phone; it carries on beside it
       if (!live && !phone.isOpen && (ui.layers.has('dialog') || director.rolling || G.talking) && !ui.layers.has('sheet') && !ui.typing?.() && input.hit('phone')) phone.open();
+      // in a meeting's seat the view button switches between your own eyes and the view over the room, as V does
+      if (G._seatFlip && !phone.isOpen && !ui.layers.has('menu') && !ui.layers.has('sheet') && !ui.typing?.() && input.hit('view')) G._seatFlip();
       if (live) {
         // V: a tap switches the view; held down, you speak aloud to whoever is in front of you
         if (input.hit('view') && car.driving && (camRig.mode === 'car' || camRig.mode === 'carIn')) { const m = camRig.mode === 'car' ? 'carIn' : 'car'; camRig.pitch = m === 'carIn' ? 0.06 : 0.18; camRig.setMode(m, 0.35); G.store.set('carView', m); }
-        if (input.hit('view') && !car.driving && player.state === 'walk') { G._vDown = performance.now(); G._vHeard = false; }
-        if (G._vDown && !input.is('view')) { if (!G._vHeard) camRig.setMode(camRig.mode === 'first' ? 'third' : 'first', 0.35); else G._sr?.stop(); G._vDown = 0; }
+        // in a chair too: sit down and look about through your own eyes without getting up
+        if (input.hit('view') && !car.driving && !G._seatFlip && (player.state === 'walk' || player.state === 'seat' || player.state === 'kneel') && (camRig.mode === 'first' || camRig.mode === 'third')) { G._vDown = performance.now(); G._vHeard = false; }
+        if (G._vDown && !input.is('view')) { if (!G._vHeard && (camRig.mode === 'first' || camRig.mode === 'third')) { const m = camRig.mode === 'first' ? 'third' : 'first'; if (m === 'first' && player.state === 'seat' && player.seat) { camRig.yaw = player.seat.yaw; camRig.pitch = 0.06; } camRig.setMode(m, 0.35); } else if (G._vHeard) G._sr?.stop(); G._vDown = 0; }
         if (G._vDown && !G._vHeard && performance.now() - G._vDown > 320) { G._vHeard = true; speakAloud(); }
         if (input.hit('speed')) { const i = (SPEEDS.indexOf(clock.speed) + 1) % SPEEDS.length; clock.speed = SPEEDS[i]; ui.toast(clock.speed === 1 ? 'Time at its own pace' : `Time ×${clock.speed}`); }
         if (input.hit('phone')) phone.open();
@@ -447,8 +455,8 @@ async function boot() {
     if (car.driving && live) {
       let thr = Math.max(0, inp.y), brk = Math.max(0, -inp.y);
       const pad = input.gpad; if (pad) { thr = Math.max(thr, pad.buttons[7]?.value || 0); brk = Math.max(brk, pad.buttons[6]?.value || 0); }
-      // cruise control: X holds the speed you are doing; the brake (or X again) lets it go
-      if (input.hit('cruise')) { car.cruise = car.cruise ? null : (car.vF > 4 ? car.vF : null); G.ui?.toast?.(car.cruise ? `Cruise control: holding ${Math.round(car.cruise * 3.6)} km/h.` : 'Cruise control off.', '', 1800); }
+      // cruise control: X (or D-pad down) holds the speed you are doing; the brake (or the same button again) lets it go
+      if (input.hit('cruise')) { car.cruise = car.cruise ? null : (car.vF > 4 ? car.vF : null); G.ui?.toast?.(car.cruise ? `Cruise control: holding ${Math.round(car.cruise * 3.6)} km/h.` : car.vF > 4 ? 'Cruise control off.' : 'Cruise control holds a speed: get moving first.', '', 1800); }
       if (car.cruise) { if (brk > 0.05 || input.is('jump')) { car.cruise = null; G.ui?.toast?.('Cruise control off.', '', 1500); } else thr = Math.max(thr, clamp((car.cruise - car.vF) * 0.6 + 0.12, 0, 1)); }
       carIn.throttle = thr; carIn.brake = brk; carIn.steer = -inp.x; carIn.handbrake = input.is('jump');
       // the switches: lamps, wipers, the radio
@@ -483,6 +491,8 @@ async function boot() {
     }
 
     // ---- camera
+    camTarget.seatYaw = player.state === 'seat' && player.seat ? player.seat.yaw : null;   // seated, your head turns only so far
+    if (player.state === 'seat' && player.seat && G._satOn !== player.seat) { G._satOn = player.seat; if (camRig.mode === 'first') { camRig.yaw = player.seat.yaw; camRig.pitch = 0.06; } } else if (player.state !== 'seat') G._satOn = null;
     camTarget.sprint = input.is('sprint') && player.state === 'walk'; camTarget.facing = player.yaw; camTarget.indoor = player.indoor; camTarget.autoCenter = input.lastDevice !== 'kb';
     carT.yaw = car.yaw; carT.speed = car.vF; camTarget.car = car.driving ? carT : null;
     camRig.update(dt, camTarget);
@@ -550,20 +560,24 @@ async function boot() {
     if (car.driving) return Math.abs(car.vF) < 3.5 ? { kind: 'exit', key: 'F', verb: 'Leave the car', who: '' } : null;
     // in the desk chair: the papers are a key away
     if (player.state === 'seat' && player.seat?.kind === 'desk') return { kind: 'desk', verb: 'Use the desk', who: '' };
+    // still in the audience chair after one delegation: the next one, waiting on the sofas, is received from it
+    if (player.state === 'seat' && player.seat?.kind === 'audience') { const st = player.seat, amb = cast.list.find((x) => x.deleg && !x.delegIdx && x.state !== 'gone' && x.goal?.type !== 'gone' && Math.hypot(x.pos.x - st.x, x.pos.z - st.z) < 6 && G.career.s.events.some((e) => e.key === 'reach' && e.state === 'active' && (e.realm || 'reach') === (x.realm || 'reach')));
+      if (amb && !G.talking) return { kind: 'npc', npc: amb, verb: 'Receive', who: amb.p?.name || amb.name }; }
     if (player.state !== 'walk') return null;
     const pp = player.body.pos;
     let n = cast.facing(pp, player.yaw);
     if (n?.deleg) {
       // the envoys are received together, through the ambassador, and only while they are expected
-      const live = G.career.s.events.some(e => e.key === 'reach' && e.state === 'active');
-      n = live ? (cast.list.find(x => x.deleg && x.id === 'deleg:0' && x.state !== 'gone') || n) : null;
+      // each delegation by its own realm; whoever is already on their way out is not received
+      const rk = n.realm || 'reach', live = n.goal?.type !== 'gone' && G.career.s.events.some(e => e.key === 'reach' && e.state === 'active' && (e.realm || 'reach') === rk);
+      n = live ? (cast.list.find(x => x.deleg && (x.realm || 'reach') === rk && !x.delegIdx && x.state !== 'gone' && x.goal?.type !== 'gone') || n) : null;
     }
     if (n) return { kind: 'npc', npc: n, verb: n.deleg ? 'Receive' : 'Talk to', who: n.p?.name || n.name };
     const dp = car.doorPoint(tmp2);
     if (Math.hypot(dp.x - pp.x, dp.z - pp.z) < 2.2 || Math.hypot(car.body.pos.x - pp.x, car.body.pos.z - pp.z) < 2.9) if (Math.abs(car.body.pos.y - pp.y) < 1.5) return { kind: 'car', key: 'F', verb: 'Drive', who: 'the state car' };
     const sp = director.near(pp);
     // any chair, bench, sofa or pew close by
-    if (player.state === 'walk') { let bs = null, bd = sp ? 0.85 : 1.15; for (const L of [B.seats, B.autoSeats || []]) for (const st of L) { if (st.taken) continue; const dy = pp.y - (st.y - 0.46); if (dy < -0.5 || dy > 0.7) continue; const d = Math.hypot(st.x - pp.x, st.z - pp.z); if (d < bd) { if (st.auto && B.seats.some((q) => Math.abs(q.x - st.x) < 0.4 && Math.abs(q.z - st.z) < 0.4)) continue; bd = d; bs = st; } } if (bs) return { kind: 'sit', seat: bs, verb: 'Sit down', who: '' }; }
+    if (player.state === 'walk') { let bs = null, bd = sp ? 0.85 : 1.15; for (const L of [B.seats, B.autoSeats || [], G.extraSeats || []]) for (const st of L) { if (st.taken) continue; const dy = pp.y - (st.y - 0.46); if (dy < -0.5 || dy > 0.7) continue; const d = Math.hypot(st.x - pp.x, st.z - pp.z); if (d < bd) { if (st.auto && B.seats.some((q) => Math.abs(q.x - st.x) < 0.4 && Math.abs(q.z - st.z) < 0.4)) continue; bd = d; bs = st; } } if (bs) return { kind: 'sit', seat: bs, verb: 'Sit down', who: '' }; }
     if (sp) return { kind: 'spot', spot: sp, verb: director.label(sp), who: '' };
     return null;
   }
@@ -598,7 +612,10 @@ async function boot() {
       player.sitOn(f.seat);
       // the chair at the head of the sitting area: if a delegation is waiting on the sofas, the audience begins
       if (f.seat.kind === 'caucusHead' && G.career.s.bill && !G.career.s.whip?.result && G.career.s.flags?.caucusDay !== G.career.s.day) { const m = await import('./game/caucus.js'); return m.caucusScene(G); }
-      if (f.seat.kind === 'audience') { const amb = cast.list.find((x) => x.deleg && x.id === 'deleg:0' && x.state !== 'gone'); if (amb && G.career.s.events.some((e) => e.key === 'reach' && e.state === 'active') && Math.hypot(amb.pos.x - f.seat.x, amb.pos.z - f.seat.z) < 6) { await sleep(700); await delegationScene(G, amb); } return; }
+      // a chair in a lecture theatre or a schoolroom: if there is a lecture on, you are in it
+      if (f.seat.lecture === 'college') { const m = await import('./game/college.js'); return m.sitLecture(G, f.seat); }
+      if (f.seat.lecture === 'school') { const m = await import('./game/schools.js'); return m.sitLesson?.(G, f.seat); }
+      if (f.seat.kind === 'audience') { const amb = cast.list.filter((x) => x.deleg && !x.delegIdx && x.state !== 'gone' && x.goal?.type !== 'gone' && G.career.s.events.some((e) => e.key === 'reach' && e.state === 'active' && (e.realm || 'reach') === (x.realm || 'reach'))).sort((a, b) => Math.hypot(a.pos.x - f.seat.x, a.pos.z - f.seat.z) - Math.hypot(b.pos.x - f.seat.x, b.pos.z - f.seat.z))[0]; if (amb && Math.hypot(amb.pos.x - f.seat.x, amb.pos.z - f.seat.z) < 6) { await sleep(700); await delegationScene(G, amb); } return; }
       // the chair at the head of state's desk opens the desk, as if you had come to it by the door
       if (G.isHead && Math.hypot(f.seat.x + 47, f.seat.z) < 1.3 && Math.abs(f.seat.y - 0.46 - 3) < 1.2) { player.seat.kind = 'desk'; const m = await import('./game/scenes.js'); return m.deskScene(G); }
       return;
@@ -724,7 +741,7 @@ async function boot() {
   const camDir = new THREE.Vector3();
   function hud(dt) {
     // fast: the speedometer and the waypoint arrow
-    if (car.driving) { const kmh = Math.round(Math.abs(car.vF) * 3.6); if (speedo._k !== kmh) { speedo._k = kmh; clear(speedo); speedo.append(String(kmh), el('small', null, `km/h · ${car.vF < -0.3 ? 'R' : car.gear}${car.cruise ? ' · cruise ' + Math.round(car.cruise * 3.6) : ''}${G.zone ? ' · limit ' + G.zone.limit : ''}`)); } }
+    if (car.driving) { const kmh = Math.round(Math.abs(car.vF) * 3.6), sk = kmh + (car.cruise ? 'c' + Math.round(car.cruise * 3.6) : ''); if (speedo._k !== sk) { speedo._k = sk; clear(speedo); speedo.append(String(kmh), el('small', null, `km/h · ${car.vF < -0.3 ? 'R' : car.gear}${car.cruise ? ' · cruise ' + Math.round(car.cruise * 3.6) : ''}${G.zone ? ' · limit ' + G.zone.limit : ''}`)); } }
     const o = director.obj;
     if (o && G.running && !ui.busy && o.d > 4) {
       camera.getWorldDirection(camDir);

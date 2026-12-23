@@ -1,6 +1,7 @@
 // Procedural characters: a skinned body built from a saved "look" (skin, suit, shirt, hair, height, build,
 // frame, hair style, glasses, eyes, beard, wear, face shape, age), one draw call per character.
 import * as THREE from 'three';
+import { sexOfName, firstFor } from '../game/names.js';
 import { rng, clamp, smooth, lerp } from '../util.js';
 
 export const BONES = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'lidL', 'lidR', 'clavL', 'upperArmL', 'foreArmL', 'handL', 'clavR', 'upperArmR', 'foreArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
@@ -16,9 +17,7 @@ export function unpackLook(a) {
 // A name and a body that agree. The world's first names, by whom they usually belong to; a name in neither list
 // (or one that is both) leaves the body as it is. A body whose sex disagrees with its name is turned to match it:
 // the same skin, hair colour, eyes and build, with the height, beard and cut of hair that go with the name.
-const FEM_NAMES = new Set(['Ada', 'Aisling', 'Amina', 'Ananya', 'Anneliese', 'Aoife', 'Astrid', 'Beatrix', 'Bonnie', 'Brigid', 'Bronwen', 'Camille', 'Cerys', 'Cordelia', 'Dagny', 'Deirdre', 'Ebba', 'Eilidh', 'Elena', 'Eloise', 'Elsbeth', 'Esme', 'Eunice', 'Femke', 'Fiona', 'Freya', 'Geertje', 'Grainne', 'Greta', 'Hannah', 'Heleen', 'Helga', 'Imani', 'Ines', 'Ingrid', 'Irena', 'Isabel', 'Johanna', 'June', 'Juno', 'Katrijn', 'Katya', 'Leyla', 'Liesbeth', 'Lotte', 'Lucia', 'Marieke', 'Marta', 'Mirjam', 'Moira', 'Nadia', 'Niamh', 'Noor', 'Nora', 'Odette', 'Roisin', 'Rosa', 'Rosalie', 'Sana', 'Sanne', 'Saoirse', 'Saskia', 'Sigrid', 'Solveig', 'Sorcha', 'Trien', 'Una', 'Wies', 'Yasmin', 'Anna', 'Mary', 'Anke', 'Betje', 'Cora', 'Dora', 'Elsje', 'Fenna', 'Grietje', 'Hattie', 'Ida', 'Klara', 'Lena', 'Mae', 'Nell', 'Ola', 'Pearl', 'Roos', 'Tilly', 'Mercy', 'Margit', 'Ilse', 'Maud', 'Agnes', 'Clara', 'Edith', 'Martha', 'Ruth', 'Esther', 'Greet']);
-const MASC_NAMES = new Set(['Ambrose', 'Amias', 'Amos', 'Andre', 'Anton', 'Arjen', 'August', 'Bastiaan', 'Bertrand', 'Bram', 'Bruno', 'Caleb', 'Callum', 'Clay', 'Colt', 'Craig', 'Cyrus', 'Declan', 'Diego', 'Dirk', 'Dominic', 'Dougal', 'Elias', 'Ephraim', 'Erik', 'Evan', 'Floris', 'Fraser', 'Gareth', 'Gerrit', 'Gideon', 'Harold', 'Hendrik', 'Henrik', 'Horace', 'Ioan', 'Jedediah', 'Johan', 'Joost', 'Lars', 'Leo', 'Mateo', 'Mikhail', 'Murray', 'Niek', 'Omar', 'Osric', 'Pieter', 'Rafael', 'Rhys', 'Roscoe', 'Rutger', 'Seamus', 'Sekou', 'Selim', 'Silas', 'Soren', 'Sven', 'Takeshi', 'Thijs', 'Tobias', 'Tomas', 'Tor', 'Willem', 'Wouter', 'Yuri', 'John', 'Jan', 'Kees', 'Piet', 'Hein', 'Klaas', 'Joris', 'Maarten', 'Anton', 'Freek', 'Gijs', 'Henk', 'Jaap', 'Koos']);
-export function sexOfName(name) { const f = String(name || '').trim().split(/\s+/)[0]; return FEM_NAMES.has(f) ? 1 : MASC_NAMES.has(f) ? 0 : null; }
+export { sexOfName };
 export function fitLook(look, name) {
   if (!Array.isArray(look)) return look;
   const want = sexOfName(name); if (want == null || (look[6] ? 1 : 0) === want) return look;
@@ -815,10 +814,11 @@ export function characterGeometry(lookArr, opts = {}) {
     { const g = new THREE.CircleGeometry(0.012, R(12, 8, 6)); g.scale(1, 1.2, 1); m.geo(g, new THREE.Matrix4().makeTranslation(0, (yb0 + yb1) / 2, cz + rz + 0.0025), badge, w, 0.3); }
   }
   // other hats, each a people's own: 2 a tall fur cap, 3 a soft felt hat with a wide brim and a dished crown, 4 a
-  // knitted cap with a turned-up cuff, 5 a flat round cap on a gilt band, 6 a flat-crowned black hat with a narrow brim
-  if (L.hat >= 2 && L.hat <= 6) {
+  // knitted cap with a turned-up cuff, 5 a flat round cap on a gilt band, 6 a flat-crowned black hat with a narrow brim;
+  // and from the hatter and the regalia: 7 a silk top hat, 8 a bowler, 9 a wreath of gilt laurel, 10 a crown
+  if (L.hat >= 2 && L.hat <= 10) {
     const NA = R(32, 18, 10), cz = HC[2] - 0.004, w = W(['head', 1]), rx = 0.094, rz = 0.116, yb0 = HC[1] + 0.048;
-    const col = C(L.hatC ?? [0, 0, 0x2b2118, 0x4a3828, 0x2a3346, 0x6a1a22, 0x141414][L.hat]), band = C(L.hatBand ?? [0, 0, 0x2b2118, 0x1a1410, 0x2a3346, 0xb08d40, 0x141414][L.hat]);
+    const col = C(L.hatC ?? [0, 0, 0x2b2118, 0x4a3828, 0x2a3346, 0x6a1a22, 0x141414, 0x121214, 0x1c1815, 0xd8b04a, 0xdcb048][L.hat]), band = C(L.hatBand ?? [0, 0, 0x2b2118, 0x1a1410, 0x2a3346, 0xb08d40, 0x141414, 0x09090a, 0x0e0c0a, 0x9a7424, 0x7a1020][L.hat]);
     const cf = (c, t, y) => (typeof c === 'function' ? c(t, y) : c);
     // a strip between two ellipses, normals outward; colours may vary round it
     const ring = (rxa, rza, ya, rxb, rzb, yb, ca, cb, rough) => {
@@ -868,6 +868,86 @@ export function characterGeometry(lookArr, opts = {}) {
       top(rb + 0.003, rzb + 0.003, ya + h, mixC(col, C(0x000000), 0.06), 0.86, 0.003);
       // and from below, the band closes onto the head
       ring(rb - 0.026, rzb - 0.026, ya - 0.006, rb, rzb, ya, shade(band, 0.4), band, 0.4);
+    } else if (L.hat === 7 || L.hat === 8) {   // 7 silk: a tall crown flaring a little to a flat top; 8 a bowler: a hard round dome
+      const tall = L.hat === 7, hb = tall ? 0.026 : 0.02, rb = rx + 0.01, rzb = rz + 0.01, br = tall ? 0.04 : 0.032;
+      const nap = (t) => mixC(col, C(0xffffff), 0.04 + (tall ? 0.09 : 0.05) * Math.pow(Math.max(0, Math.cos(t * 2 - 0.6)), 6));   // the sheen down the sides
+      m.cls = tall ? 4 : 2;
+      ring(rb, rzb, yb0, rb, rzb, yb0 + hb, band, band, 0.45);   // the ribbon
+      if (tall) { const h = 0.15, rt = rb + 0.008, rzt = rzb + 0.008; ring(rb, rzb, yb0 + hb, rt, rzt, yb0 + hb + h, nap, nap, 0.42); top(rt, rzt, yb0 + hb + h, mixC(col, C(0xffffff), 0.05), 0.45, 0.002); }
+      else { const NV = R(7, 5, 3), hD = 0.084, y0 = yb0 + hb;
+        for (let j = 0; j < NV; j++) { const a = j / NV * Math.PI / 2, b = (j + 1) / NV * Math.PI / 2; ring(rb * Math.cos(a), rzb * Math.cos(a), y0 + hD * Math.sin(a), rb * Math.cos(b), rzb * Math.cos(b), y0 + hD * Math.sin(b), nap, nap, 0.55); } }
+      // the brim: curled up at the sides, a touch down at the front and back; a top and an underside
+      m.cls = 2;
+      const brim = (under) => { const a0 = m.count, dn = under ? 0.003 : 0;
+        for (let i = 0; i <= NA; i++) { const t = i / NA * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t), curl = (tall ? 0.017 : 0.014) * c * c - 0.004 * sn * sn;
+          m.vert(rb * c, yb0 + 0.002 - dn, cz + rzb * sn, under ? shade(col, 0.35) : col, w, 0.6);
+          m.vert((rb + br) * c, yb0 + 0.002 + curl - dn, cz + (rzb + br * 1.1) * sn, under ? shade(col, 0.3) : mixC(col, C(0xffffff), 0.05), w, 0.6); }
+        for (let i = 0; i < NA; i++) { const a = a0 + i * 2; if (under) m.I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); else m.I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } };
+      brim(false); brim(true);
+    } else if (L.hat === 9) {   // gilt laurel: two branches from the nape round to the brow, the leaves in pairs, open at the front
+      const gold = col, deep = band, rw = rx + 0.006, rzw = rz + 0.004, yw = yb0 - 0.004, NL = R(15, 9, 5), gap = 0.3;
+      const V3 = THREE.Vector3, n = new V3(), tg = new V3(), ax = new V3(), wd = new V3(), p = new V3(), UPV = new V3(0, 1, 0);
+      m.cls = 0;
+      const leaf = (t, side, up, len, wid, k) => {
+        const c = Math.cos(t), sn = Math.sin(t);
+        p.set(rw * c, yw + up * 0.011, cz + rzw * sn);
+        n.set(c / rw, 0, sn / rzw).normalize();                                                  // outward
+        tg.set(-rw * sn, 0, rzw * c).normalize().multiplyScalar(side);                           // along the branch, toward the brow
+        ax.copy(tg).multiplyScalar(Math.cos(0.6 * up)).addScaledVector(UPV, Math.sin(0.6 * up)).normalize();
+        wd.crossVectors(n, ax).normalize();
+        const c0 = mixC(gold, deep, 0.12 + 0.4 * k), c1 = mixC(gold, C(0xfff2c0), 0.28 * (1 - k));
+        const b0 = p.clone().addScaledVector(ax, -len * 0.42), tp = p.clone().addScaledVector(ax, len * 0.58);
+        const l = p.clone().addScaledVector(wd, wid * 0.5).addScaledVector(n, 0.002), r = p.clone().addScaledVector(wd, -wid * 0.5).addScaledVector(n, 0.002), mid = p.clone().addScaledVector(n, 0.0038);
+        const i0 = m.count;
+        m.vert(b0.x, b0.y, b0.z, c0, w, 0.26); m.vert(l.x, l.y, l.z, c1, w, 0.26); m.vert(mid.x, mid.y, mid.z, c1, w, 0.22); m.vert(r.x, r.y, r.z, c1, w, 0.26); m.vert(tp.x, tp.y, tp.z, c0, w, 0.26);
+        m.I.push(i0, i0 + 2, i0 + 1, i0 + 1, i0 + 2, i0 + 4, i0, i0 + 3, i0 + 2, i0 + 2, i0 + 3, i0 + 4);   // both faces: seen from every side
+        m.I.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 4, i0 + 2, i0, i0 + 2, i0 + 3, i0 + 2, i0 + 4, i0 + 3);
+      };
+      for (const side of [1, -1]) {
+        const t0 = -Math.PI / 2, t1 = Math.PI / 2 - gap, at = (u) => { const tt = t0 + (t1 - t0) * u; return side > 0 ? tt : Math.PI - tt; };
+        // the stem under the leaves
+        if (D < 2) { const s0 = m.count, NS = R(24, 14, 8);
+          for (let i = 0; i <= NS; i++) { const t = at(i / NS), c = Math.cos(t), sn = Math.sin(t); m.vert(rw * c, yw - 0.002, cz + rzw * sn, deep, w, 0.3); m.vert(rw * c, yw + 0.002, cz + rzw * sn, deep, w, 0.3); }
+          for (let i = 0; i < NS; i++) { const a = s0 + i * 2; m.I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2, a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+        for (let i = 0; i < NL; i++) {
+          const u = (i + 0.5) / NL, len = 0.026 + 0.016 * Math.sin(Math.PI * Math.min(1, u * 1.15)), k = (i % 3) / 3;
+          leaf(at(u), side, 1, len, len * 0.38, k);
+          leaf(at(Math.min(1, u + 0.5 / NL)), side, -1, len * 0.94, len * 0.36, 1 - k);
+        }
+      }
+    } else if (L.hat === 10) {   // a crown: a gold circlet set with stones, eight points (tall with pearls, short, by turns), a velvet cap, two arches, an orb and a cross
+      const gold = col, dk = shade(col, 0.45), rb = rx + 0.012, rzb = rz + 0.012, y0 = yb0 - 0.004, hb = 0.032, y1 = y0 + hb, NC = R(72, 40, 20);
+      const gilt = (t, y) => mixC(gold, C(0xfff0b8), 0.2 * Math.pow(Math.max(0, Math.cos(t * 3 + y * 40)), 4));
+      m.cls = 0;
+      ring(rb, rzb, y0, rb, rzb, y1, gilt, gilt, 0.2);                                         // the circlet
+      ring(rb - 0.003, rzb - 0.003, y1, rb - 0.003, rzb - 0.003, y0, dk, dk, 0.3);           // its inside
+      const P8 = 8, crest = (t) => { const ph = (t - Math.PI / 2) / (Math.PI * 2) * P8, k = Math.round(ph), d = Math.abs(ph - k) * 2; return ((((k % 2) + 2) % 2) === 0 ? 0.046 : 0.03) * Math.max(0, 1 - d * 1.15); };
+      { const a0 = m.count;
+        for (let i = 0; i <= NC; i++) { const t = i / NC * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t), h = crest(t), k2 = 1 - h * 0.6;
+          m.vert(rb * c, y1, cz + rzb * sn, gilt(t, y1), w, 0.2); m.vert(rb * c * k2, y1 + h, cz + rzb * sn * k2, gilt(t, y1 + h), w, 0.2); }
+        for (let i = 0; i < NC; i++) { const a = a0 + i * 2; m.I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2, a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+      const STONES = [0x9b111e, 0x0f3a8a, 0x0e6b3a, 0x9b111e, 0x0f3a8a, 0x0e6b3a, 0x9b111e, 0x0f3a8a];
+      for (let k = 0; k < P8; k++) {
+        const t = Math.PI / 2 + k * Math.PI * 2 / P8, c = Math.cos(t), sn = Math.sin(t);
+        { const g = new THREE.SphereGeometry(0.0066, R(10, 7, 5), R(8, 5, 4)); g.scale(1, 1, 0.55); g.lookAt(new THREE.Vector3(c, 0, sn)); m.geo(g, new THREE.Matrix4().makeTranslation((rb + 0.0015) * c, y0 + hb * 0.5, cz + (rzb + 0.0015) * sn), C(STONES[k]), w, 0.12); }
+        if (k % 2 === 0) { const g = new THREE.SphereGeometry(0.0052, R(8, 6, 4), R(6, 5, 3)); const kk = 1 - 0.046 * 0.6; m.geo(g, new THREE.Matrix4().makeTranslation(rb * c * kk, y1 + 0.05, cz + rzb * sn * kk), C(0xf2ede2), w, 0.25); }
+      }
+      // the cap of crimson velvet that fills it, high enough to clear the hair
+      m.cls = 2;
+      { const NV = R(6, 4, 3), r0 = rb - 0.006, rz0 = rzb - 0.006, hV = 0.072, vel = (t, y) => mixC(band, C(0x000000), 0.18 * (0.5 + 0.5 * Math.sin(t * 9 + y * 90)));
+        for (let j = 0; j < NV; j++) { const a = j / NV * Math.PI / 2, b = (j + 1) / NV * Math.PI / 2;
+          ring(r0 * Math.cos(a), rz0 * Math.cos(a), y1 - 0.004 + hV * Math.sin(a), r0 * Math.cos(b), rz0 * Math.cos(b), y1 - 0.004 + hV * Math.sin(b), vel, vel, 0.95); } }
+      // two arches from the tall points, crossing over the cap; the orb and the cross where they meet
+      m.cls = 0;
+      const yA = y1 + 0.03, apex = y1 + 0.088;
+      for (const along of ['z', 'x']) {
+        const pts = []; for (let i = 0; i <= 10; i++) { const sa = i / 10 * Math.PI, hr = Math.cos(sa), yy = yA + (apex - yA) * Math.sin(sa) - 0.006 * Math.sin(sa * 2) * Math.sin(sa * 2);
+          pts.push(along === 'z' ? new THREE.Vector3(0, yy, cz + rzb * 0.97 * hr) : new THREE.Vector3(rb * 0.97 * hr, yy, cz)); }
+        const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), R(22, 12, 6), 0.0042, R(6, 5, 3), false); m.geo(g, null, gilt(1, apex), w, 0.2);
+      }
+      { const g = new THREE.SphereGeometry(0.0115, R(12, 8, 6), R(10, 6, 4)); m.geo(g, new THREE.Matrix4().makeTranslation(0, apex + 0.011, cz), gilt(0.3, apex), w, 0.18); }
+      { const g = new THREE.BoxGeometry(0.0052, 0.027, 0.0052); m.geo(g, new THREE.Matrix4().makeTranslation(0, apex + 0.022 + 0.0135, cz), gold, w, 0.2); }
+      { const g = new THREE.BoxGeometry(0.018, 0.0052, 0.0052); m.geo(g, new THREE.Matrix4().makeTranslation(0, apex + 0.022 + 0.018, cz), gold, w, 0.2); }
     }
   }
   // glasses: two rims, a bridge that rests on the nose, hinges just clear of the temples, and arms that run

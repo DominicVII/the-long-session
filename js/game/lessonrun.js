@@ -80,13 +80,29 @@ export async function runLesson(G, o) {
   const les = o.les, s = G.career.s, t = o.teacher, pupils = o.pupils || [];
   watchCss();
   await G.ui.fade(true, 300);
-  L = { o, les, right: 0, asked: 0, stop: false, skip: false, to: null };
-  try { G.player.sitOn(o.seat); } catch (e) { G.player.state = 'locked'; }
-  const shot = (kind, who) => { const v = o.shot(kind, who); if (v) G.camRig.setShot(v, 0.01); };
-  G.camRig._resume = G.camRig._resume || 'third'; shot('front');
+  const cam = G.camRig, prevMode = cam.mode === 'first' ? 'first' : 'third';
+  L = { o, les, right: 0, asked: 0, stop: false, skip: false, to: null, eyes: !!o.eyes, free: false, last: ['front', null], prevMode };
+  try { if (!(G.player.state === 'seat' && G.player.seat === o.seat)) G.player.sitOn(o.seat); } catch (e) { G.player.state = 'locked'; }
+  // the view: your own eyes from the chair (look where you like), or the room's, following whoever speaks;
+  // V or the view button switches between them, and looking about with the stick, the mouse or a finger takes over
+  const shot = (kind, who) => { if (L) L.last = [kind, who]; if (!L || L.eyes || L.free) return; const v = o.shot(kind, who); if (v) cam.setShot(v, 0.01); };
+  const eyesOn = () => { if (!L) return; L.eyes = true; L.free = false; if (cam.mode === 'shot') { cam._resume = 'first'; cam.clearShot(0.4); } else cam.setMode('first', 0.4); const st = G.player.seat; if (st) { cam.yaw = st.yaw; cam.pitch = 0.08; } };
+  const followOn = () => { if (!L) return; L.eyes = false; L.free = false; const v = o.shot(...L.last) || o.shot('front'); if (v) cam.setShot(v, 0.45); };
+  G._seatFlip = () => { if (!L) return; if (L.eyes) followOn(); else eyesOn(); };
+  G._seatLook = (dx, dy) => {
+    if (!L || G.ui.busy) return;
+    if (L.eyes) { cam.addLook(dx, dy); return; }
+    const sh = cam.shot; if (!sh) return;
+    const P = sh.pos, Lk = sh.look, vx = Lk.x - P.x, vy = Lk.y - P.y, vz = Lk.z - P.z, d = Math.hypot(vx, vy, vz) || 1;
+    let yaw = Math.atan2(vx, vz) - dx, pitch = clamp(Math.asin(vy / d) - dy, -1.1, 0.9);
+    L.free = true; cam.shot = { ...sh, look: { x: P.x + Math.sin(yaw) * Math.cos(pitch) * d, y: P.y + Math.sin(pitch) * d, z: P.z + Math.cos(yaw) * Math.cos(pitch) * d } };
+  };
+  cam._resume = prevMode;
+  if (L.eyes) eyesOn(); else shot('front');
   document.body.classList.add('inclass', 'watching');
   const box = el('div', { id: 'watch', role: 'dialog', 'aria-label': 'A lesson' }), tl = el('div', { class: 't' }), tally = el('span', { class: 'tally' }), lines = el('div', { 'aria-live': 'polite' }), qbox = el('div'), acts = el('div', { class: 'a' },
     el('button', { type: 'button', onclick: () => { if (L) L.skip = true; } }, 'Go on'),
+    el('button', { type: 'button', onclick: () => { G._seatFlip?.(); } }, 'Your eyes / the room (V)'),
     el('button', { type: 'button', onclick: () => stopLesson(G) }, 'Leave quietly (Esc)'));
   tl.append(o.title, tally); box.append(tl, lines, qbox, acts); document.body.append(box);
   const key = (e) => { if (e.code === 'Escape' && !G.ui.busy) { e.stopPropagation(); e.stopImmediatePropagation(); e.preventDefault(); G.input?.edge?.delete('Escape'); stopLesson(G); } };
@@ -140,7 +156,9 @@ export function stopLesson(G, quiet, done) {
   G.voices?.stop?.();
   window.removeEventListener('keydown', l.key, true); l.box?.remove();
   document.body.classList.remove('inclass', 'watching');
-  if (G.camRig.mode === 'shot') G.camRig.clearShot(quiet ? 0.01 : 0.5);
+  if (G._seatLook || G._seatFlip) { G._seatLook = null; G._seatFlip = null; }
+  G.camRig._resume = l.prevMode || 'third';
+  if (G.camRig.mode === 'shot') G.camRig.clearShot(quiet ? 0.01 : 0.5); else if (l.prevMode && G.camRig.mode !== l.prevMode) G.camRig.setMode(l.prevMode, 0.4);
   try { if (G.player.state === 'seat') G.player.stand(); else if (G.player.state === 'locked') G.player.state = 'walk'; } catch (e) { G.player.state = 'walk'; }
   for (const k of l.o.pupils || []) if (k.onAir) { k.onAir.look = null; k.onAir.talk = 0; }
   if (l.o.teacher?.onAir) { l.o.teacher.onAir.look = null; l.o.teacher.onAir.talk = 0; }
