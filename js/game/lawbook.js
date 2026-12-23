@@ -265,7 +265,7 @@ const listOf = (a) => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') +
 export function draftBill(C, r, opt = {}) {
   const W = worldNow(C); W.realmName = REALMS[W.realm] || 'the Reach';
   const recent = new Set([(C.s.bill?.kind), ...(C.s.hopper || []).map((h) => h.kind), ...(C.s.statute || []).slice(0, 6).map((x) => x.kind)].filter(Boolean));
-  const pool = KINDS.map((K) => ({ K, w: Math.max(0.05, K.when(W)) * (recent.has(K.k) ? 0.08 : 1) * (opt.kind && opt.kind !== K.k ? 0 : 1) + (opt.kind === K.k ? 100 : 0) }));
+  const pool = KINDS.map((K) => ({ K, w: Math.max(0.05, K.when(W)) * (recent.has(K.k) ? 0.08 : 1) * (opt.kind && opt.kind !== K.k ? 0 : 1) * (C.s.plank && C.s.day - C.s.plank.d < 21 && C.s.plank.kinds?.includes(K.k) ? 3 : 1) + (opt.kind === K.k ? 100 : 0) }));   // the party's chosen business comes up more often for three weeks
   let t = r() * pool.reduce((a, b) => a + b.w, 0), K = pool[0].K;
   for (const p of pool) { t -= p.w; if (t <= 0) { K = p.K; break; } }
   const P = K.make(r, W);

@@ -1,6 +1,8 @@
 // Forbes: the business daily, as the original had it. Markets, the floor, the street, the sounding, and the list of who
 // holds what. Written in the third person, as the papers are; it does not flatter anyone, you included.
 import { rng, el, hashStr } from '../util.js';
+import { SECTORS } from './economy.js';
+const await_sectors = () => SECTORS;
 const hash = (t) => Math.abs(hashStr(t));
 
 const coin = (v) => '\u00a4' + Math.round(v).toLocaleString('en-US');
@@ -32,11 +34,27 @@ export function forbesView(G, b) {
 
   // the list: who holds what, as near as the paper can work it out
   b.append(H('The Forbes list'));
-  const L = [];
-  for (const x of rows) if (x.chief) L.push({ n: x.chief, how: `chief of ${x.t}`, v: x.px * (900 + (hash('stake:' + x.chief) % 2400)) + x.rev * 2 - x.debt });
-  try { const B = s.biz?.shops || {}; let bz = 0; for (const k of Object.keys(B)) bz += (B[k].till || 0) + (B[k].level || 1) * 1200; const st = rows.reduce((a, x) => a + x.own * x.px, 0); L.push({ n: you, how: `purse, holdings${Object.keys(B).length ? ' and ' + Object.keys(B).length + ' businesses' : ''}`, v: (s.cash || 0) + st + bz, you: true }); } catch (e) { }
-  for (const p of (G.seed.people || []).filter((x) => /business|merchant|banker|shipping|owner|industr/i.test(x.bg || '')).slice(0, 6)) L.push({ n: p.name, how: `${p.bg}, ${p.state}`, v: 40000 + (hash('w:' + p.name) % 260000) });
+  const L = [], SEC = s.eco?.sec || {}, SD = await_sectors(G);
+  const pct = (v) => Math.round(v * 100) + '% of normal';
+  const driver = (k) => { const e = Object.entries(SD).filter(([, d]) => d.stock === k).map(([sk, d]) => ({ d, x: SEC[sk] })).filter((q) => q.x); if (!e.length) return '';
+    const q = e.sort((a, c) => Math.abs(c.x.out - 1) - Math.abs(a.x.out - 1))[0], o = q.x.out;
+    const why = { arms: 'the border is hot and the army buys everything the works can cast', farm: 'the harvest', mill: 'flour moves at any price', coal: 'the frost burns coal', ship: 'the realms are filling the ships', dock: 'the ships are in', fish: 'the fleet is out and the catch is good', mine: 'silver is dear', print: 'the country is reading the news' }[Object.keys(SD).find((sk) => SD[sk] === q.d)] || q.d.word;
+    return o > 1.15 ? `${q.d.t} run at ${pct(o)}: ${why}. Every share is worth more for it.` : o < 0.9 ? `${q.d.t} run at ${pct(o)}, and the share price feels it.` : `${q.d.t} run near normal (${pct(o)}).`; };
+  const origin = (n, t, st) => ['founded ' + t + ' in a rented shed and has never sold a controlling share', 'inherited the chair from a parent who built the first works, and has doubled it since', 'started as a clerk on the floor at nineteen and was chief by forty', 'bought ' + t + ' out of bankruptcy for a song, and the song has paid', 'married into the founding family and outlasted them all'][hash('origin:' + n) % 5];
+  const trend = (k) => { const ser = M[k]?.series || []; if (ser.length < 3) return ''; const a0 = ser[0], a1 = ser[ser.length - 1], d = a1 - a0; return Math.abs(d) < a0 * 0.01 ? 'The share has held level this fortnight.' : `The share has ${d > 0 ? 'risen' : 'fallen'} from ${coin(a0)} to ${coin(a1)} this fortnight.`; };
+  for (const x of rows) if (x.chief) { const sh = 900 + (hash('stake:' + x.chief) % 2400), stake = x.px * sh, v = stake + x.rev * 2 - x.debt;
+    L.push({ n: x.chief, how: `chief of ${x.t}`, v, story: [`${x.chief} ${origin(x.chief, x.t)}.`, `Holds ${sh.toLocaleString('en-US')} shares of ${x.t} at ${coin(x.px)}: ${coin(stake)}. Two years of the chief\u2019s pay and dividends: ${coin(x.rev * 2)}. Their share of the company\u2019s debts: \u2212${coin(x.debt).slice(1)}.`, driver(x.k), trend(x.k)].filter(Boolean) }); }
+  try { const B = s.biz?.shops || {}; let bz = 0; const parts = []; for (const k of Object.keys(B)) { const w = (B[k].till || 0) + (B[k].level || 1) * 1200; bz += w; parts.push(`${B[k].name || k} ${coin(w)}`); }
+    const hold = rows.filter((x) => x.own).sort((a, c) => c.own * c.px - a.own * a.px), st = hold.reduce((a, x) => a + x.own * x.px, 0);
+    L.push({ n: you, how: `purse, holdings${Object.keys(B).length ? ' and ' + Object.keys(B).length + (Object.keys(B).length === 1 ? ' business' : ' businesses') : ''}`, v: (s.cash || 0) + st + bz, you: true,
+      story: [`In the purse: ${coin(s.cash || 0)}.`, hold.length ? `Shares: ${coin(st)}, of which ${hold.slice(0, 3).map((x) => `${x.own} ${x.t} (${coin(x.own * x.px)})`).join(', ')}.` : 'No shares on the exchange.', parts.length ? `Businesses, valued at the till and the premises: ${parts.join(', ')}.` : 'No businesses of their own yet.', hold[0] ? driver(hold[0].k) : ''].filter(Boolean) }); } catch (e) { }
+  for (const p of (G.seed.people || []).filter((x) => /business|merchant|banker|shipping|owner|industr/i.test(x.bg || '')).slice(0, 6)) { const v = 40000 + (hash('w:' + p.name) % 260000), bg = p.bg || 'business';
+    const how = /bank/i.test(bg) ? `Lends to the farms and the shops of ${p.state}; the interest comes in whether the harvest does or not.` : /shipping/i.test(bg) ? `Owns hulls on the river and a share in the coastal trade out of ${p.state}.` : /merchant/i.test(bg) ? `Buys in bulk at the docks and sells across ${p.state}, a little dearer than they paid.` : `Runs a ${/small/i.test(bg) ? 'handful of shops' : 'concern'} in ${p.state}: the till, the premises and the goodwill of the street.`;
+    L.push({ n: p.name, how: `${bg}, ${p.state}`, v, story: [how, `Valued at ${coin(v)}, most of it in property in ${p.state} that would not sell quickly.`, `Out of work in the country: ${((E.unemp ?? 0.08) * 100).toFixed(1)}%. ${(E.unemp ?? 0.08) < 0.05 ? 'Busy streets, full tills.' : 'Thinner tills than last year.'}`] }); }
   L.sort((a, c) => c.v - a.v);
-  L.slice(0, 12).forEach((x, i) => b.append(el('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '10px', padding: '4px 0', borderBottom: '1px solid rgba(255,255,255,.07)', fontSize: '13px', fontWeight: x.you ? '600' : '400' } }, el('span', null, `${i + 1}. ${x.n}`, el('span', { style: { opacity: 0.65, fontSize: '12px' } }, ` \u00b7 ${x.how}`)), el('b', null, coin(Math.max(0, x.v))))));
+  b.append(el('p', { class: 'note', style: { fontSize: '12px', opacity: 0.7, margin: '0 0 6px' } }, 'Tap a name to see where the money comes from.'));
+  L.slice(0, 12).forEach((x, i) => { const d = el('details', { style: { padding: '4px 0', borderBottom: '1px solid rgba(255,255,255,.07)', fontSize: '13px' } });
+    d.append(el('summary', { style: { display: 'flex', justifyContent: 'space-between', gap: '10px', cursor: 'pointer', listStyle: 'none', fontWeight: x.you ? '600' : '400' } }, el('span', null, `${i + 1}. ${x.n}`, el('span', { style: { opacity: 0.65, fontSize: '12px' } }, ` \u00b7 ${x.how}`)), el('b', null, coin(Math.max(0, x.v)))));
+    const box = el('div', { style: { margin: '4px 0 4px 18px', fontSize: '12.5px', lineHeight: 1.45, opacity: 0.85 } }); for (const t of x.story || []) box.append(el('div', null, t)); d.append(box); b.append(d); });
   b.append(el('p', { class: 'note', style: { fontSize: '12px', opacity: 0.7, marginTop: '8px' } }, 'Estimates from shareholdings, filings and the tills. Nobody on the list agrees with their number.'));
 }

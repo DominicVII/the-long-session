@@ -119,7 +119,7 @@ export class Director {
       if ((s.kind === 'cabinet') && !this.G.isHead) continue;
       if (s.kind === 'hearing' && !['house', 'senate'].includes(this.G.career.s.office)) continue;
       if (s.kind === 'mydesk' && this.G.isHead) continue;
-      if (s.kind === 'caucus' && (!this.G.career.s.bill || this.G.career.s.whip?.result || this.G.career.s.flags?.caucusDay === this.G.career.s.day)) continue;   // a party meets on a bill still to be voted, once a day
+      if (s.kind === 'caucus' && (!['house', 'senate', 'sov'].includes(this.G.career.s.office) || this.G.career.s.flags?.caucusDay === this.G.career.s.day)) continue;   // a party meets once a day: on its bill, or on its own business
       best = s; bd = d;
     }
     if (!best && this.G.crowd?.ready && !this.G.car?.driving) { const p = this.G.crowd.nearest(pos); if (p) { p.persona ||= {}; return { kind: 'passer', ped: p, x: p.x, y: pos.y + 1, z: p.z, r: 2, label: 'Stop and talk' }; } }
