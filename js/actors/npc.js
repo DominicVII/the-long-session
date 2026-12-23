@@ -502,8 +502,11 @@ export class Cast {
           g: { work: { type: 'spot', key: 'work:' + i, ...workAt, enter }, lunch: cafe && sh !== cafe ? { type: 'spot', key: 'lunch:' + i, ...cafe.seat, x: cafe.seat.x + (i % 3) * 0.8, enter } : null,
             eve: eve ? { type: 'spot', key: 'eve:' + i, x: eve.x, y: eve.y, z: eve.z, yaw: eve.yaw ?? 0, enter, knot: eve.knot } : null, home: { type: 'spot', key: 'home:' + i, ...homeIn, enter }, bed: { type: 'gone', key: 'bed:' + i, exit: { x: hm.bed.x, y: hm.bed.y, z: hm.bed.z }, enter } }, eveWhat: eve?.what || 'at home' };
         const fmt = (h) => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
-        pt.role = `${trade} at ${sh.name}`; pt.lines = pt.lines || {};
-        pt.lines.bio = `${pt.name}, ${trade.toLowerCase()} at ${sh.name} in Esopus, ${fmt(st)} to ${fmt(en)}. Lives in ${n.job.home}. After work: ${n.job.eveWhat}.`;
+        // the first person on a shop's books owns it and keeps it themselves; anyone after is a hand they took on
+        const owner = !this.list.some((m) => m !== n && m.job?.place === sh.name && m.job.owner) && !['parish', 'townhall', 'union', 'campaign', 'counter'].includes(sh.kind);
+        if (owner) { n.job.owner = true; n.title = `Owns ${sh.name}`; }
+        pt.role = owner ? `${trade}, and owns ${sh.name}` : `${trade} at ${sh.name}`; pt.lines = pt.lines || {};
+        pt.lines.bio = `${pt.name}, ${owner ? 'owner of ' + sh.name + ', and behind its counter' : trade.toLowerCase() + ' at ' + sh.name} in Esopus, ${fmt(st)} to ${fmt(en)}. Lives in ${n.job.home}. After work: ${n.job.eveWhat}.`;
       }
     }
     for (let i = 0; i < 9; i++) {

@@ -27,7 +27,7 @@ export function townOf(G) {
   for (const sh of PL) {
     const k = sh.key; if (FIXED.test(sh.kind) || T.firms[k]) continue;
     if (Object.values(owned).some((o) => o.name === sh.name && o.kind === sh.kind)) continue;   // yours: business.js keeps its books
-    const keeper = G.cast?.list.find((n) => n.job?.place === sh.name);
+    const keeper = G.cast?.list.find((n) => n.job?.place === sh.name && n.job.owner) || G.cast?.list.find((n) => n.job?.place === sh.name);
     T.firms[k] = { key: k, kind: sh.kind, name: sh.name, owner: keeper?.name || null, open: true, health: 0.55 + (k.length * 7 % 10) / 25, since: s.day - 400, sign: null };
   }
   return T;

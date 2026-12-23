@@ -251,9 +251,11 @@ export async function enterShop(G, sp) {
     S.room.name = titleCase(name); S.room.sub = `${town} \u00b7 ${S.kind === 'cafe' ? 'open till late' : 'open'}`;
     G.teleport(S.door.x, S.door.y, S.door.z, 0);
     // the keeper behind the counter, and whoever else is in
-    const r = rng('inside:' + name + ':' + G.career.s.day), keeperName = keeperOf(G, name);
+    const r = rng('inside:' + name + ':' + G.career.s.day), keeperName = keeperOf(G, name), own = ownerOf(G, name);
     const put = (n, g) => { n.script = g; n.placeAt(g); visit.people.push(n); };
-    const k = G.cast.spawn({ id: 'shop:keeper', name: keeperName, title: `Keeps ${titleCase(name)}`, role: 'public', seed: Math.floor(r() * 90000) + 1000, look: null, party: 'IND', x: S.keeper.x, y: 0, z: S.keeper.z });
+    // the owner, the same person the town knows: their face, their name, their memory of you
+    const k = G.cast.spawn({ id: 'shop:keeper', name: keeperName, p: own?.p || undefined, title: own ? `Owns ${titleCase(name)}` : `Keeps ${titleCase(name)}`, role: 'public', seed: own?.seed ?? (1000 + [...String(name)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 89000, 7)), look: own?.look || null, tie: own?.tie, party: 'IND', x: S.keeper.x, y: 0, z: S.keeper.z });
+    if (own) { k.job = own.job; k.ownerOf = own; }
     put(k, { type: 'spot', key: 'shop:keeper', x: S.keeper.x, y: 0, z: S.keeper.z, yaw: S.keeper.yaw }); k.doing = 'behind the counter'; k.shopKeeper = true;
     const h = ((G.clock.minute % 1440) + 1440) % 1440 / 60, n = h < 8 || h > 20 ? 0 : 1 + Math.floor(r() * S.browse.length);
     for (let i = 0; i < n; i++) { const [bx, bz, yaw] = S.browse[i]; const c = G.cast.spawn({ id: 'shop:cust' + i, title: 'A customer', role: 'public', seed: Math.floor(r() * 90000) + 1000, look: null, party: 'IND', x: bx, y: 0, z: bz });
@@ -306,4 +308,8 @@ export async function exitShop(G) { await G.ui.fade(true, 350); leave(G); await 
 export const inShop = () => visit;
 const titleCase = (n) => String(n).toLowerCase().replace(/(^|[\s'&-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
 // the same keeper the counter talks with
-function keeperOf(G, nm) { return keeperName(nm, G.career.s.day); }
+// the shop's owner: a real townsperson who keeps it (whoever the town's books name), or, for a shop nobody in the cast
+// keeps, the name on the sign, the same every day
+function ownerOf(G, nm) { const f = Object.values(G.career.s.town?.firms || {}).find((x) => x.name === nm); const L = G.cast?.list || [];
+  return (f?.owner && L.find((n) => (n.p?.name || n.name) === f.owner && n.job)) || L.find((n) => n.job?.place === nm && n.job.owner) || null; }
+function keeperOf(G, nm) { const o = ownerOf(G, nm); return o ? (o.p?.name || o.name) : keeperName(nm, 0); }
