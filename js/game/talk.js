@@ -9,6 +9,7 @@ const oddsWord = (p) => p >= 0.7 ? 'likely' : p >= 0.5 ? 'fair odds' : p >= 0.32
 const shortBill = (b) => b.domain === 'public land' ? 'the land bill' : `the ${(b.domain || 'bill').replace(/^the /, '')} bill`;
 import * as PS from './psyche.js';
 import * as PE from './peoples.js';
+import * as CR from './craft.js';
 export { shortBill };
 
 export function roleLabel(G, n) {
@@ -97,6 +98,7 @@ async function converse(G, n) {
     if (n.role === 'press' && !s.asked['press:' + (n.id ?? n.name)]) ch.push({ t: `A line for your readers on ${shortBill(s.bill)}…`, k: 'press' });
     if ((n.role === 'public' || n.role === 'tourist') && !n.realm && !s.asked['hand:' + n.name]) ch.push({ t: 'Shake their hand.', k: 'hand' });   // from abroad: their own greeting did that
     for (const tp of topics.filter((x) => !asked.has(x.k)).slice(0, 3)) ch.push({ t: tp.q, k: 'topic', tp });
+    { const tk = CR.tradeOfNpc(n); if (tk && CR.BOOKS[tk] && !s.asked['craft:' + (n.id ?? n.name) + ':' + s.day]) ch.push({ t: `Teach me something about ${CR.lc(CR.BOOKS[tk].t)}.`, sub: CR.cap(CR.progress(G, tk)), k: 'craft', tk }); }
     if (p?.lines && (L.thought || L.now || L.want || L.hope) && said.size < 6) ch.push({ t: n.role === 'press' ? 'Off the record — how is it out there?' : 'What is on your mind?', k: 'mind' });
     if (p?.life && (p.life.team || p.life.music) && !s.talked[n.id + ':life']) ch.push({ t: smallTalkQ(p.life), k: 'life' });
     try { for (const c of (G.court?.courtChoices?.(G, n, p) || [])) ch.push(c); } catch (e) { }
@@ -127,6 +129,7 @@ async function converse(G, n) {
     const k = ch[i].k;
     if (k === 'topic') { const tp = ch[i].tp; asked.add(tp.k); PS.notice(G, n, PS.PERSONAL.has(tp.k) ? 'person' : tp.k === 'bill' ? 'vote' : 'person'); logTalk(G, n, tp.k, tp.q); youSaid = `You: ${tp.q}`; if (n.id != null && !s.talked[n.id + ':t:' + tp.k + ':' + s.day]) { s.talked[n.id + ':t:' + tp.k + ':' + s.day] = 1; C.bumpRel(n.id, 1); }
       if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks you: "${tp.q}" Answer in your own voice, two to four sentences. What you would say, from your own life: ${tp.a}`, fb: tp.a }; line = '\u2026'; } else line = speak(n, tp.a); continue; }
+    if (k === 'craft') { s.asked['craft:' + (n.id ?? n.name) + ':' + s.day] = 1; youSaid = null; PS.notice(G, n, 'person'); line = speak(n, await CR.teachOne(G, n, ch[i].tk, name, role)); if (n.id != null) C.bumpRel(n.id, 1); continue; }
     if (k === 'answer') { youSaid = `You: ${ch[i].t}`; line = speak(n, PS.testReply(G, n, ch[i].a)); continue; }
     if (k === 'bye') { const bye = farewell(n); speak(n, bye); ui.say({ name, role, rel: header(), line: bye, choices: [] }); await waitShort(G, 900); return; }
     if (k === 'mind') { PS.notice(G, n, 'person'); const told = lineOf('thought', 'now', 'want', 'hope', 'vision'); const mm = p && M ? M.of(p) : null; const fb = told || (mm && (mm.thoughts[0]?.t || mm.brain.inner)) || 'Nothing I would say in a hallway, sir.'; if (p && M) M.train(p, { intent: 'question', aboutThem: true }); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks what is on your mind. Tell them, honestly and in your own voice, in two to four sentences.`, fb }; line = '\u2026'; } else line = speak(n, fb); continue; }

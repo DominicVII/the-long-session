@@ -489,7 +489,7 @@ function pressQuestions(G) {
     ] });
   }
   const opened = C.goal('cabinet')?.done;
-  Q.push({ topic: 'bread', q: `Bread is ¤${s.bread.toFixed(2)} a loaf${W.ration ? ', and the ration holds' : ''}. When does it come down?`, a: [
+  Q.push({ topic: 'bread', q: `Bread is ƒ${s.bread.toFixed(2)} a loaf${W.ration ? ', and the ration holds' : ''}. When does it come down?`, a: [
     !opened ? { t: 'I am opening the grain reserve.', sub: 'A promise: kept if the cabinet opens it today', pk: 'reserve', promise: 'I am opening the grain reserve', fx: (C2) => C2.nudge('mood', 0.6) }
       : { t: 'It is coming down. Watch the price.', sub: 'Reassuring: approval', fx: (C2) => C2.nudge('approval', 0.3, 0, 100) },
     { t: `When ${REALMS.pale} stops buying everything.`, sub: 'Blunt: the country frets', fx: (C2) => C2.nudge('mood', -0.3) },
@@ -758,8 +758,8 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
     economy(b) { import('./economy.js').then((m) => m.economyView(G, b, () => redrawPc?.())); },
     money(b) {
       try { for (const x of bizBlock(G, head, item)) b.append(x); } catch (e) { console.warn(e); }
-      b.append(head('Your purse'), item(null, `\u00a4${Math.round(s.cash).toLocaleString()}`, 'Guilders in your own pocket, for bread, a loaf at Market Row, a coat.'),
-        head('The Republic'), item(null, `Treasury \u00a4${Math.round(s.money.treasury).toLocaleString()}`, 'What the state holds. Relief, the grain reserve and bargains with the realms are paid from it.'),
+      b.append(head('Your purse'), item(null, `\u0192${Math.round(s.cash).toLocaleString()}`, 'Guilders in your own pocket, for bread, a loaf at Market Row, a coat.'),
+        head('The Republic'), item(null, `Treasury \u0192${Math.round(s.money.treasury).toLocaleString()}`, 'What the state holds. Relief, the grain reserve and bargains with the realms are paid from it.'),
         item(null, `Price index ${Number(s.money.index).toFixed(1)}`, 'One hundred was the first day of the Republic.'),
         item(null, `Bread ${Number(s.bread).toFixed(2)} a loaf`, 'Storm, flood, the ration and grain sold abroad all move it. People count it every morning.'),
         head('The realms'));

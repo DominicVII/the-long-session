@@ -291,7 +291,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223cw'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223cx'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -758,7 +758,7 @@ async function boot() {
     if (rk !== lastRoom) { lastRoom = rk; placeN.textContent = G.room?.name || ''; placeS.textContent = G.room?.sub || ''; const pl = $('#place'); pl.classList.remove('show'); void pl.offsetWidth; if (G.room) pl.classList.add('show'); }
     // the numbers that matter
     const c = G.career.house.count();
-    const stats = [['Approval', Math.round(s.approval) + '%'], ['The country', (s.mood > 0 ? '+' : '') + s.mood.toFixed(1)], ['Standing', Math.round(s.standing)], s.whip.result ? ['The vote', `${s.whip.result.aye}–${s.whip.result.no}`] : ['Whip', `${c.aye} / ${c.need}`], ['Purse', '¤' + Math.round(s.cash).toLocaleString('en-US'), 'wide'], ['Bread', s.bread.toFixed(2), 'wide']];
+    const stats = [['Approval', Math.round(s.approval) + '%'], ['The country', (s.mood > 0 ? '+' : '') + s.mood.toFixed(1)], ['Standing', Math.round(s.standing)], s.whip.result ? ['The vote', `${s.whip.result.aye}–${s.whip.result.no}`] : ['Whip', `${c.aye} / ${c.need}`], ['Purse', 'ƒ' + Math.round(s.cash).toLocaleString('en-US'), 'wide'], ['Bread', s.bread.toFixed(2), 'wide']];
     const sk = JSON.stringify(stats);
     if (sk !== statKey) { statKey = sk; clear(trEl); for (const [k, v, cls] of stats) trEl.append(el('span', { class: cls || null }, k), el('b', { class: cls || null }, String(v))); }
     // today

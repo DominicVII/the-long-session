@@ -99,12 +99,12 @@ async function change(F, r, notes) {
   for (let k = 0; k < 4; k++) {
     F.stage.innerHTML = '';
     let q, right;
-    if (notes) { const bills = Array.from({ length: 4 + Math.floor(r() * 5) }, () => [1, 5, 10, 20][Math.floor(r() * 4)]); right = bills.reduce((a, b) => a + b, 0); q = `A bundle of notes: ${bills.map((b) => '\u00a4' + b).join(', ')}. How much is it?`; }
-    else { const price = Math.round((1 + r() * 14) * 4) / 4, paid = price < 5 ? 5 : price < 10 ? 10 : 20; right = Math.round((paid - price) * 100) / 100; q = `It comes to \u00a4${price.toFixed(2)}. They hand you \u00a4${paid}. Their change?`; }
+    if (notes) { const bills = Array.from({ length: 4 + Math.floor(r() * 5) }, () => [1, 5, 10, 20][Math.floor(r() * 4)]); right = bills.reduce((a, b) => a + b, 0); q = `A bundle of notes: ${bills.map((b) => '\u0192' + b).join(', ')}. How much is it?`; }
+    else { const price = Math.round((1 + r() * 14) * 4) / 4, paid = price < 5 ? 5 : price < 10 ? 10 : 20; right = Math.round((paid - price) * 100) / 100; q = `It comes to \u0192${price.toFixed(2)}. They hand you \u0192${paid}. Their change?`; }
     const opts = new Set([right]); while (opts.size < 4) { const o = Math.round((right + (Math.floor(r() * 7) - 3) * (notes ? 5 : 0.25)) * 100) / 100; if (o > 0) opts.add(o); }
     const L = [...opts].sort(() => r() - 0.5);
-    const pickd = await new Promise((done) => F.stage.append(el('div', { style: { fontSize: '16px', textAlign: 'center' } }, q), el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' } }, ...L.map((o) => btn('\u00a4' + o.toFixed(2), () => done(o))))));
-    const acc = pickd === right ? 1 : 0; out.push(acc); F.score.textContent = acc ? 'Right.' : `Wrong: it was \u00a4${right.toFixed(2)}.`;
+    const pickd = await new Promise((done) => F.stage.append(el('div', { style: { fontSize: '16px', textAlign: 'center' } }, q), el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' } }, ...L.map((o) => btn('\u0192' + o.toFixed(2), () => done(o))))));
+    const acc = pickd === right ? 1 : 0; out.push(acc); F.score.textContent = acc ? 'Right.' : `Wrong: it was \u0192${right.toFixed(2)}.`;
     await sleep(700);
   }
   return out;
@@ -140,8 +140,11 @@ export async function lendHand(G, kind, keeper, shopName) {
   } finally { F.box.remove(); G.activity = null; }
   const q = acc.reduce((a, b) => a + b, 0) / Math.max(1, acc.length), tip = Math.round(q * 4 * 100) / 100;
   F0[shopName] = today; s.cash = (s.cash || 0) + tip; G.clock.minute += 45;
-  const line = q > 0.8 ? `\u201cYou have done this before.\u201d ${keeper} presses \u00a4${tip.toFixed(2)} into your hand and will not hear otherwise.` : q > 0.45 ? `\u201cNot bad at all.\u201d ${keeper} gives you \u00a4${tip.toFixed(2)} from the till.` : `${keeper} laughs. \u201cStick to the capital.\u201d \u00a4${tip.toFixed(2)} for your trouble, and a coffee.`;
+  // and before you go, the keeper shows you one thing of the trade, and asks for it back
+  try { const CRm = await import('./craft.js'), tk = CRm.tradeOfShop(kind);
+    if (tk) { const r = await CRm.session(G, tk, { name: keeper, role: shopName, count: 1, inline: true, goal: false, intro: 'Before you go, one thing every hand in here knows.' }); if (r?.last) await G.ui.say({ name: keeper, role: shopName, line: r.last, choices: [{ t: 'I will remember it.' }] }); } } catch (e) { console.warn('craft', e); }
+  const line = q > 0.8 ? `\u201cYou have done this before.\u201d ${keeper} presses \u0192${tip.toFixed(2)} into your hand and will not hear otherwise.` : q > 0.45 ? `\u201cNot bad at all.\u201d ${keeper} gives you \u0192${tip.toFixed(2)} from the till.` : `${keeper} laughs. \u201cStick to the capital.\u201d \u0192${tip.toFixed(2)} for your trouble, and a coffee.`;
   await G.ui.say({ name: keeper, role: shopName, line, choices: [{ t: 'Good day.' }] }); G.ui.endTalk?.();
   try { const SL = await import('./streetlife.js'); SL.deed?.(G, SL.townHere(G) || 'Esopus', 'helped behind the counter', q > 0.6 ? 2 : 1); } catch (e) { }
-  G.career.log(`You lent a hand at ${shopName}: ${q > 0.8 ? 'very well' : q > 0.45 ? 'well enough' : 'badly'}, for \u00a4${tip.toFixed(2)}.`, 'town');
+  G.career.log(`You lent a hand at ${shopName}: ${q > 0.8 ? 'very well' : q > 0.45 ? 'well enough' : 'badly'}, for \u0192${tip.toFixed(2)}.`, 'town');
 }

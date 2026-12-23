@@ -54,7 +54,7 @@ const RATE = 840 / 8100, DAY0 = 17 * 60, KICK0 = 18 * 60, GAP = 9;
 const LIVE0 = KICK0;
 const fmtM = (mm) => { const h = Math.floor(mm / 60), x = Math.round(mm % 60); return `${((h + 11) % 12) + 1}:${String(x).padStart(2, '0')} ${h >= 12 ? 'pm' : 'am'}`; };
 const isLive = (M, m) => !!M && !M.done && m >= M.at && m < M.end;
-const fmt = (n) => '\u00a4' + Math.round(n).toLocaleString('en-US');
+const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 
 // ---- the sides
 export function lg(G) {

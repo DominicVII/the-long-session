@@ -90,7 +90,7 @@ export async function cinemaScene(G, sp) {
   if (!F.length) make(G);
   const now = F[0], shows = [14 * 60, 17 * 60 + 30, 20 * 60 + 30], next = shows.find((x) => x >= m - 20);
   if (!now) { ui.toast('Cinema Rex is dark this week.'); return; }
-  const price = 2, ch = [{ t: `Buy a ticket for \u201c${now.t}\u201d (\u00a4${price})`, sub: next != null ? `${now.g}. The ${next >= 20 * 60 ? 'evening' : next >= 17 * 60 ? 'early evening' : 'matinee'} show` : 'The last show has gone in', k: 'see' }];
+  const price = 2, ch = [{ t: `Buy a ticket for \u201c${now.t}\u201d (\u0192${price})`, sub: next != null ? `${now.g}. The ${next >= 20 * 60 ? 'evening' : next >= 17 * 60 ? 'early evening' : 'matinee'} show` : 'The last show has gone in', k: 'see' }];
   if (F[1]) ch.push({ t: `Last week\u2019s: \u201c${F[1].t}\u201d`, sub: 'Still showing at the late matinee', k: 'old' });
   ch.push({ t: 'Read the posters' }, { t: 'Leave' });
   const i = await ui.say({ name: 'Cinema Rex', role: `${STUDIO} \u00b7 Quay Avenue`, line: `\u201c${now.t}\u201d, ${now.g}. ${now.p} The usher looks you over and goes back to his paper.`, choices: ch });

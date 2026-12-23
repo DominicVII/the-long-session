@@ -7,7 +7,7 @@
 // same pay, and do it shift by shift.
 import { rng, bus, clamp, el, lastName, firstName } from '../util.js';
 
-const fmt = (n) => '\u00a4' + Math.round(n).toLocaleString('en-US');
+const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 const yearDays = (G) => (G.seed.termLength || 52) / 2;
 const ESOPUS_STATE = 'Nieuw Oranje';
 
@@ -97,12 +97,16 @@ function yearTurns(G) {
 }
 
 // ---------------------------------------------------------------- work, out of office
+const pick0 = (a) => a[Math.floor(Math.random() * a.length)];
 const people = (G) => (G.cast?.list || []).filter((n) => n.wset === 'esopus' && n.job && n.name);
 // a shift: three things happen, each from the work and the town as it is today, and you choose what to do
-export async function shift(G, kind) {
+export async function shift(G, kind, opt = {}) {
   const s = G.career.s, C = G.career, F = folkOf(G), ui = G.ui, J = (F.work ||= {})[kind] ||= { shifts: 0, up: { constable: ['Constable', 'Sergeant', 'Inspector'], trooper: ['Trooper', 'Corporal', 'Lieutenant'], mechanic: ['Mechanic', 'Head mechanic', 'Partner in the garage'] }[kind] || ['Hand', 'Senior hand', 'Manager'] }, r = rng('shift:' + s.day + ':' + F.shifts), P = people(G);
   const who = () => P[Math.floor(r() * P.length)]?.name || 'a stranger', bread = Number(s.bread || 2.6).toFixed(2);
-  const rank = J.up[Math.min(J.up.length - 1, Math.floor((J.shifts || 0) / 12))];
+  // promotion wants both: the shifts served (twelve to a step) and the trade known (journeyman, then master)
+  const CRm = await import('./craft.js').catch(() => null), tk = CRm ? (opt.shopKind ? CRm.tradeOfShop(opt.shopKind) : CRm.tradeOfCalling(kind)) : null;
+  if (J.made == null) J.made = Math.min(J.up.length - 1, Math.floor((J.shifts || 0) / 12));   // what was earned before the trade was counted stays earned
+  const rank = J.up[J.made];
   let pay = 0, rep = 0, log = [];
   const EV = {
     constable: [
@@ -132,12 +136,15 @@ export async function shift(G, kind) {
     const k = await ui.say({ name: rank, role: kind === 'trooper' ? 'The state road out of Esopus' : kind === 'mechanic' ? 'The garage behind the ironmonger\u2019s' : 'Esopus', line: e.line, choices: e.ch.map((c) => ({ t: c[0] })) });
     const c = e.ch[k] || e.ch[0]; rep += c[1]; if (c[2]) { if (kind === 'trooper' || kind === 'constable') { s.money = s.money || {}; s.money.treasury = (s.money.treasury || 0) + c[2]; } else pay += c[2]; } log.push(c[3]);
   }
+  // between the calls, the work itself: whoever is over you shows you something of the trade, and asks for it after
+  if (tk && CRm?.BOOKS[tk]) try { await CRm.session(G, tk, { count: 2, goal: false, role: kind === 'trooper' ? 'The state road out of Esopus' : kind === 'mechanic' ? 'The garage behind the ironmonger\u2019s' : 'Esopus', intro: pick0(['Between calls, then.', 'Before the next one comes in.', 'While it is quiet.']) }); } catch (e) { console.warn('craft', e); }
   ui.endTalk();
   J.shifts = (J.shifts || 0) + 1; F.shifts++; F.rep = clamp((F.rep || 0) + rep, -50, 50); J.lastDay = s.day;
   if (pay) s.cash = (s.cash || 0) + pay; C.done('c:calls');
-  const rank2 = J.up[Math.min(J.up.length - 1, Math.floor(J.shifts / 12))];
+  const served = Math.min(J.up.length - 1, Math.floor(J.shifts / 12)), knows = tk && CRm ? CRm.rankOf(G, tk).i : J.up.length - 1;
+  J.made = Math.max(J.made, Math.min(served, knows)); const rank2 = J.up[J.made], held = served > J.made ? ` The time is served for ${J.up[J.made + 1].toLowerCase()}; the trade is not known well enough yet.` : '';
   C.log(`The day\u2019s calls as ${rank.toLowerCase()}: ${log.join(' ')}${pay ? ` Extra work paid ${fmt(pay)}.` : ''}`, 'work');
-  ui.toast(`The day\u2019s calls are done.${pay ? ` Extra work paid ${fmt(pay)}.` : ''}${rank2 !== rank ? ` You are made ${rank2}.` : ''}`, '', 4200);
+  ui.toast(`The day\u2019s calls are done.${pay ? ` Extra work paid ${fmt(pay)}.` : ''}${rank2 !== rank ? ` You are made ${rank2}.` : held}`, '', 4200);
   if (rank2 !== rank) C.wire(`${G.seed.you.name}, once in office, is made ${rank2.toLowerCase()} in Esopus.`, 'The Esopus Courier');
 }
 // ---------------------------------------------------------------- the ballot: the whole country, only the seats that are up

@@ -3,6 +3,7 @@
 // Most can be done again tomorrow; the small purchases any time you can pay for them.
 import { clamp, bus } from '../util.js';
 import { ownerActs, ownsHere } from './business.js';
+import * as CR from './craft.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -159,6 +160,18 @@ function acts(G, kind, name) {
     default:
       add({ t: 'Ask what they need', min: 15, daily: true, run: () => { approval(0.5); return 'They tell you, plainly. You write it down.'; } });
   }
+  // the trade itself: your shift, if this is where you work; otherwise a stretch behind the counter learning it
+  try {
+    const tk = kind === 'wharf' ? (CR.tradeOfCalling(G.seed.you.calling) === 'dock' ? 'dock' : 'exchange') : CR.tradeOfShop(kind), wk = (s.goals || []).find((g) => g.craft && g.craft === tk);
+    if (tk && CR.BOOKS[tk]) {
+      const B = CR.BOOKS[tk], rk = CR.rankOf(G, tk), mine = !!wk && s.office === 'none' && [].concat(wk.at).some((a) => a === 'shop:' + kind || a === 'district');
+      const keeper = G.cast?.list?.find((n) => n.job?.place === name && n.state !== 'gone') || null, first = keeper?.p?.name?.split(' ')[0];
+      const act = { t: mine ? 'Work your shift' : `Learn the trade from ${first || 'the keeper'}`, sub: `${B.t}: ${rk.t.toLowerCase()} \u00b7 ${CR.progress(G, tk)}${mine ? '' : ' \u00b7 no pay, only the knowing'}`,
+        off: mine && wk.done ? 'Today\u2019s shift is done.' : CR.workedToday(G, tk) ? 'You have worked at it today. Come back tomorrow.' : '',
+        run: async () => { const r = await CR.session(G, tk, { n: keeper, count: mine ? 4 : 3, goal: mine }); return r ? `${r.right} of ${r.total} right${r.stopped ? ', and you left it there' : ''}. ${r.up ? `You are a ${r.rank.t.toLowerCase()} ${B.one} now.` : `${CR.cap(CR.progress(G, tk))}.`}` : 'Another time, then.'; } };
+      if (mine) A.unshift(act); else A.push(act);
+    }
+  } catch (e) { console.warn('craft', e); }
   // the business side: your own shop's till and books first; any other shop can be bought
   const O = []; try { ownerActs(G, kind, name, (o) => O.push(o)); } catch (e) { console.warn('business', e); }
   return ownsHere(G, kind, name) ? [...O, ...A] : [...A, ...O];
