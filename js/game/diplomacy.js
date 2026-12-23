@@ -125,7 +125,9 @@ function dipDay(G) {
     // talks going on: a meeting today?
     const q = R.issue;
     if (q && s.day >= q.next) {
-      if (canTreat(G)) s.events.push({ key: 'reach', realm: k, t: `${q.rounds ? 'Talks resume' : 'A delegation'} from ${REALMS[k]}: ${q.t.toLowerCase()}`, d: q.ask, hour: 18, room: 'exec', by: 'The Foreign advisor', state: 'pending' });
+      // one delegation an hour: the first at six, the next earlier in the afternoon, never two at once
+      const taken = new Set((s.events || []).filter((e) => e.state !== 'done' && e.state !== 'missed').map((e) => e.hour)), hour = [18, 16, 17, 15, 19, 14].find((h) => !taken.has(h)) ?? 18;
+      if (canTreat(G)) s.events.push({ key: 'reach', realm: k, t: `${q.rounds ? 'Talks resume' : 'A delegation'} from ${REALMS[k]}: ${q.t.toLowerCase()}`, d: q.ask, hour, room: 'exec', by: 'The Foreign advisor', state: 'pending' });
       else execTalks(G, k);   // the head of the government handles it; you read about it
     }
   }

@@ -236,9 +236,10 @@ export function morningVoices(G) {
 export function journalDay(G, day) {
   const C = G.career, s = C.s, done = (s.goals || []).filter((g) => g.done).map((g) => g.t.replace(/\s*\(.*$/, '').toLowerCase()), left = (s.goals || []).filter((g) => !g.done).length;
   const E = s.eco || {}, bread = E.bread ?? s.bread;
-  const parts = [done.length ? `Did what the day asked: ${done.slice(0, 3).join('; ')}${done.length > 3 ? ', and more' : ''}.` : 'The day got away from me.', left ? `${left} thing${left > 1 ? 's' : ''} left undone.` : 'Nothing left undone.'];
+  const parts = [done.length ? `Did what the day asked: ${done.slice(0, 3).join('; ')}${done.length > 3 ? ', and more' : ''}.` : left ? 'The day got away from me.' : 'A day with nothing on the list.', left ? `${left} thing${left > 1 ? 's' : ''} left undone.` : done.length ? 'Nothing left undone.' : ''].filter(Boolean);
   if (bread != null) parts.push(`Bread at \u0192${Number(bread).toFixed(2)}${E.unemp != null ? `, ${Math.round(E.unemp * 100)} in a hundred out of work` : ''}.`);
-  if (s.dip?.news?.[0]) parts.push(String(s.dip.news[0]));
+  // the news from abroad, if it was that day's (the line is written as the next morning starts)
+  const dn = (s.dip?.news || []).find((x) => String(x).startsWith(`Day ${day - 1}:`)); if (dn) parts.push(String(dn));
   s.journal.unshift({ day: day - 1, at: 'evening', t: parts.join(' '), auto: true }); if (s.journal.length > 220) s.journal.length = 220;
 }
 

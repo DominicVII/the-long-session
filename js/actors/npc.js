@@ -2,7 +2,7 @@
 // navigation graph, polite avoidance, seats, knots of conversation, greetings and levels of detail;
 // and a seated House that fills for the five o'clock vote.
 import * as THREE from 'three';
-import { buildCharacter, characterGeometry, characterMaterial, randomLook, pinFor } from './rig.js';
+import { buildCharacter, characterGeometry, characterMaterial, randomLook, pinFor, fitLook } from './rig.js';
 // what townspeople put on in the morning is their own affair: most are not in suits. Shirtsleeves and a pair of
 // work trousers, a knit jumper, a waistcoat; a blouse and a coloured skirt; now and then someone in their good suit.
 function streetLook(L, seed) {
@@ -363,7 +363,7 @@ export class Cast {
   // ---- who is in the building, and where they belong
   roster() {
     const S = this.seed, cap = this.cap, seats = cap.seats, R = rng(5410);
-    const add = (d) => { const n = new NPC(this, d); this.list.push(n); if (d.id != null) this.byId.set(d.id, n); return n; };
+    const add = (d) => { if (d.look && d.name) fitLook(d.look, d.name); const n = new NPC(this, d); this.list.push(n); if (d.id != null) this.byId.set(d.id, n); return n; };
     const knot = (x, y, z) => { const k = { x, y, z, members: new Set(), speaker: null, t: 0 }; this.knots.push(k); return k; };
     const knotSpot = (k, i, n) => { const a = (i / Math.max(1, n)) * Math.PI * 2 + (k.x * 0.37 % 1), rr = n <= 2 ? 0.6 : 0.72; const x = k.x + Math.sin(a) * rr, z = k.z + Math.cos(a) * rr; return { type: 'spot', key: 'k' + this.knots.indexOf(k) + ':' + i, x, y: k.y, z, yaw: Math.atan2(k.x - x, k.z - z), knot: k }; };
     const seatGoal = (s) => (s ? { type: 'seat', key: 'seat:' + (s.id || (s.x.toFixed(1) + ',' + s.z.toFixed(1))), seat: s } : null);
@@ -648,6 +648,7 @@ export class Cast {
   // someone new for a scene (a delegation); they keep to their script until removed
   spawn(d) {
     const look0 = d.look || randomLook(d.seed ?? 1); if (!d.p && this.person) { d = { ...d, p: this.person(d.id ?? ('spawn:' + (d.seed ?? d.name)), d.title || d.role || 'A caller', look0, null, null) }; if (d.name && !/^(a|an|the)\b/i.test(d.name)) d.p.name = d.name; else d = { ...d, name: d.p.name }; }
+    if (d.name) fitLook(look0, d.name);
     const n = new NPC(this, { gait: 0.5, tie: 0x2a2d33, ...d, look: look0 });
     n.homeGoal = { type: 'gone', key: 'gone' }; this.list.push(n); if (d.id != null) this.byId.set(d.id, n);
     return n;

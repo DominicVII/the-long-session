@@ -2,7 +2,7 @@
 // the map with waypoints, the car service and the statute book. Tab opens it; Tab or Esc puts it away.
 import { holdScroll } from './keepscroll.js';
 import { $, el, clear, clamp, bus, sleep, fmtTime, dateOf, lastName } from '../util.js';
-import { REALMS } from '../game/state.js';
+import { REALMS, actsOf } from '../game/state.js';
 import { phoneOdds, phoneWhip, oddsWord, relWord, shortBill } from '../game/talk.js';
 import { drawWorld, worldPick } from './minimap.js';
 import { marketView } from '../game/market.js';
@@ -361,6 +361,14 @@ export class Phone {
     if (g('cabinet')) rows.push({ h: 8.5, span: 'any time before the vote', t: 'Convene the cabinet', done: g('cabinet').done, where: 'The Cabinet Room' });
     if (g('press')) rows.push({ h: 9, span: '9:00 am – 8:00 pm, not during the vote', t: 'Take questions in the Press Room', done: g('press').done, where: 'The Press Room' });
     if (g('mail')) rows.push({ h: 9.5, span: 'any time', t: `Clear your inbox (${this.C.unread()} waiting)`, done: g('mail').done, where: 'Your phone' });
+    // everything else on today's list, as the diary in the Staff Room has it (the vote and the trip have their own rows)
+    const roomName = (k) => (k ? G.B?.rooms?.find((r) => r.key === k)?.name || '' : '');
+    s.goals.filter((x) => !['desk', 'cabinet', 'press', 'mail', 'vote', 'svote', 'visit', 'esopus'].includes(x.key)).forEach((x, i) => rows.push({ h: 10 + i * 0.01, span: 'any time', t: x.t, done: x.done, where: roomName(x.room) }));
+    // the sittings and committees of the day ahead, as the morning card has them, and whether you are on your way to each
+    const ahead = this._ahead?.day === s.day ? this._ahead.list : null;
+    if (!ahead && !this._aheadP) this._aheadP = import('../game/week.js').then((m) => m.dayAhead(G)).then((list) => { this._ahead = { day: s.day, list }; }).catch(() => { this._ahead = { day: s.day, list: [] }; }).finally(() => { this._aheadP = null; if (b.isConnected) this.render(); });
+    const att = s.attend?.day === s.day ? s.attend.list : [], going = (x) => att.some((a) => a.room === x.room && a.h === x.h);
+    for (const x of ahead || []) if (!/votes on/.test(x.t) && !(x.room === 'cabinet' && g('cabinet'))) rows.push({ h: x.h, fixed: true, span: hr(x.h), t: x.t + (x.yours ? ' (your committee)' : ''), where: x.room === 'committee' ? 'The Committee Room' : roomName(x.room), sitting: x, going: going(x) });
     for (const e of s.events) rows.push({ ev: e, fixed: true, h: e.hour ?? 12, span: hr(e.hour ?? 12), t: e.t, sub: e.d, done: e.state === 'done', missed: e.state === 'missed', where: e.room === 'district' ? 'Esopus, by the River Road' : e.room === 'exec' ? 'Your office' : '' , by: e.by });
     if (s.bill) rows.push({ fixed: true, h: s.bill.voteHour, span: hr(s.bill.voteHour), t: `The House votes on the ${s.bill.title}`, sub: s.whip.result ? `It ${s.whip.result.passed ? 'passed' : 'failed'}, ${s.whip.result.aye} to ${s.whip.result.no}.` : 'Members take their seats from half past four.', done: !!s.whip.result, where: 'The House Floor' });
     if (s.election) { const left = s.election.day - s.day; if (left <= 14) rows.push({ fixed: left === 0, h: left === 0 ? 20 : 23, span: left === 0 ? 'tonight' : `in ${left} day${left === 1 ? '' : 's'}`, t: `Election${s.running ? ': you stand for ' + ({ sov: 'the chair', house: 'the House', senate: 'the Senate', gov: 'governor' }[s.running.office]) : ''}`, sub: 'Every office is decided. File and campaign from H \u2192 Career.' }); }
@@ -390,8 +398,14 @@ export class Phone {
         el('div', { class: 'h', style: { textDecoration: r.done ? 'line-through' : 'none' } }, r.t),
         r.sub && !r.ctx ? el('div', null, r.sub) : null,
         r.ctx?.length ? el('details', { style: { margin: '4px 0' } }, el('summary', { style: { cursor: 'pointer', color: 'var(--gold2)', fontSize: '13px' } }, 'What this is about'), ...r.ctx.map((t) => el('p', { style: { margin: '6px 0 0', fontSize: '14px', lineHeight: '1.45' } }, t))) : null,
-        el('div', { class: 'm', style: { color: r.done ? '#8fd19e' : r.missed || late ? '#f0a08c' : 'var(--dim)' } }, r.done ? 'Done' : r.missed ? 'Missed' : late ? 'The hour has passed' : 'Open'),
-        r.ev && r.ev.state === 'pending' && r.ev.key === 'reach' && G.isHead !== false ? el('div', { class: 'acts' }, el('button', { class: 'btn small', onclick: () => { G.director.early('reach'); this.close(); } }, 'Send for them now')) : r.ev && r.ev.state === 'pending' && (r.ev.key === 'visit' || r.ev.key === 'esopus') ? el('div', { class: 'm' }, 'Go early if you like: the trip begins when you reach Esopus.') : null));
+        el('div', { class: 'm', style: { color: r.done ? '#8fd19e' : r.missed || late ? '#f0a08c' : r.going ? 'var(--gold2)' : 'var(--dim)' } }, r.done ? 'Done' : r.missed ? 'Missed' : late ? 'The hour has passed' : r.sitting ? (r.going ? 'On your list: you will be brought there ten minutes before' : 'Not on your list: you can still walk in') : 'Open'),
+        r.sitting && !late && r.h * 60 > now ? el('div', { class: 'acts' }, el('button', { class: 'btn small', onclick: () => {
+          if (s.attend?.day !== s.day) s.attend = { day: s.day, list: [] };
+          const L = s.attend.list, i = L.findIndex((a) => a.room === r.sitting.room && a.h === r.sitting.h);
+          if (i >= 0) L.splice(i, 1); else L.push({ room: r.sitting.room, h: r.sitting.h, t: r.sitting.t });
+          this.render();
+        } }, r.going ? 'Take it off my list' : 'Bring me there')) : null,
+        r.ev && r.ev.state === 'pending' && r.ev.key === 'reach' && G.isHead !== false ? el('div', { class: 'acts' }, el('button', { class: 'btn small', onclick: () => { G.director.early('reach', r.ev.realm || 'reach'); this.close(); } }, 'Send for them now')) : r.ev && r.ev.state === 'pending' && (r.ev.key === 'visit' || r.ev.key === 'esopus') ? el('div', { class: 'm' }, 'Go early if you like: the trip begins when you reach Esopus.') : null));
     }
     if ((s.hopper || []).length) {
       b.append(el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'Coming to the floor'));
@@ -432,8 +446,8 @@ export class Phone {
   }
   app_record(b) {
     const s = this.C.s, seed = this.G.seed;
-    const all = [...s.statute, ...(seed.lastActs || []).map(a => ({ title: a.title, day: a.day, fate: a.signed ? 'signed' : 'vetoed' })), ...(seed.statute || [])];
-    b.append(el('p', { class: 'note', style: { margin: '0 0 8px' } }, `${(seed.lawCount || 0) + s.statute.filter(x => x.fate === 'signed').length} laws carry your signature.`));
+    const mine = actsOf(s.statute), all = [...mine, ...(seed.lastActs || []).map(a => ({ title: a.title, day: a.day, fate: a.signed ? 'signed' : 'vetoed' })), ...(seed.statute || [])];
+    b.append(el('p', { class: 'note', style: { margin: '0 0 8px' } }, `${(seed.lawCount || 0) + mine.filter(x => x.fate === 'signed').length} laws carry your signature.`));
     for (const a of all.slice(0, 60)) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `Day ${a.day}${a.aye != null ? ` · ${a.aye}–${a.no}` : ''}`), el('div', { class: 'h' }, a.title), el('div', { style: { color: /veto|reject|fail|not/.test(a.fate || '') ? '#f0a08c' : '#8fd19e', fontSize: '13px' } }, a.fate || ''), a.text ? billFold(this.G, { title: a.title, day: a.day, ...a.text }, { small: true, dark: true, label: 'Read it as written' }) : null));
   }
 

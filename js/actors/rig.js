@@ -13,6 +13,21 @@ export function unpackLook(a) {
   return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null };
 }
 
+// A name and a body that agree. The world's first names, by whom they usually belong to; a name in neither list
+// (or one that is both) leaves the body as it is. A body whose sex disagrees with its name is turned to match it:
+// the same skin, hair colour, eyes and build, with the height, beard and cut of hair that go with the name.
+const FEM_NAMES = new Set(['Ada', 'Aisling', 'Amina', 'Ananya', 'Anneliese', 'Aoife', 'Astrid', 'Beatrix', 'Bonnie', 'Brigid', 'Bronwen', 'Camille', 'Cerys', 'Cordelia', 'Dagny', 'Deirdre', 'Ebba', 'Eilidh', 'Elena', 'Eloise', 'Elsbeth', 'Esme', 'Eunice', 'Femke', 'Fiona', 'Freya', 'Geertje', 'Grainne', 'Greta', 'Hannah', 'Heleen', 'Helga', 'Imani', 'Ines', 'Ingrid', 'Irena', 'Isabel', 'Johanna', 'June', 'Juno', 'Katrijn', 'Katya', 'Leyla', 'Liesbeth', 'Lotte', 'Lucia', 'Marieke', 'Marta', 'Mirjam', 'Moira', 'Nadia', 'Niamh', 'Noor', 'Nora', 'Odette', 'Roisin', 'Rosa', 'Rosalie', 'Sana', 'Sanne', 'Saoirse', 'Saskia', 'Sigrid', 'Solveig', 'Sorcha', 'Trien', 'Una', 'Wies', 'Yasmin', 'Anna', 'Mary', 'Anke', 'Betje', 'Cora', 'Dora', 'Elsje', 'Fenna', 'Grietje', 'Hattie', 'Ida', 'Klara', 'Lena', 'Mae', 'Nell', 'Ola', 'Pearl', 'Roos', 'Tilly', 'Mercy', 'Margit', 'Ilse', 'Maud', 'Agnes', 'Clara', 'Edith', 'Martha', 'Ruth', 'Esther', 'Greet']);
+const MASC_NAMES = new Set(['Ambrose', 'Amias', 'Amos', 'Andre', 'Anton', 'Arjen', 'August', 'Bastiaan', 'Bertrand', 'Bram', 'Bruno', 'Caleb', 'Callum', 'Clay', 'Colt', 'Craig', 'Cyrus', 'Declan', 'Diego', 'Dirk', 'Dominic', 'Dougal', 'Elias', 'Ephraim', 'Erik', 'Evan', 'Floris', 'Fraser', 'Gareth', 'Gerrit', 'Gideon', 'Harold', 'Hendrik', 'Henrik', 'Horace', 'Ioan', 'Jedediah', 'Johan', 'Joost', 'Lars', 'Leo', 'Mateo', 'Mikhail', 'Murray', 'Niek', 'Omar', 'Osric', 'Pieter', 'Rafael', 'Rhys', 'Roscoe', 'Rutger', 'Seamus', 'Sekou', 'Selim', 'Silas', 'Soren', 'Sven', 'Takeshi', 'Thijs', 'Tobias', 'Tomas', 'Tor', 'Willem', 'Wouter', 'Yuri', 'John', 'Jan', 'Kees', 'Piet', 'Hein', 'Klaas', 'Joris', 'Maarten', 'Anton', 'Freek', 'Gijs', 'Henk', 'Jaap', 'Koos']);
+export function sexOfName(name) { const f = String(name || '').trim().split(/\s+/)[0]; return FEM_NAMES.has(f) ? 1 : MASC_NAMES.has(f) ? 0 : null; }
+export function fitLook(look, name) {
+  if (!Array.isArray(look)) return look;
+  const want = sexOfName(name); if (want == null || (look[6] ? 1 : 0) === want) return look;
+  const h = Number(look[4]) || 1.72;
+  if (want) { look[6] = 1; look[4] = +(1.58 + clamp((h - 1.68) / 0.2, 0, 1) * 0.16).toFixed(3); look[10] = 0; look[11] = 3; }
+  else { look[6] = 0; look[4] = +(1.68 + clamp((h - 1.58) / 0.16, 0, 1) * 0.2).toFixed(3); if (look[11] === 3) look[11] = Math.round(h * 100) % 3; }
+  return look;
+}
+
 // Random look for generated extras
 export function randomLook(seed, opts = {}) {
   const r = rng(seed);
@@ -476,7 +491,7 @@ export function characterGeometry(lookArr, opts = {}) {
     const keep = rowsD.filter(v => Math.abs(v - mU) > 0.022 && Math.abs(v - mD) > 0.022);
     keep.push(mU, mD, mU2, mD2); keep.sort((a, b) => b - a);
     const rows = [], radR = [], rad0 = [], bmR = [], bm0 = [];
-    const lum = 0.3 * skin.r + 0.59 * skin.g + 0.11 * skin.b, blush = mixC(skin, C(0xc4504a), 0.27 * lerp(0.4, 1, smooth(0.08, 0.45, lum))), lashC = mixC(hair, dark, 0.6), stub = mixC(skin, hair, 0.18), hairDk = mixC(hair, dark, 0.15), beardSkin = mixC(skin, mixC(hair, dark, 0.1 + 0.45 * smooth(0.05, 0.5, 0.3 * hair.r + 0.59 * hair.g + 0.11 * hair.b)), 0.85);
+    const lum = 0.3 * skin.r + 0.59 * skin.g + 0.11 * skin.b, blush = mixC(skin, C(0xc4504a), 0.27 * lerp(0.4, 1, smooth(0.08, 0.45, lum))), lashC = mixC(hair, dark, 0.6), hairL = 0.3 * hair.r + 0.59 * hair.g + 0.11 * hair.b, paleHair = hairL > lum + 0.08, stub = paleHair ? mixC(skin, new THREE.Color(lum * 0.8, lum * 0.82, lum * 0.88), 0.35) : mixC(skin, hair, 0.18), hairDk = mixC(hair, dark, 0.15), beardSkin = mixC(skin, mixC(hair, dark, 0.1 + 0.45 * smooth(0.05, 0.5, hairL)), paleHair ? 0.6 : 0.85);
     const pt = {};
     for (const dy0 of keep) {
       const row = [], sinT = Math.sqrt(Math.max(0, 1 - dy0 * dy0));
@@ -505,7 +520,7 @@ export function characterGeometry(lookArr, opts = {}) {
         }
         // the underside of the jaw sits in the shadow of the face
         // beyond close-up range a beard is painted on the skin; close up it is a shell (below)
-        if (beardM) { const b = beardM(x, y, dz, Math.abs(ph - Math.PI / 2)); bm0.push(b); if (b > 0.01 && D > 0) col = mixC(col, beardSkin, 0.92 * smooth(0, 0.75, b)); }
+        if (beardM) { const b = beardM(x, y, dz, Math.abs(ph - Math.PI / 2)); bm0.push(b); if (b > 0.01 && D > 0) col = mixC(col, beardSkin, (paleHair ? 0.78 : 0.92) * smooth(0, 0.75, b)); }   // a grey beard on darker skin: salt and pepper, not a mask
         if (dy0 < -0.5 && dz > -0.5) col = shade(col, 0.24 * smooth(-0.55, -0.93, dy0) * smooth(-0.5, 0.1, dz), 1);
         rad0.push(Math.hypot(x, y + 0.012, pt.z0 + 0.008));
         // jaw weights: everything below the mouth line, in front of the ears
