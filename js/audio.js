@@ -150,6 +150,9 @@ export class Sound {
       case 'coin': for (const [f, t] of [[2093, 0], [2637, 0.07]]) this.tone(f, 0.22, 0.025, { delay: t }); this.burst(0.05, 'highpass', 5000, 0.8, 0.03); break;
       case 'bugle': for (const [f, t, d] of [[392, 0, 0.18], [523, 0.2, 0.18], [659, 0.4, 0.36], [523, 0.8, 0.18], [659, 1.0, 0.18], [784, 1.2, 0.6], [659, 1.85, 0.18], [523, 2.05, 0.55]]) this.horn(f, d, 0.045, t); break;   // the College's own call, on the four notes a bugle has
       case 'whistle': { const c = this.ctx, t0 = c.currentTime, o = c.createOscillator(), l = c.createOscillator(), lg = c.createGain(), g = c.createGain(); o.frequency.value = 2900; l.frequency.value = 28; lg.gain.value = 140; l.connect(lg).connect(o.frequency); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.045, t0 + 0.02); g.gain.setValueAtTime(0.045, t0 + 0.42); g.gain.linearRampToValueAtTime(0.0001, t0 + 0.52); o.connect(g).connect(this.master); o.start(t0); l.start(t0); o.stop(t0 + 0.6); l.stop(t0 + 0.6); break; }   // the pea whistle
+      case 'pock': this.thump(540, 0.05, 0.08, { verb: 0.25 }); this.burst(0.018, 'bandpass', 2300, 2, 0.05, { verb: 0.25 }); break;   // the ball off a paddle, across a ground
+      case 'cheer': for (let i = 0; i < 6; i++) this.burst(1.3 + Math.random() * 0.7, 'bandpass', 650 + i * 210 + Math.random() * 120, 0.8, 0.032, { delay: i * 0.05 + Math.random() * 0.08, verb: 0.55, decay: 1.1 }); this.burst(0.5, 'highpass', 2600, 0.5, 0.02, { delay: 0.05, verb: 0.4 }); break;   // a crowd on its feet
+      case 'groan': this.burst(1.1, 'lowpass', 520, 0.7, 0.05, { verb: 0.5, decay: 0.9 }); this.burst(0.8, 'bandpass', 380, 1.2, 0.03, { delay: 0.1, verb: 0.5 }); break;   // the other half of the crowd
       case 'hangup': this.blip(480, 0.12, 0.05); this.tone(480, 0.12, 0.05, { delay: 0.2 }); break;
     }
   }

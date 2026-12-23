@@ -1,0 +1,327 @@
+// The Kings Bend Ground on a League night. When the Kings play, their match is played here on the court, stroke for
+// stroke the same match the League channel shows: the ball, the paddles and the two players working them, the board,
+// the floodlights, and a crowd in the stands. The people of Esopus who chose to go are in it, and there is a seat for
+// you among them.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { rng, bus, clamp } from '../util.js';
+import { randomLook } from '../actors/rig.js';
+import * as PG from './pong.js';
+
+const ground = (G) => G.city?.stadium || null;
+const mins = (G) => ((G.clock.minute % 1440) + 1440) % 1440;
+const hex = (c) => (typeof c === 'string' ? parseInt(c.replace('#', ''), 16) : c ?? 0x888888);
+const nick = (t) => t.name.replace(t.st + ' ', '');
+const fmtM = (mm) => { const h = Math.floor(mm / 60), x = Math.round(mm % 60); return `${((h + 11) % 12) + 1}:${String(x).padStart(2, '0')} ${h >= 12 ? 'pm' : 'am'}`; };
+const NEAR = 170, FAR = 240, HEAR = 75;   // played within NEAR of the court, put away past FAR; heard within HEAR
+// the match's own field is 100 by 60; the court is 18 m end to end and 10 m across
+const toX = (S, gx) => S.cx - 9 + gx * 0.18, toZ = (S, gy) => S.cz - 5 + gy / 6;
+
+let K = null;   // what is built, once
+let RL = null;  // the rallies, which have the pitch when one is on
+let R = null;   // tonight's match at the Ground, while you are near it
+
+// ---- the seats: every tier of the four stands, front edge toward the pitch
+function seatsOf(S) {
+  const out = [], iz0 = S.z0 + 8, iz1 = S.z1 - 8, gm = (S.z0 + S.z1) / 2;
+  for (let t = 0; t < 4; t++) {
+    const y = 0.15 + (t + 1) * 0.55, o2 = t * 1.6;
+    for (let x = S.x0 + 1.6; x <= S.x1 - 1.6; x += 0.62) {
+      out.push({ x, y, z: S.z0 + 7 - o2 - 0.32, yaw: 0, st: 'N', t });
+      out.push({ x, y, z: S.z1 - 7 + o2 + 0.32, yaw: Math.PI, st: 'S', t });
+    }
+    for (let z = iz0 + 0.5; z <= iz1 - 0.5; z += 0.62) {
+      out.push({ x: S.x0 + 8 - o2 - 0.32, y, z, yaw: Math.PI / 2, st: 'W', t });
+      if (Math.abs(z - gm) > 1.7) out.push({ x: S.x1 - 8 + o2 + 0.32, y, z, yaw: -Math.PI / 2, st: 'E', t });   // an aisle to the gate
+    }
+  }
+  return out;
+}
+
+// ---- built once, the first League night you come near
+function build(G, S) {
+  const grp = new THREE.Group(); grp.name = 'groundmatch'; grp.visible = false; G.scene.add(grp);
+  const M = G.M;
+  // the ball, lit from within so it reads from the back of the stands, and a short trail behind it
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), new THREE.MeshStandardMaterial({ color: 0xfff4d8, emissive: 0xffe2a0, emissiveIntensity: 0.85, roughness: 0.35 }));
+  ball.castShadow = true; grp.add(ball);
+  const trail = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe6b0, transparent: true, opacity: 0.2, depthWrite: false }), 6);
+  trail.frustumCulled = false; grp.add(trail);
+  // the paddles: a board in each side's colour, on a long handle to the player behind it
+  const pads = [0, 1].map((k) => {
+    const g = new THREE.Group(), o = k ? 1 : -1;
+    const mat = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.45, emissive: 0x000000, emissiveIntensity: 0.3 });
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.46, 1), mat); board.position.y = 0.23 + 0.25; board.castShadow = true; g.add(board);
+    const dx = o * 0.54, dy = 0.5, len = Math.hypot(dx, dy);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, len, 8), M.woodDark || M.walnut); handle.position.set(o * 0.35, 0.73, 0); handle.rotation.z = Math.atan2(-dx, dy); g.add(handle);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.16, 8), M.leather || M.black); grip.position.set(o * 0.6, 0.96, 0); grip.rotation.z = handle.rotation.z; g.add(grip);
+    grp.add(g); return { g, board, mat };
+  });
+  // the board above the south wall, facing the north stand: the sides, the score, the players, what is on
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 384; const cx = cv.getContext('2d');
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const bw = 9, bh = 3.375, bz = S.z1 - 0.34, by = 3.0 + 0.9 + bh / 2;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); face.position.set(S.cx, by, bz - 0.14); face.rotation.y = Math.PI; grp.add(face);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.4, bh + 0.4, 0.24), M.iron); frame.position.set(S.cx, by, bz); grp.add(frame);
+  for (const sx of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.0, 0.28), M.iron); post.position.set(S.cx + sx * (bw / 2 - 1.2), 3.0 + 0.45, bz); grp.add(post); }
+  // the floodlights: a lit face under each lamp head, and the beam down to the court on a dark night
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff3da, toneMapped: false, side: THREE.DoubleSide });
+  const lamps = new THREE.Group(); grp.add(lamps);
+  // the light itself: anchors for the engine's pooled lamps, which light the pitch and the stands after dark
+  const glow = [];
+  for (const [a, b] of [[S.x0 + 2, S.z0 + 2], [S.x1 - 2, S.z0 + 2], [S.x0 + 2, S.z1 - 2], [S.x1 - 2, S.z1 - 2]]) {
+    const lf = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 0.9), lampMat); lf.position.set(a, 15.97, b); lf.rotation.x = Math.PI / 2; lamps.add(lf);
+    glow.push({ x: a + (a < S.cx ? 2 : -2), y: 14, z: b + (b < S.cz ? 2 : -2), color: 0xfff1d8, intensity: 900, range: 46, room: 'street', ground: true });
+  }
+  glow.push({ x: S.cx, y: 11, z: S.cz, color: 0xfff1d8, intensity: 520, range: 30, room: 'street', ground: true });
+  // the crowd: figures seated on the tiers, one draw for the coats and one for the heads
+  const seats = seatsOf(S);
+  const tone = (g, v) => { g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(v), 3)); return g; };
+  const cyl = (rt, rb, h, seg = 6) => new THREE.CylinderGeometry(rt, rb, h, seg);
+  const parts = [tone(cyl(0.15, 0.18, 0.5, 8).scale(1, 1, 0.72).rotateX(0.1).translate(0, 0.29, -0.05), 1)];
+  for (const sx of [-1, 1]) parts.push(
+    tone(cyl(0.05, 0.045, 0.3).rotateX(-0.35).translate(sx * 0.2, 0.38, 0.03), 1),              // upper arm
+    tone(cyl(0.042, 0.038, 0.28).rotateX(Math.PI / 2 + 0.4).translate(sx * 0.17, 0.19, 0.21), 1),   // forearm, on the thigh
+    tone(cyl(0.075, 0.068, 0.42).rotateX(Math.PI / 2).translate(sx * 0.1, 0.04, 0.15), 0.5),      // thigh
+    tone(cyl(0.06, 0.055, 0.44).translate(sx * 0.1, -0.2, 0.38), 0.5),                            // shin
+    tone(new THREE.BoxGeometry(0.09, 0.06, 0.2).translate(sx * 0.1, -0.43, 0.43), 0.12));          // shoe
+  const skinG = mergeGeometries([new THREE.SphereGeometry(0.1, 10, 8).scale(0.92, 1.1, 1).translate(0, 0.73, -0.03), cyl(0.048, 0.055, 0.1).translate(0, 0.61, -0.04),
+    new THREE.SphereGeometry(0.042, 6, 4).translate(-0.15, 0.13, 0.35), new THREE.SphereGeometry(0.042, 6, 4).translate(0.15, 0.13, 0.35)]);
+  const hairG = new THREE.SphereGeometry(0.106, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(0.95, 1.05, 1.03).translate(0, 0.75, -0.045);
+  const body = new THREE.InstancedMesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, vertexColors: true }), seats.length);
+  const head = new THREE.InstancedMesh(skinG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65 }), seats.length);
+  const hair = new THREE.InstancedMesh(hairG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), seats.length);
+  for (const m of [body, head, hair]) { m.count = 0; m.frustumCulled = false; grp.add(m); }
+  // your seat, and the seats around it, are real ones: sit down anywhere near the middle of the north stand
+  const mine = [];
+  for (const q of seats) if (q.st === 'N' && Math.abs(q.x - S.cx) < 6.3) { const st = { x: q.x, y: q.y, z: q.z, yaw: 0, foot: q.y - 0.46, room: null, kind: 'bench', id: null, taken: null, auto: true, ground: true, t: q.t }; mine.push(st); q.real = st; }
+  (G.B.autoSeats ||= []).push(...mine);
+  const mySeat = mine.filter((q) => q.t === 1).sort((a, b) => Math.abs(a.x - S.cx) - Math.abs(b.x - S.cx))[0];
+  K = { grp, ball, trail, hist: [], pads, board: { cv, cx, tex }, lamps, glow, seats, body, head, hair, who: [], jump: new Map(), mine, mySeat, S };
+}
+
+// ---- the crowd for one match: how full, who wears what, where the visitors sit
+function fillCrowd(gm) {
+  const S = K.S, r = rng('gate:' + gm.M.key), home = gm.kings === 0 ? gm.A0 : gm.B0, away = gm.kings === 0 ? gm.B0 : gm.A0;
+  const big = gm.N.phase === 'final' ? 0.35 : gm.N.phase === 'semi' ? 0.22 : 0;
+  const f = clamp(0.5 + big + 0.18 * (1 - (gm.rank - 1) / Math.max(1, gm.teams - 1)) + (r() - 0.5) * 0.1, 0.35, 0.97);
+  const coats = [0x2a2d33, 0x3a3f47, 0x4a3b2e, 0x2e3a4a, 0x5a5e66, 0x6b5a48, 0x1d2330, 0x7a6a55, 0x8a8f96, 0x31402f];
+  const skins = [0xecc9b0, 0xe2b694, 0xd29c74, 0xbb845c, 0x9c6644, 0x7a4d32, 0x583624, 0xe8c0a2], hairs = [0x1a1410, 0x3a2a20, 0x5b3d26, 0x8a6a45, 0x6e6e6e, 0xa8a8a8, 0x2b1d14, 0xb9925e];
+  const hc = new THREE.Color(hex(home.col)), ac = new THREE.Color(hex(away.col)), c = new THREE.Color(), mx = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+  K.who = []; let i = 0;
+  for (const s of K.seats) {
+    if (s.real) continue;   // the middle of the north stand is for real people
+    const visitors = s.st === 'S' && s.x > S.cx + 2;
+    if (r() > (visitors ? f * 0.8 : f)) continue;
+    const roll = r(), side = visitors ? (roll < 0.68 ? 1 : -1) : roll < 0.5 ? 0 : roll < 0.57 ? 1 : -1;
+    c.set(side === 0 ? hc : side === 1 ? ac : coats[Math.floor(r() * coats.length)]).multiplyScalar(0.85 + r() * 0.3);
+    q.setFromAxisAngle(Y, s.yaw + (r() - 0.5) * 0.3); mx.compose(new THREE.Vector3(s.x + (r() - 0.5) * 0.08, s.y, s.z), q, one);
+    K.body.setMatrixAt(i, mx); K.body.setColorAt(i, c); K.hair.setMatrixAt(i, mx); K.hair.setColorAt(i, r() < 0.22 ? c.clone().multiplyScalar(0.7) : new THREE.Color(hairs[Math.floor(r() * hairs.length)]));
+    K.head.setMatrixAt(i, mx); K.head.setColorAt(i, c.set(skins[Math.floor(r() * skins.length)]));
+    K.who.push({ i, s, q: q.clone(), side }); i++;
+  }
+  K.body.count = K.head.count = K.hair.count = i;
+  for (const m of [K.body, K.head, K.hair]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  K.jump.clear();
+  return Math.round(i * 4 + 600 * f);   // the gate, as the Courier will give it
+}
+
+// one side on its feet
+function cheer(k, now) {
+  for (const w of K.who) if (w.side === k || (w.side === -1 && k === R.gm.kings && w.i % 3 === 0)) K.jump.set(w.i, now + ((w.i * 0.137) % 0.35));
+}
+function jumpTick(now) {
+  if (!K.jump.size) return;
+  const mx = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
+  for (const [i, t0] of K.jump) {
+    const u = (now - t0) / 0.85; if (u < 0) continue; const w = K.who[i]; if (!w) { K.jump.delete(i); continue; }
+    p.set(w.s.x, w.s.y + (u >= 1 ? 0 : Math.sin(Math.PI * u) * 0.3), w.s.z); mx.compose(p, w.q, one); K.body.setMatrixAt(i, mx); K.head.setMatrixAt(i, mx); K.hair.setMatrixAt(i, mx);
+    if (u >= 1) K.jump.delete(i);
+  }
+  K.body.instanceMatrix.needsUpdate = K.head.instanceMatrix.needsUpdate = K.hair.instanceMatrix.needsUpdate = true;
+}
+
+// ---- the board
+function drawBoard(note) {
+  const { cv, cx, tex } = K.board, gm = R.gm, S2 = [gm.A0, gm.B0], P = [gm.PA, gm.PB], sc = R.sc;
+  cx.fillStyle = '#0c0e11'; cx.fillRect(0, 0, 1024, 384);
+  cx.strokeStyle = '#3a3226'; cx.lineWidth = 6; cx.strokeRect(8, 8, 1008, 368);
+  cx.textAlign = 'center'; cx.fillStyle = '#e8c46a'; cx.font = '600 34px Georgia, serif'; cx.fillText('KINGS BEND GROUND', 512, 54);
+  for (const k of [0, 1]) {
+    const y = 150 + k * 112, t = S2[k];
+    cx.fillStyle = t.col; cx.fillRect(40, y - 52, 26, 72);
+    cx.textAlign = 'left'; cx.fillStyle = '#f4efe3'; cx.font = '700 62px Georgia, serif'; cx.fillText(nick(t).toUpperCase(), 86, y + 2);
+    cx.fillStyle = 'rgba(244,239,227,.6)'; cx.font = '400 26px Georgia, serif'; cx.fillText(`${t.st} \u00b7 ${P[k]?.name || ''}`, 88, y + 34);
+    cx.textAlign = 'right'; cx.fillStyle = '#ffc95a'; cx.font = '700 104px "Courier New", monospace'; cx.fillText(String(sc[k]), 980, y + 22);
+  }
+  cx.textAlign = 'center'; cx.fillStyle = note.live ? '#ff6b5a' : '#c9c1b0'; cx.font = '600 28px Georgia, serif'; cx.fillText(note.t, 512, 362);
+  tex.needsUpdate = true;
+}
+const boardNote = () => (R.over ? { t: 'FULL TIME' } : R.started ? { t: `\u25cf LIVE  \u00b7  first to eleven${R.hits > 6 ? `  \u00b7  rally ${R.hits}` : ''}`, live: true } : { t: `TONIGHT  \u00b7  FIRST SERVE ${fmtM(R.gm.M.at).toUpperCase()}` });
+
+// ---- tonight's match at the Ground: the people, the players, the generator that plays it
+function start(G, S, gm) {
+  if (!K) build(G, S);
+  const M = gm.M, s = G.career.s, cast = G.cast;
+  R = { key: M.key, day: s.day, gm, gen: PG.play(M.key, gm.A, gm.B), f: null, sc: [0, 0], hits: 0, started: false, over: false, until: M.end + 6, fans: [], P: [], called: 0 };
+  R.gate = fillCrowd(gm);
+  // the people of Esopus who chose to go tonight: seated round the middle of the north stand
+  if (cast) {
+    const r = rng('groundfans:' + M.key), sa = gm.A0.st, sb = gm.B0.st;
+    const pool = cast.list.filter((n) => n.wset === 'esopus' && n.state !== 'gone' && n.p && !n.script && !n.held && !n.shopKeeper && !n.child && !n.college && !n.lobby && !n.deleg);
+    const go = pool.filter((n) => r() < ([sa, sb, 'Nieuw Oranje'].includes(n.p?.state) ? 0.6 : 0.25)).slice(0, 18);
+    const free = K.mine.filter((q) => q !== K.mySeat && !q.taken).sort(() => r() - 0.5);
+    go.forEach((n, i) => { const seat = free[i]; if (!seat) return; const g = { type: 'seat', key: 'ground:' + i, seat, watch: M.key, doing: `at the Kings Bend Ground: ${gm.A0.name} v ${gm.B0.name}` };
+      cast.summon(n, g); n.placeAt(g); n.watching = M.key; n.doing = g.doing; R.fans.push(n); });
+    // the two players, in their sides' colours, behind their paddles
+    [gm.PA, gm.PB].forEach((p, k) => {
+      if (!p) return; const t = k ? gm.B0 : gm.A0, sd = 9100 + (p.name.length * 37 + k * 11 + (M.key.length % 50));
+      try {
+        const x = toX(S, k ? 97 : 3) + (k ? 0.95 : -0.95), z = S.cz, g = { type: 'spot', key: 'ground:pl:' + k, x, y: 0.21, z, yaw: k ? -Math.PI / 2 : Math.PI / 2 };
+        const n = cast.spawn({ id: 'ground:pl:' + k, name: p.name, title: `${t.name}, on court`, role: 'town', seed: sd, look: randomLook(sd, { suit: hex(t.col) }), tie: 0xf2efe6, x, y: 0.21, z });
+        n.noTalk = true; n.doing = `playing for the ${t.name}`; cast.summon(n, g); n.placeAt(g); R.P[k] = { n, g };
+      } catch (e) { console.warn('ground player', e); }
+    });
+  }
+  K.pads.forEach((pd, k) => { const t = k ? gm.B : gm.A, T0 = k ? gm.B0 : gm.A0; pd.mat.color.set(hex(T0.col)); pd.mat.emissive.set(hex(T0.col)); pd.board.scale.z = 2 * (t.reach || 1); });
+  K.grp.visible = true; K.hist.length = 0;
+  drawBoard(boardNote());
+}
+function stop(G) {
+  if (!R) return;
+  for (const n of R.fans) { try { G.cast.summon(n, null); n.watching = null; } catch (e) { } }
+  for (const p of R.P) if (p?.n) { try { G.cast.remove(p.n); } catch (e) { } }
+  if (G.player?.seat?.ground) { /* you stay where you sat; the seat is still a seat */ }
+  if (/^At the Kings Bend Ground/.test(G.activity || '')) G.activity = null;
+  if (K) { K.grp.visible = false; K.body.count = K.head.count = K.hair.count = 0; K.jump.clear(); glowOn(G, false); }
+  R = null;
+}
+
+// ---- what happens on court
+const near = (G) => { const S = ground(G), p = G.player?.body?.pos; return S && p ? Math.hypot(p.x - S.cx, p.z - S.cz) : 1e9; };
+function call(G, text) { if (near(G) < HEAR) bus.emit('bark', { name: 'The Ground announcer', text, why: 'ground' }); }
+function onPoint(G, e, quiet) {
+  R.sc = [...e.sc]; R.hits = 0;
+  const gm = R.gm, S2 = [gm.A0, gm.B0], k = e.k, d = near(G);
+  if (!quiet && d < HEAR + 40) { cheer(k, performance.now() / 1000); bus.emit('sfx', k === gm.kings ? 'cheer' : 'groan'); }
+  if (!quiet) {
+    const [a, b] = R.sc, lead = a === b ? 'level' : `${a > b ? nick(S2[0]) : nick(S2[1])} lead`;
+    const big = e.hits >= 14 ? ` after a rally of ${e.hits}` : '';
+    const mp = Math.max(a, b) === 10 && a !== b ? ` Match point, ${a > b ? nick(S2[0]) : nick(S2[1])}.` : '';
+    if (Math.max(a, b) < 11) call(G, `Point, ${nick(S2[k])}${big}. ${a}\u2013${b}, ${lead}.${mp}`);
+  }
+  seatedNow(G);
+  drawBoard(boardNote());
+}
+function onEnd(G, quiet) {
+  R.over = true; const gm = R.gm, [a, b] = R.sc, w = a > b ? 0 : 1, W = w ? gm.B0 : gm.A0, Lo = w ? gm.A0 : gm.B0, P = w ? gm.PB : gm.PA;
+  drawBoard(boardNote()); seatedNow(G);
+  if (quiet) return;
+  bus.emit('sfx', 'whistle'); if (near(G) < HEAR + 40) { setTimeout(() => bus.emit('sfx', w === gm.kings ? 'cheer' : 'groan'), 400); cheer(w, performance.now() / 1000 + 0.3); }
+  call(G, `Full time at the Kings Bend Ground: the ${W.name} beat the ${Lo.name}, ${Math.max(a, b)}\u2013${Math.min(a, b)}. ${P?.name || 'The winner'} takes it. About ${R.gate.toLocaleString('en-US')} here tonight; mind the steps on the way out.`);
+}
+function seatedNow(G) {
+  const S2 = [R.gm.A0, R.gm.B0];
+  if (G.player?.seat?.ground) G.activity = `At the Kings Bend Ground: ${nick(S2[0])} ${R.sc[0]}\u2013${R.sc[1]} ${nick(S2[1])}${R.over ? ', full time' : ''}`;
+  else if (/^At the Kings Bend Ground/.test(G.activity || '')) G.activity = null;
+}
+
+// the clock says how far into the match we are; the generator is walked up to it. A long way behind (you came in
+// late, or the clock was run on) is walked through quietly.
+function advance(G, m) {
+  const M = R.gm.M; if (m < M.at || R.over) return;
+  if (!R.started) { R.started = true; drawBoard(boardNote()); if (m - M.at < 0.4) { call(G, `Welcome to the Kings Bend Ground. On court for the ${R.gm.A0.name}, ${R.gm.PA?.name}; for the ${R.gm.B0.name}, ${R.gm.PB?.name}. First to eleven. Play.`); bus.emit('sfx', 'whistle'); } }
+  const target = (m - M.at) / R.gm.rate, quiet = target - (R.f?.t || 0) > 5;   // only a real jump (you came in late, or slept) is walked through in silence
+  let guard = 0;
+  while ((R.f?.t || 0) < target && guard++ < 250000) {
+    const v = R.gen.next(); if (v.done) { onEnd(G, quiet); break; }
+    const e = v.value;
+    if (e.e === 'f') R.f = e;
+    else if (e.e === 'hit') { R.hits = e.hits; if (!quiet && near(G) < HEAR) { bus.emit('sfx', 'pock'); if (e.hits === 8 || e.hits === 12 || e.hits >= 16 && e.hits % 4 === 0) drawBoard(boardNote()); } }
+    else if (e.e === 'point') onPoint(G, e, quiet);
+  }
+}
+function pose(G, S) {
+  const f = R.f, b = K.ball;
+  if (!f || !R.started) { b.position.set(S.cx, 0.38, S.cz); for (const [k, pd] of K.pads.entries()) pd.g.position.set(toX(S, k ? 97 : 3), 0, S.cz); }
+  else {
+    b.position.set(toX(S, f.bx), 0.38, toZ(S, f.by));
+    K.pads[0].g.position.set(toX(S, 3), 0, toZ(S, f.p0)); K.pads[1].g.position.set(toX(S, 97), 0, toZ(S, f.p1));
+  }
+  b.visible = !R.over;
+  // the trail: where the ball was over the last few frames
+  const H = K.hist; H.unshift(b.position.clone()); if (H.length > 7) H.length = 7;
+  const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+  for (let i = 0; i < 6; i++) { const p = H[i + 1] || b.position, s2 = R.over ? 0.001 : 0.9 - i * 0.13; sc.set(s2, s2, s2); mx.compose(p, q, sc); K.trail.setMatrixAt(i, mx); }
+  K.trail.instanceMatrix.needsUpdate = true; K.trail.visible = !!f && f.wait <= 0 && !R.over;
+  // the players follow their paddles
+  for (const [k, P] of R.P.entries()) {
+    if (!P?.n) continue; const pg = K.pads[k].g.position, x = pg.x + (k ? 0.95 : -0.95), z = pg.z;
+    P.g.x = x; P.g.z = z; P.n.pos.set(x, 0.21, z); P.n.yaw = P.g.yaw; P.n.vel.set(0, 0, 0);
+    if (P.n.rig) { P.n.rig.mesh.position.copy(P.n.pos); P.n.rig.mesh.rotation.y = P.n.yaw; }
+  }
+}
+function glowOn(G, on) {
+  const A = G.lights?.anchors; if (!A || !K) return;
+  const has = A.includes(K.glow[0]);
+  if (on && !has) A.push(...K.glow); else if (!on && has) for (const g of K.glow) { const i = A.indexOf(g); if (i >= 0) A.splice(i, 1); }
+}
+function lights(G, m) {
+  const on = !!R && m >= R.gm.M.at - 20;
+  K.lamps.visible = on; glowOn(G, on);
+}
+
+// ---- every frame
+let acc = 0, last = 0;
+function tick(G) {
+  const t = performance.now(), dt = Math.min(0.25, (t - (last || t)) / 1000); last = t;
+  const S = ground(G); if (!S || !G.career?.s) return;
+  const d = near(G), m = mins(G), s = G.career.s;
+  acc += dt;
+  if (acc > 0.5) {
+    acc = 0;
+    const rally = !!RL?.rallyOn?.();
+    if (R && (d > FAR || m >= R.until || s.day !== R.day || m < 12 * 60 || rally)) stop(G);
+    if (!R && d < NEAR && !rally) { const gm = PG.groundMatch(G); if (gm && m >= gm.M.at - 25 && m < gm.M.end + 6 && !gm.M.done) start(G, S, gm); }
+    if (R) seatedNow(G);
+  }
+  if (!R) return;
+  advance(G, m);
+  pose(G, S);
+  lights(G, m);
+  jumpTick(t / 1000);
+}
+
+// ---- from the gate: your seat in the north stand, the middle, second row
+export function takeSeat(G) {
+  const S = ground(G); if (!S) return false;
+  if (RL?.rallyOn?.()) return false;   // a rally has the pitch: the match is on the screen in the gatehouse
+  if (!R) { const gm = PG.groundMatch(G); if (!gm || gm.M.done) return false; start(G, S, gm); }
+  const seat = !K.mySeat.taken ? K.mySeat : K.mine.find((q) => !q.taken);
+  if (!seat) { G.ui?.toast?.('Every seat in the middle is taken. Stand at the rail, or find one along the stand.', '', 4200); return false; }
+  G.teleport(seat.x, seat.foot, seat.z - 0.4, seat.yaw); G.player.sitOn(seat);   // the teleport turns the camera to the court too
+  seatedNow(G);
+  const gm = R.gm, m = mins(G);
+  G.ui?.toast?.(m < gm.M.at ? `Your seat: the north stand, second row. First serve at ${fmtM(gm.M.at)}; the board is across the ground.` : 'Your seat: the north stand, second row. The board is across the ground; stand up whenever you like.', '', 5200);
+  return true;
+}
+export const groundLive = () => !!R && R.started && !R.over;
+
+export function startGround(G) {
+  if (G._ground) return; G._ground = true;
+  // what the people round you in the stand say: their side, the score, the rally, the players
+  G._groundChat = (n, prev, r) => {
+    if (!R || n.watching !== R.key) return null;
+    const gm = R.gm, H = gm.kings === 0 ? gm.A0 : gm.B0, A = gm.kings === 0 ? gm.B0 : gm.A0, mine = n.p?.state === A.st ? A : H, k = mine === gm.A0 ? 0 : 1;
+    const us = R.sc[k], them = R.sc[1 - k], P = k ? gm.PB : gm.PA, Q = k ? gm.PA : gm.PB, fnm = (p) => (p?.name || '').split(' ')[0];
+    const nm = prev ? (prev.p?.name || prev.name || '').split(' ')[0] : '', pick = (a) => a[Math.floor(r() * a.length)];
+    if (!R.started) return pick([`Who do you have tonight? I have had the ${nick(mine)} since I was six.`, `${P?.name} against ${Q?.name}. I would not miss it.`, `They say ${fnm(Q)} has a sore wrist. We will see.`, `First serve at ${fmtM(gm.M.at)}. Shove up${nm ? ', ' + nm : ''}, you are on my coat.`]);
+    if (R.over) return pick([us > them ? 'I will have no voice tomorrow, and I do not care.' : 'Well. There is always next week.', us > them ? `${fnm(P)} was everywhere tonight.` : `${fnm(Q)} deserved it. I will not say it twice.`, 'Mind the steps on the way down.', `Same seats next time${nm ? ', ' + nm : ''}?`]);
+    const L = [`Come on, ${nick(mine)}!`, `${us}\u2013${them}. ${us > them ? 'Keep it there.' : us < them ? 'Plenty of time yet.' : 'Anybody\u2019s.'}`, `${fnm(P)} is reading it well tonight.`, `Watch ${fnm(Q)} on the far side. Every time.`, 'That was in. I saw it from here.', `Sit down${nm ? ', ' + nm : ''}, I cannot see.`, 'Thirty years I have been coming here and I still cannot watch the close ones.', `${fnm(Q)} is slower than last season. Look at that.`];
+    if (R.hits >= 8) L.push(`${R.hits} strokes! Nobody breathe.`, 'Keep it going, keep it going\u2026');
+    if (Math.max(us, them) >= 9) L.push(us > them ? 'Two more. Just two more.' : 'Not like this. Not tonight.');
+    return pick(L);
+  };
+  import('./rallies.js').then((m) => { RL = m; }).catch(() => { });
+  (G.tickers ||= []).push(() => { try { tick(G); } catch (e) { if (!G._groundWarn) { G._groundWarn = 1; console.warn('ground', e); } } });
+}

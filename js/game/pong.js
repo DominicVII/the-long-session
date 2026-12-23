@@ -450,7 +450,17 @@ export function leagueView(G, b, redraw) {
   if (L.champ.length) b.append(head('Champions'), el('div', { style: { fontSize: '13px' } }, L.champ.map((c) => `Season ${c.season}: ${T[c.id].name}`).join(' \u00b7 ')));
 }
 
+// for the Kings Bend Ground: tonight's match with the Kings in it, its two sides as they play it, and the pace of
+// the clock (null on a night the Kings do not play). The last one finished today, for the board after full time.
+export function groundMatch(G) {
+  const s = G.career.s, L = s.league, N = L?.tonight?.d === s.day ? L.tonight : null, T = L?.teams || [];
+  const M = N?.m?.find((x) => [T[x.a]?.st, T[x.b]?.st].includes('Nieuw Oranje'));
+  if (!M || !M.at) return null;
+  const A0 = T[M.a], B0 = T[M.b], PA = pl(A0, M.pa), PB = pl(B0, M.pb);
+  return { N, M, A0, B0, PA, PB, A: PA ? side(A0, PA) : A0, B: PB ? side(B0, PB) : B0, rate: RATE, kings: A0.st === 'Nieuw Oranje' ? 0 : 1, rank: standings(G).findIndex((x) => x.st === 'Nieuw Oranje') + 1, teams: T.length };
+}
 export function startLeague(G) {
+  import('./ground.js').then((m) => m.startGround(G)).catch((e) => console.warn('ground', e));
   lg(G);
   let lastDay = -1;
   (G.tickers ||= []).push(() => {
