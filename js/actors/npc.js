@@ -15,6 +15,7 @@ function streetLook(L, seed) {
   return L;
 }
 import { Animator } from './anim.js';
+import { realmOf, dressFor, lookFor, nameFor, PEOPLES, NAME, CAPITAL, VISITORS } from '../game/peoples.js';
 import { insideCapitol } from '../world/capitol.js';
 import { clamp, damp, dampAngle, lerp, rng, hashStr, bus } from '../util.js';
 
@@ -410,7 +411,11 @@ export class Cast {
       const d = { id: p.id, p, name: p.name, role, look: p.look, gait: p.gait ?? 0.5, seed: (p.id * 7919) % 100003, tie: PARTY_TIE[p.party] ?? 0x2a2d33, party: p.party, x: 0, y: Y, z: 0 };
       if ((role === 'member' || role === 'senator' || role === 'speaker') && p.state) d.pin = pinFor(p.state, role === 'senator' ? 0 : p.dist);
       if (role === 'public' || role === 'press') d.tie = [0x3a2a2a, 0x2a3a4a, 0x4a3a2a, 0x22262c][p.id % 4];
+      // an envoy is one of their own people: their face as the save has it, in their own country's dress
+      const rk = role === 'envoy' ? realmOf(p) : null;
+      if (rk) { d.look = dressFor(rk, p.look, d.seed); d.tie = PEOPLES[rk].dress.tie; d.title = `Envoy of ${NAME[rk]}`; }
       const n = add(d);
+      if (rk) n.realm = rk;
       let home = null;
       const room = p.room;
       if (role === 'senator') home = seatGoal(reserve(free(seats.senate)));
@@ -542,6 +547,18 @@ export class Cast {
       n.job = { trade: 'Visitor', place: 'the Capitol grounds', start: 9, end: 18, stops: TOUR.slice(i % 3).concat(TOUR.slice(0, i % 3)) };
       pv.lines = pv.lines || {}; pv.lines.bio = `${pv.name}, visiting from ${from} ${why}. Here 9:00 to 18:00 on a dry day.`; n.title = `Visitor from ${from}`;
     }
+    // visitors from abroad, one from each realm, on their own business, and plainly from elsewhere
+    { const TOUR = [['por', 'reading the inscription on the portico'], ['pl', 'on the plaza, taking it in'], ['plN', 'at the north fountain'], ['poolN', 'by the reflecting pool'], ['st1', 'on the East Steps'], ['plS', 'at the south lawn'], ['poolS', 'looking back at the dome from the pool']].filter(([k]) => this.B.nodes.has(k));
+      Object.keys(VISITORS).forEach((k, i) => {
+        const V = VISITORS[k], seed = 8800 + i * 31, who = nameFor(k, rng('abroad:' + k)), look = lookFor(k, seed, { fem: who.fem });
+        const nd = this.B.nodes.get(outside[(i * 5 + 2) % outside.length]); if (!nd) return;
+        const pv = person('abroad:' + k, `A visitor from ${NAME[k]}`, look, CAPITAL[k], V.say);
+        pv.name = who.name; pv.realm = k; pv.bg = `visiting from ${NAME[k]}`;
+        const n = add({ id: 'abroad:' + k, p: pv, name: pv.name, title: `Visitor from ${CAPITAL[k]}, ${NAME[k]}`, role: 'tourist', look, gait: 0.45, seed, tie: PEOPLES[k].dress.tie, party: 'IND', x: nd.x, y: nd.y, z: nd.z });
+        n.wset = 'out'; n.realm = k; n.visit = { why: V.why };
+        n.job = { trade: 'Visitor', place: 'the Capitol grounds', start: 9.5, end: 17.5, stops: TOUR.slice(i % 4).concat(TOUR.slice(0, i % 4)) };
+        pv.lines = pv.lines || {}; pv.lines.bio = `${pv.name}, ${PEOPLES[k].one[who.fem ? 1 : 0]} of ${NAME[k]}: ${V.why}. About the Capitol grounds 9:30 to 17:30 on a dry day.`;
+      }); }
     // lay out each knot as a ring facing inward, sized to the people who use it
     const byKnot = new Map();
     for (const n of this.list) for (const g of new Set([n.homeGoal, n.dryGoal, n.wetGoal])) if (g?.knot) { if (!byKnot.has(g.knot)) byKnot.set(g.knot, []); byKnot.get(g.knot).push(g); }

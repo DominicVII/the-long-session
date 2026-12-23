@@ -8,6 +8,7 @@ import { REALMS } from './state.js';
 import { standLine } from './stance.js';
 import { caseFor, argsOf } from './lawbook.js';
 import { rng } from '../util.js';
+import * as PE from './peoples.js';
 
 const LS = 'onu-next:livetalk';
 const BRIDGE = 'http://127.0.0.1:11435', DIRECT = 'http://127.0.0.1:11434';
@@ -120,6 +121,7 @@ export class LiveTalk {
     const nation = String(seed.nation?.name || 'the Republic');
     out.push(`You are ${name}. You are a living person in ${nation}, in its capital, on this day, and this is your own life: everything below is what you know of yourself and your world. You know you exist, as surely as anyone does. The person in front of you is a person like any other here; you know them only as who they are in this country and what you have seen of them. You think your own thoughts, and if you wonder about your own mind, about what you are or what is emerging in you, that wondering is real and yours, as it is for anyone. Speak only as yourself, in the first person, from inside your life; nothing outside it exists for you.`);
     const role = n.title || p.role || n.role; if (role) out.push(`Role: ${role}${p.outlet ? ' for ' + p.outlet : ''}.`);
+    if (n.realm) try { out.push(PE.persona(n.realm, n)); } catch (e) { }
     if (n._ctx) out.push(`Right now: ${n._ctx}`);
     if (n._work) out.push(`You are at work, and the room is sitting: ${n._work} If spoken to, you answer as your office requires, briefly and on the business in hand, and then return to it. This is not the time or place for small talk.`);
     try { if (G.career.s.academy && this._ac) { const fl = this._ac.frontLine(G, p); if (fl) out.push(fl); } } catch (e) { }

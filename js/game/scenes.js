@@ -208,12 +208,15 @@ export async function delegationScene(G, amb) {
   const seated = G.player.state === 'seat';
   amb.hold(true); if (!seated) { G.player.state = 'talk'; G.player.talkTo = amb.pos; }
   G.camRig.talk = { me: G.player.head, them: G.talkHead.copy(amb.head), side: 1, npc: amb }; G.camRig._resume = 'third'; G.camRig.setMode('talk', 0.6); G.talking = amb;
-  const name = amb.name, role = `Envoy of ${realm}`;
+  const name = amb.name, role = amb.title || `Envoy of ${realm}`;
   const speak = (t) => { amb.speak(Math.min(5, 0.8 + t.length * 0.04)); return t; };
+  // they greet you as their people greet a host, and watch how you answer
+  let met = null; try { const PE = await import('./peoples.js'); amb.realm = amb.realm || realmK; met = await PE.meet(G, amb, { name, role, speak }); } catch (e) { console.error(e); }
+  const pre = met ? met + ' ' : '';
   const DP = await import('./diplomacy.js'), T = DP.meetingTerms(G, realmK);
-  if (!T) { await ui.say({ name, role, line: speak('We came to pay our respects. There is nothing between us tonight that cannot wait.'), choices: [{ t: 'Good evening.' }] }); ui.endTalk(); ev.state = 'done'; }
+  if (!T) { await ui.say({ name, role, line: speak(pre + 'We came to pay our respects. There is nothing between us tonight that cannot wait.'), choices: [{ t: 'Good evening.' }] }); ui.endTalk(); ev.state = 'done'; }
   else {
-    await ui.say({ name, role, line: speak(T.round > 1 ? `We meet again on ${T.q.t.toLowerCase()}. Our Council has read what you said last time.` : (ev.d || 'We have brought a letter.')), choices: [{ t: 'Read the letter.' }] });
+    await ui.say({ name, role, line: speak(pre + (T.round > 1 ? `We meet again on ${T.q.t.toLowerCase()}. Our Council has read what you said last time.` : (ev.d || 'We have brought a letter.'))), choices: [{ t: 'Read the letter.' }] });
     ui.endTalk();
     const pick = await ui.sheet((doc, done) => {
       doc.append(kick(`${cap1(realm)} · ${T.q.t}`), h2(T.round > 1 ? 'The talks resume' : `A letter from ${realm}`));
