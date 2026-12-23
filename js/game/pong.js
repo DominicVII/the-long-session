@@ -57,7 +57,7 @@ const isLive = (M, m) => !!M && !M.done && m >= M.at && m < M.end;
 const fmt = (n) => '\u00a4' + Math.round(n).toLocaleString('en-US');
 
 // ---- the sides
-function lg(G) {
+export function lg(G) {
   const s = G.career.s;
   if (!s.league) {
     const r = rng('league:' + (G.seed.from?.seedNo ?? 0)), civ = (G.seed.people || []).filter((p) => p.kind === 'civ');
@@ -127,8 +127,20 @@ export function* play(seedKey, A, B) {
   return { sc, t };
 }
 export function result(seedKey, A, B) {
-  const g = play(seedKey, A, B); let v, longest = 0, last; while (!(v = g.next()).done) { if (v.value.e === 'point') longest = Math.max(longest, v.value.hits); last = v.value; }
-  return { sc: v.value.sc, secs: Math.round(v.value.t), longest, last };
+  const g = play(seedKey, A, B); let v, longest = 0, last; const S = matchStats();
+  while (!(v = g.next()).done) { if (v.value.e === 'point') { longest = Math.max(longest, v.value.hits); S.add(v.value); } last = v.value; }
+  return { sc: v.value.sc, secs: Math.round(v.value.t), longest, last, st: S.out(v.value.sc) };
+}
+// what a match leaves behind besides the score: quick points (won within three strokes of the serve), the
+// longest run of points in a row, the deepest hole each side climbed out of, every rally's length
+export function matchStats() {
+  const aces = [0, 0], run = [0, 0], best = [0, 0], def = [0, 0], rallies = []; let last = -1;
+  return {
+    add(e) { const k = e.k; if (e.hits <= 3) aces[k]++; run[k] = last === k ? run[k] + 1 : 1; run[1 - k] = 0; best[k] = Math.max(best[k], run[k]); last = k; rallies.push(e.hits);
+      for (const j of [0, 1]) def[j] = Math.max(def[j], e.sc[1 - j] - e.sc[j]); },
+    now: () => ({ aces: [...aces], run: [...run], best: [...best], def: [...def], last }),
+    out(sc) { const w = sc[0] > sc[1] ? 0 : 1; return { aces, best, def, comeback: def[w], avg: rallies.length ? +(rallies.reduce((a, x) => a + x, 0) / rallies.length).toFixed(1) : 0 }; },
+  };
 }
 
 // ---- an evening's round: every match played, the table, the money, the wire
@@ -157,7 +169,8 @@ function finishMatch(G, N, M) {
     win.value = Math.round(win.value * 1.006); lose.value = Math.round(lose.value * 0.997);
     // a share you hold pays its part of what the side took tonight
     const mine = (x) => (x.shares?.[G.seed.you?.name] || 0) / 100; for (const x of [A, B]) { const cut = Math.round((x === A ? gate * 0.8 + tv * 0.4 : tv * 0.4) * 0.25 * mine(x)); if (cut > 0) { s.cash = (s.cash || 0) + cut; C.log(`Your share in the ${x.name} paid ${fmt(cut)} from tonight\u2019s game.`, 'money'); } }
-    M.done = true; M.out = { d: N.d, season: N.season, phase: N.phase, round: N.round, a, b, pa: M.pa, pb: M.pb, sc: res.sc, key, longest: res.longest, secs: res.secs };
+    M.done = true; M.out = { d: N.d, season: N.season, phase: N.phase, round: N.round, a, b, pa: M.pa, pb: M.pb, sc: res.sc, key, longest: res.longest, secs: res.secs, st: res.st };
+    try { keepStats(G, L, M.out, PA, PB, A, B); } catch (e) { console.warn('league stats', e); }
     L.results.unshift(M.out); if (L.results.length > 120) L.results.length = 120;
     // full time is news only where someone cares: your state's side, or a side you hold a share in
     const care = [A, B].some((x) => x.st === (G.seed.you?.state) || (x.shares?.[G.seed.you?.name] || 0) > 0);
@@ -165,6 +178,26 @@ function finishMatch(G, N, M) {
     bus.emit('league');
 }
 // the last match done: the round is over
+
+// every player's and every side's numbers, and the League's records, kept from each match as it ends
+export function keepStats(G, L, o, PA, PB, A, B) {
+  const st = o.st || { aces: [0, 0], best: [0, 0], def: [0, 0], comeback: 0 }, w = o.sc[0] > o.sc[1] ? 0 : 1, C = G.career;
+  [[PA, A, 0], [PB, B, 1]].forEach(([p, t, k]) => {
+    const q = p.st ||= { mp: 0, pf: 0, pa: 0, aces: 0, long: 0, cb: 0, run: 0, bestRun: 0 };
+    q.mp++; q.pf += o.sc[k]; q.pa += o.sc[1 - k]; q.aces += st.aces[k]; q.long = Math.max(q.long, o.longest || 0); if (k === w && st.comeback >= 4) q.cb++;
+    q.run = k === w ? Math.max(1, q.run + 1) : Math.min(-1, q.run - 1); q.bestRun = Math.max(q.bestRun, q.run);
+    const ts = t.ls ||= { form: [], run: 0, long: 0, aces: 0, bestRun: 0, mp: 0 };
+    ts.mp++; ts.form.unshift(k === w ? 'W' : 'L'); ts.form.length = Math.min(ts.form.length, 5); ts.run = k === w ? Math.max(1, ts.run + 1) : Math.min(-1, ts.run - 1); ts.bestRun = Math.max(ts.bestRun, ts.run); ts.long = Math.max(ts.long, o.longest || 0); ts.aces += st.aces[k];
+  });
+  const R = L.rec ||= {}, T = L.teams, W = w === 0 ? A : B, Lo = w === 0 ? B : A, WP = w === 0 ? PA : PB, when = { d: o.d, season: o.season };
+  const beat = (key, n, what, row) => { if (n > (R[key]?.n ?? 0)) { const had = R[key]; R[key] = { n, ...row, ...when }; if (had && key !== 'season' && (L.results?.length || 0) >= 40 && (key !== 'streak' || n >= 5)) C.wire(`A League record: ${what}. The old mark was ${had.n}.`, 'The Sporting Courier'); return true; } return false; };
+  beat('rally', o.longest || 0, `a rally of ${o.longest} strokes, ${o.pa} and ${o.pb}, ${A.name} v ${B.name}`, { who: `${o.pa} and ${o.pb}`, m: `${A.name} v ${B.name}` });
+  beat('margin', Math.abs(o.sc[0] - o.sc[1]), `${W.name} beat ${Lo.name} by ${Math.abs(o.sc[0] - o.sc[1])}`, { who: W.name, m: `${Math.max(...o.sc)}\u2013${Math.min(...o.sc)} over ${Lo.name}` });
+  beat('aces', Math.max(...st.aces), `${st.aces[0] >= st.aces[1] ? o.pa : o.pb} won ${Math.max(...st.aces)} quick points in one match`, { who: st.aces[0] >= st.aces[1] ? o.pa : o.pb, m: `${A.name} v ${B.name}` });
+  beat('comeback', st.comeback || 0, `${WP.name} came back from ${st.comeback} down to win`, { who: WP.name, m: `for the ${W.name} against ${Lo.name}` });
+  beat('streak', W.ls?.run || 0, `the ${W.name} have won ${W.ls?.run} in a row`, { who: W.name });
+  if (L.phase === 'season') beat('season', W.pf, `the ${W.name} have scored ${W.pf} points this season`, { who: W.name });
+}
 
 function fulltime(G) {
   const L = lg(G), s = G.career.s, C = G.career, T = L.teams, N = L.tonight; if (!N) return; L.tonight = null;
@@ -201,26 +234,92 @@ export function brief(G, home) {
 }
 
 // ---- the television: watch a match stroke by stroke
+// the booth: the voice of the League channel and the old player beside them, the same two all season
+function booth(G) { const r = rng('booth:' + (G.seed.from?.seedNo ?? 0)), N1 = NAMES.yankee, N2 = NAMES.midlands, nm = (N) => N[0][Math.floor(r() * N[0].length)] + ' ' + N[1][Math.floor(r() * N[1].length)];
+  return [{ name: nm(N1), role: 'calling the game' }, { name: nm(N2), role: 'four seasons a player, now beside the microphone' }]; }
+
 export function watchMatch(G, res) {
   const L = lg(G), T = L.teams; res = res || L.results[0]; if (!res) { G.ui.toast('No game has been played yet this season. They play every evening from six.'); return; }
   const A0 = T[res.a], B0 = T[res.b], PA = pl(A0, res.pa), PB = pl(B0, res.pb), A = PA ? side(A0, PA) : A0, B = PB ? side(B0, PB) : B0;
-  // live: tonight's match is already this far along when you tune in
   const m = ((G.clock.minute % 1440) + 1440) % 1440, live = !!res.live && m >= res.at && m < res.end, skip = live ? Math.max(0, Math.floor((m - res.at) / RATE * 60)) : 0;
+  const you = G.seed.you?.name, yourSide = [A0, B0].find((x) => (x.shares?.[you] || 0) >= 50) || null;
+  const [CALL, COL] = booth(G), r = rng('tv:' + res.key + ':' + (live ? 'live' : 'rp')), pick = (a) => a[Math.floor(r() * a.length)];
+  const fn = (p) => (p?.name || '').split(' ')[0], ln = (p) => (p?.name || '').split(' ').slice(1).join(' ') || fn(p);
+  const nick = (t) => t.name.replace(t.st + ' ', ''), P = [PA, PB], S = [A0, B0];
+  const pos = (t) => { const i = standings(G).findIndex((x) => x.id === t.id); return i + 1; };
+  const ord = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
   document.getElementById('pongtv')?.remove();
-  const box = el('div', { id: 'pongtv', style: { position: 'fixed', inset: '0', background: 'rgba(5,6,8,.82)', zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '10px', color: '#f0e6d2', font: '14px var(--sans,system-ui)' } });
-  const head = el('div', { style: { font: '600 18px var(--serif,Georgia,serif)', letterSpacing: '.02em', textAlign: 'center' } }, `${A0.name}  v  ${B0.name}`, el('div', { style: { font: '400 13.5px var(--sans,system-ui)', opacity: 0.85, marginTop: '3px' } }, `${PA?.name || ''} \u00b7 ${PB?.name || ''}`));
+  const box = el('div', { id: 'pongtv', style: { position: 'fixed', inset: '0', background: 'rgba(5,6,8,.97)', zIndex: 60, display: 'flex', alignItems: 'stretch', justifyContent: 'center', gap: '14px', padding: '14px', color: '#f0e6d2', font: '14px var(--sans,system-ui)', flexWrap: 'wrap', overflow: 'auto' } });
+  const col = el('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', flex: '1 1 560px', maxWidth: 'min(820px, calc((100vh - 270px) * 1.667))' } });
+  const head = el('div', { style: { font: '600 18px var(--serif,Georgia,serif)', textAlign: 'center' } }, `${A0.name}  v  ${B0.name}`, el('div', { style: { font: '400 13px var(--sans,system-ui)', opacity: 0.85, marginTop: '3px' } }, `${PA?.name || ''} \u00b7 ${PB?.name || ''}`));
   const sub = el('div', { style: { opacity: 0.75, fontSize: '12.5px' } }, `${live ? '\u25cf LIVE \u00b7 ' : res.live ? '' : 'Replay \u00b7 '}The League \u00b7 ${res.phase === 'season' ? 'round ' + (res.round + 1) : res.phase === 'semi' ? 'semi-final' : 'the final'} \u00b7 season ${res.season} \u00b7 day ${res.d}`);
-  const cv = el('canvas', { width: 800, height: 480, style: { width: 'min(800px,92vw)', borderRadius: '14px', border: '10px solid #2a241e', boxShadow: '0 0 60px rgba(120,180,255,.15)' } });
-  const call = el('div', { style: { minHeight: '20px', fontStyle: 'italic', opacity: 0.9 } }, live && skip ? 'You join the match in progress.' : `${PA?.name?.split(' ')[0] || 'They'} and ${PB?.name?.split(' ')[0] || 'their opponent'} shake hands. The ball is up.`);
+  const cv = el('canvas', { width: 800, height: 480, style: { width: '100%', borderRadius: '14px', border: '10px solid #2a241e', boxShadow: '0 0 60px rgba(120,180,255,.15)' } });
+  // the numbers beside the picture: each player's season, tonight's aces and run, the rally
+  const statBox = el('div', { style: { display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: '4px 14px', width: '100%', fontSize: '12px', background: 'rgba(255,255,255,.04)', borderRadius: '10px', padding: '8px 12px' } });
+  // the commentary: a nameplate and the line, as the meetings have it
+  const plate = el('div', { style: { font: '600 13px var(--sans,system-ui)', color: 'var(--gold,#e8c46a)' } }), roleEl = el('span', { style: { font: '400 11.5px var(--sans,system-ui)', opacity: 0.7, marginLeft: '6px', color: '#d9d2c2' } }), lineEl = el('div', { style: { fontSize: '15px', lineHeight: 1.45, marginTop: '3px', minHeight: '2.9em' } });
+  const comm = el('div', { style: { width: '100%', background: 'rgba(20,18,15,.9)', border: '1px solid rgba(232,196,106,.25)', borderRadius: '12px', padding: '10px 14px' } }, el('div', null, plate, roleEl), lineEl);
   let speed = 1;
-  const bar = el('div', { style: { display: 'flex', gap: '8px' } },
-    live ? null : el('button', { class: 'btn small', onclick: (e) => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; e.target.textContent = `Speed \u00d7${speed}`; } }, 'Speed \u00d71'),
-    el('button', { class: 'btn small', onclick: () => stop() }, 'Turn it off'));
-  box.append(head, sub, cv, call, bar); document.body.append(box);
+  const bar = el('div', { style: { display: 'flex', gap: '8px' } }, live ? null : el('button', { class: 'btn small', onclick: (e) => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; e.target.textContent = `Speed \u00d7${speed}`; } }, 'Speed \u00d71'), el('button', { class: 'btn small', onclick: () => stop() }, 'Turn it off'));
+  col.append(head, sub, cv, statBox, comm, bar);
+  // the Vox, live: whoever is watching says so, and you can say something back
+  const feed = el('div', { style: { flex: '0 1 320px', minWidth: '260px', maxHeight: 'calc(100vh - 28px)', display: 'flex', flexDirection: 'column', background: 'rgba(255,255,255,.04)', borderRadius: '12px', overflow: 'hidden' } });
+  const fhead = el('div', { style: { padding: '8px 12px', font: '600 12px var(--sans,system-ui)', letterSpacing: '.08em', textTransform: 'uppercase', borderBottom: '1px solid rgba(255,255,255,.08)' } }, 'Vox \u00b7 live');
+  const wcount = el('span', { style: { float: 'right', opacity: 0.7, textTransform: 'none', letterSpacing: 0, fontWeight: 400 } });
+  fhead.append(wcount);
+  const list = el('div', { style: { flex: '1', overflowY: 'auto', padding: '6px 10px', fontSize: '12.5px', lineHeight: 1.4 } });
+  const inp = el('input', { type: 'text', maxLength: 200, placeholder: 'Say something to everyone watching\u2026', style: { width: '100%', boxSizing: 'border-box', padding: '8px 10px', background: 'rgba(0,0,0,.35)', color: '#f0e6d2', border: 'none', borderTop: '1px solid rgba(255,255,255,.08)', font: 'inherit' } });
+  feed.append(fhead, list, inp);
+  box.append(col, feed); document.body.append(box); G._noMenuOnUnlock = true; try { document.exitPointerLock?.(); } catch (e) { }
+
+  // who is watching: the people in the world who chose to, and those at home in the two states
+  const watchers = () => { const key = res.key;
+    if (!live) return (G.cast?.list || []).filter((n) => n.p && n.state !== 'gone' && (/home|lunch|friends|talking|river|wander|air/.test(n.doing || '') || ['town', 'wander', 'tourist'].includes(n.role))).slice(0, 8);
+    let w = (G.cast?.list || []).filter((n) => n.p && n.watching === key);
+    if (w.length < 6) { const homeOf = (n) => n.p?.state; const more = (G.cast?.list || []).filter((n) => n.p && !w.includes(n) && n.state === 'gone' && [A0.st, B0.st].includes(homeOf(n))).slice(0, 10 - w.length);
+      for (const n of more) { n.watching = key; n.doing = `at home, watching the League: ${A0.name} v ${B0.name}`; } w = w.concat(more); }
+    return w; };
+  let VW = watchers();
+  const sideOf = (n) => (n.p?.state === A0.st ? 0 : n.p?.state === B0.st ? 1 : (n.seed % 2));
+  const handle = (n) => (n.p?.name || n.name || 'Someone');
+  const posts = [];
+  const post = (who, t, mine) => { const row = el('div', { style: { padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,.04)' } }, who && !mine ? el('span', { style: { display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: S[sideOf(who)].col, border: '1px solid rgba(255,255,255,.5)', marginRight: '5px', verticalAlign: '1px' } }) : null, el('b', { style: { color: mine ? 'var(--gold,#e8c46a)' : '#e9e2d2', marginRight: '6px' } }, mine ? (you || 'You') : handle(who)), who && !mine ? el('span', { style: { opacity: 0.55, fontSize: '11px', marginRight: '6px' } }, who.p?.state || '') : null, t);
+    list.append(row); posts.push({ who, t, mine }); while (list.children.length > 80) list.firstChild.remove(); list.scrollTop = list.scrollHeight; };
+  wcount.textContent = `${VW.length.toLocaleString('en-US')} here \u00b7 ${(Math.round((A0.fans + B0.fans) * (live ? 1 : 0.2)) || 0).toLocaleString('en-US')} watching`;
+
   const g = play(res.key, A, B), x = cv.getContext('2d'); let raf = 0, last = performance.now(), acc = 0, st = null, done = false;
-  for (let i = 0; i < skip; i++) { const v = g.next(); if (v.done) { done = true; break; } if (v.value.e === 'f') st = v.value; }
+  const MS = matchStats();
+  for (let i = 0; i < skip; i++) { const v = g.next(); if (v.done) { done = true; break; } if (v.value.e === 'f') st = v.value; else if (v.value.e === 'point') MS.add(v.value); }
   const SX = 800 / W, SY = 480 / H;
-  const lines = { hit: (n) => (n === 10 ? 'Ten in the rally\u2026' : n === 20 ? 'Twenty! The crowd is on its feet.' : null) };
+  // the booth's lines: one voice at a time, the important ones at once, the rest when the last has had time to land
+  let sayUntil = 0, queue = [];
+  const say = (who, t, urgent = false) => { const now = performance.now(); if (urgent || now >= sayUntil) { plate.textContent = who.name; roleEl.textContent = who.role; lineEl.textContent = t; sayUntil = now + Math.min(5200, 1400 + t.length * 38) / Math.max(1, speed); queue = []; } else if (queue.length < 2) queue.push([who, t]); };
+  const recA = (p) => `${p?.w || 0} won, ${p?.l || 0} lost`;
+  const rec = L.rec || {};
+  // before the first ball
+  if (live && skip) say(CALL, `And we join it in progress here: ${A0.name} ${st?.sc?.[0] ?? 0}, ${B0.name} ${st?.sc?.[1] ?? 0}. ${pick(['Plenty of time left.', 'Settle in.', 'You have not missed the best of it.'])}`, true);
+  else { say(CALL, `Good evening, and welcome to ${A0.st}. The ${A0.name} against the ${B0.name}, ${A0.name} ${ord(pos(A0))} in the table, ${B0.name} ${ord(pos(B0))}. ${PA?.name} for the home side, ${PB?.name} for the visitors. First to eleven.`, true);
+    queue.push([COL, (() => { const ra = rating(PA), rb = rating(PB), fav = ra >= rb ? PA : PB, dog = fav === PA ? PB : PA; return `${fn(fav)} comes in at ${recA(fav)}. ${Math.abs(ra - rb) < 4 ? 'There is nothing between these two on paper.' : `${fn(dog)} will want the rallies short; the longer it goes, the more it favours ${fn(fav)}.`}${yourSide ? ` The ${nick(yourSide)}\u2019s owners will be watching this one closely.` : ''}`; })()]); }
+  // the Vox: a line from someone watching, in their own words for their own side
+  const cheer = (k, e, n) => { const mineSide = sideOf(n) === k, p = P[k], o = P[1 - k], sc = e?.sc || st?.sc || [0, 0];
+    return mineSide ? pick([`COME ON ${nick(S[k]).toUpperCase()}`, `${fn(p)}!!!`, `that\u2019s it ${fn(p)}`, `${sc[k]}\u2013${sc[1 - k]} let\u2019s go`, `${ln(o)} can\u2019t live with that`, `told you all ${fn(p)} was the real thing`, `${S[k].st} stand up`])
+      : pick([`how did ${fn(o)} miss that`, `wake up ${nick(S[1 - k])}`, `ugh`, `${fn(o)} you\u2019re killing me`, `still time`, `lucky`, `that was a let, everyone saw it`]); };
+  const chatter = () => { if (!VW.length) return; const n = VW[Math.floor(r() * VW.length)], k = sideOf(n), sc = st?.sc || [0, 0];
+    post(n, pick([`watching from ${n.p?.state || 'home'}`, `${nick(S[k])} all the way`, `${sc[0]}\u2013${sc[1]}, still anybody\u2019s`, `${fn(P[k])} looks sharp tonight`, `my whole street has this on`, `can\u2019t believe it\u2019s a school night`, `who has the ${nick(S[1 - k])}? anyone?`, `${COL.name.split(' ')[1]} talks too much`, `the ${A0.st} crowd is loud tonight`])); };
+  // you speak: the room answers, if anyone feels like it
+  inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key !== 'Enter') return; const t = inp.value.trim(); if (!t) return; inp.value = ''; post(null, t, true);
+    try { G.minds?.post?.(null, t, 'human', { league: res.key }); } catch (er) { }
+    const low = t.toLowerCase(), k = low.includes(nick(A0).toLowerCase()) || low.includes(A0.st.toLowerCase()) || low.includes(fn(PA).toLowerCase()) ? 0 : low.includes(nick(B0).toLowerCase()) || low.includes(B0.st.toLowerCase()) || low.includes(fn(PB).toLowerCase()) ? 1 : -1;
+    const n1 = VW.length ? VW[Math.floor(Math.random() * VW.length)] : null; if (!n1) return;
+    const agree = k < 0 ? Math.random() < 0.5 : sideOf(n1) === k;
+    setTimeout(() => post(n1, k < 0 ? pick(['ha, true', 'say it louder', 'this', 'no chance', `${fn(P[sideOf(n1)])} has this`, 'who asked']) : agree ? pick([`exactly, ${nick(S[k])} all night`, 'finally someone said it', `${fn(P[k])} for the whole season`, 'yes!!']) : pick([`not a chance, ${nick(S[1 - k])} have this`, 'we\u2019ll see at eleven', `wait till ${fn(P[1 - k])} gets going`, 'bold'])), 1500 + Math.random() * 2500);
+    if (Math.random() < 0.4 && VW.length > 1) { const n2 = VW.find((q) => q !== n1); setTimeout(() => n2 && post(n2, pick(['lol', 'both of you calm down', 'every week with this', `${A0.st} v ${B0.st}, it\u2019s always like this`])), 4200 + Math.random() * 2500); }
+  });
+  inp.addEventListener('keyup', (e) => e.stopPropagation());
+
+  const drawStats = () => { const now = MS.now(), sc = st?.sc || [0, 0]; statBox.innerHTML = '';
+    const cell = (k) => el('div', { style: { textAlign: k ? 'right' : 'left' } }, el('div', { style: { fontWeight: 600 } }, el('span', { style: { display: 'inline-block', width: '10px', height: '10px', borderRadius: '2px', background: S[k].col, border: '1px solid rgba(255,255,255,.5)', margin: k ? '0 0 0 6px' : '0 6px 0 0', verticalAlign: '0', float: k ? 'right' : 'none' } }), P[k]?.name || S[k].name), el('div', { style: { opacity: 0.8 } }, `${recA(P[k])} this season \u00b7 ${nick(S[k])} ${ord(pos(S[k]))}`), el('div', { style: { opacity: 0.8 } }, `quick points ${now.aces[k]} \u00b7 best run ${now.best[k]}${now.run[k] >= 3 ? ` \u00b7 on a run of ${now.run[k]}` : ''}`));
+    statBox.append(cell(0), el('div', { style: { textAlign: 'center', alignSelf: 'center', opacity: 0.85 } }, el('div', { style: { font: '700 20px Georgia,serif' } }, `${sc[0]}\u2013${sc[1]}`), el('div', { style: { fontSize: '11px' } }, st && st.wait <= 0 ? `rally ${st.hits}` : 'between points')), cell(1)); };
   const draw = () => {
     x.fillStyle = '#0d1512'; x.fillRect(0, 0, 800, 480);
     x.strokeStyle = 'rgba(240,230,210,.25)'; x.setLineDash([8, 10]); x.beginPath(); x.moveTo(400, 0); x.lineTo(400, 480); x.stroke(); x.setLineDash([]);
@@ -228,19 +327,55 @@ export function watchMatch(G, res) {
       x.fillStyle = A.col; x.fillRect(3 * SX - 6, (st.p0 - PADH / 2 * A.reach) * SY, 10, PADH * A.reach * SY);
       x.fillStyle = B.col; x.fillRect((W - 3) * SX - 4, (st.p1 - PADH / 2 * B.reach) * SY, 10, PADH * B.reach * SY);
       if (st.wait <= 0) { x.fillStyle = '#f4efe2'; x.beginPath(); x.arc(st.bx * SX, st.by * SY, 7, 0, 7); x.fill(); }
-      x.font = '700 54px Georgia,serif'; x.textAlign = 'center'; x.fillStyle = A.col; x.fillText(st.sc[0], 330, 70); x.fillStyle = B.col; x.fillText(st.sc[1], 470, 70);
+      x.font = '700 54px Georgia,serif'; x.textAlign = 'center'; x.fillStyle = '#efe6d3'; x.fillText(st.sc[0], 330, 70); x.fillText(st.sc[1], 470, 70); x.fillStyle = A.col; x.fillRect(306, 82, 48, 5); x.fillStyle = B.col; x.fillRect(446, 82, 48, 5);
+      if (st.wait <= 0 && st.hits >= 6) { x.font = '600 16px system-ui, sans-serif'; x.fillStyle = 'rgba(240,230,210,.7)'; x.fillText(`rally ${st.hits}`, 400, 462); }
     }
   };
-  const step = (now) => {
-    acc += Math.min(0.1, (now - last) / 1000) * (live ? Math.max(1, G.clock.speed || 1) : speed); last = now;
-    while (acc > 1 / 60 && !done) { acc -= 1 / 60; const v = g.next(); if (v.done) { done = true; const aw = v.value.sc[0] > v.value.sc[1]; call.textContent = `Full time: ${(aw ? PA : PB)?.name || ''} wins it for the ${(aw ? A0 : B0).name}, ${Math.max(...v.value.sc)}\u2013${Math.min(...v.value.sc)}.`; break; }
-      const e = v.value; if (e.e === 'f') st = e; else if (e.e === 'point') call.textContent = `${(e.k === 0 ? PA : PB)?.name || (e.k === 0 ? A0 : B0).name} takes the point${e.hits > 8 ? ` after ${e.hits} strokes` : ''}. ${e.sc[0]}\u2013${e.sc[1]}.`; else if (e.e === 'hit') { const l = lines.hit(e.hits); if (l) call.textContent = l; } }
-    draw(); if (!done) raf = requestAnimationFrame(step);
+  // what the booth makes of each moment
+  let lead = -1, nPts = 0, colourAt = 3, recordCalled = false;
+  const onPoint = (e) => { MS.add(e); const now = MS.now(), k = e.k, p = P[k], o = P[1 - k], sc = e.sc; nPts++;
+    const lead2 = sc[0] === sc[1] ? -1 : sc[0] > sc[1] ? 0 : 1, mp = Math.max(...sc) === WIN - 1 && sc[0] !== sc[1];
+    let t;
+    if (e.hits === 0) t = pick([`${fn(p)} serves and ${fn(o)} never sees it. An ace.`, `Straight past ${ln(o)}! Never laid a paddle on it.`, `Untouched. ${fn(p)} with the ace.`]);
+    else if (e.hits >= 16) t = `${fn(p)} wins a rally of ${e.hits}! ${pick(['Breathe, everybody.', 'The crowd is on its feet.', 'What a point.'])}`;
+    else if (now.run[k] >= 4) t = `That is ${now.run[k]} in a row for ${fn(p)}. ${pick([`${ln(o)} needs something, anything.`, `The ${nick(S[1 - k])} bench is very quiet.`, 'This is a proper run.'])}`;
+    else if (lead2 !== lead && lead !== -1 && lead2 !== -1) t = `${fn(p)} takes the lead, ${sc[k]}\u2013${sc[1 - k]}!`;
+    else if (lead2 === -1 && Math.max(...sc) >= 5) t = `Level again at ${sc[0]} all.${now.def[k] >= 3 ? ` ${fn(p)} was ${now.def[k]} down.` : ''}`;
+    else t = pick([`${fn(p)} takes it. ${sc[0]}\u2013${sc[1]}.`, `Point ${nick(S[k])}. ${sc[0]}\u2013${sc[1]}.`, `${ln(o)} gets a paddle to it but no more. ${sc[0]}\u2013${sc[1]}.`, `${fn(p)}${e.hits > 8 ? ` after ${e.hits} strokes` : ''}. ${sc[0]}\u2013${sc[1]}.`]);
+    if (mp) t += ` Match point, ${fn(P[sc[0] > sc[1] ? 0 : 1])}.`;
+    say(CALL, t, e.hits === 0 || e.hits >= 16 || mp || now.run[k] >= 4);
+    lead = lead2 === -1 ? lead : lead2;
+    if (nPts >= colourAt) { colourAt = nPts + 3 + Math.floor(r() * 3); const tr = S.map((t2) => t2.ls?.form?.join('') || '');
+      queue.push([COL, pick([`${fn(p)} is doing what ${p?.st?.mp ? `won them ${p.w} matches this season` : 'they do best'}: keeping ${fn(o)} moving.`, `${fn(o)} has to stop going for the corners. The percentages are not there.`, tr[k] ? `The ${nick(S[k])} have gone ${tr[k].split('').join('-')} in their last ${tr[k].length}. Form like that does not lie.` : `You can see why the ${nick(S[k])} picked ${fn(p)} tonight.`, `${fn(o)}\u2019s reach is the thing to watch: ${o?.reach > 1 ? 'long arms, and they know it' : 'they cover less court than most, so they have to read it early'}.`, now.aces[k] >= 3 ? `${now.aces[k]} quick points already. ${fn(p)} is finishing them early tonight.` : `I played in this building. It is louder than it looks on the set.`])]); }
+    // the Vox reacts to the point
+    if (VW.length && r() < 0.85) { const fans = VW.filter((n) => sideOf(n) === k), foes = VW.filter((n) => sideOf(n) !== k); const n = (r() < 0.65 && fans.length ? fans : foes.length ? foes : VW)[Math.floor(r() * (fans.length || VW.length))] || VW[0]; if (n) post(n, cheer(k, e, n)); }
+    if (VW.length > 2 && (e.hits >= 12 || now.run[k] >= 4 || mp)) { const n = VW[Math.floor(r() * VW.length)]; post(n, e.hits >= 12 ? pick(['WHAT A RALLY', 'i stood up for that', 'my heart', 'how long was that']) : mp ? pick(['here we go', 'can\u2019t watch', 'one more']) : pick(['this run though', 'unreal', 'someone stop them'])); }
+    drawStats(); };
+  const onHit = (e) => { const n = e.hits, recN = rec.rally?.n || 0;
+    if (recN && n >= recN - 2 && n <= recN && !recordCalled) say(CALL, `${n} strokes\u2026 the League record is ${recN}, ${rec.rally.who}. Can they get there?`, true);
+    if (recN && n === recN + 1) { recordCalled = true; say(CALL, `${n}! That is a new League record rally! ${fn(PA)} and ${fn(PB)} have done something nobody has ever done!`, true); if (VW.length) post(VW[0], 'RECORD!!! were you watching??'); }
+    else if (n === 10 || n === 15 || n === 20 || n === 25) say(CALL, n === 10 ? `Ten in the rally\u2026` : n === 15 ? `Fifteen. Neither will give it up.` : n === 20 ? `Twenty! Extraordinary.` : `Twenty-five strokes. I have never seen the like.`, n >= 20); };
+  let nextChat = performance.now() + 2500;
+  const step = (now) => { box._n = (box._n | 0) + 1; try { step0(); } catch (er) { box._err = String(er && er.stack || er); console.warn('pongtv', er); } raf = requestAnimationFrame(step); };
+  const step0 = () => { const now = performance.now();
+    acc += Math.max(0, Math.min(0.1, (now - last) / 1000)) * (live ? Math.max(1, G.clock.speed || 1) : speed); last = now;
+    while (acc > 1 / 60 && !done) { acc -= 1 / 60; const v = g.next();
+      if (v.done) { done = true; const aw = v.value.sc[0] > v.value.sc[1], wp = aw ? PA : PB, wt = aw ? A0 : B0, fs = MS.now();
+        say(CALL, `And that is full time! ${wp?.name || ''} wins it for the ${wt.name}, ${Math.max(...v.value.sc)}\u2013${Math.min(...v.value.sc)}.${fs.def[aw ? 0 : 1] >= 4 ? ` From ${fs.def[aw ? 0 : 1]} down, too.` : ''}`, true);
+        queue.push([COL, `${fn(wp)} won ${fs.aces[aw ? 0 : 1]} quick points and had a best run of ${fs.best[aw ? 0 : 1]}. ${pick(['A deserved win.', 'They will feel that one in the morning.', 'That is how you play this game.'])}`]);
+        for (const n of VW.slice(0, 4)) post(n, sideOf(n) === (aw ? 0 : 1) ? pick(['WE WIN', `${fn(wp)} MVP`, 'never in doubt', 'see you all next week']) : pick(['robbed', 'next week', 'unbelievable', 'i need a drink']));
+        drawStats(); break; }
+      const e = v.value; if (e.e === 'f') st = e; else if (e.e === 'point') onPoint(e); else if (e.e === 'hit') onHit(e); }
+    if (queue.length && now >= sayUntil) { const [who, t] = queue.shift(); say(who, t); }
+    if (!done && now >= nextChat) { nextChat = now + (2600 + Math.random() * 4200) / Math.max(1, speed); if (Math.random() < 0.6) chatter(); if (Math.random() < 0.15) { VW = watchers(); wcount.textContent = `${VW.length} here \u00b7 ${(Math.round((A0.fans + B0.fans) * (live ? 1 : 0.2)) || 0).toLocaleString('en-US')} watching`; } }
+    draw(); if (st && (performance.now() | 0) % 3 === 0) drawStats();
   };
-  const stop = () => { cancelAnimationFrame(raf); box.remove(); window.removeEventListener('keydown', esc, true); };
+  const stop = () => { cancelAnimationFrame(raf); box.remove(); window.removeEventListener('keydown', esc, true); setTimeout(() => { G._noMenuOnUnlock = false; }, 300);
+    // the best of the night's posts go out to the Vox for everyone else
+    try { const best = posts.filter((q) => q.who && q.t.length > 12).slice(-2); for (const q of best) G.minds?.post?.(G.career.person?.(q.who.p?.id) || null, q.t, 'human', { league: res.key }); } catch (er) { } };
   const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); stop(); } };
   window.addEventListener('keydown', esc, true);
-  raf = requestAnimationFrame(step);
+  box._dbg = () => ({ sc: st?.sc, hits: st?.hits, done, acc, n: box._n, err: box._err }); drawStats(); raf = requestAnimationFrame(step);
 }
 
 // ---- the League on the phone: the table, tonight, the results, the owners, and a share for sale
@@ -262,6 +397,32 @@ export function leagueView(G, b, redraw) {
   const tb = el('div', { style: { fontSize: '12.5px' } });
   standings(G).forEach((t, i) => tb.append(el('div', { style: { display: 'grid', gridTemplateColumns: '22px 1fr 34px 34px 44px', gap: '4px', padding: '2px 0', borderBottom: '1px solid rgba(255,255,255,.05)', fontWeight: t.shares?.[you] ? '700' : '' } }, el('span', null, String(i + 1)), el('span', null, el('span', { style: { display: 'inline-block', width: '8px', height: '8px', borderRadius: '2px', background: t.col, marginRight: '6px' } }), t.name), el('span', null, `${t.w}`), el('span', null, `${t.l}`), el('span', null, `${t.pf - t.pa >= 0 ? '+' : ''}${t.pf - t.pa}`))));
   b.append(tb);
+  // the players: everyone's numbers this far, sortable by what you care about
+  { const all = T.flatMap((t) => roster(G, t).map((p) => ({ p, t }))).filter((x) => x.p.st?.mp);
+    if (all.length) {
+      b.append(head('The players'));
+      const keys = [['win', 'Won %', (x) => (x.p.w || 0) / Math.max(1, (x.p.w || 0) + (x.p.l || 0))], ['pts', 'Points', (x) => x.p.st.pf], ['diff', '+/\u2212', (x) => x.p.st.pf - x.p.st.pa], ['aces', 'Quick points', (x) => x.p.st.aces], ['long', 'Longest rally', (x) => x.p.st.long], ['cb', 'Comebacks', (x) => x.p.st.cb]];
+      let by = G._lgSort || 'win';
+      const tbl = el('div', { style: { fontSize: '12px' } });
+      const draw = () => { tbl.innerHTML = ''; const f = keys.find((k) => k[0] === by)[2];
+        tbl.append(el('div', { style: { display: 'grid', gridTemplateColumns: '1.6fr 1fr 44px 40px 40px 38px 46px', gap: '4px', padding: '3px 0', opacity: 0.7, borderBottom: '1px solid rgba(255,255,255,.12)' } }, el('span', null, 'Player'), el('span', null, 'Side'), ...['W\u2013L', 'Pts', '+/\u2212', 'Quick', 'Rally'].map((t) => el('span', null, t))));
+        all.slice().sort((x, y) => f(y) - f(x)).slice(0, 12).forEach((x, i) => { const q = x.p.st, mine = x.t.shares?.[you];
+          tbl.append(el('div', { style: { display: 'grid', gridTemplateColumns: '1.6fr 1fr 44px 40px 40px 38px 46px', gap: '4px', padding: '2px 0', borderBottom: '1px solid rgba(255,255,255,.05)', fontWeight: mine ? '700' : '' } },
+            el('span', null, `${i + 1}. ${x.p.name}`), el('span', { style: { opacity: 0.8 } }, x.t.name.replace(x.t.st + ' ', '')), el('span', null, `${x.p.w || 0}\u2013${x.p.l || 0}`), el('span', null, String(q.pf)), el('span', null, (q.pf - q.pa >= 0 ? '+' : '') + (q.pf - q.pa)), el('span', null, String(q.aces)), el('span', null, String(q.long)))); }); };
+      const bar = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px', margin: '2px 0 6px' } }, el('span', { style: { fontSize: '12px', opacity: 0.7, alignSelf: 'center' } }, 'Sort by'), ...keys.map(([k, t]) => { const bt = el('button', { class: 'btn small' + (k === by ? ' primary' : ''), onclick: () => { by = G._lgSort = k; for (const c of bar.querySelectorAll('button')) c.classList.toggle('primary', c === bt); draw(); } }, t); return bt; }));
+      b.append(bar, tbl); draw();
+      b.append(el('p', { class: 'note', style: { fontSize: '11.5px', opacity: 0.7 } }, 'W\u2013L: matches won and lost. Pts: points scored. +/\u2212: points scored less points given up. Quick: points won within three strokes of the serve. Rally: the longest rally they have played in.'));
+      // the sides' form
+      const fm = el('div', { style: { fontSize: '12px' } });
+      for (const t of standings(G).filter((t) => t.ls?.mp)) fm.append(el('div', { style: { display: 'flex', justifyContent: 'space-between', padding: '2px 0', borderBottom: '1px solid rgba(255,255,255,.05)' } }, el('span', null, t.name), el('span', null, (t.ls.form || []).map((r) => el('b', { style: { color: r === 'W' ? '#8fd19e' : '#f0a08c', marginLeft: '3px' } }, r)), el('span', { style: { opacity: 0.7, marginLeft: '8px' } }, t.ls.run > 1 ? `won ${t.ls.run} in a row` : t.ls.run < -1 ? `lost ${-t.ls.run} in a row` : ''))));
+      b.append(head('Form: the last five, newest first'), fm);
+    } }
+  // the records: the best the League has seen, and who holds them
+  if (L.rec && Object.keys(L.rec).length) {
+    b.append(head('League records'));
+    const nm = { rally: ['Longest rally', (r) => `${r.n} strokes \u00b7 ${r.who}, ${r.m}`], margin: ['Biggest win', (r) => `by ${r.n} \u00b7 ${r.who}, ${r.m}`], aces: ['Most quick points in a match', (r) => `${r.n} \u00b7 ${r.who}, ${r.m}`], comeback: ['Greatest comeback', (r) => `from ${r.n} down \u00b7 ${r.who} ${r.m}`], streak: ['Longest winning run', (r) => `${r.n} in a row \u00b7 the ${r.who}`], season: ['Most points in a season', (r) => `${r.n} \u00b7 the ${r.who}`] };
+    for (const [k, [t, f]] of Object.entries(nm)) { const r = L.rec[k]; if (!r) continue; b.append(el('div', { style: { padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,.05)', fontSize: '12.5px' } }, el('b', null, t), el('div', { style: { opacity: 0.8 } }, `${f(r)} \u00b7 season ${r.season}, day ${r.d}`))); }
+  }
   // the sides you control: their players, and a trade
   const mineT = T.map((t, i) => ({ t, i })).filter((x) => control(G, x.t));
   if (mineT.length) {
@@ -296,7 +457,11 @@ export function startLeague(G) {
     const s = G.career.s, m = ((G.clock.minute % 1440) + 1440) % 1440;
     const L = s.league;
     if (m >= DAY0 && lastDay !== s.day && s.leagueDay !== s.day) { lastDay = s.day; s.leagueDay = s.day; try { kickoff(G); } catch (e) { console.warn('league', e); } }
-    const N = L?.tonight; if (!N) return;
+    const N = L?.tonight;
+    // tell the town what is on: off-duty people may choose to watch it
+    if (G.cast) { const lv = N && s.day === N.d ? N.m.filter((M) => isLive(M, m)) : []; const pickM = lv.find((M) => [L.teams[M.a], L.teams[M.b]].some((x) => x.st === G.seed.you?.state)) || lv[0];
+      G.cast.homeState = G.seed.you?.state; G.cast.leagueLive = pickM ? { key: pickM.key, a: L.teams[pickM.a].name, b: L.teams[pickM.b].name, sa: L.teams[pickM.a].st, sb: L.teams[pickM.b].st } : null; }
+    if (!N) return;
     try {
       if (!N.m[0]?.at) N.m.forEach((M, i) => { M.at = KICK0 + i * GAP; M.end = M.at + Math.ceil((M.secs || 300) * RATE) + 1; });   // a round from an older save
       const late = s.day !== N.d;

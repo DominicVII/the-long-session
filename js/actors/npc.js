@@ -562,6 +562,13 @@ export class Cast {
     // what everyone with a fixed post is doing, said plainly
     const R = { member: () => g === n.voteGoal ? 'in the chamber for the vote' : g === n.afterGoal ? 'done for the day, in the cloakroom' : 'at work: the House and their committee', senator: () => 'at work in the Senate', justice: () => 'at work: the Court is sitting', marshal: () => 'at work: keeping the Court', speaker: () => 'at work: in the chair', press: () => g === n.voteGoal ? 'in the gallery for the vote' : 'at work: filing for the late edition', cabinet: () => 'at work in the Executive Wing', civ: () => 'at work at their post', envoy: () => 'here on their government\u2019s business', staff: () => 'at work: your staff, at their desk', public: () => 'waiting to see their member' };
     if (R[n.role]) n.doing = g?.type === 'gone' ? (h < 12 ? 'not in yet' : 'gone home for the day') : R[n.role]();
+    // a League match on in the evening: whoever is off duty may choose to watch it (their own side, more likely)
+    n.watching = null;
+    const LV = this.leagueLive;
+    if (LV && h >= 18 && h < 23 && (g?.type === 'gone' || n.role === 'worker' && /^at home|^watching|with friends|talking|arguing|the river/.test(n.doing || ''))) {
+      const st = n.p?.state || this.homeState, fan = st && (st === LV.sa || st === LV.sb), keen = ((n.seed * 7 + 3) % 10) < (fan ? 7 : 2);
+      if (keen) { n.watching = LV.key; const inn = n.role === 'worker' && n.job?.g?.eve && (n.seed % 2); n.doing = `watching the League${inn ? ' at the inn' : ' at home'}: ${LV.a} v ${LV.b}`; if (inn) return n.job.g.eve; }
+    }
     return g;
   }
   _goalFor(n, m) {
