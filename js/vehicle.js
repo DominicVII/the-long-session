@@ -141,6 +141,19 @@ export function carMesh(paint) {
   return m;
 }
 
+// the same car seen from down the street: its outline, glass and wheels in about two hundred triangles,
+// for the parked cars past the near ring (world/kit.js STREAM draws them)
+export function carFar(paint) {
+  const flat = (pts, w, hex) => { const sh = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y)));
+    const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false, curveSegments: 1 }); g.translate(0, 0, -w / 2); g.rotateY(-Math.PI / 2); return colorize(strip(g.toNonIndexed()), hex); };
+  const parts = [
+    flat([[-2.62, 0.3], [2.58, 0.3], [2.66, 0.62], [2.3, 0.86], [1.0, 0.99], [-1.55, 1.01], [-2.45, 0.97], [-2.66, 0.72]], 1.86, paint),
+    flat([[0.98, 0.98], [0.22, 1.4], [-0.98, 1.43], [-1.62, 1.0]], 1.66, 0x0b0f14),
+  ];
+  for (const [x, z] of [[-0.8, 1.5], [0.8, 1.5], [-0.8, -1.5], [0.8, -1.5]]) { const g = new THREE.CylinderGeometry(R_WHEEL, R_WHEEL, 0.27, 8).toNonIndexed(); g.rotateZ(Math.PI / 2); g.translate(x, R_WHEEL, z); parts.push(colorize(strip(g), 0x161616)); }
+  return mergeGeometries(parts);
+}
+
 // ------------------------------------------------------------------ the state car you drive
 export class Car {
   constructor({ scene, phys, props, nationFlag, spawn }) {

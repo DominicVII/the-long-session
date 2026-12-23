@@ -7,7 +7,7 @@ import { weather } from './materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../util.js';
 import { buildTown } from './townkit.js';
-import { carMesh } from '../vehicle.js';
+import { carMesh, carFar } from '../vehicle.js';
 
 export const CANAL = { x0: 196, x1: 212, water: -1.7 };
 export const ESOPUS = { x0: 880, x1: 1110, river0: 1080, river1: 1112 };
@@ -222,9 +222,10 @@ export function buildCity(B, M) {
   const paints = ['#2b3a52', '#6b1f22', '#2f4a36', '#d9d2c2', '#1d1f22', '#7a6a4a'];
   paints.forEach((c, i) => { if (!M['carPaint' + i]) M['carPaint' + i] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.32, metalness: 0.45 }); });
   // the same shaped car as the ones on the road (doors, pillars, glass, chrome), turned to lie along x as the old blocks did
-  const carGeo = (k) => { const g = carMesh(paints[k]).geometry.clone(); g.rotateY(Math.PI / 2); return g; };
+  const carGeoFns = paints.map((_, k) => { const f = () => { const g = carMesh(paints[k]).geometry.clone(); g.rotateY(Math.PI / 2); return g; }; f.far = () => carFar(paints[k]).rotateY(Math.PI / 2); return f; });
+  const carGeo = (k) => carGeoFns[k];
   if (!M.parkedCarMat) M.parkedCarMat = carMesh(paints[0]).material;
-  const parked = (x, z, ry) => { const k = Math.floor(r() * paints.length), c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry)); B.instance('parkedCar' + k, () => carGeo(k), 'parkedCarMat', x, 0.02, z, ry); const hx = 2.15 * c + 0.87 * sn, hz = 0.87 * c + 2.15 * sn; P.addBox(x - hx, 0, z - hz, x + hx, 1.5, z + hz, 'car'); };
+  const parked = (x, z, ry) => { const k = Math.floor(r() * paints.length), c = Math.abs(Math.cos(ry)), sn = Math.abs(Math.sin(ry)); B.instance('parkedCar' + k, carGeo(k), 'parkedCarMat', x, 0.02, z, ry); const hx = 2.15 * c + 0.87 * sn, hz = 0.87 * c + 2.15 * sn; P.addBox(x - hx, 0, z - hz, x + hx, 1.5, z + hz, 'car'); };
   // city blocks outside the ring
   const facades = ['offCream', 'offRed', 'offGrey', 'offBrick'];
   // the four walls of an office block, each with its bays snapped to fit (the wall shader draws the windows from them)
@@ -604,7 +605,7 @@ export function buildCity(B, M) {
       return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }), false); };
     let ci = 0;
     for (let x = 905; x < 1062; x += 23) for (const side of [-1, 1]) { if ((x * 7 + side) % 3 === 0) continue; const z = side * 7.0, k = (ci++) % paints.length;
-      B.instance('parkedCar' + k, () => carGeo(k), 'parkedCarMat', x + (side > 0 ? 6 : 0), 0.02, z, side < 0 ? Math.PI : 0); P.addBox(x + (side > 0 ? 6 : 0) - 2.15, 0, z - 0.87, x + (side > 0 ? 6 : 0) + 2.15, 1.5, z + 0.87, 'car'); }
+      B.instance('parkedCar' + k, carGeo(k), 'parkedCarMat', x + (side > 0 ? 6 : 0), 0.02, z, side < 0 ? Math.PI : 0); P.addBox(x + (side > 0 ? 6 : 0) - 2.15, 0, z - 0.87, x + (side > 0 ? 6 : 0) + 2.15, 1.5, z + 0.87, 'car'); }
     for (const [x, z] of [[915, -16.4], [944, -16.4], [987, 16.4], [1020, 16.4], [960, 16.4]]) { for (let k = 0; k < 3; k++) B.instance('bike', bike, 'iron', x + k * 0.55, 0.15, z, Math.PI / 2 + (k - 1) * 0.05); B.box(x - 0.4, 0.15, z - 0.05, x + 1.6, 0.85, z + 0.05, 'iron', { collide: false }); }
     for (let x = 908; x < 1062; x += 30) for (const side of [-1, 1]) {
       const z = side * 13.5; B.instance('benchSt', G.bench, 'woodDark', x, 0.15, z, side < 0 ? 0 : Math.PI, 0.8, 1, 0.8); P.addBox(x - 0.8, 0, z - 0.25, x + 0.8, 0.9, z + 0.25, 'bench');

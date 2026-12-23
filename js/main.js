@@ -14,7 +14,7 @@ import { Renderer } from './render/renderer.js';
 import { buildMaterials, weather } from './world/materials.js';
 import { Sky } from './world/sky.js';
 import { Physics, Props } from './physics.js';
-import { Builder } from './world/kit.js';
+import { Builder, STREAM } from './world/kit.js';
 import { buildCapitol, insideCapitol } from './world/capitol.js';
 import { buildCity, inWater } from './world/city.js';
 import { buildFestive, buildTrees, buildFlags, updateFlags, updateDoors, buildBronze, buildNicheStatues, LightPool } from './world/dressing.js';
@@ -291,7 +291,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223cq'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223cr'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -511,7 +511,9 @@ async function boot() {
     if (promptT <= 0) { promptT = 0.12; setFocus(live ? findFocus() : null); }
 
     // ---- the world ticks on
+    sky.shadowEvery = R.qualityName === 'ultra' || car.driving ? 1 : 2;   // moving fast, the shadows keep up every frame
     const flash = sky.update(dt, ((clock.minute % 1440) + 1440) % 1440, player.body.pos, t, G.camIndoor);
+    STREAM.update(camera.position, scene.fog?.density ?? 0.002);
     CHAR_LIGHT.uKeyI.value = 0.2 + 0.4 * sky.indoor;
     R.grade.uniforms.uFlash.value = flash * (G.camIndoor ? 0.25 : 1);
     if (flash > 0.6 && !G._thunder) { G._thunder = true; bus.emit('thunder', G.camIndoor); } else if (flash < 0.2) G._thunder = false;
