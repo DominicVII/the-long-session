@@ -290,7 +290,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223cn'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223co'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -415,6 +415,8 @@ async function boot() {
     // ---- buttons
     if (G.running) {
       if (director.rolling && (input.hit('interact') || input.hit('jump'))) bus.emit('skip');
+      // in a meeting or a conversation you can still take out your phone; it carries on beside it
+      if (!live && !phone.isOpen && (ui.layers.has('dialog') || director.rolling || G.talking) && !ui.layers.has('sheet') && !ui.typing?.() && input.hit('phone')) phone.open();
       if (live) {
         // V: a tap switches the view; held down, you speak aloud to whoever is in front of you
         if (input.hit('view') && car.driving && (camRig.mode === 'car' || camRig.mode === 'carIn')) { const m = camRig.mode === 'car' ? 'carIn' : 'car'; camRig.pitch = m === 'carIn' ? 0.06 : 0.18; camRig.setMode(m, 0.35); G.store.set('carView', m); }

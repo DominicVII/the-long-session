@@ -177,14 +177,14 @@ export function open(G, n) {
   else if (gap > 20 && r() < 0.6) pre = r.pick(['It has been a while.', 'I wondered if you had forgotten where I sit.']);
   if (b.top && b.top.w > 0.9 && r() < 0.6) pre = (pre ? pre + ' ' : '') + `I have not forgotten ${b.top.t}.`;
   let test = null;
-  if (st.verdict === 'open' && st.q < 3 && st.fam >= 2 && !formal && (st.pendQ || r() < 0.32)) { test = testQuestion(G, n); st.q++; st.pendQ = false; }
+  // a question about you is rare: once with a person at most, in a real conversation, and only when they know you
+  if (st.verdict === 'open' && st.q < 1 && st.fam >= 3 && !formal && (st.pendQ || r() < 0.1)) { test = testQuestion(G, n); st.q++; st.pendQ = false; }
   return { pre, test, mood: m, bond: b };
 }
 
 // lines they might say in passing, of their own accord
 export function passing(G, n) {
   const st = stateOf(G, n), out = [], A = G.address || 'sir', m = mood(G, n);
-  if (st.verdict === 'open' && st.q < 3 && st.fam >= 1 && n.p && !['guard', 'staff'].includes(n.role)) out.push(`${A}. ${testQuestion(G, n)}`);
   const w = n.p ? willOf(G, n) : null; if (w && st.fam >= 2) out.push(w.line);
   if (m.hungry) out.push('Is anyone else starving, or is it only me?'); else if (m.tired) out.push('Long day.');
   const g = grief(G, st); if (g.top && g.top.w > 1.2) out.push(`${A}. I have not forgotten ${g.top.t}.`);

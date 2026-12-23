@@ -58,12 +58,13 @@ export class Phone {
   open(app = null) {
     const ui = this.G.ui;
     if (this.isOpen) { if (app) this.go(app); return; }
-    if (ui.busy || this.G.talking || this.G.director?.rolling) return;
-    this.isOpen = true; ui.open('phone'); this.el.classList.remove('hide');
+    // a sheet or the pause menu has the screen; a conversation or a sitting does not: it carries on beside the phone
+    if (ui.layers.has('sheet') || ui.layers.has('menu') || ui.layers.has('boot')) return;
+    this.isOpen = true; ui.open('phone'); this.el.classList.remove('hide'); ui.phoneSide?.(true);
     this.app = null; this.stack = []; if (app) this.go(app); else this.render();
     bus.emit('sfx', 'phone');
   }
-  close() { if (!this.isOpen) return; this.isOpen = false; this.el.classList.add('hide'); clear(this.el); this.G.ui.close('phone'); }
+  close() { if (!this.isOpen) return; this.isOpen = false; this.el.classList.add('hide'); clear(this.el); this.G.ui.close('phone'); this.G.ui.phoneSide?.(false); }
   go(app, sub = null) { this.stack.push([this.app, this.sub]); this.app = app; this.sub = sub; this.render(); bus.emit('phoneApp', app); }
   back() { const [a, s] = this.stack.pop() || [null, null]; this.app = a; this.sub = s; this.render(); }
 

@@ -123,7 +123,9 @@ export function mixHex(a, b, t) {
   return (Math.round(lerp(A[0], B[0], t) * 255) << 16) | (Math.round(lerp(A[1], B[1], t) * 255) << 8) | Math.round(lerp(A[2], B[2], t) * 255);
 }
 export const firstName = n => (n || '').split(' ')[0];
-export const lastName = n => { const p = (n || '').split(' '); return p.length > 1 ? p.slice(1).join(' ') : p[0]; };
+// a surname: the last word, with any particle that belongs to it (van den Dekker, de la Cruz), never a middle initial
+const PARTICLE = /^(van|von|de|den|der|del|della|di|da|du|la|le|ter|ten|st\.?|mac|bin|ibn|al)$/i;
+export const lastName = n => { const p = String(n || '').trim().split(/\s+/).filter(Boolean); if (p.length < 2) return p[0] || ''; let i = p.length - 1; while (i > 1 && PARTICLE.test(p[i - 1])) i--; return p.slice(i).join(' '); };
 export const shuffle = (arr, r = Math.random) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
