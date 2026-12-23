@@ -40,3 +40,26 @@ export function makeSmoke(scene) {
     },
   };
 }
+
+// The fountain's jet: water thrown up from the top of the column, falling back into the bowl in a loose crown.
+export function makeSpray(scene, at) {
+  if (!at) return { update() {} };
+  const N = 260, pos = new Float32Array(N * 3), vel = new Float32Array(N * 3), age = new Float32Array(N).fill(9);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('age', new THREE.BufferAttribute(age, 1));
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uL: { value: 1.6 } },
+    vertexShader: `attribute float age; uniform float uL; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv; gl_PointSize = 70.0 / max(1.0, -mv.z); vA = age < uL ? (1.0 - age / uL) * 0.55 + 0.2 : 0.0; }`,
+    fragmentShader: `varying float vA; void main(){ vec2 p = gl_PointCoord - 0.5; float d = dot(p,p) * 4.0; float a = (1.0 - d) * vA; if (a <= 0.01) discard; gl_FragColor = vec4(0.86, 0.92, 0.97, a); }` });
+  const pts = new THREE.Points(g, mat); pts.frustumCulled = false; scene.add(pts);
+  let next = 0, acc = 0;
+  return {
+    update(dt, cam) {
+      const near = (cam.x - at.x) ** 2 + (cam.z - at.z) ** 2 < 140 * 140; pts.visible = near; if (!near) return;
+      acc += dt * 150;
+      while (acc >= 1) { acc -= 1; const i = next, a = Math.random() * Math.PI * 2, r = 0.25 + Math.random() * 0.45; next = (next + 1) % N;
+        pos[i * 3] = at.x; pos[i * 3 + 1] = at.y; pos[i * 3 + 2] = at.z; vel[i * 3] = Math.cos(a) * r; vel[i * 3 + 1] = 2.6 + Math.random() * 0.6; vel[i * 3 + 2] = Math.sin(a) * r; age[i] = 0; }
+      for (let i = 0; i < N; i++) { if (age[i] > 1.6) continue; age[i] += dt; vel[i * 3 + 1] -= 9.8 * dt * 0.55;
+        pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt; if (pos[i * 3 + 1] < at.y - 1.5) age[i] = 9; }
+      g.attributes.position.needsUpdate = true; g.attributes.age.needsUpdate = true;
+    },
+  };
+}
