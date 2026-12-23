@@ -125,6 +125,83 @@ export function furnishCapitol(B, { Y, YB, ROYAL, chand, portrait }) {
   clock(-22, Y + 6.6, -32.08, Math.PI);
   { B.box(-24.2, Y + 0.72, -50.6, -19.8, Y + 0.78, -49.6, 'woodDark', { collide: false }); B.box(-24.1, Y, -50.5, -19.9, Y + 0.72, -49.7, 'woodDark', { collide: false }); P.addBox(-24.2, Y, -50.6, -19.8, Y + 0.78, -49.6, 'table'); for (const x of [-23.2, -20.8]) I('pitcher', 'glass', x, Y + 0.78, -50.1, 0, 1, false); }
   for (const x of [-28, -16]) { I('mic', 'black', x, Y + 0.8, -45.9, Math.PI, 1, false); I('glass', 'glass', x + 0.4, Y + 0.8, -45.6, 0, 1, false); }
+
+  // ==== the third pass: what the long rooms were still missing
+  const pilZ = (x, z0, z1, x1, y0, h, mat = 'marbleWall', cap = 'gold') => { B.box(Math.min(x, x1), y0, z0, Math.max(x, x1), y0 + h, z1, mat, { collide: false }); const e = 0.05; B.box(Math.min(x, x1) - (x1 > x ? 0 : e), y0 + h - 0.22, z0 - e, Math.max(x, x1) + (x1 > x ? e : 0), y0 + h, z1 + e, cap, { collide: false, cast: false }); B.box(Math.min(x, x1) - (x1 > x ? 0 : e), y0, z0 - e, Math.max(x, x1) + (x1 > x ? e : 0), y0 + 0.28, z1 + e, mat, { collide: false, cast: false }); };
+  const pilX = (z, x0, x1, z1, y0, h, mat = 'marbleWall', cap = 'gold') => { B.box(x0, y0, Math.min(z, z1), x1, y0 + h, Math.max(z, z1), mat, { collide: false }); const e = 0.05; B.box(x0 - e, y0 + h - 0.22, Math.min(z, z1) - (z1 > z ? 0 : e), x1 + e, y0 + h, Math.max(z, z1) + (z1 > z ? e : 0), cap, { collide: false, cast: false }); B.box(x0 - e, y0, Math.min(z, z1) - (z1 > z ? 0 : e), x1 + e, y0 + 0.28, Math.max(z, z1) + (z1 > z ? e : 0), mat, { collide: false, cast: false }); };
+  const sconce = (x, y, z, ry) => B.instance('sconce', G.sconce, 'brass', x, y, z, ry, 1, 1, 1, false);
+  const sealTex = (ring, mid, { bg = '#1b2a4a', fg = '#e2c57a' } = {}) => {
+    const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d');
+    x.fillStyle = fg; x.beginPath(); x.arc(256, 256, 254, 0, 7); x.fill(); x.fillStyle = bg; x.beginPath(); x.arc(256, 256, 238, 0, 7); x.fill();
+    x.strokeStyle = fg; x.lineWidth = 4; x.beginPath(); x.arc(256, 256, 170, 0, 7); x.stroke();
+    x.fillStyle = fg; x.font = 'bold 30px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const chars = ring.split(''), span = Math.PI * 1.7; chars.forEach((ch, i) => { const a = -Math.PI / 2 - span / 2 + span * (i + 0.5) / chars.length; x.save(); x.translate(256 + Math.cos(a) * 204, 256 + Math.sin(a) * 204); x.rotate(a + Math.PI / 2); x.fillText(ch, 0, 0); x.restore(); });
+    // a star and a laurel of dots inside
+    x.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 46 : 110, a = -Math.PI / 2 + i * Math.PI / 5; x.lineTo(256 + Math.cos(a) * r, 236 + Math.sin(a) * r); } x.closePath(); x.fill();
+    for (let i = 0; i < 26; i++) { const a = Math.PI * 0.15 + i * Math.PI * 0.7 / 25; for (const sd of [-1, 1]) { x.beginPath(); x.ellipse(256 + sd * Math.cos(a) * 150, 256 + Math.sin(a) * 150, 9, 5, sd * a, 0, 7); x.fill(); } }
+    x.font = 'bold 34px Georgia, serif'; x.fillText(mid, 256, 384);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  };
+  const disc = (tex, x, y, z, ry, r) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 48), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.25 })); m.position.set(x, y, z); m.rotation.y = ry; m.matrixAutoUpdate = false; m.updateMatrix(); B.extra.push(m); };
+  const frieze = (text, x, y, z, ry, w, h, { bg = '#d8cfbf', fg = '#5a4a32' } = {}) => { const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * h / w); const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); g.fillStyle = fg; g.font = `bold ${Math.round(c.height * 0.55)}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, c.width / 2, c.height * 0.54); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 0, c.width, 3); g.fillRect(0, c.height - 3, c.width, 3); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 })); m.position.set(x, y, z); m.rotation.y = ry; m.matrixAutoUpdate = false; m.updateMatrix(); B.extra.push(m); };
+
+  // ---- the Senate Corridor: pilasters between the portraits, portraits on the south wall too, sconces, beams across the ceiling
+  { const N = -26.4, S = -31.6, doorsN = [9, -22], doorsS = [0], picsN = [-34, -27, -10, -4, 14, 20], picsS = [-34, -24, -18, 9, 18];
+    const clear = (x, doors, pics) => doors.every((d) => Math.abs(x - d) > 2.4) && pics.every((p) => Math.abs(x - p) > 1.1);
+    for (let x = -37; x <= 23; x += 3.5) { if (clear(x, doorsN, picsN)) pilZ(x - 0.28, N - 0.16, N, x + 0.28, Y, 6); }
+    for (let x = -37; x <= 23; x += 3.5) { if (clear(x, doorsS, [...picsS, -30.5, -14, -4, 4.5, 13.5])) pilZ(x - 0.28, S, S + 0.16, x + 0.28, Y, 6); }
+    for (const x of picsS) portrait(x, Y + 3.2, S + 0.05, 0, 80 + x);
+    for (const x of picsN) { sconce(x - 1.15, Y + 3.5, N - 0.02, Math.PI); sconce(x + 1.15, Y + 3.5, N - 0.02, Math.PI); }
+    for (const x of picsS) { sconce(x - 1.15, Y + 3.5, S + 0.02, 0); sconce(x + 1.15, Y + 3.5, S + 0.02, 0); }
+    for (let x = -34; x <= 22; x += 4) B.box(x - 0.18, Y + 5.72, S, x + 0.18, Y + 6, N, 'white', { collide: false, cast: false });
+    B.box(-37.6, Y + 5.86, S, 23.6, Y + 6, S + 0.2, 'gold', { collide: false, cast: false }); B.box(-37.6, Y + 5.86, N - 0.2, 23.6, Y + 6, N, 'gold', { collide: false, cast: false });
+  }
+
+  // ---- the Senate: the chamber's seal above the chair, pilasters with gilt capitals round the walls, portraits between them, a public gallery over the door
+  { const W = -3.6, E = 21.6, Nw = -55.6, Sw = -32.4, H = 10;
+    disc(sealTex('THE SENATE \u00b7 IN COUNCIL ASSEMBLED \u00b7', 'SENATUS'), 9, Y + 6.4, Nw + 0.04, 0, 1.55);
+    B.box(7.2, Y + 4.55, Nw, 10.8, Y + 4.7, Nw + 0.12, 'gold', { collide: false, cast: false });
+    for (const sx of [5.6, 12.4]) { B.box(sx - 0.7, Y + 2.2, Nw, sx + 0.7, Y + 8.8, Nw + 0.08, 'velvetBlue', { collide: false, cast: false }); B.box(sx - 0.78, Y + 8.6, Nw, sx + 0.78, Y + 8.95, Nw + 0.14, 'gold', { collide: false, cast: false }); }
+    for (let z = -53; z <= -35; z += 4.5) { pilZ(W, z - 0.3, z + 0.3, W + 0.2, Y, H, 'woodDark', 'gold'); pilZ(E, z - 0.3, z + 0.3, E - 0.2, Y, H, 'woodDark', 'gold'); }
+    for (let z = -50.75; z <= -37; z += 4.5) { portrait(W + 0.06, Y + 4.4, z, Math.PI / 2, 90 + z); portrait(E - 0.06, Y + 4.4, z, -Math.PI / 2, 120 + z); sconce(W + 0.02, Y + 3.0, z - 1.3, Math.PI / 2); sconce(E - 0.02, Y + 3.0, z + 1.3, -Math.PI / 2); }
+    B.box(W, Y + H - 0.5, Nw, E, Y + H - 0.2, Nw + 0.25, 'gold', { collide: false, cast: false });
+    // the gallery: a deck on corbels, a balustrade, two rows of benches for the public
+    const gz = Sw - 2.0, gy = Y + 4.4;
+    B.box(W, gy, gz, E, gy + 0.22, Sw, 'woodDark', { collide: false });
+    B.box(W, gy - 0.06, gz - 0.06, E, gy + 0.02, gz + 0.1, 'gold', { collide: false, cast: false });
+    for (let x = -1.5; x <= 20; x += 3) B.box(x - 0.15, gy - 0.9, gz + 0.1, x + 0.15, gy, Sw, 'woodDark', { collide: false, cast: false });
+    for (let x = W + 0.2; x <= E - 0.15; x += 0.32) B.instance('p3:bal', () => merge([cy(0.045, 0.06, 0.12, 0, 0.06, 0, 8), cy(0.035, 0.05, 0.55, 0, 0.4, 0, 8), cy(0.05, 0.035, 0.12, 0, 0.74, 0, 8)]), 'woodDark', x, gy + 0.22, gz + 0.08, 0, 1, 1, 1, false);
+    B.box(W, gy + 1.02, gz, E, gy + 1.1, gz + 0.16, 'walnut', { collide: false, cast: false });
+    for (const row of [0, 1]) for (let x = -1.2; x <= 19.5; x += 2.6) B.instance('bench', G.bench, 'woodDark', x, gy + 0.22, gz + 0.65 + row * 0.75, Math.PI);
+  }
+
+  // ---- the High Court: its seal over the bench between red drapes, and the line cut over the bench
+  { const Nw = -55.6;
+    disc(sealTex('THE HIGH COURT \u00b7 OF THE REPUBLIC \u00b7', 'JUSTICE', { bg: '#3a1d14' }), -22, Y + 4.7, Nw + 0.05, 0, 1.3);
+    for (const [a, b] of [[-26.6, -24.6], [-19.4, -17.4]]) { B.box(a, Y + 0.6, Nw, b, Y + 7.6, Nw + 0.1, 'damaskRed', { collide: false, cast: false }); B.box(a + 0.1, Y + 2.6, Nw + 0.1, b - 0.1, Y + 2.75, Nw + 0.18, 'gold', { collide: false, cast: false }); }
+    B.box(-27, Y + 7.4, Nw, -17, Y + 8.0, Nw + 0.22, 'damaskRed', { collide: false, cast: false }); B.box(-27.05, Y + 7.95, Nw, -16.95, Y + 8.1, Nw + 0.26, 'gold', { collide: false, cast: false });
+    frieze('NO ONE ABOVE THE LAW \u00b7 NO ONE BENEATH IT', -22, Y + 8.5, Nw + 0.04, 0, 13, 0.55);
+    for (const x of [-30, -14]) { sconce(x, Y + 3.4, Nw + 0.02, 0); }
+  }
+
+  // ---- the Caucus Room: the party's past leaders on the side walls, with sconces
+  { for (const z of [48.5, 56.5]) { portrait(-39.55, Y + 2.9, z, Math.PI / 2, 140 + z); sconce(-39.58, Y + 2.7, z - 1.2, Math.PI / 2); sconce(-39.58, Y + 2.7, z + 1.2, Math.PI / 2); }
+    for (const z of [47.5, 57]) { portrait(-22.45, Y + 2.9, z, -Math.PI / 2, 170 + z); }
+    B.box(-39.6, Y + 2.05, 44.4, -39.56, Y + 2.1, 61.6, 'woodDark', { collide: false, cast: false }); B.box(-22.44, Y + 2.05, 44.4, -22.4, Y + 2.1, 61.6, 'woodDark', { collide: false, cast: false });
+  }
+
+  // ---- the Situation Room: a row of clocks over the screens, one for each foreign capital and one for home, kept to the hour
+  if (YB != null) { const cities = [['HOLT', -2], ['LOWBRIDGE', -1], ['WINTERKIRK', 0], ['ESOPUS', 0], ['SEFET', 0], ['CULM', 1], ['VARA', 2]];
+    B.worldClocks = [];
+    const hg = new THREE.BoxGeometry(0.018, 0.1, 0.008).translate(0, 0.045, 0.045), mg = new THREE.BoxGeometry(0.012, 0.15, 0.008).translate(0, 0.07, 0.05);
+    const hm = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 });
+    cities.forEach(([name, off], i) => { const x = -48.3 + i * 2.1, y = YB + 3.72, z = -26.31;
+      I('clockRim', 'brass', x, y, z, 0, 0.45, false); I('clockFace', name === 'ESOPUS' ? 'paper' : 'white', x, y, z, 0, 0.45, false);
+      const h = new THREE.Mesh(hg, hm), m = new THREE.Mesh(mg, hm); for (const k of [h, m]) { k.position.set(x, y, z); B.extra.push(k); }
+      B.worldClocks.push({ h, m, off });
+      const c = document.createElement('canvas'); c.width = 256; c.height = 48; const g = c.getContext('2d'); g.fillStyle = '#0b1218'; g.fillRect(0, 0, 256, 48); g.fillStyle = name === 'ESOPUS' ? '#ffd27a' : '#cfe6f2'; g.font = 'bold 30px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, 128, 26);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.17), new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); lab.position.set(x, YB + 3.4, z + 0.01); lab.matrixAutoUpdate = false; lab.updateMatrix(); B.extra.push(lab); });
+  }
 }
 
 // ---- the Cannon House Office Building: the lobby, the fourth-floor corridor and Office 416

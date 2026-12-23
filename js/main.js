@@ -290,7 +290,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223ci'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223cj'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -510,6 +510,7 @@ async function boot() {
     townNight(sky.night ?? 0);
     smoke.update(dt, camera.position, sky, ((clock.minute % 1440) + 1440) % 1440);
     streetBits.update(dt, ((clock.minute % 1440) + 1440) % 1440, sky.night ?? 0);
+    if (B.worldClocks && !((G._wcN = (G._wcN | 0) + 1) & 7)) { const mn = ((clock.minute % 1440) + 1440) % 1440; for (const c of B.worldClocks) { const t = mn + c.off * 60; c.m.rotation.z = -(t % 60) / 60 * Math.PI * 2; c.h.rotation.z = -((t / 60) % 12) / 12 * Math.PI * 2; c.m.updateMatrix(); c.h.updateMatrix(); } }
     spray.update(dt, camera.position);
     actorsNear.length = 0; actorsNear.push(player.body.pos); cast.doorActors(actorsNear, camera.position);
     updateDoors(B.doors, dt, actorsNear);
@@ -699,6 +700,8 @@ async function boot() {
 
   const hTime = $('#h-time'), hDate = $('#h-date'), hWx = $('#h-wx'), hSpd = $('#h-spd'), placeN = $('#place-n'), placeS = $('#place-s');
   const hNow = $('#h-now'), trEl = $('#hud-tr'), goalEl = $('#goal-list'), wpEl = $('#waypoint'), wpArrow = $('#wp-arrow'), wpText = $('#wp-text'), speedo = $('#speedo'), reticle = $('#reticle');
+  // the Today list sits under the clock panel, however tall the Now and bill lines make it: it never covers them
+  { const tl = $('#hud-tl'), gl = $('#goals'); if (tl && gl && window.ResizeObserver) { const place = () => { const r = tl.getBoundingClientRect(); if (r.height) gl.style.top = Math.round(r.bottom + 8) + 'px'; }; new ResizeObserver(place).observe(tl); addEventListener('resize', place); place(); } }
   let lastRoom = null, hudT = 0, goalKey = '', statKey = '';
   const camDir = new THREE.Vector3();
   function hud(dt) {
