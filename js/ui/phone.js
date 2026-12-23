@@ -20,7 +20,7 @@ import { academyView } from '../game/academy.js';
 
 const APPS = [
   ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
-  ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
+  ['home', 'Your house', '⌂'], ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['craft', 'Craft book', '❖'], ['settings', 'Settings', '⚙'],
 ];
 // the home screen: the car, the house and the bill first; then the day's own row; then folders
@@ -28,7 +28,7 @@ const TOP = ['car', 'house', 'bill'], ROW2 = ['diplomacy', 'mail', 'calls', 'sch
 const FOLDERS = [
   ['gov', 'Government', '⚖', ['advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor']],
   ['money', 'Markets', '≋', ['market', 'forbes', 'economy', 'wire', 'orgs', 'papers']],
-  ['life', 'Life & town', '⌂', ['work', 'craft', 'gatherings', 'faith', 'law', 'library', 'travel', 'map', 'league', 'vox', 'journal']],
+  ['life', 'Life & town', '⌂', ['work', 'craft', 'home', 'gatherings', 'faith', 'law', 'library', 'travel', 'map', 'league', 'vox', 'journal']],
   ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
   ['mind', 'Learning', '✧', ['academy', 'lore', 'craft']],
 ];
@@ -408,6 +408,7 @@ export class Phone {
   app_corridor(b) { import('../game/statecraft.js').then((m) => m.corridorView(this.G, b)); }
   app_orgs(b) { import('../game/interests.js').then((m) => m.page(this.G, b)).catch((e) => { console.warn('interests', e); import('./ticker.js').then((m) => m.orgsView(this.G, b)); }); }
   app_work(b) { import('../game/whoever.js').then((m) => m.jobsBoard(this.G, b, () => this.render())); }
+  app_home(b) { import('../game/household.js').then((m) => m.houseView(this.G, b, () => this.render())); }
   app_craft(b) { import('../game/craft.js').then((m) => m.bookView(this.G, b, () => this.render())); }
   app_diplomacy(b) { import('../game/diplomacy.js').then((m) => m.diplomacyView(this.G, b, () => this.render())); }
   // the lore box: what the country tells about itself, as the record holds it

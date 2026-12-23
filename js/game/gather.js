@@ -3,6 +3,7 @@
 // they feel about the host and their own nature, arrives when they arrive, stands in a knot with whoever is there and
 // talks (chatter.js gives every knot its own live conversation), and leaves when they have had enough. Nothing is a
 // mission: walk about, listen, talk to whom you like, or say the wrong thing to someone.
+import { welcome as HHw } from './household.js';
 import { rng, clamp, bus, el, fmtTime, dateOf } from '../util.js';
 
 const HOST_COST = 6;   // food and drink, a head
@@ -27,7 +28,7 @@ const placeOf = (G, kind) => { const PL = G.cast?.B?.places || { shops: [] }, sh
 // whether someone comes: how they feel about you, how sociable they are, and whether they are free
 function comes(G, n, g) {
   const C = G.career, id = n.id, rel = id != null ? C.rel(id)?.[0] ?? 0 : 0, tr = n.p?.traits || {}, r = rng('rsvp:' + g.id + ':' + (n.id ?? n.name))();
-  const o = clamp(0.3 + rel / 160 + ((tr.warmth ?? tr.openness ?? 50) - 50) / 250 + (g.public ? 0.15 : 0) + ((C.s.approval ?? 50) - 50) / 400, 0.05, 0.95);
+  const o = clamp(0.3 + (g.where === 'your home' ? HHw(G) : 0) + rel / 160 + ((tr.warmth ?? tr.openness ?? 50) - 50) / 250 + (g.public ? 0.15 : 0) + ((C.s.approval ?? 50) - 50) / 400, 0.05, 0.95);
   const why = ['has a family supper that night', 'is working late', 'does not much like a crowd', 'is not feeling well', 'has another invitation', 'will not be seen at your table, not yet'];
   return r < o ? { yes: true } : { yes: false, why: why[Math.floor(r * 97) % (rel < -10 ? why.length : why.length - 1)] };
 }

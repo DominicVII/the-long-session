@@ -265,6 +265,17 @@ const RAW = {
     ['total', "Before you sign for a loan, ask the total you will repay, and what happens if you miss a payment.", "Before signing for a loan, what matters most?", "The total you will repay, and what happens if you miss a payment", "Only the size of each payment", "How friendly the lender is", "A small payment can hide a long term and a large total."],
     ['unit', "Compare prices by the pound or the pint, not by the packet.", "A 5 lb sack is \u01926.50 and a 2 lb bag is \u01923.00. Which is cheaper?", "The sack, at \u01921.30 a pound", "The bag, at \u01921.50 a pound", "The same", "Divide the price by the weight. The bigger packet is usually, but not always, cheaper."],
   ] },
+  sky: { t: 'The night sky', one: 'stargazer', who: 'the star atlas', place: 'At the telescope', where: 'a telescope at home, on a clear night',
+    open: ['The shutters open on a clear, cold sky.', 'A dark night, and the lamps on the canal turned low.'], cards: [
+    ['pole', "The Pole Star sits almost exactly over the north pole: it barely moves all night, and it shows you north.", "Lost on a clear night. How do you find north?", "Find the Pole Star", "Follow the brightest star", "Walk toward the Moon", "The whole sky turns about the Pole Star while it stays put. The brightest stars rise and set like the sun, so they cannot be trusted for a direction."],
+    ['pointers', "The two stars at the end of the Plough\u2019s bowl point to the Pole Star.", "Which stars lead the eye to the Pole Star?", "The two at the end of the Plough\u2019s bowl", "The three in a row of the hunter\u2019s belt", "Any two bright stars", "Run a line through those two pointers, about five times the gap between them, and you arrive at the Pole Star."],
+    ['twinkle', "Stars twinkle; planets shine steady.", "How do you tell a planet from a star by eye?", "The planet shines steady; stars twinkle", "Planets are always red", "Stars cross the sky faster", "A star is a point so far off that the moving air jostles its light. A planet is a tiny disc, and the jostling evens out."],
+    ['evening', "The brightest light low in the west after sunset is usually a planet: the evening star.", "A very bright, steady light low in the west just after sunset. What is it most likely?", "A planet: the evening star", "A comet", "The Pole Star", "The evening star is a planet catching the sun\u2019s light. It is never far from the sun, so it shows low in the west after sunset or in the east before dawn."],
+    ['phase', "The Moon\u2019s shape is how much of its lit half we can see: new to full takes about two weeks.", "The Moon was new a week ago. What will it look like tonight?", "Half lit: the first quarter", "Full", "Gone entirely", "New to full takes about fifteen days, so a week after the new moon it is half lit."],
+    ['month', "The whole round of the Moon\u2019s phases takes about 29\u00bd days.", "Full moon tonight. When is the next one?", "In about 29\u00bd days", "In 7 days", "In a year", "From full to full is about 29\u00bd days; the month takes its length from it."],
+    ['moons', "Through a small telescope, the giant planet shows four little points in a line beside it: its moons.", "Through the glass: a bright planet with four tiny points of light in a line beside it, which move from night to night. What are they?", "Its moons", "Stars behind it", "Dust on the lens", "The four largest moons of the giant planet show in any small telescope. They change places from night to night as they go round it."],
+    ['dark', "Give your eyes about twenty minutes in the dark before you judge the sky.", "How long do your eyes need to get used to the dark?", "About twenty minutes", "A few seconds", "Two hours", "The eye keeps adjusting for twenty to thirty minutes, and one look at a lamp undoes most of it."],
+  ] },
 };
 export const BOOKS = {};
 for (const [k, b] of Object.entries(RAW)) BOOKS[k] = { ...b, k, cards: b.cards.map(([id, show, q, right, w1, w2, why]) => ({ id, show, q, o: [right, w1, w2], why })) };
@@ -365,7 +376,7 @@ export async function session(G, k, o = {}) {
       await say(reply, [{ t: more ? pk(r, ['Right. What next?', 'Understood.', 'Got it.']) : 'Thank you.' }]);
     }
   };
-  if (!o.inline) G.activity = `At work: ${lc(B.t)}, with ${name}`;
+  if (!o.inline) G.activity = o.doing || `At work: ${lc(B.t)}, with ${name}`;
   try { if (n && !o.inline) await faceTo(G, n, work); else await work(() => { }); }
   finally { if (!o.inline) G.activity = null; }
   if (!did) return null;
@@ -376,7 +387,7 @@ export async function session(G, k, o = {}) {
     ui.toast(`You are a ${after.t.toLowerCase()} ${B.one} now: ${after.known} of ${after.tot} rules of the trade known.`, 'gold', 5200);
     C.log(`Made ${after.t.toLowerCase()} ${B.one}: ${after.known} of ${after.tot} rules of ${lc(B.t)} known by heart.`, 'work');
   } else if (!o.inline) ui.toast(`${B.t}: ${right} of ${did} right${stopped ? ', and you left it there' : ' today'}. ${cap(progress(G, k))} \u00b7 ${after.t.toLowerCase()}.`, '', 4600);
-  if (!o.inline) C.log(`Worked at ${lc(B.t)} with ${name}: ${right} of ${did} right.`, 'work');
+  if (!o.inline) C.log(o.logAs ? `${o.logAs}: ${right} of ${did} right.` : `Worked at ${lc(B.t)} with ${name}: ${right} of ${did} right.`, 'work');
   // the day's work, if this was it (a shift left half-done does not count)
   if (o.goal !== false && !o.inline && !stopped) { const g = (s.goals || []).find((x) => x.craft === k && !x.done); if (g) C.done(g.key); }
   return { right, total: did, last, rank: after, up: after.i > before.i, stopped };
