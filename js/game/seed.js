@@ -171,7 +171,8 @@ export function seedFromSave(d) {
     goals: A(O(d.goals).list).map((g) => ({ t: g.t, done: g.done, room: g.room, key: g.key || g.k })),
     events: A(d.events).map((e) => ({ t: e.t, d: tx(e.d, 160), hour: e.hour, room: e.room, by: e.by })),
     lore: {
-      greatest: A(d.greatest).map((g) => tx(g && typeof g === 'object' ? g.t : g, 200)).slice(0, 6),
+      // the hall of the Greatest as the save keeps it: {rank, name, note, sealed}; the First Consul's place is sealed at the head
+      greatest: A(d.greatest).map((g) => (g && typeof g === 'object' ? { name: tx(g.name || g.t, 80), note: tx(g.note, 200), rank: g.rank, sealed: !!g.sealed } : { name: tx(g, 80) })).filter((g) => g.name).sort((a, b) => (a.rank || 99) - (b.rank || 99)).slice(0, 40),
       note: tx(d.loreNote, 200),
       tales: A(O(d.consularLore).tales).map((t) => tx(t, 150)).slice(0, 10),
       public: A(d.lorePublic).slice(0, 24).map((l) => ({ d: l.d, t: tx(l.t, 170) })),
