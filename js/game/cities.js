@@ -100,7 +100,9 @@ export function keeperName(nm, day) {
   const r = rng('shop:' + nm + ':' + day), t = pick(['Mrs. ', 'Mr. ', 'Old ', ''], r); nm = String(nm).toUpperCase();
   let own = null; const pos = nm.match(/^([A-Z][A-Z .-]*?)'S\b/); if (pos) own = pos[1];
   else if (!/^THE\b/.test(nm)) { const w = nm.split(/\s+/).filter((x) => x !== '&'); if (w.length > 1) own = w.slice(0, -1).join(' ').replace(/\s*&.*$/, ''); }
-  if (!own || own.length < 2) own = pick(['MABIE', 'HASBROUCK', 'DE WITT', 'ELTING', 'ROOSA', 'TEN BROECK', 'OSTRANDER'], r);
+  // a sign that only names the trade (FLORIST, CAFE ZEVEN, TOY SHOP) says nothing about who keeps it
+  if (own && /^(CAFE|CAF\u00c9|FLORIST|BARBER|LAUNDRY|WATCHMAKER|WINE|PHOTOGRAPHER|TOBACCONIST|TOY|BAKERY|BAKKERIJ|GROCER|HOEDENMAKER|BOOKS?|BUTCHER|CHEMIST|TAILOR|HAT|SHOE|FISH|NEW|OLD|GRAND|CITY|CORNER)$/.test(own.split(' ')[0]) || /^(DE|HET|THE)( (GOUDEN|ZWARTE|WITTE|OUDE|NIEUWE|BLAUWE|RODE|GOLDEN|OLD|NEW|GRAND)\b.*)?$/.test(own)) own = /^BAKKERIJ\s+(\S+)/.exec(nm)?.[1] || null;
+  if (!own || own.length < 2) own = pick(['MABIE', 'HASBROUCK', 'DE WITT', 'ELTING', 'ROOSA', 'TEN BROECK', 'OSTRANDER', 'VAN AKEN', 'SCHOONMAKER', 'DUBOIS', 'BEEKMAN', 'KIERSTED'], r);
   return (t + titleCase(own.toLowerCase())).trim();
 }
 export async function townShopScene(G, sp) {
