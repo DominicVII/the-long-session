@@ -19,14 +19,14 @@ import { billDoc, billFold } from '../game/billtext.js';
 import { academyView } from '../game/academy.js';
 
 const APPS = [
-  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', '¤'],
+  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', '¤'],
   ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
 // the home screen: the car, the house and the bill first; then the day's own row; then folders
 const TOP = ['car', 'house', 'bill'], ROW2 = ['diplomacy', 'mail', 'calls', 'schedule'];
 const FOLDERS = [
-  ['gov', 'Government', '⚖', ['gov', 'bill', 'house', 'offices', 'record', 'ballot', 'polls', 'corridor']],
+  ['gov', 'Government', '⚖', ['advisors', 'gov', 'bill', 'house', 'committees', 'party', 'offices', 'record', 'ballot', 'polls', 'corridor']],
   ['money', 'Markets', '≋', ['market', 'economy', 'wire', 'orgs', 'papers']],
   ['life', 'Life & town', '⌂', ['work', 'travel', 'map', 'league', 'vox', 'journal']],
   ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
@@ -82,6 +82,9 @@ export class Phone {
   }
 
   launch(k) { if (k === 'settings') { this.close(); this.G.menu.open('settings'); } else if (k === 'offices') { this.close(); import('../game/offices.js').then((m) => m.officesSheet(this.G)); } else this.go(k); }
+  app_party(b) { import('../game/party.js').then((m) => m.viceView(this.G, b, () => this.render())); }
+  app_committees(b) { import('../game/committees.js').then((m) => m.committeesView(this.G, b)); }
+  app_advisors(b) { import('../game/advisors.js').then((m) => m.advisorsView(this.G, b, () => this.render())); }
   app_folder(b) {
     const F = FOLDERS.find((f) => f[0] === this.sub); if (!F) return;
     const g = el('div', { class: 'apps', style: { marginTop: '8px' } });
@@ -153,8 +156,51 @@ export class Phone {
         for (const x of SS) track.append(el('div', { style: { flex: '1 1 90px', padding: '6px 7px', borderRadius: '6px', fontSize: '11.5px', lineHeight: '1.3', border: '1px solid ' + (x.state === 'now' ? 'var(--gold)' : 'rgba(255,255,255,.1)'), background: x.state === 'now' ? 'rgba(232,207,150,.14)' : x.state === 'done' ? 'rgba(127,209,154,.08)' : 'transparent', opacity: x.state === 'ahead' ? 0.6 : x.state === 'dead' ? 0.35 : 1 } },
           el('div', { style: { fontWeight: '600' } }, (x.state === 'done' ? '\u2713 ' : x.state === 'now' ? '\u25b8 ' : '') + x.t), el('div', { style: { opacity: 0.75 } }, x.d)));
         b.append(track, el('p', { class: 'note', style: { margin: '0 0 10px' } }, `Today: the ${s.bill.title} is ${this.BS.stageText(s)}.`)); }
+      b.append(this.sponsorCard(s.bill));
       b.append(billDoc(this.G, s.bill, { small: true })); }
+    this.draftBox(b);
     for (const a of s.desk || []) { b.append(el('div', { class: 'm', style: { margin: '22px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'On your desk, passed by both chambers')); b.append(billFold(this.G, a, { small: true, dark: true, label: a.title })); }
+  }
+
+  // who carries the bill: their party, state and record, why they wrote it, who signed on with them
+  sponsorCard(bl) {
+    const G = this.G, C = this.C, s = C.s, P = G.seed.parties || {}, pc = P[bl.party]?.color || '#777';
+    const law = (s.statute || []).filter((x) => x.text?.sponsor === bl.sponsor), lost = (s.lastActs || []).filter((x) => x.sponsor === bl.sponsor && !/carried|signed|law/.test(x.fate || ''));
+    const pp = C.person?.(bl.sponsorId) || (G.seed.people || []).find((x) => x.name === bl.sponsor);
+    const box = el('div', { class: 'item', style: { borderLeft: `3px solid ${pc}`, paddingLeft: '8px', marginBottom: '10px' } },
+      el('div', { class: 'm' }, bl.byRequest ? `Sponsor (${bl.byRequest})` : bl.mine ? 'Your bill' : 'Sponsor'),
+      el('div', { style: { fontWeight: 600 } }, `${bl.sponsor || 'The Speaker'}`, el('span', { title: P[bl.party]?.name || '', style: { marginLeft: '6px', fontSize: '11px', padding: '1px 5px', borderRadius: '3px', background: pc, color: '#fff' } }, bl.party || '')),
+      el('div', { style: { fontSize: '12.5px', opacity: 0.85 } }, [bl.state && `Member for ${bl.state}`, bl.town && `from ${bl.town}`, pp?.role && !/member/i.test(pp.role) && pp.role].filter(Boolean).join(' \u00b7 ')),
+      bl.cosponsor ? el('div', { style: { fontSize: '12.5px', opacity: 0.85 } }, `Co-sponsored by ${bl.cosponsor}${bl.party ? ' across the aisle' : ''}`) : null,
+      bl.why ? el('div', { style: { fontSize: '13px', marginTop: '4px' } }, bl.why) : null,
+      bl.does ? el('div', { style: { fontSize: '13px' } }, `What it does: it ${bl.does}.`) : null,
+      bl.fisc ? el('div', { style: { fontSize: '13px', color: '#e8c56a' } }, `It changes the budget: ${Object.entries(bl.fisc).map(([k, d]) => `${k === 'tax' ? 'income tax' : k === 'breadAid' ? 'bread aid' : k} ${d > 0 ? '+' : ''}${Math.abs(d) < 1 ? Math.round(d * 100) + ' points' : Math.round(d)}`).join(', ')}, if it becomes law.`) : null,
+      el('div', { style: { fontSize: '12px', opacity: 0.7, marginTop: '3px' } }, `On the record: ${law.length} act${law.length === 1 ? '' : 's'} carried${lost.length ? `, ${lost.length} lost` : ''}${law.length ? ` (${law.slice(0, 2).map((x) => x.title).join('; ')})` : ''}.`),
+      bl.gain?.length || bl.lose?.length ? el('div', { style: { fontSize: '12px', opacity: 0.7 } }, `${bl.gain?.length ? 'Helps ' + bl.gain.join(', ') : ''}${bl.gain?.length && bl.lose?.length ? '; ' : ''}${bl.lose?.length ? 'costs ' + bl.lose.join(', ') : ''}.`) : null);
+    if (this.G.folk && bl.sponsor) { const open = this._spOpen === bl.sponsor; box.append(el('button', { class: 'btn small', style: { marginTop: '4px' }, onclick: () => { this._spOpen = open ? null : bl.sponsor; this.render(); } }, open ? 'Less' : 'More about them'));
+      if (open) { try { for (const [k, v] of this.G.folk.profile(this.G, bl.sponsor)) box.append(el('div', { style: { fontSize: '12.5px' } }, el('b', null, k + ': '), v)); } catch (e) { } } }
+    return box;
+  }
+  // write a bill: the kind of law, and its schedule of rates and money; it goes into the hopper with your name
+  draftBox(b) {
+    const G = this.G, s = this.C.s, off = s.office || (G.isHead ? 'sov' : 'house');
+    if (!['house', 'senate', 'sov'].includes(off)) return;
+    const head = el('div', { class: 'm', style: { margin: '22px 2px 6px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, off === 'sov' ? 'Send Congress a bill' : 'Write a bill');
+    const box = el('div', { class: 'item' }); b.append(head, box);
+    if ((s.ownBillDay ?? -99) > s.day - 5) { box.append(el('p', { class: 'note' }, `You introduced one on day ${s.ownBillDay}. The clerk takes one from each member a week; the next from day ${s.ownBillDay + 5}.`)); return; }
+    import('../game/fiscal.js').then(async (FI) => {
+      const kinds = await FI.KIND_LABELS(), sel = el('select', { 'aria-label': 'Kind of bill', style: { width: '100%', padding: '6px', background: 'rgba(0,0,0,.35)', color: 'var(--text)', border: '1px solid rgba(255,255,255,.2)', borderRadius: '8px' } }, ...kinds.map((k) => el('option', { value: k.k }, `${k.t} (${k.dom})`)));
+      const info = el('div', { style: { fontSize: '12.5px', opacity: 0.85, margin: '6px 0' } }), sched = el('div');
+      let fisc = {};
+      const draw = () => { const K = kinds.find((k) => k.k === sel.value); fisc = K.fisc ? { ...K.fisc } : {}; info.textContent = `It ${K.does}.`; sched.textContent = '';
+        for (const k of Object.keys(fisc)) { const step = FI.STEP[k], row = el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', padding: '3px 0' } });
+          const lab = el('b'), upd = () => { lab.textContent = `${fisc[k] > 0 ? '+' : ''}${Math.abs(fisc[k]) < 1 ? Math.round(fisc[k] * 100) + ' points' : Math.round(fisc[k])}`; };
+          row.append(el('span', null, FI.WORD[k]), el('span', { style: { display: 'flex', gap: '6px', alignItems: 'center' } }, el('button', { class: 'btn small', onclick: () => { fisc[k] = +(fisc[k] - step).toFixed(3); upd(); } }, '\u2212'), lab, el('button', { class: 'btn small', onclick: () => { fisc[k] = +(fisc[k] + step).toFixed(3); upd(); } }, '+')));
+          upd(); sched.append(row); } };
+      sel.addEventListener('change', draw); sel.addEventListener('keydown', (e) => e.stopPropagation()); draw();
+      box.append(sel, info, sched, el('button', { class: 'btn small primary', style: { marginTop: '6px' }, onclick: async () => { const r = await FI.draftOwn(G, sel.value, Object.fromEntries(Object.entries(fisc).filter(([, v]) => Math.abs(v) > 1e-9))); G.ui.toast(r.err || `The ${r.b.title} is in the hopper.`); this.render(); } }, off === 'sov' ? 'Send it to Congress' : 'Introduce it'),
+        el('p', { class: 'note', style: { marginTop: '6px' } }, 'It comes to the floor in a day or two and goes through committee and the vote like any other. Whether it passes is up to the count.'));
+    });
   }
 
   // ------------------------------------------------------------- mail

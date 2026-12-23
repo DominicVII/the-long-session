@@ -2,6 +2,7 @@
 // an act of Congress is printed. Built from what the game knows of the bill (its title, domain, sponsor, clauses, reasons,
 // cost and stakes), so every bill, invented or from the save, reads as a whole text.
 import { el, dateOf } from '../util.js';
+import { sections as fiscSections } from './fiscal.js';
 
 const ORD = (n) => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 const CAP = (t) => String(t || '').charAt(0).toUpperCase() + String(t || '').slice(1);
@@ -49,26 +50,26 @@ export function billText(G, b, opt = {}) {
   const crown = /monarch|crown|king/i.test(seed.nation?.form || '');
   const year0 = seed.clock?.year0 || 1812, day = b.day ?? s.day ?? 1;
   const congress = +seed.clock?.congress || Math.max(1, Math.floor(day / 730) + 1), session = Math.floor(day / 365) % 2 === 0 ? 'FIRST' : 'SECOND';
-  const officer = officerFor(b), clauses = (b.clauses || []).map((c) => String(c).trim()).filter(Boolean);
+  const officer = b.stateLeg ? `the State Commissioner of ${String(b.domain || 'Public Works').replace(/^the /i, '').split(/\s+/).map(CAP).join(' ')}` : officerFor(b), clauses = (b.clauses || []).map((c) => String(c).trim()).filter(Boolean);
   const enrolled = !!(b.house && b.senate) || opt.enrolled;
   const out = [];
-  out.push({ k: 'congress', t: `${UP(ORD(congress))} CONGRESS\n${session} SESSION` });
-  out.push({ k: 'number', t: `H. R. ${b.id ?? 1}` });
+  out.push({ k: 'congress', t: b.stateLeg ? `${UP(b.state || 'THE STATE')} GENERAL ASSEMBLY\n${session} SESSION` : `${UP(ORD(congress))} CONGRESS\n${session} SESSION` });
+  out.push({ k: 'number', t: b.stateLeg ? `A. B. ${b.id ?? 1}` : `H. R. ${b.id ?? 1}` });
   out.push({ k: 'long', t: `To provide for ${clauses[0] || (b.domain ? 'the regulation of ' + b.domain : 'the general welfare')}${clauses.length > 1 ? ', and for other purposes' : ''}.` });
   if (!enrolled) {
-    out.push({ k: 'chamber', t: 'IN THE HOUSE OF REPRESENTATIVES' });
-    out.push({ k: 'intro', t: `${dateOf(Math.max(1, day - 9), year0).text}\n${b.sponsor ? CAP(b.sponsor) + (b.state ? ', of ' + b.state + ',' : '') : 'The Speaker'} introduced the following bill; which was referred to ${committeeFor(b)}.` });
+    out.push({ k: 'chamber', t: b.stateLeg ? `IN THE GENERAL ASSEMBLY OF ${UP(b.state || 'THE STATE')}` : 'IN THE HOUSE OF REPRESENTATIVES' });
+    out.push({ k: 'intro', t: `${dateOf(Math.max(1, b.introDay ?? day - 9), year0).text}\n${b.sponsor ? CAP(b.sponsor) + (b.state && !b.stateLeg ? ', of ' + b.state + ',' : '') : 'The Speaker'}${b.cosponsor ? ' (for themself and ' + b.cosponsor + ')' : ''}${b.byRequest ? ' (by request)' : ''} introduced the following bill; which was referred to ${b.stateLeg ? 'the Committee on ' + CAP(String(b.domain || 'state affairs').replace(/^the /i, '')) : committeeFor(b)}.` });
     out.push({ k: 'kind', t: 'A BILL' });
   } else {
     out.push({ k: 'chamber', t: `Passed the House of Representatives ${b.house[0]} to ${b.house[1]}${b.senate ? `, and the Senate ${b.senate[0]} to ${b.senate[1]}` : ''}.` });
     out.push({ k: 'kind', t: 'AN ACT' });
   }
-  out.push({ k: 'enact', t: `Be it enacted by the Senate and House of Representatives of the ${nation} in Congress assembled,` });
+  out.push({ k: 'enact', t: b.stateLeg ? `Be it enacted by the People of the State of ${b.state || 'the State'}, represented in General Assembly,` : `Be it enacted by the Senate and House of Representatives of the ${nation} in Congress assembled,` });
   let n = 1;
   const sec = (head, ...body) => { out.push({ k: 'sec', n: n === 1 ? 'SECTION 1.' : `SEC. ${n}.`, t: UP(head) + '.' }); for (const x of body) out.push(typeof x === 'string' ? { k: 'p', t: x } : x); n++; };
   const finds = [];
   if (b.why) { const w = String(b.why).replace(/\.$/, ''); finds.push(/^[A-Z][a-z]/.test(w) && /^(The|A|An|It|This|That|There|Their|His|Her|Its|Our|We|They)\b/.test(w) ? w.charAt(0).toLowerCase() + w.slice(1) : w); }
-  if (b.domain) finds.push(`the condition of ${b.domain} is a matter of national concern that the several States cannot settle alone`);
+  if (b.domain) finds.push(b.stateLeg ? `the condition of ${b.domain} in this State calls for the action of the State, and the counties cannot settle it alone` : `the condition of ${b.domain} is a matter of national concern that the several States cannot settle alone`);
   if (b.stakes) finds.push(`the matter is one of ${String(b.stakes).replace(/\.$/, '')} importance, and delay would add to the cost of remedying it`);
   // a clause the House calls by number ("section 6: …") must print as that section: the opening sections give way to it
   const called = clauses.map((c, i) => { const m = c.match(/^section\s+(\d+)\s*[:.—-]\s*/i); return m ? +m[1] - i : null; }).filter((x) => x != null);
@@ -80,18 +81,19 @@ export function billText(G, b, opt = {}) {
     out.splice(at, 0, ...finds.map((f, i) => ({ k: 'p', t: `Whereas ${f}${i < finds.length - 1 ? ';' : ': Now, therefore,'}` })));
   }
   sec('Short title', `This Act may be cited as the “${b.title || 'Act'}”.`);
-  if (wantFind) sec('Findings', 'The Congress finds that—', ...finds.map((f, i) => ({ k: 'para', n: `(${i + 1})`, t: CAP(f) + (i < finds.length - 2 ? ';' : i === finds.length - 2 ? '; and' : '.') })));
+  if (wantFind) sec('Findings', b.stateLeg ? 'The General Assembly finds that—' : 'The Congress finds that—', ...finds.map((f, i) => ({ k: 'para', n: `(${i + 1})`, t: CAP(f) + (i < finds.length - 2 ? ';' : i === finds.length - 2 ? '; and' : '.') })));
   if (wantDef) sec('Definitions', 'In this Act:',
     { k: 'para', n: '(1)', t: `SECRETARY.—The term “Secretary” means ${officer}.` },
-    { k: 'para', n: '(2)', t: `STATE.—The term “State” means each of the several States of the ${nation}.` },
+    { k: 'para', n: '(2)', t: b.stateLeg ? `STATE.—The term “State” means the State of ${b.state}.` : `STATE.—The term “State” means each of the several States of the ${nation}.` },
     { k: 'para', n: '(3)', t: `COUNTY.—The term “county” means a county, parish or like division of a State.` });
   clauses.forEach((c) => {
     const m = c.match(/^section\s+(\d+)\s*[:.—-]\s*/i), body = m ? c.slice(m[0].length) : c;
     if (m) { const want = +m[1]; while (n < want) sec('Reserved', '[Reserved.]'); }
     sec(heading(body), enact(body, wantDef ? 'the Secretary' : officer).replace(/^the Secretary/, 'The Secretary'));
   });
-  sec('Reports', `Not later than 90 days after the date of enactment of this Act, and annually thereafter, the Secretary shall report to the Congress on the carrying out of each section of this Act.`);
-  sec('Administration', `The Secretary shall prescribe such regulations as are necessary to carry out this Act. The Comptroller of the Treasury may audit any account kept under this Act and shall report any irregularity to the Congress.`);
+  for (const f of fiscSections(G, b)) sec(f.head, f.t);
+  sec('Reports', `Not later than 90 days after the date of enactment of this Act, and annually thereafter, the Secretary shall report to the ${b.stateLeg ? 'General Assembly' : 'Congress'} on the carrying out of each section of this Act.`);
+  sec('Administration', `The Secretary shall prescribe such regulations as are necessary to carry out this Act. The Comptroller of the Treasury may audit any account kept under this Act and shall report any irregularity to the ${b.stateLeg ? 'General Assembly' : 'Congress'}.`);
   if (b.cost != null) sec('Authorization of appropriations', `There are authorized to be appropriated such sums as may be necessary to carry out this Act, not to exceed ${b.cost} in any fiscal year, to remain available until expended.`);
   else sec('Authorization of appropriations', `There are authorized to be appropriated such sums as may be necessary to carry out this Act, to remain available until expended.`);
   sec('Severability', `If any provision of this Act, or its application to any person or circumstance, is held invalid, the remainder of this Act, and the application of the provision to other persons or circumstances, shall not be affected.`);

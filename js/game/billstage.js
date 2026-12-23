@@ -20,7 +20,7 @@ export function stageBill(b, s, r) {
   return b;
 }
 // a roll call today on the House floor?
-export const voteToday = (s) => !s.bill?.stage || s.bill.stage === 'vote';
+export const voteToday = (s) => !s.weekend && (!s.bill?.stage || s.bill.stage === 'vote');
 export const lastCmteDay = (b) => !b?.stage || (b.stage === 'committee' && b.stageDay >= N(b).committee);
 export function stageText(s, b = s.bill) {
   if (!b) return '';

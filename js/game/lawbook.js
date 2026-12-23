@@ -5,6 +5,7 @@
 // helps and hurts, a cost, a position on the four axes that follows from what it does, the arguments made for and
 // against it in its own terms, what an undecided member would want for their vote, and what it changes once it is law.
 // Every bill is drawn fresh from the state of the country on the morning it is introduced.
+import { fiscFor } from './fiscal.js';
 import { clamp } from '../util.js';
 import { REALMS } from './state.js';
 
@@ -300,7 +301,10 @@ export function draftBill(C, r, opt = {}) {
     gain, lose, orgsFor: K.orgsFor, orgsAgainst: K.orgsAgainst, does: K.does,
     args: { pro: K.pro.map((x) => fill(x, P)), con: K.con.map((x) => fill(x, P)), ask: K.ask.map((x) => fill(x, P)) },
   };
-  (C.s.billFx ||= {})[b.title] = { fx: K.fx, gov: K.gov, does: K.does };
+  const F = fiscFor(K.k, r);
+  if (F) { b.fisc = F; b.fiscFrom = Object.fromEntries(Object.keys(F).map((k) => [k, C.s.eco?.[k] ?? 0])); }
+  const gov = { ...(K.gov || {}) }; if (F) for (const k of Object.keys(F)) delete gov[k];
+  (C.s.billFx ||= {})[b.title] = { fx: K.fx, gov, does: K.does, fisc: F || null };
   return b;
 }
 

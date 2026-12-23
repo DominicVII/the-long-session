@@ -74,7 +74,7 @@ async function converse(G, n) {
   lifeOf(G, n); const back = recall(G, n);
   let line = (feel && feel.attend < -0.2 && inner ? `(${inner}.) ` : '').replace(/\.\.\) /, '.) ') + (back || greeting(G, n));
   // how they meet you this minute: their body, their mood, what is between you, and sometimes a question of their own
-  const ps = PS.open(G, n); if (ps.pre) line = line + ' ' + ps.pre; let testQ = ps.test; if (testQ) line += ' ' + testQ;
+  const ps = PS.open(G, n); if (ps.pre) line = line + ' ' + ps.pre; let testQ = ps.test; if (testQ) line += ' ' + testQ; let recs = null;
   // the things they like to talk about, and the ones you have already asked about in this conversation
   const topics = topicsFor(G, n), asked = new Set(); logTalk(G, n, null, null);
   // their default speech is their own, live: the greeting and what is on their mind come from the model when it is there
@@ -83,11 +83,13 @@ async function converse(G, n) {
   let youSaid = null, talkNote = null;
   for (let turn = 0; turn < 14; turn++) {
     const ch = [];
+    if (recs) { for (const r of recs) ch.push({ t: r.act ? r.t : `${r.t}?`, sub: r.effect, k: 'rec', r }); }
     if (testQ && turn === 0) { testQ = null; for (const a of PS.testAnswers(G)) ch.push({ t: a.t, k: 'answer', a: a.k }); }
     const isMember = n.role === 'member' && house.seatOf(n.id) >= 0;
     const voteOpen = !s.whip.result && (!(s.bill.stage && s.bill.stage !== 'vote') ? (G.clock.minute % 1440) < s.bill.voteHour * 60 : true);
     if (isMember && voteOpen && !s.asked[n.id + ':done']) ch.push({ t: `About ${shortBill(s.bill)}…`, k: 'whip' });
     if (n.role === 'speaker' && voteOpen && !s.asked['speaker']) ch.push({ t: 'Will your side give me anything at five?', k: 'speaker' });
+    if (p && p.party && G.seed.you?.party && p.party !== G.seed.you.party && (p.kind === 'member' || (G.seed.senate || []).some((x) => x[2] === p.name)) && (s.asked['court:' + p.id] ?? -99) <= s.day - 10 && turn > 0) ch.push({ t: `Have you thought about sitting with the ${G.seed.parties?.[G.seed.you.party]?.name || 'us'}?`, k: 'court' });
     if (n.role === 'staff') { ch.push({ t: 'Brief me.', k: 'brief' }); if (n.staff?.k === 'chief') ch.push({ t: 'What should I see to next?', k: 'next' }); }
     if (n.role === 'press' && !s.asked['press:' + (n.id ?? n.name)]) ch.push({ t: `A line for your readers on ${shortBill(s.bill)}…`, k: 'press' });
     if ((n.role === 'public' || n.role === 'tourist') && !s.asked['hand:' + n.name]) ch.push({ t: 'Shake their hand.', k: 'hand' });
@@ -120,8 +122,10 @@ async function converse(G, n) {
     if (k === 'bye') { const bye = farewell(n); speak(n, bye); ui.say({ name, role, rel: header(), line: bye, choices: [] }); await waitShort(G, 900); return; }
     if (k === 'mind') { PS.notice(G, n, 'person'); const told = lineOf('thought', 'now', 'want', 'hope', 'vision'); const mm = p && M ? M.of(p) : null; const fb = told || (mm && (mm.thoughts[0]?.t || mm.brain.inner)) || 'Nothing I would say in a hallway, sir.'; if (p && M) M.train(p, { intent: 'question', aboutThem: true }); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks what is on your mind. Tell them, honestly and in your own voice, in two to four sentences.`, fb }; line = '\u2026'; } else line = speak(n, fb); continue; }
     if (k === 'life') { PS.notice(G, n, 'person'); line = speak(n, smallTalkA(p)); s.talked[n.id + ':life'] = 1; if (n.id != null) C.bumpRel(n.id, 4); continue; }
-    if (k === 'brief') { line = speak(n, brief(G, n.staff?.k)); continue; }
+    if (k === 'brief') { try { const AD = await import('./advisors.js'), A = await AD.advise(G, n.staff?.k); recs = A.recs.length ? A.recs : null; line = speak(n, A.read + (recs ? ' Here is what I would do.' : '')); } catch (e) { line = speak(n, brief(G, n.staff?.k)); } continue; }
+    if (k === 'rec') { const r = ch[i].r; recs = null; youSaid = `You: ${r.t}${r.act ? '.' : '?'}`; line = speak(n, r.act ? (await r.act()) || 'Done.' : `${r.effect}${r.no ? ' ' + r.no : ''}`); continue; }
     if (k === 'next') { line = speak(n, nextThing(G)); continue; }
+    if (k === 'court') { const PT = await import('./party.js'); youSaid = `You: ${ch[i].t}`; line = speak(n, PT.court(G, { id: p.id })); continue; }
     if (k === 'hand') {
       s.asked['hand:' + n.name] = 1; C.nudge('approval', 0.15, 0, 100);
       line = speak(n, rng(n.name)() < 0.5 ? 'They will not believe this at home. Thank you, sir.' : `Keep the river off us, ${G.address || 'sir'}. That is all we ask.`);

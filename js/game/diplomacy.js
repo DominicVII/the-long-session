@@ -28,6 +28,7 @@ const ISSUES = {
   fish:   { t: 'The fishing grounds', ask: (r) => `${cap(REALMS[r])} wants its boats let onto the Grey Banks in the season.`, give: 'open the Banks to them', half: 'open them on alternate weeks', treaty: 'A fisheries convention', eco: { fish: -0.03, cash: 150 }, days: 90 },
   peace:  { t: 'An end to the fighting', ask: (r) => `${cap(REALMS[r])} has sent to ask for an armistice and terms.`, give: 'a peace on the lines as they stand', half: 'an armistice now, and terms to be settled', treaty: 'A peace treaty', eco: { army: -40 }, days: 365, peace: true },
   pact:   { t: 'A friendship pact', ask: (r) => `${cap(REALMS[r])} proposes a pact of friendship and consultation.`, give: 'sign the pact', half: 'a pact of consultation only', treaty: 'A pact of friendship', eco: {}, days: 180, warm: true },
+  amity:  { t: 'A lasting peace', ask: (r) => `${cap(REALMS[r])} will hear a proposal for a lasting peace: a treaty of amity, the frontier fixed for good, disputes to arbitration.`, give: 'a treaty of amity, frontier and arbitration both', half: 'arbitration of disputes, the frontier left for later', treaty: 'A treaty of amity', eco: { army: -25 }, days: 720, warm: true, lift: 26 },
   aid:    { t: 'Relief after a disaster', ask: (r) => `${cap(REALMS[r])} has had a flood and asks for relief: blankets, grain and doctors.`, give: 'send everything they ask for', half: 'send doctors and blankets', treaty: 'A relief undertaking', eco: { grain: -0.03, cash: -250 }, days: 30, warm: true },
 };
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -68,7 +69,7 @@ function applyEco(G, eco, sign = 1) {
 function settle(G, k, how) {
   const s = G.career.s, R = D(G, k), q = R.issue, I = ISSUES[q.type], C = G.career;
   const full = how === 'full', days = Math.round(I.days * (full ? 1 : 0.7));
-  const tr = { type: q.type, t: I.treaty + (full ? '' : ' (limited)'), from: s.day, until: s.day + days, lift: full ? 12 : 7 };
+  const tr = { type: q.type, t: I.treaty + (full ? '' : ' (limited)'), from: s.day, until: s.day + days, lift: Math.round((I.lift || 12) * (full ? 1 : 0.6)) };
   R.treaties = R.treaties.filter((x) => x.type !== q.type); R.treaties.push(tr);
   applyEco(G, Object.fromEntries(Object.entries(I.eco).map(([a, b]) => [a, b * (full ? 1 : 0.5)])));
   s.realms[k] = clamp((s.realms[k] || 0) + (full ? 18 : 10) + (I.warm ? 8 : 0), -100, 100);
@@ -112,7 +113,7 @@ function dipDay(G) {
     const v = s.realms[k] ?? 0;
     s.realms[k] = +clamp(R.war ? v - 0.6 : v + (rest - v) * 0.015, -100, 100).toFixed(1);
     // war wears both sides down: after some weeks someone sues for peace
-    if (R.war) { const weeks = (s.day - (R.warSince || s.day)) / 7; if (!R.issue && weeks > 2 && r() < 0.08 + weeks * 0.02) open(G, k, 'peace', { next: s.day, urgent: true }); }
+    if (atWar(G, k)) { const since = R.warSince || s.conflict?.started || s.day, weeks = (s.day - since) / 7; if (R.issue?.type !== 'peace' && weeks > 1 && r() < 0.1 + weeks * 0.03) { R.issue = null; open(G, k, 'peace', { next: s.day, urgent: true }); } }
     // a new question, when the realm is not resting after the last one
     if (!R.issue && s.day >= R.quietUntil) {
       const tension = Math.max(0, -(s.realms[k] ?? 0)) / 100, warm = Math.max(0, s.realms[k] ?? 0) / 100;
@@ -208,9 +209,10 @@ export function diplomacyView(G, b, redraw) {
     for (const tr of R.treaties) box.append(el('div', { style: { fontSize: '13px' } }, `\u2713 ${tr.t}, to day ${tr.until}`));
     if (q) box.append(el('div', { style: { fontSize: '13px', marginTop: '3px' } }, `Talks open: ${q.t}. ${q.rounds} meeting${q.rounds === 1 ? '' : 's'} so far; next on day ${q.next}${chair ? ', six o\u2019clock in your office' : ''}.`));
     else box.append(el('div', { style: { fontSize: '13px', opacity: 0.7, marginTop: '3px' } }, s.day < R.quietUntil ? `Nothing open. Quiet until about day ${R.quietUntil}.` : 'Nothing open.'));
+    if (chair && w && q?.type !== 'peace') box.append(el('button', { class: 'btn small primary', style: { marginTop: '5px' }, onclick: () => { R.issue = null; G._dipMsg = invite(G, k, 'peace'); redraw(); } }, 'Sue for peace: send for their envoy'));
     if (chair && !q) {
       const row = el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '5px' } });
-      const opts = w ? ['peace'] : [...new Set([...REALM[k].cares, v > 10 ? 'pact' : null].filter(Boolean))];
+      const opts = w ? ['peace'] : [...new Set([...REALM[k].cares, v > 10 ? 'pact' : null, v > -45 && !R.treaties.some((x) => x.type === 'amity') ? 'amity' : null].filter(Boolean))];
       for (const t of opts) row.append(el('button', { class: 'btn small', onclick: () => { G._dipMsg = invite(G, k, t); redraw(); } }, `Invite talks: ${ISSUES[t].t.toLowerCase()}`));
       box.append(row);
     }
