@@ -39,6 +39,7 @@ import { Saver } from './game/save.js';
 import { seedFromSave, freshSeed, harden, worldKey } from './game/seed.js';
 import { LiveTalk } from './game/livetalk.js';
 import { Minds } from './game/minds.js';
+import { Radio } from './radio.js';
 import { Voices } from './game/voices.js';
 import { startPadNav } from './ui/padnav.js';
 import { careerOf, applyTitle, officeGoals, headSigns } from './game/careers.js';
@@ -200,7 +201,7 @@ async function boot() {
   G.wireCareer = () => { const s0 = careerOf(G); G.career.officeGoals = (st) => { headSigns(G, st); officeGoals(G, st); }; if (!s0._officeInit) { s0._officeInit = 1; if (s0.office !== 'sov') officeGoals(G, s0); } applyTitle(G); };
   G.wireCareer();
   saver.loadedAt = saved?.at || 0;
-  G.minds = new Minds(G); G.voices = new Voices(G); G.livetalk = new LiveTalk(G); G.housePanels = (t) => housePanels(G, t); G.livetalk.probe().catch(() => {});
+  G.minds = new Minds(G); G.voices = new Voices(G); G.radio = new Radio(G); G.livetalk = new LiveTalk(G); G.housePanels = (t) => housePanels(G, t); G.livetalk.probe().catch(() => {});
   city.flood?.set(G.career.s.flood);
   // a decreed uniform is worn by everyone in public life, you included; your own clothes wait in the wardrobe
   const uniformOn = () => { const u = G.career?.s?.uniform; return u && u.by && !u.revoked ? u : null; };
@@ -290,7 +291,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223cp'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223cq'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -322,7 +323,8 @@ async function boot() {
     if (car.driving || ui.busy) return;
     player.state = 'drive'; player.car = car; car.driving = true;
     camRig.carPiv = null; camRig.yaw = car.yaw; camRig.pitch = G.store.get('carView', 'car') === 'carIn' ? 0.06 : 0.18; camRig.setMode(G.store.get('carView', 'car'), 0.7); player.mesh.visible = false;   // the car is lower than a seated body: the driver is behind the tinted glass, not through the roof
-    $('#speedo').classList.remove('hide');
+    $('#speedo').classList.remove('hide'); car.setRadio(G.radio?.station || null);
+    if (!G._carHint || G._carHint < 3) { G._carHint = (G._carHint || 0) + 1; ui.toast(input.lastDevice === 'pad' ? 'D-pad: \u2191 lamps \u00b7 \u2192 radio \u00b7 \u2190 wipers' : 'L lamps \u00b7 R radio \u00b7 Y wipers \u00b7 V the driver\u2019s seat', '', 3500); }
     bus.emit('sfx', 'door'); bus.emit('car', true);
   }
   function freeAt(x, z, y) {
@@ -342,7 +344,7 @@ async function boot() {
     car.driving = false; player.car = null; player.state = 'walk';
     player.place(spot[0], spot[1], spot[2], car.yaw); camRig.pivotInit = false; camRig.yaw = car.yaw;
     camRig.setMode('third', 0.6); player.mesh.visible = true;
-    $('#speedo').classList.add('hide');
+    $('#speedo').classList.add('hide'); G.radio?.off(); car.setRadio(null);
     bus.emit('sfx', 'door'); bus.emit('car', false);
     return true;
   }
@@ -375,7 +377,7 @@ async function boot() {
   const ZERO = { x: 0, y: 0, mag: 0 };
   const carIn = { throttle: 0, brake: 0, steer: 0, handbrake: false };
   const carEnv = { wet: 0, night: 0, people: cast.list, traffic: traffic.list };
-  const carT = { pos: car.body.pos, yaw: 0, speed: 0, cabin: car.cabin?.g };
+  const carT = { pos: car.body.pos, yaw: 0, speed: 0, cabin: car.cabin?.g, eye: car.eye };
   // the barber and the tailor change you: build the new figure where the old one stands and hand it the controls
   G.restyle = (look) => {
     const old = player.rig, nr = buildCharacter(G.dressNow(look), rigOpts());
@@ -449,10 +451,16 @@ async function boot() {
       if (input.hit('cruise')) { car.cruise = car.cruise ? null : (car.vF > 4 ? car.vF : null); G.ui?.toast?.(car.cruise ? `Cruise control: holding ${Math.round(car.cruise * 3.6)} km/h.` : 'Cruise control off.', '', 1800); }
       if (car.cruise) { if (brk > 0.05 || input.is('jump')) { car.cruise = null; G.ui?.toast?.('Cruise control off.', '', 1500); } else thr = Math.max(thr, clamp((car.cruise - car.vF) * 0.6 + 0.12, 0, 1)); }
       carIn.throttle = thr; carIn.brake = brk; carIn.steer = -inp.x; carIn.handbrake = input.is('jump');
+      // the switches: lamps, wipers, the radio
+      if (input.hit('lights')) { const m = car.cycleLights(); bus.emit('sfx', 'click'); ui.toast({ auto: 'Headlamps: automatic (on at dusk and in heavy rain)', on: 'Headlamps on', off: 'Headlamps off' }[m], '', 1600); }
+      if (input.hit('wipers')) { const w = car.cycleWipers(); bus.emit('sfx', 'click'); ui.toast(['Wipers off', 'Wipers: slow', 'Wipers: fast'][w], '', 1400); }
+      if (input.hit('radio')) { const st = G.radio.next(); car.setRadio(st); bus.emit('sfx', 'click'); if (!st) ui.toast('Radio off', '', 1200); }
     } else { carIn.throttle = 0; carIn.brake = 0; carIn.steer = 0; carIn.handbrake = !!car.driving; }   // phone or a menu open at the wheel: hold the car on the handbrake (the foot brake is also reverse)
     carEnv.wet = sky.w.rain; carEnv.night = sky.night ?? 0;
     const carNear = car.body.pos.distanceToSquared(camera.position) < 250 * 250;
+    car.viewInside = car.driving && camRig.mode === 'carIn';
     if (car.driving || carNear) car.update(dt, carIn, carEnv);
+    if (car.driving) G.radio?.update(dt);
     if (player.state === 'drive') { car.seatPoint(tmp); player.body.pos.set(tmp.x, car.seatTop() - 0.5, tmp.z); player.yaw = car.yaw; }
 
     // ---- you
@@ -465,7 +473,7 @@ async function boot() {
     if (G.trace && G.trace.length < 80) G.trace.push([+player.body.pos.x.toFixed(2), +player.body.pos.y.toFixed(2), +player.body.pos.z.toFixed(2), +player.body.vel.x.toFixed(2), +player.body.vel.y.toFixed(2), +player.body.vel.z.toFixed(2), player.state, player.body.grounded ? 1 : 0, live ? 1 : 0, inp.mag]);
     if (player.state === 'walk') {
       const pp = player.body.pos;
-      if (pushOut(pp, car.body.pos, car.yaw, 2.62, 0.95, car.body.pos.y + 1.4)) player.body.vel.multiplyScalar(0.6);
+      if (pushOut(pp, car.body.pos, car.yaw, 3.12, 1.04, car.body.pos.y + 1.7)) player.body.vel.multiplyScalar(0.6);
       for (const tc of traffic.list) if (tc.m.visible && Math.abs(tc.pos.x - pp.x) < 4 && Math.abs(tc.pos.z - pp.z) < 4) pushOut(pp, tc.pos, tc.yaw, 2.62, 0.95, tc.pos.y + 1.4);
       // the canal and the river (and only there: rooms below ground are not water): fished out and set back on the bank
       if (pp.y < -0.9 && inWater(pp)) { sunkT += dt; if (sunkT > 1.4) { sunkT = 0; player.place(safe.x, safe.y, safe.z, player.yaw); camRig.pivotInit = false; ui.toast('A boatman fishes you out of the water. Nobody saw. Probably.'); bus.emit('splash'); } }

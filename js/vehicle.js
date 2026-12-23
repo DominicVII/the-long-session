@@ -6,8 +6,9 @@ import { inWater } from './world/city.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, damp, dampAngle, wrapAngle, lerp, bus, rng } from './util.js';
 import { flagTexture } from './world/furniture.js';
+import { LIMO, limoParts, limoOutside, limoCabin, paintRadio } from './limo.js';
 
-const _v = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3();
+const _v = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3(), _r2 = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 const L = 3.0, TRACK = 1.62, R_WHEEL = 0.36;
 
 // ------------------------------------------------------------------ the shape of a sedan
@@ -59,9 +60,9 @@ function wheelGeo(lite) {
 export function carParts(paint = 0x101318, { lite = false } = {}) {
   const parts = [];
   parts.push(colorize(extrude(sideBody(), 1.9, 0.07), paint));
-  const roof = extrude([[0.98, 0.98], [0.22, 1.40], [-0.98, 1.43], [-1.62, 1.0]], 1.66, 0.06);
+  const roof = extrude([[0.98, 0.98], [0.22, 1.40], [-0.98, 1.43], [-1.62, 1.0]], 1.84, 0.06);   // as wide as the body at the belt, so the glasshouse grows out of it
   const glass = colorize(roof, 0x0b0f14);
-  const cap = extrude([[0.12, 1.405], [-0.92, 1.435], [-0.95, 1.47], [0.1, 1.445]], 1.5, 0.03);
+  const cap = extrude([[0.12, 1.405], [-0.92, 1.435], [-0.95, 1.47], [0.1, 1.445]], 1.7, 0.03);
   parts.push(colorize(cap, paint));
   // chrome: bumpers, grille, sills, the belt line
   for (const z of [2.66, -2.66]) parts.push(box(1.86, 0.13, 0.12, 0, 0.42, z, 0x9aa0a8));
@@ -73,9 +74,9 @@ export function carParts(paint = 0x101318, { lite = false } = {}) {
   for (const sx of [-1, 1]) {
     const pill = (z0, y0, z1, y1, t) => { const L2 = Math.hypot(z1 - z0, y1 - y0), g = new THREE.BoxGeometry(0.05, L2, t).toNonIndexed(); g.rotateX(Math.atan2(z1 - z0, y1 - y0));
       let ny = -(z1 - z0) / L2, nz = (y1 - y0) / L2; if (ny > 0) { ny = -ny; nz = -nz; }   // set in from the roof line by half its breadth
-      g.translate(sx * 0.835, (y0 + y1) / 2 + ny * t / 2, (z0 + z1) / 2 + nz * t / 2); parts.push(colorize(g, paint)); };
+      g.translate(sx * 0.925, (y0 + y1) / 2 + ny * t / 2, (z0 + z1) / 2 + nz * t / 2); parts.push(colorize(g, paint)); };
     pill(0.96, 0.99, 0.24, 1.41, 0.07); pill(-0.32, 1.0, -0.3, 1.42, 0.09); pill(-1.0, 1.42, -1.58, 1.0, 0.07);
-    parts.push(box(0.04, 0.03, 2.5, sx * 0.84, 1.43, -0.38, 0x8a9098));
+    parts.push(box(0.04, 0.03, 2.5, sx * 0.93, 1.43, -0.38, 0x8a9098));
     // door shut lines and handles
     for (const z of [0.97, -0.31, -1.18]) parts.push(box(0.012, 0.58, 0.012, sx * 0.958, 0.67, z, 0x050607));
     for (const z of [0.62, -0.62]) parts.push(box(0.025, 0.03, 0.16, sx * 0.962, 0.9, z, 0xb8bec6));
@@ -144,25 +145,31 @@ export function carMesh(paint) {
 export class Car {
   constructor({ scene, phys, props, nationFlag, spawn }) {
     this.phys = phys; this.props = props;
-    const P = carParts(0x0c0e12), M = carMats();
+    const P = { ...limoParts(0x0b0d11), wheel: wheelGeo(false) }, M = carMats();
     this.root = new THREE.Group(); scene.add(this.root);
     this.bodyG = new THREE.Group(); this.root.add(this.bodyG);
-    const body = new THREE.Mesh(P.body, M.body); body.castShadow = true; body.receiveShadow = true;
-    const glass = new THREE.Mesh(P.glass, M.glass);
-    this.lampMat = M.lamps.clone(); const lamps = new THREE.Mesh(P.lamps, this.lampMat);
+    // from the driver's seat the coachwork behind the windscreen is cut away (the cabin stands in for it from inside)
+    this.clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6);
+    this.bodyMat = M.body.clone(); this.bodyMat.clippingPlanes = [this.clip]; this.glassMat = M.glass.clone(); this.glassMat.clippingPlanes = [this.clip];
+    const body = new THREE.Mesh(P.body, this.bodyMat); body.castShadow = true; body.receiveShadow = true;
+    const glass = new THREE.Mesh(P.glass, this.glassMat);
+    this.lampMat = M.lamps.clone(); this.lampMat.clippingPlanes = [this.clip]; const lamps = new THREE.Mesh(P.lamps, this.lampMat);
     this.bodyG.add(body, glass, lamps);
+    this.outside = limoOutside(0x0b0d11); this.bodyG.add(this.outside.g);
+    this.rw = LIMO.rw; this.eye = new THREE.Vector3(...LIMO.eye);
+    this.lights = 'auto'; this.wipers = 0; this.wipeT = 0; this.wetGlass = 0; this.radioOn = false;
     // fender flags in the nation's colours
     const ft = flagTexture(nationFlag), fm = new THREE.MeshStandardMaterial({ map: ft, side: THREE.DoubleSide, roughness: 0.8 });
     this.flags = [];
-    for (const x of [-0.82, 0.82]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.36, 5), M.wheel); pole.position.set(x, 1.02, 2.2); this.bodyG.add(pole);
-      const f = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.16), fm); f.position.set(x, 1.12, 2.06); f.rotation.y = Math.PI / 2; this.bodyG.add(f); this.flags.push(f);
+    for (const x of [-0.84, 0.84]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.4, 6), new THREE.MeshStandardMaterial({ color: 0xc0c6ce, metalness: 0.9, roughness: 0.2 })); pole.position.set(x, 1.27, 2.66); this.bodyG.add(pole);
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.17), fm); f.position.set(x, 1.38, 2.51); f.rotation.y = Math.PI / 2; this.bodyG.add(f); this.flags.push(f);
     }
-    this.cabin = cabin(); this.bodyG.add(this.cabin.g);   // the inside: dashboard, wheel, gauges, seats, lining (seen from the driver's seat)
-    this.wheels = [[0.8, 1.5], [-0.8, 1.5], [0.8, -1.5], [-0.8, -1.5]].map(([x, z]) => { const m = new THREE.Mesh(P.wheel, M.wheel); m.castShadow = true; const g = new THREE.Group(); g.position.set(x, R_WHEEL, z); g.add(m); this.root.add(g); return { g, m, x, z, front: z > 0, comp: 0 }; });
-    this.head = new THREE.SpotLight(0xfff1d8, 0, 60, 0.55, 0.5, 1.4); this.head.position.set(0, 0.7, 2.4); this.head.target.position.set(0, -0.6, 14);
+    this.cabin = limoCabin(); this.cabin.g.visible = false; this.bodyG.add(this.cabin.g); this.radioState = null;   // the inside: dashboard, wheel, gauges, seats, lining (seen from the driver's seat)
+    this.wheels = [[LIMO.wheelX, LIMO.wheelZ], [-LIMO.wheelX, LIMO.wheelZ], [LIMO.wheelX, -LIMO.wheelZ], [-LIMO.wheelX, -LIMO.wheelZ]].map(([x, z]) => { const m = new THREE.Mesh(P.wheel, M.wheel); m.scale.setScalar(LIMO.rw / R_WHEEL); m.castShadow = true; const g = new THREE.Group(); g.position.set(x, R_WHEEL, z); g.add(m); this.root.add(g); return { g, m, x, z, front: z > 0, comp: 0 }; });
+    this.head = new THREE.SpotLight(0xfff1d8, 0, 60, 0.55, 0.5, 1.4); this.head.position.set(0, 0.86, 3.15); this.head.target.position.set(0, -0.6, 15);
     // the headlamp lives in the scene, not in the car: when the car is out of sight indoors the scene keeps the same lights, so nothing recompiles
-    scene.add(this.head, this.head.target); this._hl = [new THREE.Vector3(0, 0.7, 2.4), new THREE.Vector3(0, -0.6, 14)];
+    scene.add(this.head, this.head.target); this._hl = [new THREE.Vector3(0, 0.86, 3.15), new THREE.Vector3(0, -0.6, 15)];
     // state
     this.body = { pos: this.root.position };
     this.yaw = 0; this.vel = new THREE.Vector3(); this.vF = 0; this.vR = 0; this.omega = 0; this.steer = 0; this.vy = 0;
@@ -176,9 +183,9 @@ export class Car {
     const gy = this.phys.groundAt(x, z, y + 1.5, 0.3); if (gy > -1e8) this.root.position.y = gy;
     this.safe.copy(this.root.position); this.safeYaw = yaw; this.root.rotation.set(0, yaw, 0);
   }
-  seatTop() { return this.root.position.y + 0.62; }
-  doorPoint(out = _v) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return out.set(this.root.position.x + c * 1.45 + s * 0.25, this.root.position.y, this.root.position.z - s * 1.45 + c * 0.25); }
-  seatPoint(out = _v) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return out.set(this.root.position.x + c * 0.4 - s * 0.15, this.root.position.y + 0.14, this.root.position.z - s * 0.4 - c * 0.15); }
+  seatTop() { return this.root.position.y + 0.7; }
+  doorPoint(out = _v) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return out.set(this.root.position.x + c * 1.6 + s * 0.1, this.root.position.y, this.root.position.z - s * 1.6 + c * 0.1); }
+  seatPoint(out = _v) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return out.set(this.root.position.x + c * 0.42 - s * 0.08, this.root.position.y + 0.22, this.root.position.z - s * 0.42 - c * 0.08); }
 
   // inp: {throttle 0..1, brake 0..1, steer -1..1, handbrake bool}
   update(dt, inp, env) {
@@ -219,10 +226,10 @@ export class Car {
     let hit = 0, nx = 0, nz = 0;
     for (let i = 0; i < stepN; i++) {
       p.x += this.vel.x * dt / stepN; p.z += this.vel.z * dt / stepN;
-      for (const off of [1.55, 0, -1.55]) {
+      for (const off of [2.05, 0.68, -0.68, -2.05]) {
         const q = { x: p.x + _f.x * off, y: p.y + 0.2, z: p.z + _f.z * off };
         const ox = q.x, oz = q.z;
-        if (this.phys.resolve(q, 0.92, 1.2, 0.42)) { const dx = q.x - ox, dz = q.z - oz, d = Math.hypot(dx, dz); if (d > 1e-5) { p.x += dx; p.z += dz; nx += dx / d; nz += dz / d; hit++; } }
+        if (this.phys.resolve(q, 0.98, 1.3, 0.42)) { const dx = q.x - ox, dz = q.z - oz, d = Math.hypot(dx, dz); if (d > 1e-5) { p.x += dx; p.z += dz; nx += dx / d; nz += dz / d; hit++; } }
       }
     }
     if (hit) {
@@ -245,21 +252,21 @@ export class Car {
     const mean = (hs[0] + hs[1] + hs[2] + hs[3]) / 4;
     if (p.y > mean + 0.06) { this.vy -= 22 * dt; p.y += this.vy * dt; if (p.y <= mean) { if (this.vy < -6) bus.emit('crash', -this.vy * 0.6); p.y = mean; this.vy = 0; } this.air = p.y - mean; }
     else { p.y = damp(p.y, mean, 20, dt); this.vy = 0; this.air = 0; }
-    const pitchT = Math.atan2(((hs[2] + hs[3]) - (hs[0] + hs[1])) / 2, L) - acc * 0.0045;
+    const pitchT = Math.atan2(((hs[2] + hs[3]) - (hs[0] + hs[1])) / 2, LIMO.wheelZ * 2) - acc * 0.0045;
     const rollT = Math.atan2(((hs[1] + hs[3]) - (hs[0] + hs[2])) / 2, TRACK) + vF * this.omega * 0.009;
     this.pitch = damp(this.pitch, clamp(pitchT, -0.5, 0.5), 9, dt); this.roll = damp(this.roll, clamp(rollT, -0.4, 0.4), 7, dt);
     this.root.rotation.set(0, this.yaw, 0);
     this.bodyG.rotation.set(this.pitch, 0, this.roll, 'YXZ');
     this.bodyG.position.y = Math.sin(performance.now() / 70) * Math.min(0.006, Math.abs(vF) * 0.0002);
     // wheels: spin with the road, fronts steer, each finds its own height
-    this.spin += vF * dt / R_WHEEL;
-    if (this.cabin) { this.cabin.wheel.rotation.z = -this.steer * 2.6; const sp = Math.min(1, Math.abs(vF) / 40); this.cabin.needle.rotation.z = 1.2 - sp * 2.4; this.cabin.rev.rotation.z = 1.2 - Math.min(1, this.rpm ?? 0.2) * 2.4; }
-    this.wheels.forEach((w, i) => { w.g.rotation.set(0, w.front ? this.steer : 0, 0); w.m.rotation.x = this.spin; w.g.position.y = R_WHEEL + clamp(hs[i] - p.y, -0.25, 0.25); });
+    this.spin += vF * dt / this.rw;
+    this.inside(dt, env);
+    this.wheels.forEach((w, i) => { w.g.rotation.set(0, w.front ? this.steer : 0, 0); w.m.rotation.x = this.spin; w.g.position.y = this.rw + clamp(hs[i] - p.y, -0.25, 0.25); });
     // water: the canal and the river take the car; a minute later it is back on the road
     if (p.y < -0.9 && inWater(p)) { this.sunk += dt; this.vel.multiplyScalar(Math.exp(-3 * dt)); if (this.sunk > 1.6) { bus.emit('sunk'); this.place(this.safe.x, this.safe.y, this.safe.z, this.safeYaw); this.sunk = 0; } }
     else { this.sunk = 0; if (!hit && this.air < 0.1 && Math.abs(this.vel.length()) > 3) { this.safe.copy(p); this.safeYaw = this.yaw; } }
     // things in the way
-    this.props?.pushFrom(_v.set(p.x + _f.x * 1.5, p.y, p.z + _f.z * 1.5), this.vel, 1.0, 2.2);
+    this.props?.pushFrom(_v.set(p.x + _f.x * 2.1, p.y, p.z + _f.z * 2.1), this.vel, 1.05, 2.2);
     this.props?.pushFrom(_v.set(p.x, p.y, p.z), this.vel, 1.0, 2.2);
     if (env.people) this.people(env.people, dt);
     if (env.traffic) this.bumpTraffic(env.traffic);
@@ -272,10 +279,46 @@ export class Car {
     this.rpm = damp(this.rpm, clamp(0.18 + (Math.abs(this.vF) - lo) / (hi - lo) * 0.75 + inp.throttle * 0.1, 0.12, 1), 6, dt);
     this.throttle = inp.throttle;
     const night = env.night ?? 0;
-    this.head.intensity = this.driving && night > 0.25 ? 26 * night : 0;
+    const lit = this.lights === 'on' || (this.lights === 'auto' && (night > 0.25 || (env.wet ?? 0) > 0.6));
+    this.lamps = lit && (this.driving || this.lights === 'on');
+    this.head.intensity = this.lamps ? Math.max(9, 26 * night) : 0;
     this.bodyG.updateWorldMatrix(true, false); this.head.position.copy(this._hl[0]).applyMatrix4(this.bodyG.matrixWorld); this.head.target.position.copy(this._hl[1]).applyMatrix4(this.bodyG.matrixWorld); this.head.target.updateMatrixWorld();
-    this.lampMat.emissiveIntensity = (this.driving ? 0.5 : 0.08) + night * 1.6 + (inp.brake > 0.1 && this.driving ? 1.6 : 0);
+    this.lampMat.emissiveIntensity = (this.lamps ? 1.1 + night * 1.4 : 0.06) + (inp.brake > 0.1 && this.driving ? 1.6 : 0);
     for (const f of this.flags) f.rotation.z = Math.sin(performance.now() / 90 + f.position.x * 3) * Math.min(0.5, Math.abs(this.vF) * 0.02);
+  }
+
+  // the controls you can use at the wheel
+  setLights(mode) { this.lights = mode; return mode; }
+  cycleLights() { return this.setLights({ auto: 'on', on: 'off', off: 'auto' }[this.lights] || 'auto'); }
+  cycleWipers() { this.wipers = (this.wipers + 1) % 3; return this.wipers; }
+  setRadio(st) { this.radioState = st; const C = this.cabin; if (C?.radio) paintRadio(C.radio, !!st, st?.name || '', st?.f || 88); if (C?.radio?.tune) C.radio.tune.rotation.y = st ? (st.f - 88) * 0.3 : 0; }
+  // inside: the dials, the tell-tales, the stalks, the wipers and the rain on the glass, your arms on the wheel
+  inside(dt, env) {
+    const C = this.cabin, inV = this.viewInside; if (!C) return;
+    C.g.visible = !!inV;
+    if (inV) { this.bodyG.updateWorldMatrix(true, false); _v.set(0, 0, 1).transformDirection(this.bodyG.matrixWorld); const pt = _r2.set(0, 0, LIMO.cowl).applyMatrix4(this.bodyG.matrixWorld); this.clip.setFromNormalAndCoplanarPoint(_v, pt); }
+    else { this.clip.normal.set(0, 1, 0); this.clip.constant = 1e6; }
+    // the wipers sweep at one of two speeds; in rain without them the windscreen gathers drops
+    const rain = env.wet ?? 0;
+    if (this.wipers) { this.wipeT += dt * (this.wipers === 2 ? 3.4 : 1.7); } else if (this.wipeT % (Math.PI * 2) > 0.02) { this.wipeT += dt * 2.2; if (this.wipeT % (Math.PI * 2) < dt * 2.3) this.wipeT = 0; }
+    const ph = this.wipeT % (Math.PI * 2), ang = (1 - Math.cos(ph)) / 2 * 1.95;
+    for (const w of this.outside.wipers) w.rotation.z = ang;
+    if (this.wipers && ph < dt * 4) this.wetGlass *= 0.15;
+    this.wetGlass = clamp(this.wetGlass + rain * dt * (this.driving ? 0.09 + Math.abs(this.vF) * 0.004 : 0.04) - (this.wipers ? dt * 0.4 : 0) - (rain < 0.05 ? dt * 0.02 : 0), 0, 1);
+    if (!inV) return;
+    C.dropsMat.opacity = this.wetGlass * 0.75;
+    C.wheel.rotation.z = -this.steer * 2.6;
+    const sp = Math.min(1, Math.abs(this.vF) * 3.6 / 200), a0 = Math.PI * 0.75, span = Math.PI * 1.5;
+    C.needle.rotation.z = -(a0 + span * sp) + Math.PI / 2 + Math.PI; C.rev.rotation.z = -(a0 + span * Math.min(1, (this.rpm ?? 0.2) * 0.9)) + Math.PI / 2 + Math.PI;
+    C.fuel.rotation.z = -(a0 + span * 0.78) + Math.PI * 1.5; C.temp.rotation.z = -(a0 + span * (this.driving ? 0.48 : 0.2)) + Math.PI * 1.5;
+    const night = env.night ?? 0; for (const f of C.faces) f.emissiveIntensity = this.lamps ? 0.25 + night * 0.6 : 0.08;
+    C.tLamp.emissiveIntensity = this.lamps ? 2.2 : 0; C.tWipe.emissiveIntensity = this.wipers ? 2.2 : 0; C.tHigh.emissiveIntensity = this.lamps && night > 0.6 ? 1.6 : 0;
+    C.lampKnob.rotation.y = { off: -0.7, auto: 0, on: 0.7 }[this.lights] || 0;
+    C.wipeStalk.rotation.x = [0, -0.25, -0.5][this.wipers];
+    // arms from the gloves on the rim back to the shoulders
+    C.g.updateMatrixWorld(true);
+    C.hands.forEach((h, i) => { h.getWorldPosition(_v); C.g.worldToLocal(_v); const sh = _r2.set(i ? 0.68 : 0.16, 1.0, -0.3), m = C.sleeves[i];
+      const d = _v.clone().sub(sh).normalize(), L = 0.3; m.position.copy(_v).addScaledVector(d, -L / 2 - 0.03); m.scale.set(1, L, 1); m.quaternion.setFromUnitVectors(_up, d); });   // forearms, from the cuff back toward the elbow
   }
 
   // people step aside; the car slows for them
@@ -286,10 +329,10 @@ export class Car {
       if (n.state === 'gone' || n.state === 'sit' || n.dist > 60) continue;
       const dx = n.pos.x - p.x, dz = n.pos.z - p.z; if (dx * dx + dz * dz > 49 || Math.abs(n.pos.y - p.y) > 1.6) continue;
       const fwd = dx * _f.x + dz * _f.z, side = dx * _r.x + dz * _r.z;
-      if (fwd < -2.8 || fwd > 2.6 + sp * 0.5 || Math.abs(side) > 1.5) continue;
+      if (fwd < -3.2 || fwd > 3.1 + sp * 0.5 || Math.abs(side) > 1.6) continue;
       const dir = side >= 0 ? 1 : -1, push = (1.6 - Math.abs(side)) * Math.min(8, 2 + sp) * dt;
       n.pos.x += _r.x * dir * push; n.pos.z += _r.z * dir * push;
-      if (fwd < 2.7 && Math.abs(side) < 1.2) {
+      if (fwd < 3.2 && Math.abs(side) < 1.25) {
         this.vel.multiplyScalar(Math.exp(-6 * dt));
         if (n.anim && n.anim.stag < 0.2) { n.anim.stagger(_v.set(_r.x * dir, 0, _r.z * dir), 0.9); bus.emit('ped', n); }
       }
@@ -298,7 +341,7 @@ export class Car {
   bumpTraffic(list) {
     const p = this.root.position;
     for (const t of list) { if (!t.m.visible) continue;
-      const dx = p.x - t.pos.x, dz = p.z - t.pos.z, d = Math.hypot(dx, dz), R = 2.6;
+      const dx = p.x - t.pos.x, dz = p.z - t.pos.z, d = Math.hypot(dx, dz), R = 3.0;
       if (d > R || d < 1e-3) continue;
       const k = (R - d) / d; p.x += dx * k * 0.7; p.z += dz * k * 0.7;
       const into = (this.vel.x * dx + this.vel.z * dz) / d;

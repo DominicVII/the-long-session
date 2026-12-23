@@ -48,6 +48,7 @@ export class Renderer {
   constructor(canvas, qualityName) {
     this.canvas = canvas;
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    r.localClippingEnabled = true;   // the state car's coachwork is cut away behind the windscreen when you sit inside it
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NeutralToneMapping;   // keeps skin warm and stone true, where AgX greyed them
     r.toneMappingExposure = 1.0;
