@@ -7,6 +7,9 @@
 // microphones on the lectern, the cables, the reserved seats.
 import * as THREE from 'three';
 import { rng, clamp, el, bus, lastName, fmtTime } from '../util.js';
+import { Builder } from '../world/kit.js';
+import { G as FURN } from '../world/furniture.js';
+import { randomLook } from '../actors/rig.js';
 
 const Y = 3;
 const OUTLETS = [
@@ -288,9 +291,193 @@ function pressRoom(G) {
   G.scene.add(grp); G._pressKit = grp;
 }
 
+// ------------------------------------------------------------------ the studio: the panel at their desk, watched the way a sitting is
+// Off the map, like the insides of the shops. Watching, you see the broadcast as you see a committee: the people at
+// the desk, the camera on whoever has the floor, the two of them at once when they talk over each other, and the
+// lines at the foot of the screen with each one's paper beside their name.
+const SO = { x: -4300, z: -3000 }, SF = { x: SO.x, z: SO.z + 2.4 }, DAIS = 0.14;
+const SEAT_A = [-50, -30, -10, 10, 30, 50].map((d) => d * Math.PI / 180);
+const V3 = (x, y, z) => ({ x, y, z });
+let ST = null;
+function smat(M, k, o) { if (!M[k]) { const m = new THREE.MeshStandardMaterial(o); m.userData.uv = 2; m.name = k; M[k] = m; } return k; }
+function buildStudio(G) {
+  if (ST) return ST;
+  const M = G.M, B = new Builder(G.phys, M), O = SO, F = SF, H = 7.2;
+  const floor = smat(M, 'tv:floor', { color: 0x0b0f16, roughness: 0.14, metalness: 0.4 }),
+    wall = smat(M, 'tv:wall', { color: 0x090c14, roughness: 0.92 }),
+    deskF = smat(M, 'tv:deskF', { color: 0x15213a, roughness: 0.3, metalness: 0.3, side: THREE.DoubleSide }),
+    deskT = smat(M, 'tv:deskT', { color: 0x8d949c, roughness: 0.34, metalness: 0.1 }),
+    seat = smat(M, 'tv:seat', { color: 0x1d2436, roughness: 0.55, metalness: 0.05 }),
+    glow = smat(M, 'tv:glow', { color: 0x0a1a3a, emissive: 0x3d7dff, emissiveIntensity: 2.4, roughness: 0.4, side: THREE.DoubleSide }),
+    panel = smat(M, 'tv:panel', { color: 0x0a1428, emissive: 0x2a50aa, emissiveIntensity: 0.9, roughness: 0.5 }),
+    rig = smat(M, 'tv:rig', { color: 0x15171c, roughness: 0.5, metalness: 0.6 });
+  // the shell: a black box, as a studio is
+  B.box(O.x - 12, -0.3, O.z - 9, O.x + 12, 0, O.z + 12, floor, { tag: 'floor', cast: false });
+  B.box(O.x - 12, H, O.z - 9, O.x + 12, H + 0.3, O.z + 12, wall, { cast: false });
+  for (const [a, b, c, d] of [[O.x - 12.3, O.z - 9.3, O.x + 12.3, O.z - 9], [O.x - 12.3, O.z + 12, O.x + 12.3, O.z + 12.3], [O.x - 12.3, O.z - 9, O.x - 12, O.z + 12], [O.x + 12, O.z - 9, O.x + 12.3, O.z + 12]]) B.box(a, 0, b, c, H, d, wall, { tag: 'wall' });
+  // the light wall either side of the big screen, and the lighting grid overhead
+  for (const sd of [-1, 1]) for (let i = 0; i < 7; i++) { const x = F.x + sd * (4.3 + i * 1.05); B.box(x - 0.38, 0.5, O.z - 8.98, x + 0.38, 5.9, O.z - 8.9, panel, { collide: false, cast: false }); }
+  for (const z of [F.z - 5, F.z - 1, F.z + 3]) B.box(O.x - 10, H - 1.2, z - 0.06, O.x + 10, H - 1.08, z + 0.06, rig, { collide: false, cast: false });
+  for (const x of [F.x - 6, F.x, F.x + 6]) B.box(x - 0.06, H - 1.2, F.z - 6, x + 0.06, H - 1.08, F.z + 4, rig, { collide: false, cast: false });
+  // the dais, with a ring of light round its foot
+  const dz = F.z - 2.7;
+  B.addGeo(new THREE.CylinderGeometry(3.45, 3.5, DAIS, 64).translate(F.x, DAIS / 2, dz), deskF, false);
+  B.addGeo(new THREE.TorusGeometry(3.53, 0.03, 6, 96).rotateX(Math.PI / 2).translate(F.x, 0.03, dz), glow, false);
+  // the desk: a crescent facing the cameras; a pale stone top with a gilt lip, and a line of light along its face
+  const a0 = Math.PI - 1.08, aL = 2.16, y0 = DAIS;
+  const arc = (r, h, y, m, cast = true) => B.addGeo(new THREE.CylinderGeometry(r, r, h, 56, 1, true, a0, aL).translate(F.x, y, F.z), m, cast);
+  arc(2.62, 0.74, y0 + 0.37, deskF); arc(3.12, 0.74, y0 + 0.37, deskF); arc(2.6, 0.035, y0 + 0.75, 'brass', false); arc(2.585, 0.05, y0 + 0.16, glow, false);
+  B.addGeo(new THREE.RingGeometry(2.55, 3.2, 56, 1, Math.PI / 2 - 1.08, aL).rotateX(-Math.PI / 2).translate(F.x, y0 + 0.77, F.z), deskT, true);
+  for (const th of [a0, a0 + aL]) B.addGeo(new THREE.BoxGeometry(0.04, 0.74, 0.52).rotateY(th).translate(F.x + Math.sin(th) * 2.87, y0 + 0.37, F.z + Math.cos(th) * 2.87), deskF, true);
+  // six chairs on the arc behind it, each turned to the middle, and each one's notes on the desk in front of them
+  for (const a of SEAT_A) {
+    B.instance('armchair', FURN.armchair, seat, F.x - Math.sin(a) * 3.66, y0, F.z - Math.cos(a) * 3.66, a);
+    B.addGeo(new THREE.BoxGeometry(0.3, 0.012, 0.22).rotateY(a + 0.12).translate(F.x - Math.sin(a) * 2.95, y0 + 0.78, F.z - Math.cos(a) * 2.95), 'paper', false);
+  }
+  // the big screen behind them, the name of the programme over it
+  const scv = document.createElement('canvas'); scv.width = 1024; scv.height = 576; const stx = new THREE.CanvasTexture(scv); stx.colorSpace = THREE.SRGBColorSpace;
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.6), new THREE.MeshBasicMaterial({ map: stx, toneMapped: false })); scr.position.set(F.x, 3.05, O.z - 8.84); B.extra.push(scr);
+  B.box(F.x - 3.32, 1.15, O.z - 8.98, F.x + 3.32, 4.95, O.z - 8.86, rig, { collide: false, cast: false });
+  const lcv = document.createElement('canvas'); lcv.width = 1024; lcv.height = 128; const lx = lcv.getContext('2d');
+  lx.fillStyle = '#05070c'; lx.fillRect(0, 0, 1024, 128); lx.fillStyle = '#c9a45c'; lx.font = '700 62px Georgia, serif'; lx.textAlign = 'center'; lx.textBaseline = 'middle'; lx.fillText('THE EVENING REPORT', 512, 68);
+  const ltx = new THREE.CanvasTexture(lcv); ltx.colorSpace = THREE.SRGBColorSpace;
+  const logo = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.7), new THREE.MeshBasicMaterial({ map: ltx, toneMapped: false })); logo.position.set(F.x, 5.65, O.z - 8.84); B.extra.push(logo);
+  // key lights in front, a top light, and blue from behind
+  B.light(F.x - 3.6, 3.4, F.z + 2.4, 0xfff0dc, 30, 16); B.light(F.x + 3.6, 3.4, F.z + 2.4, 0xfff0dc, 30, 16);
+  B.light(F.x, 4.2, F.z - 6.2, 0xc8d8ff, 16, 10);
+  B.light(F.x - 6.5, 3.8, O.z - 7.2, 0x4a7bff, 26, 12); B.light(F.x + 6.5, 3.8, O.z - 7.2, 0x4a7bff, 26, 12);
+  B.room('tvstudio', 'The Evening Report', 'The studio \u00b7 on the air', O.x - 12, O.z - 9, O.x + 12, O.z + 12, -1, H + 0.5, { indoor: true, reverb: 0.18, surface: 'wood', pri: 3 });
+  const meshes = B.finish(G.scene);
+  G.zones?.zoneOut.push(...meshes); G.B.rooms.push(...B.rooms); G.lights?.anchors.push(...B.lights);
+  ST = { seats: (B.autoSeats || []).slice(0, 6), screen: { cv: scv, cx: scv.getContext('2d'), tex: stx, topic: null }, people: [], live: false };
+  return ST;
+}
+// whoever is in the chair today: the anchor in the middle, the papers either side
+function headOf(n) { const h = n?.head; return h && h.y > n.pos.y + 0.6 ? h : V3(n.pos.x, n.pos.y + 1.22, n.pos.z); }
+function seatPanel(G) {
+  const S = ST, P = panelOf(G), a = G.career.s.anchor || { name: 'The anchor', fem: false, skin: '#d6a77c', hair: '#2a1d14' };
+  const order = [P[0], P[1], { k: 'anchor', name: a.name, fem: a.fem, skin: a.skin, hair: a.hair, col: '#c9a45c', outlet: 'The Evening Report' }, P[2], P[3], P[4]];
+  clearPanel(G);
+  S.people = order.map((p, i) => {
+    const seat = S.seats[i]; if (!seat || !p) return null;
+    const seed = 1000 + [...('tv:' + p.name)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 890000, 7);
+    const look = randomLook(seed, { fem: !!p.fem }); look[0] = parseInt(String(p.skin).slice(1), 16) || look[0]; look[3] = parseInt(String(p.hair).slice(1), 16) || look[3];
+    const n = G.cast.spawn({ id: 'tv:' + p.k, name: p.name, title: p.k === 'anchor' ? 'Anchor, The Evening Report' : `For ${p.outlet}`, role: 'public', seed, look, tie: parseInt(String(p.col).slice(1), 16), party: 'IND', x: seat.x, y: DAIS, z: seat.z });
+    n.script = { type: 'seat', key: 'tv:' + p.k, seat }; n.placeAt(n.script); n.doing = 'on the air'; n.onAir = { look: null, talk: 0 }; n.tvKey = p.k;
+    return n;
+  }).filter(Boolean);
+}
+function clearPanel(G) { if (!ST) return; for (const n of ST.people) { try { if (n.seat) n.seat.taken = null; G.cast.remove(n); } catch (e) { /* already gone */ } } ST.people = []; }
+// the cameras: the whole desk from three places, a close shot from in front and to one side, two at once when they fight
+function shotFor(kind, sp, pv) {
+  const F = SF, S = ST;
+  if (kind === 'split' && sp && pv) {
+    const A = headOf(sp), Bh = headOf(pv), mx = (A.x + Bh.x) / 2, mz = (A.z + Bh.z) / 2, dx = F.x - mx, dz = F.z - mz, L = Math.hypot(dx, dz) || 1, back = 1.5 + Math.hypot(A.x - Bh.x, A.z - Bh.z) * 0.85;
+    return { pos: V3(mx + dx / L * back, (A.y + Bh.y) / 2 + 0.12, mz + dz / L * back), look: V3(mx, (A.y + Bh.y) / 2 - 0.12, mz), fov: 42 };
+  }
+  if (kind === 'close' && sp) {
+    const h = headOf(sp), dx = F.x - sp.pos.x, dz = F.z - sp.pos.z, L = Math.hypot(dx, dz) || 1, fx = dx / L, fz = dz / L, T = sp.onAir?.look;
+    // the camera on the side they are turned to, so the face is seen and not the ear
+    const side = T ? (((T.x - sp.pos.x) * -fz + (T.z - sp.pos.z) * fx) > 0 ? 1 : -1) : (S.side = -(S.side || 1)), off = T ? 1.4 : 0.5, fw = T ? 1.95 : 2.1;
+    return { pos: V3(sp.pos.x + fx * fw - fz * side * off, h.y + 0.02, sp.pos.z + fz * fw + fx * side * off), look: V3(h.x, h.y - 0.1, h.z), fov: 27 };
+  }
+  const v = (S.wideN = ((S.wideN || 0) + 1) % 3);
+  if (v === 1) return { pos: V3(F.x - 5.4, 2.1, F.z + 1.9), look: V3(F.x + 0.5, 1.0, F.z - 3.0), fov: 46 };
+  if (v === 2) return { pos: V3(F.x + 5.4, 2.1, F.z + 1.9), look: V3(F.x - 0.5, 1.0, F.z - 3.0), fov: 46 };
+  return { pos: V3(F.x, 2.4, F.z + 4.6), look: V3(F.x, 1.0, F.z - 3.0), fov: 50 };
+}
+// the big screen shows what they are arguing about
+function paintWall(G) {
+  const S = ST.screen, t = B.seg?.topic; if (!t || S.topic === t) return; S.topic = t;
+  const c = S.cx, w = 1024, h = 576, g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0d1d3c'); g.addColorStop(1, '#040810'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#c9a45c'; c.font = '700 30px Georgia, serif'; c.textAlign = 'left'; c.fillText(String(t.title || '').toUpperCase().slice(0, 50), 48, 70);
+  c.fillStyle = 'rgba(201,164,92,.6)'; c.fillRect(48, 86, 280, 3);
+  graphic(c, G, t.gfx || { type: 'card', t: t.title }, 48, 120, w - 96, h - 180);
+  S.tex.needsUpdate = true;
+}
+const SQ = { record: 'REC', ledger: 'LDG', courier: 'COU', home: 'HOME', vox: 'VOX', anchor: 'ER' };
+const WATCH_CSS = 'body.watching #subtitle{display:none!important}#watch{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;width:min(760px,94vw);z-index:20;background:rgba(12,10,8,.82);color:#f1e7cf;border:1px solid rgba(232,207,150,.35);border-radius:10px;padding:10px 14px;font:14px/1.45 var(--serif,Georgia,serif)}#watch .t{font:600 11px system-ui;letter-spacing:.14em;text-transform:uppercase;color:#e8cf96;margin-bottom:4px}#watch .ln{opacity:.6;margin:2px 0}#watch .ln:last-child{opacity:1}#watch .ln b{color:#e8cf96;font-weight:600}#watch .a{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#watch button{font:600 12px system-ui;color:#f1e7cf;background:rgba(60,48,26,.8);border:1px solid #e8cf96;border-radius:6px;padding:6px 10px;cursor:pointer}';
+const AIR_CSS = 'body.onair #hud,body.onair #minimap,body.onair #tick,body.onair #speedo,body.onair #reticle,body.onair #prompt,body.onair #waypoint,body.onair #ltpill{display:none!important}'
+  + '#airbug{position:fixed;top:16px;left:20px;right:20px;z-index:21;display:flex;align-items:center;gap:12px;font:700 12px system-ui;letter-spacing:.14em;color:#f4ecd8;text-shadow:0 1px 3px #000;pointer-events:none}'
+  + '#airbug .live{background:#a01c28;color:#fff;padding:4px 9px;border-radius:3px;text-shadow:none}#airbug .clk{margin-left:auto;font:600 14px system-ui;letter-spacing:.04em}'
+  + '#airtk{position:fixed;top:50px;left:0;right:0;height:26px;z-index:21;overflow:hidden;background:rgba(8,10,16,.72);border-top:1px solid rgba(201,164,92,.5);border-bottom:1px solid rgba(201,164,92,.5);pointer-events:none}'
+  + '#airtk span{display:inline-block;white-space:nowrap;padding-left:100%;font:600 13px/26px system-ui;color:#e8cf96;animation:airtk 75s linear infinite}@keyframes airtk{from{transform:translateX(0)}to{transform:translateX(-100%)}}'
+  + '#watch .lt{display:flex;align-items:baseline;gap:10px;margin:2px 0 6px;padding-left:9px;border-left:4px solid #c9a45c}#watch .lt .nm{font:700 17px system-ui;color:#fff}#watch .lt .ou{font:500 13px system-ui;color:#c9c4b8}'
+  + '#watch .sq{display:inline-block;min-width:34px;text-align:center;font:700 9px/16px system-ui;color:#fff;border-radius:3px;margin-right:6px;vertical-align:1px}';
+let air = null, HL = null;
+import('../ui/ticker.js').then((m) => { HL = m.headlines; }).catch(() => { });
+function wireText(G) { let h = []; try { h = (HL ? HL(G) : []).map((x) => (Array.isArray(x) ? x[1] : typeof x === 'string' ? x : x?.t || x?.h || x?.text || '')).filter(Boolean); } catch (e) { h = []; } if (!h.length) h = B.ticker; return (h.length ? h.slice(0, 12) : ['The Evening Report']).join('   \u25c6   '); }
+async function goLive(G) {
+  const S = buildStudio(G);
+  for (const [id, css] of [['watchCss', WATCH_CSS], ['airCss', AIR_CSS]]) if (!document.getElementById(id)) { const st = document.createElement('style'); st.id = id; st.textContent = css; document.head.append(st); }
+  await G.ui.fade?.(true, 420);
+  B.watching = true; if (!B.seg) nextSegment(G);
+  seatPanel(G); S.live = true; S.lastLine = null; S.topic = null;
+  G.player.state = 'locked';
+  G.camRig._resume = G.camRig._resume || 'third'; G.camRig.setShot(shotFor('wide'), 0.01);
+  document.body.classList.add('onair', 'watching');
+  // across the top: LIVE, the programme, the clock, and the wire running underneath
+  const bug = el('div', { id: 'airbug' }, el('span', { class: 'live' }, 'LIVE'), el('span', {}, 'THE EVENING REPORT'), el('span', { class: 'clk' }, fmtTime(G.clock.minute)));
+  const tk = el('div', { id: 'airtk' }, el('span', {}, wireText(G)));
+  // at the foot, as at a sitting: who has the floor, what has been said, and what you can do
+  const box2 = el('div', { id: 'watch', role: 'dialog', 'aria-label': 'The evening news' });
+  const t = el('div', { class: 't' }), lt = el('div', { class: 'lt' }), lines = el('div', { 'aria-live': 'polite' }), acts = el('div', { class: 'a' },
+    el('button', { type: 'button', onclick: () => { G.voices?.stop?.(); nextSegment(G); } }, 'Next story'),
+    el('button', { type: 'button', onclick: () => import('../ui/papers.js').then(async (m) => { await leaveAir(G, true); m.openPapers(G); }) }, 'The papers'),
+    el('button', { type: 'button', onclick: () => import('./pong.js').then(async (m) => { await leaveAir(G, true); m.tvScene(G); }) }, 'The League channel'),
+    el('button', { type: 'button', onclick: () => leaveAir(G) }, 'Leave (Esc)'));
+  box2.append(t, lt, lines, acts); document.body.append(bug, tk, box2);
+  const key = (e) => { if (e.code === 'Escape' && !G.ui.busy) { e.stopPropagation(); e.stopImmediatePropagation(); e.preventDefault(); G.input?.edge?.delete('Escape'); leaveAir(G); } };   // and the pause menu does not open behind it
+  window.addEventListener('keydown', key, true);
+  G._noMenuOnUnlock = true; G.input?.releaseLock?.(); setTimeout(() => { G._noMenuOnUnlock = false; }, 400);
+  air = { bug, tk, box: box2, t, lt, lines, key, clk: bug.lastChild, lastEl: null };
+  paintWall(G); airLine(G);
+  await G.ui.fade?.(false, 520);
+}
+async function leaveAir(G, quick) {
+  const S = ST; if (!S?.live) return; S.live = false; B.watching = false; G.voices?.stop?.();
+  if (!quick) await G.ui.fade?.(true, 300);
+  clearPanel(G);
+  if (air) { window.removeEventListener('keydown', air.key, true); air.bug.remove(); air.tk.remove(); air.box.remove(); air = null; }
+  document.body.classList.remove('onair', 'watching');
+  if (G.player.state === 'locked') G.player.state = 'walk';
+  if (G.camRig.mode === 'shot') G.camRig.clearShot(0.01);
+  if (!quick) await G.ui.fade?.(false, 420);
+}
+// each new line: the camera goes to whoever has the floor, the others turn to them, and it goes up at the foot
+function airLine(G) {
+  const S = ST, l = B.line; if (!S?.live || !l || S.lastLine === l) return; S.lastLine = l;
+  const who = (k) => S.people.find((n) => n.tvKey === k), sp = who(l.sp.k), pv = B.prev?.cut ? who(B.prev.sp.k) : null, anchor = who('anchor');
+  for (const n of S.people) if (n !== sp) { n.onAir.look = sp ? headOf(sp) : null; if (n !== pv) n.onAir.talk = 0; }
+  for (const n of S.people) n.onAir.lens = false;
+  // the one speaking answers whoever cut in, turns to the anchor, or (the anchor, mostly) speaks to the lens
+  if (sp) { sp.onAir.talk = l.dur / 1000 + 0.3; sp.onAir.look = pv ? headOf(pv) : sp !== anchor && Math.random() < 0.45 ? headOf(anchor) : null; sp.onAir.lens = !sp.onAir.look; }
+  G.camRig.setShot(shotFor(B.shot, sp, pv), 0.01);
+  if (!air) return;
+  const sq = (k, col) => { const e = el('span', { class: 'sq' }, SQ[k] || ''); e.style.background = col || '#555'; return e; };
+  air.t.textContent = `The Evening Report \u00b7 live \u00b7 ${B.seg?.topic?.title || ''}`;
+  air.lt.replaceChildren(el('span', { class: 'nm' }, l.sp.name), el('span', { class: 'ou' }, l.sp.outlet || '')); air.lt.style.borderLeftColor = l.sp.col || '#c9a45c';
+  if (pv && air.lastEl && !/\u2014$/.test(air.lastEl.lastChild.textContent)) air.lastEl.lastChild.textContent += '\u2014';   // cut off
+  const d = el('div', { class: 'ln' }, sq(l.sp.k, l.sp.col), el('b', {}, l.sp.name + ': '), el('span', {}, l.text));
+  air.lines.append(d); air.lastEl = d; while (air.lines.children.length > 4) air.lines.firstChild.remove();
+}
+function airFrame(G, now) {
+  const S = ST; if (!S?.live) return;
+  // pulled away by anything else (a summons, a scene of its own): the broadcast goes on without you
+  if (G.camRig.mode !== 'shot' || Math.hypot(G.camera.position.x - SF.x, G.camera.position.z - SF.z) > 40) { leaveAir(G, true); return; }
+  if (S.topicSeen !== B.seg?.topic) { S.topicSeen = B.seg?.topic; paintWall(G); if (air) air.tk.firstChild.textContent = wireText(G); }
+  airLine(G);
+  if (air && (!S.clkT || now - S.clkT > 1000)) { S.clkT = now; air.clk.textContent = fmtTime(G.clock.minute); }
+}
+
 // ------------------------------------------------------------------ watching
 let box = null;
 export function watchNews(G) {
+  if (ST?.live) return;
+  // the studio itself, the way a sitting is watched; the old picture-in-a-frame only if the studio cannot be built
+  goLive(G).catch((e) => { console.warn('studio', e); G.errors?.push(String(e?.stack || e)); ST && (ST.live = false); document.body.classList.remove('onair', 'watching'); if (G.player.state === 'locked') G.player.state = 'walk'; if (G.camRig.mode === 'shot') G.camRig.clearShot(0.01); G.ui.fade?.(false, 200); watch2D(G); });
+}
+function watch2D(G) {
   if (box) return; canvas();
   G.ui.open('sheet'); B.watching = true;
   if (!B.seg) nextSegment(G);
@@ -309,7 +496,7 @@ export function watchNews(G) {
   box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') stopNews(G); });
   B.cap = cap;
 }
-export function stopNews(G) { if (!box) return; B.watching = false; G.voices?.stop?.(); box.remove(); box = null; B.cap = null; G.ui.close('sheet'); }
+export function stopNews(G) { if (ST?.live) { leaveAir(G); return; } if (!box) return; B.watching = false; G.voices?.stop?.(); box.remove(); box = null; B.cap = null; G.ui.close('sheet'); }
 
 export function startNewsdesk(G) {
   if (G._news) return; G._news = true;
@@ -320,6 +507,7 @@ export function startNewsdesk(G) {
     const P = G.player?.body?.pos, near = P && SETS.some((S) => Math.hypot(P.x - S.x, P.z - S.z) < 14 && Math.abs(P.y - (Y + 1)) < 3);
     if (!B.watching && !near) return;
     if (now - last < (B.watching ? 33 : 160)) return; last = now;
+    if (ST?.live) { try { tickBroadcast(G, now); airFrame(G, now); } catch (e) { console.warn('news', e); } return; }
     try { tickBroadcast(G, now); draw(G, now); if (tex) tex.needsUpdate = true; } catch (e) { console.warn('news', e); }
     if (B.cap) { const l = B.line, p = B.prev && now < B.prev.until ? B.prev : null; B.cap.replaceChildren(...[p, l].filter(Boolean).map((x) => el('div', { style: { opacity: x === p ? 0.6 : 1 } }, el('b', { style: { color: '#c9a45c' } }, x.sp.name + ': '), x === p ? x.text.slice(0, Math.max(20, Math.floor(x.text.length * 0.6))) + '\u2014' : x.text))); }
   };
@@ -327,3 +515,4 @@ export function startNewsdesk(G) {
   bus.on('newday', () => { B.seg = null; B.topicI = 0; });
 }
 export const _B = B;
+export const _ST = () => ST;

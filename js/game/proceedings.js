@@ -442,7 +442,7 @@ export async function watch(G, room, opt = {}) {
   btn2(room === 'court' ? 'Read the case (B)' : 'Read the bill (B)', () => import('../ui/reader.js').then((m) => m.toggleReader(G)));
   btn2('Another room', () => { stopWatch(G); galleryView(G); });
   btn2(member || own ? 'Leave your seat' : 'Leave the gallery', () => stopWatch(G));
-  const esc = (e) => { if (e.code === 'Escape' && !G.ui.busy) { e.stopPropagation(); stopWatch(G); } };
+  const esc = (e) => { if (e.code === 'Escape' && !G.ui.busy) { e.stopPropagation(); e.stopImmediatePropagation(); G.input?.edge?.delete('Escape'); stopWatch(G); } };
   window.addEventListener('keydown', esc, true);
   // the mouse is yours while you watch: point at anyone in the room to see who they are, click to speak with them
   G._noMenuOnUnlock = true; G.input?.releaseLock(); setTimeout(() => { G._noMenuOnUnlock = false; }, 400);
