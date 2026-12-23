@@ -238,7 +238,31 @@ export function limoCabin() {
   const th = -Math.atan2(0.78, 0.55), wsL = Math.hypot(0.78, 0.55);
   const drops = add(new THREE.PlaneGeometry(1.7, wsL - 0.04), dropsMat, 0, 1.39, 0.79, th);
   drops.renderOrder = 2;
+  mergeStill(g, new Set([lampKnob, drops]));
   return { g, wheel, needle: speed.n, rev: rev.n, fuel: fuel.n, temp: temp.n, faces: [speed.face, rev.face, fuel.face, temp.face], tLamp, tWipe, tHigh, radio: { canvas: rc, tex: rtx, mat: rMat, tune }, lampKnob, wipeStalk, hands, sleeves, dropsMat, rearDome: null };
+}
+
+// the cabin is a hundred and fifty small parts; those that never move are welded into one mesh per material,
+// so the inside of the car costs a dozen draws, not a hundred and fifty
+function mergeStill(g, keep) {
+  const by = new Map();
+  for (const m of [...g.children]) {
+    if (!m.isMesh || keep.has(m) || m.children.length || m.material.transparent) continue;
+    m.updateMatrix();
+    let geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') geo.deleteAttribute(k);
+    if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    geo.clearGroups(); geo.applyMatrix4(m.matrix);
+    let a = by.get(m.material); if (!a) by.set(m.material, a = []); a.push({ geo, m });
+  }
+  for (const [mat, list] of by) {
+    if (list.length < 2) continue;
+    const merged = mergeGeometries(list.map((x) => x.geo));
+    if (!merged) continue;
+    for (const x of list) g.remove(x.m);
+    const mm = new THREE.Mesh(merged, mat); mm.matrixAutoUpdate = false; g.add(mm);
+  }
 }
 
 // paint the radio's dial: the station and where the needle sits along the band

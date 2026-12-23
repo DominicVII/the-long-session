@@ -6,7 +6,7 @@
 // bus shelters, telephone boxes, tree grates, pigeons on the square.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { carMesh } from '../vehicle.js';
+import { carMesh, carFar } from '../vehicle.js';
 
 const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 const cyl = (r0, r1, h, n, x = 0, y = 0, z = 0) => new THREE.CylinderGeometry(r0, r1, h, n).translate(x, y, z);
@@ -147,7 +147,8 @@ export function dressTown(T) {
   const doors = T.doors || [], parked = [];
   const park = (x, z, ry) => { if (doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 3.4)) return; const c = Math.floor(R() * CAR_COLS.length), ck = mc.paint(CAR_COLS[c], 0.35);
     if (!M['td:carMat']) { const cm = carMesh(CAR_COLS[0]); M['td:carMat'] = cm.material; }
-    inst('td:car' + c, () => carMesh(CAR_COLS[c]).geometry, 'td:carMat', x, 0.02, z, ry, 1, 1, 1, true);
+    const gf = () => carMesh(CAR_COLS[c]).geometry; gf.far = () => carFar(CAR_COLS[c]);
+    inst('td:car' + c, gf, 'td:carMat', x, 0.02, z, ry, 1, 1, 1, true);
     const hw = Math.abs(Math.sin(ry)) > 0.5 ? [2.3, 0.95] : [0.95, 2.3]; B.phys.addBox(x - hw[0], 0, z - hw[1], x + hw[0], 1.4, z + hw[1], 'car'); parked.push([x, z]); };
   for (const z of zs) for (const s of [-1, 1]) for (let x = xa + 8; x < xb - 6; x += 5.6 + R() * 1.8) { if (nearX(x, rd + 6) || R() < 0.32) continue; park(x, z + s * (rd - 1.05), s < 0 ? Math.PI / 2 : -Math.PI / 2); }
   for (const x of xs) for (const s of [-1, 1]) for (let z = za + 8; z < zb - 6; z += 5.6 + R() * 1.8) { if (nearZ(z, rd + 6) || R() < 0.45) continue; park(x + s * (rd - 1.05), z, s < 0 ? Math.PI : 0); }

@@ -202,7 +202,15 @@ export class Sky {
     this.hemi.color.copy(zen).lerp(new THREE.Color(0xffffff), 0.35);
     this.hemi.groundColor.setRGB(0.32, 0.27, 0.22).multiplyScalar(lerp(0.15, 1, day));
     this.hemi.intensity = (lerp(0.08, 0.75, day) * (1 - W.dim * 0.35) + fl * 0.8) * (1 - this.indoor * 0.45);
-    this.renderer.shadowMap.autoUpdate = this.indoor < 0.98;
+    // the sun's shadow map is drawn at most once a frame (a second pass of the scene never redraws it), and every
+    // other frame when nothing near moves fast; coming out of doors or a long move redraws it at once
+    const sm = this.renderer.shadowMap; sm.autoUpdate = false;
+    if (this.indoor < 0.98) {
+      const jump = Math.hypot(fx - (this._shX ?? 1e9), fz - (this._shZ ?? 1e9)) > 12;
+      this._shN = (this._shN || 0) + 1;
+      if (this._shOff !== false || jump || this._shN >= (this.shadowEvery || 1)) { this._shN = 0; this._shX = fx; this._shZ = fz; sm.needsUpdate = true; }
+      this._shOff = false;
+    } else this._shOff = true;
 
     // fog
     const fogCol = hor.clone().lerp(grey, 0.3);

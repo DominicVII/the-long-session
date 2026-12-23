@@ -83,12 +83,23 @@ export class Renderer {
     this.r.setPixelRatio(pr);
     this.r.setSize(w, h, false);
     const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: this.q.msaa });
+    // the ambient occlusion reads the depth the main pass already drew, so the scene is drawn once, not twice
+    if (this.q.ao) rt.depthTexture = new THREE.DepthTexture(w * pr, h * pr);
     const c = this.composer = new EffectComposer(this.r, rt);
     c.setPixelRatio(pr); c.setSize(w, h);
     c.addPass(new RenderPass(scene, camera));
     this.ao = null;
     if (this.q.ao) {
       const ao = this.ao = new GTAOPass(scene, camera, w, h);
+      ao.setGBuffer(rt.depthTexture);   // normals come from that depth as well
+      const draw = ao.render.bind(ao);
+      ao.render = (r, wb, rb, dt, mask) => {   // the composer swaps its two targets: read the depth of the one drawn into this frame
+        const d = rb.depthTexture;
+        if (d && ao.depthTexture !== d) { ao.depthTexture = d; ao.gtaoMaterial.uniforms.tDepth.value = d; ao.pdMaterial.uniforms.tDepth.value = d; }
+        draw(r, wb, rb, dt, mask);
+      };
+      const size = ao.setSize.bind(ao);
+      ao.setSize = (W, H) => size(Math.max(1, Math.round(W * 0.5)), Math.max(1, Math.round(H * 0.5)));   // shading at half size, laid back over the full picture
       ao.output = GTAOPass.OUTPUT.Default;
       ao.blendIntensity = 0.85;
       ao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1.2, scale: 1.0, samples: this.qualityName === 'ultra' ? 16 : 10 });
