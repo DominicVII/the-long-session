@@ -163,7 +163,7 @@ export function buildCity(B, M) {
   // cars parked at the kerb: a body, a cabin and four wheels, in six paints
   const car = () => { const parts = [new THREE.BoxGeometry(4.3, 0.62, 1.74).translate(0, 0.62, 0), new THREE.BoxGeometry(2.3, 0.56, 1.56).translate(-0.2, 1.2, 0)];
     for (const x of [-1.4, 1.4]) for (const z of [-0.8, 0.8]) { const w2 = new THREE.CylinderGeometry(0.34, 0.34, 0.22, 12); w2.rotateX(Math.PI / 2); w2.translate(x, 0.34, z); parts.push(w2); }
-    return mergeGeometries(parts.map((g) => g.toNonIndexed()).map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }), false); };
+    return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }), false); };
   const paints = ['#2b3a52', '#6b1f22', '#2f4a36', '#d9d2c2', '#1d1f22', '#7a6a4a'];
   paints.forEach((c, i) => { if (!M['carPaint' + i]) M['carPaint' + i] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.32, metalness: 0.45 }); });
   // the same shaped car as the ones on the road (doors, pillars, glass, chrome), turned to lie along x as the old blocks did
@@ -543,7 +543,7 @@ export function buildCity(B, M) {
       const bar = (ax, ay, bx3, by) => { const L = Math.hypot(bx3 - ax, by - ay), g = new THREE.CylinderGeometry(0.018, 0.018, L, 5); g.rotateZ(-Math.atan2(bx3 - ax, by - ay)); g.translate((ax + bx3) / 2, (ay + by) / 2, 0); parts.push(g); };
       bar(-0.52, 0.36, -0.05, 0.36); bar(-0.05, 0.36, 0.4, 0.8); bar(-0.1, 0.78, 0.4, 0.8); bar(-0.52, 0.36, -0.1, 0.78); bar(0.52, 0.36, 0.4, 0.8); bar(0.4, 0.8, 0.42, 0.95); bar(-0.1, 0.78, -0.12, 0.88);
       const h2 = new THREE.CylinderGeometry(0.015, 0.015, 0.45, 5); h2.rotateX(Math.PI / 2); h2.translate(0.42, 0.95, 0); parts.push(h2); const sd = new THREE.BoxGeometry(0.22, 0.05, 0.1); sd.translate(-0.12, 0.9, 0); parts.push(sd);
-      return mergeGeometries(parts.map((g) => g.toNonIndexed()).map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }), false); };
+      return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); return g; }), false); };
     let ci = 0;
     for (let x = 905; x < 1062; x += 23) for (const side of [-1, 1]) { if ((x * 7 + side) % 3 === 0) continue; const z = side * 7.0, k = (ci++) % paints.length;
       B.instance('parkedCar' + k, () => carGeo(k), 'parkedCarMat', x + (side > 0 ? 6 : 0), 0.02, z, side < 0 ? Math.PI : 0); P.addBox(x + (side > 0 ? 6 : 0) - 2.15, 0, z - 0.87, x + (side > 0 ? 6 : 0) + 2.15, 1.5, z + 0.87, 'car'); }

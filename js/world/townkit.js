@@ -26,6 +26,7 @@ export const SIGNS = ["VAUGHN'S DINER", 'ORANJE APOTHEEK', 'DE GOUDEN KROON', 'B
 const TRADES = ['HARDWARE', 'DRY GOODS', 'BUTCHER', 'CHEESE & DAIRY', 'SADDLERY', 'PAWNBROKER', 'NOTARY', 'GUNSMITH', 'JEWELLER', 'COBBLER', 'TEA ROOM', 'LUNCH COUNTER', 'TAVERN', 'BILLIARDS',
   'DRUG STORE', 'FURNITURE', 'SEED & FEED', 'TELEGRAPH', 'INSURANCE', 'SAVINGS & LOAN', 'MILLINER', 'GROCER', 'BAKERY', 'NEWSAGENT', 'CHANDLER', 'TAILOR', 'LAUNDERETTE', 'COAL MERCHANT'];
 const OWNERS = ['VAN HOUTEN', 'KOWALSKI', 'MERCER', 'DE BOER', 'HALLORAN', 'OKAFOR', 'BRANDT', 'LINDQVIST', 'PELL', 'CROWE', 'WEXLEY', 'TEN BOOM', 'DANFORTH', 'STRAND', 'AMBRISTER', 'FAIRWEATHER', 'HARGREAVE', 'SISTO', 'DE GROOT', 'VILLANUEVA', 'MCCARTHY', 'NIEUWENHUIS', 'ACHEBE', 'BOS'];
+export const CHIMNEYS = [];   // the tops of the chimneys with a fire lit below; smoke.js draws what comes out
 export const styleFor = (cult) => STYLE_BY_CULT[cult] || 'brick_row';
 
 // ------------------------------------------------------------------ materials (made once, shared by every town)
@@ -221,7 +222,7 @@ export function buildTown(B, M, o) {
       if (R() < 0.18) B.instance('tk:tank', P.tank, 'wood', (x0 + x1) / 2 + (R() - 0.5) * (w - 3), H, (z0 + z1) / 2, 0, 1, 1, 1, true);
     }
     if (S.raised && floors > 1) { const y = 0.15 + 4.4; fc.slab(x0, x1, y - 0.12, y, 0, 1.6, trimK, { collide: false, cast: true }); for (let a = x0 + 0.3; a <= x1 - 0.2; a += Math.max(1.6, (w - 0.6) / Math.round((w - 0.6) / 2))) fc.inst('tk:post', P.post, trimK, a, 0.15, 1.5, 1, y - 0.15, 1); fc.slab(x0, x1, y + 0.9, y + 1.0, 1.5, 1.6, trimK); }
-    if (R() < 0.35 && S.top !== 'parapet') B.instance('tk:chim', P.chimney, 'brick', x0 + 1 + R() * (w - 2), H, (z0 + z1) / 2 + (R() - 0.5) * d * 0.5, 0, 1, 1, 1, true);
+    if (R() < 0.35 && S.top !== 'parapet') { const cx = x0 + 1 + R() * (w - 2), cz = (z0 + z1) / 2 + (R() - 0.5) * d * 0.5; B.instance('tk:chim', P.chimney, 'brick', cx, H, cz, 0, 1, 1, 1, true); if (R() < 0.6) CHIMNEYS.push({ x: cx, y: H + 1.65, z: cz, k: R() }); }
   }
 
   // civic buildings: the State House, the station, the agencies, a church, a square

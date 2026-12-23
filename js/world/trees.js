@@ -201,7 +201,7 @@ function farCrown(ctr, R) {
       _v.multiplyScalar(1 + 0.14 * Math.sin(n.x * 5.1 + seed) * Math.sin(n.y * 4.3 + seed * 2) * Math.sin(n.z * 6.7 + seed));
       P.setXYZ(i, _v.x + ctr.x + x * R, _v.y * 0.82 + ctr.y + y * R, _v.z + ctr.z + z * R);
     }
-    g.computeVertexNormals(); parts.push(g.toNonIndexed());
+    g.computeVertexNormals(); parts.push(g.index ? g.toNonIndexed() : g);
   }
   let n = 0; for (const p of parts) n += p.attributes.position.count;
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3); let o = 0;
