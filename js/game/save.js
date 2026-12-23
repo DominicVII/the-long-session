@@ -85,7 +85,21 @@ export class Saver {
     const snap = await this.ref.get();
     this.readDone = true;
     if (!snap.exists) return null;
-    const v = snap.data(); this.dbAt = v?.at || 0;
+    let v = unpackL(snap.data());
+    // a long career keeps its larger parts in documents of their own: the copy counts only when every part is there
+    if (v?.parts) {
+      const P = v.parts; let str = '';
+      for (let i = 0; i < P.n; i++) {
+        const d = await timeout(this.db.doc(partPath(this.uid, P.slot, i)).get(), 8000);
+        const x = d?.exists ? d.data() : null;
+        if (!x || x.at !== P.at || x.i !== i || typeof x.s !== 'string') { console.warn('account copy: a part is missing or out of step'); return null; }
+        str += x.s;
+      }
+      let heavy; try { heavy = JSON.parse(str); } catch (e) { console.warn('account copy: the parts do not read'); return null; }
+      v = { ...v, career: { ...v.career, ...unpackL(heavy) } }; delete v.parts;
+      this.parts = { slot: P.slot, n: P.n, at: P.at, hash: hashS(str), wrote: Date.now() };
+    }
+    this.dbAt = v?.at || 0;
     return valid(v) ? JSON.parse(JSON.stringify(v)) : null;
   }
   // the account answered after the game had started: offer its copy if it is newer
@@ -123,7 +137,7 @@ export class Saver {
     // the account: only when the career itself changed (not the clock or where you stand), or when asked
     const key = careerKey(snap);
     const toDb = reason === 'manual' || reason === 'morning' || ((reason === 'event' || reason === 'hidden') && key !== this.lastDb);
-    if (toDb) return this.write(snap, key);
+    if (toDb) { this.reasonNow = reason; return this.write(snap, key); }
     return true;
   }
   async write(snap, key) {
@@ -136,15 +150,29 @@ export class Saver {
     try {
       const body = JSON.parse(JSON.stringify(snap));
       delete body.career.minds;   // the nets are large: they stay in this browser's copy, and start again from the record elsewhere
-      if (JSON.stringify(body).length > 240000) { body.career.journal = body.career.journal.slice(0, 40); body.career.wire = body.career.wire.slice(0, 20); }
-      Object.defineProperty(snap, '__body', { value: body, enumerable: false, configurable: true });
-      await timeout(ref.set(body), 15000);
+      const { core, heavy } = splitBody(body);
+      fitBody(core);
+      if (heavy) {
+        const str = JSON.stringify(packL(heavy)), h = hashS(str), P = this.parts;
+        // the parts are rewritten when they changed and the moment suits (a morning, a manual save, leaving the page),
+        // or when the account has none from this session yet, or the last are a quarter of an hour old
+        const due = !P || P.hash !== h && (this.reasonNow !== 'event' || Date.now() - (P.wrote || 0) > 15 * 60000);
+        if (due) {
+          const slot = P ? P.slot ^ 1 : 0, n = Math.ceil(str.length / CHUNK), at = snap.at;
+          for (let i = 0; i < n; i++) await timeout(this.db.doc(partPath(this.uid, slot, i)).set({ at, i, n, s: str.slice(i * CHUNK, (i + 1) * CHUNK) }), 20000);
+          this.parts = { slot, n, at, hash: h, wrote: Date.now() };
+        }
+        core.parts = { slot: this.parts.slot, n: this.parts.n, at: this.parts.at };
+      }
+      const wire = packL(core);
+      Object.defineProperty(snap, '__body', { value: wire, enumerable: false, configurable: true });
+      await timeout(ref.set(wire), 15000);
       this.lastDb = key; this.status = 'account'; this.dbAt = snap.at;
       bus.emit('save-status', 'saved');
       return true;
     } catch (e) {
       const code = e?.code;
-      if (code === 'unavailable') { await sleep(1200 + Math.random() * 1500); try { await timeout(ref.set(JSON.parse(JSON.stringify(snap.__body || snap))), 15000); this.lastDb = key; this.dbAt = snap.at; bus.emit('save-status', 'saved'); return true; } catch (e2) { /* give up for now */ } }
+      if (code === 'unavailable') { await sleep(1200 + Math.random() * 1500); try { await timeout(ref.set(JSON.parse(JSON.stringify(snap.__body || packL(snap)))), 15000); this.lastDb = key; this.dbAt = snap.at; bus.emit('save-status', 'saved'); return true; } catch (e2) { /* give up for now */ } }
       this.status = code === 'invalid_argument' || code === 'not_granted' || code === 'revoked' ? 'local' : this.status;
       bus.emit('save-status', 'failed', code || String(e?.message || e));
       return false;
@@ -184,6 +212,37 @@ export class Saver {
 }
 
 const valid1 = (v) => valid(v);
+// the account's store takes no list directly inside a list (the League's fixtures are rounds of pairings):
+// such a list goes in wrapped as {_l: [...]} and comes out unwrapped. The copy in this browser stays plain.
+export const packL = (v) => Array.isArray(v) ? v.map((x) => Array.isArray(x) ? { _l: packL(x) } : packL(x)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, packL(x)])) : v;
+export const unpackL = (v) => Array.isArray(v) ? v.map((x) => x && typeof x === 'object' && !Array.isArray(x) && Array.isArray(x._l) && Object.keys(x).length === 1 ? unpackL(x._l) : unpackL(x)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unpackL(x)])) : v;
+// the account's documents are capped in size: the career's larger parts go in documents of their own, in pieces
+const CORE_MAX = 200000, CHUNK = 180000;
+const HEAVY = ['engMind', 'academy', 'vox', 'psy', 'talkMem', 'concepts', 'talkLog', 'ties', 'folk', 'formerList', 'reg'];
+const KEEP = new Set(['v', 'day', 'minute', 'bill', 'goals', 'events', 'approval', 'standing', 'mood', 'cash', 'office', 'league', 'eco']);
+const partPath = (uid, slot, i) => `data/users/${uid}/career-part-${slot}-${i}`;
+const hashS = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + ':' + str.length; };
+function splitBody(body) {
+  const c = body.career, size = () => JSON.stringify(body).length;
+  if (size() <= CORE_MAX) return { core: body, heavy: null };
+  const heavy = {};
+  for (const k of HEAVY) if (k in c) { heavy[k] = c[k]; delete c[k]; }
+  // still too big: the largest of the rest, one at a time
+  while (size() > CORE_MAX) {
+    let best = null, bl = 0; for (const [k, v] of Object.entries(c)) { if (KEEP.has(k)) continue; const l = JSON.stringify(v)?.length || 0; if (l > bl) { bl = l; best = k; } }
+    if (!best || bl < 2000) break; heavy[best] = c[best]; delete c[best];
+  }
+  return { core: body, heavy };
+}
+// the account copy stays under the store's size: the oldest of what only grows goes first (this browser's copy keeps it all)
+function fitBody(body) {
+  const c = body.career, size = () => JSON.stringify(body).length, cut = (o, k, n) => { if (Array.isArray(o?.[k]) && o[k].length > n) o[k] = o[k].slice(0, n); };
+  if (size() <= CORE_MAX) return;
+  cut(c, 'journal', 40); cut(c, 'wire', 20);
+  if (size() <= CORE_MAX) return;
+  cut(c, 'journal', 15); cut(c, 'wire', 8); cut(c, 'statute', 30); cut(c, 'mail', 15);
+  if (c.league) { cut(c.league, 'results', 40); cut(c.league, 'news', 10); }
+}
 function valid(v) { return !!(v && v.v === VERSION && v.career && v.career.v === 1 && Number.isFinite(v.career.day) && v.career.bill && Array.isArray(v.career.goals)); }
 // the career without the clock, for "did anything happen"
 function careerKey(snap) { const c = snap.career; return JSON.stringify([c.day, c.approval, c.mood, c.standing, c.cash, c.goals, c.events?.map(e => e.state), c.whip, c.desk?.length, c.relics?.length, c.mail?.map(m => m.answered), c.flags, c.journal?.length]); }

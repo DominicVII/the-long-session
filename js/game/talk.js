@@ -282,7 +282,7 @@ export function brief(G, k) {
     }
     case 'foreign': {
       const worst = Object.entries(s.realms).sort((x, y) => x[1] - y[1])[0];
-      const ev = s.events.find(e => e.key === 'reach');
+      const ev = s.events.find(e => e.key === 'reach' && e.state !== 'done' && e.state !== 'missed') || s.events.find(e => e.key === 'reach');
       return `${REALMS[worst[0]].replace(/^t/, 'T')} sit at ${Math.round(worst[1])} with us, the worst of the six. ${ev && ev.state !== 'done' ? `They come at ${ev.hour > 12 ? ev.hour - 12 : ev.hour} for ${ev.realm ? 'something' : 'grain and a quiet border'}.` : ''} Every concession since day 488 has bought a week.`;
     }
     case 'press': return `Approval is ${Math.round(s.approval)}. The country's mood is ${s.mood > 0 ? 'up' : 'down'} at ${s.mood.toFixed(1)}. The desks will write the river story whatever you do — the question is whether you are in the picture.`;
@@ -292,15 +292,17 @@ export function brief(G, k) {
 export function nextThing(G) {
   const C = G.career, s = C.s, m = (G.clock.minute % 1440);
   const ev = s.events.filter(e => e.state !== 'done' && e.state !== 'missed').sort((a, b) => a.hour - b.hour);
-  const left = s.goals.filter(g => !g.done).map(g => lc1(g.t));
+  // what the room you sit in is doing now is not "still open": it is done when the room rises
+  const sitting = G.proceedings?.room && G.proceedings.sits?.(G.proceedings.room) ? G.proceedings.room : null;
+  const left = s.goals.filter(g => !g.done && !(sitting && g.room === sitting)).map(g => lc1(g.t));
   const at = (h) => `${h > 12 ? h - 12 : h} o'clock`;
   const evs = ev.map(e => `${at(e.hour)}: ${lc1(e.t.replace(/^Travel: /, ''))}`);
   const voteH = s.bill.voteHour;
   const parts = [];
   if (evs.length) parts.push(evs.join('; '));
-  if (s.bill.stage && s.bill.stage !== 'vote') parts.push(`the ${s.bill.title} is ${s.bill.stage === 'committee' ? 'in committee' : 'in floor debate'}, and the House votes on it on day ${s.bill.voteDay}`);
+  if (s.bill.stage && s.bill.stage !== 'vote') parts.push(`the ${s.bill.title} is ${s.bill.stage === 'committee' ? 'in committee' : 'in floor debate'}${s.bill.voteDay == null ? '' : s.bill.voteDay <= s.day ? ', and the House votes on it today' : s.bill.voteDay === s.day + 1 ? ', and the House votes on it tomorrow' : `, and the House votes on it on day ${s.bill.voteDay}`}`);
   else if (!s.whip.result && m < voteH * 60) parts.push(`${at(voteH)}: the vote`);
-  return `${parts.length ? parts.join('. ').replace(/^./, c => c.toUpperCase()) + '.' : 'The rest of the day is yours.'} ${left.length ? 'Still open: ' + left.slice(0, 3).join('; ') + '.' : ''}`;
+  return `${parts.length ? parts.map((x) => x.replace(/^./, c => c.toUpperCase())).join('. ') + '.' : 'The rest of the day is yours.'} ${left.length ? 'Still open: ' + left.slice(0, 3).join('; ') + '.' : ''}`.trim();
 }
 
 // ------------------------------------------------------------------ the whip by telephone (harder than in the hall)

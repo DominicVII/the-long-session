@@ -9,7 +9,7 @@ import { billFold } from './billtext.js';
 import { callingGoals } from './whoever.js';
 import { el, clamp, rng, lastName, bus } from '../util.js';
 import { h2, kick, p, acts, btn } from '../ui/ui.js';
-import { fit } from './state.js';
+import { fit, enact } from './state.js';
 
 export const OFF = {
   house: { term: 1, t: 'the House', seek: 'a seat in the House', need: {} },
@@ -125,7 +125,7 @@ function stateActs(G, s) {
 // the head of state, when it is not you, signs what reaches their desk
 export function headSigns(G, s) {
   if (s.office === 'sov' || !s.desk?.length) return;
-  for (const a of s.desk) { const sign = rng('hs' + a.id + s.day)() < 0.8; s.statute.unshift({ title: a.title, day: s.day, text: { id: a.id, domain: a.domain, sponsor: a.sponsor, state: a.state, why: a.why, cost: a.cost, clauses: (a.clauses || []).slice(0, 8), house: a.house, senate: a.senate }, fate: sign ? `signed by ${G.headTitle} ${lastName(s.headName || '')}` : `vetoed by ${G.headTitle} ${lastName(s.headName || '')}` }); G.career.note(`${G.headTitle} ${s.headName} ${sign ? 'signed' : 'vetoed'} the ${a.title}.`); }
+  for (const a of s.desk) { const sign = rng('hs' + a.id + s.day)() < 0.8; enact(s, { title: a.title, day: s.day, text: { id: a.id, domain: a.domain, sponsor: a.sponsor, state: a.state, why: a.why, cost: a.cost, clauses: (a.clauses || []).slice(0, 8), house: a.house, senate: a.senate }, fate: sign ? `signed by ${G.headTitle} ${lastName(s.headName || '')}` : `vetoed by ${G.headTitle} ${lastName(s.headName || '')}` }); G.career.note(`${G.headTitle} ${s.headName} ${sign ? 'signed' : 'vetoed'} the ${a.title}.`); }
   s.desk = [];
 }
 

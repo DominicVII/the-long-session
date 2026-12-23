@@ -291,7 +291,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223cz'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223da'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -466,6 +466,8 @@ async function boot() {
     // ---- you
     const room = B.roomAt(player.body.pos.x, player.body.pos.y + 0.5, player.body.pos.z);
     G.room = room;
+    // a promise to the press to be in Esopus today is kept by being in Esopus (the district, Main Street, a house there)
+    if (room && G.career?.s && (room.key === 'district' || /Esopus/.test(`${room.name} ${room.sub || ''}`)) && G.career.pending?.('trip')) G.career.keep('trip', true);
     player.indoor = room ? room.indoor : false; player.surface = room?.surface || 'stone';
     if (city.flood?.wet(player.body.pos)) player.surface = 'water';
     player.update(dt, inp, camRig.yaw, { sprint: input.is('sprint'), slow: input.is('walk'), jump: live && input.hit('jump') && !car.driving, firstPerson: camRig.mode === 'first', analog: input.lastDevice !== 'kb' });

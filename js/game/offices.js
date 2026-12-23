@@ -257,7 +257,7 @@ export function secretaryDesk(G) {
       for (const g of open) doc.append(el('div', { class: 'item' }, el('div', { class: 'h' }, g.t)));
       for (const e of ev) {
         const row = el('div', { class: 'item' }, el('div', { class: 'h' }, hr(e.hour) + e.t), e.d ? el('div', { class: 'note' }, e.d) : '');
-        if (e.state === 'pending' && e.realm) row.append(acts(btn('Send for them now', () => { G.director?.early(e.key); draw(); }, 'small')));
+        if (e.state === 'pending' && e.realm) row.append(acts(btn('Send for them now', () => { G.director?.early(e.key, e.realm); draw(); }, 'small')));
         doc.append(row);
       }
       doc.append(kick('The pen'));

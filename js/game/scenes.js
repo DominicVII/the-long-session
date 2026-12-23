@@ -5,7 +5,8 @@ import { voteToday, stageText } from './billstage.js';
 import * as THREE from 'three';
 import { el, clamp, rng, bus, sleep, lastName, firstName, fmtTime, warName } from '../util.js';
 import { h2, kick, p, acts, btn } from '../ui/ui.js';
-import { REALMS, fit } from './state.js';
+import { REALMS, fit, enact } from './state.js';
+import * as AN from './answers.js';
 import { brief, nextThing, shortBill } from './talk.js';
 import { marketView, graph } from './market.js';
 import { campaignBlock } from './careers.js';
@@ -106,14 +107,14 @@ function decide(G, a, kind, need) {
   if (kind === 'sign' || kind === 'trade') {
     C.nudge('approval', a.party === yourParty ? 1.5 : 1, 0, 100); C.nudge('mood', /Relief/.test(a.title) ? 4 : 1.5);
     if (/Relief/.test(a.title)) { s.money.treasury -= 420; s.bread = Math.max(1, s.bread - 0.25); }
-    s.statute.unshift({ title: a.title, day: s.day, aye: a.house[0], no: a.house[1], fate: 'signed', text: { id: a.id, domain: a.domain, sponsor: a.sponsor, state: a.state, why: a.why, cost: a.cost, clauses: (a.clauses || []).slice(0, 8), house: a.house, senate: a.senate } });
+    enact(s, { title: a.title, day: s.day, aye: a.house[0], no: a.house[1], fate: 'signed', text: { id: a.id, domain: a.domain, sponsor: a.sponsor, state: a.state, why: a.why, cost: a.cost, clauses: (a.clauses || []).slice(0, 8), house: a.house, senate: a.senate } });
     if (kind === 'trade') { s.standing = clamp(s.standing + 3, 0, 100); C.nudge('approval', -0.8, 0, 100); C.note(`Signed the ${a.title} — and named two of your own to the bench and the board.`); C.wire(`Two appointments and a signature: the ${a.title} is law`, 'The Commonwealth Courier'); }
     else { C.note(`Signed the ${a.title}.`); C.wire(`The President signs the ${a.title}`, 'The Republic Record'); }
     C.log(`You signed the ${a.title}${kind === 'trade' ? ', for two appointments' : ''}.`, 'desk');
   } else {
     C.nudge('approval', -1.5, 0, 100); C.nudge('mood', -2);
     const over = a.house[0] >= need;
-    s.statute.unshift({ title: a.title, day: s.day, aye: a.house[0], no: a.house[1], fate: over ? 'law over your veto' : 'vetoed', text: { id: a.id, domain: a.domain, sponsor: a.sponsor, state: a.state, why: a.why, cost: a.cost, clauses: (a.clauses || []).slice(0, 8), house: a.house, senate: a.senate } });
+    enact(s, { title: a.title, day: s.day, aye: a.house[0], no: a.house[1], fate: over ? 'law over your veto' : 'vetoed', text: { id: a.id, domain: a.domain, sponsor: a.sponsor, state: a.state, why: a.why, cost: a.cost, clauses: (a.clauses || []).slice(0, 8), house: a.house, senate: a.senate } });
     C.note(`Vetoed the ${a.title}. ${over ? 'They overrode you.' : 'The veto stands.'}`);
     C.wire(over ? `Congress overrides the President on the ${a.title}` : `The President vetoes the ${a.title}; the veto stands`, 'The Oranje Tribune');
     C.log(`You vetoed the ${a.title}. ${over ? 'Overridden.' : 'It stood.'}`, 'desk');
@@ -203,7 +204,7 @@ export async function cabinetScene(G, opt = {}) {
 const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 export async function delegationScene(G, amb) {
   const { ui, career: C, cast } = G, s = C.s;
-  const ev = s.events.find(e => e.key === 'reach'); if (!ev || ev.state !== 'active') return false;
+  const ev = s.events.find(e => e.key === 'reach' && e.state === 'active'); if (!ev) return false;
   const realmK = ev.realm || 'reach', realm = REALMS[realmK];
   const seated = G.player.state === 'seat';
   amb.hold(true); if (!seated) { G.player.state = 'talk'; G.player.talkTo = amb.pos; }
@@ -258,7 +259,9 @@ export async function houseScene(G, spot) {
     const i0 = await ui.say({ name: `The ${hh.fam} house`, role: `${hh.street}, ${G.seed.town?.name || 'Esopus'}`, line: `No answer. The curtains are open and the stove is cold. ${nb && nb !== hh ? `Over the fence, the ${nb.fam}s' window: ` : ''}\u201cThey\u2019re out. ${where}. Back after six, most days.\u201d`, choices: [{ t: 'Leave a card through the letterbox', sub: 'They will write to you' }, { t: 'Knock again' }, { t: 'Come back later' }] });
     if (i0 === 0) { const L = await import('./letters.js'); (s.pendingMail ||= []).push({ id: 76000 + spot.i * 50 + (s.day % 50), from: `${hh.people[0]}, ${hh.street}, ${G.seed.town?.name || 'Esopus'}`, subject: 'You called when we were out', kind: 'home', day: s.day + 1, at: '7:15 am', read: false, answered: false, body: `We found your card on the mat. ${hh.need ? `Since you ask: it is ${hh.need}.` : ''} ${hh.kid ? `${hh.kid} ${hh.kidNews}.` : ''} Come by after six and we will put the kettle on.` }); C.nudge('approval', 0.1, 0, 100); ui.toast('The card goes through the letterbox.'); void L; }
     else if (i0 === 1) ui.toast('Nothing. A cat looks at you from the windowsill.');
-    ui.endTalk(); G.player.state = 'walk'; unshot(G); return;
+    ui.endTalk(); G.player.state = 'walk'; unshot(G);
+    if (i0 === 0 || i0 === 1) doorCounted(G, ev, spot);   // you called; the cameras saw you at the door
+    return;
   }
   const who = lodgerIn && (!inFam.length || dr() < 0.3) ? lodgerIn.name : inFam[st.seen % inFam.length].nm;
   const night = hr >= 22 || hr < 6.5;
@@ -297,7 +300,13 @@ export async function houseScene(G, spot) {
     if (k === 'else') { const others = (G.seed.town?.hh || []).map((h, j) => [h, CW.openCaseFor(G, j)]).filter(([h, oc], j) => oc && h !== hh); line = others.length ? `\u201cThe ${others[0][0].fam}s on ${others[0][0].street} are waiting on ${others[0][1].t}. Nobody likes to say.\u201d` : `\u201cNo. That is the whole of it, ${A}.\u201d`; }
   }
   ui.endTalk(); G.player.state = 'walk'; unshot(G);
+  doorCounted(G, ev, spot);
+}
+// the walk on Elm Street: each house you call at counts, whoever is in (in working hours most are out)
+function doorCounted(G, ev, spot) {
+  const { ui, career: C } = G, s = C.s;
   if (ev) {
+    s.flags.families = s.flags.families || [];
     if (!s.flags.families.includes(spot.i)) s.flags.families.push(spot.i);
     bus.emit('families', s.flags.families.length);
     if (s.flags.families.length >= 2 && ev.state === 'active') {
@@ -447,34 +456,34 @@ export async function bedScene(G) {
 // ------------------------------------------------------------------ questions at the lectern
 // What the press corps wants to know today, most pressing first. Every answer moves something and makes a
 // headline in the asker's paper; the boldest are promises the rest of the day keeps or breaks.
-function pressQuestions(G) {
+export function pressQuestions(G) {
   const C = G.career, s = C.s, W = G.seed.world || {}, bill = s.bill, sb = shortBill(bill);
   const std = (d) => (C2) => { C2.s.standing = clamp(C2.s.standing + d, 0, 100); };
   const Q = [];
   if (!s.whip.result) {
     const c = C.house.count();
     Q.push({ topic: sb, q: `The ${bill.title} is called at ${fmtTime(bill.voteHour * 60)}. Your count has ${c.aye} aye, and ${c.need} carries it. Will it pass?`, a: [
-      { t: 'It will pass. You can print that.', sub: 'A promise: it pays if the House carries it, and costs if it falls', pk: 'bill', promise: `${sb.charAt(0).toUpperCase() + sb.slice(1)} will pass`, fx: (C2) => C2.nudge('approval', 0.3, 0, 100) },
-      { t: 'That is the House’s business, and it does it well.', sub: 'Measured: a little standing', fx: std(0.6) },
-      { t: 'Ask me at five o’clock.', sub: 'A dodge: nothing at stake, a little approval lost', fx: (C2) => C2.nudge('approval', -0.3, 0, 100) },
+      { t: ['It will pass. You can print that.', 'It carries tonight. Write it down.', 'It passes. I have counted it myself.'], sub: 'A promise: it pays if the House carries it, and costs if it falls', pk: 'bill', promise: `${sb.charAt(0).toUpperCase() + sb.slice(1)} will pass`, fx: (C2) => C2.nudge('approval', 0.3, 0, 100) },
+      { t: ['That is the House’s business, and it does it well.', 'The members will decide. That is how it should be.', 'The House votes, not the lectern.'], sub: 'Measured: a little standing', fx: std(0.6) },
+      { t: ['Ask me at five o’clock.', 'You will know when I know.', 'Count the hands yourself tonight.'], sub: 'A dodge: nothing at stake, a little approval lost', fx: (C2) => C2.nudge('approval', -0.3, 0, 100) },
     ] });
   } else {
     const r = s.whip.result;
     Q.push({ topic: sb, q: `The House ${r.passed ? 'carried' : 'rejected'} the ${bill.title}, ${r.aye} to ${r.no}. Your reaction?`, a: r.passed ? [
-      { t: 'The House did its job. So will I.', sub: 'Gracious: approval', fx: (C2) => C2.nudge('approval', 0.6, 0, 100) },
-      { t: 'I said it would carry. It carried.', sub: 'Triumphant: standing, and the country notices', fx: (C2) => { std(1)(C2); C2.nudge('mood', -0.4); } },
-      { t: 'Ask the Senate.', sub: 'A dodge', fx: () => {} },
+      { t: ['The House did its job. So will I.', 'A good day for the House, and for the country.', 'The members carried it. The credit is theirs.'], sub: 'Gracious: approval', fx: (C2) => C2.nudge('approval', 0.6, 0, 100) },
+      { t: ['I said it would carry. It carried.', 'I told you it would pass.', 'Now you can print it.'], sub: 'Triumphant: standing, and the country notices', fx: (C2) => { std(1)(C2); C2.nudge('mood', -0.4); } },
+      { t: ['Ask the Senate.', 'The Senate has it now.', 'One chamber down.'], sub: 'A dodge', fx: () => {} },
     ] : [
-      { t: 'We bring it back, and we win it.', sub: 'Defiant: standing', fx: std(0.8) },
-      { t: 'The House has spoken. I accept it.', sub: 'Gracious: approval', fx: (C2) => C2.nudge('approval', 0.5, 0, 100) },
-      { t: 'Some members will answer for it.', sub: 'Blame: standing up, the country uneasy', fx: (C2) => { std(0.6)(C2); C2.nudge('mood', -0.8); } },
+      { t: ['We bring it back, and we win it.', 'It comes back, and next time it carries.', 'This is not the end of it.'], sub: 'Defiant: standing', fx: std(0.8) },
+      { t: ['The House has spoken. I accept it.', 'The members said no. That is their right.', 'We lost the count fairly.'], sub: 'Gracious: approval', fx: (C2) => C2.nudge('approval', 0.5, 0, 100) },
+      { t: ['Some members will answer for it.', 'I know who walked away from it, and so will their towns.', 'Their districts will hear about this.'], sub: 'Blame: standing up, the country uneasy', fx: (C2) => { std(0.6)(C2); C2.nudge('mood', -0.8); } },
     ] });
   }
   if (s.desk.length) {
     const a = s.desk[0], six = (a.clauses || []).some(x => /section 6/i.test(x));
     Q.push({ topic: `the ${a.title}`, q: `The ${a.title} is on your desk.${six ? ' Section 6 lets the relief convoys cross private land.' : ''} Will you sign it?`, a: [
-      { t: 'I will sign it today.', sub: 'A promise: kept if you sign it before you sleep', pk: 'desk', promise: `I will sign the ${a.title} today`, fx: (C2) => C2.nudge('mood', 0.4) },
-      { t: 'I am reading it. Every clause.', sub: 'Measured: a little standing', fx: std(0.3) },
+      { t: ['I will sign it today.', 'It will have my name on it before tonight.', 'Today. The pen is on the desk.'], sub: 'A promise: kept if you sign it before you sleep', pk: 'desk', promise: `I will sign the ${a.title} today`, fx: (C2) => C2.nudge('mood', 0.4) },
+      { t: ['I am reading it. Every clause.', 'I read what I sign. All of it.', 'Give me the evening with it.'], sub: 'Measured: a little standing', fx: std(0.3) },
       { t: six ? 'Section 6 troubles me.' : 'I have concerns.', sub: 'Doubt: your party approves, the country frets', fx: (C2) => { std(0.7)(C2); C2.nudge('mood', -0.6); } },
     ] });
   }
@@ -482,34 +491,56 @@ function pressQuestions(G) {
   if (W.war && (W.heat ?? 0) > 40) {
     const realm = REALMS[dl?.realm || W.foe || 'reach'] || 'the Reach';
     Q.push({ topic: warName(W), q: `${(W.dead || 0).toLocaleString('en-US')} dead in ${warName(W)}${dl ? `, and ${realm} has a delegation here at ${fmtTime(dl.hour * 60)}` : ''}. Is peace coming?`, a: [
-      { t: 'We hold the line until they stop.', sub: 'Hawkish: approval up, the country weary', fx: (C2) => { C2.nudge('approval', 0.5, 0, 100); C2.nudge('mood', -0.6); } },
-      dl ? { t: 'If they want peace, they can have it tonight.', sub: 'A promise: kept if the delegation leaves with a bargain', pk: 'peace', promise: `There will be a bargain with ${realm} tonight`, fx: (C2) => C2.nudge('mood', 0.8) }
-        : { t: 'Peace is the only thing I want from them.', sub: 'Dovish: the country breathes', fx: (C2) => C2.nudge('mood', 0.6) },
-      { t: 'Not from this lectern.', sub: 'Guarded: a little standing', fx: std(0.3) },
+      { t: ['We hold the line until they stop.', 'We do not give ground we have paid for.', 'They started it. They can end it.'], sub: 'Hawkish: approval up, the country weary', fx: (C2) => { C2.nudge('approval', 0.5, 0, 100); C2.nudge('mood', -0.6); } },
+      dl ? { t: ['If they want peace, they can have it tonight.', 'There is a bargain on the table tonight, if they want it.', 'Tonight, if they mean it, we settle this.'], sub: 'A promise: kept if the delegation leaves with a bargain', pk: 'peace', promise: `There will be a bargain with ${realm} tonight`, fx: (C2) => C2.nudge('mood', 0.8) }
+        : { t: ['Peace is the only thing I want from them.', 'Every day of this costs families. I want it over.', 'I will talk to anyone who wants it ended.'], sub: 'Dovish: the country breathes', fx: (C2) => C2.nudge('mood', 0.6) },
+      { t: ['Not from this lectern.', 'That is for the room, not the cameras.', 'Not today, and not here.'], sub: 'Guarded: a little standing', fx: std(0.3) },
     ] });
   }
   const opened = C.goal('cabinet')?.done;
-  Q.push({ topic: 'bread', q: `Bread is ƒ${s.bread.toFixed(2)} a loaf${W.ration ? ', and the ration holds' : ''}. When does it come down?`, a: [
-    !opened ? { t: 'I am opening the grain reserve.', sub: 'A promise: kept if the cabinet opens it today', pk: 'reserve', promise: 'I am opening the grain reserve', fx: (C2) => C2.nudge('mood', 0.6) }
-      : { t: 'It is coming down. Watch the price.', sub: 'Reassuring: approval', fx: (C2) => C2.nudge('approval', 0.3, 0, 100) },
-    { t: `When ${REALMS.pale} stops buying everything.`, sub: 'Blunt: the country frets', fx: (C2) => C2.nudge('mood', -0.3) },
-    { t: 'The ration is working.', sub: 'Firm: standing, a little approval lost', fx: (C2) => { std(0.3)(C2); C2.nudge('approval', -0.3, 0, 100); } },
-  ] });
+  // bread: the question follows the loaf. Dear bread asks when it comes down (and the blunt answer names what is
+  // really behind it); cheap bread asks who pays for it; in between, whether it holds. A different turn of phrase each day.
+  {
+    const E = s.eco || {}, b = Number(s.bread), un = E.unemp, pr = rng('press:bread:' + s.day), pk3 = (a) => a[Math.floor(pr() * a.length)];
+    const work = un == null ? '' : un < 0.03 ? ', and there is work for anyone who wants it' : un > 0.08 ? `, and ${Math.round(un * 100)} in a hundred are out of work` : '';
+    const worst = Object.entries(s.realms || {}).sort((a, c) => a[1] - c[1])[0];
+    const cause = W.war ? 'When the war ends. Not a day before.' : worst && worst[1] < -40 ? `When ${REALMS[worst[0]]} ${/s$/.test(REALMS[worst[0]]) ? 'stop' : 'stops'} squeezing the grain trade.` : (s.flood || 0) > 0.3 ? 'When the river gives the farms back.' : 'When the harvest is in, and not before.';
+    if (b >= 2.4) Q.push({ topic: 'bread', q: pk3([`Bread is ƒ${b.toFixed(2)} a loaf${W.ration ? ', and the ration holds' : ''}${work}. When does it come down?`, `ƒ${b.toFixed(2)} for a loaf${work}. What do you say to a family that cannot afford it?`]), a: [
+      !opened ? { t: pk3(['I am opening the grain reserve.', 'The reserve opens today. You have my word.']), sub: 'A promise: kept if the cabinet opens it today', pk: 'reserve', promise: 'I am opening the grain reserve', fx: (C2) => C2.nudge('mood', 0.6) }
+        : { t: pk3(['It is coming down. Watch the price.', 'Lower by the end of the week.']), sub: 'Reassuring: approval', fx: (C2) => C2.nudge('approval', 0.3, 0, 100) },
+      { t: cause, sub: 'Blunt: the country frets', fx: (C2) => C2.nudge('mood', -0.3) },
+      W.ration ? { t: 'The ration is working.', sub: 'Firm: standing, a little approval lost', fx: (C2) => { std(0.3)(C2); C2.nudge('approval', -0.3, 0, 100); } }
+        : { t: 'Wages first. Then the loaf.', sub: 'Firm: standing, a little approval lost', fx: (C2) => { std(0.3)(C2); C2.nudge('approval', -0.3, 0, 100); } },
+    ] });
+    else if (b <= 1.6) Q.push({ topic: 'bread', q: pk3([`Bread is down to ƒ${b.toFixed(2)}${work}. The farmers say it no longer pays for the seed. What do you tell them?`, `ƒ${b.toFixed(2)} a loaf${work}. Who gets the credit for that?`, `Cheap bread, ƒ${b.toFixed(2)}${work}. How long can it last?`]), a: [
+      { t: pk3(['Cheap bread is the point. It stays.', 'A loaf a family can afford. That is the job.']), sub: 'Popular: approval, the farms grumble', fx: (C2) => { C2.nudge('approval', 0.3, 0, 100); C2.nudge('mood', 0.2); } },
+      { t: pk3(['The farms will not carry it alone. There will be a floor under them.', 'Nobody should lose the farm so the city eats cheap.']), sub: 'Even-handed: standing', fx: std(0.4) },
+      { t: pk3(['The harvest and the mills did that, not me.', 'Thank the weather. I would rather be lucky than clever.']), sub: 'Modest: standing, a little approval lost', fx: (C2) => { std(0.3)(C2); C2.nudge('approval', -0.2, 0, 100); } },
+    ] });
+    else Q.push({ topic: 'bread', q: pk3([`Bread is holding at ƒ${b.toFixed(2)}${work}. Will it stay there?`, `ƒ${b.toFixed(2)} a loaf this week${work}. Are you satisfied?`]), a: [
+      { t: pk3(['It will hold. Watch the price.', 'Steady is what I want. Steady is what we have.']), sub: 'Reassuring: approval', fx: (C2) => C2.nudge('approval', 0.3, 0, 100) },
+      { t: cause.replace(/^When /, 'It comes down further when ').replace(' Not a day before.', ''), sub: 'Blunt: the country frets', fx: (C2) => C2.nudge('mood', -0.3) },
+      W.ration ? { t: 'The ration is working.', sub: 'Firm: standing, a little approval lost', fx: (C2) => { std(0.3)(C2); C2.nudge('approval', -0.3, 0, 100); } }
+        : { t: 'I watch wages, not loaves.', sub: 'Firm: standing, a little approval lost', fx: (C2) => { std(0.3)(C2); C2.nudge('approval', -0.3, 0, 100); } },
+    ] });
+  }
   const trip = s.events.find(e => (e.key === 'esopus' || e.key === 'visit') && (e.state === 'pending' || e.state === 'active'));
-  if (trip) Q.push({ topic: 'Esopus', q: `The river is over the wharf at Esopus${trip.state === 'pending' ? `, and you are expected at ${fmtTime(trip.hour * 60)}` : ''}. Will you go down there?`, a: [
-    { t: 'This afternoon. I will knock on the doors myself.', sub: 'A promise: kept if you visit two households', pk: 'trip', promise: 'I will be in Esopus today', fx: (C2) => C2.nudge('approval', 0.3, 0, 100) },
-    { t: 'The county has what it needs.', sub: 'Distant: approval lost', fx: (C2) => C2.nudge('approval', -0.4, 0, 100) },
-    { t: 'Leave the cameras at home on this one.', sub: 'Private: no pictures from the river', fx: (C2) => { C2.s.flags.cameras = false; std(0.2)(C2); } },
+  const seen = s.visited?.Esopus, away = seen != null ? s.day - seen : null, wet = (s.flood || 0) > 0.25;
+  if (trip) Q.push({ topic: 'Esopus', q: `${wet ? 'The river is over the wharf at Esopus' : away != null && away > 5 ? `You have not been home to Esopus in ${away} days` : 'Esopus has the cameras booked for Elm Street'}${trip.state === 'pending' ? `, and you are expected at ${fmtTime(trip.hour * 60)}` : ''}. Will you go down there?`, a: [
+    { t: ['This afternoon. I will knock on the doors myself.', 'Today. I will be on Elm Street this afternoon.', 'I will be in Esopus today. It is home.'], sub: 'A promise: kept if you set foot in Esopus today', pk: 'trip', promise: 'I will be in Esopus today', fx: (C2) => C2.nudge('approval', 0.3, 0, 100) },
+    { t: ['The county has what it needs.', 'Esopus is in good hands without me.', 'The county is managing. I am needed here.'], sub: 'Distant: approval lost', fx: (C2) => C2.nudge('approval', -0.4, 0, 100) },
+    { t: ['Leave the cameras at home on this one.', 'If I go, I go without the cameras.', 'Some visits are not for the papers.'], sub: 'Private: no pictures from the river', fx: (C2) => { C2.s.flags.cameras = false; std(0.2)(C2); } },
   ] });
-  Q.push({ topic: 'the Engine', q: 'They say the House takes its answers from the Engine in the basement. Who governs here?', a: [
-    { t: 'I do. The Engine counts. It does not vote.', sub: 'Assertive: standing and approval', fx: (C2) => { std(0.5)(C2); C2.nudge('approval', 0.2, 0, 100); } },
-    { t: 'It is a tool, and it is ours.', sub: 'Plain: the country calms', fx: (C2) => C2.nudge('mood', 0.3) },
-    { t: 'No comment.', sub: 'Approval lost', fx: (C2) => C2.nudge('approval', -0.2, 0, 100) },
+  const eq = rng('press:engine:' + s.day);
+  Q.push({ topic: 'the Engine', q: ['They say the House takes its answers from the Engine in the basement. Who governs here?', 'How much of what the House does today was the Engine\u2019s idea?', 'The Engine ran the numbers on the bill before the House saw it. Who decides, the Engine or you?'][Math.floor(eq() * 3)], a: [
+    { t: ['I do. The Engine counts. It does not vote.', 'People decide. The Engine adds up what we give it.', 'I sign my own name. The Engine does not have one.'], sub: 'Assertive: standing and approval', fx: (C2) => { std(0.5)(C2); C2.nudge('approval', 0.2, 0, 100); } },
+    { t: ['It is a tool, and it is ours.', 'A ledger does not govern. Neither does the Engine.', 'It is a very good calculator. That is all.'], sub: 'Plain: the country calms', fx: (C2) => C2.nudge('mood', 0.3) },
+    { t: ['No comment.', 'I am not going to talk about the basement.', 'That is a question for the Clerk, not for me. No comment.'], sub: 'A dodge: approval lost', fx: (C2) => C2.nudge('approval', -0.2, 0, 100) },
   ] });
-  if (s.approval >= 85) Q.push({ topic: 'his numbers', q: `You are at ${Math.round(s.approval)} percent. What will you spend it on?`, a: [
-    { t: 'Bread first. Then the border.', sub: 'The country likes it', fx: (C2) => C2.nudge('mood', 0.5) },
-    { t: 'One bill that is actually mine.', sub: 'Your own ambition: standing', fx: std(0.5) },
-    { t: 'Nothing. I keep it.', sub: 'Cold: standing up, approval down', fx: (C2) => { std(0.4)(C2); C2.nudge('approval', -0.3, 0, 100); } },
+  if (s.approval >= 85) Q.push({ topic: 'the numbers', q: `You are at ${Math.round(s.approval)} percent. What will you spend it on?`, a: [
+    { t: Number(s.bread) > 1.8 ? ['Bread first. Then the border.', 'The price of a loaf. Everything else can wait.'] : W.war && (W.heat ?? 0) > 40 ? ['Peace. Then the roads.', 'On bringing them home from the front.'] : ['Work and wages. The loaf is done; the pay packet is next.', 'On the things that last: schools, roads, the river wall.', 'On the towns that have not had a good year yet.'], sub: 'The country likes it', fx: (C2) => C2.nudge('mood', 0.5) },
+    { t: ['One bill that is actually mine.', 'A law with my name on it that outlasts me.', 'Something the next one cannot undo.'], sub: 'Your own ambition: standing', fx: std(0.5) },
+    { t: ['Nothing. I keep it.', 'It is not for spending. It is for a bad day.', 'I do not spend what I may need later.'], sub: 'Cold: standing up, approval down', fx: (C2) => { std(0.4)(C2); C2.nudge('approval', -0.3, 0, 100); } },
   ] });
   // today's bill leads; the rest come in a different order each day
   const r = rng('press' + s.day), rest = Q.slice(1);
@@ -547,18 +578,6 @@ export async function presserScene(G) {
   const std = (d) => (C2) => { C2.s.standing = clamp(C2.s.standing + d, 0, 100); };
   const beats = PR.beatsOf(G, Q), today = new Set(); today.qs = [];
   const asked = new Set(), times = new Map(), title = G.title || 'President';
-  const GEN = {
-    eco: [{ t: 'Prices are coming down, and I will not rest until they do.', sub: 'Reassuring: approval', fx: (C2) => C2.nudge('approval', 0.3, 0, 100) }, { t: 'It is hard out there. I know it, and I am not pretending otherwise.', sub: 'Candid: the country calms', fx: (C2) => C2.nudge('mood', 0.4) }, { t: 'The numbers are better than the headlines.', sub: 'Defensive: standing, a little approval lost', fx: (C2) => { std(0.3)(C2); C2.nudge('approval', -0.2, 0, 100); } }],
-    polls: [{ t: 'I do not govern by the polls.', sub: 'Firm: standing', fx: std(0.4) }, { t: 'The people will judge the work, not the week.', sub: 'Measured: a little approval', fx: (C2) => C2.nudge('approval', 0.2, 0, 100) }, { t: 'Ask me again in a month.', sub: 'A dodge', fx: () => {} }],
-    you: [{ t: 'It was a good day\u2019s work, and there is more tomorrow.', sub: 'Confident: standing', fx: std(0.4) }, { t: 'Judge it by what changes, not by what was said.', sub: 'Plain: approval', fx: (C2) => C2.nudge('approval', 0.2, 0, 100) }, { t: 'I will let it speak for itself.', sub: 'Guarded', fx: () => {} }],
-    abroad: [{ t: 'We talk to every realm, and we fear none of them.', sub: 'Strong: standing', fx: std(0.4) }, { t: 'I will not conduct diplomacy from a lectern.', sub: 'Guarded: a little standing', fx: std(0.2) }, { t: 'There is work to do, and it is being done.', sub: 'Reassuring: the country calms', fx: (C2) => C2.nudge('mood', 0.3) }],
-    corridor: [{ t: 'That is how a government talks to itself. It is not a scandal.', sub: 'Dismissive: standing up, approval down', fx: (C2) => { std(0.3)(C2); C2.nudge('approval', -0.2, 0, 100); } }, { t: 'Everything agreed will be on the record.', sub: 'Open: approval', fx: (C2) => C2.nudge('approval', 0.3, 0, 100) }, { t: 'I was not in that corridor.', sub: 'A dodge', fx: () => {} }],
-    promise: [{ t: 'I said it, and I own it.', sub: 'Accountable: approval', fx: (C2) => C2.nudge('approval', 0.4, 0, 100) }, { t: 'It was not for want of trying.', sub: 'Defensive', fx: std(0.1) }, { t: 'Next question.', sub: 'A dodge: approval lost', fx: (C2) => C2.nudge('approval', -0.4, 0, 100) }],
-    back: [{ t: 'I stand by every word.', sub: 'Firm: standing', fx: std(0.4) }, { t: 'Things have changed since, and so has the plan.', sub: 'Candid: approval, a little standing lost', fx: (C2) => { C2.nudge('approval', 0.2, 0, 100); std(-0.2)(C2); } }, { t: 'You will see the results soon enough.', sub: 'A promise of sorts', fx: () => {} }],
-    story: [{ t: 'I have read it. Some of it is right, and we will fix that part.', sub: 'Candid: approval', fx: (C2) => C2.nudge('approval', 0.3, 0, 100) }, { t: 'I do not answer for the wire.', sub: 'Dismissive: standing', fx: std(0.2) }, { t: 'There will be a statement.', sub: 'A dodge', fx: () => {} }],
-    misc: [{ t: 'The work goes on, and I am glad of it.', sub: 'Plain', fx: std(0.2) }, { t: 'I want the country to know I am listening.', sub: 'Warm: approval', fx: (C2) => C2.nudge('approval', 0.2, 0, 100) }, { t: 'Nothing I can say today.', sub: 'A dodge', fx: () => {} }],
-  };
-  GEN.bill = GEN.misc; GEN.desk = GEN.misc; GEN.war = GEN.abroad; GEN.trip = GEN.misc; GEN.engine = GEN.misc;
   // a line from a reporter that is still being written: shown as it comes, and you may stop waiting
   const hear = async (n, make) => {
     const stopP = ui.sayRaw({ name: n.name, role: n.p.outlet, line: '\u2026', choices: [{ t: 'Stop waiting' }] }).then(() => { G.livetalk?.abort?.(); return null; });
@@ -583,7 +602,7 @@ export async function presserScene(G) {
     const got = await hear(n, (on) => PR.askQ(G, n, b, today, on));
     const q = got?.text || PR.composeQ(G, n, b, rng('pq2:' + s.day + ':' + round));
     today.qs.push(q); n.speak(Math.min(5, 0.8 + q.length * 0.04)); G.voices?.say(n, q);
-    const opts = b.canned ? b.canned.a : (GEN[b.k] || GEN.misc);
+    const opts = AN.fitWords(G, b.canned ? 'q:' + b.canned.topic : 'g:' + b.k, b.canned ? b.canned.a : AN.answersFor(G, b, std), rng('pa:' + s.day + ':' + round + ':' + n.name));
     const i = await ui.sayRaw({ name: n.name, role: n.p.outlet, line: q, choices: opts.map(a => ({ t: a.t, sub: a.sub })), ask: 'Or answer in your own words\u2026' });
     let said, j;
     if (i && typeof i === 'object') { said = i.text; j = PR.judge(G, n, said); }

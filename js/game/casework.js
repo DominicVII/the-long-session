@@ -68,6 +68,16 @@ function openCase(G, i, kind, words) {
   return c;
 }
 
+// the district counter's "take on their case": a real case for a family with an ask, worked by the counter staff
+export function takeCase(G) {
+  casesOf(G);
+  const hh = G.seed.town?.hh || [], free = hh.map((h, i) => i).filter((i) => hh[i]?.need && !openCaseFor(G, i));
+  if (!free.length) return null;
+  const i = free[Math.floor(Math.random() * free.length)], h = hh[i];
+  const c = openCase(G, i, kindOfNeed(h.need), h.need); if (!c) return null;
+  let said = ''; try { said = work(G, c, 'counter') || ''; } catch (e) { /* it stays open in the book */ }
+  return { c, said };
+}
 // work a case one way; returns what happens now, in a sentence
 export function work(G, c, way) {
   const C = G.career, s = C.s, W = WAYS[way], K = KINDS[c.kind], r = rng('case:' + c.id + ':' + way + ':' + s.day);

@@ -289,7 +289,8 @@ export class Director {
   }
 
   // the delegation can be received before its hour, if you send for them
-  early(key) { const e = this.G.career.s.events.find((x) => x.key === key && x.state === 'pending'); if (!e) return false; e.state = 'active'; e.hour = Math.floor(this.min() / 60); e.early = 1; this.G.ui.toast(`${e.t}: sent for early.`, 'gold'); if (key === 'reach') this.delegation(e); return true; }
+  // each delegation is sent for by its own realm (they share the key 'reach')
+  early(key, realm) { const e = this.G.career.s.events.find((x) => x.key === key && x.state === 'pending' && (!realm || (x.realm || 'reach') === realm)); if (!e) return false; e.state = 'active'; e.hour = Math.floor(this.min() / 60); e.early = 1; this.G.ui.toast(`${e.t}: sent for early.`, 'gold'); if (key === 'reach') this.delegation(e); return true; }
   delegation(e) {
     const G = this.G, cast = G.cast, s = G.career.s;
     const realm = e.realm || 'reach';

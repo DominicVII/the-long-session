@@ -25,6 +25,28 @@ function reliefAct() {
   };
 }
 
+// the statute book keeps one line an act: when an act passes, then is signed or vetoed, the second record
+// completes the first instead of standing beside it (an act already signed is not signed again)
+export function enact(s, e) {
+  const id = e?.text?.id, L = s.statute || (s.statute = []);
+  const i = id != null ? L.findIndex((x) => x.text?.id === id) : -1;
+  if (i < 0) { L.unshift(e); return e; }
+  const old = L[i];
+  if (old.fate && e.fate && old.fate === e.fate) return old;
+  const m = { ...old, ...e, pos: e.pos || old.pos || null, kind: e.kind || old.kind, text: { ...(old.text || {}), ...(e.text || {}) } };
+  L.splice(i, 1); L.unshift(m); return m;
+}
+// for reading: one line an act, the latest word on it (saves written before enact() may hold two or three)
+export function actsOf(list) {
+  const out = [], at = new Map();
+  for (const x of list || []) {
+    const k = x.text?.id != null ? 'i' + x.text.id : 't' + x.title;
+    if (!at.has(k)) { at.set(k, out.length); out.push(x); continue; }
+    const j = at.get(k), y = out[j];
+    if (!y.fate && x.fate) out[j] = { ...x, pos: x.pos || y.pos, day: y.day };
+  }
+  return out;
+}
 export class Career {
   constructor(seed, saved) {
     this.seed = seed;
@@ -128,12 +150,12 @@ export class Career {
     else if (s.bill?.stage) {
       if (res) {
         const b = s.bill;
-        if (res.passed) { const d = toSenate(this, res, r); s.statute.unshift({ title: b.title, kind: b.kind, day: s.day - 1, pos: b.pos ? { ...b.pos } : null, text: { id: b.id, domain: b.domain, sponsor: b.sponsor, state: b.state, why: b.why, cost: b.cost, clauses: (b.clauses || []).slice(0, 8) }, aye: res.aye, no: res.no, fate: 'before the Senate' }); this.log(`The ${b.title} goes to the Senate, which votes in ${d} days.`, 'vote'); }
-        else s.statute.unshift({ title: b.title, kind: b.kind, day: s.day - 1, pos: b.pos ? { ...b.pos } : null, text: { id: b.id, domain: b.domain, sponsor: b.sponsor }, aye: res.aye, no: res.no, fate: 'rejected' });
+        if (res.passed) { const d = toSenate(this, res, r); enact(s, { title: b.title, kind: b.kind, day: s.day - 1, pos: b.pos ? { ...b.pos } : null, text: { id: b.id, domain: b.domain, sponsor: b.sponsor, state: b.state, why: b.why, cost: b.cost, clauses: (b.clauses || []).slice(0, 8) }, aye: res.aye, no: res.no, fate: 'before the Senate' }); this.log(`The ${b.title} goes to the Senate, which votes in ${d} days.`, 'vote'); }
+        else enact(s, { title: b.title, kind: b.kind, day: s.day - 1, pos: b.pos ? { ...b.pos } : null, text: { id: b.id, domain: b.domain, sponsor: b.sponsor }, aye: res.aye, no: res.no, fate: 'rejected' });
       } else nextBill = advanceBill(this, r) === 'next';
     } else {
     if (res?.passed && res.senate?.passed) s.desk.push({ id: s.bill.id, title: s.bill.title, party: s.bill.party, sponsor: s.bill.sponsor, house: [res.aye, res.no], senate: [res.senate.aye, res.senate.no], clauses: s.bill.clauses || [], note: s.bill.why || '' });
-    s.statute.unshift(res ? { title: s.bill.title, day: s.day - 1, pos: s.bill.pos ? { ...s.bill.pos } : null, text: { id: s.bill.id, domain: s.bill.domain, sponsor: s.bill.sponsor, state: s.bill.state, why: s.bill.why, cost: s.bill.cost, clauses: (s.bill.clauses || []).slice(0, 8), house: s.bill.house, senate: s.bill.senate }, aye: res.aye, no: res.no, fate: res.passed ? (res.senate?.passed ? 'carried' : 'failed in the Senate') : 'rejected' } : { title: s.bill.title, day: s.day - 1, fate: 'not called' });
+    enact(s, res ? { title: s.bill.title, day: s.day - 1, pos: s.bill.pos ? { ...s.bill.pos } : null, text: { id: s.bill.id, domain: s.bill.domain, sponsor: s.bill.sponsor, state: s.bill.state, why: s.bill.why, cost: s.bill.cost, clauses: (s.bill.clauses || []).slice(0, 8), house: s.bill.house, senate: s.bill.senate }, aye: res.aye, no: res.no, fate: res.passed ? (res.senate?.passed ? 'carried' : 'failed in the Senate') : 'rejected' } : { title: s.bill.title, day: s.day - 1, fate: 'not called' });
     }
     if (nextBill) s.bill = s.hopper.length ? s.hopper.shift() : this.inventBill(r);
     stageBill(s.bill, s, r);
