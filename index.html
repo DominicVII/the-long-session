@@ -55,6 +55,7 @@ kbd{font-family:var(--sans);font-size:11px;border:1px solid rgba(255,255,255,.35
 #hud-tl .date{font-size:12px;color:var(--dim);margin-top:4px;letter-spacing:.04em}
 #hud-tl .row{display:flex;gap:10px;align-items:center;margin-top:6px;font-size:12px;color:var(--dim)}
 #hud-tl .spd{color:var(--gold2)}
+#hud-tl .now{font-size:12px;color:#f0dfb8;margin-top:6px;max-width:300px;line-height:1.35}#hud-tl .now:empty{display:none}#hud-tl .now b{color:var(--gold2);font-weight:600}
 #hud-tr{position:absolute;right:max(14px,env(safe-area-inset-right));top:14px;padding:10px 14px;display:grid;grid-template-columns:auto auto;gap:3px 14px;font-size:13px}
 #hud-tr b{font-weight:600;color:#f6efdf;text-align:right;font-variant-numeric:tabular-nums}
 #hud-tr span{color:var(--dim)}
@@ -263,7 +264,7 @@ body.touch #hud-tl{pointer-events:auto;cursor:pointer}
   <canvas id="view" tabindex="0" aria-label="Game view"></canvas>
   <div id="letterbox"></div>
   <div id="hud" class="hide">
-    <div id="hud-tl" class="pill"><div class="time" id="h-time">11:30</div><div class="date" id="h-date"></div><div class="row"><span id="h-wx"></span><span class="spd" id="h-spd"></span></div></div>
+    <div id="hud-tl" class="pill"><div class="time" id="h-time">11:30</div><div class="date" id="h-date"></div><div class="row"><span id="h-wx"></span><span class="spd" id="h-spd"></span></div><div class="now" id="h-now"></div></div>
     <div id="hud-tr" class="pill"></div>
     <div id="goals" class="pill"><h4>Today</h4><ul id="goal-list"></ul></div>
     <div id="place"><div class="n" id="place-n"></div><div class="s" id="place-s"></div></div>

@@ -114,11 +114,12 @@ export async function townShopScene(G, sp) {
     bank: ['Ask about the rates', 0, () => `\u201c${E.conf > 0.55 ? 'Lending, carefully' : 'Not lending, mostly'}. ${E.why?.[0]?.t || ''}\u201d`], shop: ['Something small for the house', 6, () => 'You leave with a parcel under your arm and the keeper\u2019s good opinion.'] }[k];
   const SL = await import('./streetlife.js'), town = SL.townHere(G) || where, pf = SL.priceFactor(G, town), rv = SL.rep(G, town); buy[1] = Math.round(buy[1] * pf * 100) / 100;
   const greet = rv >= 20 ? ` \u201cFor you, the friends\u2019 price.\u201d` : rv <= -20 ? ' The price on the card has been changed recently, in pencil.' : '';
-  const ch = [{ t: `${buy[0]}${buy[1] ? ' \u00b7 \u0192' + buy[1] : ''}`, k: 'buy' }, { t: 'How is trade?', k: 'trade' }, { t: `What does ${where} think of the capital?`, k: 'think' }, { t: 'Good day.', k: 'bye' }];
+  const ch = [{ t: `${buy[0]}${buy[1] ? ' \u00b7 \u0192' + buy[1] : ''}`, k: 'buy' }, { t: 'Lend the keeper a hand', sub: 'Behind the counter for a while', k: 'hand' }, { t: 'How is trade?', k: 'trade' }, { t: `What does ${where} think of the capital?`, k: 'think' }, { t: 'Good day.', k: 'bye' }];
   for (let round = 0; round < 4; round++) {
     const i = await G.ui.say({ name: titleCase(nm), role: `${where} \u00b7 ${keeper}`, line: round ? 'Anything else?' : `${pick(['A bell over the door.', 'The smell of the trade.', 'A counter worn pale in the middle.'], r)} ${keeper} looks up. \u201c${G.address || 'Afternoon'}.\u201d${greet}`, choices: ch });
     const c = ch[i]?.k; if (!c || c === 'bye') break;
     if (c === 'buy') { if ((s.cash || 0) < buy[1]) { G.ui.toast('Your purse is short.'); continue; } s.cash -= buy[1]; await G.ui.say({ name: keeper, role: titleCase(nm), line: buy[2](), choices: [{ t: 'Thank you.' }] }); bus.emit('talk', { shop: nm }); }
+    if (c === 'hand') { G.ui.endTalk?.(); const TD = await import('../world/towndetail.js'), MG = await import('./minigames.js'); await MG.lendHand(G, TD.interiorOf(nm), keeper, titleCase(nm)); break; }
     if (c === 'trade') await G.ui.say({ name: keeper, role: titleCase(nm), line: `\u201c${mood} Bread is \u0192${(E.bread ?? s.bread ?? 2).toFixed?.(2)}.\u201d`, choices: [{ t: 'I hear you.' }] });
     if (c === 'think') { const st = (G.seed.states || []).find((x) => x.n === where) || {}; await G.ui.say({ name: keeper, role: titleCase(nm), line: `\u201c${st.unrest > 30 ? 'That it has forgotten us.' : st.lean > 10 ? 'That it spends what we earn.' : st.lean < -10 ? 'That it listens to the banks and not the halls.' : 'That it is a long way off, and so are you, mostly.'}\u201d`, choices: [{ t: 'Fair.' }] }); G.career.nudge('approval', 0.05, 0, 100); }
   }
