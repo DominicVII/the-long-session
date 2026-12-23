@@ -4,6 +4,7 @@
 import { clamp, bus } from '../util.js';
 import { ownerActs, ownsHere } from './business.js';
 import * as CR from './craft.js';
+import * as HH from './household.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -172,6 +173,8 @@ function acts(G, kind, name) {
       if (mine) A.unshift(act); else A.push(act);
     }
   } catch (e) { console.warn('craft', e); }
+  // things for the house, carted to the canal the same day
+  try { for (const g of HH.forSale(G, kind)) add({ t: `${g.t}, for the house`, sub: g.why, cash: g.base, min: 10, run: () => HH.buy(G, g.id, name) }); } catch (e) { console.warn('household', e); }
   // the business side: your own shop's till and books first; any other shop can be bought
   const O = []; try { ownerActs(G, kind, name, (o) => O.push(o)); } catch (e) { console.warn('business', e); }
   return ownsHere(G, kind, name) ? [...O, ...A] : [...A, ...O];

@@ -142,6 +142,8 @@ export class Sound {
       case 'send': { const b = this.burst(0.3, 'bandpass', 600, 1.2, 0.07); if (b) b.fl.frequency.exponentialRampToValueAtTime(3200, this.now + 0.28); break; }
       case 'ring': for (const t of [0, 0.45]) { this.tone(440, 0.35, 0.03, { delay: t }); this.tone(480, 0.35, 0.03, { delay: t }); } break;
       case 'chime': this.chime(); break;
+      case 'strike': this.tone(523, 1.8, 0.05, { verb: 0.35 }); this.tone(1046, 1.1, 0.014, { verb: 0.35 }); this.tone(1568, 0.6, 0.006, { verb: 0.3 }); break;   // the long-case clock
+      case 'record': { const N = [392, 494, 587, 494, 440, 523, 659, 523, 392, 494, 587, 784, 698, 587, 523, 494]; N.forEach((f, i) => { this.tone(f, 0.5, 0.018, { delay: i * 0.4, type: 'triangle', verb: 0.25 }); if (i % 3 === 0) this.tone(f / 2, 0.9, 0.012, { delay: i * 0.4, verb: 0.25 }); }); break; }
       case 'bell': for (const [f, t] of [[2637, 0], [3136, 0.11], [2637, 0.24]]) this.tone(f, 0.9, 0.05, { delay: t, verb: 0.2 }); break;   // the bell over a shop door
       case 'schoolbell': for (let i = 0; i < 9; i++) { const t = i * 0.19 + (i % 2) * 0.02; this.tone(1180, 0.5, 0.032, { delay: t, verb: 0.25 }); this.tone(2950, 0.3, 0.012, { delay: t, verb: 0.2 }); this.tone(1770, 0.4, 0.014, { delay: t }); } break;   // a hand bell, rung in the passage
       case 'drip': this.tone(1500, 0.07, 0.018, { to: 700 }); this.tone(2300, 0.05, 0.006, { delay: 0.01 }); break;   // a drop into the bucket

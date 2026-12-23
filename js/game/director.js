@@ -11,14 +11,17 @@ import { shortBill } from './talk.js';
 import * as SC from './scenes.js';
 import * as CA from './careers.js';
 import { engineRoom } from './engine.js';
+import * as HH from './household.js';
 
 const Y = 3;
+// the day's weather is fixed by the day: the barometer in the hall can read tomorrow's
+export function weatherOn(G, day) { const season = G.seed.wx?.s || 'summer', wl = WEATHER[season] || WEATHER.summer; return wl[Math.floor(rng('wx' + day)() * wl.length)]; }
 const WEATHER = { summer: ['clear', 'clear', 'cloudy', 'rain', 'storm'], autumn: ['cloudy', 'rain', 'clear', 'fog'], winter: ['cloudy', 'fog', 'clear', 'rain'], spring: ['clear', 'rain', 'cloudy'] };
 
 export class Director {
   constructor(G) {
     this.G = G; const { B, cap, scene } = G;
-    this.spots = B.spots.slice();
+    this.spots = B.spots.slice(); G.weatherOn = (day) => weatherOn(G, day);
     this.spots.push({ kind: 'hearing', x: 23, y: 3.9, z: -14.5, r: 2.6, room: 'committee', label: 'Take your seat at the committee' });
     // a seat among the public in every room that sits: sit down and watch it work
     this.spots.push({ kind: 'watch', key: 'court', x: -22, y: 3.9, z: -38.6, r: 2.4, room: 'court', label: 'Sit on the public benches and watch the Court' },
@@ -212,11 +215,13 @@ export class Director {
       case 'rite': return SC.riteScene(G);
       case 'relic': return SC.relicScene(G, sp);
       case 'presser': return SC.presserScene(G);
+      case 'homegood': return HH.useGood(G, sp);
     }
   }
 
   // ------------------------------------------------------------- per frame
   tick(dt) {
+    try { HH.tick(this.G, dt); } catch (e) { if (!this._hhErr) { this._hhErr = 1; console.warn('household', e); } }
     const G = this.G, C = G.career, s = C.s, ui = G.ui;
     const dm = G.clock.minute - this.last; this.last = G.clock.minute;
     s.minute = G.clock.minute;
@@ -382,9 +387,9 @@ export class Director {
       C.newDay();
       s.dayStart = { approval: s.approval, mood: s.mood, cash: s.cash, standing: s.standing };
       G.clock.day = s.day; G.clock.minute = s.minute; this.last = s.minute; G.clock.paused = false;
-      const season = G.seed.wx?.s || 'summer', wl = WEATHER[season] || WEATHER.summer;
-      const wx = wl[Math.floor(rng('wx' + s.day)() * wl.length)];
+      const wx = weatherOn(G, s.day);
       G.sky.setWeather(wx, true); G.cast.wet = wx === 'rain' || wx === 'storm';
+      try { HH.morning(G, why); } catch (e) { console.warn('household', e); }
       s.flood = wx === 'storm' ? 1 : (s.flood ?? 1) * (wx === 'rain' ? 0.85 : 0.45); if (s.flood < 0.1) s.flood = 0;
       G.city?.flood?.set(s.flood);
       for (const n of G.cast.list.slice()) if (n.deleg) G.cast.remove(n);
