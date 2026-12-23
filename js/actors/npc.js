@@ -92,7 +92,7 @@ export class Nav {
 }
 
 // where to stand before sitting down: behind a chair at a desk, in front of a sofa
-export function approach(s) { const k = s.kind === 'sofa' ? 0.75 : -0.62; return { x: s.x + Math.sin(s.yaw) * k, y: s.y - 0.46, z: s.z + Math.cos(s.yaw) * k }; }
+export function approach(s) { const k = s.kind === 'sofa' ? 0.75 : -0.62; return { x: s.x + Math.sin(s.yaw) * k, y: s.foot ?? s.y - 0.46, z: s.z + Math.cos(s.yaw) * k }; }
 
 // ------------------------------------------------------------------ one person
 class NPC {
@@ -166,7 +166,7 @@ class NPC {
   // put straight at the goal (start of day, or teleports while nobody is looking)
   placeAt(g) {
     this.goal = g; this.goalKey = g.key; this.path = null; this.vel.set(0, 0, 0);
-    if (g.type === 'seat') { const s = g.seat; s.taken = this; this.seat = s; this.pos.set(s.x, s.y - 0.46, s.z); this.yaw = s.yaw; this.state = 'sit'; if (this.anim) this.anim.sit = 1; }
+    if (g.type === 'seat') { const s = g.seat; s.taken = this; this.seat = s; this.pos.set(s.x, s.foot ?? s.y - 0.46, s.z); this.yaw = s.yaw; this.state = 'sit'; if (this.anim) this.anim.sit = 1; }
     else if (g.type === 'gone') { this.state = 'gone'; this.show(false); }
     else { this.pos.set(g.x, g.y, g.z); this.yaw = g.yaw ?? this.yaw; this.state = 'idle'; if (g.knot) this.joinKnot(g.knot); }
     this.where();
@@ -231,7 +231,7 @@ class NPC {
       this.vel.x = damp(this.vel.x, 0, 10, dt); this.vel.z = damp(this.vel.z, 0, 10, dt);
       if (this.state === 'sit' && this.seat) {
         const s = this.seat;
-        this.pos.x = damp(this.pos.x, s.x, 8, dt); this.pos.z = damp(this.pos.z, s.z, 8, dt); this.pos.y = damp(this.pos.y, s.y - 0.46, 8, dt);
+        this.pos.x = damp(this.pos.x, s.x, 8, dt); this.pos.z = damp(this.pos.z, s.z, 8, dt); this.pos.y = damp(this.pos.y, s.foot ?? s.y - 0.46, 8, dt);   // (a seat may say where the floor is: a child's chair is low)
         this.yaw = dampAngle(this.yaw, s.yaw, 6, dt);
         ctx.sit = 1; ctx.seatTop = s.y; ctx.desk = s.kind === 'desk' || s.kind === 'cab';
         if (s.kind === 'desk') { this.writeT -= dt; if (this.writeT < 0) { this.writing = this.writing ? 0 : 1; this.writeT = this.writing ? 4 + this.r() * 10 : 6 + this.r() * 16; } ctx.write = this.writing; }

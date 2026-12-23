@@ -83,8 +83,8 @@ export const CALLINGS = {
     { key: 'c:talk', t: 'Carry the day\u2019s questions to two members', talk: 2 },
     { key: 'c:file', t: 'File the record in the Statuary Corridor (twenty minutes)', room: 'corridor', mins: 20 } ] },
   teacher: { t: 'Schoolteacher in Esopus', wage: 22, goals: [
-    { key: 'c:road', t: 'Go to Esopus by the River Road', room: 'district', mins: 5 },
-    { key: 'c:teach', t: 'Teach the morning: two hours in Esopus', room: 'district', mins: 120 },
+    { key: 'c:road', t: 'Go to Esopus by the River Road, and up Elm Street to the Common School', room: 'district', mins: 5 },
+    { key: 'c:teach', t: 'Teach the morning: two hours in the classroom at the Common School', room: 'school:in', mins: 120 },
     { key: 'c:talk', t: 'Speak with three parents in town', talk: 3 } ] },
   union: { t: 'Of the union', wage: 26, goals: [
     { key: 'c:hall', t: 'Hold the hall in Esopus for the members (an hour in town)', room: 'district', mins: 60 },
