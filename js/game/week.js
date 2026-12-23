@@ -13,6 +13,7 @@ const ROOMS = {
   committee: { name: 'the hearing room', at: [23, 3, -8, Math.PI] },
   cabinet: { name: 'the Cabinet Room', at: [-30, 3, 19, -Math.PI / 2] },
   court: { name: 'the High Court', at: [-22, 3, -37.5, Math.PI] },
+  caucus: { name: 'the Caucus Room', at: [-31, 3, 46.2, 0] },
 };
 const OFFICES = new Set(['house', 'senate', 'sov', 'pres']);
 
@@ -22,6 +23,7 @@ export async function dayAhead(G) {
   if (o === 'sov' || o === 'pres') out.push({ room: 'cabinet', h: 9, t: 'The cabinet meets', on: true });
   if (o === 'house' || o === 'sov' || o === 'pres') out.push({ room: 'floor', h: 10, t: 'The House sits (morning)', on: o === 'house' }, { room: 'floor', h: 14, t: 'The House sits (afternoon)', on: false });
   if (o === 'senate') out.push({ room: 'senate', h: 10, t: 'The Senate sits (morning)', on: true }, { room: 'senate', h: 14, t: 'The Senate sits (afternoon)', on: false });
+  if (weekdayOf(s.day) === 'Tuesday' && (o === 'house' || o === 'senate' || o === 'sov')) { const pn = G.seed.parties?.[G.seed.you?.party]?.name || 'the party'; out.push({ room: 'caucus', h: 8.5, t: `${pn} meets in the Caucus Room`, on: true }); }
   try {
     const CM = await import('./committees.js'), mine = new Set(CM.mine(G));
     for (const x of CM.sittingsOn(G, s.day)) out.push({ room: 'committee', h: x.from, t: `The Committee on ${x.c.t}: ${CM.subjectOf(x)}`, on: mine.has(x.c.k), yours: mine.has(x.c.k) });
@@ -59,7 +61,8 @@ export function startWeek(G) {
     else if (w === 'sun') G.ui?.toast?.('Sunday. Nothing is asked of you today.');
   };
   // after every other morning hook has added its business, the weekend clears it again
-  bus.on('newday', () => { setTimeout(() => { try { weekendGoals(G.career.s); } catch (e) { } if (G.director) { G.director.boardKey = ''; G.director.drawBoard?.(); } }, 0); setTimeout(greet, 2500); });
+  bus.on('newday', () => { setTimeout(() => { try { weekendGoals(G.career.s); } catch (e) { }
+    try { const s = G.career.s; if (weekdayOf(s.day) === 'Tuesday' && ['house', 'senate', 'sov'].includes(s.office) && s.goals && !s.goals.some((g) => g.key === 'caucus')) s.goals.push({ key: 'caucus', t: `8:30 am \u00b7 ${G.seed.parties?.[G.seed.you?.party]?.name || 'The party'} meets in the Caucus Room`, room: 'caucus', done: false }); } catch (e) { } if (G.director) { G.director.boardKey = ''; G.director.drawBoard?.(); } }, 0); setTimeout(greet, 2500); });
   (G.tickers ||= []).push(() => {
     const s = G.career.s; if (!s) return; const m = ((G.clock.minute % 1440) + 1440) % 1440;
     // the morning card, once the player is up and nothing else is on the screen
@@ -72,6 +75,13 @@ export function startWeek(G) {
       if (G.car?.driving) { G.waypoint = { x: R.at[0], y: R.at[1], z: R.at[2], label: R.name }; G.ui?.toast?.(`${x.t} in ten minutes. The way is marked.`); continue; }
       (async () => { try { await G.ui?.fade?.(true, 450); G.teleport(...R.at); await new Promise((q) => setTimeout(q, 250)); await G.ui?.fade?.(false, 600); } catch (e) { }
         G.ui?.toast?.(`${x.t} at ${fmtTime(Math.round(x.h * 60))}. You have ten minutes: find your place when you are ready.`); })();
+    }
+    // the party's weekly sitting starts on the hour, if you are in the room for it
+    for (const x of s.attend?.day === s.day ? s.attend.list : []) {
+      if (x.room !== 'caucus' || x.held || m < x.h * 60 || m > x.h * 60 + 50) continue;
+      const pp = G.player?.body?.pos; if (!pp || pp.x < -40 || pp.x > -22 || pp.z < 44 || pp.z > 62) continue;
+      if (G.ui?.layers?.size || G._meeting || G.director?.rolling || G.talking) continue;
+      x.held = true; import('./caucus.js').then((M) => M.caucusScene(G)).catch((e) => console.warn('caucus', e));
     }
     // Friday: the week is done when its work is
     if (weekdayOf(s.day) === 'Friday' && friDay !== s.day && s.goals?.length && s.goals.every((g) => g.done)) { friDay = s.day; G.ui?.toast?.('That is the week\u2019s work done. The weekend is yours.'); }

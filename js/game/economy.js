@@ -345,13 +345,23 @@ export function economyView(G, b, redraw) {
   b.append(head('In, a day'), row('Income tax' + (E.tax > 0.18 ? ` (${Math.round((1 - (1 - Math.max(0, E.tax - 0.18) * 1.6)) * 100)}% hidden from the collector)` : ''), fmt(RB.tax || 0), null), row('Tariffs at the docks', fmt(RB.tariff || 0), null), row('Excise', fmt(RB.excise || 0), null), row('Trade duties', fmt(RB.duties || 0), null), row('All in', fmt(E.rev), null));
   b.append(head('Out, a day'), row('The offices of state', fmt(SB.offices || 0), null), row('Public works', fmt(SB.works || 0), null), row('Relief', fmt(SB.relief || 0), null), row(`Out-of-work pay (${Math.round(E.unemp * LABOUR)}k idle)`, fmt(SB.dole || 0), null), row('The army', fmt(SB.army || 0), null), row('Bread aid', fmt(SB.aid || 0), null), row('Subsidy', fmt(SB.subsidy || 0), null), row('Interest on the bonds', fmt(SB.interest || 0), null), row('All out', fmt(E.spend), null),
     row('Each day', fmt(E.rev - E.spend), E.rev - E.spend));
-  if (H.length > 2) { const gbox = el('div', { style: { display: 'grid', gap: '6px', margin: '8px 0' } }); b.append(gbox);
-    for (const [key, col, label] of [['unemp', '#e39a8a', 'Out of work'], ['bread', '#c9a45c', 'Bread'], ['net', '#9fd39a', 'Treasury, less the bonds'], ['yld', '#8fb4e3', 'Bond yield %']]) try { gbox.append(graph(H.map((x) => x[key] ?? (key === 'net' ? x.tre : key === 'yld' ? 3.5 : 0)), { col, label })); } catch (e) { } }
+  if (H.length > 2) { const gbox = el('div', { style: { margin: '8px 0' } }); b.append(head('The last weeks, day by day'), gbox);
+    const d0 = H[0].d, d1 = H[H.length - 1].d, G4 = (v) => (v < 0 ? '\u2212\u0192' : '\u0192') + Math.abs(Math.round(v)).toLocaleString('en-US');
+    const GR = [
+      ['unemp', '#e39a8a', 'Out of work', -1, (v) => (v * 100).toFixed(1) + '%', 'The share of working people with no work. Below 5% is good; above 10% is a slump.'],
+      ['bread', '#c9a45c', 'Bread, a loaf', -1, (v) => '\u0192' + v.toFixed(2), 'What a loaf costs in Esopus. Bread drives approval more than anything else.'],
+      ['net', '#9fd39a', 'The treasury, less what it owes', 1, G4, 'Cash in hand minus the bonds outstanding. Below nought, the country owes more than it holds.'],
+      ['yld', '#8fb4e3', 'What the bond houses ask', -1, (v) => v.toFixed(2) + '%', 'The interest the lenders want on new bonds. Rising means they trust the treasury less; above 9% they may stop lending.'],
+      ['wage', '#c9a45c', 'Wages', 1, (v) => v.toFixed(2), 'An ordinary year\u2019s wage is 1.00.'],
+      ['cpi', '#c9a45c', 'Prices (index)', -1, (v) => v.toFixed(1), 'What a basket of everyday goods costs; 100 was the start of the reckoning.'],
+    ];
+    for (const [key, col, label, good, fmt, what] of GR) { const vals = H.map((x) => x[key]).filter((v) => v != null); if (vals.length < 2) continue; try { gbox.append(graph(vals, { col, label, good, fmt, what, d0: H.find((x) => x[key] != null)?.d ?? d0, d1 })); } catch (e) { } } }
   b.append(head('The trades'));
+  b.append(el('p', { style: { fontSize: '12px', opacity: 0.72, margin: '0 0 4px', lineHeight: 1.4 } }, 'How busy each trade is against an ordinary year (100%), and how many work in it. The colour is the last week\u2019s direction: green picking up, red slipping. A trade above 100% that is slipping is still busier than usual.'));
   for (const [k, d] of Object.entries(SECTORS)) {
     const x = E.sec[k]; if (k === 'works' && !E.works) continue;
     const h = x.hist, tr = h.length > 1 ? h[h.length - 1] - h[Math.max(0, h.length - 8)] : 0;
-    b.append(row(`${d.t} · ${Math.round(x.jobs)}k hands`, Math.round(x.out * 100) + '% of normal', tr));
+    b.append(row(`${d.t} · ${Math.round(x.jobs)}k hands`, `${Math.round(x.out * 100)}% of normal \u00b7 ${tr > 0.01 ? 'picking up' : tr < -0.01 ? 'slipping' : 'steady'}`, tr));
   }
   try { TOWN.view?.(G, b, el, head, row); } catch (e) { }
   b.append(head('How it moves'), el('p', { style: { opacity: 0.8, fontSize: '13px', lineHeight: 1.45 } }, 'The weather makes the harvest, the harvest makes the grain, the grain makes the price of bread. The realms fill or empty the ships, the docks and the fleet; the frost burns coal; a hot border fills the ordnance works. Every trade hires or lays off, wages follow, households spend on Main Street, and your own shops with it. Taxes and tariffs come back to the treasury; works, relief, the army and the bread aid go out of it. Each law you pass changes the trade it touches for good. Jobs and bread move the country\u2019s mood, your approval and the unrest in each state, and each company\u2019s profit moves its stock.'));
