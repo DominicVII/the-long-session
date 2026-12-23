@@ -415,7 +415,7 @@ export class Phone {
     const item = (m, t) => b.append(el('div', { class: 'item' }, m ? el('div', { class: 'm' }, m) : null, el('div', { style: { fontFamily: 'var(--serif)' } }, t)));
     let any = false;
     if (L.note) { item(null, L.note); any = true; }
-    if ((L.greatest || []).length) { head('The greatest'); for (const t of L.greatest) item(null, t); any = true; }
+    if ((L.greatest || []).length) { head('The greatest'); for (const t of L.greatest) item(null, typeof t === 'string' ? t : `${t.rank ? t.rank + '. ' : ''}${t.name}${t.note ? ' \u2014 ' + t.note : ''}`); any = true; }
     if ((L.public || []).length) { head('What is said in public'); for (const l of L.public) item(l.d != null ? `Day ${l.d}` : null, l.t); any = true; }
     if ((L.tales || []).length) { head('Tales of the Consular Rite'); for (const t of L.tales) item(null, t); any = true; }
     if ((L.rite || []).length) { head('The precepts kept at the bronze'); for (const c of L.rite) item(c.by ? `Given by ${c.by}` : null, c.t); any = true; }

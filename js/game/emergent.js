@@ -11,7 +11,12 @@ const LADDER = {
   press: ['Reporter', 'Senior correspondent', 'Bureau chief'],
 };
 const idOf = (n) => String(n.id ?? n.name);
-export function worldOf(G) { const s = G.career.s; return (s.world ||= { promo: {}, greatest: { list: [], nom: [], vote: null, seconded: {} }, made: [] }); }
+export function worldOf(G) { const s = G.career.s; const W = (s.world ||= { promo: {}, greatest: { list: [], nom: [], vote: null, seconded: {} }, made: [] });
+  // the hall as an uploaded save left it: everyone the House named before, in their order, kept ahead of anyone chosen since
+  if (!W.greatest.fromSave) { const L = (G.seed?.lore?.greatest || []).filter((g) => g && typeof g === 'object' && g.name);
+    if (L.length) { const have = new Set(W.greatest.list.map((x) => x.name)); W.greatest.list = [...L.filter((g) => !have.has(g.name)).map((g) => ({ name: g.name, why: g.note || 'Named among the Greatest by an earlier Congress.', day: null, rank: g.rank, sealed: g.sealed, saved: true })), ...W.greatest.list]; }
+    W.greatest.fromSave = true; }
+  return W; }
 
 // ---------------------------------------------------------------- promotions
 function rankOf(G, n) { const W = worldOf(G), L = LADDER[n.role]; if (!L) return null; return L[Math.min(L.length - 1, W.promo[idOf(n)]?.k ?? 0)]; }
@@ -63,7 +68,7 @@ function greatestDay(G) {
 }
 // the two niches in the statuary corridor hold the latest two of the Greatest, carved in their likeness
 export function dressStatues(G) {
-  const W = worldOf(G), L = W.greatest.list.slice(-2); if (!L.length || !G.niche?.length || !G.rebuildNiche) return;
+  const W = worldOf(G), L = W.greatest.list.filter((g) => !g.sealed).slice(-2); if (!L.length || !G.niche?.length || !G.rebuildNiche) return;
   L.forEach((g, i) => { const p = (G.seed.people || []).find((x) => x.name === g.name); try { G.rebuildNiche(i, p?.look || null, g.name); } catch (e) { console.warn('statue', e); } });
 }
 
@@ -105,7 +110,7 @@ export function greatestView(G, b, redraw) {
         el('button', { class: 'btn small', disabled: Gr.seconded[x.name] ? true : null, onclick: () => { Gr.seconded[x.name] = s.day; C.log(`You seconded the nomination of ${x.name} for the Greatest.`, 'house'); redraw(); } }, Gr.seconded[x.name] ? 'Seconded' : 'Second it'),
         el('button', { class: 'btn small primary', disabled: Gr.mine === x.name ? true : null, onclick: () => { Gr.mine = x.name; redraw(); } }, Gr.mine === x.name ? 'Your vote' : 'Vote for'))));
   } else b.append(el('p', { class: 'note' }, Gr.last ? `The next nominations open around day ${Gr.last + GAP}.` : 'No nominations are open. They open about once a season.'));
-  if (Gr.list.length) { b.append(head('In the hall')); for (const g of Gr.list.slice().reverse()) b.append(el('div', { class: 'item' }, el('div', { style: { fontWeight: 600 } }, `${g.name} \u00b7 day ${g.day}`), el('div', { style: { fontSize: '12.5px', opacity: 0.85 } }, g.why))); }
+  if (Gr.list.length) { b.append(head('In the hall')); const sealed = Gr.list.filter((g) => g.sealed), saved = Gr.list.filter((g) => g.saved && !g.sealed), since = Gr.list.filter((g) => !g.saved && !g.sealed).reverse(); for (const g of [...sealed, ...saved, ...since]) b.append(el('div', { class: 'item' }, el('div', { style: { fontWeight: 600 } }, `${g.rank && g.saved ? g.rank + '. ' : ''}${g.name}${g.sealed ? ' \u00b7 sealed' : g.day != null ? ` \u00b7 day ${g.day}` : ' \u00b7 from your record'}`), el('div', { style: { fontSize: '12.5px', opacity: 0.85 } }, g.why))); }
   const pr = Object.entries(W.promo).sort((a, c) => c[1].d - a[1].d).slice(0, 10);
   if (pr.length) { b.append(head('Raised lately')); for (const [id, x] of pr) { const n = (G.cast?.list || []).find((m) => idOf(m) === id); if (n) b.append(el('div', { style: { fontSize: '12.5px', padding: '2px 0' } }, `Day ${x.d}: ${n.name}, ${LADDER[n.role]?.[x.k] || ''}`)); } }
   if (W.made.filter((m) => m.k === 'made').length) { b.append(head('Made in Esopus')); for (const m of W.made.filter((x) => x.k === 'made').slice(-8).reverse()) b.append(el('div', { style: { fontSize: '12.5px', padding: '3px 0' } }, `${m.t}: ${m.d}`)); }
