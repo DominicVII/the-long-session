@@ -63,9 +63,9 @@ export function ask(G, n, q) {
 }
 
 export function startErrands(G) {
-  let acc = 0;
-  (G.tickers ||= []).push((dt) => {
-    acc += dt || 0.016; if (acc < 0.6) return; acc = 0;
+  let last = performance.now();
+  (G.tickers ||= []).push(() => {
+    const t = performance.now(); if (t - last < 600) return; last = t;
     const pp = G.player?.body?.pos; if (!pp) return;
     for (const [n, a] of active) {
       if (G.clock.minute > a.until || n.state === 'gone') { active.delete(n); G.cast.summon(n, null); continue; }

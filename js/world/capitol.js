@@ -141,9 +141,9 @@ export function buildCapitol(B, M, seed, opt = {}) {
   {
     const s = B.roomShell(CX0, -24, CX1, -5, Y, 6, 'plasterRed', { s: [D(18, 2.4, 3.6)] }, { floor: 'carpetRed', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
     // dais: raised platform with a U of desks facing south
-    B.box(14, Y, -23.6, 32.5, Y + 0.45, -18.5, 'woodDark', { tag: 'dais' });
-    B.stairs('z', -17.6, -18.5, 21.5, 25, Y, Y + 0.45, 'woodDark', 3);
-    for (let i = 0; i < 9; i++) { const x = 15.2 + i * 1.95; desk(x, Y + 0.45, -20.2, 0, out.seats.committee, 'committee', 'cm' + i); }
+    B.box(14, Y, -23.6, 32.5, Y + 0.3, -18.5, 'woodDark', { tag: 'dais' });
+    B.stairs('z', -17.9, -18.5, 21.5, 25, Y, Y + 0.3, 'woodDark', 2);
+    for (let i = 0; i < 9; i++) { const x = 15.2 + i * 1.95; desk(x, Y + 0.3, -20.2, 0, out.seats.committee, 'committee', 'cm' + i); }
     // witness table
     B.box(21.2, Y + 0.72, -13.3, 24.8, Y + 0.78, -12.3, 'woodDark', { collide: false }); P.addBox(21.2, Y, -13.3, 24.8, Y + 0.78, -12.3, 'table');
     for (const x of [22.1, 23.9]) { B.instance('chair', G.chair, 'leather', x, Y, -11.7, Math.PI); out.seats.committee.push(B.seat(x, Y + 0.46, -11.7, Math.PI, 'committee', 'witness')); }
@@ -450,9 +450,9 @@ export function buildCapitol(B, M, seed, opt = {}) {
   }
   {
     B.roomShell(-38, -56, -8, -32, Y, 9, 'plaster', { s: [D(-22, 2.6, 4)] }, { floor: 'woodFloor', ceiling: 'ceiling', wainscot: 'panel', cornice: 'gold', trim: 'woodDark' });
-    B.box(-33, Y, -55.6, -11, Y + 1.1, -51.5, 'woodDark', { tag: 'dais' });
-    for (let i = 0; i < 9; i++) { const x = -31 + i * 2.25; B.instance('armchairJ', G.armchair, 'leather', x, Y + 1.1, -53.6, 0, 0.9, 1.15, 0.9); out.seats.court.push(B.seat(x, Y + 1.52, -53.6, 0, 'court', 'bench')); }
-    B.box(-33, Y + 1.1, -51.6, -11, Y + 2.2, -51.4, 'woodDark', { collide: false });
+    B.box(-33, Y, -55.6, -11, Y + 0.55, -51.5, 'woodDark', { tag: 'dais' });   // low enough that the floor sees the bench, not a wall
+    for (let i = 0; i < 9; i++) { const x = -31 + i * 2.25; B.instance('armchairJ', G.armchair, 'leather', x, Y + 0.55, -53.6, 0, 0.9, 1.15, 0.9); out.seats.court.push(B.seat(x, Y + 0.97, -53.6, 0, 'court', 'bench')); }
+    B.box(-33, Y + 0.55, -51.6, -11, Y + 1.35, -51.4, 'woodDark', { collide: false }); B.box(-33.1, Y + 1.35, -51.7, -10.9, Y + 1.41, -51.3, 'walnut', { collide: false });
     for (const x of [-28, -16]) { B.box(x - 2, Y + 0.74, -46.5, x + 2, Y + 0.8, -45, 'woodDark', { collide: false }); P.addBox(x - 2, Y, -46.5, x + 2, Y + 0.8, -45, 'table'); }
     B.instance('lectern', G.lectern, 'woodDark', -22, Y, -47.6, Math.PI);
     for (let row = 0; row < 4; row++) for (const x of [-32, -27.5, -16.5, -12]) { const z = -40 + row * 1.6; B.instance('bench', G.bench, 'woodDark', x, Y, z, Math.PI); P.addBox(x - 1, Y, z - 0.3, x + 1, Y + 0.9, z + 0.3, 'bench'); }

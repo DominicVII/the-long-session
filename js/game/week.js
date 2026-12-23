@@ -33,7 +33,9 @@ export async function dayAhead(G) {
 
 async function morningCard(G) {
   const s = G.career.s; if (s.attend?.day === s.day) return;
-  const day0 = s.day, list = await dayAhead(G); if (s.day !== day0 || weekendOf(day0)) return; if (!list.length) { s.attend = { day: s.day, list: [] }; return; }
+  const day0 = s.day, list0 = await dayAhead(G); if (s.day !== day0 || weekendOf(day0)) return;
+  // only what is still ahead: a card that comes late (a long load, a jump in the clock) drops what has already happened
+  const nowM = ((G.clock.minute % 1440) + 1440) % 1440; if (nowM >= 13 * 60) return; const list = list0.filter((x) => x.h * 60 > nowM - 5); if (!list.length) { s.attend = { day: s.day, list: [] }; return; }
   const { el } = await import('../util.js'), D = dateOf(day0);
   const pick = list.map((x) => ({ ...x }));
   const res = await G.ui.sheet((doc, done) => {

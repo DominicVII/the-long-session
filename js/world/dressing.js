@@ -126,6 +126,16 @@ export function buildBronze(scene, look, spot) {
   const ch = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.34, 10), bronzeMaterial()); ch.rotation.z = Math.PI / 2; ch.position.set(0, -0.06, 0.06); b.handR.add(ch);
   return rig;
 }
+// re-carve one niche statue in a given likeness (the House has chosen someone for the Greatest)
+export function recarveNiche(scene, rigs, spots, i, look, seed = 0) {
+  const sp = spots[i], old = rigs[i]; if (!sp || !old) return;
+  const stone = old.mesh.material || new THREE.MeshStandardMaterial({ color: 0xe9e3d6, roughness: 0.42, metalness: 0 });
+  const L = look ? look.slice() : randomLook(900 + seed, { age: 0.7 }); if (L) L[18] = Math.max(L[18] ?? 0.5, 0.6);
+  const rig = buildCharacter(L, { seed: 900 + seed, material: stone }), m = rig.mesh;
+  m.position.copy(old.mesh.position); m.rotation.copy(old.mesh.rotation); m.scale.copy(old.mesh.scale); m.userData = old.mesh.userData;
+  const b = rig.bones; b.upperArmL.rotation.set(-0.2, 0, 0.12); b.foreArmL.rotation.set(-1.4, -0.4, 0); b.upperArmR.rotation.set(0.05, 0, -0.1); b.head.rotation.set(0.08, i % 2 ? 0.3 : -0.3, 0);
+  m.castShadow = true; scene.remove(old.mesh); scene.add(m); rigs[i] = rig; return rig;
+}
 export function buildNicheStatues(scene, spots, M) {
   const stone = new THREE.MeshStandardMaterial({ color: 0xe9e3d6, roughness: 0.42, metalness: 0 });
   const out = [];

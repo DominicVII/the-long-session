@@ -239,7 +239,7 @@ export function startLives(G) {
       const sh = pl.shop, seedNo = 12000 + (f.af * 37 + i * 101);
       const sp = f.pid != null ? (G.seed.people || []).find((y) => y.id === f.pid) : null;
       const n = cast.spawn({ id: 'former:' + f.name, name: f.name, title: `Formerly ${f.lastTitle}`, role: 'worker', seed: seedNo, look: sp?.look || null, p: sp || undefined, party: f.party || 'IND', x: sh.work.x, y: sh.work.y, z: sh.work.z });
-      n.former = f; n.p.name = f.name; n.p.role = `Formerly ${f.lastTitle}`; n.p.lines = n.p.lines || {};
+      n.former = f; n.p.name = f.name; n.p.role = `Formerly ${f.lastTitle}`; n.p.lines = n.p.lines || {}; if (f.state && !sp) { n.p.state = f.state; if (n.p.lines) n.p.lines.town = f.state; }   // they keep their own home state
       n.p.lines.bio = `${f.name}, formerly ${f.seats.join(', then ')}. ${f.how}${f.lostTo ? ', and lost to ' + f.lostTo : ''} (day ${f.until}). Now ${f.now}.`;
       const at = { ...(i % 2 ? sh.seat : sh.work) }; at.x += ((i % 3) - 1) * 0.9; at.z += (i % 2 ? 0.6 : -0.6);
       const exit = exitN ? { x: exitN.x, y: exitN.y, z: exitN.z } : { x: at.x, y: at.y, z: at.z }, enter = exit;

@@ -68,6 +68,14 @@ export function step(G, silent = false, dayNo = null) {
   genDay(G, silent ? (dayNo || 1) : s.day);
 }
 
+// leads: what a colloquium turns up that nobody was looking for. Bold or small, every one is tested; most do not survive
+const LEADS = {
+  phys: [['A tear in spacetime', 'A region where the metric itself fails: does space have an edge we can reach?'], ['A fifth force', 'A residue in the orbits that no known force explains'], ['Time running unevenly in the lab', 'Two clocks a metre apart drift more than gravity allows'], ['Light that arrives early', 'A pulse through cold gas that seems to outrun itself'], ['A particle nobody predicted', 'A bump in the spectrum at an energy no theory names']],
+  math: [['A proof the House voting rules must cycle', 'Can any fair rule for three or more choices avoid it?'], ['A new kind of number', 'A system where multiplication does not commute and nothing breaks'], ['The shape of all possible knots', 'Is there a list, and does it end?']],
+  chem: [['A metal that remembers', 'An alloy that returns to its cast shape when warmed'], ['A salt that conducts like copper', 'Room-temperature conduction without loss, in a crystal from the river clay'], ['Water that will not freeze', 'A thin film on glass stays liquid far below zero']],
+  bio: [['A cell that does not age', 'A line from the river mud that has divided for two years without slowing'], ['Memory in a plant', 'A vine that closes faster the second time it is touched'], ['A sickness that spreads by sound', 'Probably not. But the pattern of cases follows the bells']],
+  earth: [['A second river under the first', 'The wells along Kings Bend rise and fall with a tide the river does not have'], ['A quake that repeats', 'The same small tremor, at the same depth, every eleven days'], ['Weather that remembers', 'Storms that return to the valley on a cycle no season explains']],
+};
 export function genAdd(A, n) { n.short = n.short || n.name; n.gen = true; n.k = n.k || 's'; A.gen.push(n); BY[n.id] = n; return n; }
 export function genId(A) { A.genN = (A.genN || 0) + 1; return 'g' + A.genN; }
 // new questions arise
@@ -336,6 +344,18 @@ export function benchView(G, body, opt = {}) {
   body.append(head('The Bench'), el('p', { class: 'note', style: { margin: '0 0 6px' } }, 'Put a question through the physics as it is actually known. Every number comes from the real equations and the real constants; each result says whether it is measured, follows from theory, or is only allowed by the equations.'));
   const sel = el('select', { style: { width: '100%', padding: '6px', margin: '4px 0', background: 'rgba(0,0,0,.25)', color: 'inherit', border: '1px solid rgba(232,207,150,.3)', borderRadius: '4px' }, onchange: () => opt.redraw({ calc: sel.value, vals: {} }) }, ...CALC.map((x) => el('option', { value: x.id, selected: x.id === c.id ? true : null }, x.t)));
   body.append(sel);
+  // or in your own words: any question, typed, to a fellow now or to the whole Academy as a programme of work
+  { const box = el('textarea', { rows: 2, maxlength: '400', placeholder: 'Or ask in your own words: what you want the Academy to work out\u2026', style: { width: '100%', boxSizing: 'border-box', padding: '6px', margin: '6px 0 2px', background: 'rgba(0,0,0,.25)', color: 'inherit', border: '1px solid rgba(232,207,150,.3)', borderRadius: '4px', font: 'inherit', resize: 'vertical' } });
+    box.addEventListener('keydown', (e) => e.stopPropagation());
+    const note = el('div', { class: 'note', 'aria-live': 'polite' });
+    const fieldOf = (q) => { const w = q.toLowerCase(); for (const [k, F] of Object.entries(FIELDS)) for (const t of String(F.t).toLowerCase().match(/[a-z]{5,}/g) || []) if (w.includes(t.slice(0, 6))) return k; return c.f; };
+    const askT = el('button', { class: 'btn small', onclick: () => { const q = box.value.trim(); if (q.length < 4) { note.textContent = 'Type a question first.'; return; }
+      const ok = askFellow(G, fieldOf(q), q, `${G.seed.you.name} has come to the Academy with a question of their own: \u201c${q}\u201d. Answer it as a working scientist would: what is known and measured, what theory says, what is still open, and how you would find out.`, 'They think about it, and say they will want to look at it properly.');
+      if (ok) opt.close?.(); else note.textContent = 'No fellow is near. The next one you find at the Academy will have heard your question, and you can ask them.'; } }, 'Ask a fellow');
+    const putT = el('button', { class: 'btn small', onclick: () => { const q = box.value.trim(); if (q.length < 4) { note.textContent = 'Type a question first.'; return; }
+      const A = store(G), s = G.career.s, id = genId(A), f = fieldOf(q); genAdd(A, { id, f, name: q.length > 70 ? q.slice(0, 67) + '\u2026' : q, short: 'Asked: ' + q.split(/\s+/).slice(0, 3).join(' '), effort: 4, needs: [], fx: 'none', q, blurb: `Put to the Academy by ${G.seed.you.name} in their own words.`, by: G.seed.you.name, d: s.day, depth: 0 });
+      G.career.note(`You put a question to the Academy: \u201c${q}\u201d`); box.value = ''; note.textContent = `Put to the Academy under ${FIELDS[f]?.t || 'its fields'}. The fellows will work it and argue it; you will hear when it is settled.`; } }, 'Put it to the Academy');
+    body.append(box, el('div', { class: 'acts', style: { display: 'flex', gap: '8px', flexWrap: 'wrap', margin: '2px 0 8px' } }, askT, putT), note); }
   const ins = {};
   for (const [k, label, d] of c.inputs) { ins[k] = el('input', { type: 'number', value: String(vals[k] ?? d), step: 'any', style: { width: '120px', padding: '4px', background: 'rgba(0,0,0,.25)', color: 'inherit', border: '1px solid rgba(232,207,150,.3)', borderRadius: '4px' } }); body.append(el('label', { style: { display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', margin: '4px 0' } }, ins[k], label)); }
   const read = () => { const v = {}; for (const k of Object.keys(ins)) v[k] = +ins[k].value; return v; };
@@ -364,7 +384,8 @@ const words = (t) => new Set(String(t).toLowerCase().match(/[a-z]{4,}/g) || []);
 const cap = (t) => String(t).replace(/^./, (c) => c.toUpperCase());
 export async function colloquiumScene(G) {
   const co = colloquium(G); if (!co) { G.ui.toast('No fellow is at the board today.'); return; }
-  const { who, n } = co, A = [who], B = co.against.length ? co.against.slice(0, 3) : fellows(G).filter((x) => x !== who).slice(0, 1);
+  let n = co.n, beats = 0;
+  const { who } = co, A = [who], B = co.against.length ? co.against.slice(0, 3) : fellows(G).filter((x) => x !== who).slice(0, 1);
   if (!B.length) { G.ui.toast('Nobody stands against the board today.'); return; }
   const r = rng('coll:' + G.career.s.day + ':' + n.id), pick = (a) => a[Math.floor(r() * a.length)];
   const fn = (x) => x.name.split(' ')[0], heard = [], LT = G.livetalk;
@@ -381,18 +402,44 @@ export async function colloquiumScene(G) {
   const esc = (e) => { if (e.code === 'Escape' && !G.ui.choices) { e.stopPropagation(); e.preventDefault(); leave(); return; } if (e.code === 'Escape' && G.ui.choices && G.ui.choices.some((c) => /^Leave/.test(c.t))) { e.stopPropagation(); e.preventDefault(); G.ui.pick(G.ui.choices.findIndex((c) => /^Leave/.test(c.t))); } };
   window.addEventListener('keydown', esc, true);
   try {
+  // the argument runs on its own, like a sitting: each line stays up while it is spoken and read, then the floor passes.
+  // You only act to back one side, follow the other, say something in your own words, or leave. While you are typing it waits.
+  const flow = (o) => new Promise((done) => {
+    let t = 0; const ms = Math.max(5200, String(o.line || '').length * 62);
+    const tick = () => { const a = document.activeElement; if (a && G.ui.dEl?.contains(a) && /INPUT|TEXTAREA/.test(a.tagName) && a.value) { t = setTimeout(tick, 1200); return; }
+      const res = G.ui._res; if (!res) return; G.ui.choices = null; G.ui._res = null; res('auto'); };
+    G.ui.say(o).then((v) => { clearTimeout(t); done(v); }); t = setTimeout(tick, ms);
+  });
+  // it never runs out: every few exchanges the work moves, sometimes something new turns up, and the board takes the next question
+  const advance = async () => {
+    const AC = store(G), st = G.career.s, pct0 = AC.prog[n.id] || 0, gain = 0.03 + r() * 0.06;
+    AC.prog[n.id] = pct0 + gain;
+    let sum = `${pick(['Where are we, then?', 'Let me say where this leaves us.', 'A summing up, before we go on.'])} On \u201c${n.q}\u201d we are ${Math.round(Math.min(1, AC.prog[n.id]) * 100)} parts in a hundred of the way to an answer.`;
+    if (AC.prog[n.id] >= 1) { AC.done[n.id] = st.day; delete AC.prog[n.id]; try { discovered(G, n); } catch (e) { } sum = `That settles it. ${n.name}: we have an answer, and it will be written up tonight.`; }
+    // a lead, out of the argument: anything at all, tested like everything else
+    if (r() < 0.45) { const fk = LEADS[n.f] ? n.f : pick(Object.keys(LEADS)), L = pick(LEADS[fk]), real = r() < 0.3;
+      if (!AC.gen.some((x) => x.name === L[0] && !AC.done[x.id])) { genAdd(AC, { id: genId(AC), f: fk, name: L[0], short: L[0], effort: 4 + Math.floor(r() * 4), needs: [], fx: real ? pick(['materials', 'energy', 'info', 'health', 'none']) : 'none', q: L[1] + '?'.replace(/\?\?$/, '?'), blurb: `It came up at the colloquium on ${n.name}. Most leads like it turn out to be errors in the apparatus or the reasoning. Some do not.`, anomaly: true, real, by: 'the colloquium', d: st.day, depth: (n.depth || 0) + 1 });
+        sum += ` And something new: ${pick(B.concat(A)).name.split(' ')[0]} wants a lead looked into: ${L[0].toLowerCase()}. ${L[1]}. It goes on the board as its own programme.`; G.ui.toast?.(`A new lead at the Academy: ${L[0]}.`, '', 4000); } }
+    // the next open question, and the room re-sorts itself around it
+    const opts = frontier(G).filter((x) => x.id !== n.id && !AC.done[x.id]);
+    if (opts.length) { n = opts[Math.floor(r() * Math.min(opts.length, 6))]; const rd = readings(G, n), all = fellows(G), sd = sideOf(G, who, n);
+      co.n = n; co.mine = rd[sd].t; co.other = rd[1 - sd].t; const against = all.filter((x) => x !== who && sideOf(G, x, n) !== sd); B.splice(0, B.length, ...(against.length ? against.slice(0, 3) : all.filter((x) => x !== who).slice(0, 1)));
+      sum += ` Next on the board: ${n.q}`; }
+    return sum;
+  };
   for (;;) {
     const side = (x) => (A.includes(x) ? 'at the board' : 'against the board');
-    const r2 = await G.ui.say({ name: speaker.name, role: `Fellow, ${side(speaker)} \u00b7 the colloquium`, line, you, note: `${fn(who)} holds that ${co.mine}. ${B.map(fn).join(', ')} ${B.length > 1 ? 'hold' : 'holds'} that ${co.other}.`,
-      choices: [{ t: 'Let them go on' }, { t: `Back ${fn(who)}` , sub: co.mine }, { t: `Back ${fn(B[0])}`, sub: co.other }, { t: 'Leave the colloquium' }], ask: 'Say something to the room\u2026' });
+    const r2 = await flow({ name: speaker.name, role: `Fellow, ${side(speaker)} \u00b7 the colloquium`, line, you, note: `${fn(who)} holds that ${co.mine}. ${B.map(fn).join(', ')} ${B.length > 1 ? 'hold' : 'holds'} that ${co.other}.`,
+      choices: [{ t: `Back ${fn(who)}`, sub: co.mine }, { t: `Follow ${fn(B[0])}\u2019s logic`, sub: co.other }, { t: 'Leave the colloquium' }], ask: 'Say something to the room\u2026' });
     you = null;
-    if (r2 === 3 || r2 == null) break;
-    if (r2 === 0) {   // the floor passes to someone on the other side of whoever just spoke
+    if (r2 === 2 || r2 == null) break;
+    if (r2 === 'auto' && ++beats % 6 === 0) { speaker = who; line = await advance(); last = B[0] || who; voice(who, line); continue; }
+    if (r2 === 'auto') {   // the floor passes to someone on the other side of whoever just spoke
       const other = A.includes(last) ? B : A, nx = other[turn++ % other.length], fb = fill(pick(A.includes(nx) ? PRO : CON), nx, last);
       line = '\u2026'; speaker = nx; line = await live(nx, `You are at a colloquium of the Academy, arguing out loud with your colleagues. Answer ${last.name} in one to three sentences, in your own voice, holding to your reading.`, fb); last = nx; if (leaving) break; voice(nx, line); continue;
     }
     let said, lean;
-    if (r2 === 1 || r2 === 2) { lean = r2 === 1 ? 'A' : 'B'; said = `I am with ${fn(r2 === 1 ? who : B[0])}: ${r2 === 1 ? co.mine : co.other}.`; }
+    if (r2 === 0 || r2 === 1) { lean = r2 === 0 ? 'A' : 'B'; said = `I am with ${fn(r2 === 0 ? who : B[0])}: ${r2 === 0 ? co.mine : co.other}.`; }
     else { said = r2.text; const w = words(said), a = [...words(co.mine)].filter((x) => w.has(x)).length, b = [...words(co.other)].filter((x) => w.has(x)).length; lean = a > b ? 'A' : b > a ? 'B' : null; }
     you = `You: ${said}`; heard.push(`${G.seed.you.name} (from the gallery): ${said}`); G.career.note(`At the colloquium on ${n.name}: \u201c${said.slice(0, 120)}\u201d`);
     // whoever you went against answers you; if you only asked, the one at the board answers
@@ -401,7 +448,7 @@ export async function colloquiumScene(G) {
     speaker = ans; line = await live(ans, `Someone in the gallery, ${G.seed.you.name} (${G.address}), has just said to the room: "${said}". Answer them directly, out loud, in one to three sentences, in your own voice and from your reading${lean ? ', which they have just argued against' : ''}.`, fb); last = ans; if (leaving) break; voice(ans, line);
     if (lean) {   // and the side you backed takes heart and comes back
       const ally = lean === 'A' ? who : B[0], fb2 = fill(pick(BACK), ally);
-      const r3 = await G.ui.say({ name: ans.name, role: `Fellow, ${side(ans)}`, line, you, choices: [{ t: 'Go on' }, { t: 'Leave the colloquium' }] }); if (r3 == null || r3 === 1) break;
+      const r3 = await flow({ name: ans.name, role: `Fellow, ${side(ans)}`, line, you, choices: [{ t: 'Leave the colloquium' }] }); if (r3 == null || r3 === 0) break;
       you = null; speaker = ally; line = await live(ally, `${G.seed.you.name} in the gallery has just backed your reading. Pick up the argument against ${ans.name}, one or two sentences.`, fb2); last = ally; if (leaving) break; voice(ally, line);
     }
   }
