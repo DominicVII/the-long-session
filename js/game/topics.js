@@ -232,7 +232,7 @@ export function startLives(G) {
     const shops = cast.B?.places?.shops || [], all = formers(G).filter((f) => !cast.byId.has(f.pid)), H = towns(G);
     const today = all.slice(0, 7);
     all.forEach((f, i) => { const pl = i < today.length ? placeFor(G, f, i, shops) : null; f.now = pl ? pl.now : pick(rng('away:' + f.name), AWAY); f.where = pl ? pl.where : `Back home in ${f.state || pick(rng('h' + f.name), H)}`; f.kind = pl?.kind || null; });
-    G.career.s.formerList = all.map((f) => ({ name: f.name, last: f.lastTitle, until: f.until, how: f.how, lostTo: f.lostTo, now: f.now, where: f.where, party: f.party, seats: f.seats }));
+    G.career.s.formerList = all.map((f) => ({ name: f.name, last: f.lastTitle, until: f.until, how: f.how, lostTo: f.lostTo, now: f.now, where: f.where, party: f.party, seats: f.seats, state: f.state || '' }));
     const cafe = shops.find((x) => x.kind === 'cafe'), exitN = cast.B.nodes.get('esW') || cast.B.nodes.get('esM');
     today.forEach((f, i) => {
       const pl = placeFor(G, f, i, shops); if (!pl?.shop) return;

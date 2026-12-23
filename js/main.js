@@ -287,7 +287,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223cf'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223cg'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -675,6 +675,7 @@ async function boot() {
   import('./game/errands.js').then((m) => { G.errands = m; try { m.startErrands(G); } catch (e) { console.warn('errands', e); } }).catch((e) => console.warn(e));
   import('./game/court.js').then((m) => { G.court = m; }).catch((e) => console.warn(e));
   import('./world/kit.js').then((m) => { G.shelves = m.SHELVES; }).catch(() => { });
+  import('./game/billstage.js').then((m) => { G.billStage = m.stageText; }).catch(() => { });
   import('./game/cinema.js').then((m) => { G.cinema = m; try { m.startCinema(G); } catch (e) { console.warn('cinema', e); } }).catch((e) => console.warn(e));
   import('./game/police.js').then((m) => { G.police = m; try { m.startPolice(G); } catch (e) { console.warn('police', e); } }).catch((e) => console.warn(e));
   import('./game/rallies.js').then((m) => { G.rallies = m; try { m.startRallies(G); } catch (e) { console.warn('rallies', e); } }).catch((e) => console.warn(e));
@@ -691,7 +692,7 @@ async function boot() {
   bus.on('goal', () => { goalKey = ''; });
 
   const hTime = $('#h-time'), hDate = $('#h-date'), hWx = $('#h-wx'), hSpd = $('#h-spd'), placeN = $('#place-n'), placeS = $('#place-s');
-  const trEl = $('#hud-tr'), goalEl = $('#goal-list'), wpEl = $('#waypoint'), wpArrow = $('#wp-arrow'), wpText = $('#wp-text'), speedo = $('#speedo'), reticle = $('#reticle');
+  const hNow = $('#h-now'), trEl = $('#hud-tr'), goalEl = $('#goal-list'), wpEl = $('#waypoint'), wpArrow = $('#wp-arrow'), wpText = $('#wp-text'), speedo = $('#speedo'), reticle = $('#reticle');
   let lastRoom = null, hudT = 0, goalKey = '', statKey = '';
   const camDir = new THREE.Vector3();
   function hud(dt) {
@@ -714,6 +715,20 @@ async function boot() {
     { const dd = dateOf(clock.day, seed.clock.year0 || 1812); hDate.textContent = `Day ${clock.day} · ${dd.holiday ? dd.holiday.name + ', ' + dd.dom + ' ' + dd.month : dd.short} · ${dd.season} · ${G.congressName()}`; hDate.title = `Day ${clock.day} of your time in office, ${dd.text}`; if (G.festive) G.festive.set(dd.holiday); }
     hWx.textContent = `${sky.label} · ${seed.wx?.t ?? 75}°`;
     hSpd.textContent = clock.speed > 1 ? `×${clock.speed}` : '';
+    // what you are doing now, and where your bill stands: always in view
+    { let now = '';
+      const W = G.proceedings?.watching, rn = G.room?.name;
+      if (document.getElementById('rexscreen')) now = 'At the pictures, Cinema Rex';
+      else if (document.getElementById('bookread')) now = 'Reading';
+      else if (G.activity) now = G.activity;
+      else if (W) now = `${G.proceedings?.member ? 'In your seat' : 'Watching'}: ${rn || W}`;
+      else if (G.talking?.name) now = `Talking with ${G.talking.name}`;
+      else if (car.driving) now = `Driving${G.zone ? ' \u00b7 ' + G.zone.name + ', limit ' + G.zone.limit : ''}`;
+      else if (G.inShop) now = `In ${G.inShop.name.replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\B\w/g, (c) => c.toLowerCase())}`;
+      else if (rn) now = `In ${rn}`;
+      const b = s.bill; let bl = '';
+      if (b) { try { bl = `Your bill: ${b.title} \u2014 ${G.billStage ? G.billStage(s, b) : ''}`; } catch (e) { } }
+      const k = now + '|' + bl; if (hNow && hNow._k !== k) { hNow._k = k; clear(hNow); if (now) hNow.append(el('div', null, el('b', null, 'Now: '), now)); if (bl) hNow.append(el('div', { style: { opacity: 0.85 } }, bl)); } }
     const rk = G.room?.key || null;
     if (rk !== lastRoom) { lastRoom = rk; placeN.textContent = G.room?.name || ''; placeS.textContent = G.room?.sub || ''; const pl = $('#place'); pl.classList.remove('show'); void pl.offsetWidth; if (G.room) pl.classList.add('show'); }
     // the numbers that matter

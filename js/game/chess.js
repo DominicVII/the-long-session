@@ -50,6 +50,7 @@ export function chessScene(G, sp) {
     const i = await ui.say({ name: opp.name, role: 'At the chess table', line: `\u201cYou play? Sit. White moves first, and you are white. We play café rules: no castling, no taking in passing.\u201d`, choices: [{ t: 'Sit down and play' }, { t: 'Watch for a while' }, { t: 'Not today' }] });
     ui.endTalk();
     if (i !== 0) { if (i === 1) ui.toast(`${opp.name} beats a man from the wharf in twenty moves and sets the pieces up again.`); return done(); }
+    G.activity = `Playing chess with ${opp.name}`;
     let b = start(), sel = -1, over = '', moves = 0, last = null;
     const box = el('div', { style: { position: 'fixed', inset: '0', background: 'rgba(10,8,6,.82)', zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '12px', color: '#eadfc8', font: '14px var(--sans,system-ui)' } });
     const info = el('div', { style: { fontSize: '14px', minHeight: '20px' } }), grid = el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(8, min(9vh, 64px))', gridAutoRows: 'min(9vh, 64px)', border: '6px solid #4a3020', boxShadow: '0 10px 40px rgba(0,0,0,.6)' } });
@@ -80,7 +81,7 @@ export function chessScene(G, sp) {
       over = over || how; window.removeEventListener('keydown', key, true);
       const line = { won: `${opp.name} tips the king over and laughs. \u201cAgain, some day. You owe me a coffee for that.\u201d`, lost: `\u201cMate.\u201d ${opp.name} sets the pieces back up. \u201cYou came out well. The queen was too early.\u201d`, stale: `Stalemate. ${opp.name} shrugs: \u201cA draw is a draw.\u201d`, resign: `You tip your own king. ${opp.name} nods: \u201cWise. Another day.\u201d`, draw: (evalB(b) > 150 ? `${opp.name} looks at the board a long time. \u201cA draw. Fine.\u201d` : `\u201cNo. Play on.\u201d`) }[how];
       if (how === 'draw' && evalB(b) <= 150) { info.textContent = line; over = ''; window.addEventListener('keydown', key, true); return; }
-      box.remove(); G.clock.minute += Math.min(90, 10 + moves * 2);
+      box.remove(); G.activity = null; G.clock.minute += Math.min(90, 10 + moves * 2);
       await ui.say({ name: opp.name, role: 'At the chess table', line, choices: [{ t: 'Get up' }] }); ui.endTalk();
       if (opp.id) C.bumpRel?.(opp.id, how === 'won' ? 2 : 3);
       (s.chess ||= { w: 0, l: 0, d: 0 })[how === 'won' ? 'w' : how === 'lost' || how === 'resign' ? 'l' : 'd']++;

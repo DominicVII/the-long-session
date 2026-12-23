@@ -398,7 +398,7 @@ export async function colloquiumScene(G) {
   const voice = (x, t) => { x.speak?.(Math.min(6, 1 + t.length * 0.045)); heard.push(`${x.name}: ${t}`); };
   let speaker = who, line = `${pick(['Friends.', 'Good afternoon.', 'Let us begin.'])} The question on the board is this: ${n.q} ${fill(pick(PRO), who)}`, last = who, you = null, turn = 0;
   voice(who, line);
-  G.talking = who;
+  G.talking = who; G.activity = 'At the Academy colloquium';
   const esc = (e) => { if (e.code === 'Escape' && !G.ui.choices) { e.stopPropagation(); e.preventDefault(); leave(); return; } if (e.code === 'Escape' && G.ui.choices && G.ui.choices.some((c) => /^Leave/.test(c.t))) { e.stopPropagation(); e.preventDefault(); G.ui.pick(G.ui.choices.findIndex((c) => /^Leave/.test(c.t))); } };
   window.addEventListener('keydown', esc, true);
   try {
@@ -452,7 +452,7 @@ export async function colloquiumScene(G) {
       you = null; speaker = ally; line = await live(ally, `${G.seed.you.name} in the gallery has just backed your reading. Pick up the argument against ${ans.name}, one or two sentences.`, fb2); last = ally; if (leaving) break; voice(ally, line);
     }
   }
-  } finally { window.removeEventListener('keydown', esc, true); G.ui.endTalk(); G.talking = null; G.voices?.stop?.(); }
+  } finally { window.removeEventListener('keydown', esc, true); G.ui.endTalk(); G.talking = null; G.activity = null; G.voices?.stop?.(); }
   G.career.log(`You sat in on the colloquium on ${n.name}.`, 'academy');
   G.ui.toast('You leave the colloquium. They are still at it behind you.', '', 3500);
 }

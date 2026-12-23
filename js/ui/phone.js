@@ -19,7 +19,7 @@ import { billDoc, billFold } from '../game/billtext.js';
 import { academyView } from '../game/academy.js';
 
 const APPS = [
-  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['faith', 'Faith', '✝'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', '¤'],
+  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', '¤'],
   ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
@@ -27,7 +27,7 @@ const APPS = [
 const TOP = ['car', 'house', 'bill'], ROW2 = ['diplomacy', 'mail', 'calls', 'schedule'];
 const FOLDERS = [
   ['gov', 'Government', '⚖', ['advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor']],
-  ['money', 'Markets', '≋', ['market', 'economy', 'wire', 'orgs', 'papers']],
+  ['money', 'Markets', '≋', ['market', 'forbes', 'economy', 'wire', 'orgs', 'papers']],
   ['life', 'Life & town', '⌂', ['work', 'gatherings', 'faith', 'law', 'library', 'travel', 'map', 'league', 'vox', 'journal']],
   ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
   ['mind', 'Learning', '✧', ['academy', 'lore']],
@@ -87,6 +87,7 @@ export class Phone {
   app_library(b) { const G = this.G, S = G.career.s.shelf || []; b.append(el('h3', null, 'Your books'), el('p', { style: { fontSize: '13px', opacity: 0.8 } }, 'What you have bought, to read wherever you are. Every bookcase in the country also has its own, written by the country\u2019s people: walk up to one.'));
     if (!S.length) b.append(el('div', { style: { opacity: 0.7, fontSize: '13px' } }, 'None yet. The bookshops in Esopus sell them.'));
     import('../game/books.js').then((m) => { for (const x of S.slice(0, 30)) { const bk = m.bookOf(G, 'bought:' + x.d + ':' + x.t); b.append(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', borderBottom: '1px solid rgba(255,255,255,.08)' } }, el('div', null, el('div', null, `\u201c${bk.t}\u201d`), el('div', { style: { fontSize: '12px', opacity: 0.7 } }, `${bk.g}, by ${bk.by} \u00b7 bought day ${x.d}${(G.career.s.read || []).includes(bk.key) ? ' \u00b7 read' : ''}`)), el('button', { class: 'btn small', onclick: () => { this.close(); m.read(G, bk); } }, 'Read'))); } }); }
+  app_forbes(b) { Promise.all([import('../game/forbes.js'), import('../game/market.js')]).then(([m, mk]) => { try { mk.tickMarket?.(this.G) || mk.marketOf?.(this.G); } catch (e) { } m.forbesView(this.G, b); }); }
   app_law(b) { import('../game/police.js').then((m) => m.lawView(this.G, b)); }
   app_faith(b) { import('../game/faith.js').then((m) => m.faithView(this.G, b)); }
   app_party(b) { import('../game/party.js').then((m) => m.viceView(this.G, b, () => this.render())); }
