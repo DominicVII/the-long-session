@@ -10,7 +10,7 @@ const BI = Object.fromEntries(BONES.map((b, i) => [b, i]));
 export function unpackLook(a) {
   if (!a) a = [];
 // women wear women's dress (blouse and skirt), men wear men's (a suit); never mixed
-  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0 };
+  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null };
 }
 
 // Random look for generated extras
@@ -763,6 +763,37 @@ export function characterGeometry(lookArr, opts = {}) {
       }
     }
     if (fem2 && st === 2) { const g = new THREE.SphereGeometry(0.045, R(12, 7, 5), R(10, 5, 4)); m.geo(g, new THREE.Matrix4().makeTranslation(0, 1.735, -0.1), hair, W(['head', 1]), 2.6, (v) => v.x * 12 + v.y * 4); }
+  }
+  // a peaked cap (uniform): a band round the head just above the brows, a crown that flares out over it to a flat top
+  // a little higher at the front, a glossy black peak that follows the band and slopes down over the eyes, and a
+  // brass badge on the band. Coloured as the tunic, the band in the facing colour.
+  if (L.hat === 1) {
+    const NA = R(30, 18, 10), cz = HC[2] - 0.004, rx = 0.09, rz = 0.112, yb0 = HC[1] + 0.052, yb1 = yb0 + 0.044;
+    const crown = C(L.hatC ?? L.suit), band = C(L.hatBand ?? 0x3b2257), peak = C(0x0d0d0f), badge = C(0xc19a45), w = W(['head', 1]);
+    const ring = (rxa, rza, ya, rxb, rzb, yb, col, rough, lift = 0) => {   // a strip between two ellipses, normals outward
+      const a0 = m.count;
+      for (let i = 0; i <= NA; i++) { const t = i / NA * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t), up = lift * Math.max(0, sn);
+        m.vert(rxa * c, ya, cz + rza * sn, col, w, rough); m.vert(rxb * c, yb + up, cz + rzb * sn, col, w, rough); }
+      for (let i = 0; i < NA; i++) { const a = a0 + i * 2, b = a + 1, c2 = a + 2, d = a + 3; m.I.push(a, b, c2, b, d, c2); }
+    };
+    m.cls = 2;
+    ring(rx, rz, yb0, rx, rz, yb1, band, 0.85);                                   // the band
+    ring(rx, rz, yb1, rx + 0.028, rz + 0.028, yb1 + 0.036, crown, 0.8, 0.012);   // the crown, flaring out
+    { const c0 = m.count; m.vert(0, yb1 + 0.04, cz + 0.008, crown, w, 0.8);       // its top
+      for (let i = 0; i <= NA; i++) { const t = i / NA * Math.PI * 2; m.vert((rx + 0.028) * Math.cos(t), yb1 + 0.036 + 0.012 * Math.max(0, Math.sin(t)), cz + (rz + 0.028) * Math.sin(t), crown, w, 0.8); }
+      for (let i = 0; i < NA; i++) m.I.push(c0, c0 + 2 + i, c0 + 1 + i); }
+    // the peak: from the front half of the band out and down, top and underside
+    m.cls = 0;
+    { const NU = R(16, 10, 6), NV = 3, th = 0.004, drop = 0.022;
+      for (const side of [0, 1]) {
+        const p0 = m.count;
+        for (let i = 0; i <= NU; i++) { const t = i / NU * Math.PI, c = Math.cos(t), sn = Math.sin(t);
+          for (let j = 0; j <= NV; j++) { const s2 = j / NV, ext = s2 * (0.058 * sn + 0.006);
+            m.vert((rx + 0.008 * s2) * c, yb0 + 0.002 - s2 * drop * (0.4 + 0.6 * sn) - side * th, cz + (rz + ext) * sn + ext * 0.1 * (1 - sn), peak, w, 0.25); } }
+        for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = p0 + i * (NV + 1) + j, b = a + NV + 1, c2 = a + 1, d = b + 1;
+          if (side === 0) m.I.push(a, b, c2, b, d, c2); else m.I.push(a, c2, b, b, c2, d); }
+      } }
+    { const g = new THREE.CircleGeometry(0.012, R(12, 8, 6)); g.scale(1, 1.2, 1); m.geo(g, new THREE.Matrix4().makeTranslation(0, (yb0 + yb1) / 2, cz + rz + 0.0025), badge, w, 0.3); }
   }
   // glasses: two rims, a bridge that rests on the nose, hinges just clear of the temples, and arms that run
   // along the side of the head, over the root of the ear and down behind it
