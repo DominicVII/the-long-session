@@ -48,8 +48,11 @@ function townDay(G) {
         E.why.unshift({ d: s.day, t: `${f.name} in Esopus closed: ${own < 0.9 ? SECTORS[LIVES[f.kind] || 'town'].word + ' are slack' : 'people are not spending'}.` });
       }
     } else if (s.day - f.closed >= 3 && spend > 0.85 && r() < 0.1 + (spend - 0.85) * 0.8) {
-      const sur = SURN[Math.floor(r() * SURN.length)], first = (G.seed.people || [])[Math.floor(r() * 50)]?.name?.split(' ')[0] || 'Jan';
-      f.open = true; f.health = 0.45; f.since = s.day; f.owner = `${first} ${sur}`; f.name = `${sur} ${r() < 0.5 ? '& Daughter' : r() < 0.5 ? '& Sons' : ''} ${TRADE_WORD[f.kind] || 'Trading'}`.replace(/\s+/g, ' ').trim();
+      // whoever takes the lease is somebody in town: a hand who has saved, or one of the town's grown children
+      const cand = [...(G.cast?.list || []).filter((n) => n.wset === 'esopus' && n.job && n.name && !Object.values(T.firms).some((x) => x.open && x.owner === n.name)).map((n) => n.name), ...((s.folk?.grown || []).filter((g) => g.state === 'Nieuw Oranje').map((g) => g.name))];
+      const who = cand.length ? cand[Math.floor(r() * cand.length)] : `${(G.seed.people || [])[Math.floor(r() * 50)]?.name?.split(' ')[0] || 'Jan'} ${SURN[Math.floor(r() * SURN.length)]}`;
+      const sur = lastName(who);
+      f.open = true; f.health = 0.45; f.since = s.day; f.owner = who; f.name = `${sur} ${r() < 0.5 ? '& Daughter' : r() < 0.5 ? '& Sons' : ''} ${TRADE_WORD[f.kind] || 'Trading'}`.replace(/\s+/g, ' ').trim();
       f.sign = [f.name, `Est. day ${s.day} · Open`];
       C.log(`${f.owner} has taken the lease and opened ${f.name} on Main Street.`, 'town');
       C.wire(`Esopus: ${f.name} opens where the old shop stood empty.`, 'The Esopus Courier');

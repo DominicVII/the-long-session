@@ -50,6 +50,18 @@ export const CALLINGS = {
     { key: 'c:board', t: 'Chalk the morning prices (an hour at the Grain Exchange)', room: 'shop:wharf', mins: 60 },
     { key: 'c:talk', t: 'Settle two accounts with traders', talk: 2 },
     { key: 'c:books', t: 'Read the markets on your phone: Economy', app: 'economy' } ] },
+  constable: { t: 'Constable of the Esopus town police', wage: 30, town: true, scene: 'constable', goals: [
+    { key: 'c:beat', t: 'Walk the beat on Main Street (an hour in town)', room: 'district', mins: 60 },
+    { key: 'c:calls', t: 'Answer the day\u2019s calls (Work, in town)', scene: true },
+    { key: 'c:talk', t: 'Check in with two shopkeepers', talk: 2 } ] },
+  trooper: { t: 'Trooper of the State Police', wage: 34, town: true, scene: 'trooper', goals: [
+    { key: 'c:road', t: 'Patrol the state road out of Esopus (an hour in town)', room: 'district', mins: 60 },
+    { key: 'c:calls', t: 'Work the road: stops and calls (Work, in town)', scene: true },
+    { key: 'c:talk', t: 'Talk with two drivers', talk: 2 } ] },
+  mechanic: { t: 'Mechanic at the garage behind the ironmonger\u2019s', wage: 26, town: true, scene: 'mechanic', goals: [
+    { key: 'c:bay', t: 'Open the bay and take the morning\u2019s cars (an hour in town, before noon)', room: 'district', mins: 60, before: 12 },
+    { key: 'c:calls', t: 'Work the day\u2019s jobs (Work, in town)', scene: true },
+    { key: 'c:talk', t: 'Talk two customers through their bills', talk: 2 } ] },
   justice: { t: 'Justice of the High Court', wage: 60, goals: [
     { key: 'c:bench', t: 'Sit the bench at the High Court through the morning\u2019s argument (an hour in the Court)', room: 'court', mins: 60 },
     { key: 'c:talk', t: 'Hear counsel out: speak with two people about the case before the Court', talk: 2 },
@@ -214,6 +226,10 @@ export function jobsBoard(G, b, redraw) {
   const head = (t) => el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, t);
   if (s.office !== 'none') b.append(el('p', { class: 'note' }, `You hold office. Work is for those out of it: lose a seat, leave one, or start a life as someone already here, and the board is yours. What it pays and asks, so you know:`));
   else b.append(el('p', { class: 'note' }, cur ? `You work as ${(CALLINGS[cur] || CALLINGS.citizen).t.toLowerCase()}. A full day\u2019s work pays when the last of it is done. Change trades any morning.` : 'Out of office. Pick a trade: each has its day, its places and its pay, and any of them can stand for office at the next election.'));
+  // the day's calls, for the trades that have them: the town police, the State Police on the road, the garage
+  const cj = CALLINGS[cur], cg = s.goals?.find((g) => g.key === 'c:calls');
+  if (s.office === 'none' && cj?.scene && cg) { const rk = String(G.room?.key || ''), inTown = rk === 'district' || rk.startsWith('shop:') || rk.startsWith('town');
+    b.append(el('div', { class: 'acts', style: { margin: '6px 0 4px' } }, el('button', { class: 'btn primary', disabled: cg.done || !inTown, onclick: () => { G.phone?.close?.(); import('./folk.js').then((m) => m.shift(G, cj.scene)).then(() => redraw?.()); } }, cg.done ? 'Today\u2019s calls are done' : inTown ? 'Take the day\u2019s calls' : 'Go to Esopus to take the day\u2019s calls'))); }
   const row = (k) => { const C = CALLINGS[k]; const on = cur === k;
     b.append(el('div', { class: 'item' }, el('div', { class: 'h' }, `${C.t}${on ? ' \u00b7 yours' : ''}`), el('div', { class: 'm' }, `\u0192${C.wage} a day \u00b7 ${C.goals.map((g) => g.t.replace(/\s*\(.*\)$/, '')).join('; ')}`),
       s.office === 'none' && !on ? el('div', { class: 'acts' }, el('button', { class: 'btn small primary', onclick: () => { you.calling = k; you.role = C.t; callingGoals(G, s); import('./careers.js').then((m) => m.applyTitle?.(G)); G.director?.drawBoard?.(); G.career.log(`Took work: ${C.t}.`, 'town'); bus.emit('notify', { from: 'The Labour Exchange', text: `${C.t}. Start when you like; the day is on your list.` }); redraw?.(); } }, 'Take this work')) : null)); };

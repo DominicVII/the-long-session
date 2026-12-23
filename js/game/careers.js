@@ -4,6 +4,7 @@
 // Standing for an office needs what the original asked of it (approval, standing, funds, terms served), and the
 // law decides term limits; yours are as you left them (the limit on the chair abolished). Every seat in the
 // Republic has a named holder from your record, and when a race changes hands, the register changes with it.
+import { pickFor } from './folk.js';
 import { callingGoals } from './whoever.js';
 import { el, clamp, rng, lastName, bus } from '../util.js';
 import { h2, kick, p, acts, btn } from '../ui/ui.js';
@@ -129,7 +130,8 @@ export async function electionNight(G) {
   const used = new Set([seed.you.name]);
   const fresh = (party) => { for (let i = 0; i < 40; i++) { const n = r.pick(NP.first || ['Anna']) + ' ' + r.pick((NP.last || ['Visser']).filter((l) => !/Taylor/.test(l))); if (!used.has(n)) { used.add(n); return { name: n, party }; } } return { name: 'A newcomer', party }; };
   const partyOf = (name) => seed.people.find((x) => x.name === name)?.party || '';
-  const challenger = (state, party) => { const pool = seed.people.filter((x) => (x.kind === 'member' || x.kind === 'civ') && x.party && x.party !== 'IND' && !used.has(x.name) && x.party === party && (!state || x.state === state)); if (pool.length && r() < 0.5) { const pk = pool[Math.floor(r() * pool.length)]; used.add(pk.name); return { name: pk.name, party: pk.party }; } return fresh(party); };
+  // every candidate is somebody: a person who lives in that state, chosen once and known before the night (folk.js)
+  const challenger = (state, party, key = 'x:' + state, idx = 0) => pickFor(G, E, key, state, party, used, idx);
   const stateOf = (key) => (key.split(':')[1] || '').replace(/ \d+$/, '');
   const pop = (st) => (seed.states || []).find((x) => x.n === st)?.pop || 3;
   const results = [];
@@ -141,11 +143,11 @@ export async function electionNight(G) {
   for (const key of Object.keys(reg(G))) {
     if (!kindOf(key) || (yours && key === yours.key) || !isUp(G, key)) continue;
     const inc = holderOf(G, key), k = kindOf(key), st = stateOf(key);
-    if (inc && (inc.i === 'you' || inc.n === seed.you.name)) { const a = challenger(st, mine), b = challenger(st, other(mine)); decide(key, a, b, clamp(50 + (r() - 0.5) * 24, 15, 85)); continue; }   // your old seat, open
+    if (inc && (inc.i === 'you' || inc.n === seed.you.name)) { const a = challenger(st, mine, key, 1), b = challenger(st, other(mine), key, 0); decide(key, a, b, clamp(50 + (r() - 0.5) * 24, 15, 85)); continue; }   // your old seat, open
     const incP = (inc && partyOf(inc.n)) || r.pick(parties), served = inc ? Math.floor((E - 1 - congOf(G, inc.f)) / OFF[k].term) + 1 : 0, lim = s.law.limits[LIM[k]] || 0;
-    const ch = challenger(st, other(incP));
+    const ch = challenger(st, other(incP), key, 0);
     if (inc && (!lim || served < lim) && r() > 0.08) decide(key, { name: inc.n, party: incP, inc: true }, ch, clamp(54 + (r() - 0.5) * 30, 10, 90));
-    else decide(key, challenger(st, incP), ch, clamp(50 + (r() - 0.5) * 30, 10, 90));
+    else decide(key, challenger(st, incP, key, 1), ch, clamp(50 + (r() - 0.5) * 30, 10, 90));
   }
   // the register changes hands
   for (const x of results) { const inc = holderOf(G, x.key); if (!inc || inc.n !== x.won.name) give(G, x.key, x.won.name, inc ? (inc.n === seed.you.name ? (x.won.you ? 'stood again' : yours && yours.key !== x.key && yours.won.you ? `left for ${seatTitle(G, yours.key)}` : yours && yours.key === x.key ? `was beaten by ${x.won.name}` : 'did not stand again') : `was beaten by ${x.won.name}`) : 'elected', x.won.you ? 'you' : null); }

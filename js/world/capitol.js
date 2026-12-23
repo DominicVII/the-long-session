@@ -431,6 +431,10 @@ export function buildCapitol(B, M, seed, opt = {}) {
     B.roomShell(-4, -56, 22, -32, Y, 10, 'plasterBlue', { s: [D(9, 2.6, 4)] }, { floor: 'carpetRed', ceiling: 'ceiling', wainscot: 'panel', cornice: 'gold', trim: 'woodDark' });
     B.box(4, Y, -55.6, 14, Y + 1.0, -52.4, 'woodDark', { tag: 'dais' }); B.box(6.5, Y, -55.6, 11.5, Y + 1.8, -54.2, 'woodDark', { tag: 'dais' });
     B.instance('armchair', G.armchair, 'leather', 9, Y + 1.8, -55.0, 0); B.box(5, Y + 1.0, -52.5, 13, Y + 1.1, -52.4, 'gold', { collide: false });
+    // and in the Senate: the head's chair on the dais, beside the presiding officer's
+    if (ROYAL_ALL) { B.instance('pal:throneF', PG.throneFrame, 'giltSoft', 11.0, Y + 1.8, -55.0, 0); B.instance('pal:throne', PG.throne, 'damaskRed', 11.0, Y + 1.8, -55.0, 0); }
+    else B.instance('armchair', G.armchair, 'leather', 11.0, Y + 1.8, -55.0, 0, 1.1, 1.3, 1.1);
+    out.headSeatSenate = { x: 11.0, y: Y + 1.8, z: -55.0 };
     const cx = 9, cz = -52;
     let k = 0;
     for (let row = 0; row < 4; row++) {
@@ -505,6 +509,10 @@ export function buildCapitol(B, M, seed, opt = {}) {
     B.box(-1.5, YP + 1.6, 58.2, 5.5, YP + 2.6, 58.45, 'marbleWall', {});
     B.instance('armchairS', G.armchair, 'leather', 2, YP + 1.6, 60.4, Math.PI, 1, 1.5, 1);
     out.speakerSeat = B.seat(2, YP + 2.0, 60.4, Math.PI, 'floor', 'speaker');
+    // the head of government's own chair on the rostrum, at the Speaker's right hand: crowned for a sovereign
+    if (ROYAL_ALL) { B.instance('pal:throneF', PG.throneFrame, 'giltSoft', 4.6, YP + 1.6, 60.6, Math.PI); B.instance('pal:throne', PG.throne, 'damaskRed', 4.6, YP + 1.6, 60.6, Math.PI); }
+    else B.instance('armchairS', G.armchair, 'leather', 4.6, YP + 1.6, 60.6, Math.PI, 1, 1.5, 1);
+    out.headSeatHouse = { x: 4.6, y: YP + 1.6, z: 60.6 };
     out.clerkSeats = [-3, 0, 4, 7].map(x => { B.instance('chair', G.chair, 'leather', x, YP + 0.7, 57.0, Math.PI); return B.seat(x, YP + 1.16, 57.0, Math.PI, 'floor', 'clerk'); });
     B.box(-4.6, YP + 0.7, 56.0, 8.6, YP + 1.5, 56.3, 'woodDark', { collide: false });
     out.flagsHouse = [{ x: -3.6, y: YP + 1.6, z: 60.8 }, { x: 7.6, y: YP + 1.6, z: 60.8 }];

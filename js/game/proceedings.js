@@ -386,6 +386,15 @@ export function galleryView(G) {
     const a = mk('div', 'acts'); const c = mk('button', 'btn'); c.textContent = 'Close'; c.onclick = () => done(null); a.append(c); doc.append(a);
   });
 }
+function ownSeat(G, room) {
+  const cap = G.cap, s = G.career.s; if (!cap) return null;
+  if (G.isHead && room === 'floor' && cap.headSeatHouse) { const h = cap.headSeatHouse; return { pos: [h.x, h.y + 1.42, h.z - 0.25], look: [2, 0.9, 40], label: `Your chair on the rostrum` }; }
+  if (G.isHead && room === 'senate' && cap.headSeatSenate) { const h = cap.headSeatSenate; return { pos: [h.x, h.y + 1.25, h.z + 0.1], look: [9, 3.9, -42], label: `Your chair on the dais` }; }
+  const desks = room === 'floor' && s.office === 'house' ? cap.seats.house : room === 'senate' && s.office === 'senate' ? cap.seats.senate : null;
+  if (desks?.length) { const k = Math.abs([...(G.seed.you?.name || 'x')].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)) % desks.length, d = desks[k];
+    return { pos: [d.x, d.y + 0.85, d.z], look: room === 'floor' ? [2, 1.2, 59.5] : [9, 4.6, -54.5], label: room === 'floor' ? 'Your desk on the floor' : 'Your desk in the Senate' }; }
+  return null;
+}
 export async function watch(G, room, opt = {}) {
   const W = WATCH[room], S = G.proceedings; if (!W || !S) return;
   // the head of the government does not watch the cabinet from the wall: it is their table, and they take the chair at its head
@@ -395,8 +404,11 @@ export async function watch(G, room, opt = {}) {
   await G.ui.fade?.(true);
   G.teleport(W.at[0], W.at[1], W.at[2], W.at[3]);
   G.player.state = 'locked'; if (G.player.mesh) G.player.mesh.visible = false;
-  const [pos, look] = member ? W.dais : W.cam;
-  S.watching = room; S.member = member; S.camPos = { x: pos[0], y: pos[1], z: pos[2] }; S.camLook = { x: look[0], y: look[1], z: look[2] }; S.follow = true;
+  // your own seat, where the office gives you one: the head of government's chair on the rostrum of the House and the
+  // dais of the Senate; a member's desk on the floor of their own chamber. Anyone else watches from the gallery.
+  const own = !opt.public && ownSeat(G, room);
+  const [pos, look] = own ? [own.pos, own.look] : member ? W.dais : W.cam;
+  S.watching = room; S.member = member; S.camPos = { x: pos[0], y: pos[1], z: pos[2] }; S.camLook = { x: look[0], y: look[1], z: look[2] }; S.follow = !(own && G.isHead);
   G.camRig._resume = G.camRig._resume || 'third'; G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov: 46 }, 0.01);
   await G.ui.fade?.(false);
   // the panel at the foot of the screen: what is said, and what you can do
@@ -405,7 +417,7 @@ export async function watch(G, room, opt = {}) {
   const box = document.createElement('div'); box.id = 'watch';
   const t = document.createElement('div'); t.className = 't'; const lines = document.createElement('div'); const a = document.createElement('div'); a.className = 'a';
   box.append(t, lines, a); document.body.append(box);
-  const title = () => { t.textContent = `${member ? 'Your seat on the dais' : W.seat} \u00b7 ${W.name} \u00b7 ${sitting(G, room) ? 'in session' : 'waiting for the sitting'}`; };
+  const title = () => { t.textContent = `${own ? own.label : member ? 'Your seat on the dais' : W.seat} \u00b7 ${W.name} \u00b7 ${sitting(G, room) ? 'in session' : 'waiting for the sitting'}`; };
   title();
   const add = (who, text, npc) => { const d = document.createElement('div'); d.className = 'ln'; const b = document.createElement('b'); b.textContent = who ? who + ': ' : '';
     // the little square by the name: the speaker's party, in its colour, as the old sittings showed it
@@ -414,11 +426,11 @@ export async function watch(G, room, opt = {}) {
   const onBark = ({ npc, name, text, why }) => { if (why !== 'work' || !npc || npc.roomKey !== room) return; add(name, text, npc); if (S.follow && npc.pos && !G.talking) G.camRig.setShot({ pos: S.camPos, look: { x: npc.pos.x, y: npc.pos.y + 1.35, z: npc.pos.z }, fov: 34 }, 0.9); };
   const offBark = bus.on('bark', onBark);
   const btn2 = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.onclick = fn; a.append(b); return b; };
-  const fb = btn2('The whole room', () => { S.follow = !S.follow; fb.textContent = S.follow ? 'The whole room' : 'Follow the speaker'; if (!S.follow) { S.view = null; S.camLook = { x: look[0], y: look[1], z: look[2] }; G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov: 46 }, 0.8); } });
+  const fb = btn2(S.follow ? 'The whole room' : 'Follow the speaker', () => { S.follow = !S.follow; fb.textContent = S.follow ? 'The whole room' : 'Follow the speaker'; if (!S.follow) { S.view = null; S.camLook = { x: look[0], y: look[1], z: look[2] }; G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov: 46 }, 0.8); } });
   const nx = nextSit(G, room);
   if (!sitting(G, room) && nx != null) btn2(`Wait until ${fmtH(nx)}`, () => { const d = Math.floor(G.clock.minute / 1440) * 1440; G.clock.minute = d + Math.round(nx * 60) + 1; title(); S.room = null; add('', 'The doors open. The room fills.'); });
   // through your own eyes, from where you sit, or the view over the room: the button or V switches between them
-  const over = { ...S.camPos }, eye = member ? { x: pos[0], y: pos[1] - 0.35, z: pos[2] } : { x: W.at[0], y: W.at[1] + 1.22, z: W.at[2] };
+  const over = { ...S.camPos }, eye = own ? { x: pos[0], y: pos[1], z: pos[2] } : member ? { x: pos[0], y: pos[1] - 0.35, z: pos[2] } : { x: W.at[0], y: W.at[1] + 1.22, z: W.at[2] };
   S.eyes = false;
   const eb = btn2('Through your own eyes', () => toggleEyes());
   const toggleEyes = () => { S.eyes = !S.eyes; S.camPos = S.eyes ? { ...eye } : { ...over }; eb.textContent = S.eyes ? 'The view over the room' : 'Through your own eyes';
@@ -428,7 +440,7 @@ export async function watch(G, room, opt = {}) {
   import('./sessionspeech.js').then((m) => { if (document.getElementById('watch') === box) box.append(m.speakBox(G, room)); });
   btn2(room === 'court' ? 'Read the case (B)' : 'Read the bill (B)', () => import('../ui/reader.js').then((m) => m.toggleReader(G)));
   btn2('Another room', () => { stopWatch(G); galleryView(G); });
-  btn2(member ? 'Leave your seat' : 'Leave the gallery', () => stopWatch(G));
+  btn2(member || own ? 'Leave your seat' : 'Leave the gallery', () => stopWatch(G));
   const esc = (e) => { if (e.code === 'Escape' && !G.ui.busy) { e.stopPropagation(); stopWatch(G); } };
   window.addEventListener('keydown', esc, true);
   // the mouse is yours while you watch: point at anyone in the room to see who they are, click to speak with them
