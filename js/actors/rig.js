@@ -10,7 +10,7 @@ const BI = Object.fromEntries(BONES.map((b, i) => [b, i]));
 export function unpackLook(a) {
   if (!a) a = [];
 // women wear women's dress (blouse and skirt), men wear men's (a suit); never mixed
-  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null };
+  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null };
 }
 
 // Random look for generated extras
@@ -310,13 +310,17 @@ export function characterGeometry(lookArr, opts = {}) {
     col: (t, a, x, y) => { const ca = Math.abs(Math.cos(a)); const ao = 0.24 * smooth(0.6, 0.97, ca) * smooth(0.98, 1.12, y) * smooth(1.45, 1.33, y) + 0.3 * smooth(0.05, 0, t) + 0.08 * smooth(0.2, -0.9, Math.sin(a)) * smooth(1.2, 1.0, y); return mixC(suit, dark, Math.min(0.5, ao)); },
   });
   // ----- the jacket front as crisp overlays that follow the torso: shirt, vest, tie, lapels, buttons, edges
+  // the torso's facets and an overlay's are not the same, so a coarse overlay sags into the cloth under it and the two
+  // fight for the same pixels: overlays keep their full grid at middle distance, and at every lower level everything laid
+  // on the torso stands a little further off it (all together, so the layers keep their order)
+  const LIFT = [0, 0.0012, 0.0032][D], odo = (n) => Math.max(1, Math.round(n / [1, 1, 2][D]));
   const torsoZ = (x, y) => {
     const t = clamp((y - y0) / (y1 - y0), 0, 1), [rx0, rz0] = profAt(y), rx = rx0 * bw, rz = rz0 * Math.sqrt(bw);
     const k = Math.min(0.999, Math.abs(x) / rx);
-    return lerp(0, 0.004, t) + torsoZoff(t) + rz * Math.pow(1 - Math.pow(k, TEX), 1 / TEX);
+    return lerp(0, 0.004, t) + torsoZoff(t) + rz * Math.pow(1 - Math.pow(k, TEX), 1 / TEX) + LIFT;
   };
   const overlay = (ya, yb, xa, xb, col, off, nu = 4, nv = 8, rough = 0.8, cls = 2) => {
-    nu = od(nu); nv = od(nv); m.cls = cls;
+    nu = odo(nu); nv = odo(nv); m.cls = cls;
     const base = m.count;
     for (let j = 0; j <= nv; j++) { const y = lerp(ya, yb, j / nv); for (let i = 0; i <= nu; i++) { const x = lerp(xa(y), xb(y), i / nu); m.vert(x, y, torsoZ(x, y) + off, typeof col === 'function' ? col(x, y) : col, torsoW(y, x), rough); } }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = base + j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; m.I.push(a, b, c, b, d, c); }
@@ -795,6 +799,62 @@ export function characterGeometry(lookArr, opts = {}) {
       } }
     { const g = new THREE.CircleGeometry(0.012, R(12, 8, 6)); g.scale(1, 1.2, 1); m.geo(g, new THREE.Matrix4().makeTranslation(0, (yb0 + yb1) / 2, cz + rz + 0.0025), badge, w, 0.3); }
   }
+  // other hats, each a people's own: 2 a tall fur cap, 3 a soft felt hat with a wide brim and a dished crown, 4 a
+  // knitted cap with a turned-up cuff, 5 a flat round cap on a gilt band, 6 a flat-crowned black hat with a narrow brim
+  if (L.hat >= 2 && L.hat <= 6) {
+    const NA = R(32, 18, 10), cz = HC[2] - 0.004, w = W(['head', 1]), rx = 0.094, rz = 0.116, yb0 = HC[1] + 0.048;
+    const col = C(L.hatC ?? [0, 0, 0x2b2118, 0x4a3828, 0x2a3346, 0x6a1a22, 0x141414][L.hat]), band = C(L.hatBand ?? [0, 0, 0x2b2118, 0x1a1410, 0x2a3346, 0xb08d40, 0x141414][L.hat]);
+    const cf = (c, t, y) => (typeof c === 'function' ? c(t, y) : c);
+    // a strip between two ellipses, normals outward; colours may vary round it
+    const ring = (rxa, rza, ya, rxb, rzb, yb, ca, cb, rough) => {
+      const a0 = m.count;
+      for (let i = 0; i <= NA; i++) { const t = i / NA * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t);
+        m.vert(rxa * c, ya, cz + rza * sn, cf(ca, t, ya), w, rough); m.vert(rxb * c, yb, cz + rzb * sn, cf(cb ?? ca, t, yb), w, rough); }
+      for (let i = 0; i < NA; i++) { const a = a0 + i * 2; m.I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    };
+    // a top: a fan to a centre a little raised (or dished, if dome is negative)
+    const top = (rxa, rza, y, c0, rough, dome = 0) => {
+      const k0 = m.count; m.vert(0, y + dome, cz, cf(c0, 0, y), w, rough);
+      for (let i = 0; i <= NA; i++) { const t = i / NA * Math.PI * 2; m.vert(rxa * Math.cos(t), y, cz + rza * Math.sin(t), cf(c0, t, y), w, rough); }
+      for (let i = 0; i < NA; i++) m.I.push(k0, k0 + 2 + i, k0 + 1 + i);
+    };
+    m.cls = 2;
+    if (L.hat === 2) {   // fur: a tall drum, a little fuller at the middle, the pile catching the light in streaks
+      const fur = (t, y) => mixC(col, C(0x000000), 0.2 * (0.5 + 0.5 * Math.sin(t * 41 + y * 160)) * (0.6 + 0.4 * Math.sin(t * 7)));
+      const r0 = 0.016, h = 0.12;
+      ring(rx + r0, rz + r0, yb0 - 0.012, rx + r0 + 0.008, rz + r0 + 0.008, yb0 + h * 0.45, (t, y) => mixC(fur(t, y), C(0x000000), 0.14), fur, 0.98);
+      ring(rx + r0 + 0.008, rz + r0 + 0.008, yb0 + h * 0.45, rx + r0 + 0.004, rz + r0 + 0.004, yb0 + h, fur, fur, 0.98);
+      top(rx + r0 + 0.004, rz + r0 + 0.004, yb0 + h, (t) => mixC(col, C(0x000000), 0.08 + 0.1 * (0.5 + 0.5 * Math.sin(t * 23))), 0.98, 0.008);
+    } else if (L.hat === 3 || L.hat === 6) {   // felt: a ribbon, a crown, and a brim with a top and an underside
+      const wide = L.hat === 3, hb = 0.022, hc = wide ? 0.082 : 0.09, br = wide ? 0.072 : 0.046;
+      const rb = rx + 0.012, rzb = rz + 0.012, rt = rb - (wide ? 0.012 : 0.004), rzt = rzb - (wide ? 0.014 : 0.004), yt = yb0 + hb + hc;
+      ring(rb, rzb, yb0, rb, rzb, yb0 + hb, band, band, 0.6);
+      ring(rb, rzb, yb0 + hb, rt, rzt, yt, col, (t) => mixC(col, C(0xffffff), 0.04), 0.9);
+      top(rt, rzt, yt, col, 0.9, wide ? -0.014 : 0.002);
+      const brim = (under) => {
+        const a0 = m.count, dn = under ? 0.003 : 0;
+        for (let i = 0; i <= NA; i++) { const t = i / NA * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t), curl = wide ? 0.012 * c * c - 0.007 * Math.max(0, sn) : 0.004 * c * c;
+          m.vert(rb * c, yb0 + 0.002 - dn, cz + rzb * sn, under ? shade(col, 0.35) : col, w, 0.9);
+          m.vert((rb + br) * c, yb0 + 0.002 + curl - dn, cz + (rzb + br * 1.1) * sn, under ? shade(col, 0.3) : mixC(col, C(0x000000), 0.08), w, 0.9); }
+        for (let i = 0; i < NA; i++) { const a = a0 + i * 2; if (under) m.I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); else m.I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      };
+      brim(false); brim(true);
+    } else if (L.hat === 4) {   // knitted: a ribbed dome down to just above the brows, and a turned-up cuff
+      const NV = R(8, 5, 4), rb = rx + 0.014, rzb = rz + 0.014, yc = yb0 - 0.004, hD = 0.098;
+      const rib = (k) => (t) => mixC(col, C(0x000000), k * (0.5 + 0.5 * Math.cos(t * 56)));
+      for (let j = 0; j < NV; j++) { const a = j / NV * Math.PI / 2, b = (j + 1) / NV * Math.PI / 2;
+        ring(rb * Math.cos(a), rzb * Math.cos(a), yc + 0.03 + hD * Math.sin(a), rb * Math.cos(b), rzb * Math.cos(b), yc + 0.03 + hD * Math.sin(b), rib(0.1), rib(0.1), 0.96); }
+      ring(rb + 0.006, rzb + 0.006, yc, rb + 0.007, rzb + 0.007, yc + 0.03, rib(0.2), rib(0.2), 0.96);
+      ring(rb + 0.007, rzb + 0.007, yc + 0.03, rb, rzb, yc + 0.031, rib(0.25), rib(0.1), 0.96);
+    } else if (L.hat === 5) {   // a flat round cap standing on a gilt band
+      const rb = rx + 0.006, rzb = rz + 0.006, ya = yb0 + 0.016, h = 0.076;
+      m.cls = 0; ring(rb, rzb, ya, rb, rzb, ya + 0.013, band, mixC(band, C(0xffffff), 0.15), 0.32); m.cls = 2;
+      ring(rb, rzb, ya + 0.013, rb + 0.003, rzb + 0.003, ya + h, col, (t) => mixC(col, C(0xffffff), 0.05), 0.86);
+      top(rb + 0.003, rzb + 0.003, ya + h, mixC(col, C(0x000000), 0.06), 0.86, 0.003);
+      // and from below, the band closes onto the head
+      ring(rb - 0.026, rzb - 0.026, ya - 0.006, rb, rzb, ya, shade(band, 0.4), band, 0.4);
+    }
+  }
   // glasses: two rims, a bridge that rests on the nose, hinges just clear of the temples, and arms that run
   // along the side of the head, over the root of the ear and down behind it
   m.cls = 0;
@@ -941,6 +1001,51 @@ export function characterGeometry(lookArr, opts = {}) {
       p.setXYZ(i, x * wd * (hy < 0.012 ? 1.06 : 1), hy, z * 0.135);
     }
     m.geo(g, new THREE.Matrix4().makeTranslation(F[0], 0.0, F[2] + 0.07), (v) => (v.y < 0.009 ? shade(shoe, 0.45) : mixC(shoe, C(0x6a5a4c), 0.1 * smooth(F[2] + 0.1, F[2] + 0.19, v.z) * smooth(0.012, 0.04, v.y))), W(['foot' + sd, 1]), (v) => (v.y < 0.009 ? 0.7 : 0.3));
+  }
+  // ----- a people's dress: a sash over the left shoulder to the right hip, a band on the left arm, a chain of office
+  // over the shoulders with its medallion, a pendant on a cord. Each is in the look (see unpackLook), none by default.
+  if (L.sash != null) {
+    const scol = C(L.sash), ya = 0.93, yb = 1.43, hw = 0.029;
+    const cx = (y) => lerp(-0.124, 0.104, (y - ya) / (yb - ya)) * (0.92 + 0.08 * bw);
+    const zBack = (x, y) => { const t = clamp((y - y0) / (y1 - y0), 0, 1), [rx0, rz0] = profAt(y), rxx = rx0 * bw, rzz = rz0 * Math.sqrt(bw), k = Math.min(0.999, Math.abs(x) / rxx);
+      return lerp(0, 0.004, t) + torsoZoff(t) - rzz * Math.pow(1 - Math.pow(k, TEX), 1 / TEX) - LIFT; };
+    const sc2 = (x, y) => mixC(scol, dark, 0.1 * smooth(0.55, 1, Math.abs(x) / (profAt(y)[0] * bw)) + 0.08 * smooth(yb - 0.04, yb, y));
+    overlay(ya, yb, (y) => cx(y) - hw, (y) => cx(y) + hw, sc2, 0.0075, 3, 14, 0.5, 4);
+    // the back: the same line, on the far side of the body, wound the other way
+    { const nu = odo(3), nv = odo(14), base = m.count; m.cls = 4;
+      for (let j = 0; j <= nv; j++) { const y = lerp(ya, yb, j / nv); for (let i = 0; i <= nu; i++) { const x = lerp(cx(y) - hw, cx(y) + hw, i / nu); m.vert(x, y, zBack(x, y) - 0.0075, shade(sc2(x, y), 0.12), torsoW(y, x), 0.5); } }
+      for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = base + j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; m.I.push(a, c, b, b, c, d); } }
+    // and over the top of the shoulder, front to back
+    { const nu = od(3), ns = od(8), base = m.count, y = yb, zf = torsoZ(cx(y), y) + 0.0075, zb = zBack(cx(y), y) - 0.0075;
+      for (let j = 0; j <= ns; j++) { const u = j / ns, z = lerp(zf, zb, u), yy = y + 0.05 * Math.sin(Math.PI * u) * 0.9; for (let i = 0; i <= nu; i++) { const x = lerp(cx(y) - hw, cx(y) + hw, i / nu); m.vert(x, yy, z, sc2(x, y), torsoW(y, x), 0.5); } }
+      for (let j = 0; j < ns; j++) for (let i = 0; i < nu; i++) { const a = base + j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; m.I.push(a, b, c, b, d, c); } }
+  }
+  if (L.armband != null) {
+    const A = J.upperArmL, E = J.foreArmL, mid = [A[0] + 0.003, A[1] - 0.085, A[2] - 0.006], ua = 0.05 * Math.sqrt(bw), fa = 0.043 * Math.sqrt(bw);
+    const NA = R(20, 12, 8), acol = C(L.armband), a0 = m.count; m.cls = 2;
+    for (const u of [0.2, 0.42]) {
+      const px = lerp(mid[0], E[0], u), py = lerp(mid[1], E[1], u), pz = lerp(mid[2], E[2], u), rr = Math.max(lerp(ua * 1.12, fa * 1.04, u), lerp(ua * 1.04, fa, u)) + 0.0045;
+      for (let i = 0; i <= NA; i++) { const t = i / NA * Math.PI * 2; m.vert(px + rr * Math.cos(t), py, pz + rr * Math.sin(t), shade(acol, 0.25 * smooth(0.15, -0.85, Math.cos(t))), W(['upperArmL', 1]), 0.85); }
+    }
+    for (let i = 0; i < NA; i++) { const up = a0 + i, lo = a0 + NA + 1 + i; m.I.push(lo, up, lo + 1, up, up + 1, lo + 1); }
+  }
+  if (L.chain) {
+    const gold = C(L.chain === 2 ? 0xb8bcc4 : 0xc9a24a), N = R(34, 20, 12);
+    m.cls = 0;
+    for (let i = 0; i <= N; i++) {
+      const s2 = i / N * 2 - 1, x = 0.09 * s2 * (0.92 + 0.08 * bw), y = 1.282 + 0.17 * s2 * s2, z = torsoZ(x, y) + 0.0078;
+      const g = new THREE.SphereGeometry(0.0062, R(6, 5, 4), R(4, 3, 3)); g.scale(1, 0.72, 0.55);
+      m.geo(g, new THREE.Matrix4().makeTranslation(x, y, z), i % 2 ? gold : shade(gold, 0.22), torsoW(y, x), 0.3);
+    }
+    { const y = 1.252, z = torsoZ(0, y) + 0.009, g = new THREE.CylinderGeometry(0.021, 0.021, 0.004, R(20, 12, 8)); g.rotateX(Math.PI / 2);
+      m.geo(g, new THREE.Matrix4().makeTranslation(0, y, z), gold, torsoW(y, 0), 0.28);
+      const e = new THREE.CircleGeometry(0.012, R(16, 10, 6)); m.geo(e, new THREE.Matrix4().makeTranslation(0, y, z + 0.0023), C(L.sash ?? 0x7a1a22), torsoW(y, 0), 0.35); }
+  }
+  if (L.pendant != null) {
+    const pc = C(L.pendant), y = 1.33, cord = C(0x1a1612);
+    for (const sgn of [1, -1]) overlay(y + 0.014, 1.448, (yy) => sgn * lerp(0.003, 0.05, (yy - y) / (1.448 - y)) - 0.0017, (yy) => sgn * lerp(0.003, 0.05, (yy - y) / (1.448 - y)) + 0.0017, cord, 0.0062, 1, 6, 0.6, 0);
+    const g = new THREE.CylinderGeometry(0.0135, 0.0135, 0.003, R(18, 10, 8)); g.rotateX(Math.PI / 2); m.cls = 0;
+    m.geo(g, new THREE.Matrix4().makeTranslation(0, y, torsoZ(0, y) + 0.0072), pc, torsoW(y, 0), 0.22);
   }
   if (skirt) {
     m.cls = 2;

@@ -6,6 +6,7 @@ import { el, rng, clamp } from '../util.js';
 import { STATE_DEF, CULT_BANK, ONUM_CONTINENTS as CONT, ONUM_NATION_LATTICE as LAT, REALM_GOV } from '../game/atlasdata.js';
 import { reg, holderOf } from '../game/careers.js';
 import { REALMS } from '../game/state.js';
+import * as PE from '../game/peoples.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const sv = (tag, a = {}, ...kids) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); for (const k of kids) n.append(k); return n; };
@@ -177,6 +178,7 @@ function realmCard(G, k) {
   if (g.style) box.append(P('Temper.', g.style));
   if (g.powers) { box.append(P('The powers behind it.', '')); box.append(el('ul', { style: { margin: '2px 0', paddingLeft: '18px' } }, ...g.powers.map(([a, b]) => el('li', { style: { fontSize: '13.5px' } }, el('b', null, a[0].toUpperCase() + a.slice(1)), ` ${b}.`)))); }
   if (g.lean) box.append(P('What moves them.', g.lean[0].toUpperCase() + g.lean.slice(1) + '.'));
+  if (PE.PEOPLES[k]) { box.append(H(`The ${PE.PEOPLES[k].folk}`)); for (const [a, b] of PE.rows(G, k)) box.append(P(a, b)); }
   box.append(H('Towards us'));
   box.append(P('Relations.', `${relLabel(v)[0].toUpperCase() + relLabel(v).slice(1)} (${Math.round(v)}).`));
   if (W.foe === k) box.append(P('The rival.', `Named this term as the country\u2019s chief rival; the heat stands at ${Math.round(W.heat || 0)}.${W.war ? ` At war: ${(W.dead || 0).toLocaleString('en-US')} dead so far.` : ''}`));
