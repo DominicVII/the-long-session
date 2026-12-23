@@ -282,9 +282,17 @@ export class Cloth {
         if (y < ny - 1) this._c(i, i + nx, this.restY, x === 0 || (this.top && y === 0));
       }
     }
+    // no cloth runs on past its own length in a gale: a last pass from the pole outward (and from the bar down, for a
+    // banner) pulls any point that has got away back to within a few per cent of its rest distance
+    for (let y = 0; y < ny; y++) for (let x = 1; x < nx; x++) this._max((y * nx + x - 1) * 3, (y * nx + x) * 3, this.rest * 1.08);
+    if (this.top) for (let x = 0; x < nx; x++) for (let y = 1; y < ny; y++) this._max(((y - 1) * nx + x) * 3, (y * nx + x) * 3, this.restY * 1.08);
     const pos = this.geo.attributes.position;
     pos.array.set(p); pos.needsUpdate = true;
     this.geo.computeVertexNormals();
+  }
+  _max(a, b, mx) {
+    const p = this.p, dx = p[b] - p[a], dy = p[b + 1] - p[a + 1], dz = p[b + 2] - p[a + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d > mx) { const k = mx / d; p[b] = p[a] + dx * k; p[b + 1] = p[a + 1] + dy * k; p[b + 2] = p[a + 2] + dz * k; }
   }
   _c(a, b, rest, pinA) {
     const p = this.p, ia = a * 3, ib = b * 3;

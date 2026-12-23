@@ -620,7 +620,7 @@ export function buildCity(B, M) {
     // the trees behind the shops stand clear of the buildings, and none on Elm Street or in its gardens
     // (the rows of trees behind the shops are streets now: see the new blocks below)
     // Elm Street: north from Main Street
-    road(1018, -168, 1030, -6); walk(1012, -168, 1018, -18); walk(1030, -168, 1036, -18);
+    road(1018, -171, 1030, -6); walk(1012, -171, 1018, -18); walk(1030, -171, 1036, -18);   // up to the pavement in front of the Common School
     const hhSide = [-1, 1, -1, 1, -1, 1, -1];
     for (let i = 0; i < 7; i++) {
       // the houses begin north of the shops' back walls (z -40), so no house stands inside a shop
@@ -702,8 +702,10 @@ export function buildCity(B, M) {
         buildTown(B, M, { name: 'Esopus East', style: 'dutch_gable', seed: 541, xs: [1130, 1186, 1242, 1298, 1354], zs: [-250, -200, -150, -100, -50, 0, 50, 100, 150, 200, 250], main: 0, streetNames: { z: { 0: 'Front Street', 50: 'Water Street', '-50': 'Kings Street', 150: 'Bleeker Street' }, x: { 1130: 'Quay Avenue' } }, floors: [3, 6], civic }),
         buildTown(B, M, { name: 'Esopus South', style: 'dutch_gable', seed: 542, xs: [884, 940, 996, 1066], zs: [50, 100, 150, 200, 250], main: 50, streetNames: { z: { 50: 'Water Street', 150: 'Bleeker Street' } }, floors: [3, 4] }),
         buildTown(B, M, { name: 'Esopus North', style: 'dutch_gable', seed: 543, xs: [884, 940, 986], zs: [-250, -200, -150, -100, -50], main: -50, floors: [2, 4] }),
-        buildTown(B, M, { name: 'Esopus Heights', style: 'dutch_gable', seed: 544, xs: [1000, 1066], zs: [-250, -180], floors: [2, 3] }),
+        buildTown(B, M, { name: 'Esopus Heights', style: 'dutch_gable', seed: 544, xs: [1000, 1066], zs: [-250, -180], floors: [2, 3], civic: [
+          { block: '0,0', kind: 'school', key: 'school:esopus', label: 'The Esopus Common School', sign: 'ESOPUS COMMON SCHOOL', face: 1, sub: 'At the top of Elm Street. Classes nine till three, Monday to Friday' }] }),
       ];
+      for (const t of T) if (t.flag) { out.flags.push(t.flag); P.addCyl(t.flag.x, t.flag.z, 0.2, 0, t.flag.h, 'pole'); }
       out.towns = T; out.agencies = {}; out.stadium = T.find((t) => t.stadium)?.stadium || null;
       for (const t of T) for (const tr of t.trees) out.trees.push({ x: tr.x, y: tr.y, z: tr.z, s: (tr.s || 1) * (tr.street ? 0.85 : 1), kind: tr.street ? 2 + (Math.abs(Math.round(tr.x + tr.z)) % 2) : undefined });
       for (const t of T) { for (const sp of t.spots) B.spot({ ...sp, room: 'district' }); Object.assign(out.agencies, t.pois); out.traffic.push(...t.traffic.slice(0, 3)); t.lamps.forEach((l, k) => { if (k % 2 === 0) B.light(l.x, 3.6, l.z, 0xffcf8a, 16, 15, 'street'); }); }

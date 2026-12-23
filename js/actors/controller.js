@@ -28,7 +28,7 @@ export class Player {
     if (this.state === 'seat' && this.seat) {
       this.seat.taken = null;
       // step out to the left of the seat, clear of the desk or table in front of it; then the right, the front, the back
-      const s = this.seat, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), lx = fz, lz = -fx, fy = s.y - 0.46, tmp = [];
+      const s = this.seat, fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), lx = fz, lz = -fx, fy = s.foot ?? s.y - 0.46, tmp = [];
       const clear = (x, z) => { const gy = this.phys.groundAt(x, z, s.y + 0.6, 0); if (!(gy > -1e8) || Math.abs(gy - fy) > 0.6) return false;
         for (const c of this.phys.query(x - 0.3, z - 0.3, x + 0.3, z + 0.3, tmp)) { if (c.y1 < gy + 0.3 || c.y0 > gy + 1.7) continue; if (c.t === 1 ? Math.hypot(x - c.cx, z - c.cz) < c.r + 0.28 : true) return false; } return true; };
       const tries = [[lx * 0.8, lz * 0.8], [-lx * 0.8, -lz * 0.8], [lx * 1.1 - fx * 0.2, lz * 1.1 - fz * 0.2], [-lx * 1.1 - fx * 0.2, -lz * 1.1 - fz * 0.2], [fx * 0.75, fz * 0.75], [-fx * 0.8, -fz * 0.8]];
@@ -49,7 +49,7 @@ export class Player {
 
     if (this.state === 'seat' && this.seat) {
       const s = this.seat;
-      b.pos.x = damp(b.pos.x, s.x, 10, dt); b.pos.z = damp(b.pos.z, s.z, 10, dt); b.pos.y = damp(b.pos.y, s.y - 0.46, 10, dt);
+      b.pos.x = damp(b.pos.x, s.x, 10, dt); b.pos.z = damp(b.pos.z, s.z, 10, dt); b.pos.y = damp(b.pos.y, s.foot ?? s.y - 0.46, 10, dt);
       this.yaw = dampAngle(this.yaw, s.yaw, 10, dt);
       ctx.sit = 1; ctx.seatTop = s.y; ctx.write = s.kind === 'desk' && flags.writing ? 1 : 0;
       ctx.vel.set(0, 0, 0); ctx.grounded = true; b.vel.set(0, 0, 0);

@@ -46,11 +46,13 @@ export class Voices {
       const u = new SpeechSynthesisUtterance(parts[0] || '');
       // a woman speaks in a woman's voice and a man in a man's: never the other's. If the machine has none of the right
       // kind, the nearest voice is pitched up or down so that it still reads as theirs.
-      const want = fem ? 'f' : 'm', pool = this.list.filter((v) => sexOf(v) === want), unknown = this.list.filter((v) => sexOf(v) === '?');
+      // a child, boy or girl, has a high voice: the lighter voices, pitched up
+      const kid = !!(n?.look?.[21] ?? n?.p?.look?.[21]);
+      const want = fem || kid ? 'f' : 'm', pool = this.list.filter((v) => sexOf(v) === want), unknown = this.list.filter((v) => sexOf(v) === '?');
       const L = pool.length ? pool : unknown.length ? unknown : this.list; if (L.length) u.voice = L[h % L.length];
       const shift = pool.length ? 0 : (fem ? 0.35 : -0.3);
       const a = age > 2 ? (age - 45) / 400 : (age - 0.45) * 0.25;
-      u.pitch = Math.max(0.3, Math.min(1.9, 1 + shift + ((h >> 4) % 100) / 100 * 0.24 - 0.12 - a));
+      u.pitch = Math.max(0.3, Math.min(1.9, 1 + shift + ((h >> 4) % 100) / 100 * 0.24 - 0.12 - a + (kid ? 0.32 : 0)));
       u.rate = Math.max(0.6, Math.min(1.5, (0.94 + ((h >> 9) % 100) / 100 * 0.2) * this.rate));
       u.volume = Math.max(0, Math.min(1, (this.G.sound?.volume ?? 0.7) + 0.2));
       if (interrupt) { window.speechSynthesis.cancel(); this._q = 0; }

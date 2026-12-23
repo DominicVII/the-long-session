@@ -353,7 +353,8 @@ function buildStudio(G) {
   return ST;
 }
 // whoever is in the chair today: the anchor in the middle, the papers either side
-function headOf(n) { const h = n?.head; return h && h.y > n.pos.y + 0.6 ? h : V3(n.pos.x, n.pos.y + 1.22, n.pos.z); }
+// (a copy: an NPC's head is handed out in a vector that the next one's overwrites)
+function headOf(n) { const h = n?.head; return h && h.y > n.pos.y + 0.6 ? V3(h.x, h.y, h.z) : V3(n.pos.x, n.pos.y + 1.22, n.pos.z); }
 function seatPanel(G) {
   const S = ST, P = panelOf(G), a = G.career.s.anchor || { name: 'The anchor', fem: false, skin: '#d6a77c', hair: '#2a1d14' };
   const order = [P[0], P[1], { k: 'anchor', name: a.name, fem: a.fem, skin: a.skin, hair: a.hair, col: '#c9a45c', outlet: 'The Evening Report' }, P[2], P[3], P[4]];

@@ -166,7 +166,9 @@ export function buildTown(B, M, o) {
   }
   function tree(x, z, s = 1, street = false) { B.phys.addCyl(x, z, 0.25 * s, 0, 3, 'tree'); out.trees.push({ x, y: 0.15, z, s, street }); }   // grown with the rest of the forest (trees.js)
   // trees along the pavements of the quieter streets
-  for (const z of zs) if (z !== o.main) for (let x = xa + 14; x < xb - 8; x += 26) { if (!xs.some((cx) => Math.abs(cx - x) < 10)) { tree(x, z - rd - 1.6, 0.8, true); tree(x + 13, z + rd + 1.6, 0.8, true); } }
+  // (none in front of a civic door: the way in, and the name over it, stay in sight)
+  const clearAt = (x, z) => !(out.clear || []).some((c) => Math.abs(c.x - x) < c.r && Math.abs(c.z - z) < 8);
+  for (const z of zs) if (z !== o.main) for (let x = xa + 14; x < xb - 8; x += 26) { if (!xs.some((cx) => Math.abs(cx - x) < 10)) { if (clearAt(x, z - rd - 1.6)) tree(x, z - rd - 1.6, 0.8, true); if (clearAt(x + 13, z + rd + 1.6)) tree(x + 13, z + rd + 1.6, 0.8, true); } }
 
   function building(x0, x1, z0, z1, f, side, floors, shop, end) {
     const w = x1 - x0, H = 0.15 + 4.4 + (floors - 1) * 3.2, wallK = mc.wall(S.wall, S.cols[Math.floor(R() * S.cols.length)]), n = side, fc = faceFns(B, 'x', f, n);
@@ -260,6 +262,59 @@ export function buildTown(B, M, o) {
       const ni = names.length; names.push(cv.sign || cv.label.toUpperCase()); signs.push({ i: ni, free: true, x: x1 + 0.05, y: 3.7, z: (z0 + z1) / 2, axis: 'z', w: 10 });
       const s2 = { kind: 'stadium', key: cv.key, label: cv.label, sub: cv.sub, x: x1 + 2.2, y: 1.1, z: (z0 + z1) / 2, r: 3, town: o.name }; out.spots.push(s2); out.pois[cv.key] = { x: x1 + 2.2, y: 0.15, z: (z0 + z1) / 2, label: cv.label };
       out.stadium = { x0, x1, z0, z1, cx: cxx, cz: czz, gate: { x: x1 + 2.2, z: (z0 + z1) / 2 }, stand: { x: x0 + 3.2, y: 0.15 + 4 * 0.55, z: czz } };
+      return;
+    }
+    if (cv.kind === 'school') {   // the Common School: two storeys of red brick behind iron railings, tall windows, a bell in a white cupola, the yard behind
+      const SET = 4.5, dep = 14, h = 8.6, bw = Math.min(x1 - x0 - 8, 34), a0 = cx - bw / 2, a1 = cx + bw / 2;
+      const zf = fc.at(cx, -SET)[1], zb = fc.at(cx, -SET - dep)[1], zb0 = Math.min(zf, zb), zb1 = Math.max(zf, zb), zc = (zb0 + zb1) / 2;
+      B.box(a0, 0, zb0, a1, h, zb1, 'brick', { tag: 'building' });
+      fc.slab(a0 - 0.1, a1 + 0.1, 0.15, 0.95, -SET, -SET + 0.12, 'ashlar');            // the stone plinth
+      fc.slab(a0 - 0.05, a1 + 0.05, 4.2, 4.45, -SET, -SET + 0.1, 'ashlar');            // the string course between the storeys
+      fc.slab(a0 - 0.25, a1 + 0.25, h - 0.5, h, -SET, -SET + 0.38, 'ashlar');          // the cornice
+      for (let k = 0; k < 2; k++) for (let a = a0 + 2.1; a < a1 - 1.4; a += 2.9) if (Math.abs(a - cx) > 4.2) {
+        const y = k ? 4.95 : 1.2; fc.inst('tk:glass', P.glass, 'window', a, y, -SET, 1.15, 1.72, 1); fc.inst('tk:frame', P.frame, 'white', a, y, -SET, 1.15, 1.72, 1);
+        fc.slab(a - 0.78, a + 0.78, y + 2.64, y + 2.9, -SET, -SET + 0.1, 'ashlar');     // a stone lintel over each
+      }
+      // the porch: a bay standing forward with the double door, a fanlight, a pediment, the name over it, stone steps
+      fc.slab(cx - 3.4, cx + 3.4, 0, h - 0.4, -SET, -SET + 1.1, 'brick', { collide: true, cast: true });
+      fc.slab(cx - 1.15, cx + 1.15, 0.3, 3.0, -SET + 1.1, -SET + 1.17, doorK); fc.slab(cx - 0.03, cx + 0.03, 0.3, 3.0, -SET + 1.17, -SET + 1.2, 'woodDark');
+      fc.slab(cx - 1.15, cx + 1.15, 3.08, 3.7, -SET + 1.1, -SET + 1.15, 'window'); fc.slab(cx - 1.45, cx + 1.45, 3.7, 3.95, -SET + 1.1, -SET + 1.25, 'ashlar');
+      fc.slab(cx - 1.4, cx - 1.15, 0.3, 3.7, -SET + 1.1, -SET + 1.22, 'ashlar'); fc.slab(cx + 1.15, cx + 1.4, 0.3, 3.7, -SET + 1.1, -SET + 1.22, 'ashlar');
+      for (let k = 0; k < 2; k++) { const a = k ? cx + 2.25 : cx - 2.25; fc.inst('tk:glass', P.glass, 'window', a, 4.95, -SET + 1.1, 0.9, 1.72, 1); fc.inst('tk:frame', P.frame, 'white', a, 4.95, -SET + 1.1, 0.9, 1.72, 1); }
+      fc.slab(cx - 2.3, cx + 2.3, 0.15, 0.3, -SET + 1.1, -SET + 2.1, 'ashlar'); fc.slab(cx - 2.0, cx + 2.0, 0.3, 0.42, -SET + 1.1, -SET + 1.55, 'ashlar');
+      fc.inst('sch:ped', P.roof, 'ashlar', cx, h - 0.4, -SET + 0.55, 7.3, 1.7, 1.15, true);
+      const ni0 = names.length; names.push(cv.sign || cv.label.toUpperCase()); { const [sx, sz] = fc.at(cx, -SET + 1.32); signs.push({ i: ni0, free: true, x: sx, y: 4.5, z: sz, axis: 'x', w: 6.2 }); }
+      // the roof, slated, two chimneys, and the bell in its white cupola on the ridge
+      B.instance('sch:roof', P.roof, 'roofSlate', cx, h, zc, Math.PI / 2, dep + 0.9, 3.6, bw + 0.9, true);
+      for (const a of [a0 + 3.5, a1 - 3.5]) B.box(a - 0.5, h + 1.2, zc - 0.55, a + 0.5, h + 4.9, zc + 0.55, 'brick', { collide: false });
+      B.box(cx - 1.25, h + 2.6, zc - 1.25, cx + 1.25, h + 3.95, zc + 1.25, 'white', { collide: false });
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) B.box(cx + dx * 1.05 - 0.14, h + 3.95, zc + dz * 1.05 - 0.14, cx + dx * 1.05 + 0.14, h + 5.55, zc + dz * 1.05 + 0.14, 'white', { collide: false });
+      B.box(cx - 1.42, h + 5.55, zc - 1.42, cx + 1.42, h + 5.85, zc + 1.42, 'white', { collide: false });
+      B.instance('sch:cap', () => new THREE.ConeGeometry(1.95, 1.9, 4).rotateY(Math.PI / 4).translate(0, 0.95, 0), 'roofCopper', cx, h + 5.85, zc, 0, 1, 1, 1, true);
+      B.instance('sch:bell', () => new THREE.CylinderGeometry(0.22, 0.48, 0.72, 16, 1, true).translate(0, -0.36, 0), 'bronze', cx, h + 5.35, zc, 0, 1, 1, 1, false);
+      B.instance('sch:vane', () => new THREE.CylinderGeometry(0.03, 0.03, 1.3, 6).translate(0, 0.65, 0), 'iron', cx, h + 7.7, zc, 0, 1, 1, 1, false);
+      B.box(cx - 0.02, h + 8.3, zc - 0.55, cx + 0.02, h + 8.55, zc + 0.55, 'iron', { collide: false });
+      // the railings round the forecourt and the yard, a gate with stone posts, the flag; the yard behind: trees, a shelter, the pump
+      const rail = (xa, za, xb, zb2) => { const L = Math.hypot(xb - xa, zb2 - za), n2 = Math.max(1, Math.round(L / 1.9)), ax2 = Math.abs(xb - xa) > Math.abs(zb2 - za);
+        for (let k = 0; k <= n2; k++) { const t = k / n2; B.instance('sch:post', () => new THREE.BoxGeometry(0.06, 1.3, 0.06).translate(0, 0.65, 0), 'iron', xa + (xb - xa) * t, 0.15, za + (zb2 - za) * t, 0, 1, 1, 1, false); }
+        const lo = ax2 ? [Math.min(xa, xb), za - 0.03, Math.max(xa, xb), za + 0.03] : [xa - 0.03, Math.min(za, zb2), xa + 0.03, Math.max(za, zb2)];
+        for (const y of [0.4, 1.32]) B.box(lo[0], y, lo[1], lo[2], y + 0.05, lo[3], 'iron', { collide: false, cast: false });
+        for (let k = 0; k < n2 * 4; k++) { const t = (k + 0.5) / (n2 * 4); B.instance('sch:bar', () => new THREE.BoxGeometry(0.022, 0.92, 0.022).translate(0, 0.46, 0), 'iron', xa + (xb - xa) * t, 0.42, za + (zb2 - za) * t, 0, 1, 1, 1, false); }
+        B.phys.addBox(lo[0] - 0.05, 0, lo[1] - 0.05, lo[2] + 0.05, 1.35, lo[3] + 0.05, 'wall'); };
+      const zF = fc.at(cx, -0.35)[1], zB = cv.face > 0 ? z0 + 0.35 : z1 - 0.35, xL = x0 + 0.35, xR = x1 - 0.35;
+      rail(xL, zF, cx - 2.3, zF); rail(cx + 2.3, zF, xR, zF); rail(xL, zF, xL, zB); rail(xR, zF, xR, zB); rail(xL, zB, xR, zB);
+      for (const a of [cx - 2.55, cx + 2.55]) { const [px, pz] = fc.at(a, -0.35); B.box(px - 0.28, 0.15, pz - 0.28, px + 0.28, 1.75, pz + 0.28, 'ashlar', { tag: 'wall' }); B.instance('sch:ball', () => new THREE.SphereGeometry(0.2, 12, 8).translate(0, 0.2, 0), 'ashlar', px, 1.75, pz, 0, 1, 1, 1, true); }
+      { const [fx2, fz2] = fc.at(a0 + 2.5, -1.9); out.flag = { x: fx2, z: fz2, h: 9.5, w: 2.4, kind: 'nation' }; }   // (the caller hangs it and gives the pole its body)
+      const yd = (d) => fc.at(cx, d)[1], yz0 = yd(-SET - dep - 2), yz1 = zB;
+      for (const [a, zz] of [[x0 + 4, yz0 + (yz1 - yz0) * 0.35], [x1 - 4, yz0 + (yz1 - yz0) * 0.35], [x0 + 4, yz0 + (yz1 - yz0) * 0.85], [x1 - 4, yz0 + (yz1 - yz0) * 0.85]]) tree(a, zz, 1.05);
+      { const sz2 = yz0 + (yz1 - yz0) * 0.6, s0 = Math.min(sz2 - 2, sz2 + 2), s1 = Math.max(sz2 - 2, sz2 + 2);   // the shelter where they eat on a wet day
+        B.box(cx - 6, 2.6, s0, cx + 6, 2.75, s1, 'roofSlate', { collide: false }); for (const a of [cx - 5.8, cx - 2, cx + 2, cx + 5.8]) for (const zz of [s0 + 0.2, s1 - 0.2]) B.box(a - 0.1, 0.15, zz - 0.1, a + 0.1, 2.6, zz + 0.1, 'woodDark', { tag: 'post' });
+        B.instance('tk:bench', P.bench, 'woodDark', cx - 3, 0.15, (s0 + s1) / 2, 0, 1, 1, 1, true); B.instance('tk:bench', P.bench, 'woodDark', cx + 3, 0.15, (s0 + s1) / 2, 0, 1, 1, 1, true); }
+      { const [px, pz] = fc.at(a1 + 1.8, -SET - dep - 3); B.box(px - 0.15, 0.15, pz - 0.15, px + 0.15, 1.4, pz + 0.15, 'iron', { tag: 'post' }); B.box(px - 0.05, 1.1, pz, px + 0.05, 1.16, pz + 0.5, 'iron', { collide: false }); B.box(px - 0.4, 0.15, pz - 0.4, px + 0.4, 0.2, pz + 0.4, 'ashlar', { collide: false, cast: false }); }
+      // hopscotch chalked on the yard
+      for (let k = 0; k < 8; k++) { const [hx, hz] = fc.at(cx - 9 + (k === 3 || k === 6 ? -0.3 : k === 4 || k === 7 ? 0.3 : 0), -SET - dep - 4 - k * 0.6); B.box(hx - 0.28, 0.151, hz - 0.28, hx + 0.28, 0.156, hz + 0.28, 'white', { collide: false, cast: false }); }
+      spot(cv.label, cv.sub, 'school', cv.key, cx, -SET + 2.2);
+      (out.clear ||= []).push({ x: cx, z: fz, r: 9 });
       return;
     }
     const h = cv.kind === 'statehouse' ? 14 : cv.kind === 'church' ? 11 : cv.kind === 'station' ? 9 : 10;

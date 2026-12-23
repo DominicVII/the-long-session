@@ -10,7 +10,7 @@ const BI = Object.fromEntries(BONES.map((b, i) => [b, i]));
 export function unpackLook(a) {
   if (!a) a = [];
 // women wear women's dress (blouse and skirt), men wear men's (a suit); never mixed
-  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null };
+  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0 };
 }
 
 // Random look for generated extras
@@ -141,7 +141,7 @@ const mixC = (a, b, t) => a.clone().lerp(b, t);
 export function characterGeometry(lookArr, opts = {}) {
   const L = unpackLook(lookArr);
   const D = clamp(opts.detail ?? 0, 0, 2) | 0, R = (...v) => v[D], od = (n) => Math.max(1, Math.round(n / [1, 2, 4][D]));
-  const sc = clamp(L.height, 1.45, 2.08) / 1.78;
+  const sc = clamp(L.height, L.child ? 1.12 : 1.45, 2.08) / 1.78;   // a child may be shorter than any grown person
   const bw = clamp(L.build, 0.8, 1.3);
   const fem = L.fem;
   const r = rng(opts.seed ?? 7);
@@ -152,7 +152,7 @@ export function characterGeometry(lookArr, opts = {}) {
   const skin = C(L.skin), suit = C(L.wear === 'shirt_vest' || L.wear === 'shirt_sleeves' ? L.shirt : L.suit), shirt = C(L.shirt), trou = C(casual || L.wear === 'blouse_skirt' ? (L.trou ?? L.suit) : L.suit);
   let hair = C(L.hair); hair = mixC(hair, C(0xb9b6b0), smooth(0.5, 0.95, L.age) * 0.85);
   const tie = C(opts.tie ?? 0x6b3fa0), vest = L.wear === 'shirt_vest' ? trou : mixC(suit, C(0x000000), 0.25), lapel = mixC(suit, C(0x000000), 0.18);
-  const shoe = C(r() < 0.5 ? 0x15110e : 0x2b1b12), lip = mixC(skin, C(fem ? 0x9a3c3e : 0x8e4a44), fem ? 0.7 : 0.55), skinDark = mixC(skin, C(0x000000), 0.35);
+  const shoe = C(r() < 0.5 ? 0x15110e : 0x2b1b12), lip = mixC(skin, C(fem && !L.child ? 0x9a3c3e : 0x8e4a44), fem && !L.child ? 0.7 : L.child ? 0.4 : 0.55), skinDark = mixC(skin, C(0x000000), 0.35);
   const stock = fem ? mixC(skin, C(0x1e1a1a), 0.45) : trou;
   const eye = C(L.eye), white = C(0xf2efe8), dark = C(0x0d0b0a), mouth = C(0x3a1716);
   const browC = mixC(hair, C(0x000000), 0.2);
@@ -948,7 +948,8 @@ export function buildCharacter(lookArr, opts = {}) {
   mesh.add(bones.root);
   const skel = new THREE.Skeleton(list);
   mesh.bind(skel);
-  bones.head.scale.setScalar(1.07);
+  // a child's head is large for the body: the smaller the child, the larger, as it is
+  bones.head.scale.setScalar(1.07 * (L.child ? 1 + 0.24 * clamp((1.62 - L.height) / 0.42, 0, 1) : 1));
   mesh.castShadow = true; mesh.receiveShadow = true;
   mesh.frustumCulled = true;
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9 * sc, 0), 1.35 * sc);

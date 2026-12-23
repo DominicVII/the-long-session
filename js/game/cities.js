@@ -29,6 +29,7 @@ export function buildCity(G, n) {
     { block: `${mid},${hj - 1}`, kind: 'statehouse', key: 'statehouse:' + n, label: `The State House of ${n}`, sign: `STATE HOUSE \u00b7 ${n.toUpperCase()}`, face: 1, sub: 'The governor, the legislature, the state\u2019s own business' },
     { block: `${mid},${hj}`, kind: 'square', label: `${n} Square` },
     { block: `0,${hj}`, kind: 'station', key: 'station:' + n, label: `${n} Station`, sign: `${n.toUpperCase()} STATION`, face: -1, sub: 'Trains to Esopus and every capital' },
+    { block: `${cols - 1},${hj}`, kind: 'school', key: 'school:' + n, label: `The ${n} Common School`, sign: `${n.toUpperCase()} COMMON SCHOOL`, face: -1, sub: 'Classes nine till three, Monday to Friday' },
     { block: `${cols - 1},${hj - 1}`, kind: 'church', key: 'church:' + n, label: st.creed === 'kerk' ? 'The Grote Kerk' : st.creed === 'latin' ? 'St. Mary\u2019s' : 'The meeting house', face: 1, sub: 'Open' },
   ];
   const B = new Builder(G.phys, G.M);
