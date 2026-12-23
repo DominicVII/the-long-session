@@ -4,7 +4,8 @@
 // Standing for an office needs what the original asked of it (approval, standing, funds, terms served), and the
 // law decides term limits; yours are as you left them (the limit on the chair abolished). Every seat in the
 // Republic has a named holder from your record, and when a race changes hands, the register changes with it.
-import { pickFor } from './folk.js';
+import { pickFor, poolOf } from './folk.js';
+import { billFold } from './billtext.js';
 import { callingGoals } from './whoever.js';
 import { el, clamp, rng, lastName, bus } from '../util.js';
 import { h2, kick, p, acts, btn } from '../ui/ui.js';
@@ -104,8 +105,21 @@ export function officeGoals(G, s) {
 
 // a governor's acts: what the state legislature sent up this week
 function stateActs(G, s) {
-  const r = rng('state' + s.day), st = s.officeState, what = [['the levees on the river', 'Levee'], ['the county roads', 'Roads'], ['the schools in the valley', 'Schools'], ['the state militia', 'Militia'], ['market licences', 'Markets'], ['the hospitals', 'Hospitals']];
-  return [0, 1].map((i) => { const [d, w] = r.pick(what); return { id: 's' + s.day + i, title: `${st} ${w} ${r.pick(['Act', 'Relief Act', 'Authorization'])}`, about: d, cost: Math.round(100 + r() * 500), lean: Math.round((r() - 0.5) * 60) }; });
+  const r = rng('state' + s.day), st = s.officeState;
+  // the General Assembly's bills: what a state can do for itself, written out as bills, carried by people of the state
+  const what = [
+    ['the levees on the river', 'Levee', 'the rivers', (c) => [`${c(8, 40)} miles of state levee raised and kept by the counties, at the State\u2019s cost`, `a County River Warden in each county on the river, paid ${c(1, 3)} guilders a day`, 'no new building below the high-water mark of the last flood']],
+    ['the county roads', 'Roads', 'the roads', (c) => [`${c(20, 90)} miles of county road graded and metalled before the winter`, 'a road tax of one day\u2019s labour a year, or its value in money', 'the work let by sealed bid in each county']],
+    ['the schools in the valley', 'Schools', 'the schools', (c) => [`a schoolhouse within ${c(2, 5)} miles of every child in the State`, `teachers paid not less than ${c(18, 30)} guilders a month`, 'the school year fixed at six months, beginning after the harvest']],
+    ['the state militia', 'Militia', 'the militia', (c) => [`the State militia mustered ${c(2, 4)} times a year`, 'the officers elected by the companies and commissioned by the Governor', 'the arsenal at the capital put under a keeper answerable to the Assembly']],
+    ['market licences', 'Markets', 'commerce', (c) => [`a licence of ${c(2, 9)} guilders a year for every stall on a public market`, 'weights and measures inspected twice a year', 'the licence money paid to the town where the market stands']],
+    ['the hospitals', 'Hospitals', 'the public health', (c) => [`a county hospital of not less than ${c(12, 40)} beds in each county seat`, 'the poor treated without charge on a magistrate\u2019s order', 'a State Board of Health to inspect wells and dairies']],
+  ];
+  let pool = []; try { pool = poolOf(G, st) || []; } catch (e) { }
+  const nm = (i) => (pool.length ? pool[Math.floor(r() * pool.length)] : null) || `${r.pick(G.seed.namePool?.first || ['Anna'])} ${r.pick(G.seed.namePool?.last || ['Visser'])}`;
+  return [0, 1].map((i) => { const [d, w, dom, cl] = r.pick(what), c = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1)), cost = Math.round(100 + r() * 500), sp = nm(i);
+    return { id: 100 + (s.day * 2 + i) % 900, stateLeg: true, state: st, title: `${st} ${w} ${r.pick(['Act', 'Relief Act', 'Authorization'])}`, about: d, domain: dom, cost, lean: Math.round((r() - 0.5) * 60),
+      sponsor: typeof sp === 'string' ? sp : sp.name || String(sp), clauses: cl(c), why: r.pick([`The members from the river counties have pressed for it since the spring.`, `It came to the Assembly by petition, with ${c(400, 3000)} names.`, `The county commissioners asked for it at their convention.`]), introDay: Math.max(1, s.day - c(3, 12)), house: [c(40, 70), c(10, 40)] }; });
 }
 
 // the head of state, when it is not you, signs what reaches their desk
@@ -238,7 +252,7 @@ export async function governorDesk(G) {
   if (!s.stateDesk?.length) { G.ui.toast('Nothing from the state legislature waits on you today.'); return true; }
   while (s.stateDesk.length) {
     const a = s.stateDesk[0];
-    const k = await G.ui.sheet((doc, done) => { doc.append(kick(`Governor of ${s.officeState}`), h2(`The ${a.title}`), p(`It concerns ${a.about}. It would cost the state \u00a4${a.cost}.`), p(a.lean > 0 ? 'The towns want it. The treasury men do not.' : 'The treasury men want it. The towns are not sure.'), acts(btn('Sign it', () => done('s'), 'primary'), btn('Veto it', () => done('v')), btn('Later', () => done(null)))); });
+    const k = await G.ui.sheet((doc, done) => { doc.append(kick(`Governor of ${s.officeState}`), h2(`The ${a.title}`), p(`It concerns ${a.about}. It would cost the state \u00a4${a.cost}.${a.sponsor ? ` Carried in the Assembly by ${a.sponsor}${a.house ? `, passed ${a.house[0]} to ${a.house[1]}` : ''}.` : ''}`), ...(a.clauses ? [billFold(G, a, { small: true, label: 'Read the bill' })] : []), p(a.lean > 0 ? 'The towns want it. The treasury men do not.' : 'The treasury men want it. The towns are not sure.'), acts(btn('Sign it', () => done('s'), 'primary'), btn('Veto it', () => done('v')), btn('Later', () => done(null)))); });
     if (!k) return true;
     s.stateDesk.shift(); const st = (G.seed.states || []).find((x) => x.n === s.officeState);
     if (k === 's') { C.nudge('approval', a.lean > 0 ? 1.2 : -0.4, 0, 100); if (st) st.unrest = Math.max(0, (st.unrest || 0) - 1.5); C.note(`Signed the ${a.title}.`); }

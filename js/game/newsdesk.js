@@ -48,6 +48,12 @@ export function panelOf(G) {
 }
 
 // ------------------------------------------------------------------ what they argue about, from the record
+// how the panel speaks of whoever governs, or of the member: always in the third person, by title
+function refOf(G) {
+  const s = G.career.s, YN = G.seed.you?.name || 'the member', form = G.seed.nation?.form;
+  if (s.office === 'sov' || s.office === 'pres') return form === 'monarchy' ? 'the Sovereign, or the Crown\u2019s government' : `the ${G.headTitle || 'President'}, or the ${G.headTitle || 'President'}\u2019s government`;
+  return `${YN} (by name, or as \u201cthe member for ${G.seed.you?.state || 'their district'}\u201d)`;
+}
 function govSide(G) { const you = G.seed.you || {}, govP = G.career.s.headParty || G.seed.head?.party; return G.isHead ? 1 : govP && you.party ? (govP === you.party ? 1 : -1) : 0; }
 export function topicsOf(G) {
   const C = G.career, s = C.s, T = [], you = G.seed.you || {}, YN = you.name || 'the member', yl = lastName(YN);
@@ -131,6 +137,13 @@ function speakerOf(G, k) { if (k === 'anchor') { const a = G.career.s.anchor; re
 function advance(G) {
   const S = B.seg; if (!S) return;
   B.i++;
+  // watching, the panel stays on the story until you ask for the next one: more of the argument goes in before the anchor's close
+  if (B.watching && B.i === S.turns.length - 1 && S.topic.k !== 'none' && (S.ext || 0) < 40) {
+    S.ext = (S.ext || 0) + 1;
+    const more = makeSegment(G, S.topic, rng('seg+:' + G.career.s.day + ':' + B.topicI + ':' + S.ext)).turns.slice(1, -1);
+    more.unshift({ who: 'anchor', text: pick(rng('seg-a' + S.ext), ['Stay on this a moment.', 'Before we go on\u2014', 'I want to come back to something.', 'Let me push you on that.', 'We have a little more time on this.']) });
+    S.turns.splice(S.turns.length - 1, 0, ...more);
+  }
   if (B.i >= S.turns.length) { nextSegment(G); return; }
   const tn = S.turns[B.i], sp = speakerOf(G, tn.who), gen = B.gen;
   const start = (text) => {
@@ -146,7 +159,7 @@ function advance(G) {
   if (B.watching && L?.up && !L.busy && tn.who !== 'anchor') {
     const prevT = B.line ? `${B.line.sp.name} (${B.line.sp.outlet}) just said: "${B.line.text}"` : '';
     const n = { id: 'tv:' + sp.k, name: sp.name, title: `political commentator for ${sp.outlet}`, fem: sp.fem, p: { name: sp.name, role: `Political commentator for ${sp.outlet}`, outlet: sp.outlet, lines: { i: sp.style } },
-      _ctx: `You are live on the evening news panel, at the desk with the other commentators (${panelOf(G).filter((p) => p.k !== sp.k).map((p) => p.name + ' of ' + p.outlet).join(', ')}), arguing about the news. You talk over each other; it is heated but you are professionals.` };
+      _ctx: `You are live on the evening news panel, at the desk with the other commentators (${panelOf(G).filter((p) => p.k !== sp.k).map((p) => p.name + ' of ' + p.outlet).join(', ')}), arguing about the news. You talk over each other; it is heated but you are professionals. You speak to one another and to the audience at home, never to ${refOf(G)} directly: never call them \"you\"; speak of them in the third person, as ${refOf(G)}.` };
     const fb = tn.text;
     const k = stakeOf(G, sp);
     L.line(n, `The topic: ${S.topic.title}. What is known: ${S.topic.facts}\n${prevT}\nWHAT YOU HAVE RIDING ON IT: you are from ${k.home}; ${k.own}. You have a history with ${k.foe}, ${k.grudge}. You are not a neutral analyst: you argue for your side and your own interest, the way a person with something to lose does. When the facts are against you, you do what people do: change the subject to where your side looks better, question the other's motives or record, concede a small point to keep the big one. When they are with you, you press with a specific number or name from what is known. Never summarise both sides, never sound wise or balanced, and never use stock phrases (no 'follow the money', 'at the end of the day', 'the reality is', 'it's important to note', 'let's be clear', 'make no mistake', 'the American people'). Say your piece in one or two short spoken sentences, as you would actually say them on air, in your paper's view (${sp.style}). ${tn.over ? 'You are cutting in before they finish.' : ''} No stage directions.`, fb, null, 9000, 70)
@@ -289,6 +302,7 @@ export function watchNews(G) {
     el('div', { style: { font: '600 11px system-ui', letterSpacing: '.14em', color: '#c9a45c', alignSelf: 'center', marginRight: '8px' } }, 'THE EVENING REPORT \u00b7 LIVE'),
     el('button', { type: 'button', class: 'btn small', onclick: () => { G.voices?.stop?.(); nextSegment(G); } }, 'Next story'),
     el('button', { type: 'button', class: 'btn small', onclick: () => import('../ui/papers.js').then((m) => { stopNews(G); m.openPapers(G); }) }, 'The papers (N)'),
+    el('button', { type: 'button', class: 'btn small', onclick: () => import('./pong.js').then((m) => { stopNews(G); m.tvScene(G); }) }, 'The League channel'),
     el('button', { type: 'button', class: 'btn small', onclick: () => stopNews(G) }, 'Leave (Esc)'));
   box.append(tv, cap, bar); document.body.append(box);
   box.tabIndex = -1; box.focus();

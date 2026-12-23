@@ -3,6 +3,7 @@
 // through the business on the President's desk. What they say is built from the day's real matter (the bill and
 // its clauses, the acts lately signed, the treasury, the count, the events), it goes in order like a real
 // proceeding, and when the model is running they say it in their own words, but on the matter, not small talk.
+import * as CM from './committees.js';
 import { rng, bus, dateOf, lastName, fmtTime } from '../util.js';
 import { fit, REALMS } from './state.js';
 import { randomLook } from '../actors/rig.js';
@@ -23,7 +24,7 @@ const SIT = {
   exec: [[9, 11.5], [14, 15.5]],
   cabinet: [[9, 11.5], [14, 15.5]],
 };
-export function sitting(G, room) { const h = hour(G); return (SIT[room] || []).some(([a, b]) => h >= a && h < b); }
+export function sitting(G, room) { if (G.career.s.weekend) return false; const h = hour(G); return (SIT[room] || []).some(([a, b]) => h >= a && h < b); }
 
 // ------------------------------------------------------------------ the High Court's docket
 const Q_OF = [
@@ -78,12 +79,12 @@ function courtBeats(G, people, k) {
 
 // ------------------------------------------------------------------ the committee's hearing on the bill
 function committeeBeats(G, people, k) {
-  const s = G.career.s, b = (!s.bill?.stage || s.bill.stage === 'committee' ? s.bill : (s.hopper || [])[0] || s.bill) || {}, r = rng('cmte:' + s.day + ':' + k), H = G.career.house;
+  const SIT = CM.now(G), s = G.career.s, b = SIT ? (SIT.bill || { title: `oversight of ${SIT.c.field}`, oversight: true, clauses: [], domain: SIT.c.field }) : (!s.bill?.stage || s.bill.stage === 'committee' ? s.bill : (s.hopper || [])[0] || s.bill) || {}, r = rng('cmte:' + s.day + ':' + k), H = G.career.house, CT = SIT ? `The Committee on ${SIT.c.t}` : 'The committee';
   const cl = b.clauses || [], W = people.witness?.[0], wN = W ? (W.p?.name || W.name) : 'the witness', wT = W?.p?.role || 'for the department';
   const mem = people.member || [], st = (n) => (H && n.p?.id != null ? H.stance(n.p.id) : null);
   const where = (n) => n?.p?.state ? `the Member from ${n.p.state}` : 'the Member';
   const B = [];
-  B.push(['chair', `The committee will come to order. We continue the hearing on the ${b.title}. The witness, ${wN}, is still under oath.`]);
+  B.push(['chair', b.oversight ? `${CT} will come to order. This is an oversight hearing on ${SIT.c.field}. The witness${W ? ', ' + wN + ',' : ''} is under oath.` : `${CT} will come to order. We continue the hearing on the ${b.title}. The witness${W ? ', ' + wN + ',' : ''} is still under oath.`]);
   B.push(['witness', `Thank you, Chair. The ${b.title} does ${['nothing', 'one thing', 'two things', 'three things', 'four things', 'five things', 'six things'][cl.length] || cl.length + ' things'}. ${cl[0] ? cap(cl[0]) + '. ' : ''}${cl[1] ? cap(cl[1]) + '. ' : ''}The department\u2019s estimate of the cost is ${b.cost ?? 'in my written statement'}.`]);
   for (let i = 0; i < Math.min(3, mem.length || 2); i++) {
     const m = mem[i], v = m ? st(m) : null, hostile = v === 'n' || (v == null && r() < 0.5), key = `m${i}`;
@@ -99,13 +100,13 @@ function committeeBeats(G, people, k) {
     }
   }
   const mine = ['house', 'senate'].includes(s.office) && (G.proceedings?.watching === 'committee' ? G.proceedings.member : G.proceedings?.room === 'committee');
-  const inCmte = !b.stage || b.stage === 'committee', lastDay = !b.stage || (b.stage === 'committee' && b.stageDay >= (b.plan?.committee || 0));
+  const inCmte = !b.oversight && (!b.stage || b.stage === 'committee'), lastDay = !b.stage || (b.stage === 'committee' && b.stageDay >= (b.plan?.committee || 0));
   if (mine && inCmte && (s.cmteAsked !== s.day || (lastDay && s.cmteDay !== s.day))) {
     if (s.cmteAsked !== s.day) B.splice(Math.min(B.length, 5), 0, ['chair', `The Chair recognizes the ${s.office === 'senate' ? 'Senator' : 'Member'} from ${s.officeState || G.seed.you.state || 'the floor'}, ${G.seed.you.name}, for five minutes.`], ['YOU', '']);
     if (lastDay && s.cmteDay !== s.day) B.push(['chair', `The question is on ordering the ${b.title} reported favourably to the ${s.office === 'senate' ? 'Senate' : 'House'}. The clerk will call the roll.`], ['VOTE', '']);
   }
   B.push(['chair', `Without objection, the witness\u2019s full statement will be entered into the record. The committee stands in recess for ten minutes.`]);
-  return { title: `Hearing on the ${b.title}`, about: `The committee is taking testimony on the ${b.title} (${cl.slice(0, 3).join('; ')}), sponsored by ${b.sponsor || 'its sponsor'}. ${wN} is the witness.`, beats: B };
+  return { title: b.oversight ? `${CT}: oversight hearing` : `${SIT ? SIT.c.t + ': h' : 'H'}earing on the ${b.title}`, about: `The committee is taking testimony on the ${b.title} (${cl.slice(0, 3).join('; ')}), sponsored by ${b.sponsor || 'its sponsor'}. ${wN} is the witness.`, beats: B };
 }
 
 // ------------------------------------------------------------------ debate in the Senate, and on the House floor

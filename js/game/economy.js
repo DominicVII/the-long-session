@@ -15,6 +15,7 @@
 //   out-of-work pay      -> rises by itself when jobs are lost, so the shops do not fall as far
 // Nothing here is scripted: a storm on a harvest day, a cold war with the Reach or a relief act ripples through
 // all of it, and you can read the chain back on the Economy page and hear it from the people in the street.
+import { statOf, powerOver } from './fiscal.js';
 import { el, clamp, rng, bus } from '../util.js';
 import { graph } from './market.js';
 const TOWN = {}; import('./town.js').then((m) => { TOWN.view = m.townView; }).catch(() => { });
@@ -85,16 +86,22 @@ function fiscalDefaults(E, s) {
 function applyLaw(G, E, st, quiet) {
   if (!st?.title || !/carried|signed|law/.test(st.fate || '') || E.laws[st.title]) return;
   const text = st.title + ' ' + (st.text?.domain || '');
-  const hits = [];
+  let hits = [];
   // a bill drawn from the lawbook carries what it does with it; older bills are read from their title
   const own = G.career.s.billFx?.[st.title];
   const table = own ? [[/./, own.fx || {}, own.does, own.gov]] : LAWS;
+  // the act's schedule of rates and appropriations: the levers move to what the law now says
+  if (own?.fisc) { const st = statOf(E), done = [];
+    for (const [k, d] of Object.entries(own.fisc)) { const L = LEVERS[k]; if (!L) continue; const was = E[k] ?? 0; E[k] = +clamp(was + d, L.lo, L.hi).toFixed(3); st[k] = E[k]; done.push(`${L.t.toLowerCase()} from ${L.show(was)} to ${L.show(E[k])}`); }
+    if (done.length) hits.push('moves ' + done.join(', '));
+  }
   for (const [re, eff, word, gov] of table) if (re.test(text)) {
     for (const [k, v] of Object.entries(eff)) { if (k === '_all') { for (const x of Object.values(E.sec)) x.cap *= 1 + v; } else if (E.sec[k]) E.sec[k].cap = clamp(E.sec[k].cap * (1 + v), 0.5, 2); }
     if (gov) { if (gov.breadAid) E.breadAid = clamp(E.breadAid + gov.breadAid, 0, 0.5); if (gov.army) E.army += gov.army; if (gov.relief) E.relief += gov.relief; if (gov.trust) E.conf = clamp(E.conf + gov.trust, 0, 1); }
     hits.push(word);
   }
   E.laws[st.title] = st.day || 1;
+  hits = hits.filter(Boolean);
   if (hits.length && !quiet) E.why.unshift({ d: G.career.s.day, t: `The ${st.title} is law: it ${hits.join(' and ')}.` });
 }
 
@@ -359,14 +366,14 @@ export function economyView(G, b, redraw) {
   if (!steer) b.append(el('p', { style: { opacity: 0.75, fontSize: '13px' } }, 'These are set by the head of the government. You can move them only through the laws you carry and the votes you win.'));
   else b.append(el('p', { style: { opacity: 0.75, fontSize: '13px' } }, 'Move the levers to draw up a budget. Nothing changes until you put it in force: first the Treasury runs it forward four weeks beside the present course, so you can see what it will do.'));
   for (const [k, L] of Object.entries(LEVERS)) {
-    const v = E[k] ?? 0, dv = D ? D[k] ?? v : v, set = (nv) => { D[k] = +clamp(nv, L.lo, L.hi).toFixed(3); redraw(); };
+    const P = steer ? powerOver(G, k) : { can: false }, v = E[k] ?? 0, dv = D ? D[k] ?? v : v, set = (nv) => { D[k] = +clamp(nv, Math.max(L.lo, P.lo ?? L.lo), Math.min(L.hi, P.hi ?? L.hi)).toFixed(3); redraw(); };
     b.append(el('div', { style: { padding: '6px 0', borderBottom: '1px solid rgba(255,255,255,.06)' } },
       el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' } }, el('span', null, L.t),
         el('span', { style: { display: 'flex', gap: '6px', alignItems: 'center' } },
-          steer ? el('button', { class: 'btn small', onclick: () => set(dv - L.step) }, '\u2212') : null,
+          P.can ? el('button', { class: 'btn small', onclick: () => set(dv - L.step) }, '\u2212') : null,
           el('b', { style: { color: Math.abs(dv - v) > 1e-6 ? '#e8c56a' : '' } }, Math.abs(dv - v) > 1e-6 ? `${L.show(v)} \u2192 ${L.show(dv)}` : L.show(v)),
-          steer ? el('button', { class: 'btn small', onclick: () => set(dv + L.step) }, '+') : null)),
-      el('div', { style: { fontSize: '12px', opacity: 0.65 } }, L.what)));
+          P.can ? el('button', { class: 'btn small', onclick: () => set(dv + L.step) }, '+') : null)),
+      el('div', { style: { fontSize: '12px', opacity: 0.65 } }, L.what), steer && P.why ? el('div', { style: { fontSize: '11.5px', color: P.can ? 'var(--dim)' : '#d9a066', marginTop: '2px' } }, P.why) : null));
   }
   if (steer) b.append(el('div', { style: { padding: '6px 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' } },
     el('span', null, 'Meet a deficit with'),
