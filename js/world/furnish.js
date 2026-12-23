@@ -309,7 +309,7 @@ export function furnishResidence(B, Y0) {
   B.box(229.86, 1.2, -39.0, 229.9, 2.4, -37.8, 'giltSoft', { collide: false, cast: false }); B.box(229.8, 1.27, -38.93, 229.86, 2.33, -37.87, 'mirror', { collide: false, cast: false });
   I('vase', 'white', 229.55, Y0 + 0.9, -37.9, 0, 0.6, false);
   B.box(220.42, Y0, -41.5, 220.98, Y0 + 0.6, -40.9, 'woodDark'); B.light(220.7, 0.9, -41.2, 0xffd6a0, 2, 3, 'home');
-  B.instance('chair', G.chair, 'leather', 228.6, Y0, -36.0, Math.PI * 0.8);
+  B.instance('chair', G.chair, 'leather', 229.1, Y0, -41.0, -Math.PI * 0.75); P.addCyl(229.1, -41.0, 0.35, Y0, Y0 + 0.9, 'chair');
   // the kitchen: an icebox, the kettle on the stove, pots on a rail, plates on a rack, fruit on the table
   B.box(241.2, Y0, -36.6, 241.9, Y0 + 1.45, -35.3, 'white'); B.box(241.17, Y0 + 0.8, -36.5, 241.2, Y0 + 0.84, -36.3, 'silver', { collide: false, cast: false });
   I('kettle', 'iron', 235.0, Y0 + 0.97, -41.1, 0, 1, false);
