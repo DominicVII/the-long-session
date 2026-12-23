@@ -635,6 +635,8 @@ export function buildCity(B, M) {
         { block: '2,5', kind: 'agency', key: 'agency:power', label: 'Esopus Power & Light', sign: 'ESOPUS POWER & LIGHT', face: -1, sub: 'The power company', agencies: ['the power company'] },
         { block: '0,5', kind: 'square', label: 'Kings Bend Square' },
         { block: '3,4', kind: 'church', key: 'church:willibrord', label: "St. Willibrord's", sign: "ST. WILLIBRORD'S", face: 1, sub: 'Mass at seven and at noon' },
+        { block: '1,6', kind: 'stadium', key: 'stadium:esopus', label: 'Kings Bend Ground', sign: 'KINGS BEND GROUND', face: 1, sub: 'The home of the Nieuw Oranje Kings; rallies and meetings when the League is away' },
+        { block: '2,6', kind: 'cinema', key: 'cinema:rex', label: 'Cinema Rex', sign: 'CINEMA REX', face: 1, sub: 'Kings Bend Pictures: a new picture every week' },
         { block: '3,5', kind: 'station', key: 'station:esopus', label: 'Esopus Union Station', sign: 'UNION STATION', face: -1, sub: 'Trains to every state capital in the Republic' },
       ];
       const T = [
@@ -643,7 +645,7 @@ export function buildCity(B, M) {
         buildTown(B, M, { name: 'Esopus North', style: 'dutch_gable', seed: 543, xs: [884, 940, 986], zs: [-250, -200, -150, -100, -50], main: -50, floors: [2, 4] }),
         buildTown(B, M, { name: 'Esopus Heights', style: 'dutch_gable', seed: 544, xs: [1000, 1066], zs: [-250, -180], floors: [2, 3] }),
       ];
-      out.towns = T; out.agencies = {};
+      out.towns = T; out.agencies = {}; out.stadium = T.find((t) => t.stadium)?.stadium || null;
       for (const t of T) for (const tr of t.trees) out.trees.push({ x: tr.x, y: tr.y, z: tr.z, s: (tr.s || 1) * (tr.street ? 0.85 : 1), kind: tr.street ? 2 + (Math.abs(Math.round(tr.x + tr.z)) % 2) : undefined });
       for (const t of T) { for (const sp of t.spots) B.spot({ ...sp, room: 'district' }); Object.assign(out.agencies, t.pois); out.traffic.push(...t.traffic.slice(0, 3)); t.lamps.forEach((l, k) => { if (k % 2 === 0) B.light(l.x, 3.6, l.z, 0xffcf8a, 16, 15, 'street'); }); }
       for (const c of civic) if (c.agencies) for (const a of c.agencies) out.agencies[a] = { ...(out.agencies[c.key] || {}), key: c.key, label: c.label };

@@ -126,7 +126,7 @@ export class LiveTalk {
     if (p.party && seed.parties?.[p.party]?.name) out.push(`Party: ${seed.parties[p.party].name}.`);
     if (p.state) out.push(`Home: ${p.state}${p.dist ? ', ' + p.dist : ''}.`);
     // where they are from is who they are: their stake in things comes from there, and they speak for nowhere else
-    { const home = p.state || (n.wset === 'esopus' || /Esopus/.test(p.role || n.title || '') ? 'Nieuw Oranje' : null), st = home && (seed.states || []).find((x) => x.n === home);
+    { const home = p.state || n.former?.state || (n.wset === 'esopus' || /Esopus/.test(p.role || n.title || '') ? 'Nieuw Oranje' : null), st = home && (seed.states || []).find((x) => x.n === home);
       const job = n.job?.trade ? `${n.job.trade} at ${n.job.place}` : (p.role || n.title || '');
       if (home) out.push(`Your stake: you are from ${home}${st?.note ? ` (${st.note})` : ''}${st ? `; it is ${st.unrest > 30 ? 'restless' : st.unrest > 15 ? 'uneasy' : 'settled'} and leans ${st.lean > 10 ? 'toward the Federation' : st.lean < -10 ? 'against the capital' : 'neither way'}` : ''}. ${job ? `Your living: ${job}. ` : ''}${p.kin?.kids ? 'You have children to think of. ' : ''}Every question touches you through these: your state's trades and towns, your work, your family. When you speak for anyone it is for ${home}, your own people and yourself. You never claim to come from, or to speak for, any other state or town.`); }
     if (p.creed) out.push(`Creed: ${p.creed}.`);
@@ -153,7 +153,8 @@ export class LiveTalk {
     const realms = Object.entries(s.realms || {}).map(([k, v]) => `${REALMS[k] || k} ${v > 30 ? 'friendly' : v < -30 ? 'hostile' : 'wary'}`).join(', '); if (realms) out.push(`Foreign powers: ${realms}.`);
     { const hd = dateOf(s.day, G.seed.clock.year0 || 1812).holiday; if (hd) out.push(`Today is ${hd.name}, ${hd.full}${hd.k === 'taylor' ? ': the birthday of Dominic Zachary Taylor, the First Consul, a national holiday. The national standard and the crimson Nieuw Oranje VII banner fly from every pole and hang in every room, and wreaths are laid at his bronze. He is honored as a man under God, not as God' : ''}. You know it is today and it colors your mood and what you talk about.`); }
     out.push(`Today: day ${s.day}, ${C.time()}, weather ${G.sky?.label || 'fair'}. Approval of ${you} is ${Math.round(s.approval)} percent. Bread costs ${Number(s.bread).toFixed(2)}.`);
-    try { const lb = G.league?.brief?.(G, n.p?.state || (n.wset === 'esopus' ? 'Nieuw Oranje' : null)); if (lb) out.push(lb); } catch (e) { }
+    try { const lb = G.league?.brief?.(G, n.p?.state || n.former?.state || (n.wset === 'esopus' ? 'Nieuw Oranje' : null)); if (lb) out.push(lb); } catch (e) { }
+    try { const W = s.world; if (W?.greatest?.vote) out.push(`The House votes on day ${W.greatest.vote} on who joins the hall of the Greatest; the nominees are ${W.greatest.nom.map((x) => x.name).join(', ')}. You may have a view.`); const lg = W?.greatest?.list?.at(-1); if (lg && s.day - lg.day < 20) out.push(`${lg.name} was chosen for the Greatest on day ${lg.day}.`); if (n.p?.lines?.promo) out.push(`About you: ${n.p.lines.promo}`); const gt = G.gather?.nowAt?.(G); if (gt) out.push(`Right now: ${gt.t || gt.kind} at ${gt.where}.`); } catch (e) { }
     if (ECO.brief) try { const eb = ECO.brief(G); if (eb) out.push(eb); } catch (e) { }
     const b = s.bill; if (b) {
       const st = n.id != null ? C.house.stance(n.id) : null, res = s.whip.result;

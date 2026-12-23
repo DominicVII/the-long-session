@@ -343,7 +343,8 @@ export async function riteScene(G) {
 
 export function relicsFor(G, room) {
   const map = { govoffice: 'office', visit: 'district' };
-  return (G.seed.relics || []).map((r, i) => ({ ...r, i })).filter(r => (map[r.room] || r.room) === room);
+  let made = []; try { made = G.emergent?.madeRelics?.(G) || []; } catch (e) { }
+  return [...(G.seed.relics || []).map((r, i) => ({ ...r, i })), ...made].filter(r => (map[r.room] || r.room) === room);
 }
 export async function relicScene(G, spot) {
   const { career: C } = G, s = C.s, list = relicsFor(G, spot.room);
@@ -353,7 +354,7 @@ export async function relicScene(G, spot) {
     const draw = () => {
       doc.textContent = '';
       const r = list[i];
-      if (!s.relics.includes(r.i)) { s.relics.push(r.i); bus.emit('relic', s.relics.length); }
+      if (typeof r.i === 'number' && !s.relics.includes(r.i)) { s.relics.push(r.i); bus.emit('relic', s.relics.length); }
       doc.append(kick(`Relic ${i + 1} of ${list.length} · ${G.B.rooms.find(x => x.key === spot.room)?.name || ''}`), h2(r.t), p(r.d));
       if (r.day) doc.append(p(`Entered on day ${r.day}.`, { fontSize: '13px', opacity: '0.7' }));
       doc.append(acts(btn('Previous', () => { i = (i - 1 + list.length) % list.length; draw(); }), btn('Next', () => { i = (i + 1) % list.length; draw(); }), btn('Close', () => done(), 'primary')));

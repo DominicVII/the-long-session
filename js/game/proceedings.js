@@ -362,8 +362,8 @@ async function yourVote2(G, P) {
 const WATCH = {
   floor: { name: 'The House Floor', at: [2, 3, 31.4, 0], cam: [[2, 7.6, 30.5], [2, 5.4, 56]], seat: 'The public gallery' },
   senate: { name: 'The Senate', at: [9, 3, -34.5, Math.PI], cam: [[9, 6.2, -33.2], [9, 4.0, -50]], seat: 'The Senate gallery' },
-  court: { name: 'The High Court', at: [-22, 3, -37.5, Math.PI], cam: [[-22, 6.9, -41.5], [-22, 5.0, -53.6]], seat: 'The public benches' },
-  committee: { name: 'The hearing room', at: [23, 3, -8, Math.PI], cam: [[23, 6.0, -7.4], [23, 4.6, -20.2]], seat: 'The public rows', dais: [[30.8, 4.95, -20.0], [23, 4.0, -12]] },
+  court: { name: 'The High Court', at: [-22, 3, -37.5, Math.PI], cam: [[-22, 6.2, -41.5], [-22, 4.5, -53.6]], seat: 'The public benches' },
+  committee: { name: 'The hearing room', at: [23, 3, -8, Math.PI], cam: [[23, 6.0, -7.4], [23, 4.6, -20.2]], seat: 'The public rows', dais: [[30.8, 4.8, -20.0], [23, 4.0, -12]] },
   cabinet: { name: 'The Cabinet Room', at: [-30, 3, 19, -Math.PI / 2], cam: [[-29.2, 5.2, 19], [-42, 3.9, 19]], seat: 'Against the wall', head: true },
 };
 const fmtH = (h) => fmtTime(Math.round(h * 60));

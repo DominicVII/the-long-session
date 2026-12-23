@@ -41,7 +41,7 @@ export function poolOf(G, state) {
   const F = folkOf(G), you = G.seed.you?.name, out = [], seen = new Set([you]);
   const add = (x) => { if (!x.name || seen.has(x.name)) return; seen.add(x.name); out.push(x); };
   for (const p of G.seed.people || []) if ((p.kind === 'civ' || p.kind === 'member') && (!state || p.state === state)) add({ name: p.name, party: p.party || leanOf(G, p.name, p.role), from: 'record', trade: p.role, town: p.lines?.town || state });
-  if (!state || state === ESOPUS_STATE) for (const n of G.cast?.list || []) if (n.wset === 'esopus' && n.job && n.name && !/^(page|tour)/.test(String(n.id))) add({ name: n.name, party: leanOf(G, n.name, n.job.trade), from: 'town', trade: / at /.test(n.job.trade) ? n.job.trade : `${n.job.trade} at ${n.job.place}`, town: G.seed.town?.name || 'Esopus', npc: n.id });
+  if (!state || state === ESOPUS_STATE) for (const n of G.cast?.list || []) if (n.wset === 'esopus' && n.job && n.name && !/^(page|tour)/.test(String(n.id)) && (!n.p?.state || n.p.state === ESOPUS_STATE)) add({ name: n.name, party: leanOf(G, n.name, n.job.trade), from: 'town', trade: / at /.test(n.job.trade) ? n.job.trade : `${n.job.trade} at ${n.job.place}`, town: G.seed.town?.name || 'Esopus', npc: n.id });
   for (const g of F.grown) if ((!state || g.state === state) && g.age >= 25) add({ name: g.name, party: g.party || leanOf(G, g.name, g.trade), from: 'grown', trade: g.trade, town: g.town });
   return out;
 }
@@ -62,7 +62,8 @@ export function profile(G, name) {
   const F = folkOf(G), s = G.career.s, p = (G.seed.people || []).find((x) => x.name === name), n = (G.cast?.list || []).find((x) => x.name === name), g = F.grown.find((x) => x.name === name);
   const rows = [];
   const party = G.seed.parties?.[leanOf(G, name, n?.job?.trade || p?.role)]?.name;
-  rows.push(['Home', p?.state ? `${p.lines?.town ? p.lines.town + ', ' : ''}${p.state}` : n ? `${n.job?.home || 'Esopus'}, ${ESOPUS_STATE}` : g ? `${g.town}, ${g.state}` : '']);
+  const fs = n?.former?.state || n?.p?.state;
+  rows.push(['Home', !p && fs && fs !== ESOPUS_STATE ? `${fs}; ${n.job?.home || 'rooms in the capital'}` : p?.state ? `${p.lines?.town ? p.lines.town + ', ' : ''}${p.state}` : n ? `${n.job?.home || 'Esopus'}, ${ESOPUS_STATE}` : g ? `${g.town}, ${g.state}` : '']);
   rows.push(['Work', p?.role || (n?.job ? (/ at /.test(n.job.trade) ? n.job.trade : `${n.job.trade} at ${n.job.place}`) : g?.trade || '')]);
   if (party) rows.push(['Leans', party]);
   if (p?.kin?.spouse || p?.kin?.kids) rows.push(['Family', [p.kin.spouse && 'married to ' + p.kin.spouse, p.kin.kids && 'children ' + p.kin.kids.join(', ')].filter(Boolean).join('; ')]);

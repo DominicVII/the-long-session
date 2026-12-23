@@ -116,7 +116,7 @@ function weekly(G) {
 export function startGatherings(G) {
   bus.on('newday', () => { try { weekly(G); } catch (e) { console.warn('gatherings', e); } });
   try { weekly(G); } catch (e) { }
-  let acc = 0; (G.tickers ||= []).push((dt) => { acc += dt || 0.016; if (acc < 0.5) return; acc = 0; try { tick(G); } catch (e) { console.warn('gatherings', e); } });
+  let last = performance.now(); (G.tickers ||= []).push(() => { const t = performance.now(); if (t - last < 500) return; last = t; try { tick(G); } catch (e) { console.warn('gatherings', e); } });
 }
 
 // what is on: today's and the week's

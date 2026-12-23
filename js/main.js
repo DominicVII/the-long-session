@@ -154,6 +154,7 @@ async function boot() {
   await step(0.78, 'Casting the bronze…');
   G.bronze = buildBronze(scene, seed.founder?.look || seed.you.look, cap.bronze);
   G.niche = buildNicheStatues(scene, cap.statues || [], M);
+  G.rebuildNiche = (i, look, name) => import('./world/dressing.js').then((D) => { const r = D.recarveNiche(scene, G.niche, cap.statues || [], i, look, [...String(name)].reduce((a, c) => a + c.charCodeAt(0), 0)); if (r && G.zones && G.niche[i]) { const zi = G.zones.zoneIn; zi.push(r.mesh); } });
   G.lights = new LightPool(scene, B.lights, R.q.lights);
   // interior/exterior culling: the Capitol's inside is hidden from outside unless the bronze doors stand open, and vice versa
   const zoneIn = [], zoneOut = [];
@@ -286,7 +287,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223ce'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223cf'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -439,6 +440,9 @@ async function boot() {
     if (car.driving && live) {
       let thr = Math.max(0, inp.y), brk = Math.max(0, -inp.y);
       const pad = input.gpad; if (pad) { thr = Math.max(thr, pad.buttons[7]?.value || 0); brk = Math.max(brk, pad.buttons[6]?.value || 0); }
+      // cruise control: X holds the speed you are doing; the brake (or X again) lets it go
+      if (input.hit('cruise')) { car.cruise = car.cruise ? null : (car.vF > 4 ? car.vF : null); G.ui?.toast?.(car.cruise ? `Cruise control: holding ${Math.round(car.cruise * 3.6)} km/h.` : 'Cruise control off.', '', 1800); }
+      if (car.cruise) { if (brk > 0.05 || input.is('jump')) { car.cruise = null; G.ui?.toast?.('Cruise control off.', '', 1500); } else thr = Math.max(thr, clamp((car.cruise - car.vF) * 0.6 + 0.12, 0, 1)); }
       carIn.throttle = thr; carIn.brake = brk; carIn.steer = -inp.x; carIn.handbrake = input.is('jump');
     } else { carIn.throttle = 0; carIn.brake = 0; carIn.steer = 0; carIn.handbrake = !!car.driving; }   // phone or a menu open at the wheel: hold the car on the handbrake (the foot brake is also reverse)
     carEnv.wet = sky.w.rain; carEnv.night = sky.night ?? 0;
@@ -670,6 +674,11 @@ async function boot() {
   try { startLives(G); } catch (e) { console.warn('lives', e); }
   import('./game/errands.js').then((m) => { G.errands = m; try { m.startErrands(G); } catch (e) { console.warn('errands', e); } }).catch((e) => console.warn(e));
   import('./game/court.js').then((m) => { G.court = m; }).catch((e) => console.warn(e));
+  import('./world/kit.js').then((m) => { G.shelves = m.SHELVES; }).catch(() => { });
+  import('./game/cinema.js').then((m) => { G.cinema = m; try { m.startCinema(G); } catch (e) { console.warn('cinema', e); } }).catch((e) => console.warn(e));
+  import('./game/police.js').then((m) => { G.police = m; try { m.startPolice(G); } catch (e) { console.warn('police', e); } }).catch((e) => console.warn(e));
+  import('./game/rallies.js').then((m) => { G.rallies = m; try { m.startRallies(G); } catch (e) { console.warn('rallies', e); } }).catch((e) => console.warn(e));
+  import('./game/emergent.js').then((m) => { G.emergent = m; try { m.startEmergent(G); } catch (e) { console.warn('emergent', e); } }).catch((e) => console.warn(e));
   import('./game/faith.js').then((m) => { G.faith = m; try { m.startFaith(G); } catch (e) { console.warn('faith', e); } }).catch((e) => console.warn(e));
   import('./game/gather.js').then((m) => { G.gather = m; try { m.startGatherings(G); } catch (e) { console.warn('gatherings', e); } }).catch((e) => console.warn(e));
   import('./game/week.js').then((m) => { G.week = m; try { m.startWeek(G); } catch (e) { console.warn('week', e); } }).catch((e) => console.warn(e));
@@ -687,7 +696,7 @@ async function boot() {
   const camDir = new THREE.Vector3();
   function hud(dt) {
     // fast: the speedometer and the waypoint arrow
-    if (car.driving) { const kmh = Math.round(Math.abs(car.vF) * 3.6); if (speedo._k !== kmh) { speedo._k = kmh; clear(speedo); speedo.append(String(kmh), el('small', null, `km/h · ${car.vF < -0.3 ? 'R' : car.gear}`)); } }
+    if (car.driving) { const kmh = Math.round(Math.abs(car.vF) * 3.6); if (speedo._k !== kmh) { speedo._k = kmh; clear(speedo); speedo.append(String(kmh), el('small', null, `km/h · ${car.vF < -0.3 ? 'R' : car.gear}${car.cruise ? ' · cruise ' + Math.round(car.cruise * 3.6) : ''}${G.zone ? ' · limit ' + G.zone.limit : ''}`)); } }
     const o = director.obj;
     if (o && G.running && !ui.busy && o.d > 4) {
       camera.getWorldDirection(camDir);

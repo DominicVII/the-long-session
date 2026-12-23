@@ -237,6 +237,30 @@ export function buildTown(B, M, o) {
       squares.push({ x: cx, z: cz }); out.pois.square = { x: cx, y: 0.15, z: cz + 9, label: cv.label || 'The square' }; out.lanes.push([x0 + 2, z0 + 2, x1 - 2, z1 - 2], [x0 + 2, z1 - 2, x1 - 2, z0 + 2]);
       return;
     }
+    if (cv.kind === 'stadium') {   // a League ground: stands on four sides, an open pitch with the court laid out, floodlights
+      B.box(x0, 0, z0, x1, 0.16, z1, 'pavers', { collide: false, cast: false });
+      const ix0 = x0 + 9, ix1 = x1 - 9, iz0 = z0 + 8, iz1 = z1 - 8;
+      B.box(ix0, 0.15, iz0, ix1, 0.2, iz1, 'grass', { collide: false, cast: false });
+      const cxx = (ix0 + ix1) / 2, czz = (iz0 + iz1) / 2;
+      B.box(cxx - 9, 0.2, czz - 5, cxx + 9, 0.23, czz + 5, 'woodDark', { collide: false, cast: false });   // the court
+      for (const [a0, b0, a1, b1] of [[cxx - 9, czz - 5, cxx + 9, czz - 4.85], [cxx - 9, czz + 4.85, cxx + 9, czz + 5], [cxx - 9, czz - 5, cxx - 8.85, czz + 5], [cxx + 8.85, czz - 5, cxx + 9, czz + 5], [cxx - 0.05, czz - 5, cxx + 0.05, czz + 5]]) B.box(a0, 0.23, b0, a1, 0.24, b1, 'plaster', { collide: false, cast: false });
+      // tiers: four steps on each side, rising away from the pitch; you can climb and sit on them
+      for (let t = 0; t < 4; t++) {
+        const y = 0.15 + (t + 1) * 0.55, o2 = t * 1.6;
+        B.box(x0 + 1 + o2 * 0, y - 0.55, z0 + 1 + 6 - o2 - 1.6, x1 - 1, y, z0 + 1 + 6 - o2, 'ashlar', { tag: 'stand' });   // north stand
+        B.box(x0 + 1, y - 0.55, z1 - 1 - 6 + o2, x1 - 1, y, z1 - 1 - 6 + o2 + 1.6, 'ashlar', { tag: 'stand' });           // south stand
+        B.box(x0 + 1 + 7 - o2 - 1.6, y - 0.55, iz0, x0 + 1 + 7 - o2, y, iz1, 'ashlar', { tag: 'stand' });                 // west stand
+        B.box(x1 - 1 - 7 + o2, y - 0.55, iz0, x1 - 1 - 7 + o2 + 1.6, y, iz1, 'ashlar', { tag: 'stand' });                 // east stand
+      }
+      B.box(x0, 0.15, z0, x1, 3.0, z0 + 0.6, 'brick', { tag: 'building' }); B.box(x0, 0.15, z1 - 0.6, x1, 3.0, z1, 'brick', { tag: 'building' }); B.box(x0, 0.15, z0, x0 + 0.6, 3.0, z1, 'brick', { tag: 'building' });
+      // the gate: the street side is open in the middle
+      const gz = cv.face > 0 ? z1 : z0; B.box(x1 - 0.6, 0.15, z0, x1, 3.0, (z0 + z1) / 2 - 3, 'brick', { tag: 'building' }); B.box(x1 - 0.6, 0.15, (z0 + z1) / 2 + 3, x1, 3.0, z1, 'brick', { tag: 'building' });
+      for (const [a, b] of [[x0 + 2, z0 + 2], [x1 - 2, z0 + 2], [x0 + 2, z1 - 2], [x1 - 2, z1 - 2]]) { B.box(a - 0.25, 0.15, b - 0.25, a + 0.25, 16, b + 0.25, 'iron', { tag: 'pole' }); B.box(a - 1.4, 16, b - 0.5, a + 1.4, 17.6, b + 0.5, 'iron', { collide: false }); }
+      const ni = names.length; names.push(cv.sign || cv.label.toUpperCase()); signs.push({ i: ni, free: true, x: x1 + 0.05, y: 3.7, z: (z0 + z1) / 2, axis: 'z', w: 10 });
+      const s2 = { kind: 'stadium', key: cv.key, label: cv.label, sub: cv.sub, x: x1 + 2.2, y: 1.1, z: (z0 + z1) / 2, r: 3, town: o.name }; out.spots.push(s2); out.pois[cv.key] = { x: x1 + 2.2, y: 0.15, z: (z0 + z1) / 2, label: cv.label };
+      out.stadium = { x0, x1, z0, z1, cx: cxx, cz: czz, gate: { x: x1 + 2.2, z: (z0 + z1) / 2 }, stand: { x: x0 + 3.2, y: 0.15 + 4 * 0.55, z: czz } };
+      return;
+    }
     const h = cv.kind === 'statehouse' ? 14 : cv.kind === 'church' ? 11 : cv.kind === 'station' ? 9 : 10;
     const bz0 = cv.face > 0 ? z1 - 18 : z0, bz1 = cv.face > 0 ? z1 : z0 + 18;
     B.box(x0 + 1, 0, bz0, x1 - 1, h, bz1, 'ashlar', { tag: 'building' });
@@ -249,9 +273,10 @@ export function buildTown(B, M, o) {
       const [dx, dz] = fc.at(cx, -9); B.instance('tk:drum', () => new THREE.CylinderGeometry(5.4, 5.4, 5, 24).translate(0, 2.5, 0), 'ashlar', dx, h, dz, 0, 1, 1, 1, true); B.instance('tk:dome', () => new THREE.SphereGeometry(5.6, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), 'roofCopper', dx, h + 5, dz, 0, 1, 1, 1, true);
     }
     if (cv.kind === 'church') { const [tx, tz] = fc.at(x0 + 5, -4); B.box(tx - 3, 0, tz - 3, tx + 3, h + 12, tz + 3, 'ashlar', { tag: 'building' }); B.instance('tk:spire', () => new THREE.ConeGeometry(3.6, 12, 4).rotateY(Math.PI / 4).translate(0, 6, 0), roofK, tx, h + 12, tz, 0, 1, 1, 1, true); }
+    if (cv.kind === 'cinema') { fc.slab(cx - 6, cx + 6, 3.9, 4.5, 0, 3.2, 'iron', { collide: false, cast: true }); fc.slab(cx - 6, cx + 6, 4.5, 5.6, 3.0, 3.25, 'plaster', { collide: false, cast: false }); for (const a of [cx - 5.6, cx + 5.6]) fc.inst('tk:post', P.post, 'iron', a, 0.15, 3.0, 1, 3.8, 1); }
     if (cv.kind === 'station') { fc.slab(x0 + 1, x1 - 1, 4.6, 4.9, 0, 5.5, roofK, { collide: false, cast: true }); for (let a = x0 + 3; a < x1 - 2; a += 5) fc.inst('tk:post', P.post, 'iron', a, 0.15, 5.2, 1.4, 4.5, 1.4); }
     // the name over the door
-    const ni = names.length; names.push(cv.sign || cv.label.toUpperCase()); signs.push({ i: ni, a: cx, f: fz, n, w: Math.min(x1 - x0 - 6, 12), y: cv.kind === 'statehouse' ? h - 2.2 : 4.5 });
+    const ni = names.length; names.push(cv.sign || cv.label.toUpperCase()); signs.push({ i: ni, a: cx, f: fz, n, w: Math.min(x1 - x0 - 6, 12), y: cv.kind === 'statehouse' ? h - 2.2 : cv.kind === 'cinema' ? 6.8 : 4.5 });
     spot(cv.label, cv.sub, cv.kind === 'agency' ? 'agency' : cv.kind, cv.key);
   }
   // ---- the fine grain: kerbs, crossings, parked cars, wires, fire escapes, window boxes, hanging signs, cafe tables

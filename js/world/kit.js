@@ -30,6 +30,8 @@ function worldBox(x0, y0, z0, x1, y1, z1, uvs, skip = 0) {
   g.setIndex(I);
   return g;
 }
+// every bookcase in the world, so each can be taken down and read (game/books.js)
+export const SHELVES = [];
 export const SKIP = { px: 1, nx: 2, py: 4, ny: 8, pz: 16, nz: 32 };
 
 // Fluted column shaft geometry (unit height, radius r), reused for instancing.
@@ -175,6 +177,7 @@ export class Builder {
     if (geoFn && geoFn.wood) this.instance(key + ':w', geoFn.wood, geoFn.woodMat || 'woodDark', x, y, z, ry, sx, sy, sz, cast);   // the joinery under the upholstery
     // anything made to be sat on can be sat on: a seat at its height, facing the way it faces
     if (/^(chair|armchair|armchairJ|sofa|bench|benchSt|pal:can|pal:fauteuil|pal:throne|fauteuil|stool)$/.test(key)) { const h = /bench/.test(key) ? 0.45 : /sofa|can/.test(key) ? 0.44 : 0.46; (this.autoSeats || (this.autoSeats = [])).push({ x, y: y + h * sy, z, yaw: ry, room: null, kind: /bench/.test(key) ? 'bench' : 'chair', id: null, taken: null, auto: true }); }
+    if (key === 'books' && SHELVES.length < 2000) SHELVES.push({ x, y, z, ry, i: SHELVES.length });
     const k = key + '|' + matKey + '|' + this.zone;
     let e = this.inst.get(k);
     if (!e) this.inst.set(k, e = { geo: geoFn(), mat: matKey, list: [], cast, zone: this.zone });

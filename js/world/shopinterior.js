@@ -24,6 +24,9 @@ const LOOK = {
   chemist:  { floor: 'checker', wall: 'creamWall', dado: 'panel', ceil: 'ceiling', counter: 'ebony', top: 'marbleWall' },
   bank:     { floor: 'marble', wall: 'marbleWall', dado: 'marbleRouge', ceil: 'ceiling', counter: 'walnut', top: 'marbleRouge' },
   general:  { floor: 'woodFloor', wall: 'plasterBlue', dado: 'woodPanel', ceil: 'ceiling', counter: 'woodDark', top: 'wood' },
+  bakery:   { floor: 'checker', wall: 'creamWall', dado: 'woodPanel', ceil: 'ceiling', counter: 'walnut', top: 'marbleWall' },
+  barber:   { floor: 'checker', wall: 'plasterSage', dado: 'panel', ceil: 'ceiling', counter: 'ebony', top: 'marbleWall' },
+  butcher:  { floor: 'checker', wall: 'creamWall', dado: 'panel', ceil: 'ceiling', counter: 'woodDark', top: 'marbleWall' },
 };
 const W = 12, D = 16, H = 4.4;
 const BUILT = new Map();
@@ -73,7 +76,12 @@ function build(G, kind) {
         B.instance('si:good', () => box(1, 1, 1, 0, 0.5, 0), cK, a + w / 2, y + 0.03, gz + face * deep * 0.5, 0, w * 0.9, h, deep * 0.7, false); a += w + 0.01; } }
     B.box(gx0 - 0.04, y0 - 0.4, gz - (face < 0 ? deep + 0.02 : 0), gx0, y0 + rows * 0.42, gz + (face > 0 ? deep + 0.02 : 0), 'woodDark', { collide: false }); B.box(gx1, y0 - 0.4, gz - (face < 0 ? deep + 0.02 : 0), gx1 + 0.04, y0 + rows * 0.42, gz + (face > 0 ? deep + 0.02 : 0), 'woodDark', { collide: false });
   };
-  goods(O.x + 0.3, x1 - 0.3, z1 - 0.06, 0.6, 7, 0.4, -1);
+  if (!['bakery', 'barber', 'butcher'].includes(kind)) goods(O.x + 0.3, x1 - 0.3, z1 - 0.06, 0.6, 7, 0.4, -1);
+  else { // their own back walls: bread racks for the baker, glass shelves of tonics for the barber, white tile and a meat rail for the butcher
+    if (kind === 'bakery') for (let r = 0; r < 5; r++) B.box(O.x + 0.3, 0.58 + r * 0.42, z1 - 0.5, x1 - 0.3, 0.62 + r * 0.42, z1 - 0.06, 'wood', { collide: false, cast: false });
+    if (kind === 'barber') { for (let r = 0; r < 3; r++) B.box(O.x + 0.3, 1.3 + r * 0.45, z1 - 0.3, x1 - 0.3, 1.33 + r * 0.45, z1 - 0.06, 'marbleWall', { collide: false, cast: false }); for (let k = 0; k < 36; k++) B.instance('si:jar', () => cyl(0.05, 0.05, 0.18, 10, 0, 0.09, 0), paint(M, [0x2a6a5a, 0x3a4a8a, 0xc8b070, 0x7a2a2a, 0xe0e0e0][k % 5], 0.3, 0.1), O.x + 0.6 + (k % 12) * 0.45, 1.33 + Math.floor(k / 12) * 0.45, z1 - 0.18, 0, 1, 1, 1, false); }
+    if (kind === 'butcher') B.box(O.x + 0.3, 0.2, z1 - 0.08, x1 - 0.3, 2.4, z1 - 0.04, 'white', { collide: false, cast: false });
+  }
   // a clock, and pictures
   B.instance('si:clock', () => mergeGeometries([cyl(0.32, 0.32, 0.06, 24).rotateX(Math.PI / 2), cyl(0.36, 0.36, 0.04, 24).rotateX(Math.PI / 2).translate(0, 0, -0.02)]), 'giltSoft', O.x - 3, 3.4, z1 - 0.1, 0, 1, 1, 1, false);
   B.instance('si:face', () => cyl(0.3, 0.3, 0.01, 24).rotateX(Math.PI / 2).translate(0, 0, 0.035), 'white', O.x - 3, 3.4, z1 - 0.1, 0, 1, 1, 1, false);
@@ -97,6 +105,37 @@ function build(G, kind) {
     B.instance('si:urn', () => mergeGeometries([cyl(0.2, 0.22, 0.6, 18, 0, 0.3, 0), new THREE.SphereGeometry(0.2, 18, 10, 0, 6.3, 0, 1.6).translate(0, 0.6, 0), cyl(0.03, 0.03, 0.12, 8, 0, 0.82, 0), box(0.2, 0.03, 0.03, 0.2, 0.12, 0)]), 'brass', cx1 - 1.4, 1.06, cz, 0, 1, 1, 1, true);
     for (let k = 0; k < 3; k++) B.instance('si:cake', () => mergeGeometries([cyl(0.16, 0.16, 0.12, 18, 0, 0.1, 0), cyl(0.2, 0.2, 0.015, 18, 0, 0.02, 0)]), paint(M, [0xe8d2b0, 0x6a3a22, 0xf0e0e8][k], 0.6), cx0 + 0.9 + k * 0.55, 1.06, cz - 0.1, 0, 1, 1, 1, false);
     browse.push([O.x - 0.6, O.z + 3.85, 0, 'seat'], [O.x - 3.8, O.z + 9.65, 0, 'seat']);
+  }
+  if (kind === 'cafe') {   // a chess table in the window, with a board set up and a game half played
+    const tx = O.x + 3.2, tz = O.z + 2.6;
+    B.instance('si:ctable', () => mergeGeometries([cyl(0.45, 0.45, 0.04, 20, 0, 0.75, 0), cyl(0.04, 0.05, 0.72, 8, 0, 0.37, 0), cyl(0.28, 0.3, 0.04, 16, 0, 0.02, 0)]), 'marbleWall', tx, 0, tz, 0, 1, 1, 1, true); B.phys.addCyl(tx, tz, 0.45, 0, 0.78, 'desk');
+    for (let i = 0; i < 64; i++) { const fx = (i % 8) - 3.5, fz = Math.floor(i / 8) - 3.5; B.instance('si:sq' + ((i + Math.floor(i / 8)) % 2), () => box(0.05, 0.006, 0.05, 0, 0.003, 0), (i + Math.floor(i / 8)) % 2 ? 'ebony' : 'white', tx + fx * 0.05, 0.772, tz + fz * 0.05, 0, 1, 1, 1, false); }
+    for (let k = 0; k < 20; k++) { const fx = (k % 8) - 3.5, row = k < 8 ? -3.5 : k < 12 ? -2.5 : k < 16 ? 2.5 : 3.5; B.instance('si:pc', () => mergeGeometries([cyl(0.012, 0.016, 0.03, 8, 0, 0.015, 0), new THREE.SphereGeometry(0.011, 8, 6).translate(0, 0.036, 0)]), row < 0 ? 'white' : 'ebony', tx + fx * 0.05, 0.778, tz + row * 0.05, 0, 1, 1, 1, false); }
+    for (const a of [Math.PI / 2, -Math.PI / 2]) B.instance('chair', F.chair, 'woodDark', tx + Math.sin(a) * 0.75, 0, tz + Math.cos(a) * 0.75, a + Math.PI, 1, 1, 1, true);
+    G.director?.spots.push({ kind: 'chess', x: tx, y: 1.1, z: tz, r: 1.5, room: key, label: 'The chess table' });
+  }
+  if (kind === 'bakery') {   // racks of loaves behind the counter, cakes under glass, a proving table and the oven door
+    for (let r = 0; r < 5; r++) for (let k = 0; k < 14; k++) B.instance('si:loaf', () => { const g = new THREE.SphereGeometry(0.09, 10, 8); g.scale(1.6, 0.8, 1); return g.translate(0, 0.07, 0); }, paint(M, [0xc8904a, 0xa86a30, 0xd8a868][(k + r) % 3], 0.85), O.x + 0.6 + k * 0.36, 0.62 + r * 0.42, z1 - 0.3, 0, 1, 1, 1, false);
+    for (let k = 0; k < 4; k++) { B.instance('si:cake', () => mergeGeometries([cyl(0.16, 0.16, 0.12, 18, 0, 0.1, 0), cyl(0.2, 0.2, 0.015, 18, 0, 0.02, 0)]), paint(M, [0xe8d2b0, 0x6a3a22, 0xf0e0e8, 0xd8b070][k], 0.6), cx0 + 0.6 + k * 0.55, 1.06, cz - 0.1, 0, 1, 1, 1, false); B.instance('si:dome', () => new THREE.SphereGeometry(0.22, 16, 8, 0, 6.3, 0, 1.6), 'window', cx0 + 0.6 + k * 0.55, 1.08, cz - 0.1, 0, 1, 1, 1, false); }
+    B.instance('si:rtable', () => mergeGeometries([box(2.2, 0.05, 1.0, 0, 0.86, 0), ...[[-1, -0.42], [1, -0.42], [-1, 0.42], [1, 0.42]].map(([a, b]) => box(0.06, 0.84, 0.06, a, 0.42, b))]), 'wood', O.x - 2.8, 0, O.z + 6, 0, 1, 1, 1, true); B.phys.addBox(O.x - 3.9, 0, O.z + 5.5, O.x - 1.7, 0.9, O.z + 6.5, 'desk');
+    for (let k = 0; k < 10; k++) B.instance('si:dough', () => new THREE.SphereGeometry(0.1, 10, 8).scale(1, 0.5, 1), 'white', O.x - 3.7 + (k % 5) * 0.42, 0.9, O.z + 5.75 + Math.floor(k / 5) * 0.5, 0, 1, 1, 1, false);
+    B.box(x0 + 0.06, 0.4, z1 - 3.6, x0 + 0.12, 1.6, z1 - 2.2, 'iron', { collide: false });
+    browse.push([O.x - 2.8, O.z + 7, 0], [(cx0 + cx1) / 2 - 1, cz - 1.0, Math.PI]);
+  }
+  if (kind === 'barber') {   // two chairs facing the mirror wall, a pole by the door, a bench for the wait
+    for (const [k, bz] of [[0, O.z + 5], [1, O.z + 8.2]]) { B.instance('si:bchair', () => mergeGeometries([cyl(0.22, 0.28, 0.45, 12, 0, 0.22, 0), box(0.62, 0.14, 0.6, 0, 0.52, 0), box(0.62, 0.7, 0.1, 0, 0.9, 0.3), box(0.08, 0.2, 0.5, -0.32, 0.68, 0), box(0.08, 0.2, 0.5, 0.32, 0.68, 0)]), 'leatherBrown', x1 - 1.6, 0, bz, -Math.PI / 2, 1, 1, 1, true); B.phys.addBox(x1 - 1.95, 0, bz - 0.35, x1 - 1.25, 0.7, bz + 0.35, 'desk');
+      B.box(x1 - 0.1, 1.0, bz - 0.6, x1 - 0.06, 2.3, bz + 0.6, 'mirror', { collide: false }); B.box(x1 - 0.14, 0.95, bz - 0.68, x1 - 0.06, 2.35, bz + 0.68, 'giltSoft', { collide: false, cast: false }); B.box(x1 - 0.5, 0.9, bz - 0.7, x1 - 0.06, 0.95, bz + 0.7, 'marbleWall', { collide: false });
+      for (let j = 0; j < 5; j++) B.instance('si:jar', () => cyl(0.05, 0.05, 0.18, 10, 0, 0.09, 0), paint(M, [0x2a6a5a, 0x3a4a8a, 0xc8b070, 0x7a2a2a, 0xe0e0e0][j], 0.3, 0.1), x1 - 0.3, 0.95, bz - 0.5 + j * 0.25, 0, 1, 1, 1, false); }
+    B.instance('bench', F.bench, 'walnut', x0 + 1.2, 0, O.z + 6.5, Math.PI / 2, 1, 1, 1, true);
+    for (let k = 0; k < 9; k++) B.instance('si:pole' + (k % 3), () => cyl(0.09, 0.09, 0.2, 12, 0, 0.1, 0), k % 3 === 0 ? 'white' : k % 3 === 1 ? 'fabricRed' : 'fabricBlue', O.x + 5, 1.2 + k * 0.2, O.z + 0.6, 0, 1, 1, 1, false);
+    browse.push([x0 + 1.4, O.z + 6.5, Math.PI / 2, 'seat']);
+  }
+  if (kind === 'butcher') {   // hams and sausages hanging from a rail, the block, and the cold counter
+    for (let k = 0; k < 12; k++) B.instance('si:ham', () => { const g = new THREE.SphereGeometry(0.14, 10, 8); g.scale(0.8, 1.5, 0.8); return g.translate(0, -0.3, 0); }, paint(M, k % 3 ? 0x8a3a2a : 0xa85a40, 0.6), O.x + 0.6 + k * 0.4, 2.6, z1 - 0.8, 0, 1, 1, 1, false);
+    B.box(O.x + 0.4, 2.62, z1 - 0.85, x1 - 0.4, 2.66, z1 - 0.75, 'iron', { collide: false });
+    B.instance('si:block', () => cyl(0.4, 0.42, 0.85, 16, 0, 0.42, 0), 'wood', O.x - 2.6, 0, O.z + 6, 0, 1, 1, 1, true); B.phys.addCyl(O.x - 2.6, O.z + 6, 0.42, 0, 0.85, 'desk');
+    for (let k = 0; k < 8; k++) B.instance('si:cut', () => box(0.22, 0.05, 0.16, 0, 0.025, 0), paint(M, [0xa83a2a, 0xc8604a, 0xe0b0a0][k % 3], 0.5), cx0 + 0.4 + k * 0.32, 1.06, cz - 0.2, 0, 1, 1, 1, false);
+    browse.push([O.x - 2.6, O.z + 7, 0]);
   }
   if (kind === 'cloth') {
     for (const rz of [O.z + 4, O.z + 7.5, O.z + 11]) { const rx = O.x - 2.6; B.instance('si:rack', () => mergeGeometries([box(2.4, 0.04, 0.04, 0, 1.6, 0), box(0.04, 1.6, 0.04, -1.2, 0.8, 0), box(0.04, 1.6, 0.04, 1.2, 0.8, 0), box(0.5, 0.04, 0.5, -1.2, 0.02, 0), box(0.5, 0.04, 0.5, 1.2, 0.02, 0)]), 'brass', rx, 0, rz, 0, 1, 1, 1, true); B.phys.addBox(rx - 1.3, 0, rz - 0.3, rx + 1.3, 1.6, rz + 0.3, 'prop');
@@ -149,6 +188,10 @@ function build(G, kind) {
       [O.x - 2.5, O.z + 6, 'the new books table', [['newbook', 'Something new this month', 5, 'book'], ['almanac', 'The almanac', 2, 'book'], ['map', 'A map of the state', 3, 'book']]]],
     hardware: [[x0 + 1.0, O.z + 5, 'the tool wall', [['hammer', 'A claw hammer', 5, 'house'], ['saw', 'A hand saw', 8, 'house'], ['nails', 'Nails, a pound', 1, 'house']]],
       [O.x + 0.8, O.z + 5.5, 'the paint cans', [['paint', 'Paint, a gallon', 6, 'house'], ['brush', 'A good brush', 2, 'house'], ['rope', 'Rope, fifty feet', 3, 'house']]]],
+    bakery: [[(cx0 + cx1) / 2 - 1, cz - 1.0, 'the bread racks', [['loaf', 'A white loaf', 1, 'food'], ['rye', 'Rye bread', 1, 'food'], ['rolls', 'A dozen rolls', 2, 'food']]],
+      [O.x - 2.8, O.z + 6.6, 'the cakes', [['cake2', 'A honey cake', 3, 'eat'], ['tart', 'An apple tart', 2, 'eat'], ['olie', 'Oliebollen, a bag', 2, 'eat']]]],
+    barber: [[x1 - 2.4, O.z + 5, 'the chair', [['cut', 'A haircut', 3, 'wear'], ['shave', 'A shave with a hot towel', 2, 'wear'], ['tonic2', 'Hair tonic', 2, 'wear']]]],
+    butcher: [[O.x - 2.6, O.z + 7, 'the block', [['chops', 'Pork chops, two', 4, 'food'], ['sausage', 'Smoked sausage', 3, 'food'], ['stew', 'Stewing beef, a pound', 3, 'food']]]],
     chemist: [[x0 + 1.2, O.z + 4, 'the jars', [['tonic', 'A tonic', 3, 'tonic'], ['lozenges', 'Lozenges', 1, 'tonic'], ['powders', 'Headache powders', 2, 'tonic']]],
       [O.x - 1, O.z + 9, 'the soaps and scents', [['soap2', 'Lavender soap', 2, 'house'], ['cologne', 'Bay rum cologne', 6, 'wear'], ['razor', 'A safety razor', 5, 'wear']]]],
   }[kind] || [];

@@ -109,6 +109,8 @@ export class Director {
 
   // the interactable you are standing at
   near(pos) {
+    // bookcases built since the last look (shop interiors and rooms are built as you reach them)
+    const SH = this.G.shelves; if (SH && SH.length > (this._sh || 0)) { for (let i = this._sh || 0; i < SH.length; i++) { const b = SH[i]; this.spots.push({ kind: 'shelf', i: b.i, x: b.x, y: b.y + 1.1, z: b.z, r: 1.3, label: 'The bookcase: take a book down' }); } this._sh = SH.length; }
     let best = null, bd = 1e9;
     for (const s of this.spots) {
       if (Math.abs(pos.y + 1 - s.y) > 2.2) continue;
@@ -134,6 +136,9 @@ export class Director {
     if (sp.kind === 'pantry') return 'Eat from the pantry shelf';
     if (sp.kind === 'agency') { const n = (sp.agencies || []).length; return `Go in: ${sp.label}${n > 1 ? ` (${n} windows)` : ''}`; }
     if (sp.kind === 'station') return `${sp.label}: the timetable`;
+    if (sp.kind === 'stadium') return `${sp.label}: what is on`;
+    if (sp.kind === 'cinema') return `${sp.label}: what is showing`;
+    if (sp.kind === 'chess') return 'The chess table: play a game';
     if (sp.kind === 'statehouse') return s.office === 'gov' && s.officeState === sp.state ? 'Your desk at the State House' : `Call at ${sp.label.replace(/^The /, 'the ')}`;
     if (sp.kind === 'passer') return 'Stop and talk';
     if (sp.kind === 'event') return sp.label;
@@ -174,6 +179,10 @@ export class Director {
       case 'shopx': return import('../world/shopinterior.js').then((m) => m.exitShop(G));
       case 'agency': return import('./casework.js').then((m) => m.agencyScene(G, sp));
       case 'station': return import('./cities.js').then((m) => m.stationScene(G, sp));
+      case 'stadium': return import('./rallies.js').then((m) => m.stadiumScene(G, sp));
+      case 'cinema': return import('./cinema.js').then((m) => m.cinemaScene(G, sp));
+      case 'chess': return import('./chess.js').then((m) => m.chessScene(G, sp));
+      case 'shelf': return import('./books.js').then((m) => m.shelfScene(G, sp));
       case 'statehouse': return import('./cities.js').then((m) => m.stateHouseScene(G, sp));
       case 'church': G.ui.toast(`${sp.label}. ${sp.sub || ''} You sit a while in the quiet at the back.`, 5000); G.career.nudge?.('mood', 0.05, -100, 100); return;
       case 'block': if (sp.key === 'counter' && await CA.governorDesk(G)) return; return import('./shops.js').then((m) => m.storeScene(G, sp));

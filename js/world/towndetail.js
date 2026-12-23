@@ -15,14 +15,14 @@ const LIT = [];   // materials whose glow follows the dark
 // ------------------------------------------------------------------ what you see through a shop window
 const INTERIORS = ['grocer', 'cafe', 'cloth', 'books', 'hardware', 'chemist', 'bank', 'general'];
 export function interiorOf(name) { const n = String(name).toUpperCase();
-  return /DINER|CAFE|TEA|LUNCH|TAVERN|KROON|PASTRY|HOTEL|BAKER|BAKKERIJ/.test(n) ? 'cafe' : /GROCER|FISH|BUTCHER|DAIRY|CHEESE|MARKET|FRUIT/.test(n) ? 'grocer' : /TAILOR|DRY GOODS|HAT|CLOTH|SHOE|COBBL|MILLIN|LAUNDRY/.test(n) ? 'cloth'
+  return /BAKER|BAKKERIJ|BAKERY|PASTRY|BREAD/.test(n) ? 'bakery' : /BARBER|KAPPER|SHAVE/.test(n) ? 'barber' : /BUTCHER|SLAGER|MEAT|SAUSAGE/.test(n) ? 'butcher' : /DINER|CAFE|TEA|LUNCH|TAVERN|KROON|HOTEL/.test(n) ? 'cafe' : /GROCER|FISH|DAIRY|CHEESE|MARKET|FRUIT/.test(n) ? 'grocer' : /TAILOR|DRY GOODS|HAT|CLOTH|SHOE|COBBL|MILLIN|LAUNDRY/.test(n) ? 'cloth'
     : /LEDGER|BOOK|NEWS|STATION|PRINT|COURIER/.test(n) ? 'books' : /HARDWARE|IRON|SADDL|GUN|CHANDL|TOOL|ZONEN/.test(n) ? 'hardware' : /APOTHE|CHEMIST|DRUG|PHARM/.test(n) ? 'chemist' : /BANK|SAVINGS|NOTARY|INSUR|PAWN|JEWEL/.test(n) ? 'bank' : 'general'; }
 function interiorCanvas(kind, seed) {
   const W = 512, c = document.createElement('canvas'); c.width = W; c.height = W; const x = c.getContext('2d');
   let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   // the window spans y 0.75..3.0 m of a 4 m tile: canvas rows 128 (3 m) .. 416 (0.75 m)
   const top = 128, bot = 416, H = bot - top;
-  const wall = { grocer: '#6d5a3c', cafe: '#5e3b2a', cloth: '#5a4f60', books: '#4a3626', hardware: '#4d4a40', chemist: '#d6d2c4', bank: '#3e4a44', general: '#6a5843' }[kind];
+  const wall = { grocer: '#6d5a3c', cafe: '#5e3b2a', cloth: '#5a4f60', books: '#4a3626', hardware: '#4d4a40', chemist: '#d6d2c4', bank: '#3e4a44', general: '#6a5843', bakery: '#d8c8a8', barber: '#7a8a78', butcher: '#e0dccf' }[kind] || '#6a5843';
   x.fillStyle = '#20201c'; x.fillRect(0, 0, W, W);
   const g = x.createLinearGradient(0, top, 0, bot); g.addColorStop(0, wall); g.addColorStop(1, '#1a1612'); x.fillStyle = g; x.fillRect(0, top, W, H);
   // the light: pendant lamps and their pools
