@@ -48,7 +48,7 @@ export function tickMarket(G) {
 export function holdings(G) { const m = tickMarket(G); let v = 0; for (const st of Object.values(m.stocks)) v += st.px * st.own; return v; }
 
 function trade(G, k, n) {
-  const s = G.career.s, m = tickMarket(G), st = m.stocks[k], meta = (G.seed.market.stocks || []).find((x) => x.k === k), name = meta?.t || k;
+  const s = G.career.s, m = tickMarket(G), st = m.stocks[k], meta = [...(G.seed.market.stocks || []), ...(m.listed || [])].find((x) => x.k === k), name = meta?.t || k;
   const h = ((G.clock.minute % 1440) + 1440) % 1440 / 60;
   let line;
   if (h < 9 || h >= 17) line = 'The exchange is shut. It trades from nine to five.';
@@ -81,7 +81,7 @@ export function marketView(G, b, redraw) {
   const worth = holdings(G);
   b.append(el('p', { class: 'note', style: { margin: '0 0 6px' } }, `The exchange is ${open ? 'open until five' : 'shut; it trades from nine to five'}. Purse \u00a4${Math.round(s.cash).toLocaleString()} · shares worth \u00a4${Math.round(worth).toLocaleString()}. A share is a named company at the book price, paid from your own purse; buying costs a little over the book and selling a little under.`));
   const msg = el('div', { class: 'note', 'aria-live': 'polite', style: { minHeight: '1.4em', color: 'var(--gold2)' } }, G._mktMsg || ''); b.append(msg); G._mktMsg = '';
-  for (const meta of M.stocks || []) {
+  for (const meta of [...(M.stocks || []), ...(m.listed || [])]) {
     const st = m.stocks[meta.k]; if (!st) continue;
     const vals = [...st.series, ...st.day.slice(1)], first = st.series[0] ?? st.px, chg = (st.px - first) / (first || 1) * 100;
     const act = (n, t) => el('button', { class: 'btn small', disabled: !open || (n < 0 && !st.own) ? true : null, onclick: () => { G._mktMsg = trade(G, meta.k, n); redraw(); } }, t);

@@ -19,7 +19,7 @@ import { billDoc, billFold } from '../game/billtext.js';
 import { academyView } from '../game/academy.js';
 
 const APPS = [
-  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', '¤'],
+  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['faith', 'Faith', '✝'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', '¤'],
   ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
 ];
@@ -28,7 +28,7 @@ const TOP = ['car', 'house', 'bill'], ROW2 = ['diplomacy', 'mail', 'calls', 'sch
 const FOLDERS = [
   ['gov', 'Government', '⚖', ['advisors', 'gov', 'bill', 'house', 'committees', 'party', 'offices', 'record', 'ballot', 'polls', 'corridor']],
   ['money', 'Markets', '≋', ['market', 'economy', 'wire', 'orgs', 'papers']],
-  ['life', 'Life & town', '⌂', ['work', 'travel', 'map', 'league', 'vox', 'journal']],
+  ['life', 'Life & town', '⌂', ['work', 'gatherings', 'faith', 'travel', 'map', 'league', 'vox', 'journal']],
   ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
   ['mind', 'Learning', '✧', ['academy', 'lore']],
 ];
@@ -82,6 +82,8 @@ export class Phone {
   }
 
   launch(k) { if (k === 'settings') { this.close(); this.G.menu.open('settings'); } else if (k === 'offices') { this.close(); import('../game/offices.js').then((m) => m.officesSheet(this.G)); } else this.go(k); }
+  app_gatherings(b) { import('../game/gather.js').then((m) => m.gatheringsView(this.G, b, () => this.render())); }
+  app_faith(b) { import('../game/faith.js').then((m) => m.faithView(this.G, b)); }
   app_party(b) { import('../game/party.js').then((m) => m.viceView(this.G, b, () => this.render())); }
   app_committees(b) { import('../game/committees.js').then((m) => m.committeesView(this.G, b)); }
   app_advisors(b) { import('../game/advisors.js').then((m) => m.advisorsView(this.G, b, () => this.render())); }

@@ -33,8 +33,8 @@ export async function dayAhead(G) {
 
 async function morningCard(G) {
   const s = G.career.s; if (s.attend?.day === s.day) return;
-  const list = await dayAhead(G); if (!list.length) { s.attend = { day: s.day, list: [] }; return; }
-  const { el } = await import('../util.js'), D = dateOf(s.day);
+  const day0 = s.day, list = await dayAhead(G); if (s.day !== day0 || weekendOf(day0)) return; if (!list.length) { s.attend = { day: s.day, list: [] }; return; }
+  const { el } = await import('../util.js'), D = dateOf(day0);
   const pick = list.map((x) => ({ ...x }));
   const res = await G.ui.sheet((doc, done) => {
     doc.append(el('div', { class: 'kick' }, `${D.weekday}, ${D.dom} ${D.month}`), el('h2', null, 'The day ahead'),

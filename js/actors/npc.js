@@ -3,6 +3,17 @@
 // and a seated House that fills for the five o'clock vote.
 import * as THREE from 'three';
 import { buildCharacter, characterGeometry, characterMaterial, randomLook, pinFor } from './rig.js';
+// what townspeople put on in the morning is their own affair: most are not in suits. Shirtsleeves and a pair of
+// work trousers, a knit jumper, a waistcoat; a blouse and a coloured skirt; now and then someone in their good suit.
+function streetLook(L, seed) {
+  const r = rng((seed * 2654435761) >>> 0), pick = (a) => a[Math.floor(r() * a.length)]; r(); r();
+  if (L[6]) { L[19] = r() < 0.75 ? 0 : 2; L[2] = pick([0xf4efe3, 0xdbe6f0, 0xf0d9d2, 0xe6e2c8, 0xcfdccb, 0xf2f2ee, 0xe8d3a8]); L[1] = pick([0x6b2f2f, 0x2f4a3a, 0x3a4a6b, 0x8a6a45, 0x5a4a6a, 0x7a5a3a, 0x2e3a4a, 0x8c7a5a]); return L; }
+  const w = r(); L[11] = w < 0.38 ? 5 : w < 0.62 ? 6 : w < 0.8 ? 4 : w < 0.9 ? 0 : 1;
+  if (L[11] === 5) L[2] = pick([0xdfe7ef, 0xf2f2ee, 0xb9c9db, 0xe8dcc4, 0xc9d1b4, 0xd8c3b0, 0x9fb3c8]);
+  if (L[11] === 6) L[1] = pick([0x2e3a4a, 0x6b5a48, 0x3d4a3a, 0x6b2f2f, 0x5a5e66, 0xb8a888, 0x4a3b2e]);
+  L[20] = pick([0x6e6450, 0x4a3b2e, 0x3a3f47, 0x2f3e5a, 0x5a5040, 0x2a2d33]);
+  return L;
+}
 import { Animator } from './anim.js';
 import { insideCapitol } from '../world/capitol.js';
 import { clamp, damp, dampAngle, lerp, rng, hashStr, bus } from '../util.js';
@@ -470,7 +481,7 @@ export class Cast {
       [sq && { x: sq.x + 3, y: sq.y, z: sq.z + 4 }, 'in the square with friends']].filter((h) => h[0]).map(([p0, what]) => ({ k: knot(p0.x, p0.y, p0.z), what, n: 0 }));
     this.hangouts = HANG; this.hangSpot = (hg, idx) => ({ ...knotSpot(hg.k, idx % 6, 6), key: 'hang:' + HANG.indexOf(hg) + ':' + (idx % 6) });
     for (let i = 0; i < nT; i++) {
-      const look = randomLook(9100 + i * 29), nd = this.B.nodes.get(esop[i % esop.length]);
+      const look = streetLook(randomLook(9100 + i * 29), 9100 + i * 29), nd = this.B.nodes.get(esop[i % esop.length]);
       const sh = PL.shops[i % Math.max(1, PL.shops.length)], hm = PL.homes[i % Math.max(1, PL.homes.length)];
       const [trade, start, end] = TRADE[sh?.kind] || TRADE.shop;
       const pt = person('town:' + i, `${trade}, Esopus`, look, 'Esopus', 'The water came up to the second step, sir.');

@@ -10,7 +10,7 @@ const BI = Object.fromEntries(BONES.map((b, i) => [b, i]));
 export function unpackLook(a) {
   if (!a) a = [];
 // women wear women's dress (blouse and skirt), men wear men's (a suit); never mixed
-  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4 };
+  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null };
 }
 
 // Random look for generated extras
@@ -148,7 +148,8 @@ export function characterGeometry(lookArr, opts = {}) {
   const m = new Mesher();
 
   // colours
-  const skin = C(L.skin), suit = C(L.wear === 'shirt_vest' ? L.shirt : L.suit), shirt = C(L.shirt), trou = C(L.suit);
+  const casual = L.wear === 'shirt_sleeves' || L.wear === 'jumper';
+  const skin = C(L.skin), suit = C(L.wear === 'shirt_vest' || L.wear === 'shirt_sleeves' ? L.shirt : L.suit), shirt = C(L.shirt), trou = C(casual || L.wear === 'blouse_skirt' ? (L.trou ?? L.suit) : L.suit);
   let hair = C(L.hair); hair = mixC(hair, C(0xb9b6b0), smooth(0.5, 0.95, L.age) * 0.85);
   const tie = C(opts.tie ?? 0x6b3fa0), vest = L.wear === 'shirt_vest' ? trou : mixC(suit, C(0x000000), 0.25), lapel = mixC(suit, C(0x000000), 0.18);
   const shoe = C(r() < 0.5 ? 0x15110e : 0x2b1b12), lip = mixC(skin, C(fem ? 0x9a3c3e : 0x8e4a44), fem ? 0.7 : 0.55), skinDark = mixC(skin, C(0x000000), 0.35);
@@ -278,7 +279,7 @@ export function characterGeometry(lookArr, opts = {}) {
   };
 
   // ----- torso (jacket / blouse)
-  const hemY = fem && L.wear === 'blouse_skirt' ? 0.9 : L.wear === 'shirt_vest' ? 0.9 : 0.84;
+  const hemY = fem && L.wear === 'blouse_skirt' ? 0.9 : L.wear === 'shirt_vest' || L.wear === 'shirt_sleeves' ? 0.9 : L.wear === 'jumper' ? 0.87 : 0.84;
   const prof = fem
     // [height, half width, half depth]: a suppressed waist, a full chest and shoulders that slope from the collar
     ? [[hemY, 0.168, 0.118], [0.97, 0.172, 0.12], [1.06, 0.134, 0.098], [1.15, 0.146, 0.11], [1.24, 0.158, 0.128], [1.31, 0.163, 0.115], [1.365, 0.17, 0.1], [1.4, 0.176, 0.09], [1.428, 0.172, 0.082], [1.448, 0.158, 0.075], [1.465, 0.128, 0.067], [1.48, 0.092, 0.06], [1.489, 0.068, 0.055], [1.494, 0.057, 0.052]]
@@ -297,7 +298,7 @@ export function characterGeometry(lookArr, opts = {}) {
   })();
   const y0 = prof[0][0], y1 = prof.at(-1)[0];
   const wear = L.wear;
-  const hasTie = wear === 'suit_tie' || wear === 'three_piece' || wear === 'shirt_vest', jacketless = wear === 'shirt_vest';
+  const hasTie = wear === 'suit_tie' || wear === 'three_piece' || wear === 'shirt_vest', jacketless = wear === 'shirt_vest' || casual, vested = wear === 'shirt_vest';
   const torsoZoff = (t) => (fem ? 0.012 * Math.exp(-((lerp(y0, y1, t) - 1.24) ** 2) / 0.0035) : 0) + (bw > 1.1 ? 0.03 * (bw - 1.1) * Math.exp(-((lerp(y0, y1, t) - 1.03) ** 2) / 0.01) : 0);
   // a rounder section than a box; the sides darken where the arms shade them, and the hem casts a little shadow
   const TEX = 2.3;
@@ -322,26 +323,34 @@ export function characterGeometry(lookArr, opts = {}) {
   };
   {
     const yTop = fem ? 1.445 : 1.462, wTop = fem ? 0.072 : 0.066;
-    const yV = { suit_tie: 1.17, three_piece: 1.13, suit_open: 1.16, blouse_skirt: 1.24, skirt_suit: 1.2, trouser_suit: 1.18, shirt_vest: 1.13 }[wear] ?? 1.17;
+    const yV = { suit_tie: 1.17, three_piece: 1.13, suit_open: 1.16, blouse_skirt: 1.24, skirt_suit: 1.2, trouser_suit: 1.18, shirt_vest: 1.13, shirt_sleeves: 1.36, jumper: 1.34 }[wear] ?? 1.17;
     const vw = (yb, wt) => (y) => wt * clamp((y - yb) / (yTop - yb), 0, 1);
     const Vj = vw(yV, wTop);
     const edge = mixC(suit, C(0x000000), 0.45), btn = mixC(suit, C(0x000000), 0.55);
     let shirtV = Vj;
-    if (jacketless) {
+    if (vested) {
       // a waistcoat over the shirt: the front panels either side of the opening, and below it to the points
       const half = (y) => profAt(y)[0] * bw * 0.84;
       overlay(0.9, yV, (y) => -half(y), half, vest, 0.0035, 10, 6);
       overlay(yV, 1.42, Vj, half, vest, 0.0035, 8, 8); overlay(yV, 1.42, (y) => -half(y), (y) => -Vj(y), vest, 0.0035, 8, 8);
     }
-    if (wear === 'three_piece' || jacketless) {
-      overlay(yV, yTop, (y) => -Vj(y), Vj, vest, jacketless ? 0.0035 : 0.0012, 4, 8);
+    if (wear === 'three_piece' || vested) {
+      overlay(yV, yTop, (y) => -Vj(y), Vj, vest, vested ? 0.0035 : 0.0012, 4, 8);
       shirtV = vw(1.3, 0.046);
       m.cls = 0;
       if (D < 2) for (const by of [1.165, 1.205, 1.245, 1.285]) { const g = new THREE.SphereGeometry(0.0042, 6, 4); g.scale(1, 1, 0.5); m.geo(g, new THREE.Matrix4().makeTranslation(0, by, torsoZ(0, by) + 0.0026), btn, torsoW(by, 0), 0.4); }
     }
     // the shirt darkens where the lapels and the collar shade it
     const shirtCol = (x, y) => mixC(shirt, dark, 0.16 * smooth(0.5, 1, Math.abs(x) / Math.max(0.004, shirtV(y))) + 0.1 * smooth(yTop - 0.05, yTop, y));
-    overlay(wear === 'three_piece' || jacketless ? 1.3 : yV, yTop, (y) => -shirtV(y), shirtV, shirtCol, 0.002, 4, 8, 0.7, 3);
+    if (wear === 'shirt_sleeves') {   // an open collar and a placket of buttons down the front
+      overlay(yV, yTop, (y) => -Vj(y) * 0.8, (y) => Vj(y) * 0.8, (x, y) => mixC(skin, dark, 0.12 + 0.2 * smooth(yV + 0.04, yV, y)), 0.0022, 4, 6, 0.6, 1);
+      overlay(0.86, yV, () => -0.0016, () => 0.0016, mixC(shirt, dark, 0.14), 0.002, 1, 6, 0.7, 3);
+      m.cls = 0; if (D < 2) for (let by = yV - 0.06; by > 0.9; by -= 0.085) { const g = new THREE.SphereGeometry(0.0038, 6, 4); g.scale(1, 1, 0.45); m.geo(g, new THREE.Matrix4().makeTranslation(0, by, torsoZ(0, by) + 0.0026), white, torsoW(by, 0), 0.4); }
+      m.cls = 2;
+    } else if (wear === 'jumper') {   // a knit jumper: the shirt collar shows at a round neck, and a ribbed hem
+      overlay(yV, yTop, (y) => -shirtV(y) * 0.9, (y) => shirtV(y) * 0.9, shirtCol, 0.002, 4, 6, 0.7, 3);
+      overlay(hemY - 0.002, hemY + 0.05, (y) => -profAt(y)[0] * bw * 0.97, (y) => profAt(y)[0] * bw * 0.97, mixC(suit, dark, 0.18), 0.0026, 10, 2, 0.9, 2);
+    } else overlay(wear === 'three_piece' || jacketless ? 1.3 : yV, yTop, (y) => -shirtV(y), shirtV, shirtCol, 0.002, 4, 8, 0.7, 3);
     if (hasTie) { const yb = wear === 'three_piece' || jacketless ? 1.3 : yV; const tw = (y) => Math.max(0, Math.min(lerp(0.03, 0.013, (y - yb) / (yTop - yb)), shirtV(y) - 0.0015)); overlay(yb + 0.004, yTop - 0.004, (y) => -tw(y), tw, (x, y) => mixC(tie, dark, 0.2 * smooth(0.4, 1, Math.abs(x) / Math.max(0.004, tw(y)))), 0.0032, 2, 8, 0.5, 4); }
     // lapels: a strip along each side of the opening, narrowing at the notch near the collar
     const lapW = (y) => (fem ? 0.03 : 0.036) * smooth(yV, yV + 0.11, y) * (1 - 0.5 * smooth(yTop - 0.045, yTop - 0.035, y));

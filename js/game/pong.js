@@ -31,8 +31,29 @@ function roster(G, t) {
 }
 // who plays tonight for a side: they take it in turns
 const playerFor = (G, t, L) => { const R = roster(G, t); return R[(L.round + L.season + t.id) % R.length]; };
+// a player's worth to a side: reach, speed and nerve, less the mistakes, and their record
+export const rating = (p) => Math.round(((p.reach + p.speed + p.nerve) / 3 - (p.slip ?? 0.5) * 0.25) * 100 + ((p.w || 0) - (p.l || 0)) * 0.6);
+const control = (G, t) => (t.shares?.[G.seed.you?.name] || 0) >= 50;
+// a trade: one for one. The other owner says yes only if they are not giving more than they get, by their own eye
+export function proposeTrade(G, ta, pa, tb, pb) {
+  const L = lg(G), A = L.teams[ta], B = L.teams[tb], PA = A.players[pa], PB = B.players[pb]; if (!PA || !PB) return 'Pick two players.';
+  if (!control(G, A)) return 'You do not control that side.';
+  const s = G.career.s, k = 'trade:' + tb + ':' + PB.name; if ((s.asked[k] ?? -99) > s.day - 3) return `${B.name} told you no about ${PB.name} this week already.`;
+  s.asked[k] = s.day;
+  const eye = rng('eye:' + tb + ':' + s.day)(), give = rating(PB), get = rating(PA) * (0.92 + eye * 0.16), need = PB.age < 24 ? 4 : 0;
+  if (get < give + need) return `${B.owner || 'Their owner'} turns it down: ${PB.name} for ${PA.name} is not a trade they would make${need ? ', not for a player that young' : ''}.`;
+  A.players[pa] = PB; B.players[pb] = PA;
+  G.career.wire(`Trade in the League: ${PA.name} goes to the ${B.name}, ${PB.name} comes to the ${A.name}.`, 'The Sporting Courier');
+  G.career.log(`You traded ${PA.name} to the ${B.name} for ${PB.name}.`, 'town');
+  bus.emit('league'); return `Done. ${PB.name} plays for the ${A.name} from tonight.`;
+}
 const side = (t, p) => ({ ...t, reach: p.reach, speed: p.speed, nerve: p.nerve, slip: p.slip, pl: p.name });
-const LIVE0 = 19.5 * 60, LIVE1 = 21 * 60;
+// the evening: the round is announced at five; from six the matches start one after another, each on its own court
+// time, and each lasts as long as it really takes (the clock runs at RATE game minutes a second, as the world's does)
+const RATE = 840 / 8100, DAY0 = 17 * 60, KICK0 = 18 * 60, GAP = 9;
+const LIVE0 = KICK0;
+const fmtM = (mm) => { const h = Math.floor(mm / 60), x = Math.round(mm % 60); return `${((h + 11) % 12) + 1}:${String(x).padStart(2, '0')} ${h >= 12 ? 'pm' : 'am'}`; };
+const isLive = (M, m) => !!M && !M.done && m >= M.at && m < M.end;
 const fmt = (n) => '\u00a4' + Math.round(n).toLocaleString('en-US');
 
 // ---- the sides
@@ -111,22 +132,21 @@ export function result(seedKey, A, B) {
 }
 
 // ---- an evening's round: every match played, the table, the money, the wire
-// half past seven: the night's matches begin, all at once, and play out as the evening goes
+// five o'clock: the round is drawn up; from six the matches start one after another, each on its own time
 function kickoff(G) {
   const L = lg(G), s = G.career.s, T = L.teams;
   let pairs = [];
   if (L.phase === 'season') { pairs = L.fixtures[L.round] || []; }
   else if (L.phase === 'semi') pairs = L.semi; else if (L.phase === 'final') pairs = [L.final];
   if (!pairs.length) return;
-  L.tonight = { d: s.day, season: L.season, phase: L.phase, round: L.round, m: pairs.map(([a, b]) => { const pa = playerFor(G, T[a], L), pb = playerFor(G, T[b], L), key = `pong:${L.season}:${L.phase}:${L.round}:${a}:${b}`; return { a, b, key, pa: pa.name, pb: pb.name, secs: result(key, side(T[a], pa), side(T[b], pb)).secs }; }) };
-  G.career.wire(`Tonight in the League: ${L.tonight.m.slice(0, 3).map((x) => `${T[x.a].name} v ${T[x.b].name}`).join('; ')}${L.tonight.m.length > 3 ? ' and more' : ''}. Live from half past seven.`, 'The Sporting Courier');
+  L.tonight = { d: s.day, season: L.season, phase: L.phase, round: L.round, m: pairs.map(([a, b]) => { const pa = playerFor(G, T[a], L), pb = playerFor(G, T[b], L), key = `pong:${L.season}:${L.phase}:${L.round}:${a}:${b}`; const secs = result(key, side(T[a], pa), side(T[b], pb)).secs; return { a, b, key, pa: pa.name, pb: pb.name, secs }; }) };
+  L.tonight.m.forEach((M, i) => { M.at = KICK0 + i * GAP; M.end = M.at + Math.ceil(M.secs * RATE) + 1; });
+  G.career.wire(`Tonight in the League: ${L.tonight.m.slice(0, 3).map((x) => `${T[x.a].name} v ${T[x.b].name}`).join('; ')}${L.tonight.m.length > 3 ? ' and more' : ''}. The first at six, the rest one after another, live on the League channel.`, 'The Sporting Courier');
 }
 const pl = (t, nm) => roster(null, t).find((p) => p.name === nm) || roster(null, t)[0];
-// nine o'clock: full time everywhere
-function fulltime(G) {
-  const L = lg(G), s = G.career.s, C = G.career, T = L.teams, N = L.tonight; if (!N) return; L.tonight = null;
-  const out = [];
-  for (const M of N.m) {
+// one match reaches full time: the result, the table, the gate
+function finishMatch(G, N, M) {
+  const L = lg(G), s = G.career.s, C = G.career, T = L.teams;
     const { a, b, key } = M, PA = pl(T[a], M.pa), PB = pl(T[b], M.pb), A = T[a], B = T[b], res = result(key, side(A, PA), side(B, PB));
     (res.sc[0] > res.sc[1] ? PA : PB).w++; (res.sc[0] > res.sc[1] ? PB : PA).l++;
     const win = res.sc[0] > res.sc[1] ? A : B, lose = win === A ? B : A;
@@ -137,9 +157,20 @@ function fulltime(G) {
     win.value = Math.round(win.value * 1.006); lose.value = Math.round(lose.value * 0.997);
     // a share you hold pays its part of what the side took tonight
     const mine = (x) => (x.shares?.[G.seed.you?.name] || 0) / 100; for (const x of [A, B]) { const cut = Math.round((x === A ? gate * 0.8 + tv * 0.4 : tv * 0.4) * 0.25 * mine(x)); if (cut > 0) { s.cash = (s.cash || 0) + cut; C.log(`Your share in the ${x.name} paid ${fmt(cut)} from tonight\u2019s game.`, 'money'); } }
-    out.push({ d: N.d, season: N.season, phase: N.phase, round: N.round, a, b, pa: M.pa, pb: M.pb, sc: res.sc, key, longest: res.longest, secs: res.secs });
-  }
-  L.results.unshift(...out); if (L.results.length > 120) L.results.length = 120;
+    M.done = true; M.out = { d: N.d, season: N.season, phase: N.phase, round: N.round, a, b, pa: M.pa, pb: M.pb, sc: res.sc, key, longest: res.longest, secs: res.secs };
+    L.results.unshift(M.out); if (L.results.length > 120) L.results.length = 120;
+    // full time is news only where someone cares: your state's side, or a side you hold a share in
+    const care = [A, B].some((x) => x.st === (G.seed.you?.state) || (x.shares?.[G.seed.you?.name] || 0) > 0);
+    if (care) C.wire(`Full time: ${win.name} beat ${lose.name}, ${Math.max(...res.sc)}\u2013${Math.min(...res.sc)}.`, 'The Sporting Courier');
+    bus.emit('league');
+}
+// the last match done: the round is over
+
+function fulltime(G) {
+  const L = lg(G), s = G.career.s, C = G.career, T = L.teams, N = L.tonight; if (!N) return; L.tonight = null;
+  const out = [];
+  for (const M of N.m) { if (!M.done) finishMatch(G, N, M); out.push(M.out); }
+
   // the night's headline: the closest game, or the biggest upset
   const top = out.slice().sort((x, y) => Math.abs(x.sc[0] - x.sc[1]) - Math.abs(y.sc[0] - y.sc[1]))[0];
   if (top) { const A = T[top.a], B = T[top.b], aw = top.sc[0] > top.sc[1]; C.wire(`${(aw ? A : B).name} beat ${(aw ? B : A).name}, ${Math.max(...top.sc)}\u2013${Math.min(...top.sc)}: ${aw ? top.pa : top.pb} over ${aw ? top.pb : top.pa}${top.longest > 14 ? `, after a rally of ${top.longest}` : ''}`, 'The Sporting Courier'); }
@@ -149,6 +180,10 @@ function fulltime(G) {
   else if (L.phase === 'semi') { const w = out.map((x) => (x.sc[0] > x.sc[1] ? x.a : x.b)); L.final = w; L.phase = 'final'; C.wire(`The final: ${T[w[0]].name} against ${T[w[1]].name}, tomorrow night.`, 'The Sporting Courier'); }
   else if (L.phase === 'final') { const f = out[0], champ = T[f.sc[0] > f.sc[1] ? f.a : f.b]; L.champ.unshift({ season: L.season, id: champ.id }); champ.value = Math.round(champ.value * 1.08); C.wire(`${champ.name} are champions of the League, season ${L.season}.`, 'The Sporting Courier');
     for (const x of T) { x.w = x.l = x.pf = x.pa = 0; } L.season++; fixtures(L); }
+  // general managers deal among themselves: a fair-looking swap now and then
+  { const r2 = rng('gm:' + s.day); if (r2() < 0.18) { const i = Math.floor(r2() * T.length), j = (i + 1 + Math.floor(r2() * (T.length - 1))) % T.length, A = T[i], B = T[j];
+    if (A.players?.length && B.players?.length && !control(G, A) && !control(G, B)) { const a2 = Math.floor(r2() * A.players.length), b2 = Math.floor(r2() * B.players.length), PA = A.players[a2], PB = B.players[b2];
+      if (Math.abs(rating(PA) - rating(PB)) < 6) { A.players[a2] = PB; B.players[b2] = PA; C.wire(`Trade in the League: ${PA.name} to the ${B.name}, ${PB.name} to the ${A.name}.`, 'The Sporting Courier'); } } } }
   // owners trade: now and then a side changes hands among those with the money
   const r = rng('trade:' + s.day), civ = (G.seed.people || []).filter((p) => p.kind === 'civ');
   if (r() < 0.12 && civ.length) { const x = T[Math.floor(r() * T.length)], top0 = Object.entries(x.shares).sort((p, q) => q[1] - p[1])[0]; if (top0 && top0[0] !== G.seed.you?.name && top0[1] >= 50) { const buyer = civ[Math.floor(r() * civ.length)].name; if (buyer !== top0[0]) { delete x.shares[top0[0]]; x.shares[buyer] = (x.shares[buyer] || 0) + top0[1]; x.owner = buyer; C.wire(`${buyer} buys control of the ${x.name} from ${top0[0]}, at about ${fmt(x.value * top0[1] / 100)}.`, 'The Sporting Courier'); } } }
@@ -167,10 +202,10 @@ export function brief(G, home) {
 
 // ---- the television: watch a match stroke by stroke
 export function watchMatch(G, res) {
-  const L = lg(G), T = L.teams; res = res || L.results[0]; if (!res) { G.ui.toast('No game has been played yet this season. They play every evening at half past seven.'); return; }
+  const L = lg(G), T = L.teams; res = res || L.results[0]; if (!res) { G.ui.toast('No game has been played yet this season. They play every evening from six.'); return; }
   const A0 = T[res.a], B0 = T[res.b], PA = pl(A0, res.pa), PB = pl(B0, res.pb), A = PA ? side(A0, PA) : A0, B = PB ? side(B0, PB) : B0;
   // live: tonight's match is already this far along when you tune in
-  const m = ((G.clock.minute % 1440) + 1440) % 1440, live = !!res.live && m >= LIVE0 && m < LIVE1, skip = live ? Math.floor(((m - LIVE0) / (LIVE1 - LIVE0)) * (res.secs || 300) * 60) : 0;
+  const m = ((G.clock.minute % 1440) + 1440) % 1440, live = !!res.live && m >= res.at && m < res.end, skip = live ? Math.max(0, Math.floor((m - res.at) / RATE * 60)) : 0;
   document.getElementById('pongtv')?.remove();
   const box = el('div', { id: 'pongtv', style: { position: 'fixed', inset: '0', background: 'rgba(5,6,8,.82)', zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '10px', color: '#f0e6d2', font: '14px var(--sans,system-ui)' } });
   const head = el('div', { style: { font: '600 18px var(--serif,Georgia,serif)', letterSpacing: '.02em', textAlign: 'center' } }, `${A0.name}  v  ${B0.name}`, el('div', { style: { font: '400 13.5px var(--sans,system-ui)', opacity: 0.85, marginTop: '3px' } }, `${PA?.name || ''} \u00b7 ${PB?.name || ''}`));
@@ -197,7 +232,7 @@ export function watchMatch(G, res) {
     }
   };
   const step = (now) => {
-    acc += Math.min(0.1, (now - last) / 1000) * speed; last = now;
+    acc += Math.min(0.1, (now - last) / 1000) * (live ? Math.max(1, G.clock.speed || 1) : speed); last = now;
     while (acc > 1 / 60 && !done) { acc -= 1 / 60; const v = g.next(); if (v.done) { done = true; const aw = v.value.sc[0] > v.value.sc[1]; call.textContent = `Full time: ${(aw ? PA : PB)?.name || ''} wins it for the ${(aw ? A0 : B0).name}, ${Math.max(...v.value.sc)}\u2013${Math.min(...v.value.sc)}.`; break; }
       const e = v.value; if (e.e === 'f') st = e; else if (e.e === 'point') call.textContent = `${(e.k === 0 ? PA : PB)?.name || (e.k === 0 ? A0 : B0).name} takes the point${e.hits > 8 ? ` after ${e.hits} strokes` : ''}. ${e.sc[0]}\u2013${e.sc[1]}.`; else if (e.e === 'hit') { const l = lines.hit(e.hits); if (l) call.textContent = l; } }
     draw(); if (!done) raf = requestAnimationFrame(step);
@@ -212,17 +247,35 @@ export function watchMatch(G, res) {
 export function leagueView(G, b, redraw) {
   const L = lg(G), s = G.career.s, T = L.teams, you = G.seed.you?.name;
   const head = (t) => el('div', { style: { margin: '14px 0 4px', font: '600 11px/1 var(--sans,system-ui)', letterSpacing: '.12em', textTransform: 'uppercase', opacity: 0.7 } }, t);
-  b.append(el('h3', null, 'The League'), el('p', { style: { opacity: 0.8, margin: '2px 0 8px' } }, `Season ${L.season}, ${L.phase === 'season' ? `round ${L.round + 1} of ${L.fixtures.length}` : L.phase === 'semi' ? 'the semi-finals' : 'the final'}. Every evening at half past seven. The League holds ${fmt(L.money)}.`));
-  if (L.results[0]) { b.append(head('Last night')); for (const r of L.results.filter((x) => x.d === L.results[0].d)) { const A = T[r.a], B = T[r.b]; b.append(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,.06)' } }, el('span', null, `${A.name} ${r.sc[0]}\u2013${r.sc[1]} ${B.name}`, r.pa ? el('div', { style: { fontSize: '11.5px', opacity: 0.7 } }, `${r.pa} v ${r.pb}`) : null), el('button', { class: 'btn small', onclick: () => watchMatch(G, r) }, 'Replay'))); } }
+  b.append(el('h3', null, 'The League'), el('p', { style: { opacity: 0.8, margin: '2px 0 8px' } }, `Season ${L.season}, ${L.phase === 'season' ? `round ${L.round + 1} of ${L.fixtures.length}` : L.phase === 'semi' ? 'the semi-finals' : 'the final'}. Every evening from six, one match after another. The League holds ${fmt(L.money)}.`));
+  const prevD = L.results.find((x) => x.d < s.day)?.d;
+  if (prevD != null) { b.append(head(prevD === s.day - 1 ? 'Last night' : `Day ${prevD}`)); for (const r of L.results.filter((x) => x.d === prevD)) { const A = T[r.a], B = T[r.b]; b.append(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,.06)' } }, el('span', null, `${A.name} ${r.sc[0]}\u2013${r.sc[1]} ${B.name}`, r.pa ? el('div', { style: { fontSize: '11.5px', opacity: 0.7 } }, `${r.pa} v ${r.pb}`) : null), el('button', { class: 'btn small', onclick: () => watchMatch(G, r) }, 'Replay'))); } }
   const tonight = L.phase === 'season' ? L.fixtures[L.round] || [] : L.phase === 'semi' ? L.semi : [L.final];
-  { const N = L.tonight, m = ((G.clock.minute % 1440) + 1440) % 1440, live = N && N.d === s.day && m >= LIVE0 && m < LIVE1;
-    b.append(head(live ? '\u25cf Live now' : 'Tonight, from half past seven'));
-    if (live) for (const x of N.m) b.append(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,.06)' } }, el('span', null, `${T[x.a].name} v ${T[x.b].name}`, el('div', { style: { fontSize: '11.5px', opacity: 0.7 } }, `${x.pa} v ${x.pb}`)), el('button', { class: 'btn small primary', onclick: () => watchMatch(G, { ...x, d: N.d, season: N.season, phase: N.phase, round: N.round, live: true }) }, 'Watch live')));
-    else b.append(el('div', { style: { fontSize: '13px', opacity: 0.85 } }, tonight.map(([a2, b2]) => `${T[a2].name} v ${T[b2].name}`).join(' \u00b7 '))); }
+  { const N = L.tonight?.d === s.day ? L.tonight : null, m = ((G.clock.minute % 1440) + 1440) % 1440;
+    const row = (x) => { const lv = isLive(x, m), fin = x.done;
+      return el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,.06)' } },
+        el('span', null, `${T[x.a].name} v ${T[x.b].name}`, el('div', { style: { fontSize: '11.5px', opacity: 0.7 } }, `${x.pa} v ${x.pb} \u00b7 ${fin ? `full time, ${x.out?.sc?.join('\u2013')}` : lv ? '\u25cf live now' : 'kick-off ' + fmtM(x.at)}`)),
+        lv ? el('button', { class: 'btn small primary', onclick: () => watchMatch(G, { ...x, d: N.d, season: N.season, phase: N.phase, round: N.round, live: true }) }, 'Watch live') : fin ? el('button', { class: 'btn small', onclick: () => watchMatch(G, x.out) }, 'Replay') : null); };
+    if (N) { b.append(head(N.m.some((x) => isLive(x, m)) ? '\u25cf Tonight: live now' : 'Tonight')); for (const x of N.m) b.append(row(x)); }
+    else b.append(head('Tonight, from six'), el('div', { style: { fontSize: '13px', opacity: 0.85 } }, tonight.map(([a2, b2]) => `${T[a2].name} v ${T[b2].name}`).join(' \u00b7 '))); }
   b.append(head('The table'));
   const tb = el('div', { style: { fontSize: '12.5px' } });
   standings(G).forEach((t, i) => tb.append(el('div', { style: { display: 'grid', gridTemplateColumns: '22px 1fr 34px 34px 44px', gap: '4px', padding: '2px 0', borderBottom: '1px solid rgba(255,255,255,.05)', fontWeight: t.shares?.[you] ? '700' : '' } }, el('span', null, String(i + 1)), el('span', null, el('span', { style: { display: 'inline-block', width: '8px', height: '8px', borderRadius: '2px', background: t.col, marginRight: '6px' } }), t.name), el('span', null, `${t.w}`), el('span', null, `${t.l}`), el('span', null, `${t.pf - t.pa >= 0 ? '+' : ''}${t.pf - t.pa}`))));
   b.append(tb);
+  // the sides you control: their players, and a trade
+  const mineT = T.map((t, i) => ({ t, i })).filter((x) => control(G, x.t));
+  if (mineT.length) {
+    b.append(head('Your sides: the general manager\u2019s desk'));
+    for (const { t, i } of mineT) {
+      const ps = roster(G, t);
+      b.append(el('div', { class: 'item' }, el('div', { style: { fontWeight: 600 } }, t.name), ...ps.map((p) => el('div', { style: { fontSize: '12.5px', padding: '2px 0' } }, `${p.name}, ${p.age} \u00b7 rated ${rating(p)} \u00b7 won ${p.w || 0}, lost ${p.l || 0}`))));
+      const other = T.map((x, j) => ({ x, j })).filter((o) => o.j !== i);
+      const s1 = el('select', null, ...ps.map((p, k) => el('option', { value: k }, `${p.name} (${rating(p)})`)));
+      const s2 = el('select', null, ...other.flatMap((o) => roster(G, o.x).map((p, k) => el('option', { value: o.j + ':' + k }, `${p.name} (${rating(p)}) \u00b7 ${o.x.name}`))));
+      b.append(el('div', { style: { display: 'grid', gap: '6px', margin: '4px 0 10px' } }, el('label', { style: { fontSize: '12.5px' } }, 'Send ', s1), el('label', { style: { fontSize: '12.5px' } }, 'For ', s2),
+        el('button', { class: 'btn small primary', onclick: () => { const [tj, pk] = s2.value.split(':').map(Number); G.ui.toast(proposeTrade(G, i, +s1.value, tj, pk), '', 4200); redraw(); } }, 'Offer the trade')));
+    }
+  }
   b.append(head('Owners and shares'), el('p', { class: 'note' }, 'A tenth of a side is sold at a tenth of its value, to whoever has the money. A share pays its part of what the side takes at the gate and from the broadcast.'));
   for (const t of T) {
     const mine = t.shares[you] || 0, price = Math.round(t.value / 10), owners = Object.entries(t.shares).sort((p, q) => q[1] - p[1]).slice(0, 2).map(([n, v]) => `${n} ${v}%`).join(', ');
@@ -242,20 +295,35 @@ export function startLeague(G) {
   (G.tickers ||= []).push(() => {
     const s = G.career.s, m = ((G.clock.minute % 1440) + 1440) % 1440;
     const L = s.league;
-    if (m >= LIVE0 && lastDay !== s.day && s.leagueDay !== s.day) { lastDay = s.day; s.leagueDay = s.day; try { kickoff(G); } catch (e) { console.warn('league', e); } }
-    if (L?.tonight && (s.day !== L.tonight.d || m >= LIVE1)) { try { fulltime(G); } catch (e) { console.warn('league', e); } }
+    if (m >= DAY0 && lastDay !== s.day && s.leagueDay !== s.day) { lastDay = s.day; s.leagueDay = s.day; try { kickoff(G); } catch (e) { console.warn('league', e); } }
+    const N = L?.tonight; if (!N) return;
+    try {
+      if (!N.m[0]?.at) N.m.forEach((M, i) => { M.at = KICK0 + i * GAP; M.end = M.at + Math.ceil((M.secs || 300) * RATE) + 1; });   // a round from an older save
+      const late = s.day !== N.d;
+      for (const M of N.m) {
+        if (!late && !M.called && m >= M.at && !M.done) { M.called = true; const A = L.teams[M.a], B = L.teams[M.b];
+          if ([A, B].some((x) => x.st === G.seed.you?.state || (x.shares?.[G.seed.you?.name] || 0) > 0)) G.ui?.toast?.(`Kick-off: ${A.name} v ${B.name}, live now on the League channel.`, '', 4200); }
+        if (!M.done && (late || m >= M.end)) finishMatch(G, N, M);
+      }
+      if (N.m.every((M) => M.done)) fulltime(G);
+    } catch (e) { console.warn('league', e); }
   });
 }
 
 // the set at home: what is on. Tonight's League game when it is on, last night's otherwise, and the table
 export async function tvScene(G) {
   const L = lg(G), T = L.teams, ui = G.ui, m = ((G.clock.minute % 1440) + 1440) % 1440;
-  const N = L.tonight, live = N && N.d === G.career.s.day && m >= LIVE0 && m < LIVE1;
-  const last = L.results.filter((x) => x.d === L.results[0]?.d);
-  const ch = live ? N.m.map((x) => ({ t: `${T[x.a].name} v ${T[x.b].name}`, sub: `LIVE \u00b7 ${x.pa} v ${x.pb}`, r: { ...x, d: N.d, season: N.season, phase: N.phase, round: N.round, live: true } }))
-    : last.map((r) => ({ t: `${T[r.a].name} v ${T[r.b].name}`, sub: `Replay \u00b7 day ${r.d}`, r }));
-  const choices = [...ch.slice(0, 5), { t: 'The League table', sub: 'On the phone' }, { t: 'Turn it off' }];
-  const line = live ? 'The League is on, live. Every match at once; pick one.' : last.length ? (m < LIVE0 ? 'The games start at half past seven. Until then they show last night\u2019s matches again.' : 'Full time. They show tonight\u2019s matches again.') : 'No League games yet this season. They play every evening at half past seven.';
-  const i = await ui.say({ name: 'The television', role: 'The Sporting Channel', line, choices }); ui.endTalk();
-  if (i < ch.length) watchMatch(G, ch[i].r); else if (choices[i].t === 'The League table') G.phone?.open?.('league');
+  const N = L.tonight?.d === G.career.s.day ? L.tonight : null;
+  const now = N ? N.m.filter((x) => isLive(x, m)) : [], soon = N ? N.m.filter((x) => !x.done && m < x.at).slice(0, 3) : [];
+  const ch = now.map((x) => ({ t: `${T[x.a].name} v ${T[x.b].name}`, sub: `\u25cf LIVE \u00b7 ${x.pa} v ${x.pb}`, r: { ...x, d: N.d, season: N.season, phase: N.phase, round: N.round, live: true } }));
+  const done = L.results.filter((x) => x.d === L.results[0]?.d);
+  const choices = [...ch.slice(0, 6), ...(done.length ? [{ t: 'Replays of finished matches', sub: done.length + ' this round' }] : []), { t: 'The League on the phone', sub: 'The table and tonight\u2019s times' }, { t: 'Turn it off' }];
+  const line = now.length ? `Live now: ${now.length === 1 ? 'one match' : now.length + ' matches'}. Pick one and you join it as it stands.`
+    : soon.length ? `Nothing on court this minute. Next: ${soon.map((x) => `${T[x.a].name} v ${T[x.b].name} at ${fmtM(x.at)}`).join('; ')}.`
+    : N ? 'Every match tonight has finished.' : 'The League plays every evening from six; the round is announced at five.';
+  const i = await ui.say({ name: 'The television', role: 'The League channel', line, choices }); ui.endTalk();
+  if (i < ch.length) return watchMatch(G, ch[i].r);
+  const c = choices[i]?.t || '';
+  if (/Replays/.test(c)) { const j = await ui.say({ name: 'The television', role: 'Replays', line: 'Finished matches, from the start. The result is already known.', choices: [...done.slice(0, 8).map((r) => ({ t: `${T[r.a].name} ${r.sc[0]}\u2013${r.sc[1]} ${T[r.b].name}`, sub: `day ${r.d}` })), { t: 'Back' }] }); ui.endTalk(); if (j < Math.min(8, done.length)) watchMatch(G, done[j]); }
+  else if (/phone/.test(c)) G.phone?.open?.('league');
 }
