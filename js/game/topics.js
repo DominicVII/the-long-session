@@ -118,6 +118,9 @@ export function topicsFor(G, n) {
   if ((n.fellow) && G._benchQ && G.career.s.day - G._benchQ.day < 3) T('bench', 'About what I brought from the bench\u2026', G._benchQ.read);
   if (n.fellow) try { const th = academyTheory(G, n); if (th.length) T('theory', 'Who is right about it, do you think?', th.join(' ')); } catch (e) { }
   try { const v = academyVoice(G, p); if (v) T('academy', n.fellow ? 'What are you working on?' : 'What is the Academy finding out?', v); } catch (e) { }
+  // the League: everyone has a side, usually their own state's
+  try { const L = s.league, R = L?.results?.[0], T0 = L?.teams; if (R && T0 && !o && !E) { const A0 = T0[R.a], B0 = T0[R.b], w = R.sc[0] > R.sc[1] ? A0 : B0, mine = T0.find((t) => t.st === (p.state || life.state)), sc = `${Math.max(...R.sc)}\u2013${Math.min(...R.sc)}`;
+    T('league', 'Did you see the League last night?', `${A0.name} and ${B0.name}, ${sc} to the ${w.name}${R.longest > 14 ? `, and a rally of ${R.longest} I will tell my grandchildren about` : ''}. ${mine ? (mine === w ? `I am a ${mine.name.replace(mine.st + ' ', '')} fan, so you can imagine.` : `I follow the ${mine.name}. ${mine.w > mine.l ? 'We are having a good year.' : 'Do not ask me about my side.'}`) : 'I watch whoever is on.'}`); } } catch (e) { }
   // what anyone may be asked
   try { const el2 = ecoLine(G, n); if (el2) T('economy', J?.kind ? 'How is trade, really?' : 'How is the economy treating you?', el2); } catch (e) { }
   const subj = pick(r, ['bread', 'realm', 'storm', 'you', 'bill']);
@@ -159,7 +162,7 @@ export function recall(G, n) {
 export function passingLines(G, n) {
   const ts = topicsFor(G, n); if (!ts.length) { try { return psyPassing(G, n); } catch (e) { return []; } }
   const A = sir(G), first = (t) => String(t).split(/(?<=[.!?])\s/)[0];
-  const own = ts.filter((t) => ['watch', 'trade', 'town', 'think', 'now', 'realm', 'gossip'].includes(t.k)).slice(0, 3).map((t) => `${A}. ${cap(first(t.a))}`).filter((t) => t.length < 170);
+  const own = ts.filter((t) => ['watch', 'trade', 'town', 'league', 'now', 'realm', 'gossip', 'think'].includes(t.k)).slice(0, 3).map((t) => `${A}. ${cap(first(t.a))}`).filter((t) => t.length < 170);
   try { own.push(...psyPassing(G, n)); } catch (e) { }
   if (n.fellow) try { own.push(...academyTheory(G, n)); } catch (e) { }
   { const s = G.career.s; if (s.groomed != null && s.day - s.groomed <= 1) { const r = Math.abs(Math.floor(Math.sin(n.id * 3.3 + s.day) * 1e4)) % 4; own.unshift([`${A}. New haircut? It suits you.`, `${A}, you had something done. I like it.`, `${A}. Very sharp today.`, `${A}. You look like the photographs.`][r]); } }

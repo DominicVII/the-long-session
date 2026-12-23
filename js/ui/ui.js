@@ -92,7 +92,7 @@ export class UI {
     d.classList.remove('hide');
     this.btns = btns; this.choices = list; this.hl = list.findIndex(c => !c.dis); if (this.hl < 0) this.hl = 0;
     this.mark();
-    return new Promise((res) => { this._res = res; });
+    return new Promise((res) => { this._res = res; setTimeout(() => this.autoGo(), 0); });
   }
   typeLine(elx, text) {
     clearInterval(this._tw); elx.textContent = '';
@@ -103,7 +103,16 @@ export class UI {
   setLine(text) { clearInterval(this._tw); if (this.lineEl) { this.lineEl.textContent = text; this.lineEl.scrollTop = this.lineEl.scrollHeight; } }
   mark() { this.btns?.forEach((b, i) => b.classList.toggle('hl', i === this.hl)); }
   move(k) { if (!this.choices) return; const n = this.choices.length; for (let j = 0; j < n; j++) { this.hl = (this.hl + k + n) % n; if (!this.choices[this.hl].dis) break; } this.mark(); }
+  // the phone is up: the conversation or sitting moves over beside it and keeps going; a line with nothing to decide
+  // runs on by itself after time to read it, and a real choice waits for you
+  phoneSide(on) { this.phoneUp = !!on; const d = this.dEl; if (!d) return;
+    if (on && innerWidth > 760) { d.style.left = 'calc((100vw - 410px) / 2)'; d.style.width = 'min(780px, calc(100vw - 440px))'; } else { d.style.left = ''; d.style.width = ''; }
+    this.autoGo(); }
+  autoGo() { clearTimeout(this._autoT); if (!this.phoneUp || !this._res || !this.choices || this.choices.length !== 1 || !this.layers.has('dialog')) return;
+    const res = this._res, len = (this.lineEl?.textContent || '').length + 40;
+    this._autoT = setTimeout(() => { if (this._res === res && this.phoneUp) this.pick(0); }, Math.min(9000, 1800 + len * 45)); }
   pick(i) {
+    clearTimeout(this._autoT);
     const c = this.choices?.[i]; if (!c || c.dis) return;
     const res = this._res; this.choices = null; this._res = null;
     bus.emit('ui-pick');
