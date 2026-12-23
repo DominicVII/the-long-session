@@ -129,6 +129,61 @@ export function buildCity(B, M) {
   for (let z = -60; z <= 60; z += 12) { tree(-80, z, 1.2); tree(150, z, 1.0); }
   for (let x = -60; x <= 30; x += 12) { tree(x, -90, 1.15); tree(x, 96, 1.15); }
   for (let x = 62; x <= 124; x += 12) { for (const z of [-30, 30]) { B.instance('bench', G.bench, 'woodDark', x, 0.15, z, z < 0 ? 0 : Math.PI); P.addBox(x - 1, 0.15, z - 0.3, x + 1, 1, z + 0.3, 'bench'); } }
+  // ---- the gardens: hedged parterres beside the pool, a fountain at its head, urns and sentry boxes at the steps,
+  // clipped yews along the side walks, and on the west lawn an obelisk to the First Congress inside a gravel ring
+  {
+    const bloomG = new THREE.IcosahedronGeometry(0.13, 0); bloomG.scale(1, 0.7, 1);
+    const blooms = { bloomRed: [], bloomGold: [], bloomWhite: [], bloomBlue: [] };
+    const rG = rng ? rng('gardens') : Math.random;
+    const bed = (x0, z0, x1, z1, cols) => {   // a box hedge round a bed of soil, planted in bands
+      const h = 0.55, t = 0.35;
+      B.box(x0, 0.15, z0, x1, h, z0 + t, 'hedge'); B.box(x0, 0.15, z1 - t, x1, h, z1, 'hedge'); B.box(x0, 0.15, z0, x0 + t, h, z1, 'hedge'); B.box(x1 - t, 0.15, z0, x1, h, z1, 'hedge');
+      B.box(x0 + t, 0.15, z0 + t, x1 - t, 0.22, z1 - t, 'soil', { cast: false }); B.box(x0 + t + 0.12, 0.22, z0 + t + 0.12, x1 - t - 0.12, 0.34, z1 - t - 0.12, 'hedge', { cast: false });   // the planting: foliage, with the flowers standing out of it P.addBox(x0, 0, z0, x1, 0.6, z1, 'hedge');
+      const n = Math.round((z1 - z0 - 2 * t) / 0.55);
+      for (let i = 0; i < n; i++) { const z = z0 + t + 0.3 + i * 0.55, col = cols[Math.floor(i / 2) % cols.length];
+        for (let x = x0 + t + 0.3; x < x1 - t - 0.2; x += 0.5) { const g = bloomG.clone(); g.rotateY(rG() * 6); if (rG() < 0.3) continue; g.translate(x + (rG() - 0.5) * 0.2, 0.38 + rG() * 0.07, z + (rG() - 0.5) * 0.16); blooms[col].push(g); } }
+    };
+    const urn = (x, z, y = 0.15) => {   // a stone urn on a pedestal, planted with a little box ball
+      B.box(x - 0.42, y, z - 0.42, x + 0.42, y + 1.0, z + 0.42, 'ashlar'); B.box(x - 0.5, y + 1.0, z - 0.5, x + 0.5, y + 1.1, z + 0.5, 'ashlar');
+      const u = new THREE.LatheGeometry([[0.12, 0], [0.22, 0.05], [0.14, 0.18], [0.2, 0.3], [0.38, 0.6], [0.42, 0.7], [0.36, 0.72]].map(([a, b]) => new THREE.Vector2(a, b)), 16); u.translate(x, y + 1.1, z); B.addGeo(u, 'ashlarIn');
+      const ball = new THREE.IcosahedronGeometry(0.34, 1); ball.translate(x, y + 1.95, z); B.addGeo(ball, 'hedge'); P.addBox(x - 0.5, 0, z - 0.5, x + 0.5, y + 1.5, z + 0.5, 'urn');
+    };
+    // the parterres, two each side of the pool
+    for (const sd of [-1, 1]) for (const [xa, xb] of [[78, 93], [97, 112]]) bed(xa, sd < 0 ? -25.5 : 13.5, xb, sd < 0 ? -13.5 : 25.5, sd < 0 ? ['bloomRed', 'bloomWhite', 'bloomGold'] : ['bloomBlue', 'bloomWhite', 'bloomRed']);
+    for (const sd of [-1, 1]) for (const x of [78, 93, 97, 112]) urn(x + (x === 78 || x === 97 ? -0.9 : 0.9), sd * 19.5);
+    // the fountain at the pool's head: a round basin, a tiered column, a bowl and a jet
+    { const FX = 123, FZ = 0, R = 3.6;
+      const ring = new THREE.TorusGeometry(R, 0.32, 8, 40); ring.rotateX(Math.PI / 2); ring.translate(FX, 0.62, FZ); B.addGeo(ring, 'ashlar');
+      const wall = new THREE.CylinderGeometry(R, R, 0.5, 40, 1, true); wall.translate(FX, 0.4, FZ); B.addGeo(wall, 'ashlar');
+      const wat = new THREE.CircleGeometry(R - 0.1, 40); wat.rotateX(-Math.PI / 2); wat.translate(FX, 0.52, FZ); B.addGeo(wat, 'water', false);
+      const col = new THREE.LatheGeometry([[0.7, 0], [0.7, 0.3], [0.45, 0.45], [0.32, 1.4], [0.5, 1.55], [1.5, 1.75], [1.55, 1.9], [0.3, 1.95], [0.22, 2.6], [0.6, 2.75], [0.65, 2.85], [0.12, 2.9], [0.08, 3.3]].map(([a, b]) => new THREE.Vector2(a, b)), 24); col.translate(FX, 0.3, FZ); B.addGeo(col, 'ashlarIn');
+      const sheet = new THREE.CylinderGeometry(1.52, 1.62, 0.05, 32, 1, true); sheet.translate(FX, 2.15, FZ); B.addGeo(sheet, 'water', false);
+      P.addCyl(FX, FZ, R + 0.3, 0, 0.9, 'fountain'); out.fountain = { x: FX, z: FZ, y: 3.6 }; }
+    // urns and sentry boxes at the foot of the steps
+    for (const sd of [-1, 1]) { urn(53.2, sd * 17.6);
+      const sx = 54.2, sz = sd * 20.6; B.box(sx - 0.7, 0.15, sz - 0.7, sx + 0.7, 2.5, sz + 0.7, 'paint'); B.box(sx - 0.85, 2.5, sz - 0.85, sx + 0.85, 2.7, sz + 0.85, 'roofSlate');
+      const cap = new THREE.ConeGeometry(0.75, 0.6, 4); cap.rotateY(Math.PI / 4); cap.translate(sx, 3.0, sz); B.addGeo(cap, 'roofSlate');
+      B.box(sx + 0.69, 0.4, sz - 0.45, sx + 0.72, 2.2, sz + 0.45, 'black', { collide: false }); B.box(sx + 0.72, 1.9, sz - 0.5, sx + 0.75, 2.05, sz + 0.5, 'gold', { collide: false });
+      out.sentries = (out.sentries || []).concat([{ x: sx + 1.1, z: sz, yaw: Math.PI / 2 }]); }
+    // clipped yews along the side walks, north and south of the wings
+    const yew = new THREE.ConeGeometry(0.55, 2.2, 10); yew.translate(0, 1.25, 0); const yewTub = () => yew;
+    for (let x = -56; x <= 40; x += 8) for (const z of [69.4, 82.6, -59.4, -72.6]) { B.instance('cap:yew', yewTub, 'hedge', x, 0.15, z); P.addCyl(x, z, 0.5, 0, 2, 'yew'); }
+    // long borders under the wings' windows
+    bed(-48, 64.2, 26, 66.6, ['bloomWhite', 'bloomRed']); bed(-36, -59.0, 22, -57.6 - 0.9, ['bloomGold', 'bloomWhite']);
+    // the west lawn: a gravel ring, an obelisk on a stepped plinth with a bronze plaque, four benches facing it
+    { const OX = -104, OZ = 0;
+      const gr = new THREE.RingGeometry(7, 9.2, 48); gr.rotateX(-Math.PI / 2); gr.translate(OX, 0.17, OZ); B.addGeo(gr, 'gravel', false);
+      walk(-96.8, -1.1, -66, 1.1, 'gravel');
+      for (const [i, s] of [[0, 3.6], [1, 2.8], [2, 2.1]].map(([i, s]) => [i, s])) B.box(OX - s / 2, 0.15 + i * 0.35, OZ - s / 2, OX + s / 2, 0.5 + i * 0.35, OZ + s / 2, 'granite');
+      const ob = new THREE.CylinderGeometry(0.42, 0.78, 9, 4, 1); ob.rotateY(Math.PI / 4); ob.translate(OX, 1.2 + 4.5, OZ); B.addGeo(ob, 'ashlar');
+      const py = new THREE.ConeGeometry(0.42 * Math.SQRT2 * 0.72, 0.8, 4); py.rotateY(Math.PI / 4); py.translate(OX, 1.2 + 9.4, OZ); B.addGeo(py, 'gold');
+      B.box(OX + 1.06, 1.3, OZ - 0.55, OX + 1.1, 2.1, OZ + 0.55, 'bronze', { collide: false });
+      P.addBox(OX - 1.8, 0, OZ - 1.8, OX + 1.8, 10, OZ + 1.8, 'obelisk');
+      for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2, bx = OX + Math.cos(a) * 8.1, bz = OZ + Math.sin(a) * 8.1; B.instance('bench', G.bench, 'woodDark', bx, 0.15, bz, Math.atan2(OX - bx, OZ - bz)); P.addBox(bx - 0.9, 0.15, bz - 0.9, bx + 0.9, 1, bz + 0.9, 'bench'); }
+      out.blocks.push({ key: 'obelisk', name: 'The First Congress Obelisk', x: OX + 2, z: OZ });
+      B.spot({ kind: 'block', key: 'obelisk', x: OX + 2.4, y: 1.2, z: OZ, r: 2.6, room: 'grounds', label: 'The First Congress Obelisk' }); }
+    for (const [k, gs] of Object.entries(blooms)) if (gs.length) B.addGeo(mergeGeometries(gs), k, false);
+  }
   // flags: the Crown in the centre, party standards on the steps' foot
   out.flags.push({ x: 66, z: 0, h: 18, w: 5.2, kind: 'nation' });
   out.flags.push({ x: 56, z: -24, h: 12, w: 3.2, kind: 'nation' }, { x: 56, z: 24, h: 12, w: 3.2, kind: 'nation' });

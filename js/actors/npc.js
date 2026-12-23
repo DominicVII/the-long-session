@@ -455,7 +455,7 @@ export class Cast {
       const desk = cap.staffDesks?.[i]; n.homeGoal = desk ? seatGoal(reserve(desk)) : knotSpot(nextKnot('exec'), 0, 3);
     });
     // the Capitol police
-    for (const [i, [x, z, yaw, y]] of [[35.6, -2.6, Math.PI / 2, Y], [35.6, 2.6, Math.PI / 2, Y], [7.6, 7.6, -Math.PI * 0.75, Y], [-26.7, -2.9, Math.PI / 2, Y], [-12, -16.4, 0, YB]].entries()) {
+    for (const [i, [x, z, yaw, y]] of [[35.6, -2.6, Math.PI / 2, Y], [35.6, 2.6, Math.PI / 2, Y], [7.6, 7.6, -Math.PI * 0.75, Y], [-26.7, -2.9, Math.PI / 2, Y], [-12, -16.4, 0, YB], [55.3, -20.6, Math.PI / 2, 0.15], [55.3, 20.6, Math.PI / 2, 0.15]].entries()) {   // the last two stand by the sentry boxes at the foot of the steps
       const look = randomLook(4400 + i * 13, { suit: 0x161b26, fem: i === 2 }); look[2] = 0xc9d6e6;
       const pg = person('guard:' + i, 'Officer of the Capitol Police', look, null, 'Sir. All quiet on this door.');
       const n = add({ id: 'guard:' + i, p: pg, name: pg.name, title: 'Capitol Police', role: 'guard', look, gait: 0.6, seed: 4400 + i, tie: 0x0d0d10, party: 'IND', x, y, z, yaw });
@@ -684,6 +684,8 @@ export class Cast {
   // ---- per frame
   update(dt, C) {
     this.C = C; this.budget = Math.min(30, this.budget + 9); this.builds = 0; this.frameT = performance.now();
+    // whoever was left waiting for a body last frame, nearest first: those right in front of you never queue behind the far side of the square
+    if (this._want?.length) { this._want.sort((a, b) => a.dist - b.dist); for (const n of this._want) { if (n.rig || n.state === 'gone') continue; if (!this.mayBuild()) break; n.ensureRig(); } }
     this.wet = C.wet;
     // schedules: once a game minute
     const mm = Math.floor(C.minute);
@@ -713,12 +715,13 @@ export class Cast {
     }
     const pp = C.playerPos, visRooms = C.camRoom ? this.nav.visible(C.camRoom) : null;
     if (!visRooms) C.camRoom = null;
+    if (this._want) this._want.length = 0;
     for (const n of this.list) {
       if (n.state === 'gone') { n.show(false); continue; }
       const zoneOK = n.inside ? C.showIn : C.showOut;
       let vis = zoneOK && n.dist < (n.inside ? 75 : 150);
       if (vis && n.inside && n.dist > 9 && C.camRoom && n.roomKey && !visRooms.has(n.roomKey)) vis = false;
-      if (vis && !n.rig) { if (n.dist < 5 || this.mayBuild()) n.ensureRig(); else vis = false; }
+      if (vis && !n.rig) { if (n.dist < 5) n.ensureRig(); else { (this._want ||= []).push(n); vis = false; } }   // the rest wait their turn, nearest first (below)
       n.show(vis);
       _sph.center.set(n.pos.x, n.pos.y + 0.9, n.pos.z); _sph.radius = 1.3;
       n.onScreen = vis && C.frustum.intersectsSphere(_sph);

@@ -315,15 +315,20 @@ const BLOCKS = {
   market: (G) => ({ line: `Market Row. Bread is ${G.career.s.bread.toFixed(2)} a loaf and the fish came in wet.`, ch: [['Buy a loaf.', (C) => { if (C.s.cash < 3) return 'Your pockets are empty.'; C.s.cash -= 3; C.s.hunger = 0; return 'Still warm. You eat half of it before the corner.'; }], ['Just looking.', () => 'The baker knows you were just looking.']] }),
   townhall: () => ({ line: 'Esopus Town Hall. The county clerk has a list of roads out and a pencil behind one ear.', ch: [['Promise the county a crew.', (C) => { C.s.money.treasury -= 20; C.nudge('approval', 0.3, 0, 100); return 'The clerk writes your name at the top of the list, and underlines it.'; }], ['Ask for the list.', () => 'Mill Road, the river road past the wharf, and the bridge nobody fixed.']] }),
   wharf: (G) => ({ line: `The Grain Exchange. ${G.seed.world?.last ? G.seed.world.last.replace(/^./, c => c.toUpperCase()) + '.' : 'Weights and chalk.'}`, ch: [['Read the board.', (C) => `Bread ${C.s.bread.toFixed(2)}, the guilder ${C.s.money.index.toFixed(1)}, and a note in chalk: NO CREDIT TO THE PALE.`], ['Leave.', () => 'The weights clack behind you.']] }),
+  obelisk: (G) => { const A = (G.career.s.annals || G.seed.annals || []).filter((x) => x && x.t).slice().sort((x, y) => y.d - x.d).slice(0, 1).map((x) => String(x.t).split(/(?<=\.)\s/)[0].replace(/\.$/, ''));
+    return { where: 'The Capitol Grounds', line: 'The First Congress Obelisk. Granite, nine metres of it, and a bronze plaque at eye height that the rain has turned green at the edges.', ch: [
+      ['Read the plaque.', () => `“To the First Congress of the Crown of Aurelis, who met when there was no building to meet in, and made one.”${A.length ? ' Under it, a strip of paper someone has tucked behind the plaque: \u201c' + A[0] + '.\u201d' : ''}`],
+      ['Walk once round the gravel.', (C) => { C.nudge?.('standing', 0.05, 0, 100); return 'The gravel is loud underfoot. A gardener straightens up from the yews, nods, and goes back to them.'; }],
+      ['Leave it be.', () => 'You leave it to the pigeons.']] }; },
   kiosk: (G) => ({ line: 'The press kiosk. Today’s papers, damp at the edges.', ch: [['Buy the evening paper.', (C) => { C.s.cash -= 1; const w = C.s.wire[0]?.h || (G.seed.wire?.[0]?.heads?.[0]?.h) || 'Storm on the river.'; return `Front page: “${w}”`; }], ['Not today.', () => 'The vendor shrugs.']] }),
 };
 export async function blockScene(G, spot) {
   const B = BLOCKS[spot.key]; if (!B) return;
   const { ui, career: C } = G, s = C.s, b = B(G);
   const key = 'block:' + spot.key; const once = s.flags[key];
-  const i = await ui.say({ name: spot.label, role: 'Esopus', line: b.line, choices: b.ch.map(([t]) => ({ t, dis: once && t !== b.ch[b.ch.length - 1][0] })) });
+  const i = await ui.say({ name: spot.label, role: b.where || 'Esopus', line: b.line, choices: b.ch.map(([t]) => ({ t, dis: once && t !== b.ch[b.ch.length - 1][0] })) });
   const res = b.ch[i][1](C); if (i < b.ch.length - 1) s.flags[key] = 1;
-  await ui.say({ name: spot.label, role: 'Esopus', line: res, choices: [{ t: 'Go on' }] });
+  await ui.say({ name: spot.label, role: b.where || 'Esopus', line: res, choices: [{ t: 'Go on' }] });
   ui.endTalk();
 }
 

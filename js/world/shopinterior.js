@@ -14,7 +14,7 @@ import { interiorOf } from './towndetail.js';
 import { keeperName } from '../game/cities.js';
 import { bus, rng, sleep } from '../util.js';
 
-const KINDS = ['grocer', 'cafe', 'cloth', 'books', 'hardware', 'chemist', 'bank', 'general'];
+const KINDS = ['grocer', 'cafe', 'cloth', 'books', 'hardware', 'chemist', 'bank', 'general', 'bakery', 'barber', 'butcher'];   // each its own room: the last three were once built on top of one another
 const LOOK = {
   grocer:   { floor: 'checker', wall: 'creamWall', dado: 'panel', ceil: 'ceiling', counter: 'woodDark', top: 'marbleWall' },
   cafe:     { floor: 'woodFloor', wall: 'plasterRed', dado: 'woodPanel', ceil: 'ceiling', counter: 'walnut', top: 'marbleWall' },
@@ -70,13 +70,28 @@ function build(G, kind) {
   B.box(cx0, 0, cz - 0.4, cx1, 1.0, cz + 0.3, L.counter, { tag: 'desk' }); B.box(cx0 - 0.05, 1.0, cz - 0.45, cx1 + 0.05, 1.06, cz + 0.35, L.top, { collide: false });
   B.box(cx0, 0, cz + 0.3, cx0 + 0.7, 1.0, z1 - 1.4, L.counter, { tag: 'desk' });
   B.instance('si:till', () => mergeGeometries([box(0.46, 0.26, 0.4, 0, 0.13, 0), box(0.46, 0.22, 0.12, 0, 0.36, -0.12).rotateX(-0.5), ...Array.from({ length: 8 }, (_, k) => cyl(0.025, 0.025, 0.05, 8, -0.15 + (k % 4) * 0.1, 0.3, 0.06 + Math.floor(k / 4) * 0.07))]), 'brass', cx1 - 0.6, 1.06, cz, Math.PI, 1, 1, 1, true);
-  const goods = (gx0, gx1, gz, y0, rows, deep, face) => { // shelves on a wall, stocked
+  const GSTYLE = { grocer: 'tins', general: 'mixed', cafe: 'jars', cloth: 'bolts', books: 'books', hardware: 'tins', chemist: 'drawers', bank: 'ledgers' };
+  const goods = (gx0, gx1, gz, y0, rows, deep, face, style = GSTYLE[kind] || 'books') => { // shelves on a wall, stocked
     for (let r = 0; r < rows; r++) { const y = y0 + r * 0.42; B.box(gx0, y, gz - (face < 0 ? deep : 0), gx1, y + 0.03, gz + (face > 0 ? deep : 0), 'woodDark', { collide: false, cast: false });
-      for (let a = gx0 + 0.06; a < gx1 - 0.1;) { const w = 0.08 + R() * 0.18, h = 0.12 + R() * 0.24, cK = paint(M, [0xb8352a, 0xd9a531, 0x5e8c32, 0xe0d6b8, 0x3c6aa0, 0xc4622d, 0x6a2a22, 0x24395a, 0x2f4a2c, 0x8a6a3a, 0xe8e8e8][Math.floor(R() * 11)], 0.55);
-        B.instance('si:good', () => box(1, 1, 1, 0, 0.5, 0), cK, a + w / 2, y + 0.03, gz + face * deep * 0.5, 0, w * 0.9, h, deep * 0.7, false); a += w + 0.01; } }
+      for (let a = gx0 + 0.06; a < gx1 - 0.1;) { const st = style === 'mixed' ? ['tins', 'jars', 'books'][Math.floor(R() * 3)] : style;
+        if (st === 'drawers' && r < 3) { const w = 0.3; B.box(a, y + 0.035, gz + face * deep * 0.95, a + w - 0.02, y + 0.39, gz + face * deep, 'walnut', { collide: false, cast: false }); B.instance('si:knob', () => new THREE.SphereGeometry(0.018, 8, 6), 'brass', a + w / 2 - 0.01, y + 0.21, gz + face * (deep + 0.01), 0, 1, 1, 1, false); a += w; continue; }
+        const pal = { tins: [0xb8352a, 0xd9a531, 0x2f5a8a, 0xe0d6b8, 0x5e8c32, 0xc4622d], jars: [0xc89a52, 0x9a5a2a, 0xd8c070, 0x7a8a3a, 0xe8d8b0, 0x8a3a2a], bolts: [0x2a3a5a, 0x6a2a2a, 0x8a7a5a, 0x3a4a3a, 0xc8b8a0, 0x4a3a5a, 0x7a6a8a, 0xa88a5a], bottles: [0x2a6a5a, 0x3a4a8a, 0x8a5a2a, 0x7a2a2a, 0xd8d0c0, 0x4a7a3a], ledgers: [0x3a2216, 0x4a1b1c, 0x1f2a3a, 0x2c3a2a] }[st === 'drawers' ? 'bottles' : st];
+        const cK = pal ? paint(M, pal[Math.floor(R() * pal.length)], st === 'jars' || st === 'bottles' || st === 'drawers' ? 0.15 : 0.55) : paint(M, [0xb8352a, 0xd9a531, 0x5e8c32, 0xe0d6b8, 0x3c6aa0, 0xc4622d, 0x6a2a22, 0x24395a, 0x2f4a2c, 0x8a6a3a, 0xe8e8e8][Math.floor(R() * 11)], 0.55);
+        const zc = gz + face * deep * 0.5;
+        if (st === 'tins') { const w = 0.1 + R() * 0.05, h = 0.12 + R() * 0.08; B.instance('si:tin', () => cyl(0.5, 0.5, 1, 12, 0, 0.5, 0), cK, a + w / 2, y + 0.03, zc, 0, w, h, w, false); a += w + 0.012; }
+        else if (st === 'jars') { const w = 0.12 + R() * 0.04, h = 0.16 + R() * 0.1; B.instance('si:jar2', () => mergeGeometries([cyl(0.5, 0.5, 1, 12, 0, 0.5, 0), cyl(0.42, 0.42, 0.12, 12, 0, 1.06, 0)]), cK, a + w / 2, y + 0.03, zc, 0, w, h, w, false); a += w + 0.02; }
+        else if (st === 'bottles' || st === 'drawers') { const w = 0.07 + R() * 0.03, h = 0.18 + R() * 0.1; B.instance('si:bottle', () => new THREE.LatheGeometry([[0, 0], [0.5, 0], [0.5, 0.62], [0.2, 0.8], [0.16, 1], [0, 1]].map(([u, v]) => new THREE.Vector2(u, v)), 10), cK, a + w / 2, y + 0.03, zc, 0, w, h, w, false); a += w + 0.025; }
+        else if (st === 'bolts') { const w = 0.34 + R() * 0.12, h = 0.1 + R() * 0.05; for (let k = 0; k < 2; k++) B.instance('si:bolt', () => box(1, 1, 1, 0, 0.5, 0), paint(M, pal[Math.floor(R() * pal.length)], 0.85), a + w / 2, y + 0.03 + k * h, zc, 0, w * 0.96, h * 0.95, deep * 0.85, false); a += w + 0.02; }
+        else { const w = 0.08 + R() * (st === 'ledgers' ? 0.06 : 0.18), h = st === 'ledgers' ? 0.3 + R() * 0.06 : 0.12 + R() * 0.24; B.instance('si:good', () => box(1, 1, 1, 0, 0.5, 0), cK, a + w / 2, y + 0.03, zc, 0, w * 0.9, h, deep * 0.7, false); a += w + 0.01; } } }
     B.box(gx0 - 0.04, y0 - 0.4, gz - (face < 0 ? deep + 0.02 : 0), gx0, y0 + rows * 0.42, gz + (face > 0 ? deep + 0.02 : 0), 'woodDark', { collide: false }); B.box(gx1, y0 - 0.4, gz - (face < 0 ? deep + 0.02 : 0), gx1 + 0.04, y0 + rows * 0.42, gz + (face > 0 ? deep + 0.02 : 0), 'woodDark', { collide: false });
   };
-  if (!['bakery', 'barber', 'butcher'].includes(kind)) goods(O.x + 0.3, x1 - 0.3, z1 - 0.06, 0.6, 7, 0.4, -1);
+  if (kind === 'bank') {   // the strong room's door: a round steel door in a frame, its wheel and bolts
+    const vx = (O.x + x1) / 2 + 0.2, vz = z1 - 0.1; B.box(vx - 1.35, 0, vz - 0.12, vx + 1.35, 2.75, vz, 'granite', { collide: false });
+    B.instance('si:vault', () => mergeGeometries([cyl(1.05, 1.05, 0.22, 40).rotateX(Math.PI / 2), cyl(0.9, 0.9, 0.06, 40).rotateX(Math.PI / 2).translate(0, 0, 0.13)]), 'silver', vx, 1.38, vz - 0.2, 0, 1, 1, 1, false);
+    B.instance('si:wheel', () => mergeGeometries([new THREE.TorusGeometry(0.32, 0.03, 8, 24), ...[0, 1, 2].map((k) => box(0.62, 0.035, 0.035).rotateZ(k * Math.PI / 3)), cyl(0.07, 0.07, 0.1, 12).rotateX(Math.PI / 2)]), 'brass', vx, 1.38, vz - 0.42, 0, 1, 1, 1, false);
+    for (let k = 0; k < 8; k++) { const a2 = k / 8 * Math.PI * 2; B.instance('si:bolthead', () => cyl(0.05, 0.05, 0.05, 10).rotateX(Math.PI / 2), 'brass', vx + Math.cos(a2) * 0.78, 1.38 + Math.sin(a2) * 0.78, vz - 0.36, 0, 1, 1, 1, false); }
+    goods(O.x + 0.3, vx - 1.5, z1 - 0.06, 0.6, 6, 0.32, -1, 'ledgers');
+  } else if (!['bakery', 'barber', 'butcher'].includes(kind)) goods(O.x + 0.3, x1 - 0.3, z1 - 0.06, 0.6, 7, 0.4, -1);
   else { // their own back walls: bread racks for the baker, glass shelves of tonics for the barber, white tile and a meat rail for the butcher
     if (kind === 'bakery') for (let r = 0; r < 5; r++) B.box(O.x + 0.3, 0.58 + r * 0.42, z1 - 0.5, x1 - 0.3, 0.62 + r * 0.42, z1 - 0.06, 'wood', { collide: false, cast: false });
     if (kind === 'barber') { for (let r = 0; r < 3; r++) B.box(O.x + 0.3, 1.3 + r * 0.45, z1 - 0.3, x1 - 0.3, 1.33 + r * 0.45, z1 - 0.06, 'marbleWall', { collide: false, cast: false }); for (let k = 0; k < 36; k++) B.instance('si:jar', () => cyl(0.05, 0.05, 0.18, 10, 0, 0.09, 0), paint(M, [0x2a6a5a, 0x3a4a8a, 0xc8b070, 0x7a2a2a, 0xe0e0e0][k % 5], 0.3, 0.1), O.x + 0.6 + (k % 12) * 0.45, 1.33 + Math.floor(k / 12) * 0.45, z1 - 0.18, 0, 1, 1, 1, false); }
@@ -201,6 +216,17 @@ function build(G, kind) {
   // the seats for anyone who sits: chairs and benches register themselves in the builder's autoSeats
   B.room(key, 'A shop', 'Inside', x0, z0 - 0.4, x1, z1, -1, H + 0.5, { indoor: true, reverb: 0.25, surface: /marble|checker/.test(L.floor) ? 'marble' : 'wood', pri: 3 });
   const meshes = B.finish(G.scene);
+  // the trades that sell to eat put up a chalk board of what is in today, on the wall between the pictures
+  if (['grocer', 'cafe', 'bakery', 'butcher', 'general'].includes(kind) && W2.length) {
+    const c = document.createElement('canvas'); c.width = 384; c.height = 280; const x = c.getContext('2d');
+    x.fillStyle = '#5a4128'; x.fillRect(0, 0, 384, 280); x.fillStyle = '#232a28'; x.fillRect(12, 12, 360, 256);
+    x.fillStyle = 'rgba(240,236,224,.92)'; x.textAlign = 'center'; x.font = '700 30px Georgia, serif'; x.fillText(kind === 'cafe' ? 'TODAY' : 'FRESH IN', 192, 52);
+    x.fillRect(120, 64, 144, 2); x.font = 'italic 24px Georgia, serif';
+    const items = W2.flatMap((w) => w[3].map((it) => it[1])).slice(0, 6); items.forEach((t, i) => x.fillText(t, 192, 100 + i * 30));
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.37, 1.0), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }));
+    m.position.set(x0 + 0.07, 2.25, O.z + 6.5); m.rotation.y = Math.PI / 2; m.userData.zone = 'out'; G.scene.add(m); meshes.push(m);
+  }
   G.zones?.zoneOut.push(...meshes);
   G.B.rooms.push(...B.rooms);
   if (B.autoSeats) (G.B.autoSeats ||= []).push(...B.autoSeats);
