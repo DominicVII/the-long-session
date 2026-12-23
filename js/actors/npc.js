@@ -227,6 +227,7 @@ class NPC {
     if (this.state === 'gone') return;
     if (this.handUp > 0) { this.handUp = Math.max(0, this.handUp - dt); ctx.hand = 1; } // a hand up for a question
     if (this.state === 'walk') this.follow(dt, C);
+    else if (this.state === 'drill') { if (this.drill) this.drill(this, dt); }   // moved by its squad on the square (in step, in its file), not by a path
     else {
       this.vel.x = damp(this.vel.x, 0, 10, dt); this.vel.z = damp(this.vel.z, 0, 10, dt);
       if (this.state === 'sit' && this.seat) {
@@ -687,7 +688,7 @@ export class Cast {
   facing(pos, yaw, maxD = 2.3) {
     let best = null, bs = -Infinity; const fx = Math.sin(yaw), fz = Math.cos(yaw);
     for (const n of this.list) {
-      if (!n.shown || n.state === 'gone' || n.dist > 9) continue;
+      if (!n.shown || n.state === 'gone' || n.dist > 9 || n.noTalk) continue;   // (a squad on the march does not stop to chat)
       const dx = n.pos.x - pos.x, dz = n.pos.z - pos.z, d = Math.hypot(dx, dz);
       if (d > maxD || Math.abs(n.pos.y - pos.y) > 1.2) continue;
       const dot = (dx * fx + dz * fz) / (d || 1); if (dot < 0.35) continue;

@@ -93,6 +93,15 @@ export class Sound {
     o.start(t0); o.stop(t0 + dur + 0.05);
   }
   thump(f, dur, gain, o = {}) { this.tone(f, dur, gain, { ...o, to: f * 0.55 }); }
+  horn(f, dur, gain, delay = 0) {   // a brass note: a buzz through a soft filter, held, with a breath at the start
+    const c = this.ctx; if (!c) return;
+    const t0 = c.currentTime + delay, o = c.createOscillator(), o2 = c.createOscillator(), fl = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth'; o2.type = 'triangle'; o.frequency.setValueAtTime(f * 0.985, t0); o.frequency.linearRampToValueAtTime(f, t0 + 0.05); o2.frequency.setValueAtTime(f, t0);
+    fl.type = 'lowpass'; fl.frequency.setValueAtTime(f * 2.2, t0); fl.frequency.linearRampToValueAtTime(f * 4, t0 + 0.08); fl.Q.value = 0.8;
+    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(gain, t0 + 0.035); g.gain.setValueAtTime(gain * 0.85, t0 + Math.max(0.05, dur - 0.08)); g.gain.linearRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(fl); o2.connect(fl); fl.connect(g).connect(this.master); const v = c.createGain(); v.gain.value = 0.35; g.connect(v).connect(this.verbIn);
+    o.start(t0); o2.start(t0); o.stop(t0 + dur + 0.05); o2.stop(t0 + dur + 0.05);
+  }
   blip(f, dur, gain) { this.tone(f, dur, gain); }
   step(e) {
     if (!this.ctx) return;
@@ -137,6 +146,8 @@ export class Sound {
       case 'schoolbell': for (let i = 0; i < 9; i++) { const t = i * 0.19 + (i % 2) * 0.02; this.tone(1180, 0.5, 0.032, { delay: t, verb: 0.25 }); this.tone(2950, 0.3, 0.012, { delay: t, verb: 0.2 }); this.tone(1770, 0.4, 0.014, { delay: t }); } break;   // a hand bell, rung in the passage
       case 'drip': this.tone(1500, 0.07, 0.018, { to: 700 }); this.tone(2300, 0.05, 0.006, { delay: 0.01 }); break;   // a drop into the bucket
       case 'coin': for (const [f, t] of [[2093, 0], [2637, 0.07]]) this.tone(f, 0.22, 0.025, { delay: t }); this.burst(0.05, 'highpass', 5000, 0.8, 0.03); break;
+      case 'bugle': for (const [f, t, d] of [[392, 0, 0.18], [523, 0.2, 0.18], [659, 0.4, 0.36], [523, 0.8, 0.18], [659, 1.0, 0.18], [784, 1.2, 0.6], [659, 1.85, 0.18], [523, 2.05, 0.55]]) this.horn(f, d, 0.045, t); break;   // the College's own call, on the four notes a bugle has
+      case 'whistle': { const c = this.ctx, t0 = c.currentTime, o = c.createOscillator(), l = c.createOscillator(), lg = c.createGain(), g = c.createGain(); o.frequency.value = 2900; l.frequency.value = 28; lg.gain.value = 140; l.connect(lg).connect(o.frequency); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.045, t0 + 0.02); g.gain.setValueAtTime(0.045, t0 + 0.42); g.gain.linearRampToValueAtTime(0.0001, t0 + 0.52); o.connect(g).connect(this.master); o.start(t0); l.start(t0); o.stop(t0 + 0.6); l.stop(t0 + 0.6); break; }   // the pea whistle
       case 'hangup': this.blip(480, 0.12, 0.05); this.tone(480, 0.12, 0.05, { delay: 0.2 }); break;
     }
   }

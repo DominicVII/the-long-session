@@ -17,17 +17,17 @@ import { G as FURN } from '../world/furniture.js';
 import { randomLook } from '../actors/rig.js';
 import { ONUM_CONTINENTS } from './atlasdata.js';
 import { rng, clamp, el, bus, sleep, dateOf, hashStr } from '../util.js';
+import { V3, headOf, faceTo, paintChalk, runLesson, stopLesson, lessonOn } from './lessonrun.js';
 
 const CO = { x: -4600, z: -3000 }, W = 11, D = 14, H = 4.3, DAIS = 0.18;
 const X0 = CO.x - W / 2, X1 = CO.x + W / 2, Z0 = CO.z - D / 2, Z1 = CO.z + D / 2;
 const COLS = [-3.6, -1.2, 1.2, 3.6], ROWS = [-2.5, -0.95, 0.6, 2.15, 3.7];
-const ROOM = 'school:in', V3 = (x, y, z) => ({ x, y, z });
+const ROOM = 'school:in';
 const SEAT_Y = 0.37;                       // the pupils' chairs: a child's height
-let SC = null, visit = null, L = null;
+let SC = null, visit = null;
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 const bare = (n) => String(n || '').replace(/^The /, '');   // "at the Esopus Common School", not "at the The…"
 function mat(M, k, o, uv = 1) { if (!M[k]) { const m = new THREE.MeshStandardMaterial(o); m.userData.uv = uv; m.name = k; M[k] = m; } return k; }
-const headOf = (n) => { const h = n?.head; return h && h.y > n.pos.y + 0.4 ? V3(h.x, h.y, h.z) : V3(n.pos.x, n.pos.y + 1.1, n.pos.z); };
 
 // ------------------------------------------------------------------ the school's own state
 export function schoolOf(G, key, name) {
@@ -410,17 +410,7 @@ function dress(G) {   // the room as this school has it: the roof, the books, th
   paintBoard(les ? les.board.slice(0, 1) : ['Good morning, class.'], les ? `${SUBJECT_NAME[subj]}: ${les.t}` : visit.name, `${dt.weekday} ${dt.dom} ${dt.month}`);
 }
 function pickLesson(G, subj) { const all = lessons(G)[subj] || []; return all.length ? all[(G.career.s.day + hashStr(visit?.key || '')) % all.length] : null; }
-function paintBoard(lines, title, date) {
-  const c = SC.board.cx, w = 1024, h = 302;
-  c.fillStyle = '#1f2b25'; c.fillRect(0, 0, w, h);
-  c.globalAlpha = 0.03; c.fillStyle = '#e8e8e0'; for (let i = 0; i < 12; i++) { c.beginPath(); c.ellipse(90 + (i * 137) % 860, 40 + (i * 89) % 230, 150, 9, ((i % 5) - 2) * 0.06, 0, 6.3); c.fill(); } c.globalAlpha = 1;   // the duster's wipes
-  c.fillStyle = 'rgba(244,242,232,.94)'; c.textBaseline = 'alphabetic';
-  if (title) { c.font = 'italic 600 34px Georgia, serif'; c.textAlign = 'left'; c.fillText(title, 34, 50); c.fillRect(34, 60, Math.min(620, c.measureText(title).width), 2.5); }
-  if (date) { c.textAlign = 'right'; c.font = 'italic 26px Georgia, serif'; c.fillText(date, w - 30, 46); }
-  c.textAlign = 'left'; c.font = '31px Georgia, serif';
-  lines.slice(-5).forEach((t, i) => c.fillText(t, 50, 110 + i * 40));
-  SC.board.tex.needsUpdate = true;
-}
+function paintBoard(lines, title, date) { paintChalk(SC.board, lines, title, date); }
 
 // ------------------------------------------------------------------ in and out by the door
 export async function enterSchool(G, sp) {
@@ -440,7 +430,7 @@ export async function enterSchool(G, sp) {
 }
 export function leave(G, quiet) {
   if (!visit) return;
-  if (L) endLesson(G, true);
+  if (lessonOn()) stopLesson(G, true);
   for (const n of visit.people) { try { if (n.seat) n.seat.taken = null; G.cast.remove(n); } catch (e) { n.placeAt?.({ type: 'gone', key: 'gone' }); } }
   const o = visit.out; visit = G.inSchool = null;
   if (!quiet) G.teleport(o.x, o.y, o.z, o.yaw);
@@ -454,23 +444,6 @@ export async function boardScene(G) {
   const hrs = hoursNow(G), subj = SUBJECT_BY_HOUR[hrs.hour], les = subj ? pickLesson(G, subj) : null;
   const line = les ? `In chalk, in ${visit.teacher?.call || 'the teacher'}\u2019s round hand: ${SUBJECT_NAME[subj]}: ${les.t}. ${les.board.join('. ')}.` : `The board is wiped but for the date and, in a corner, ${visit.sch.sat ? `a tally the teacher keeps of visitors\u2019 answers: ${visit.sch.right} right of ${visit.sch.asked}.` : 'a child\u2019s drawing of the river over the wharf.'}`;
   await G.ui.say({ name: 'The blackboard', role: visit.name, line, choices: [{ t: 'Step back' }] }); G.ui.endTalk();
-}
-
-// ------------------------------------------------------------------ face to face: the camera on them, their eyes on you, the mouth going
-async function faceTo(G, n, fn) {
-  const { player, camRig } = G;
-  if (!n || G.talking) return fn();
-  G.talking = n; n.hold?.(true);
-  const seated = player.state === 'seat', you = () => { const h = player.head; return { x: h.x, y: h.y, z: h.z }; };
-  n.onAir ||= { look: null, talk: 0 }; const was = n.onAir.look; n.onAir.look = you();
-  if (!seated) { player.state = 'talk'; player.talkTo = n.pos; }
-  camRig._resume = camRig.mode === 'first' ? 'first' : 'third';
-  camRig.talk = { me: player.head, them: G.talkHead.copy(n.head), side: 1, npc: n }; camRig.setMode('talk', 0.6);
-  try { return await fn((line) => { n.onAir.talk = Math.min(5, 0.8 + String(line).length * 0.035); n.onAir.look = you(); }); }
-  finally {
-    if (!seated && player.state === 'talk') { player.state = 'walk'; player.talkTo = null; }
-    camRig.setMode(camRig._resume || 'third', 0.6); G.talking = null; n.hold?.(false); n.onAir.look = was; n.onAir.talk = 0;
-  }
 }
 
 // ------------------------------------------------------------------ the teacher: the school, and what it wants
@@ -524,124 +497,39 @@ export async function childScene(G, n) {
 }
 
 // ------------------------------------------------------------------ the lesson, watched the way a sitting is
-const WATCH_CSS = 'body.watching #subtitle{display:none!important}#watch{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;width:min(760px,94vw);z-index:20;background:rgba(12,10,8,.82);color:#f1e7cf;border:1px solid rgba(232,207,150,.35);border-radius:10px;padding:10px 14px;font:14px/1.45 var(--serif,Georgia,serif)}#watch .t{font:600 11px system-ui;letter-spacing:.14em;text-transform:uppercase;color:#e8cf96;margin-bottom:4px}#watch .ln{opacity:.6;margin:2px 0}#watch .ln:last-child{opacity:1}#watch .ln b{color:#e8cf96;font-weight:600}#watch .a{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#watch button{font:600 12px system-ui;color:#f1e7cf;background:rgba(60,48,26,.8);border:1px solid #e8cf96;border-radius:6px;padding:6px 10px;cursor:pointer}';
-const CLASS_CSS = 'body.inclass #hud,body.inclass #minimap,body.inclass #reticle,body.inclass #prompt,body.inclass #speedo,body.inclass #ltpill,body.inclass #waypoint{display:none!important}'
-  + '#watch .q{margin:6px 0 2px;font:600 14px system-ui;color:#fff}#watch .ans{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}#watch .ans button{text-align:left;font:500 13px system-ui;padding:8px 10px}'
-  + '#watch .ok{color:#9be39b}#watch .no{color:#f0a090}#watch .tally{float:right;font:600 11px system-ui;color:#c9c4b8;letter-spacing:.06em}';
-function shot(G, kind, who) {
-  const S = SC, t = visit.teacher;
-  let o;
-  if (kind === 'teacher' && t) { const h = headOf(t); o = { pos: V3(h.x + 0.85, h.y + 0.02, h.z + 2.2), look: V3(h.x, h.y - 0.08, h.z), fov: 34 }; }
-  else if (kind === 'board') o = { pos: V3(CO.x + 0.4, 1.95, Z0 + 4.6), look: V3(CO.x - 0.6, 1.75, Z0), fov: 50 };
-  else if (kind === 'pupil' && who) { const h = headOf(who), ax = Math.abs(who.pos.x - CO.x) < 0.05 ? CO.x + 1.2 : (who.pos.x > CO.x ? (who.pos.x < CO.x + 2.4 ? CO.x + 2.4 : CO.x) : (who.pos.x > CO.x - 2.4 ? CO.x - 2.4 : CO.x));
-    o = { pos: V3(ax, h.y + 0.22, h.z - 1.35), look: V3(h.x, h.y - 0.06, h.z), fov: 36 }; }
-  else if (kind === 'class') o = { pos: V3(CO.x + 4.7, 2.35, Z0 + 1.2), look: V3(CO.x - 0.8, 0.85, CO.z + 2.0), fov: 56 };
-  else o = { pos: V3(CO.x - 4.7, 2.6, Z1 - 0.8), look: V3(CO.x + 0.3, 1.3, Z0 + 0.6), fov: 54 };
-  G.camRig.setShot(o, 0.01);
-}
-function say(G, n, text, tag) {   // a line: the mouth moves, the others look at whoever speaks, it goes up at the foot, it is spoken
-  const ms = clamp(1600 + text.length * 55, 2400, 9000);
-  if (n) { n.onAir ||= { look: null, talk: 0 }; n.onAir.talk = ms / 1000; const h = headOf(n); for (const k of visit.kids) if (k !== n) k.onAir.look = h; }
-  if (n === visit.teacher && L?.to) n.onAir.look = L.to;
-  G.voices?.say(n ? { id: n.id, name: n.name, look: n.look } : { id: 'x' }, text, { interrupt: true });
-  if (L?.box) {
-    const d = el('div', { class: 'ln' }, el('b', {}, (tag || n?.call || n?.name?.split(' ')[0] || '') + ': '), el('span', {}, text));
-    L.lines.append(d); while (L.lines.children.length > 3) L.lines.firstChild.remove();
-  }
-  return ms;
-}
-function wait(ms) { return new Promise((res) => { const t0 = performance.now(); const f = () => { if (!L || L.stop) return res('stop'); if (L.skip) { L.skip = false; return res('skip'); } if (performance.now() - t0 >= ms) return res('ok'); setTimeout(f, 60); }; f(); }); }
-function ask(G, q, opts) {   // the question put to you: four answers in the panel, in a shuffled order
-  return new Promise((res) => {
-    if (!L?.box) return res(-1);
-    const order = opts.map((_, i) => i).sort((a, b) => (hashStr(q + a + G.career.s.day) % 13) - (hashStr(q + b + G.career.s.day) % 13));
-    const box = el('div', { class: 'ans' }), acts = L.acts; let done = false; acts.style.display = 'none';
-    const fin = (i) => { if (done) return; done = true; L?.qbox?.replaceChildren(); acts.style.display = ''; res(i); };
-    for (const i of order) box.append(el('button', { type: 'button', onclick: () => fin(i) }, opts[i]));
-    L.qbox.replaceChildren(el('div', { class: 'q' }, q), box);
-    setTimeout(() => box.querySelector('button')?.focus?.(), 60);
-    const chk = () => { if (done) return; if (!L || L.stop) { fin(-1); return; } setTimeout(chk, 150); }; chk();
-  });
+function shotOf(kind, who) {
+  const t = visit?.teacher;
+  if (kind === 'teacher' && t) { const h = headOf(t); return { pos: V3(h.x + 0.85, h.y + 0.02, h.z + 2.2), look: V3(h.x, h.y - 0.08, h.z), fov: 34 }; }
+  if (kind === 'board') return { pos: V3(CO.x + 0.4, 1.95, Z0 + 4.6), look: V3(CO.x - 0.6, 1.75, Z0), fov: 50 };
+  if (kind === 'pupil' && who) { const h = headOf(who), ax = Math.abs(who.pos.x - CO.x) < 0.05 ? CO.x + 1.2 : (who.pos.x > CO.x ? (who.pos.x < CO.x + 2.4 ? CO.x + 2.4 : CO.x) : (who.pos.x > CO.x - 2.4 ? CO.x - 2.4 : CO.x));
+    return { pos: V3(ax, h.y + 0.22, h.z - 1.35), look: V3(h.x, h.y - 0.06, h.z), fov: 36 }; }
+  if (kind === 'class') return { pos: V3(CO.x + 4.7, 2.35, Z0 + 1.2), look: V3(CO.x - 0.8, 0.85, CO.z + 2.0), fov: 56 };
+  return { pos: V3(CO.x - 4.7, 2.6, Z1 - 0.8), look: V3(CO.x + 0.3, 1.3, Z0 + 0.6), fov: 54 };
 }
 export async function lessonScene(G) {
-  if (!visit || L) return;
+  if (!visit || lessonOn()) return;
   const hrs = hoursNow(G), subj = SUBJECT_BY_HOUR[hrs.hour];
   if (!hrs.class || !subj || !visit.kids.length) { G.ui.toast(hrs.why || 'No lesson this hour. Lessons are nine till twelve and one till three.', 5000); return; }
-  const les = pickLesson(G, subj), C = G.career, s = C.s, sch = visit.sch, t = visit.teacher;
-  for (const [id, css] of [['watchCss', WATCH_CSS], ['classCss', CLASS_CSS]]) if (!document.getElementById(id)) { const st = document.createElement('style'); st.id = id; st.textContent = css; document.head.append(st); }
-  await G.ui.fade(true, 300);
-  L = { les, subj, right: 0, asked: 0, stop: false, skip: false, to: null };
-  try { G.player.sitOn(SC.visitorSeat); } catch (e) { G.player.state = 'locked'; }
-  G.camRig._resume = G.camRig._resume || 'third'; shot(G, 'front');
-  document.body.classList.add('inclass', 'watching');
-  const box = el('div', { id: 'watch', role: 'dialog', 'aria-label': 'A lesson' }), tl = el('div', { class: 't' }), tally = el('span', { class: 'tally' }), lines = el('div', { 'aria-live': 'polite' }), qbox = el('div'), acts = el('div', { class: 'a' },
-    el('button', { type: 'button', onclick: () => { if (L) L.skip = true; } }, 'Go on'),
-    el('button', { type: 'button', onclick: () => endLesson(G) }, 'Leave quietly (Esc)'));
-  tl.append(`${visit.name} \u00b7 ${SUBJECT_NAME[subj]} \u00b7 ${les.t}`, tally); box.append(tl, lines, qbox, acts); document.body.append(box);
-  const key = (e) => { if (e.code === 'Escape' && !G.ui.busy) { e.stopPropagation(); e.stopImmediatePropagation(); e.preventDefault(); G.input?.edge?.delete('Escape'); endLesson(G); } };
-  window.addEventListener('keydown', key, true);
-  // get up from the chair (a step, a jump) and you have slipped out
-  const watch = setInterval(() => { if (L && !L.stop && G.player.state === 'walk' && !G.ui.busy) endLesson(G); }, 250);
-  Object.assign(L, { box, lines, qbox, acts, key, tally, watch });
-  G._noMenuOnUnlock = true; G.input?.releaseLock?.(); setTimeout(() => { G._noMenuOnUnlock = false; }, 400);
-  const board = [les.board[0]]; paintBoard(board, `${SUBJECT_NAME[subj]}: ${les.t}`, `${dateOf(s.day).weekday} ${dateOf(s.day).dom} ${dateOf(s.day).month}`);
-  await G.ui.fade(false, 420);
-  const reveal = (b) => { if (b == null) return; while (board.length <= b && board.length < les.board.length) board.push(les.board[board.length]); paintBoard(board, `${SUBJECT_NAME[subj]}: ${les.t}`, `${dateOf(s.day).weekday} ${dateOf(s.day).dom} ${dateOf(s.day).month}`); };
-  const r = rng('lesson:' + visit.key + ':' + s.day + ':' + subj), kids = visit.kids, classCentre = V3(CO.x, 1.0, CO.z + 0.8), you = () => { const p = G.player.body.pos; return V3(p.x, p.y + 1.15, p.z); };
-  try {
-    say(G, t, `Good ${hrs.hour < 12 ? 'morning' : 'afternoon'}, class. We have a visitor at the back, so sit up. ${SUBJECT_NAME[subj]}: ${les.t.toLowerCase()}.`); L.to = you(); t.onAir.look = L.to; shot(G, 'teacher');
-    if ((await wait(4200)) === 'stop') return;
-    for (const step of les.steps) {
-      if (!L || L.stop) return;
-      const [k] = step;
-      if (k === 'T') { L.to = classCentre; t.onAir.look = L.to; shot(G, r() < 0.4 ? 'board' : r() < 0.6 ? 'teacher' : 'front'); reveal(step[2]); const ms = say(G, t, step[1]); if ((await wait(ms)) === 'stop') return; }
-      else if (k === 'Q') {
-        const [, q, opts, why, b] = step; L.to = classCentre; t.onAir.look = L.to; shot(G, 'teacher'); reveal(b);
-        if ((await wait(say(G, t, q))) === 'stop') return;
-        shot(G, 'class'); say(G, null, 'Hands go up all over the room.', 'The class'); if ((await wait(1800)) === 'stop') return;
-        const kid = kids[Math.floor(r() * kids.length)], first = kid.name.split(' ')[0], ok = r() < 0.72, ans = ok ? opts[0] : opts[1 + Math.floor(r() * (opts.length - 1))];
-        L.to = headOf(kid); t.onAir.look = L.to; say(G, t, `Yes, ${first}?`); if ((await wait(1400)) === 'stop') return;
-        shot(G, 'pupil', kid); if ((await wait(say(G, kid, ans.charAt(0).toUpperCase() + ans.slice(1) + (ok ? '.' : '?'), first))) === 'stop') return;
-        shot(G, 'teacher'); if ((await wait(say(G, t, ok ? `Good, ${first}. ${why}` : `Not quite, ${first}. ${why}`))) === 'stop') return;
-      }
-      else if (k === 'Y') {
-        const [, q, opts, why, b] = step; reveal(b); L.to = you(); t.onAir.look = L.to; shot(G, 'teacher');
-        for (const kd of kids) kd.onAir.look = r() < 0.6 ? you() : null;
-        if ((await wait(say(G, t, `And our visitor. ${q}`))) === 'stop') return;
-        const i = await ask(G, q, opts); if (i < 0 || !L || L.stop) return;
-        L.asked++; const ok = i === 0; if (ok) L.right++;
-        say(G, null, opts[i], 'You'); shot(G, 'teacher'); await wait(900);
-        if ((await wait(say(G, t, ok ? `Quite right. ${why}` : `Not quite. ${why}`))) === 'stop') return;
-        L.tally.textContent = `Your answers: ${L.right} of ${L.asked}`;
-      }
-    }
-    reveal(les.board.length - 1);
-    bus.emit('sfx', 'schoolbell'); shot(G, 'front'); say(G, t, 'That is the bell. Books away, quietly. Thank you for sitting in with us.');
-    await wait(3600);
-    endLesson(G, false, true);
-  } catch (e) { console.warn('lesson', e); G.errors?.push(String(e?.stack || e)); endLesson(G, true); }
+  const les = pickLesson(G, subj), s = G.career.s, dt = dateOf(s.day), date = `${dt.weekday} ${dt.dom} ${dt.month}`, head = `${SUBJECT_NAME[subj]}: ${les.t}`;
+  await runLesson(G, {
+    title: `${visit.name} \u00b7 ${SUBJECT_NAME[subj]} \u00b7 ${les.t}`, les, teacher: visit.teacher, pupils: visit.kids, seat: SC.visitorSeat,
+    paint: (lines) => paintBoard(lines, head, date), shot: shotOf, centre: V3(CO.x, 1.0, CO.z + 0.8), key: 'lesson:' + visit.key + ':' + subj,
+    open: `Good ${hrs.hour < 12 ? 'morning' : 'afternoon'}, class. We have a visitor at the back, so sit up. ${SUBJECT_NAME[subj]}: ${les.t.toLowerCase()}.`,
+    close: 'That is the bell. Books away, quietly. Thank you for sitting in with us.', bell: 'schoolbell',
+    onEnd: (l) => recordLesson(G, l, subj),
+  });
 }
-function endLesson(G, quiet, done) {
-  if (!L) return;
-  const l = L; l.stop = true; L = null; clearInterval(l.watch);
-  G.voices?.stop?.();
-  window.removeEventListener('keydown', l.key, true); l.box?.remove();
-  document.body.classList.remove('inclass', 'watching');
-  if (G.camRig.mode === 'shot') G.camRig.clearShot(quiet ? 0.01 : 0.5);
-  try { if (G.player.state === 'seat') G.player.stand(); else if (G.player.state === 'locked') G.player.state = 'walk'; } catch (e) { G.player.state = 'walk'; }
-  for (const k of visit?.kids || []) if (k.onAir) { k.onAir.look = null; k.onAir.talk = 0; }
+// what you sat through, and what you got right, kept: the school's tally and your own
+function recordLesson(G, l, subj) {
   if (!visit) return;
-  // what you sat through, and what you got right, kept: the school's tally and your own
   const C = G.career, s = C.s, sch = visit.sch;
-  if (l.asked || done) {
-    sch.sat++; sch.asked += l.asked; sch.right += l.right; sch.lessons.unshift({ d: s.day, subj: l.subj, t: l.les.t, right: l.right, asked: l.asked }); if (sch.lessons.length > 30) sch.lessons.length = 30;
-    const me = (s.learned ||= { lessons: 0, right: 0, asked: 0, topics: {} }); me.lessons++; me.right += l.right; me.asked += l.asked; me.topics[l.les.t] = (me.topics[l.les.t] || 0) + 1;
-    C.log(`Sat in on ${SUBJECT_NAME[l.subj].toLowerCase()} (${l.les.t.toLowerCase()}) at the ${bare(visit.name)}${l.asked ? `: ${l.right} of ${l.asked} right` : ''}.`, 'town');
-    // a member in the schoolroom, once a week, is noticed
-    const wk = Math.floor(s.day / 7);
-    if (done && s.office && s.office !== 'none' && sch.wk !== wk) { sch.wk = wk; C.nudge('approval', 0.2, 0, 100); C.wire(`${G.isHead ? `The ${G.headTitle}` : 'The member for the district'} sat at the back of a ${SUBJECT_NAME[l.subj].toLowerCase()} lesson at the ${bare(visit.name)}, and answered when asked`, 'The Commonwealth Courier'); }
-    if (!quiet) G.ui.toast(l.asked ? `${l.les.t}: ${l.right} of ${l.asked} right.${l.right < l.asked ? ' The board still has the working on it.' : ''}` : `You slip out at the back. ${l.les.t} goes on without you.`, 5500);
-  }
+  sch.sat++; sch.asked += l.asked; sch.right += l.right; sch.lessons.unshift({ d: s.day, subj, t: l.les.t, right: l.right, asked: l.asked }); if (sch.lessons.length > 30) sch.lessons.length = 30;
+  const me = (s.learned ||= { lessons: 0, right: 0, asked: 0, topics: {} }); me.lessons++; me.right += l.right; me.asked += l.asked; me.topics[l.les.t] = (me.topics[l.les.t] || 0) + 1;
+  C.log(`Sat in on ${SUBJECT_NAME[subj].toLowerCase()} (${l.les.t.toLowerCase()}) at the ${bare(visit.name)}${l.asked ? `: ${l.right} of ${l.asked} right` : ''}.`, 'town');
+  // a member in the schoolroom, once a week, is noticed
+  const wk = Math.floor(s.day / 7);
+  if (l.done && s.office && s.office !== 'none' && sch.wk !== wk) { sch.wk = wk; C.nudge('approval', 0.2, 0, 100); C.wire(`${G.isHead ? `The ${G.headTitle}` : 'The member for the district'} sat at the back of a ${SUBJECT_NAME[subj].toLowerCase()} lesson at the ${bare(visit.name)}, and answered when asked`, 'The Commonwealth Courier'); }
+  if (!l.quiet) G.ui.toast(l.asked ? `${l.les.t}: ${l.right} of ${l.asked} right.${l.right < l.asked ? ' The board still has the working on it.' : ''}` : `You slip out at the back. ${l.les.t} goes on without you.`, 5500);
 }
 // (for the test harness: what the room and the lessons hold)
 export const _SC = () => SC;

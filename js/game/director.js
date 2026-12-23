@@ -151,6 +151,11 @@ export class Director {
     if (sp.kind === 'schoollesson') return 'Sit in on the lesson at the back';
     if (sp.kind === 'schoolhead') return 'A word with the teacher about the school';
     if (sp.kind === 'schoolboard') return 'Read the blackboard';
+    if (sp.kind === 'college') return 'Go into the Hall of the Military College';
+    if (sp.kind === 'collegex') return 'Go back out to the square';
+    if (sp.kind === 'collegelesson') return 'Sit in on the lecture from the gallery';
+    if (sp.kind === 'collegeboard') return 'Read the board and the map';
+    if (sp.kind === 'collegecourse') return 'The assault course: run it against the clock';
     return sp.label;
   }
   async use(sp) {
@@ -188,6 +193,11 @@ export class Director {
       case 'schoollesson': return import('./schools.js').then((m) => m.lessonScene(G));
       case 'schoolhead': return import('./schools.js').then((m) => m.headScene(G));
       case 'schoolboard': return import('./schools.js').then((m) => m.boardScene(G));
+      case 'college': return import('./college.js').then((m) => m.enterHall(G, sp));
+      case 'collegex': return import('./college.js').then((m) => m.exitHall(G));
+      case 'collegelesson': return import('./college.js').then((m) => m.lectureScene(G));
+      case 'collegeboard': return import('./college.js').then((m) => m.boardScene(G));
+      case 'collegecourse': return import('./college.js').then((m) => m.courseScene(G));
       case 'agency': return import('./casework.js').then((m) => m.agencyScene(G, sp));
       case 'station': return import('./cities.js').then((m) => m.stationScene(G, sp));
       case 'stadium': return import('./rallies.js').then((m) => m.stadiumScene(G, sp));
