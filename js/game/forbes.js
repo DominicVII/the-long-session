@@ -5,7 +5,7 @@ import { SECTORS } from './economy.js';
 const await_sectors = () => SECTORS;
 const hash = (t) => Math.abs(hashStr(t));
 
-const coin = (v) => '\u00a4' + Math.round(v).toLocaleString('en-US');
+const coin = (v) => '\u0192' + Math.round(v).toLocaleString('en-US');
 export function forbesView(G, b) {
   const s = G.career.s, r = rng('forbes:' + s.day), pick = (a) => a[Math.floor(r() * a.length)];
   const M = s.mkt?.stocks || {}, info = Object.fromEntries((G.seed.market?.stocks || []).map((x) => [x.k, x]));

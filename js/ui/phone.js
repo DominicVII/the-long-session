@@ -11,7 +11,7 @@ import { economyView } from '../game/economy.js';
 const HOUSE = [
   ['Gallery', '⌂', 'Sit in and watch: the House, the Senate, the High Court, a hearing, the cabinet'],
   ['Docket', '❡', 'The bill before you, clause by clause'], ['Phone', '☎', 'Calls and the whip by telephone'], ['Statutes', '§', 'Every law on the books'],
-  ['Purse', '¤', 'Your own money, the treasury and your books'], ['Ledger', '▤', 'The Capitol Ledger and the other papers: today and back issues'], ['Family', '♡', 'Your family'],
+  ['Purse', 'ƒ', 'Your own money, the treasury and your books'], ['Ledger', '▤', 'The Capitol Ledger and the other papers: today and back issues'], ['Family', '♡', 'Your family'],
   ['District Ledger', '▥', 'Your district: every ask from home and what you did'], ['World', '◍', 'The Atlas: states and realms'], ['Offices', '⚖', 'Who holds each office'],
   ['Academy', '✧', 'The Academy'], ['Engine', '⚙', 'The Engine'],
 ];
@@ -19,18 +19,18 @@ import { billDoc, billFold } from '../game/billtext.js';
 import { academyView } from '../game/academy.js';
 
 const APPS = [
-  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', '¤'],
+  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
   ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
-  ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['settings', 'Settings', '⚙'],
+  ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['craft', 'Craft book', '❖'], ['settings', 'Settings', '⚙'],
 ];
 // the home screen: the car, the house and the bill first; then the day's own row; then folders
 const TOP = ['car', 'house', 'bill'], ROW2 = ['diplomacy', 'mail', 'calls', 'schedule'];
 const FOLDERS = [
   ['gov', 'Government', '⚖', ['advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor']],
   ['money', 'Markets', '≋', ['market', 'forbes', 'economy', 'wire', 'orgs', 'papers']],
-  ['life', 'Life & town', '⌂', ['work', 'gatherings', 'faith', 'law', 'library', 'travel', 'map', 'league', 'vox', 'journal']],
+  ['life', 'Life & town', '⌂', ['work', 'craft', 'gatherings', 'faith', 'law', 'library', 'travel', 'map', 'league', 'vox', 'journal']],
   ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
-  ['mind', 'Learning', '✧', ['academy', 'lore']],
+  ['mind', 'Learning', '✧', ['academy', 'lore', 'craft']],
 ];
 const appOf = (k) => APPS.find((a) => a[0] === k);
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -408,6 +408,7 @@ export class Phone {
   app_corridor(b) { import('../game/statecraft.js').then((m) => m.corridorView(this.G, b)); }
   app_orgs(b) { import('../game/interests.js').then((m) => m.page(this.G, b)).catch((e) => { console.warn('interests', e); import('./ticker.js').then((m) => m.orgsView(this.G, b)); }); }
   app_work(b) { import('../game/whoever.js').then((m) => m.jobsBoard(this.G, b, () => this.render())); }
+  app_craft(b) { import('../game/craft.js').then((m) => m.bookView(this.G, b, () => this.render())); }
   app_diplomacy(b) { import('../game/diplomacy.js').then((m) => m.diplomacyView(this.G, b, () => this.render())); }
   // the lore box: what the country tells about itself, as the record holds it
   app_lore(b) {

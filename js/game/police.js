@@ -34,11 +34,11 @@ async function pullOver(G, z, kmh, why) {
   bus.emit('bark', { name: '', text: 'A bell behind you, and a police motorcar flashing its lamp.', why: 'police' });
   await new Promise((q) => setTimeout(q, 1600));
   const what = why === 'horn' ? `sounding a horn after ten at night, contrary to ${ordFor(z).find((o) => /horn/i.test(o[1]))?.[0] || 'the town ordinance'}` : `${kmh} in a ${z.limit}`;
-  const i = await ui.say({ name: nm, role: z.force, line: `Evening. Licence, please. You were doing ${why === 'horn' ? 'something I would rather you had not' : what}. That is a fine of \u00a4${fine}${why === 'horn' ? ' for ' + what : ''}.${C.s.office !== 'none' ? ' I know who you are. It is still a fine.' : ''}`,
-    choices: [{ t: `Pay the \u00a4${fine}`, sub: 'And drive on' }, { t: 'Contest it before the magistrate', sub: 'A day in court; it may be dismissed, or doubled' }, { t: 'Ask whether they know who you are' }] });
+  const i = await ui.say({ name: nm, role: z.force, line: `Evening. Licence, please. You were doing ${why === 'horn' ? 'something I would rather you had not' : what}. That is a fine of \u0192${fine}${why === 'horn' ? ' for ' + what : ''}.${C.s.office !== 'none' ? ' I know who you are. It is still a fine.' : ''}`,
+    choices: [{ t: `Pay the \u0192${fine}`, sub: 'And drive on' }, { t: 'Contest it before the magistrate', sub: 'A day in court; it may be dismissed, or doubled' }, { t: 'Ask whether they know who you are' }] });
   ui.endTalk();
   const rec = { d: s.day, where: z.name, force: z.force, what, fine, by: nm };
-  if (i === 0) { s.cash = Math.max(0, (s.cash || 0) - fine); rec.out = 'paid'; ui.toast(`Paid \u00a4${fine} to ${z.force}.`); }
+  if (i === 0) { s.cash = Math.max(0, (s.cash || 0) - fine); rec.out = 'paid'; ui.toast(`Paid \u0192${fine} to ${z.force}.`); }
   else if (i === 1) { rec.out = 'contested'; rec.hear = s.day + 3; ui.toast(`The magistrate in ${z.state === 'Nieuw Oranje' ? 'Esopus' : z.state} will hear it on day ${s.day + 3}.`); }
   else {
     rec.out = 'paid'; s.cash = Math.max(0, (s.cash || 0) - fine * 2); C.nudge('approval', -1.2, 0, 100);
@@ -53,7 +53,7 @@ function hearings(G) {
   const s = G.career.s, C = G.career;
   for (const f of book(G)) if (f.out === 'contested' && s.day >= f.hear) {
     const r = rng('mag:' + f.d + f.what)(); if (r < 0.4) { f.out = 'dismissed'; C.log(`The magistrate dismissed the fine for ${f.what}.`, 'town'); G.ui?.toast?.(`The magistrate dismissed your fine from day ${f.d}.`); }
-    else { f.out = 'upheld'; s.cash = Math.max(0, (s.cash || 0) - f.fine * 2); C.log(`The magistrate upheld the fine for ${f.what}, with costs: \u00a4${f.fine * 2}.`, 'town'); G.ui?.toast?.(`The magistrate upheld your fine from day ${f.d}, with costs: \u00a4${f.fine * 2}.`); }
+    else { f.out = 'upheld'; s.cash = Math.max(0, (s.cash || 0) - f.fine * 2); C.log(`The magistrate upheld the fine for ${f.what}, with costs: \u0192${f.fine * 2}.`, 'town'); G.ui?.toast?.(`The magistrate upheld your fine from day ${f.d}, with costs: \u0192${f.fine * 2}.`); }
   }
 }
 
@@ -80,7 +80,7 @@ export function lawView(G, b) {
   b.append(el('h3', null, 'Local law'), el('p', { style: { fontSize: '13px', opacity: 0.8 } }, `You are in ${z.name}. The law here is kept by ${z.force}; the limit is ${z.limit} km/h. Cruise control: X at the wheel holds your speed until you brake.`));
   b.append(head('Ordinances')); for (const [k, t] of ordFor(z)) b.append(el('div', { style: { fontSize: '13px', padding: '3px 0' } }, el('b', null, k + ' '), t));
   b.append(head('Your record')); if (!F.length) b.append(el('div', { style: { fontSize: '13px', opacity: 0.7 } }, 'Clean.'));
-  for (const f of F.slice(0, 12)) b.append(el('div', { style: { fontSize: '12.5px', padding: '2px 0' } }, `Day ${f.d}, ${f.where}: ${f.what}. \u00a4${f.fine}, ${f.out}${f.out === 'contested' ? ' (heard day ' + f.hear + ')' : ''}.`));
+  for (const f of F.slice(0, 12)) b.append(el('div', { style: { fontSize: '12.5px', padding: '2px 0' } }, `Day ${f.d}, ${f.where}: ${f.what}. \u0192${f.fine}, ${f.out}${f.out === 'contested' ? ' (heard day ' + f.hear + ')' : ''}.`));
 }
 export { zoneAt };
 export { pullOver as _stop };

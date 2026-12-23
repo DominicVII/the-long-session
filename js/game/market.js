@@ -116,10 +116,10 @@ export function marketView(G, b, redraw) {
   const s = G.career.s, m = tickMarket(G), M = G.seed.market || {}, h = ((G.clock.minute % 1440) + 1440) % 1440 / 60, open = h >= 9 && h < 17;
   const head = (t) => el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, t);
   const worth = holdings(G);
-  b.append(el('p', { class: 'note', style: { margin: '0 0 6px' } }, `The exchange is ${open ? 'open until five' : 'shut; it trades from nine to five'}. Purse \u00a4${Math.round(s.cash).toLocaleString()} · shares worth \u00a4${Math.round(worth).toLocaleString()}. A share is a named company at the book price, paid from your own purse; buying costs a little over the book and selling a little under.`));
+  b.append(el('p', { class: 'note', style: { margin: '0 0 6px' } }, `The exchange is ${open ? 'open until five' : 'shut; it trades from nine to five'}. Purse \u0192${Math.round(s.cash).toLocaleString()} · shares worth \u0192${Math.round(worth).toLocaleString()}. A share is a named company at the book price, paid from your own purse; buying costs a little over the book and selling a little under.`));
   const leg = el('details', { style: { margin: '2px 0 8px', fontSize: '12.5px' } }, el('summary', { style: { cursor: 'pointer', color: 'var(--gold2)' } }, 'How to read the exchange'),
     el('div', { style: { lineHeight: 1.5, opacity: 0.85, margin: '4px 0 0 4px' } },
-      el('div', null, el('b', null, 'Price'), ': what one share costs now, in \u00a4. ', el('b', null, 'The % beside it'), ': how far it has moved over the marks shown.'),
+      el('div', null, el('b', null, 'Price'), ': what one share costs now, in \u0192. ', el('b', null, 'The % beside it'), ': how far it has moved over the marks shown.'),
       el('div', null, el('b', null, 'low / high'), ': the cheapest and dearest it has been. ', el('b', null, 'Revenue / debt'), ': what the company takes in a year and what it owes; more revenue and less debt make a sounder share.'),
       el('div', null, el('b', null, 'The line'), ': green when the price has risen over the marks shown, red when it has fallen. Hover or touch the graph to read any mark.'),
       el('div', null, el('b', null, 'The small print under it'), ': the last thing that moved the price (a bill, the weather, the realms, the trade it lives on).'),
@@ -133,7 +133,7 @@ export function marketView(G, b, redraw) {
     b.append(el('div', { class: 'item' },
       el('div', { class: 'm' }, `${meta.chief ? 'Chief: ' + meta.chief + ' · ' : ''}low ${Math.min(meta.lo ?? st.px, ...vals).toFixed(0)} · high ${Math.max(meta.hi ?? st.px, ...vals).toFixed(0)}${meta.rev ? ' · revenue ' + meta.rev : ''}${meta.debt ? ' · debt ' + meta.debt : ''}`),
       el('div', { class: 'h' }, `${meta.t} · ${st.px.toFixed(1)} `, el('span', { style: { fontSize: '13px', color: chg >= 0 ? '#8fd19e' : '#f0a08c' } }, `${chg >= 0 ? '+' : ''}${chg.toFixed(1)}% over ${vals.length} marks`)),
-      graph(vals, { label: 'Share price', good: 1, fmt: (v) => '\u00a4' + v.toFixed(1), what: `Each mark is one trading tick. ${st.own ? `Your ${st.own} shares are worth \u00a4${Math.round(st.own * st.px).toLocaleString('en-US')} at this price.` : ''}` }),
+      graph(vals, { label: 'Share price', good: 1, fmt: (v) => '\u0192' + v.toFixed(1), what: `Each mark is one trading tick. ${st.own ? `Your ${st.own} shares are worth \u0192${Math.round(st.own * st.px).toLocaleString('en-US')} at this price.` : ''}` }),
       el('div', null, ABOUT[meta.k] || meta.about || ''), st.why ? el('div', { class: 'm' }, st.why) : null,
       el('div', { class: 'acts' }, el('span', { style: { alignSelf: 'center', marginRight: '6px' } }, `You hold ${st.own}`), act(1, 'Buy 1'), act(10, 'Buy 10'), act(-1, 'Sell 1'), act(-10, 'Sell 10'), act(-st.own, 'Sell all'))));
   }
@@ -148,9 +148,9 @@ export function marketView(G, b, redraw) {
       press: ['Newsprint, a ream', 0, 'The paper the papers are printed on; news-heavy weeks use more.', 'Lifts the Evening Press share when the country is reading.'],
       medicine: ['Medicine, a case', -1, 'Imported through the docks; dearer in a fever season.', 'Hospitals and the aged pay it first.'],
       sport: ['A League ticket', 0, 'What a seat at a League match costs; a good season fills the stands.', 'Follows the League\u2019s form, not the bread price.'] };
-    b.append(el('p', { class: 'note', style: { fontSize: '12.5px', opacity: 0.8, margin: '0 0 6px' } }, 'What things cost at the exchange, in \u00a4, the unit given with each. Green means the change is good for ordinary people, red means it hurts them; grey means it cuts both ways. Hover or touch a graph to read any day.'));
+    b.append(el('p', { class: 'note', style: { fontSize: '12.5px', opacity: 0.8, margin: '0 0 6px' } }, 'What things cost at the exchange, in \u0192, the unit given with each. Green means the change is good for ordinary people, red means it hurts them; grey means it cuts both ways. Hover or touch a graph to read any day.'));
     for (const [k, v] of Object.entries(M.px)) { const ser = (M.board || []).map((x) => x[k]).filter((x) => x != null); const now = k === 'bread' ? s.bread : v; const c = CM[k] || [k[0].toUpperCase() + k.slice(1), 0, '', ''];
-      b.append(el('div', { class: 'item' }, ser.length > 1 ? graph([...ser, now], { h: 56, label: c[0], good: c[1], fmt: (x) => '\u00a4' + Number(x).toFixed(2), what: [c[2], c[3]].filter(Boolean).join(' ') }) : el('div', null, el('b', null, c[0]), ` \u00a4${Number(now).toFixed(2)}. ${c[2]}`))); }
+      b.append(el('div', { class: 'item' }, ser.length > 1 ? graph([...ser, now], { h: 56, label: c[0], good: c[1], fmt: (x) => '\u0192' + Number(x).toFixed(2), what: [c[2], c[3]].filter(Boolean).join(' ') }) : el('div', null, el('b', null, c[0]), ` \u0192${Number(now).toFixed(2)}. ${c[2]}`))); }
   }
   if ((M.shops || []).length) { b.append(head('Who owns the doors')); for (const x of M.shops) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `${x.town || ''} · sells ${x.book || ''} at ${Math.round((x.markup || 1) * 100)}% of the book`), el('div', { class: 'h' }, `${x.owner}\u2019s ${x.kind}`))); }
   if (m.tape.length) { b.append(head('Your tape')); for (const t of m.tape) b.append(el('div', { class: 'item' }, t)); }

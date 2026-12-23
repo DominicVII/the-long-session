@@ -211,12 +211,12 @@ export function campaignBlock(G, b, redraw) {
   } else b.append(item(null, null, 'Filing has closed.'));
   if (run) {
     const c = s.camp, h = ((G.clock.minute % 1440) + 1440) % 1440 / 60;
-    b.append(head(`The campaign · spent \u00a4${Math.round(c.spent)} · ${c.rallies} rallies · ${c.doors} doors · ${c.ads} papers`));
+    b.append(head(`The campaign · spent \u0192${Math.round(c.spent)} · ${c.rallies} rallies · ${c.doors} doors · ${c.ads} papers`));
     const a = (t, sub, off, run2) => b.append(el('div', { class: 'item' }, el('div', { class: 'acts' }, el('button', { class: 'btn', disabled: off ? true : null, onclick: () => { const m = run2(); if (m) G.ui.toast(m, '', 4500); redraw(); } }, t)), el('div', { class: 'm' }, sub)));
-    a('Put \u00a4500 from your purse into the campaign', `Your purse holds \u00a4${Math.round(s.cash)}. Money buys halls, posters and the people who carry them.`, s.cash < 500, () => { s.cash -= 500; c.spent += 500; return 'Five hundred into the campaign.'; });
+    a('Put \u0192500 from your purse into the campaign', `Your purse holds \u0192${Math.round(s.cash)}. Money buys halls, posters and the people who carry them.`, s.cash < 500, () => { s.cash -= 500; c.spent += 500; return 'Five hundred into the campaign.'; });
     a('Book the Kings Bend Ground for a rally', 'Half past six in Esopus, tonight or tomorrow. You give the speech at the stand; the turnout follows how they feel about you.', !!(s.rallies || []).find((r) => r.you && !r.done), () => { let msg = ''; import('./rallies.js').then((m) => G.ui.toast(m.bookYours(G), '', 5000)); return msg; });
     a('Hold a rally in a hall elsewhere (two hours)', 'A hall, a crowd and a speech. It moves the undecided and costs the afternoon.', h >= 21 || !!s.asked['rally:' + s.day], () => { s.asked['rally:' + s.day] = 1; c.rallies++; G.clock.minute += 120; C.nudge('approval', 0.6, 0, 100); C.note('Held a rally.'); return 'The hall was full. The papers will say so, or will not.'; });
-    a('Buy space in the papers', '\u00a4300. Every paper in the state carries your face tomorrow.', s.cash < 300 || !!s.asked['ad:' + s.day], () => { s.asked['ad:' + s.day] = 1; s.cash -= 300; c.ads++; return 'Bought.'; });
+    a('Buy space in the papers', '\u0192300. Every paper in the state carries your face tomorrow.', s.cash < 300 || !!s.asked['ad:' + s.day], () => { s.asked['ad:' + s.day] = 1; s.cash -= 300; c.ads++; return 'Bought.'; });
     b.append(el('p', { class: 'note' }, 'Knocking on doors in Esopus and posting on Vox count too.'));
   }
   // the law as you left it
@@ -253,7 +253,7 @@ export async function governorDesk(G) {
   if (!s.stateDesk?.length) { G.ui.toast('Nothing from the state legislature waits on you today.'); return true; }
   while (s.stateDesk.length) {
     const a = s.stateDesk[0];
-    const k = await G.ui.sheet((doc, done) => { doc.append(kick(`Governor of ${s.officeState}`), h2(`The ${a.title}`), p(`It concerns ${a.about}. It would cost the state \u00a4${a.cost}.${a.sponsor ? ` Carried in the Assembly by ${a.sponsor}${a.house ? `, passed ${a.house[0]} to ${a.house[1]}` : ''}.` : ''}`), ...(a.clauses ? [billFold(G, a, { small: true, label: 'Read the bill' })] : []), p(a.lean > 0 ? 'The towns want it. The treasury men do not.' : 'The treasury men want it. The towns are not sure.'), acts(btn('Sign it', () => done('s'), 'primary'), btn('Veto it', () => done('v')), btn('Later', () => done(null)))); });
+    const k = await G.ui.sheet((doc, done) => { doc.append(kick(`Governor of ${s.officeState}`), h2(`The ${a.title}`), p(`It concerns ${a.about}. It would cost the state \u0192${a.cost}.${a.sponsor ? ` Carried in the Assembly by ${a.sponsor}${a.house ? `, passed ${a.house[0]} to ${a.house[1]}` : ''}.` : ''}`), ...(a.clauses ? [billFold(G, a, { small: true, label: 'Read the bill' })] : []), p(a.lean > 0 ? 'The towns want it. The treasury men do not.' : 'The treasury men want it. The towns are not sure.'), acts(btn('Sign it', () => done('s'), 'primary'), btn('Veto it', () => done('v')), btn('Later', () => done(null)))); });
     if (!k) return true;
     s.stateDesk.shift(); const st = (G.seed.states || []).find((x) => x.n === s.officeState);
     if (k === 's') { C.nudge('approval', a.lean > 0 ? 1.2 : -0.4, 0, 100); if (st) st.unrest = Math.max(0, (st.unrest || 0) - 1.5); C.note(`Signed the ${a.title}.`); }
