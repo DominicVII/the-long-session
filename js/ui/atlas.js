@@ -7,6 +7,8 @@ import { STATE_DEF, CULT_BANK, ONUM_CONTINENTS as CONT, ONUM_NATION_LATTICE as L
 import { reg, holderOf } from '../game/careers.js';
 import { REALMS } from '../game/state.js';
 import * as PE from '../game/peoples.js';
+import { drawWorldMap } from './worldmap.js';
+import { ZONES, zoneClock, offLabel, phaseIcon, phaseWord, dayWord, analogSVG, liveClocks } from '../game/worldtime.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const sv = (tag, a = {}, ...kids) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) n.setAttribute(k, v); for (const k of kids) n.append(k); return n; };
@@ -59,6 +61,7 @@ function realmFill(G, k) {
 
 function drawMap(G, V, onPick) {
   const W = 1000, H = 640, S = states(G), nat = G.seed.nation || {}, home = G.career.s.officeState || G.seed.you?.state;
+  if (V.view === 'world') return drawWorldMap(G, V, onPick, { states: S, home, natName: nat.name || 'The Republic', relOf, fill });
   const svg = sv('svg', { viewBox: V.view === 'nation' ? '214 142 548 342' : `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Map of the country and its neighbours', style: 'width:100%;height:auto;max-height:62vh;display:block;border-radius:10px;background:#0e2538;border:1px solid #2b4459;touch-action:manipulation' });
   const defs = sv('defs');
   const g0 = sv('radialGradient', { id: 'atSea', cx: '48%', cy: '46%', r: '74%' }, sv('stop', { offset: '0%', 'stop-color': '#19455e' }), sv('stop', { offset: '60%', 'stop-color': '#102c3f' }), sv('stop', { offset: '100%', 'stop-color': '#091a26' }));
@@ -172,6 +175,12 @@ function realmCard(G, k) {
   const g = REALM_GOV[k] || {}, c = CONT.find((x) => x.k === k) || {}, v = relOf(G, k), W = G.seed.world || {};
   const box = el('div', { style: { marginTop: '12px', padding: '14px 16px', border: '1px solid rgba(0,0,0,.18)', borderRadius: '10px', background: 'rgba(255,255,255,.35)' } });
   box.append(el('h2', { style: { margin: '0 0 2px' } }, c.name || REALMS[k]), el('p', { style: { margin: '0 0 6px', fontStyle: 'italic' } }, `${ADJ[k] || ''} neighbour · ${c.sub || ''} · capital ${c.cap || ''}`));
+  if (ZONES[k]) { const z = ZONES[k], row = el('div', { 'data-zone-card': k, style: { display: 'flex', gap: '10px', alignItems: 'center', margin: '6px 0 4px', padding: '6px 10px', borderRadius: '8px', background: '#0e2538', color: '#e8f1f7' } });
+    const face = el('span', { 'data-zc-face': '1' }), tx = el('div');
+    const big = el('div', { 'data-zc-time': '1', style: { fontFamily: 'ui-monospace,Menlo,monospace', fontSize: '20px', fontWeight: '700', letterSpacing: '1px' } }), sub = el('div', { 'data-zc-sub': '1', style: { fontSize: '12px', color: '#b9cfdd' } });
+    tx.append(big, sub); row.append(face, tx); box.append(row);
+    const paint = (m) => { const c = zoneClock(m, z.off), h = zoneClock(m, 0); face.innerHTML = analogSVG(m, z.off, 52); big.textContent = phaseIcon(c.phase) + ' ' + c.hhmm + ' in ' + z.city; sub.textContent = 'Local time · ' + offLabel(z.off) + ' · ' + phaseWord(c.phase) + (c.dayShift ? ' · ' + dayWord(c.dayShift) + ' there' : '') + ' · ' + h.hhmm + ' at the capital, Nieuw Oranje'; };
+    row._wzPaint = paint; paint(G.clock?.minute ?? 0); }
   box.append(H(`How ${c.name || REALMS[k]} is run`));
   if (g.form) box.append(P(g.form + '.', g.d));
   if (g.head) box.append(P('Head of government.', `The ${g.head}, sitting at ${g.seat}.`));
@@ -200,13 +209,34 @@ export function atlasView(G, root, V = G._atlas || (G._atlas = { view: 'world', 
     bar.append(tog('The world', V.view === 'world', () => (V.view = 'world')), tog('The nation', V.view === 'nation', () => (V.view = 'nation')), el('span', { style: { width: '10px' } }));
     for (const [k, t] of [['lean', 'Lean'], ['party', 'Party'], ['faith', 'Faith'], ['unrest', 'Unrest']]) bar.append(tog(t, V.mode === k, () => (V.mode = k)));
     root.append(bar, drawMap(G, V, (sel) => { V.sel = V.sel === sel ? null : sel; draw(); requestAnimationFrame(() => root.querySelector('[data-card]')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })); }));
+    if (V.view === 'world') root.append(worldClockStrip(G));
     const key = { lean: 'Red leans right, blue leans left, grey sits in the middle.', party: 'Each state in the colour of the party holding most of its House seats.', faith: 'Each state in the colour of its main church.', unrest: 'Green is quiet; red is restless.' }[V.mode];
     root.append(el('div', { style: { fontSize: '12px', color: '#666', margin: '4px 2px' } }, `${key} The dot is unrest; the number is House seats. ★ is home. Click a state or a realm.`));
     if (!G._geoAtlas && G.career.s.geo) { G._geoAtlas = {}; import('../game/geopolitics.js').then((m) => { for (const k of Object.keys(G.career.s.geo.n)) if (k !== 'us') G._geoAtlas[k] = m.atlasLines(G, k); if (V.sel) draw(); }).catch(() => {}); }
     if (V.sel) { const c = V.sel.startsWith('realm:') ? realmCard(G, V.sel.slice(6)) : stateCard(G, V.sel); c.dataset.card = '1'; root.append(c); }
     else if ((nat.forms || []).length) { root.append(H('The form of the state')); for (const f of nat.forms.slice(-6).reverse()) root.append(P(`Day ${f.d}.`, f.t)); }
+    liveWorld(G, root);
   };
   draw();
+}
+
+// a strip of the world's local times under the continental map
+function worldClockStrip(G) {
+  const row = el('div', { 'data-zone-strip': '1', style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(118px, 1fr))', gap: '6px', margin: '8px 0 2px' } });
+  for (const k of ['marches', 'rift', 'pale', 'us', 'horn', 'isles', 'reach']) { const z = ZONES[k];
+    row.append(el('div', { 'data-zone-cell': k, style: { padding: '5px 7px', borderRadius: '7px', background: z.home ? '#f4ead0' : '#eef3f6', border: '1px solid ' + (z.home ? '#c9a24a' : '#cfd9df'), textAlign: 'center' } },
+      el('div', { style: { fontSize: '11px', fontWeight: '600' } }, z.city + (z.home ? ' · capital' : '')), el('div', { style: { fontSize: '10px', color: '#666' } }, z.realm),
+      el('div', { 'data-zc-time': '1', style: { fontFamily: 'ui-monospace,Menlo,monospace', fontSize: '16px', fontWeight: '700' } }), el('div', { 'data-zc-sub': '1', style: { fontSize: '10px', color: '#666' } }))); }
+  return row;
+}
+function liveWorld(G, root) {
+  const paint = (m) => {
+    const svg = root.querySelector('svg[data-worldmap]'); if (svg && svg._wzPaint) svg._wzPaint(m);
+    for (const card of root.querySelectorAll('[data-zone-card]')) if (card._wzPaint) card._wzPaint(m);
+    for (const cell of root.querySelectorAll('[data-zone-cell]')) { const z = ZONES[cell.dataset.zoneCell], c = zoneClock(m, z.off); cell.querySelector('[data-zc-time]').textContent = phaseIcon(c.phase) + ' ' + c.hhmm; cell.querySelector('[data-zc-sub]').textContent = offLabel(z.off) + (c.dayShift ? ' · ' + dayWord(c.dayShift) : ''); }
+  };
+  if (root._wzStop) root._wzStop();
+  root._wzStop = liveClocks(G, root, paint);
 }
 
 export function openAtlas(G) {

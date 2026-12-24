@@ -10,6 +10,7 @@ import { REALMS, IDEO } from './state.js';
 import { REGIMES, powerCount } from './regime.js';
 import { REALM_GOV } from './atlasdata.js';
 import { envoyRecord } from './topics.js';
+import { clockWall, lineTime } from '../ui/clockwall.js';
 
 export const WAR_ACTS = [
   { k: 'protest', t: 'Lodge a formal protest', tier: 1, hawk: 5, eff: {}, rel: -3, heat: 1, press: 2, infl: 1, d: 'Words on paper. Cheap, and noticed.' },
@@ -134,6 +135,7 @@ export function situationTable(G, tk) {
       const tabs = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '6px 0 10px' } });
       for (const k of Object.keys(REALMS)) tabs.append(el('button', { class: 'btn small' + (k === target ? '' : ' ghost'), onclick: () => { target = k; draw(); } }, `${cap(REALMS[k])}${w.foe === k ? ' \u2694' : ''}`));
       doc.append(tabs);
+      doc.append(clockWall(G, { highlight: target }));
       doc.append(p(`${cap(REALMS[target])} is ${relLabel(rel)} towards us (${Math.round(rel)}). The heat stands at ${Math.round(w.heat || 0)}; bread at ${(s.bread || 1).toFixed(2)}${w.ration ? ', and the northern towns are rationed' : ''}.${w.dead ? ` The dead so far: ${w.dead.toLocaleString()}.` : ''}${g.head ? ` Their ${g.head} sits at ${g.seat}; ${g.lean}.` : ''}`));
       doc.append(p(`The law as it stands: the form of the state is the ${REGIMES[L.form]?.t || 'Republic'}, and the House has granted ${L.pw} power${L.pw === 1 ? '' : 's'}, so the executive may act alone up to ${L.lat >= 4 ? 'a declaration of war' : L.lat === 3 ? 'a blockade, a strike or the levy' : L.lat === 2 ? 'sanctions, convoys and covert help' : 'protests and trade diplomacy'}.${s.warAuth && s.warAuth.until >= s.day ? ` Congress has authorised more, to tier ${s.warAuth.tier}, until day ${s.warAuth.until}.` : ''}`, { fontSize: '13.5px', color: '#555' }));
       if (s.conflict) doc.append(p(`Under way: pressure ${Math.round(s.conflict.pressure)} against ${REALMS[s.conflict.k]}; ${s.conflict.acts.length} measure${s.conflict.acts.length === 1 ? '' : 's'} taken. The verdict comes on about day ${s.conflict.due}.`, { fontWeight: '600' }));
@@ -178,10 +180,11 @@ export function directLines(G) {
     const list = () => {
       doc.replaceChildren(); doc.dataset.timestop = '1';
       doc.append(kick('The Situation Room \u00b7 the telephones'), h2('Direct lines to the foreign capitals'));
+      doc.append(clockWall(G, { title: 'World time zones \u00b7 live \u00b7 local time at each capital' }));
       if (!G.isHead) doc.append(p(`The lines are the ${G.headTitle}\u2019s. The operator will put you through as a courtesy, and the other end will know who you are.`, { color: '#7a4a1a' }));
       for (const k of Object.keys(REALMS)) {
         const E = envoyRecord(G, k), v = (s.realms || {})[k] || 0;
-        doc.append(el('div', { class: 'item', style: { display: 'flex', gap: '10px', alignItems: 'center' } }, el('div', { style: { flex: '1' } }, el('div', { class: 'h' }, `${cap(REALMS[k])} \u00b7 ${E.name}`), el('div', { class: 'm' }, `${relLabel(v)} (${Math.round(v)})${G.seed.world?.foe === k ? ' \u00b7 the rival this term' : ''}`)), btn('Ring', () => call(k), 'small')));
+        doc.append(el('div', { class: 'item', style: { display: 'flex', gap: '10px', alignItems: 'center' } }, el('div', { style: { flex: '1' } }, el('div', { class: 'h' }, `${cap(REALMS[k])} \u00b7 ${E.name}`), el('div', { class: 'm' }, `${relLabel(v)} (${Math.round(v)})${G.seed.world?.foe === k ? ' \u00b7 the rival this term' : ''}`)), lineTime(G, k), btn('Ring', () => call(k), 'small')));
       }
       doc.append(acts(btn('Put the receiver down', () => done(null))));
     };
