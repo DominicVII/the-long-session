@@ -316,7 +316,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223ht-1'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223hu'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -594,7 +594,7 @@ async function boot() {
     townNight(sky.night ?? 0);
     smoke.update(dt, camera.position, sky, ((clock.minute % 1440) + 1440) % 1440);
     streetBits.update(dt, ((clock.minute % 1440) + 1440) % 1440, sky.night ?? 0);
-    if (B.worldClocks && !((G._wcN = (G._wcN | 0) + 1) & 7)) { const mn = ((clock.minute % 1440) + 1440) % 1440; for (const c of B.worldClocks) { const t = mn + c.off * 60; c.m.rotation.z = -(t % 60) / 60 * Math.PI * 2; c.h.rotation.z = -((t / 60) % 12) / 12 * Math.PI * 2; c.m.updateMatrix(); c.h.updateMatrix(); } }
+    if (B.worldClocks && !((G._wcN = (G._wcN | 0) + 1) & 7)) { const mn = ((clock.minute % 1440) + 1440) % 1440; for (const c of B.worldClocks) { const t = mn + c.off * 60; c.m.rotation.z = -(t % 60) / 60 * Math.PI * 2; c.h.rotation.z = -((t / 60) % 12) / 12 * Math.PI * 2; c.m.updateMatrix(); c.h.updateMatrix(); if (c.plaque) c.plaque.paint(clock.minute); } }
     spray.update(dt, camera.position);
     actorsNear.length = 0; actorsNear.push(player.body.pos); cast.doorActors(actorsNear, camera.position);
     updateDoors(B.doors, dt, actorsNear);
