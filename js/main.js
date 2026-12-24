@@ -640,12 +640,14 @@ async function boot() {
       const rk = n.realm || 'reach', live = n.goal?.type !== 'gone' && G.career.s.events.some(e => e.key === 'reach' && e.state === 'active' && (e.realm || 'reach') === rk);
       n = live ? (cast.list.find(x => x.deleg && (x.realm || 'reach') === rk && !x.delegIdx && x.state !== 'gone' && x.goal?.type !== 'gone') || n) : null;
     }
+    // on a stand, an open place right at your knees comes before talking to whoever sits in the next row
+    if (n?.seat?.level && player.state === 'walk' && (G.extraSeats || []).some((q) => q.level && !q.taken && Math.abs(pp.y - q.foot) < 0.2 && Math.hypot(q.x - pp.x, q.z - pp.z) < 0.65)) n = null;
     if (n) return { kind: 'npc', npc: n, verb: n.deleg ? 'Receive' : 'Talk to', who: n.p?.name || n.name };
     const dp = car.doorPoint(tmp2);
     if (Math.hypot(dp.x - pp.x, dp.z - pp.z) < 2.2 || Math.hypot(car.body.pos.x - pp.x, car.body.pos.z - pp.z) < 2.9) if (Math.abs(car.body.pos.y - pp.y) < 1.5) return { kind: 'car', key: 'F', verb: 'Drive', who: 'the state car' };
     const sp = director.near(pp);
     // any chair, bench, sofa or pew close by
-    if (player.state === 'walk') { let bs = null, bd = sp ? 0.85 : 1.15; for (const L of [B.seats, B.autoSeats || [], G.extraSeats || []]) for (const st of L) { if (st.taken) continue; const dy = pp.y - (st.y - 0.46); if (dy < -0.5 || dy > 0.7) continue; const d = Math.hypot(st.x - pp.x, st.z - pp.z); if (d < bd) { if (st.auto && B.seats.some((q) => Math.abs(q.x - st.x) < 0.4 && Math.abs(q.z - st.z) < 0.4)) continue; bd = d; bs = st; } } if (bs) return { kind: 'sit', seat: bs, verb: bs.kind === 'king' ? "Take the King's Seat" : bs.kind === 'memberSeat' ? 'Take the chair' : 'Sit down', who: bs.kind === 'memberSeat' ? '(a member\u2019s chair)' : '' }; }
+    if (player.state === 'walk') { let bs = null, bd = sp ? 0.85 : 1.15; for (const L of [B.seats, B.autoSeats || [], G.extraSeats || []]) for (const st of L) { if (st.taken) continue; const dy = pp.y - (st.y - 0.46); if (dy < -0.5 || dy > 0.7 || (st.level && Math.abs(dy) > 0.2)) continue; const d = Math.hypot(st.x - pp.x, st.z - pp.z); if (d < bd) { if (st.auto && B.seats.some((q) => Math.abs(q.x - st.x) < 0.4 && Math.abs(q.z - st.z) < 0.4)) continue; bd = d; bs = st; } } if (bs) return { kind: 'sit', seat: bs, verb: bs.kind === 'king' ? "Take the King's Seat" : bs.kind === 'memberSeat' ? 'Take the chair' : 'Sit down', who: bs.kind === 'memberSeat' ? '(a member\u2019s chair)' : '' }; }
     if (sp) return { kind: 'spot', spot: sp, verb: director.label(sp), who: '' };
     // on or beside a road, with nothing else to hand: hail the King's Taxi (K opens it from anywhere near a road)
     return null;
