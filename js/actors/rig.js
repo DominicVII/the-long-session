@@ -1204,7 +1204,6 @@ export function characterMaterial() {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRough; attribute float aStr; varying float vRough; varying float vStr; varying vec3 vLoc;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = aRough; vStr = aStr; vLoc = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-float wRough = 0.0;
 varying float vRough; varying float vStr; varying vec3 vLoc; uniform float uKeyI; uniform vec3 uKeyDir; uniform sampler2D uWeave;
 float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float vn3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -1221,7 +1220,15 @@ if (isSkin > 0.5) {
   float fk = smoothstep(0.78, 0.92, vn3(vLoc * 420.0)) * (1.0 - smoothstep(0.004, 0.012, fwidth(vLoc.x * 420.0) * 0.01));
   diffuseColor.rgb *= 1.0 - fk * 0.06;
 }
-if (isCloth > 0.5) { float wv = vn3(vLoc * 90.0); diffuseColor.rgb *= 0.96 + wv * 0.08; }
+float wRough = 0.0;
+if (isCloth > 0.5) {
+  float wv = vn3(vLoc * 90.0); diffuseColor.rgb *= 0.96 + wv * 0.08;
+  vec3 rawNc = cross(dFdx(vLoc), dFdy(vLoc)); float rawLc = length(rawNc);
+  vec3 wn3c = rawLc > 1e-6 ? abs(rawNc / rawLc) : vec3(0.3333); wn3c /= max(wn3c.x + wn3c.y + wn3c.z, 1e-4);
+  vec2 wvc = texture2D(uWeave, vLoc.zy * 24.0).rg * wn3c.x + texture2D(uWeave, vLoc.xz * 24.0).rg * wn3c.y + texture2D(uWeave, vLoc.xy * 24.0).rg * wn3c.z;
+  float wFadec = 1.0 - smoothstep(0.004, 0.02, length(fwidth(vLoc)) * 24.0 / 16.0 * 4.0);
+  wRough = (wvc.y - 0.7) * 0.22 * wFadec;
+}
 if (isHair > 0.5) {
   float s = vStr * 62.0, fw = fwidth(s);
   float n = strandN(s, 12.9898) * 0.62 + strandN(s * 2.7 + 9.0, 78.233) * 0.38;
@@ -1240,18 +1247,18 @@ if (isHair > 0.5) {
   else if (isCloth > 0.5) { vec3 q = vLoc * 520.0; hS = 0.5 + 0.35 * sin(q.x + q.y * 0.9 + q.z * 0.7) + 0.15 * vn3(q * 0.35); A = 0.0007;
     // the woven-cloth detail: threads in a plain weave, projected from the three body axes and blended by the surface
     // direction, so the weave follows every panel without seams; it fades with distance before it can shimmer
-    vec3 wn3 = abs(normalize(cross(dFdx(vLoc), dFdy(vLoc)))); wn3 /= max(wn3.x + wn3.y + wn3.z, 1e-4);
+    vec3 rawN = cross(dFdx(vLoc), dFdy(vLoc)); float rawL = length(rawN);
+    vec3 wn3 = rawL > 1e-6 ? abs(rawN / rawL) : vec3(0.3333); wn3 /= max(wn3.x + wn3.y + wn3.z, 1e-4);
     vec2 wv = texture2D(uWeave, vLoc.zy * 24.0).rg * wn3.x + texture2D(uWeave, vLoc.xz * 24.0).rg * wn3.y + texture2D(uWeave, vLoc.xy * 24.0).rg * wn3.z;
     float wFade = 1.0 - smoothstep(0.004, 0.02, length(fwidth(vLoc)) * 24.0 / 16.0 * 4.0);
-    hS = mix(hS, wv.x, 0.75 * wFade); A = mix(A, 0.0011, 0.6 * wFade);
-    wRough = (wv.y - 0.7) * 0.22 * wFade; }
+    hS = mix(hS, wv.x, 0.75 * wFade); A = mix(A, 0.0011, 0.6 * wFade); }
   if (A > 0.0) {
     vec3 sp = -vViewPosition, dpx = dFdx(sp), dpy = dFdy(sp);
     float fwq = fwidth(hS); A *= 1.0 - smoothstep(0.25, 0.7, fwq);
     vec2 dh = vec2(dFdx(hS), dFdy(hS)) * A;
     vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
     vec3 g = sign(det) * (dh.x * r1 + dh.y * r2);
-    normal = normalize(abs(det) * normal - g);
+    if (abs(det) > 1e-7) normal = normalize(abs(det) * normal - g);
   }
 }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vRough - 2.0 * isHair + wRough, 0.04, 1.0);')
@@ -1278,7 +1285,7 @@ if (isHair > 0.5) {
   reflectedLight.directSpecular += keyC * isEye * pow(saturate(dot(normal, normalize(uKeyDir + geometryViewDir))), 220.0) * 2.2;
 }`);
   };
-  m.customProgramCacheKey = () => 'charRough7';
+  m.customProgramCacheKey = () => 'charRough8';
   SHARED = m; return m;
 }
 // A woven-cloth detail, drawn once on a canvas at boot and shared by every character: warp and weft threads crossing
