@@ -297,7 +297,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223de'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223df'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -600,7 +600,6 @@ async function boot() {
     if (player.state === 'walk') { let bs = null, bd = sp ? 0.85 : 1.15; for (const L of [B.seats, B.autoSeats || [], G.extraSeats || []]) for (const st of L) { if (st.taken) continue; const dy = pp.y - (st.y - 0.46); if (dy < -0.5 || dy > 0.7) continue; const d = Math.hypot(st.x - pp.x, st.z - pp.z); if (d < bd) { if (st.auto && B.seats.some((q) => Math.abs(q.x - st.x) < 0.4 && Math.abs(q.z - st.z) < 0.4)) continue; bd = d; bs = st; } } if (bs) return { kind: 'sit', seat: bs, verb: bs.kind === 'king' ? "Take the King's Seat" : bs.kind === 'memberSeat' ? 'Take the chair' : 'Sit down', who: bs.kind === 'memberSeat' ? '(a member\u2019s chair)' : '' }; }
     if (sp) return { kind: 'spot', spot: sp, verb: director.label(sp), who: '' };
     // on or beside a road, with nothing else to hand: hail the King's Taxi (K opens it from anywhere near a road)
-    if (G.taxi && !G._taxiRide && player.state === 'walk' && G.taxi.onRoad(G, pp)) return { kind: 'taxi', verb: "Hail the King's Taxi", who: '' };
     return null;
   }
   function setFocus(f) {
