@@ -1887,6 +1887,42 @@ const PIN_HEART = [0xf2efe6, 0xc9a24a, 0xb8343a, 0x2f5fa8, 0x2e7a46, 0x101418, 0
 const hs = (t) => { let h = 2166136261; for (const c of String(t)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 export function pinFor(state, dist) { if (!state) return null; const f = PIN_FIELD[hs(state) % PIN_FIELD.length]; let c = PIN_HEART[hs(state + '#' + (dist ?? 0)) % PIN_HEART.length]; if (c === f) c = 0xf2efe6; return [f, c]; }
 
+// JAP-100: the Sovereign's ceremonial dress cutlass. A slightly curved blade in a dark leather scabbard with brass
+// mounts (throat, two suspension bands with rings, and a chape), a brass knuckle-bow / basket hilt with a dark grip,
+// hung from two short slings at the LEFT hip (+x is the wearer's left), angled down and back so the scabbard rides
+// outside the leg and clear of the tunic hem. A child of the hips bone, so it swings with the stride.
+export function sovereignCutlass(L) {
+  const u = L.uniform | 0, ar = L.armyRank | 0;
+  if (u === 4) return ar === 30 || ar === 20 || (!ar && !!L.eggs);   // crimson Army dress, Sovereign / Commander-in-Chief (tier 5)
+  return (u === 1 || u === 2) && !!L.eggs;                          // Seven-Star Admiral dress whites / blues (Sovereign)
+}
+function buildCutlass(sc) {
+  const g = new THREE.Group(); g.name = 'sovereignCutlass';
+  const leather = new THREE.MeshStandardMaterial({ color: 0x1b120d, roughness: 0.48, metalness: 0.05 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xc9a14a, roughness: 0.28, metalness: 0.85 });
+  const gripM = new THREE.MeshStandardMaterial({ color: 0x231a14, roughness: 0.6, metalness: 0.05 });
+  const add = (geo, mat, x, y, z, rx = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = true; g.add(m); return m; };
+  // the scabbard: a slim curved sheath, the curve sweeping back toward the tip
+  const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.27, -0.012), new THREE.Vector3(0, -0.53, -0.075));
+  const sheath = new THREE.TubeGeometry(curve, 14, 0.017, 8, false); sheath.scale(0.62, 1, 1);
+  add(sheath, leather, 0, 0, 0);
+  const at = (t) => curve.getPoint(t);
+  // brass throat at the mouth, two bands with suspension rings, brass chape at the tip
+  { const p = at(0.01); add(new THREE.CylinderGeometry(0.0125, 0.012, 0.034, 10), brass, p.x, p.y, p.z).scale.set(0.66, 1, 1.05); }
+  for (const t of [0.2, 0.46]) { const p = at(t); const b = add(new THREE.CylinderGeometry(0.0122, 0.0122, 0.016, 10), brass, p.x, p.y, p.z); b.scale.set(0.66, 1, 1.05);
+    add(new THREE.TorusGeometry(0.0075, 0.0018, 6, 12), brass, 0.0105, p.y, p.z, 0, Math.PI / 2); }
+  { const p = at(0.985); const c = add(new THREE.CylinderGeometry(0.0115, 0.004, 0.05, 10), brass, p.x, p.y, p.z); c.scale.set(0.66, 1, 1.05); c.rotation.x = -0.2; }
+  // the hilt above the mouth: grip, pommel, and the curved brass knuckle bow with two basket bars
+  add(new THREE.CylinderGeometry(0.0095, 0.0105, 0.085, 10), gripM, 0, 0.058, 0.004, -0.08);
+  add(new THREE.SphereGeometry(0.013, 10, 8), brass, 0, 0.104, 0.008);
+  { const bow = new THREE.TorusGeometry(0.05, 0.0032, 6, 18, Math.PI * 0.92); const m = add(bow, brass, 0, 0.052, 0.03, 0, Math.PI / 2); m.rotation.y = 0; m.rotation.x = -0.25; }
+  add(new THREE.BoxGeometry(0.004, 0.004, 0.05), brass, 0, 0.012, 0.028);
+  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.003, 0.07, 0.003), brass, sx * 0.014, 0.05, 0.052, -0.2);
+  // two short leather slings up to the belt
+  for (const [dy, dz] of [[0.2, -0.035], [0.46, -0.05]]) { const p = at(dy); add(new THREE.BoxGeometry(0.004, 0.07, 0.012), leather, 0.004, p.y + 0.035, p.z - 0.004, 0.1); }
+  g.scale.setScalar(sc);
+  return g;
+}
 export function buildCharacter(lookArr, opts = {}) {
   const { geo, J, dims, L, sc } = characterGeometry(lookArr, opts);
   // ----- assemble skeleton
@@ -1925,6 +1961,8 @@ export function buildCharacter(lookArr, opts = {}) {
     vRib.position.set(0.072 * sc, 0.115 * sc, 0.132 * sc);
     bones.chest.add(vRib);
   }
+  let out_cutlass = null;
+  try { if (bones.hips && sovereignCutlass(L)) { const cut = buildCutlass(sc); cut.position.set(0.168 * Math.sqrt(clamp(L.build, 0.8, 1.3)) + 0.035, 0.1, 0.012); cut.rotation.set(0.34, 0, -0.1); bones.hips.add(cut);   /* outboard of the hip, clear of the leg and tunic */ out_cutlass = cut; } } catch (e) { console.warn('cutlass', e); }   // JAP-100
   mesh.bind(skel);
   // a child's head is large for the body: the smaller the child, the larger, as it is
   // (the realistic head is drawn at its true size)
@@ -1933,6 +1971,7 @@ export function buildCharacter(lookArr, opts = {}) {
   mesh.frustumCulled = true;
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9 * sc, 0), 1.35 * sc);
   const out = { mesh, bones, skel, dims, look: L, detail: opts.detail ?? 0, real: !!geo.userData.real };
+  if (out_cutlass) out.cutlass = out_cutlass;
   if (!out.real && !HUMAN.ready && !L.child && (opts.detail ?? 0) === 0 && (opts.real ?? !opts.material)) {
     _pendingReal.push({ rig: out, lookArr: Array.isArray(lookArr) ? lookArr.slice() : lookArr, opts: { ...opts, real: true, detail: 0 } });
   }

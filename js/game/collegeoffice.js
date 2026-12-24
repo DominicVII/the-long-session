@@ -4,24 +4,15 @@ import * as THREE from 'three';
 import { Builder } from '../world/kit.js';
 import { SUITE, OFFICE, HALLS, STAD, buildSuite, CMD, CMD_HALLS, paintCommandNation } from '../world/collegeoffice.js';
 import { uniformLook, seriesLine } from './academies.js';
+import * as RB from './ribbons.js';
+// JAP-100: military staff always wear the ribbons their branch, rank and years have earned
+const staffRibbons = (L, svc, seed, rank) => RB.dress(L, svc, RB.serviceRack(svc, seed, { rank, kind: 'officer', instructor: true }), { rank });
 import { rng, hashStr, sleep, dateOf, bus } from '../util.js';
-import { staffFor, staffLookFor, scheduleAt, rosterOf, houseOf, hallClassYear } from './academyservice.js';
-import { pickCitizens } from './paradeplan.js';
 
 let SU = null, VISIT = null, PEOPLE = [], OUTP = null, RUNNERS = [], INFO = null;
-// Everyone here is a named person of the world: the instructors and the duty officer are citizens on the academy
-// service's staff record (game/academyservice.js), the cadets and midshipmen are students on the service's rolls, and the
-// crowd at the collegiate match is the students and the townspeople who came to watch.
-const surnameOf = (nm) => String(nm || '').trim().split(/\s+/).slice(-1)[0];
-const busyNames = (G) => new Set([G.seed?.you?.name, ...(G.cast?.list || []).map((q) => q.name)].filter(Boolean));
-// students on a roll beyond the first twenty-four, whom the service never brings out itself (it brings out the first
-// twenty-four of each roll on their timetable), so that they can run the course or play the match without being in two places
-function reserveOf(G, acad, busy, n) {
-  let roll = []; try { roll = rosterOf(G, acad); } catch (e) { /* the service is not up yet */ }
-  const out = [];
-  for (const st of roll.slice(24)) { if (out.length >= n) break; if (!busy.has(st.name)) { busy.add(st.name); out.push(st); } }
-  return out;
-}
+const FIRST = { f: ['Anna', 'Johanna', 'Marit', 'Lies', 'Clara', 'Hanna', 'Sofie', 'Femke', 'Eva', 'Ida', 'Roos', 'Mira'], m: ['Pieter', 'Jan', 'Willem', 'Hendrik', 'Joris', 'Maarten', 'Thomas', 'Daniel', 'Kees', 'Ruben', 'Samuel', 'Arend', 'Teun', 'Lucas', 'Bram', 'Elias', 'Frans', 'Gerrit'] };
+const SURN = ['de Wit', 'van Dam', 'Brouwer', 'Hendriks', 'Jansen', 'de Groot', 'Visser', 'Bos', 'Kuiper', 'Hoek', 'Schouten', 'van Rijn', 'Mol', 'Verhoef', 'Dekker', 'Blom', 'Hasbrouck', 'Ten Broeck', 'Roosa', 'Elmendorf', 'DuBois', 'Bevier', 'LeFevre', 'Schoonmaker'];
+const nameOf = (seed, fem) => (fem ? FIRST.f : FIRST.m)[hashStr('cf' + seed) % (fem ? FIRST.f : FIRST.m).length] + ' ' + SURN[hashStr('cs' + seed) % SURN.length];
 const tfmt = (sec) => Math.floor(sec / 60) + ':' + (sec % 60).toFixed(1).padStart(4, '0');
 // whoever holds the Sovereign office: never a hardcoded person
 const isSovereign = (G) => !!G.isHead;
@@ -35,20 +26,18 @@ export function coOf(G) {
 const HOUSES = ['Orange', 'Lion', 'Eagle', 'Laurel'];
 export function records(G) {
   const s = G.career.s, day = s.day;
-  // the students on the rolls, cadets with their house; each run and each card is the student's own aptitude on the day
-  let col = [], nav = [];
-  try { col = rosterOf(G, 'college'); nav = rosterOf(G, 'naval'); } catch (e) { /* the service is not up yet */ }
-  const cadets = col.map((st) => ({ st, name: 'Cadet ' + st.name, house: houseOf(st) }));
-  const mids = nav.map((st) => ({ st, name: 'Midshipman ' + st.name, house: '' }));
-  const run = (st) => { const r = rng('assault:' + day + ':' + st.id); return Math.max(88, 158 - (st.apt?.assault ?? 0.6) * 62 + (r() - 0.5) * 12); };
-  const card = (st) => { const r = rng('marks:' + day + ':' + st.id); return Math.max(20, Math.min(50, Math.round(28 + (st.apt?.marks ?? 0.6) * 24 + (r() - 0.5) * 6))); };
-  const times = [...cadets, ...mids].map((p) => ({ ...p, t: run(p.st) }));
+  const cadets = [];
+  for (let i = 0; i < 10; i++) { const seed = 71000 + i * 29 + (day % 11) * 7, fem = hashStr('fx' + seed) % 4 === 0; cadets.push({ name: 'Cadet ' + nameOf(seed, fem), house: HOUSES[i % 4] }); }
+  const mids = [];
+  for (let i = 0; i < 4; i++) { const seed = 73000 + i * 31 + (day % 7) * 5; mids.push({ name: 'Midshipman ' + nameOf(seed, hashStr('mx' + seed) % 4 === 0), house: HOUSES[(i + 1) % 4] }); }
+  const r = rng('assault:' + day);
+  const times = [...cadets, ...mids].map((p) => ({ ...p, t: 96 + r() * 62 }));
   if (s.college?.course?.best) times.push({ name: G.seed.you.name + ' (you)', house: '', t: s.college.course.best, you: true });
   times.sort((a, b) => a.t - b.t);
-  const marks = [...cadets, ...mids].map((p) => ({ ...p, score: card(p.st) })).sort((a, b) => b.score - a.score);
-  // the house standings: the ribbons its cadets have won, and the day's points on the square
+  const rm = rng('marks:' + day);
+  const marks = [...cadets.slice(0, 6), ...mids.slice(0, 2)].map((p) => ({ ...p, score: Math.round(38 + rm() * 12) })).sort((a, b) => b.score - a.score);
   const rh = rng('houses:' + day);
-  const houses = HOUSES.map((n) => ({ n, pts: 80 + cadets.filter((c) => c.house === n).reduce((t, c) => t + (c.st.ribbons?.length || 0) * 10, 0) + Math.round(rh() * 20) })).sort((a, b) => b.pts - a.pts);
+  const houses = HOUSES.map((n) => ({ n, pts: Math.round(90 + rh() * 60) })).sort((a, b) => b.pts - a.pts);
   return { times: times.slice(0, 8), marks: marks.slice(0, 6), houses };
 }
 
@@ -196,8 +185,8 @@ const HALL_LESSON = {
   const: ['CONSTITUTIONAL HISTORY', 'The Congresses of the Republic', 'How a bill becomes law', 'The oath of the officer', 'Records are kept: cite them'],
   eng: ['ENGINEERING & ARTILLERY', 'Pontoon bridges: load and current', 'Field fortification: the redan', 'The guns: range, elevation, charge', 'Demolition and sapping'],
 };
-// the School Halls teach while the College is at lectures by its timetable (game/academyservice.js scheduleAt): weekday mornings
-function inClass(G) { try { return scheduleAt(G).k === 'lecture'; } catch (e) { return false; } }
+function hourNow(G) { return (((G.clock.minute % 1440) + 1440) % 1440) / 60; }
+function inClass(G, key) { const dt = dateOf(G.career.s.day); if (dt.weekday === 'Sunday' || dt.holiday) return false; const h = Math.floor(hourNow(G)); if (h < 9 || h >= 16 || h === 12) return false; return dt.weekday !== 'Saturday' || h < 12; }
 
 function paintHallBoards(G) {
   const boards = SU?.boards || G.city?.collegeHallBoards; if (!boards) return; const dt = dateOf(G.career.s.day);
@@ -208,34 +197,26 @@ function paintHallBoards(G) {
     x.font = 'italic 24px Georgia, serif'; x.textAlign = 'right'; x.fillText(dt.weekday + ' ' + dt.dom + ' ' + dt.month, BD.w - 40, BD.h - 30);
     BD.tex.needsUpdate = true; }
 }
-// the class each School Hall teaches, from the most junior to the most senior: the class most of its cadets are in today
-// (game/academyservice.js seats the cadets by seniority across the halls at lectures), or the hall's own if none are
-const HALL_CLASS = { const: 'the plebes', eng: 'the yearlings', strategy: 'the second class', strategy2: 'the first class' };
-const CLASS_OF_YEAR = { 1: 'the plebes', 2: 'the yearlings', 3: 'the second class', 4: 'the first class' };
 function spawnSuitePeople(G) {
   despawnSuitePeople(G);
-  const busy = busyNames(G), lect = inClass(G);
-  // each hall's own instructor at the lectern while the College is at lectures; the cadets are the service's, at their desks
+  const day = G.career.s.day;
   CMD_HALLS.forEach((Hh, hi) => {
-    if (!Hh.seats || !Hh.front || !lect) return;
-    const who = staffFor(G, Hh.key, busy); if (!who) return;
-    const c = who.c, P = who.post, seed = hashStr('cit:' + c.name) % 100000, f = Hh.front; busy.add(c.name);
-    const t = G.cast.spawn({ id: 'co:instr' + hi, name: c.name, title: P.title + (who.standIn ? ' (standing in)' : '') + ', the Military College', role: 'public', seed, look: staffLookFor(Hh.key, c, seed), party: c.party || 'IND', x: f.x, y: CMD.fy + CMD.dais, z: f.z });
-    t.college = 'instructor'; t.keepDoing = true; t.call = P.rank + ' ' + surnameOf(c.name);
-    t.doing = 'teaching ' + (CLASS_OF_YEAR[hallClassYear(G, Hh.key)] || HALL_CLASS[Hh.key] || 'the class') + (who.standIn && who.holder ? ', standing in for ' + who.holder : '');
-    t.script = { type: 'spot', key: 'co:instr' + hi, x: f.x, y: CMD.fy + CMD.dais, z: f.z, yaw: f.yaw }; t.placeAt(t.script); PEOPLE.push(t);
+    if (!Hh.seats || !inClass(G, Hh.key)) return;
+    const tseed = 81000 + hi * 7, tfem = hi === 1, tn = nameOf(tseed, tfem);
+    const f = Hh.front, t = G.cast.spawn({ id: 'co:instr' + hi, name: tn, title: 'Instructor, ' + Hh.name + ', the Military College', role: 'public', seed: tseed, look: staffRibbons(uniformLook('college', tseed, tfem, { age: 0.4, officer: true }), 'army', tseed, 2), party: 'IND', x: f.x, y: CMD.fy + CMD.dais, z: f.z });
+    t.college = 'instructor'; t.call = 'Major ' + tn.split(' ').slice(-1)[0]; t.doing = 'teaching'; t.script = { type: 'spot', key: 'co:instr' + hi, x: f.x, y: CMD.fy + CMD.dais, z: f.z, yaw: f.yaw }; t.placeAt(t.script); PEOPLE.push(t);
+    Hh.seats.forEach((seat, i) => { if ((hashStr('seat' + hi + i + day) % 5) === 0 || seat.taken === 'you') return; seat.taken = null;   // a chair you sit in stays yours
+      const seed = 82000 + hi * 400 + i * 17 + (day % 5) * 3, fem = hashStr('cf' + seed) % 5 === 0, nm = nameOf(seed, fem);
+      const k = G.cast.spawn({ id: 'co:cadet' + hi + '_' + i, name: nm, title: 'A cadet of the Military College, in the ' + Hh.name, role: 'public', seed, look: uniformLook('college', seed, fem, {}), party: 'IND', x: seat.x, y: CMD.fy, z: seat.z });
+      k.college = 'cadet'; k.call = 'Cadet ' + nm.split(' ').slice(-1)[0]; k.doing = 'in class'; k.script = { type: 'seat', key: k.id, seat }; k.placeAt(k.script); PEOPLE.push(k); });
   });
-  // the duty desk in the Anteroom is kept by the orderly officer of the day, facing whoever comes in from the School Halls
-  { const who = staffFor(G, 'duty', busy), ds = G.city?.collegeCommandBuilding?.dutySeat, D = CMD.duty, x = ds?.x ?? D.x, z = ds?.z ?? D.z;
-    if (who) {
-      const c = who.c, seed = hashStr('cit:' + c.name) % 100000; busy.add(c.name);
-      const n = G.cast.spawn({ id: 'co:duty', name: c.name, title: 'Orderly Officer of the day' + (who.standIn ? ' (standing in)' : '') + ', the Military College', role: 'public', seed, look: staffLookFor('duty', c, seed), party: c.party || 'IND', x, y: CMD.fy, z });
-      n.college = 'duty'; n.keepDoing = true; n.call = 'Captain ' + surnameOf(c.name);
-      n.doing = "keeping the duty desk of the Commander-in-Chief's Office" + (who.standIn && who.holder ? ', standing in for ' + who.holder : '');
-      if (ds && ds.taken !== 'you') { ds.taken = null; n.script = { type: 'seat', key: 'co:duty', seat: ds }; }
-      else n.script = { type: 'spot', key: 'co:duty', x: D.x, y: CMD.fy, z: D.z + 1.05, yaw: D.yaw };   // the chair is taken: standing by the desk
-      n.placeAt(n.script); PEOPLE.push(n);
-    } }
+  // the duty officer at the Anteroom desk, facing whoever comes in from the School Halls
+  { const seed = 80555, nm = nameOf(seed, false), ds = G.city?.collegeCommandBuilding?.dutySeat, D = CMD.duty, x = ds?.x ?? D.x, z = ds?.z ?? D.z;
+    const n = G.cast.spawn({ id: 'co:duty', name: nm, title: "Duty officer, the Commander-in-Chief's Office", role: 'public', seed, look: staffRibbons(uniformLook('college', seed, false, { age: 0.35, officer: true }), 'army', seed, 1), party: 'IND', x, y: CMD.fy, z });
+    n.college = 'duty'; n.call = 'Captain ' + nm.split(' ').slice(-1)[0]; n.doing = 'on duty';
+    if (ds && ds.taken !== 'you') { ds.taken = null; n.script = { type: 'seat', key: 'co:duty', seat: ds }; }
+    else n.script = { type: 'spot', key: 'co:duty', x: D.x, y: CMD.fy, z: D.z + 1.05, yaw: D.yaw };   // the chair is taken: standing by the desk
+    n.placeAt(n.script); PEOPLE.push(n); }
 }
 function despawnSuitePeople(G) { for (const n of PEOPLE) { try { if (n.seat) n.seat.taken = null; G.cast.remove(n); } catch (e) { /* */ } } PEOPLE = []; }
 
@@ -244,12 +225,12 @@ const LOOP = () => { const zN = -174, zS = -226, xE = 663, xW = 567; return [{ x
 function spawnOutside(G) {
   OUTP = { people: [], match: null };
   const L = LOOP();
-  reserveOf(G, 'college', busyNames(G), 3).forEach((st, i) => { const seed = st.seed, fem = !!st.fem, nm = st.name, p0 = L[0];
-    const n = G.cast.spawn({ id: 'co:runner' + i, name: nm, title: 'Cadet, Military College, year ' + st.year + ', ' + houseOf(st) + ' House, on the assault course', role: 'public', seed, look: uniformLook('college', seed, fem, {}), party: 'IND', x: p0.x - i * 1.2, y: 0, z: p0.z + i * 0.8 });
-    n.college = 'cadet'; n.acadStudent = st.id; n.call = 'Cadet ' + surnameOf(nm); n.doing = 'running the assault course';
+  for (let i = 0; i < 3; i++) { const seed = 84000 + i * 23 + (G.career.s.day % 9), fem = i === 1, nm = nameOf(seed, fem), p0 = L[0];
+    const n = G.cast.spawn({ id: 'co:runner' + i, name: nm, title: 'A cadet of the Military College, on the assault course', role: 'public', seed, look: uniformLook('college', seed, fem, {}), party: 'IND', x: p0.x - i * 1.2, y: 0, z: p0.z + i * 0.8 });
+    n.college = 'cadet'; n.call = 'Cadet ' + nm.split(' ').slice(-1)[0]; n.doing = 'running the assault course';
     n.script = { type: 'spot', key: n.id, x: n.pos.x, y: 0, z: n.pos.z, yaw: Math.PI / 2 }; n.placeAt(n.script);
     OUTP.people.push(n); RUNNERS.push({ n, seg: 0, u: i * 0.08, v: 4.2 + i * 0.5 });
-  });
+  }
 }
 function despawnOutside(G) { if (!OUTP) return; for (const n of [...OUTP.people, ...(OUTP.match?.people || []), ...(OUTP.match?.crowd || [])]) { try { G.cast.remove(n); } catch (e) { /* */ } try { if (n.paddle) G.scene.remove(n.paddle); } catch (e) { /* */ } } if (OUTP.match?.ball) G.scene.remove(OUTP.match.ball); OUTP = null; RUNNERS = []; }
 
@@ -270,27 +251,17 @@ function runnerTick(G, dt) {
 function coveredLook(acad, seed, fem) { const L = uniformLook(acad, seed, fem, { cap: true, white: acad === 'naval' }); L[22] = 1; L[29] = acad === 'naval' ? 1 : 7; L[35] = 0; return L; }
 function spawnMatch(G) {
   const T = STAD, day = G.career.s.day, M = OUTP.match = { people: [], crowd: [], sg: 0, sa: 0, setg: 0, seta: 0, t: 0, gen: [], adm: [], line: '' };
-  const busy = busyNames(G), team = { g: reserveOf(G, 'college', busy, 2), a: reserveOf(G, 'naval', busy, 2) };
-  const mk = (side, i, x, z) => { const st = team[side][i]; if (!st) return null; const acad = side === 'g' ? 'college' : 'naval', seed = st.seed, fem = !!st.fem, nm = st.name;
-    const n = G.cast.spawn({ id: 'co:' + side + i, name: nm, title: side === 'g' ? 'Military College Generals, collegiate pong' : 'Naval Academy Admirals, collegiate pong', role: 'public', seed, look: uniformLook(acad, seed, fem, { white: side === 'a' }), party: 'IND', x, y: 0.06, z });
-    n.college = side === 'g' ? 'cadet' : 'midshipman'; n.acadStudent = st.id; n.call = (side === 'g' ? 'Cadet ' : 'Midshipman ') + surnameOf(nm); n.doing = 'playing collegiate pong'; n.script = { type: 'spot', key: n.id, x, y: 0.06, z, yaw: side === 'g' ? Math.PI / 2 : -Math.PI / 2 }; n.placeAt(n.script);
+  const mk = (side, i, x, z) => { const acad = side === 'g' ? 'college' : 'naval', seed = (side === 'g' ? 86000 : 87000) + i * 19 + (day % 6) * 11, fem = hashStr(side + seed) % 3 === 0, nm = nameOf(seed, fem);
+    const n = G.cast.spawn({ id: 'co:' + side + i, name: (side === 'g' ? 'Cadet ' : 'Midshipman ') + nm, title: side === 'g' ? 'Military College Generals, collegiate pong' : 'Naval Academy Admirals, collegiate pong', role: 'public', seed, look: uniformLook(acad, seed, fem, { white: side === 'a' }), party: 'IND', x, y: 0.06, z });
+    n.college = side === 'g' ? 'cadet' : 'midshipman'; n.doing = 'playing collegiate pong'; n.script = { type: 'spot', key: n.id, x, y: 0.06, z, yaw: side === 'g' ? Math.PI / 2 : -Math.PI / 2 }; n.placeAt(n.script);
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 16), new THREE.MeshStandardMaterial({ color: side === 'g' ? 0x9b2335 : 0x1f3a6e })); pad.rotation.x = Math.PI / 2; G.scene.add(pad); n.paddle = pad;
     n.coHome = { x, y: 0.06, z }; M.people.push(n); (side === 'g' ? M.gen : M.adm).push({ n, name: n.name, base: z }); return n; };
   mk('g', 0, T.cx - 8.5, T.cz); mk('g', 1, T.cx - 6.5, T.cz + 2.5);
   mk('a', 0, T.cx + 8.5, T.cz); mk('a', 1, T.cx + 6.5, T.cz - 2.5);
-  // the crowd: the rest of the two rolls' reserve in their academies' dress, each on their own side, then townspeople
-  // of the world roster in their own clothes
-  const fans = { g: reserveOf(G, 'college', busy, 7), a: reserveOf(G, 'naval', busy, 7) };
-  let town = [];
-  try { town = pickCitizens(G.seed?.npcs || [], 14, { key: 'collegiate-crowd:' + day, exclude: busy }).filter((c) => Array.isArray(c.look)); } catch (e) { /* the roster as it stands */ }
-  for (let i = 0; i < 14; i++) { const side = i % 2 ? 1 : -1, row = Math.floor(i / 4) % 4, st = (side < 0 ? fans.g : fans.a).shift(), c = st ? null : town.shift();
-    if (!st && !c) continue;
+  for (let i = 0; i < 14; i++) { const side = i % 2 ? 1 : -1, row = Math.floor(i / 4) % 4, seed = 88000 + i * 13 + (day % 4), fem = hashStr('sp' + seed) % 3 === 0, nm = nameOf(seed, fem);
     const x = T.cx + side * (T.cw + 4.5 + row * 1.1), z = T.cz - 14 + ((i * 2.3) % 28), y = 0.92 + row * 0.55;
-    const seed = st ? st.seed : hashStr('cit:' + c.name) % 100000, nm = st ? st.name : c.name;
-    const look = st ? coveredLook(side < 0 ? 'college' : 'naval', seed, !!st.fem) : c.look.slice();
-    const n = G.cast.spawn({ id: 'co:spec' + i, name: nm, title: st ? (side < 0 ? 'Cadet, Military College' : 'Midshipman, Naval Academy') + ', watching the collegiate match' : 'Watching the collegiate match', role: 'public', seed, look, party: c?.party || 'IND', x, y, z });
-    if (st) { n.acadStudent = st.id; n.call = (side < 0 ? 'Cadet ' : 'Midshipman ') + surnameOf(nm); }
-    busy.add(nm); n.college = 'spectator'; n.doing = 'watching'; n.script = { type: 'spot', key: n.id, x, y, z, yaw: side < 0 ? Math.PI / 2 : -Math.PI / 2 }; n.placeAt(n.script); n.coHome = { x, y, z }; M.crowd.push(n); }
+    const n = G.cast.spawn({ id: 'co:spec' + i, name: (side < 0 ? 'Cadet ' : 'Midshipman ') + nm, title: 'Watching the collegiate match', role: 'public', seed, look: coveredLook(side < 0 ? 'college' : 'naval', seed, fem), party: 'IND', x, y, z });
+    n.college = 'spectator'; n.doing = 'watching'; n.script = { type: 'spot', key: n.id, x, y, z, yaw: side < 0 ? Math.PI / 2 : -Math.PI / 2 }; n.placeAt(n.script); n.coHome = { x, y, z }; M.crowd.push(n); }
   M.ball = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshStandardMaterial({ color: 0xfff4c0, emissive: 0x554400 })); G.scene.add(M.ball);
   M.line = M.gen.map((p) => p.name).join(' & ') + ' v ' + M.adm.map((p) => p.name).join(' & ');
 }
@@ -332,10 +303,8 @@ function tick(G, dt) {
     else if (OUTP && !OUTP.match && Math.hypot(p.x - STAD.cx, p.z - STAD.cz) < 220) spawnMatch(G);
     // JAP-58: the aides, instructors and cadets live in the real on-campus Command Building; they are there whenever you come near
     const nearCmd = p.x > 630 && p.x < 712 && p.z > -222 && p.z < -124;
-    const shift = inClass(G) + ':' + G.career.s.day;
-    if (nearCmd && !VISIT) { VISIT = { out: CMD.front, which: 'campus', shift }; try { spawnSuitePeople(G); paintHallBoards(G); paintCommandNation(G.city, G.seed?.nation?.name || ''); } catch (e) { console.warn('command building people', e); } }
+    if (nearCmd && !VISIT) { VISIT = { out: CMD.front, which: 'campus' }; try { spawnSuitePeople(G); paintHallBoards(G); paintCommandNation(G.city, G.seed?.nation?.name || ''); } catch (e) { console.warn('command building people', e); } }
     else if (!nearCmd && VISIT) { VISIT = null; despawnSuitePeople(G); }
-    else if (VISIT && VISIT.shift !== shift) { VISIT.shift = shift; try { spawnSuitePeople(G); paintHallBoards(G); } catch (e) { console.warn('command building people', e); } }
     // an old save left inside the former off-map suite is brought to the Command Building
     if (Math.hypot(p.x - SUITE.x, p.z - SUITE.z) < 80) G.teleport(CMD.entry.x, CMD.entry.y, CMD.entry.z, CMD.entry.yaw);
     holdPeople([...PEOPLE, ...(OUTP ? OUTP.people : []), ...(OUTP?.match ? [...OUTP.match.people, ...OUTP.match.crowd] : [])]);
