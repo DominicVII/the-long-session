@@ -49,6 +49,7 @@ function plateTex(text) {
   x.fillStyle = '#f0dfb5'; x.textAlign = 'center'; x.textBaseline = 'middle'; let fs = 40; x.font = '700 ' + fs + 'px Georgia, serif'; while (x.measureText(text).width > 470 && fs > 16) { fs -= 2; x.font = '700 ' + fs + 'px Georgia, serif'; }
   x.fillText(text, 256, 50); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
+function portraitBlank() { const c = document.createElement('canvas'); c.width = 128; c.height = 180; const x = c.getContext('2d'); x.fillStyle = '#2a2118'; x.fillRect(0, 0, 128, 180); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 function addPlane(G, meshes, tex, w, h, x, y, z, ry) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 })); m.position.set(x, y, z); m.rotation.y = ry; m.userData.zone = 'out'; G.scene.add(m); meshes.push(m); return m; }
 
 function boardLines(G, kind) {
@@ -127,6 +128,8 @@ function build(G, kind) {
   }
   B.room(key, K.title, 'Inside', x0 - 0.3, z0 - 0.4, x1 + 0.3, z1 + 0.3, -1, H + 0.5, { indoor: true, reverb: 0.45, surface: /marble|checker/.test(K.floor) ? 'marble' : 'wood', pri: 3 });
   const meshes = B.finish(G.scene);
+    // JAP-84: the framed portraits get a picture plane, filled at run time with a realistic studio portrait
+    for (const sx of [x0, x1]) for (const zz of [z0 + 6.5, z0 + 11.5]) { const px = sx === x0 ? x0 + 0.115 : x1 - 0.115; addPlane(G, meshes, portraitBlank(), 1.08, 1.34, px, 2.75, zz, sx === x0 ? Math.PI / 2 : -Math.PI / 2); }
   // the painted plates over each window, and the notice board on the left wall
   for (let k = 0; k < nw; k++) addPlane(G, meshes, plateTex(K.windows[k]), Math.min(ww - 0.3, 3.2), 0.42, cx0 + (k + 0.5) * ww, 3.62, cz - 0.1, Math.PI);
   addPlane(G, meshes, boardTex(K.board, boardLines(G, kind)), 2.6, 1.83, x0 + 0.08, 2.3, z0 + 6.2, Math.PI / 2);

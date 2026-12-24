@@ -2,6 +2,7 @@
 // rooms, light anchors, interactables and the navigation graph.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { noteInstance } from '../render/portraitstudio.js';
 
 const SECTOR = 40;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler();
@@ -251,6 +252,7 @@ export class Builder {
     // anything made to be sat on can be sat on: a seat at its height, facing the way it faces
     if (/^(chair|armchair|armchairJ|sofa|bench|benchSt|pal:can|pal:fauteuil|pal:throne|fauteuil|stool)$/.test(key)) { const h = /bench/.test(key) ? 0.45 : /sofa|can/.test(key) ? 0.44 : 0.46; (this.autoSeats || (this.autoSeats = [])).push({ x, y: y + h * sy, z, yaw: ry, room: null, kind: /bench/.test(key) ? 'bench' : 'chair', id: null, taken: null, auto: true }); }
     if (key === 'books' && SHELVES.length < 2000) SHELVES.push({ x, y, z, ry, i: SHELVES.length });
+    if (key === 'canvas') noteInstance(key, matKey, x, y, z, ry, sx, sy);   // JAP-84: framed canvases become realistic portraits
     const k = key + '|' + matKey + '|' + this.zone;
     let e = this.inst.get(k);
     if (!e) this.inst.set(k, e = { geo: geoFn(), far: geoFn.far ? geoFn.far() : null, mat: matKey, list: [], cast, zone: this.zone });
