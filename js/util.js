@@ -63,10 +63,20 @@ export function makeNoise(seed = 1) {
 
 // Time formatting: minute-of-day -> "11:27 am"
 export function fmtTime(min, ampm = true) {
-  const m = Math.floor(min) % 1440; let h = Math.floor(m / 60); const mm = String(m % 60).padStart(2, '0');
+  const m = ((Math.floor(Number(min || 0) + 1e-6) % 1440) + 1440) % 1440; let h = Math.floor(m / 60); const mm = String(m % 60).padStart(2, '0');
   if (!ampm) return `${String(h).padStart(2, '0')}:${mm}`;
   const ap = h >= 12 ? 'pm' : 'am'; h = h % 12; if (h === 0) h = 12;
   return `${h}:${mm} ${ap}`;
+}
+// Clean up raw floating-point precision artifacts (e.g. 11.899999 -> 11.9, 12.000001 -> 12) in spoken or displayed text
+export function roundFloatText(text) {
+  if (typeof text !== 'string' || !text) return text;
+  return text.replace(/\b(\d+\.\d{3,})\b/g, (m) => {
+    const n = Number(m);
+    if (!Number.isFinite(n)) return m;
+    const r = Math.round(n * 10) / 10;
+    return Number.isInteger(r) ? String(r) : r.toFixed(1);
+  });
 }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];

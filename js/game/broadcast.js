@@ -10,7 +10,7 @@ import { el } from '../util.js';
 import { teamIdentity, crestURL, STYLES } from './leagueid.js';
 
 const mins = (G) => ((G.clock.minute % 1440) + 1440) % 1440;
-const fmtM = (mm) => { const h = Math.floor(mm / 60), x = Math.round(mm % 60); return ((h + 11) % 12) + 1 + ':' + String(x).padStart(2, '0') + (h >= 12 ? ' pm' : ' am'); };
+const fmtM = (mm) => { const tot = ((Math.round(Number(mm || 0)) % 1440) + 1440) % 1440; const h = Math.floor(tot / 60), x = tot % 60; return ((h + 11) % 12) + 1 + ':' + String(x).padStart(2, '0') + (h >= 12 ? ' pm' : ' am'); };
 const nick = (t) => (t?.name || '').replace((t?.st || '') + ' ', '');
 const first = (p) => (p?.name || '').split(' ')[0];
 const pick = (seed, arr) => arr[Math.abs(Math.floor(seed)) % arr.length];

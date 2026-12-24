@@ -1,6 +1,6 @@
 // Spoken voices: people say their lines aloud through the browser's own speech, each with a voice, pitch and
 // pace of their own that stays theirs. Nothing is recorded and nothing leaves the machine.
-import { hashStr } from '../util.js';
+import { hashStr, roundFloatText } from '../util.js';
 import { accentOf } from './origins.js';
 
 export function chunks(t, max = 180) {
@@ -109,7 +109,7 @@ export class Voices {
   //   feed(textSoFar) as the text grows, end(fullText) when it is done, cancel() to drop it (and what it queued)
   stream(n, { interrupt = true } = {}) {
     const V = this; let said = 0, dead = false, started = false, full = '';
-    const clean = (x) => String(x || '').replace(/<think>[\s\S]*?<\/think>/gi, ' ').replace(/[\u201c\u201d]/g, '"').replace(/[*#_`>]+/g, ' ').replace(/\s+/g, ' ');
+    const clean = (x) => roundFloatText(String(x || '').replace(/<think>[\s\S]*?<\/think>/gi, ' ').replace(/[\u201c\u201d]/g, '"').replace(/[*#_`>]+/g, ' ').replace(/\s+/g, ' '));
     const style = this.ok ? this.style(n) : null;
     const st = {
       _upto: 0,
@@ -152,7 +152,7 @@ export class Voices {
     const now = performance.now(); if (text === this._last && now - this._lastT < 8000) return; this._last = text; this._lastT = now;   // the same line once
     if (!interrupt) { this._q = (this._q || 0); if (window.speechSynthesis?.speaking && this._q >= queue) return; }
     try {
-      const parts = chunks(String(text).replace(/[\u201c\u201d]/g, '"').replace(/[*#_`>]+/g, ' ').replace(/\s+/g, ' ').trim());
+      const parts = chunks(roundFloatText(String(text).replace(/[\u201c\u201d]/g, '"').replace(/[*#_`>]+/g, ' ').replace(/\s+/g, ' ').trim()));
       const sty = this.style(n), u = this._utt(parts[0] || '', sty);
       if (interrupt) { window.speechSynthesis.cancel(); this._q = 0; }
       this._q = (this._q || 0) + 1; u.onend = u.onerror = () => { this._q = Math.max(0, (this._q || 1) - 1); };

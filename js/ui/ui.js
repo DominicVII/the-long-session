@@ -1,6 +1,6 @@
 // Screen furniture shared by every system: toasts, the conversation panel, paper sheets, fades and letterbox bars.
 // Opening any of them frees the mouse and pauses the walker; number keys, a pad or a tap pick a choice.
-import { $, el, clear, sleep, bus } from '../util.js';
+import { $, el, clear, sleep, bus, roundFloatText } from '../util.js';
 
 export class UI {
   constructor(input) {
@@ -26,7 +26,7 @@ export class UI {
   close(k) { this.layers.delete(k); if (!this.busy) bus.emit('ui', false); }
 
   toast(text, cls = '', ms = 4200) {
-    const t = el('div', { class: 'toast pill ' + cls }, text);
+    const t = el('div', { class: 'toast pill ' + cls }, roundFloatText(text));
     this.tEl.appendChild(t);
     while (this.tEl.children.length > 3) this.tEl.firstChild.remove();
     setTimeout(() => { t.style.transition = 'opacity .5s'; t.style.opacity = '0'; setTimeout(() => t.remove(), 520); }, ms);
@@ -59,7 +59,7 @@ export class UI {
     d.append(hd);
     if (o.you) d.append(el('div', { class: 'you' }, o.you));
     const line = el('div', { class: 'line' }); d.append(line);
-    this.typeLine(line, o.line || '');
+    this.typeLine(line, roundFloatText(o.line || ''));
     const ch = el('div', { class: 'ch' });
     const list = o.choices && o.choices.length ? o.choices : [{ t: 'Go on' }];
     const btns = list.map((c, i) => {
