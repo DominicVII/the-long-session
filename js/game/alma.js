@@ -17,6 +17,8 @@ export const SCHOOLS = [
   { k: 'common', t: 'the Common School', where: 'in your home town', label: 'The Common School, then work', note: 'No college. The Common School, then a job at sixteen; the rest you learned by doing it.' },
 ];
 const ABROAD = { k: 'abroad', t: 'schools abroad', label: 'Abroad', note: '' };
+// the lapel pin each school gives, in regalia.js's numbers: 1 the Military College, 2 the Naval Academy, 3 a university or college
+export const PIN_OF = { college: 1, naval: 2, grantham: 3, provincial: 3 };
 export const school = (k) => SCHOOLS.find((x) => x.k === k) || (k === 'abroad' ? ABROAD : null);
 // the schools a person can name: every one the Republic has (more join as they are founded)
 export const choices = () => SCHOOLS.slice();

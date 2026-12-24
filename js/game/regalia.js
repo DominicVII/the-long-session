@@ -70,6 +70,8 @@ export function playerAlumni(G) {
   const s = G?.career?.s; if (!s) return [];
   const svc = playerService(G);
   const out = new Set(Array.isArray(s.alumni) ? s.alumni : []);
+  // the school you named (alma.js) is the record: its pin is yours, and it is your alma mater
+  { const a = G.seed?.you?.alma, k = a && (typeof a === 'string' ? a : a.k), pin = { college: 1, naval: 2, grantham: 3, provincial: 3 }[k]; if (pin) { out.add(pin); s.almaMater = pin; } }
   if (s.almaMater) out.add(s.almaMater);
   const c = s.college;
   if (c && (c.sat || c.lessons?.length || c.course?.runs || c.scholar)) out.add(1);

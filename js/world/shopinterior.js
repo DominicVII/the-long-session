@@ -14,7 +14,7 @@ import { interiorOf } from './towndetail.js';
 import { keeperName } from '../game/cities.js';
 import { bus, rng, sleep } from '../util.js';
 
-const KINDS = ['grocer', 'cafe', 'cloth', 'books', 'hardware', 'chemist', 'bank', 'general', 'bakery', 'barber', 'butcher'];   // each its own room: the last three were once built on top of one another
+const KINDS = ['grocer', 'cafe', 'cloth', 'books', 'hardware', 'chemist', 'bank', 'general', 'bakery', 'barber', 'butcher', 'watch', 'exchange', 'tavern', 'office', 'fancy'];   // each its own room: the last three were once built on top of one another
 const LOOK = {
   grocer:   { floor: 'checker', wall: 'creamWall', dado: 'panel', ceil: 'ceiling', counter: 'woodDark', top: 'marbleWall' },
   cafe:     { floor: 'woodFloor', wall: 'plasterRed', dado: 'woodPanel', ceil: 'ceiling', counter: 'walnut', top: 'marbleWall' },
@@ -27,6 +27,11 @@ const LOOK = {
   bakery:   { floor: 'checker', wall: 'creamWall', dado: 'woodPanel', ceil: 'ceiling', counter: 'walnut', top: 'marbleWall' },
   barber:   { floor: 'checker', wall: 'plasterSage', dado: 'panel', ceil: 'ceiling', counter: 'ebony', top: 'marbleWall' },
   butcher:  { floor: 'checker', wall: 'creamWall', dado: 'panel', ceil: 'ceiling', counter: 'woodDark', top: 'marbleWall' },
+  watch:    { floor: 'parquetV', wall: 'damaskGreen', dado: 'woodPanel', ceil: 'ceiling', counter: 'walnut', top: 'velvetRed' },
+  exchange: { floor: 'wood', wall: 'plaster', dado: 'woodPanel', ceil: 'ceiling', counter: 'woodDark', top: 'wood' },
+  tavern:   { floor: 'woodFloor', wall: 'plasterRed', dado: 'woodPanel', ceil: 'ceiling', counter: 'walnut', top: 'walnut' },
+  office:   { floor: 'woodFloor', wall: 'plasterSage', dado: 'panel', ceil: 'ceiling', counter: 'woodDark', top: 'leatherGreen' },
+  fancy:    { floor: 'parquetV', wall: 'plasterBlue', dado: 'panel', ceil: 'ceiling', counter: 'walnut', top: 'marbleWall' },
 };
 const W = 12, D = 16, H = 4.4;
 const BUILT = new Map();
@@ -70,7 +75,7 @@ function build(G, kind) {
   B.box(cx0, 0, cz - 0.4, cx1, 1.0, cz + 0.3, L.counter, { tag: 'desk' }); B.box(cx0 - 0.05, 1.0, cz - 0.45, cx1 + 0.05, 1.06, cz + 0.35, L.top, { collide: false });
   B.box(cx0, 0, cz + 0.3, cx0 + 0.7, 1.0, z1 - 1.4, L.counter, { tag: 'desk' });
   B.instance('si:till', () => mergeGeometries([box(0.46, 0.26, 0.4, 0, 0.13, 0), box(0.46, 0.22, 0.12, 0, 0.36, -0.12).rotateX(-0.5), ...Array.from({ length: 8 }, (_, k) => cyl(0.025, 0.025, 0.05, 8, -0.15 + (k % 4) * 0.1, 0.3, 0.06 + Math.floor(k / 4) * 0.07))]), 'brass', cx1 - 0.6, 1.06, cz, Math.PI, 1, 1, 1, true);
-  const GSTYLE = { grocer: 'tins', general: 'mixed', cafe: 'jars', cloth: 'bolts', books: 'books', hardware: 'tins', chemist: 'drawers', bank: 'ledgers' };
+  const GSTYLE = { grocer: 'tins', general: 'mixed', cafe: 'jars', cloth: 'bolts', books: 'books', hardware: 'tins', chemist: 'drawers', bank: 'ledgers', tavern: 'bottles', office: 'ledgers', fancy: 'mixed' };
   const goods = (gx0, gx1, gz, y0, rows, deep, face, style = GSTYLE[kind] || 'books') => { // shelves on a wall, stocked
     for (let r = 0; r < rows; r++) { const y = y0 + r * 0.42; B.box(gx0, y, gz - (face < 0 ? deep : 0), gx1, y + 0.03, gz + (face > 0 ? deep : 0), 'woodDark', { collide: false, cast: false });
       for (let a = gx0 + 0.06; a < gx1 - 0.1;) { const st = style === 'mixed' ? ['tins', 'jars', 'books'][Math.floor(R() * 3)] : style;
@@ -91,7 +96,7 @@ function build(G, kind) {
     B.instance('si:wheel', () => mergeGeometries([new THREE.TorusGeometry(0.32, 0.03, 8, 24), ...[0, 1, 2].map((k) => box(0.62, 0.035, 0.035).rotateZ(k * Math.PI / 3)), cyl(0.07, 0.07, 0.1, 12).rotateX(Math.PI / 2)]), 'brass', vx, 1.38, vz - 0.42, 0, 1, 1, 1, false);
     for (let k = 0; k < 8; k++) { const a2 = k / 8 * Math.PI * 2; B.instance('si:bolthead', () => cyl(0.05, 0.05, 0.05, 10).rotateX(Math.PI / 2), 'brass', vx + Math.cos(a2) * 0.78, 1.38 + Math.sin(a2) * 0.78, vz - 0.36, 0, 1, 1, 1, false); }
     goods(O.x + 0.3, vx - 1.5, z1 - 0.06, 0.6, 6, 0.32, -1, 'ledgers');
-  } else if (!['bakery', 'barber', 'butcher'].includes(kind)) goods(O.x + 0.3, x1 - 0.3, z1 - 0.06, 0.6, 7, 0.4, -1);
+  } else if (!['bakery', 'barber', 'butcher', 'watch', 'exchange'].includes(kind)) goods(O.x + 0.3, x1 - 0.3, z1 - 0.06, 0.6, 7, 0.4, -1);
   else { // their own back walls: bread racks for the baker, glass shelves of tonics for the barber, white tile and a meat rail for the butcher
     if (kind === 'bakery') for (let r = 0; r < 5; r++) B.box(O.x + 0.3, 0.58 + r * 0.42, z1 - 0.5, x1 - 0.3, 0.62 + r * 0.42, z1 - 0.06, 'wood', { collide: false, cast: false });
     if (kind === 'barber') { for (let r = 0; r < 3; r++) B.box(O.x + 0.3, 1.3 + r * 0.45, z1 - 0.3, x1 - 0.3, 1.33 + r * 0.45, z1 - 0.06, 'marbleWall', { collide: false, cast: false }); for (let k = 0; k < 36; k++) B.instance('si:jar', () => cyl(0.05, 0.05, 0.18, 10, 0, 0.09, 0), paint(M, [0x2a6a5a, 0x3a4a8a, 0xc8b070, 0x7a2a2a, 0xe0e0e0][k % 5], 0.3, 0.1), O.x + 0.6 + (k % 12) * 0.45, 1.33 + Math.floor(k / 12) * 0.45, z1 - 0.18, 0, 1, 1, 1, false); }
@@ -190,6 +195,111 @@ function build(G, kind) {
     B.instance('si:safe', () => mergeGeometries([cyl(0.9, 0.9, 0.2, 32).rotateX(Math.PI / 2), cyl(0.12, 0.12, 0.3, 16).rotateX(Math.PI / 2).translate(0, 0, 0.1), ...[0, 1, 2, 3].map((k) => box(0.06, 0.6, 0.06, 0, 0, 0.14).rotateZ(k * Math.PI / 4))]), 'iron', O.x + 3, 1.6, z1 - 0.15, 0, 1, 1, 1, false);
     browse.push([O.x - 2.2, O.z + 6.4, 0], [O.x - 3, O.z + 4.05, 0, 'seat']);
   }
+  // a grain sack standing up: a full body, a shoulder, and the neck tied off with twine
+  const SACK = () => { const b = new THREE.CylinderGeometry(0.24, 0.29, 0.56, 12, 1); b.translate(0, 0.28, 0); const sh = new THREE.SphereGeometry(0.24, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); sh.scale(1, 0.45, 1); sh.translate(0, 0.56, 0); return mergeGeometries([b, sh, cyl(0.06, 0.08, 0.12, 8, 0, 0.7, 0)]); };
+  // a clock face for a wall: the case, the dial facing into the room, and two hands set to a time of its own
+  const dial = (x, y, z, sc, mat, t) => {
+    B.instance('si:wcase', () => cyl(0.3, 0.3, 0.07, 28).rotateX(Math.PI / 2), mat, x, y, z, 0, sc, sc, 1, false);
+    B.instance('si:wdial', () => cyl(0.26, 0.26, 0.01, 28).rotateX(Math.PI / 2).translate(0, 0, -0.04), 'white', x, y, z, 0, sc, sc, 1, false);
+    const hk = 'si:hands' + (t % 6); B.instance(hk, () => mergeGeometries([box(0.016, 0.15, 0.008, 0, 0.07, 0).rotateZ(-(t % 6) * 1.05), box(0.012, 0.22, 0.008, 0, 0.1, 0).rotateZ(-(t % 6) * 2.4 - 0.3)]).translate(0, 0, -0.05), 'black', x, y, z, 0, sc, sc, 1, false);
+  };
+  if (kind === 'watch') {
+    // the wall of clocks behind the counter, every one at its own time, and a longcase clock either side: the
+    // regulator, the one every watch in the shop is set by, stands on the right
+    for (let k = 0; k < 21; k++) { const c = k % 7, rw = Math.floor(k / 7), sc = 0.55 + ((k * 7) % 5) * 0.11; dial(O.x + 1.1 + c * 0.66, 1.5 + rw * 0.72, z1 - 0.12, sc, k % 3 ? 'woodDark' : k % 3 === 0 && k % 2 ? 'giltSoft' : 'walnut', k); }
+    for (const [lx, m] of [[O.x + 0.45, 'walnut'], [x1 - 0.55, 'ebony']]) {
+      B.instance('si:longcase', () => mergeGeometries([box(0.5, 1.9, 0.32, 0, 0.95, 0), box(0.62, 0.62, 0.36, 0, 2.21, 0), box(0.68, 0.1, 0.4, 0, 2.57, 0), box(0.58, 0.12, 0.36, 0, 0.06, 0)]), m, lx, 0, z1 - 0.32, 0, 1, 1, 1, true);
+      dial(lx, 2.21, z1 - 0.48, 0.85, 'giltSoft', lx > O.x + 1 ? 2 : 5);
+      B.instance('si:pend', () => mergeGeometries([box(0.012, 0.9, 0.012, 0, -0.45, 0), cyl(0.07, 0.07, 0.02, 16, 0, -0.92, 0).rotateX(Math.PI / 2)]), 'brass', lx, 1.75, z1 - 0.49, 0, 1, 1, 1, false);
+      B.box(lx - 0.18, 0.6, z1 - 0.5, lx + 0.18, 1.7, z1 - 0.49, 'glass', { collide: false, cast: false });
+    }
+    // glass cases down the room: walnut, red velvet, watches laid out in rows, and a ring tray
+    for (const gz of [O.z + 3.6, O.z + 6.8, O.z + 10]) {
+      const gx = O.x - 3.1;
+      B.box(gx - 1.1, 0, gz - 0.42, gx + 1.1, 0.86, gz + 0.42, 'walnut', { tag: 'desk' });
+      B.box(gx - 1.04, 0.86, gz - 0.38, gx + 1.04, 0.875, gz + 0.38, 'velvetRed', { collide: false, cast: false });
+      for (let k = 0; k < 12; k++) B.instance('si:pwatch', () => mergeGeometries([cyl(0.045, 0.045, 0.014, 18, 0, 0.007, 0), cyl(0.01, 0.01, 0.02, 8, 0, 0.007, -0.052).rotateZ(0), new THREE.TorusGeometry(0.016, 0.004, 6, 12).rotateX(Math.PI / 2).translate(0, 0.007, -0.07)]), k % 3 ? 'gold' : 'silver', gx - 0.85 + (k % 6) * 0.34, 0.875, gz - 0.16 + Math.floor(k / 6) * 0.32, (R() - 0.5) * 0.6, 1, 1, 1, false);
+      B.box(gx - 1.1, 0.875, gz - 0.42, gx + 1.1, 1.18, gz + 0.42, 'glass', { collide: true, cast: false });
+      B.box(gx - 1.12, 1.18, gz - 0.44, gx + 1.12, 1.2, gz + 0.44, 'brass', { collide: false, cast: false });
+    }
+    // the bench in the window, where the watches are mended: a high bench, a lamp, the loupe, tweezers laid in a row,
+    // a movement out of its case, and the stool
+    { const bx = O.x + 3.2, bz = O.z + 2.7;
+      B.box(bx - 0.9, 0, bz - 0.38, bx + 0.9, 0.98, bz + 0.38, 'woodDark', { tag: 'desk' }); B.box(bx - 0.92, 0.98, bz - 0.4, bx + 0.92, 1.0, bz + 0.4, 'leatherGreen', { collide: false, cast: false });
+      B.instance('si:blamp', () => mergeGeometries([cyl(0.08, 0.1, 0.03, 12, 0, 0.015, 0), cyl(0.01, 0.01, 0.45, 6, 0, 0.24, 0), cyl(0.03, 0.13, 0.13, 14, 0, 0.5, 0.06)]), 'brass', bx + 0.62, 1.0, bz - 0.18, 0, 1, 1, 1, false);
+      B.instance('si:loupe', () => cyl(0.024, 0.03, 0.045, 12, 0, 0.022, 0), 'ebony', bx - 0.15, 1.0, bz + 0.05, 0, 1, 1, 1, false);
+      for (let k = 0; k < 7; k++) B.instance('si:tweez', () => box(0.007, 0.006, 0.13, 0, 0.003, 0), 'silver', bx - 0.7 + k * 0.05, 1.0, bz + 0.18, 0, 1, 1, 1, false);
+      B.instance('si:mvmt', () => mergeGeometries([cyl(0.065, 0.065, 0.012, 24, 0, 0.006, 0), cyl(0.024, 0.024, 0.016, 14, -0.02, 0.014, 0.01), cyl(0.017, 0.017, 0.016, 12, 0.025, 0.014, -0.012), cyl(0.012, 0.012, 0.016, 10, 0.012, 0.014, 0.03)]), 'brass', bx + 0.1, 1.0, bz - 0.06, 0.4, 1, 1, 1, false);
+      B.instance('si:bstool', () => mergeGeometries([cyl(0.2, 0.2, 0.05, 14, 0, 0.78, 0), cyl(0.03, 0.03, 0.76, 6, 0, 0.39, 0), cyl(0.18, 0.2, 0.03, 12, 0, 0.015, 0)]), 'woodDark', bx, 0, bz + 0.72, 0, 1, 1, 1, true); }
+    browse.push([O.x - 3.1, O.z + 4.5, Math.PI], [O.x - 3.1, O.z + 7.7, Math.PI]);
+  }
+  if (kind === 'exchange') {
+    // the floor of the exchange: two long sample tables with their bowls of grain, sacks along the wall, the brass rail
+    // that keeps the public off the floor, and the weighbridge with its beam; the prices are chalked on the back wall
+    for (const tz of [O.z + 4.6, O.z + 8.2]) {
+      B.instance('si:stable', () => mergeGeometries([box(3.2, 0.06, 1.0, 0, 0.8, 0), ...[[-1.5, -0.42], [1.5, -0.42], [-1.5, 0.42], [1.5, 0.42]].map(([a, b]) => box(0.07, 0.8, 0.07, a, 0.4, b))]), 'woodDark', O.x - 2.4, 0, tz, 0, 1, 1, 1, true); B.phys.addBox(O.x - 4.0, 0, tz - 0.5, O.x - 0.8, 0.83, tz + 0.5, 'desk');
+      for (let k = 0; k < 8; k++) { const sx = O.x - 3.6 + (k % 4) * 0.8, sz = tz - 0.22 + Math.floor(k / 4) * 0.44;
+        B.instance('si:sbowl', () => cyl(0.15, 0.1, 0.08, 16, 0, 0.04, 0), 'woodDark', sx, 0.83, sz, 0, 1, 1, 1, false);
+        B.instance('si:sgrain' + (k % 4), () => new THREE.SphereGeometry(0.13, 14, 6, 0, Math.PI * 2, 0, 1.2).scale(1, 0.34, 1).translate(0, 0.055, 0), paint(M, [0xd8b060, 0xc89a48, 0xb08a52, 0xe4c878][k % 4], 0.95), sx, 0.83, sz, 0, 1, 1, 1, false);
+        B.instance('si:scard', () => box(0.12, 0.004, 0.08, 0, 0.002, 0), 'paper', sx + 0.17, 0.83, sz + 0.1, 0.3, 1, 1, 1, false); }
+    }
+    for (let k = 0; k < 16; k++) { const row = k % 2, col = Math.floor(k / 2); B.instance('si:xsack', SACK, 'burlap', x0 + 0.45 + row * 0.6, 0, O.z + 2.6 + col * 0.72, row * 0.4 + col * 0.13, 1, 1, 1, true); }
+    B.phys.addBox(x0, 0, O.z + 2.2, x0 + 1.4, 1.1, O.z + 8.3, 'sacks');
+    B.box(O.x - 4.9, 0.96, O.z + 2.0, O.x + 1.4, 1.01, O.z + 2.06, 'brass', { collide: false, cast: false });
+    for (let a = O.x - 4.9; a <= O.x + 1.41; a += 1.575) B.instance('si:rpost', () => cyl(0.025, 0.025, 1.0, 8, 0, 0.5, 0), 'brass', a, 0, O.z + 2.03, 0, 1, 1, 1, false);
+    { const wx = O.x + 3.3, wz = O.z + 6;
+      B.box(wx - 0.85, 0, wz - 0.85, wx + 0.85, 0.1, wz + 0.85, 'iron', { collide: false, cast: false });
+      B.instance('si:wbeam', () => mergeGeometries([box(0.1, 1.5, 0.1, 0, 0.75, 0), box(1.1, 0.05, 0.05, 0.35, 1.48, 0), cyl(0.07, 0.07, 0.09, 12, 0.85, 1.4, 0), box(0.12, 0.25, 0.04, 0.05, 1.25, 0.06)]), 'brass', wx - 0.95, 0, wz, 0, 1, 1, 1, true); B.phys.addCyl(wx - 0.95, wz, 0.1, 0, 1.5, 'stand');
+      for (let k = 0; k < 4; k++) B.instance('si:xsack', SACK, 'burlap', wx - 0.3 + (k % 2) * 0.6, 0.1, wz - 0.3 + Math.floor(k / 2) * 0.6, k, 1, 1, 1, true); }
+    B.box(O.x + 0.3, 0.3, z1 - 0.1, x1 - 0.3, 3.7, z1 - 0.06, 'woodDark', { collide: false, cast: false });
+    browse.push([O.x - 2.4, O.z + 5.5, Math.PI], [O.x - 2.4, O.z + 9.1, Math.PI]);
+  }
+  if (kind === 'tavern') {
+    // the bar: taps along the counter, stools in front of it, tables with chairs, a dartboard, and a billiard table at the back
+    for (let k = 0; k < 4; k++) B.instance('si:tap', () => mergeGeometries([cyl(0.022, 0.022, 0.26, 10, 0, 0.13, 0), box(0.035, 0.18, 0.035, 0, 0.35, 0), cyl(0.012, 0.012, 0.06, 6, 0, 0.24, -0.04).rotateX(0.6)]), 'brass', cx0 + 0.7 + k * 0.32, 1.06, cz - 0.15, 0, 1, 1, 1, false);
+    for (let k = 0; k < 5; k++) B.instance('si:bstool', () => mergeGeometries([cyl(0.2, 0.2, 0.05, 14, 0, 0.78, 0), cyl(0.03, 0.03, 0.76, 6, 0, 0.39, 0), cyl(0.18, 0.2, 0.03, 12, 0, 0.015, 0)]), 'woodDark', cx0 + 0.4 + k * 0.85, 0, cz - 0.95, 0, 1, 1, 1, true);
+    for (let k = 0; k < 6; k++) B.instance('si:glass', () => cyl(0.04, 0.035, 0.14, 10, 0, 0.07, 0), 'glass', cx0 + 2.2 + k * 0.16, 1.06, cz - 0.05, 0, 1, 1, 1, false);
+    for (const [tx, tz] of [[O.x - 3.6, O.z + 3.4], [O.x - 3.6, O.z + 6.6], [O.x - 0.9, O.z + 4.6]]) {
+      B.instance('si:ttable', () => mergeGeometries([cyl(0.5, 0.5, 0.05, 18, 0, 0.74, 0), cyl(0.05, 0.06, 0.72, 8, 0, 0.36, 0), cyl(0.3, 0.32, 0.04, 14, 0, 0.02, 0)]), 'walnut', tx, 0, tz, 0, 1, 1, 1, true); B.phys.addCyl(tx, tz, 0.5, 0, 0.77, 'desk');
+      for (const a of [0, Math.PI]) B.instance('chair', F.chair, 'woodDark', tx + Math.sin(a) * 0.8, 0, tz + Math.cos(a) * 0.8, a + Math.PI, 1, 1, 1, true);
+      B.instance('si:mug', () => cyl(0.045, 0.04, 0.12, 10, 0, 0.06, 0), 'glass', tx + 0.12, 0.765, tz - 0.08, 0, 1, 1, 1, false); }
+    { const bx = O.x - 2.6, bz = O.z + 10.4;
+      B.box(bx - 1.3, 0, bz - 0.7, bx + 1.3, 0.76, bz + 0.7, 'woodDark', { tag: 'desk' }); B.box(bx - 1.2, 0.76, bz - 0.6, bx + 1.2, 0.79, bz + 0.6, 'carpetGreen', { collide: false, cast: false });
+      for (let k = 0; k < 7; k++) B.instance('si:ball', () => new THREE.SphereGeometry(0.03, 12, 8).translate(0, 0.03, 0), paint(M, [0xf0f0e8, 0xc8302a, 0xe0b020, 0x2a4a9a, 0x1a1a1a, 0x5a2a7a, 0xd86a2a][k], 0.2), bx - 0.4 + (k % 4) * 0.09 + Math.floor(k / 4) * 0.045, 0.79, bz + Math.floor(k / 4) * 0.08, 0, 1, 1, 1, false);
+      B.instance('si:cue', () => cyl(0.01, 0.016, 1.45, 8).rotateZ(Math.PI / 2).translate(0, 0.02, 0), 'walnut', bx + 0.4, 0.79, bz - 0.3, 0.2, 1, 1, 1, false); }
+    B.instance('si:dart', () => mergeGeometries([cyl(0.23, 0.23, 0.04, 24).rotateZ(Math.PI / 2), cyl(0.12, 0.12, 0.045, 20).rotateZ(Math.PI / 2), cyl(0.02, 0.02, 0.05, 10).rotateZ(Math.PI / 2)]), 'black', x0 + 0.08, 1.75, O.z + 8.4, 0, 1, 1, 1, false);
+    browse.push([O.x - 3.6, O.z + 2.6, 0, 'seat'], [O.x - 0.9, O.z + 3.8, 0, 'seat']);
+  }
+  if (kind === 'office') {
+    // two clerks' desks with their lamps, filing cabinets down the left wall, the telegraph key and sounder at the
+    // counter, the press with its seal, and a map of the Republic on the wall
+    for (const [dx, dz] of [[O.x - 3, O.z + 5.6], [O.x - 3, O.z + 9]]) {
+      B.instance('desk', F.desk, 'woodDark', dx, 0, dz, 0, 1, 1, 1, true); B.phys.addBox(dx - 0.75, 0, dz - 0.4, dx + 0.75, 0.8, dz + 0.4, 'desk');
+      B.instance('chair', F.chair, 'leather', dx, 0, dz + 0.75, Math.PI, 1, 1, 1, true);
+      B.instance('si:dlamp', () => mergeGeometries([cyl(0.07, 0.09, 0.03, 12, 0, 0.015, 0), cyl(0.012, 0.012, 0.3, 6, 0, 0.16, 0), cyl(0.04, 0.13, 0.1, 14, 0, 0.33, 0)]), 'brass', dx + 0.5, 0.78, dz - 0.15, 0, 1, 1, 1, false);
+      for (let k = 0; k < 3; k++) B.instance('si:paper', () => box(0.21, 0.004, 0.29, 0, 0.002, 0), 'paper', dx - 0.3 + k * 0.05, 0.785 + k * 0.004, dz + 0.05 - k * 0.03, 0.1 * k, 1, 1, 1, false); }
+    for (let k = 0; k < 6; k++) { const fz = O.z + 2.4 + k * 0.62; B.instance('si:filing', () => mergeGeometries([box(0.5, 1.3, 0.6, 0, 0.65, 0), ...[0, 1, 2, 3].map((j) => box(0.1, 0.03, 0.02, 0, 0.25 + j * 0.31, -0.31))]), 'woodDark', x0 + 0.36, 0, fz, -Math.PI / 2, 1, 1, 1, true); }
+    B.phys.addBox(x0, 0, O.z + 2.1, x0 + 0.7, 1.3, O.z + 6.3, 'desk');
+    B.instance('si:tkey', () => mergeGeometries([box(0.22, 0.03, 0.12, 0, 0.015, 0), box(0.18, 0.015, 0.02, 0.02, 0.045, 0).rotateZ(0.08), cyl(0.018, 0.018, 0.02, 10, 0.1, 0.06, 0)]), 'brass', cx0 + 0.6, 1.06, cz - 0.1, 0, 1, 1, 1, false);
+    B.instance('si:sounder', () => mergeGeometries([box(0.24, 0.04, 0.16, 0, 0.02, 0), cyl(0.03, 0.03, 0.1, 10, -0.05, 0.09, 0), cyl(0.03, 0.03, 0.1, 10, 0.05, 0.09, 0), box(0.18, 0.02, 0.03, 0, 0.15, 0)]), 'woodDark', cx0 + 1.0, 1.06, cz - 0.1, 0, 1, 1, 1, false);
+    B.instance('si:sealpress', () => mergeGeometries([box(0.14, 0.03, 0.2, 0, 0.015, 0), cyl(0.03, 0.035, 0.18, 10, 0, 0.12, 0.05), box(0.02, 0.02, 0.22, 0, 0.22, -0.02)]), 'iron', cx0 + 1.6, 1.06, cz - 0.08, 0, 1, 1, 1, false);
+    B.box(x0 + 0.06, 1.6, O.z + 8.2, x0 + 0.08, 2.8, O.z + 10.4, paint(M, 0xd8c8a0, 0.9), { collide: false, cast: false });
+    browse.push([O.x - 1.6, O.z + 4.4, -Math.PI / 2], [O.x - 3, O.z + 6.35, 0, 'seat']);
+  }
+  if (kind === 'fancy') {
+    // fancy goods: glass-topped tables of small things, a rocking horse and a train for the children, a camera on its
+    // tripod, a gramophone on its stand, jars of tobacco, and buckets of flowers by the door
+    for (const tz of [O.z + 4.4, O.z + 8]) {
+      B.box(O.x - 4.2, 0, tz - 0.45, O.x - 1.4, 0.82, tz + 0.45, 'walnut', { tag: 'desk' }); B.box(O.x - 4.2, 0.82, tz - 0.45, O.x - 1.4, 0.84, tz + 0.45, 'glass', { collide: false, cast: false });
+      for (let k = 0; k < 10; k++) B.instance('si:trinket', () => box(1, 1, 1, 0, 0.5, 0), paint(M, [0xb8352a, 0xd9a531, 0x2f5a8a, 0x5e8c32, 0x8a4a8a, 0xe0d6b8][k % 6], 0.5), O.x - 3.9 + (k % 5) * 0.55, 0.84, tz - 0.18 + Math.floor(k / 5) * 0.36, R(), 0.12 + R() * 0.1, 0.06 + R() * 0.1, 0.1, false); }
+    B.instance('si:rhorse', () => { const rock = new THREE.TorusGeometry(0.55, 0.025, 6, 20, Math.PI * 0.6).rotateZ(Math.PI * 1.2).translate(0, 0.62, 0); return mergeGeometries([rock, box(0.7, 0.22, 0.2, 0, 0.5, 0), box(0.14, 0.32, 0.16, 0.36, 0.72, 0).rotateZ(-0.3), box(0.08, 0.3, 0.08, -0.25, 0.3, 0.06), box(0.08, 0.3, 0.08, 0.25, 0.3, 0.06), box(0.08, 0.3, 0.08, -0.25, 0.3, -0.06), box(0.08, 0.3, 0.08, 0.25, 0.3, -0.06)]); }, 'fabricRed', O.x + 2.6, 0, O.z + 7.4, 0.5, 1, 1, 1, true);
+    for (let k = 0; k < 4; k++) B.instance('si:train', () => mergeGeometries([box(0.3, 0.14, 0.14, 0, 0.1, 0), cyl(0.04, 0.04, 0.16, 8, 0.12, 0.2, 0)]), paint(M, [0x2a4a9a, 0xc8302a, 0x2a6a3a, 0x1a1a1a][k], 0.4, 0.3), O.x + 1.0 + k * 0.36, 0, O.z + 9.6, 0, 1, 1, 1, false);
+    B.instance('si:tripod', () => mergeGeometries([box(0.24, 0.2, 0.3, 0, 1.45, 0), cyl(0.06, 0.06, 0.1, 12, 0, 1.45, -0.2).rotateX(Math.PI / 2), ...[0, 1, 2].map((k) => box(0.03, 1.4, 0.03, 0, 0.7, 0).rotateZ(0.18).rotateY(k * 2.1))]), 'ebony', O.x + 3.4, 0, O.z + 2.8, 0.6, 1, 1, 1, true);
+    B.instance('si:gram', () => mergeGeometries([box(0.4, 0.2, 0.4, 0, 0.9, 0), box(0.44, 0.8, 0.44, 0, 0.4, 0), new THREE.ConeGeometry(0.28, 0.5, 16, 1, true).rotateX(-1.2).translate(0.06, 1.22, -0.1)]), 'walnut', O.x + 3.6, 0, O.z + 10.6, -0.4, 1, 1, 1, true);
+    for (let k = 0; k < 5; k++) { const fx = O.x - 4.6 + k * 0.45; B.instance('si:bucket', () => cyl(0.16, 0.13, 0.36, 12, 0, 0.18, 0), 'iron', fx, 0, O.z + 1.4, 0, 1, 1, 1, false);
+      for (let j = 0; j < 7; j++) B.instance('si:bloom' + (k % 4), () => new THREE.SphereGeometry(0.05, 8, 6).translate(0, 0.62, 0), paint(M, [0xc43a5a, 0xe8c040, 0xf0eee8, 0xd86a2a][k % 4], 0.7), fx + (j % 3 - 1) * 0.07, (j % 2) * 0.08, O.z + 1.4 + (Math.floor(j / 3) - 1) * 0.07, 0, 1, 1, 1, false); }
+    browse.push([O.x - 2.8, O.z + 5.3, Math.PI], [O.x - 2.8, O.z + 8.9, Math.PI]);
+  }
   // ---- the goods themselves, where they sit: walk up to a crate, a rack or a shelf and buy from it
   const W2 = {
     grocer: [[O.x - 3.4, O.z + 4, 'the fruit crates', [['apples', 'A bag of apples', 2, 'food'], ['pears', 'Pears, a pound', 2, 'food'], ['plums', 'A punnet of plums', 2, 'food']]],
@@ -208,6 +318,13 @@ function build(G, kind) {
       [O.x - 2.8, O.z + 6.6, 'the cakes', [['cake2', 'A honey cake', 3, 'eat'], ['tart', 'An apple tart', 2, 'eat'], ['olie', 'Oliebollen, a bag', 2, 'eat']]]],
     barber: [[x1 - 2.4, O.z + 5, 'the chair', [['cut', 'A haircut', 3, 'wear'], ['shave', 'A shave with a hot towel', 2, 'wear'], ['tonic2', 'Hair tonic', 2, 'wear']]]],
     butcher: [[O.x - 2.6, O.z + 7, 'the block', [['chops', 'Pork chops, two', 4, 'food'], ['sausage', 'Smoked sausage', 3, 'food'], ['stew', 'Stewing beef, a pound', 3, 'food']]]],
+    watch: [[O.x - 3.1, O.z + 4.5, 'the watch cases', [['pocketw', 'A silver pocket watch', 24, 'wear'], ['wristw', 'A wristwatch on a strap', 30, 'wear'], ['chain', 'A watch chain', 6, 'wear']]],
+      [O.x - 3.1, O.z + 7.7, 'the ring trays', [['ring', 'A plain gold ring', 40, 'wear'], ['studs', 'Cufflinks and studs', 9, 'wear'], ['mend', 'Your watch cleaned and regulated', 4, 'service']]]],
+    exchange: [[O.x - 2.4, O.z + 5.5, 'the sample tables', [['seedw', 'Seed wheat, a bushel', 6, 'house'], ['oats', 'Oats for a horse, a sack', 3, 'house'], ['coalc', 'Coal, a hundredweight', 2, 'house']]]],
+    tavern: [[(cx0 + cx1) / 2 - 1, cz - 1.0, 'the bar', [['ale', 'A pint of ale', 1, 'eat'], ['wine', 'A glass of wine', 2, 'eat'], ['bottle', 'A bottle to take home', 5, 'house']]]],
+    office: [[O.x - 1.6, O.z + 4.4, 'the counter rail', [['wire', 'A telegram, ten words', 1, 'service'], ['seal', 'A paper witnessed and sealed', 2, 'service'], ['policy', 'A year\u2019s fire policy on your house', 8, 'service']]]],
+    fancy: [[O.x - 2.8, O.z + 5.3, 'the glass tables', [['toy', 'A tin toy', 3, 'house'], ['pipe', 'A briar pipe and tobacco', 4, 'wear'], ['flowers', 'A bunch of flowers', 1, 'house']]],
+      [O.x - 2.8, O.z + 8.9, 'the shelves', [['portrait', 'Your portrait taken', 5, 'service'], ['records', 'A gramophone record', 2, 'house'], ['frame2', 'A silver photograph frame', 6, 'house']]]],
     chemist: [[x0 + 1.2, O.z + 4, 'the jars', [['tonic', 'A tonic', 3, 'tonic'], ['lozenges', 'Lozenges', 1, 'tonic'], ['powders', 'Headache powders', 2, 'tonic']]],
       [O.x - 1, O.z + 9, 'the soaps and scents', [['soap2', 'Lavender soap', 2, 'house'], ['cologne', 'Bay rum cologne', 6, 'wear'], ['razor', 'A safety razor', 5, 'wear']]]],
   }[kind] || [];
@@ -241,17 +358,56 @@ function build(G, kind) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1.37, 1.0), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }));
     m.position.set(x0 + 0.07, 2.25, O.z + 6.5); m.rotation.y = Math.PI / 2; m.userData.zone = 'out'; G.scene.add(m); meshes.push(m);
   }
+  let board = null;
+  if (kind === 'exchange') {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 600; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(5.0, 2.93), new THREE.MeshStandardMaterial({ map: t, roughness: 0.92 }));
+    m.position.set((O.x + 0.3 + x1 - 0.3) / 2, 2.0, z1 - 0.13); m.rotation.y = Math.PI; m.userData.zone = 'out'; G.scene.add(m); meshes.push(m);
+    board = { c, t }; paintBoard(G, board);
+  }
   G.zones?.zoneOut.push(...meshes);
   G.B.rooms.push(...B.rooms);
   if (B.autoSeats) (G.B.autoSeats ||= []).push(...B.autoSeats);
   G.lights?.anchors.push(...B.lights);
-  const S = { kind, key, O, room: B.rooms[B.rooms.length - 1], door: { x: O.x, y: 0.05, z: O.z + 1.4, yaw: 0 }, keeper: { x: (cx0 + cx1) / 2 + 0.8, z: cz + 0.95, yaw: Math.PI }, counter: { x: (cx0 + cx1) / 2 + 0.6, z: cz - 1.0 }, browse };
+  const S = { kind, key, O, board, room: B.rooms[B.rooms.length - 1], door: { x: O.x, y: 0.05, z: O.z + 1.4, yaw: 0 }, keeper: { x: (cx0 + cx1) / 2 + 0.8, z: cz + 0.95, yaw: Math.PI }, counter: { x: (cx0 + cx1) / 2 + 0.6, z: cz - 1.0 }, browse };
   // the counter, and the way out
   const sp1 = { kind: 'shopc', x: S.counter.x, y: 1.1, z: S.counter.z, r: 1.6, room: key, label: 'At the counter' }, sp2 = { kind: 'shopx', x: O.x, y: 1.1, z: O.z + 0.5, r: 1.3, room: key, label: 'Go back out' };
   G.director?.spots.push(sp1, sp2);
   BUILT.set(kind, S); return S;
 }
 
+// the boards hung in the town's own exchanges (the Grain Exchange on the Esopus wharf): painted now and every morning
+export function startBoards(G) {
+  const L = (G.B?.places?.boards || []).map((p) => {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 600; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.w * 600 / 1024), new THREE.MeshStandardMaterial({ map: t, roughness: 0.92 }));
+    m.position.set(p.x, p.y, p.z); m.rotation.y = p.ry; G.scene.add(m); return { c, t };
+  });
+  const paint = () => L.forEach((b) => { try { paintBoard(G, b); } catch (e) { console.warn(e); } });
+  paint(); bus.on('newday', paint);
+}
+// the exchange's board: the day's prices in chalk, each with which way it moved since yesterday
+function paintBoard(G, bd) {
+  const x = bd.c.getContext('2d'), Wd = bd.c.width, Ht = bd.c.height, s = G.career?.s || {}, MK = G.seed?.market || {}, base = MK.px || {}, E = s.eco || {};
+  // today's prices: the book prices, moved by the harvest and the seams as the economy has them, and bread as it is
+  const px = { grain: (base.grain || 5.6) / Math.max(0.4, E.grain || 1), bread: (+s.bread || base.bread || 2.4), coal: (base.coal || 9) / Math.max(0.5, E.sec?.coal?.out || 1), iron: (base.iron || 4) * (1 + Math.max(0, (G.seed?.world?.heat || 0)) / 300) };
+  const F0 = (s.flags ||= {}), ex = (F0.exPx ||= {}); if (ex.day !== s.day) { ex.prev = ex.now || null; ex.now = px; ex.day = s.day; }
+  const prev = ex.prev || {};
+  x.fillStyle = '#4a3420'; x.fillRect(0, 0, Wd, Ht); x.fillStyle = '#20282a'; x.fillRect(16, 16, Wd - 32, Ht - 32);
+  x.fillStyle = 'rgba(240,236,224,.94)'; x.textAlign = 'center'; x.font = '700 46px Georgia, serif'; x.fillText('TODAY\u2019S PRICES', Wd / 2, 74);
+  x.font = 'italic 24px Georgia, serif'; x.fillStyle = 'rgba(240,236,224,.7)'; x.fillText(`Day ${s.day || ''}  \u00b7  bid and asked, in guilders`, Wd / 2, 108);
+  const rows = [['Wheat, a bushel', px.grain, prev.grain, 1], ['Oats, a bushel', px.grain, prev.grain, 0.52], ['Barley, a bushel', px.grain, prev.grain, 0.78], ['Flour, a barrel', px.bread, prev.bread, 3.1], ['Coal, a ton', px.coal, prev.coal, 1], ['Iron, a hundredweight', px.iron, prev.iron, 1]];
+  x.textAlign = 'left'; x.font = '34px Georgia, serif';
+  rows.forEach(([t, v, v0, k], i) => {
+    const y = 172 + i * 66, val = (v || 1) * k, bid = val * 0.985, ask = val * 1.015, up = v0 == null ? 0 : Math.sign((v || 0) - v0);
+    x.fillStyle = 'rgba(240,236,224,.92)'; x.fillText(t, 60, y);
+    x.textAlign = 'right'; x.fillText(bid.toFixed(2), 700, y); x.fillText(ask.toFixed(2), 860, y);
+    x.fillStyle = up > 0 ? '#9fd39a' : up < 0 ? '#e39a8a' : 'rgba(240,236,224,.6)'; x.fillText(up > 0 ? '\u25b2' : up < 0 ? '\u25bc' : '\u2013', 940, y); x.textAlign = 'left';
+    x.fillStyle = 'rgba(240,236,224,.25)'; x.fillRect(60, y + 18, Wd - 120, 2);
+  });
+  x.textAlign = 'right'; x.font = 'italic 22px Georgia, serif'; x.fillStyle = 'rgba(240,236,224,.6)'; x.fillText('BID', 700, 140); x.fillText('ASKED', 860, 140);
+  bd.t.needsUpdate = true;
+}
 // step inside a shop from its door in the street
 export async function enterShop(G, sp) {
   const name = String(sp.name || sp.label), kind = interiorOf(name), S = build(G, kind), p = G.player.body.pos;
@@ -263,7 +419,8 @@ export async function enterShop(G, sp) {
     // travelled away by other means (the phone, a car): the shop empties behind you
     if (!G._shopTick) { G._shopTick = 1; (G.tickers ||= []).push(() => { if (visit && G.player.body.pos.distanceTo(new THREE.Vector3(visit.S.O.x, 0, visit.S.O.z + D / 2)) > 40) leave(G, true); }); }
     { let dn = titleCase(name), own = ''; try { const BR = await import('../game/branding.js'); dn = BR.displayName(G, name); const o = BR.ownerFor(G, { name, town }); if (o.name) own = `${o.player ? 'owned' : 'kept'} by ${o.name}`; } catch (e) { }
-    S.room.name = dn; S.room.sub = [town, own, S.kind === 'cafe' ? 'open till late' : 'open'].filter(Boolean).join(' \u00b7 '); }
+    S.room.name = dn; S.room.sub = [town, own, S.kind === 'cafe' || S.kind === 'tavern' ? 'open till late' : 'open'].filter(Boolean).join(' \u00b7 '); }
+    if (S.board) try { paintBoard(G, S.board); } catch (e) { console.warn(e); }
     G.teleport(S.door.x, S.door.y, S.door.z, 0);
     // the keeper behind the counter, and whoever else is in
     const r = rng('inside:' + name + ':' + G.career.s.day), keeperName = keeperOf(G, name), own = ownerOf(G, name);
@@ -377,9 +534,9 @@ function startLive(G) {
   LIVE.list = []; LIVE.t = 0;
   if (!LIVE.tick) { LIVE.tick = true; (G.tickers ||= []).push((dt) => { try { liveTick(G, dt); } catch (e) { console.warn('live shoppers', e); } }); }
   const S = visit?.S; if (!S || !CATALOG_OK(S.kind)) return;
-  spawnLive(G); if (S.kind === 'cafe' || S.kind === 'grocer' || S.kind === 'general' || S.kind === 'bakery') spawnLive(G);
+  spawnLive(G); if (['cafe', 'tavern', 'grocer', 'general', 'bakery'].includes(S.kind)) spawnLive(G);
 }
-function CATALOG_OK(kind) { return kind !== 'bank'; }
+function CATALOG_OK(kind) { return !!visit?.trade?.sells?.(kind); }
 function liveTick(G, dt) {
   const v = visit; if (!v) { LIVE.list = []; return; }
   if (!CATALOG_OK(v.S.kind)) return;
@@ -392,7 +549,7 @@ function liveTick(G, dt) {
     L.t += dt;
     if (L.stage === 'in') {
       if (L.t > 25 && !near(n, L.pt[0], L.pt[1], 0.9)) put(n, L.pt[0], L.pt[1], L.pt[2]);
-      if (near(n, L.pt[0], L.pt[1], 0.9) || L.t > 25) { L.stage = 'browse'; L.t = 0; n.doing = S.kind === 'cafe' ? 'looking at the cake stand' : 'looking along the shelves'; }
+      if (near(n, L.pt[0], L.pt[1], 0.9) || L.t > 25) { L.stage = 'browse'; L.t = 0; n.doing = S.kind === 'cafe' ? 'looking at the cake stand' : S.kind === 'tavern' ? 'waiting at the bar' : S.kind === 'watch' ? 'bent over the watch cases' : 'looking along the shelves'; }
     } else if (L.stage === 'browse') {
       if (L.t > 5 + (n.seed % 5)) {
         // choose something that is on the shelf
@@ -409,7 +566,7 @@ function liveTick(G, dt) {
         if (L.t < 2.5 && near(n, S.counter.x, S.counter.z, 1.6)) { n.doing = 'paying at the counter'; continue; }
         L.bought = ST.npcBuy(G, v.town, v.name, S.kind, nmOf(n), true, L.want?.[0]);
         L.stage = 'paid'; L.t = 0;
-        n.doing = L.bought?.ok ? 'bought ' + L.bought.name + ' for ƒ' + L.bought.p : L.bought?.why === 'short' ? 'counting out coins, short of the price' : 'leaving empty-handed';
+        n.doing = L.bought?.ok ? 'bought ' + L.bought.name + ' for ' + money(L.bought.p) : L.bought?.why === 'short' ? 'counting out coins, short of the price' : 'leaving empty-handed';
         (L.boughtAll ||= []).push(L.bought);
       }
     } else if (L.stage === 'paid') {
@@ -442,14 +599,15 @@ export function shopTalkLine(G, n) {
   const v = visit; if (!v || !v.people.includes(n) || !v.trade) return null;
   const W = shelfWords(G, v); if (!W.length) return null;
   const cheap = W.slice().sort((a, b) => a.p / a.usual - b.p / b.usual)[0], dear = W.slice().sort((a, b) => b.p / b.usual - a.p / a.usual)[0];
-  if (n.shopKeeper) return 'Good day. ' + (dear.word === 'dear' ? 'The ' + bare(dear.nm) + ' is dear just now, ' + money(dear.p) + '.' : cheap.word === 'cheap' ? 'The ' + bare(cheap.nm) + ' is going cheap, ' + money(cheap.p) + '.' : 'Prices are about what they were.') + ' What can I get you?';
+  if (n.shopKeeper) return 'Good day. ' + (dear.word === 'dear' ? 'The ' + bare(dear.nm) + ' ' + isAre(dear.nm) + ' dear just now, ' + money(dear.p) + '.' : cheap.word === 'cheap' ? 'The ' + bare(cheap.nm) + ' ' + isAre(cheap.nm) + ' going cheap, ' + money(cheap.p) + '.' : 'Prices are about what they were.') + ' What can I get you?';
   const L = n.shopLive;
   if (L?.bought?.ok) return 'I just bought ' + bare(L.bought.name) + ' for ' + money(L.bought.p) + '.';
   if (L?.want) return 'I am after ' + bare(L.want[1]) + '. ' + (dear.word === 'dear' ? 'Things have got dear.' : 'Prices are fair enough.');
-  return S_kind_word(v.S.kind) + (dear.word === 'dear' ? ' Though the ' + dear.nm + ' is dear today.' : '');
+  return S_kind_word(v.S.kind) + (dear.word === 'dear' ? ' Though the ' + bare(dear.nm) + ' ' + isAre(dear.nm) + ' dear today.' : '');
 }
 const bare = (t) => String(t).replace(/^(a|an|the) /i, '');
-const S_kind_word = (k) => k === 'cafe' ? 'Just having a coffee and watching the room.' : 'Just looking to see what is in.';
+const isAre = (t) => (!/^(a|an|the) /i.test(String(t)) && /s$/i.test(String(t)) ? 'are' : 'is');
+const S_kind_word = (k) => k === 'cafe' ? 'Just having a coffee and watching the room.' : k === 'tavern' ? 'Just having a drink and watching the room.' : 'Just looking to see what is in.';
 export function shopTalkAnswer(G, n, q) {
   const v = visit; if (!v || !v.trade) return 'Nothing to say.';
   const ST = v.trade, sh = ST.shopRec(G, v.town, v.name, v.S.kind), W = shelfWords(G, v), t = ST.tradeOf(G);
@@ -459,7 +617,7 @@ export function shopTalkAnswer(G, n, q) {
   if (q === 'stock') return W.length ? 'On the shelves: ' + list + '.' + (sh.on.length ? ' I have ' + sh.on.length + ' restock order' + (sh.on.length > 1 ? 's' : '') + ' in with the wholesaler.' : '') : 'Nothing on the shelves.';
   if (q === 'prices') {
     const dear = W.filter((w) => w.word === 'dear'), cheap = W.filter((w) => w.word === 'cheap');
-    return (dear.length ? 'The ' + dear.map((w) => bare(w.nm)).join(', ') + ' came in dear' + (low.length ? ', and the shelf is thin' : '') + '. ' : '') + (cheap.length ? 'The ' + cheap.map((w) => bare(w.nm)).join(', ') + ' is cheap. ' : '') + (!dear.length && !cheap.length ? 'Prices are fair today. ' : '') + 'Prices follow what comes in from the wholesaler and how fast the shelf empties.';
+    return (dear.length ? 'The ' + dear.map((w) => bare(w.nm)).join(', ') + ' came in dear' + (low.length ? ', and the shelf is thin' : '') + '. ' : '') + (cheap.length ? 'The ' + cheap.map((w) => bare(w.nm)).join(', ') + (cheap.length > 1 ? ' are cheap. ' : ' ' + isAre(cheap[0].nm) + ' cheap. ') : '') + (!dear.length && !cheap.length ? 'Prices are fair today. ' : '') + 'Prices follow what comes in from the wholesaler and how fast the shelf empties.';
   }
   if (q === 'trade') {
     const td = t.today;
@@ -469,7 +627,7 @@ export function shopTalkAnswer(G, n, q) {
     const L = n.shopLive, purse = ST.purseOf(G, nmOf(n));
     if (L?.bought?.ok) return 'I bought ' + bare(L.bought.name) + ' for ' + money(L.bought.p) + '. I have ' + money(purse) + ' left in my purse.';
     if (L?.want) return 'I am getting ' + bare(L.want[1]) + '. I have ' + money(purse) + ' on me.';
-    return (v.S.kind === 'cafe' ? 'A coffee, and maybe a slice of cake. ' : 'Whatever is fresh and not too dear. ') + 'I have ' + money(purse) + ' on me.';
+    return ({ cafe: 'A coffee, and maybe a slice of cake. ', tavern: 'A drink after work. ', watch: 'Something that keeps time and lasts. ', exchange: 'Seed and feed, at the board price. ', fancy: 'A present for someone. ', cloth: 'Something to wear that will last. ', books: 'Something to read. ' }[v.S.kind] || 'Whatever is fresh and not too dear. ') + 'I have ' + money(purse) + ' on me.';
   }
   return 'Well.';
 }

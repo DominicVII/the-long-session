@@ -25,6 +25,8 @@ import { COLLEGE as K } from '../world/college.js';
 import { rng, clamp, el, bus, sleep, dateOf, hashStr } from '../util.js';
 import { V3, headOf, faceTo, paintChalk, runLesson, stopLesson, lessonOn } from './lessonrun.js';
 import * as TM from './terms.js';
+import * as AL from './alma.js';
+import * as RB from './ribbons.js';
 import { UNIFORMS, uniformLook as acadLook, navalOf, classicTeams, seriesLine, rivalryBeat, endowMidshipman, BURSARY } from './academies.js';
 import { REALMS } from './state.js';
 import { ceremonialNow } from './academyservice.js';
@@ -232,6 +234,16 @@ function staff(key) {   // the College's officers: seeded by post
   const rank = key === 'cmdt' ? 'Brigadier' : key === 'rsm' ? 'Sergeant Major' : key === 'orders' || key === 'supply' ? 'Major' : 'Captain';
   return { fem, ...nm, rank, call: `${rank} ${nm.sur}`, seed: 60000 + (hashStr('staff' + key) % 9000) };
 }
+// the College's staff in their own service's dress, with the ribbons their years have earned (none on a greatcoat);
+// navigation is taught by an officer seconded from the Air Service
+const STAFF_RANK = { Brigadier: 3, Major: 2, Captain: 1 };
+const NUMW = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+const svcOf = (key) => (key === 'nav' ? 'air' : 'army');
+function staffDress(T, key, o = {}) {
+  const svc = svcOf(key), rank = STAFF_RANK[T.rank] ?? 0, rack = RB.serviceRack(svc, T.seed, { rank, kind: rank ? 'officer' : 'nco', instructor: true });
+  return { look: RB.dress(uniformLook(T.seed, T.fem, o), svc, o.coat ? [] : rack, { rank }), rack, svc, tie: svc === 'air' ? RB.SERVICES.air.tie : TIE };
+}
+const cadetDress = (G, seed, fem, o = {}) => RB.dress(uniformLook(seed, fem, o), 'army', o.coat ? [] : RB.cadetRack(G.career.s.day, seed));
 const callYou = (G) => G.address || 'sir';
 const capFirst = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
@@ -277,8 +289,8 @@ function spawnOutside(G) {
   OUT = { people: [], sentries: [], cmdt: null, squad: null, key: '' };
   INFO.sentries.forEach((st, i) => {
     const seed = 91000 + i * 17, nm = nameOf(seed, false);
-    const n = G.cast.spawn({ id: 'college:sentry' + i, name: nm.full, title: 'On guard at the gate of the Military College', role: 'public', seed, look: uniformLook(seed, false, { cap: true }), party: 'IND', x: st.x, y: 0, z: st.z, tie: TIE });
-    n.college = 'sentry'; n.call = 'Cadet ' + nm.sur; n.doing = 'on guard'; n.script = { type: 'spot', key: 'college:sentry' + i, x: st.x, y: 0, z: st.z, yaw: st.yaw }; n.placeAt(n.script);
+    const n = G.cast.spawn({ id: 'college:sentry' + i, name: nm.full, title: 'On guard at the gate of the Military College', role: 'public', seed, look: cadetDress(G, seed, false, { cap: true }), party: 'IND', x: st.x, y: 0, z: st.z, tie: TIE });
+    n.college = 'sentry'; n.rackSeed = seed; n.call = 'Cadet ' + nm.sur; n.doing = 'on guard'; n.script = { type: 'spot', key: 'college:sentry' + i, x: st.x, y: 0, z: st.z, yaw: st.yaw }; n.placeAt(n.script);
     OUT.people.push(n); OUT.sentries.push(n);
   });
 }
@@ -304,7 +316,7 @@ function syncHours(G) {
   // the Commandant on the steps of the Hall
   if (!OUT.cmdt) {
     const S = staff('cmdt'), b = INFO.base;
-    const cm = G.cast.spawn({ id: 'college:cmdt', name: S.full, title: 'Commandant of the Military College', role: 'public', seed: S.seed, look: uniformLook(S.seed, S.fem, { cap: true, officer: true, age: 0.62 }), party: 'IND', x: b.x + 3.4, y: b.y, z: b.z + 0.2, tie: TIE });
+    const cm = G.cast.spawn({ id: 'college:cmdt', name: S.full, title: 'Commandant of the Military College', role: 'public', seed: S.seed, look: staffDress(S, 'cmdt', { cap: true, officer: true, age: 0.62 }).look, party: 'IND', x: b.x + 3.4, y: b.y, z: b.z + 0.2, tie: TIE });
     cm.college = 'commandant'; cm.call = S.call; cm.script = { type: 'spot', key: 'college:cmdt', x: b.x + 3.4, y: b.y, z: b.z + 0.2, yaw: 0 }; cm.placeAt(cm.script); cm.onAir = { look: null, talk: 0 };
     OUT.cmdt = cm;
   }
@@ -313,13 +325,13 @@ function syncHours(G) {
   const cadets = [];
   for (let k = 0; k < 18; k++) {
     const seed = 93000 + k * 31, fem = (hashStr('sq' + k) % 5) === 0, nm = nameOf(seed, fem);
-    const n = G.cast.spawn({ id: 'college:sq' + k, name: nm.full, title: 'A cadet of the Military College', role: 'public', seed, look: uniformLook(seed, fem, { cap: true, coat: coats }), party: 'IND', x: K.sq.x0 + 10, y: 0.04, z: K.sq.z0 + 6, tie: TIE });
+    const n = G.cast.spawn({ id: 'college:sq' + k, name: nm.full, title: 'A cadet of the Military College', role: 'public', seed, look: cadetDress(G, seed, fem, { cap: true, coat: coats }), party: 'IND', x: K.sq.x0 + 10, y: 0.04, z: K.sq.z0 + 6, tie: TIE });
     n.college = 'squad'; n.noTalk = true; n.doing = 'at drill'; n.script = { type: 'spot', key: 'college:sq' + k, x: n.pos.x, y: 0.04, z: n.pos.z }; n.placeAt(n.script);
     n.state = 'drill'; n.slot = { rank: Math.floor(k / 3), file: (k % 3) - 1 }; n.drill = (m, dt) => placeCadet(m, dt); n.onAir = { look: null, talk: 0 };
     cadets.push(n);
   }
   const R = staff('rsm');
-  const sg = G.cast.spawn({ id: 'college:sgt', name: R.full, title: 'Drill sergeant, the Military College', role: 'public', seed: R.seed, look: uniformLook(R.seed, false, { cap: true, officer: true, age: 0.42, coat: coats }), party: 'IND', x: K.sq.x0 + 8, y: 0.04, z: K.sq.z0 + 4, tie: TIE });
+  const sg = G.cast.spawn({ id: 'college:sgt', name: R.full, title: 'Drill sergeant, the Military College', role: 'public', seed: R.seed, look: staffDress(R, 'rsm', { cap: true, officer: true, age: 0.42, coat: coats }).look, party: 'IND', x: K.sq.x0 + 8, y: 0.04, z: K.sq.z0 + 4, tie: TIE });
   sg.college = 'sergeant'; sg.noTalk = true; sg.call = R.call; sg.doing = 'drilling a squad'; sg.script = { type: 'spot', key: 'college:sgt', x: sg.pos.x, y: 0.04, z: sg.pos.z }; sg.placeAt(sg.script);
   sg.state = 'drill'; sg.slot = { sgt: true }; sg.drill = (m, dt) => placeCadet(m, dt); sg.onAir = { look: null, talk: 0 };
   const Q = OUT.squad = { cadets, sgt: sg, s: 0, v: 0, want: 1.45, phase: 'march', t: 0, step: 0, lap: 0, eyes: null, eyesOn: null, review: null, coats };
@@ -413,10 +425,12 @@ async function sentryScene(G, n) {
       if (!seen.has('what')) ch.push({ t: 'What are you guarding?', k: 'what' });
       if (!seen.has('long')) ch.push({ t: 'How long is your watch?', k: 'long' });
       if (!seen.has('why')) ch.push({ t: 'Why did you join?', k: 'why' });
+      if (!seen.has('rib') && n.rackSeed != null) ch.push({ t: 'What are your ribbons for?', k: 'rib' });
       ch.push({ t: 'Carry on', k: 'bye' });
       const r = await G.ui.say({ name: n.name, role: n.title, line, choices: ch });
       const k = ch[r]?.k; if (!k || k === 'bye') break; seen.add(k);
-      if (k === 'what') line = `\u201cThe gate, ${you}, and the book: everyone in and out, and the time. Nobody minds a visitor. It is the practice of doing it properly that matters; the night it counts, we will not have to think.\u201d`;
+      if (k === 'rib') line = RB.cadetSays(G.career.s.day, n.rackSeed);
+      else if (k === 'what') line = `\u201cThe gate, ${you}, and the book: everyone in and out, and the time. Nobody minds a visitor. It is the practice of doing it properly that matters; the night it counts, we will not have to think.\u201d`;
       else if (k === 'long') line = `\u201cTwo hours on and four off, through the day and the night. The worst is three in the morning, in the rain, with the River Road empty. You learn to keep yourself awake without moving.\u201d`;
       else line = rng('why' + n.id)() < 0.5 ? `\u201cMy father kept a farm by the river, and his father. I wanted to see something of the country first, and I would rather learn to lead than be told.\u201d` : `\u201cThe College takes you for what you can do, not who your people are. Three years and I go out a lieutenant. Nowhere else would have had me at nineteen with nothing.\u201d`;
     }
@@ -424,7 +438,9 @@ async function sentryScene(G, n) {
 }
 async function commandantScene(G, n) {
   const C = G.career, s = C.s, c = collegeOf(G), you = callYou(G), hrs = hoursNow(G);
-  let line = `${n.call} returns your greeting. \u201c${capFirst(you)}, you are welcome at the College. You find us at drill. What can I show you?\u201d`, after = null;
+  // the College knows its own, and the Classic's other side
+  const ours = AL.mine(G)?.k;
+  let line = `${n.call} returns your greeting. \u201c${capFirst(you)}, ${ours === 'college' ? 'welcome back to the College. One of ours: the cadets will want to see you' : ours === 'naval' ? 'you are welcome at the College, Academy hand or not. The cadets will mind their manners' : 'you are welcome at the College'}. You find us at drill. What can I show you?\u201d`, after = null;
   await faceTo(G, n, async (mouth) => { try {
     for (let g = 0; g < 9; g++) {
       mouth(line);
@@ -436,9 +452,13 @@ async function commandantScene(G, n) {
       ch.push({ t: 'The Naval Academy, and the Pong Classic', d: seriesLine(G), k: 'navy' });
       const N = navalOf(G);
       if (!N.scholar || N.scholar.done) ch.push({ t: 'A midshipman\u2019s bursary at the Naval Academy \u00b7 ' + fmt(BURSARY), d: 'Kept at the river mouth, on your name', k: 'midshipman' });
-      ch.push({ t: 'What do the cadets learn here?', k: 'learn' }, { t: 'Thank you, Commandant', k: 'bye' });
+      ch.push({ t: 'What do the cadets learn here?', k: 'learn' }, { t: 'The ribbons the cadets wear', d: 'What each is for, and yours', k: 'ribbons' }, { t: 'Thank you, Commandant', k: 'bye' });
       const r = await G.ui.say({ name: n.name, role: n.title, line, choices: ch });
       const k = ch[r]?.k; if (!k || k === 'bye') break;
+      if (k === 'ribbons') {
+        line = `\u201cEvery cadet has the College ribbon from the day they are sworn in, and one more for each course as they pass its examination: Map and Compass, Field Dressing, Navigation, Supply and Movement, Orders and Command. The examinations go in turn through the term, and the passes are read out on the Friday. Then the assault course inside the standard time, a clean year for Good Conduct, and the Drill Prize, which one cadet in a term wears. The Academy does the same at the river mouth in blue, and the Air Service has its own; Captain ${staff('nav').sur} of the Air Service takes navigation at ten, wings and all.\u201d ${RB.officerSays(RB.serviceRack('army', n.seed ?? staff('cmdt').seed, { rank: 3, instructor: true }), 'army').replace(/^\u201cFrom the top\./, '\u201cMine, from the top.')}`;
+        continue;
+      }
       if (k === 'how') {
         const wants = [!c.clock && 'the Hall clock has stood at twenty past four since the storm cracked its escapement', !c.coats && 'the first-years drill in the rain in their tunics because there are no greatcoats for them', 'we turn away one in three of those who pass the examination for want of places'].filter(Boolean);
         line = `\u201c${c.roll} cadets in four companies, ${Math.round(c.roll / 3.7)} of them in their first year. They are as good a year as I have had. ${capFirst(wants.join('; '))}.${c.scholar ? ` Your bursary cadet, ${c.scholar.name}, is ${c.scholar.done ? 'out and commissioned' : 'doing well'}.` : ''}\u201d`;
@@ -680,8 +700,9 @@ function roomClock(G) { if (!RM) return; const m = ((G.clock.minute % 1440) + 14
 function roomPeople(G) {
   const V = visit, S = RM, hrs = hoursNow(G), subj = SUBJECT_BY_HOUR[hrs.lecture] || 'maps', T = staff(subj);
   const cn = courseNow(G, hrs.lecture || 9);
-  const t = G.cast.spawn({ id: 'college:instructor', name: T.full, title: `Instructor in ${TM.lower(G, cn?.title || SUBJECT_NAME[subj])}, the Military College`, role: 'public', seed: T.seed, look: uniformLook(T.seed, T.fem, { age: 0.38 + rng('ia' + subj)() * 0.2 }), party: 'IND', x: CO.x - 2.2, y: DAIS, z: Z0 + 2.0, tie: TIE });
-  t.college = 'instructor'; t.call = T.call; t.subj = subj; V.teacher = t; V.people.push(t); t.onAir = { look: null, talk: 0 };
+  const SD = staffDress(T, subj, { age: 0.38 + rng('ia' + subj)() * 0.2 });
+  const t = G.cast.spawn({ id: 'college:instructor', name: T.full, title: `Instructor in ${TM.lower(G, cn?.title || SUBJECT_NAME[subj])}, the Military College${SD.svc === 'air' ? ', seconded from the Air Service' : ''}`, role: 'public', seed: T.seed, look: SD.look, party: 'IND', x: CO.x - 2.2, y: DAIS, z: Z0 + 2.0, tie: SD.tie });
+  t.college = 'instructor'; t.call = T.call; t.subj = subj; t.rack = SD.rack; t.svc = SD.svc; V.teacher = t; V.people.push(t); t.onAir = { look: null, talk: 0 };
   if (hrs.lecture) { t.doing = 'lecturing'; t.script = { type: 'spot', key: 'college:instructor', x: CO.x - 2.2, y: DAIS, z: Z0 + 2.0, yaw: 0 }; t.placeAt(t.script); }
   else { const g = { type: 'seat', key: 'college:instructor', seat: S.deskSeat }; t.script = g; t.placeAt(g); t.doing = 'marking'; }
   V.cadets = [];
@@ -690,8 +711,8 @@ function roomPeople(G) {
   for (const i of order) {
     const seat = S.seats[i]; seat.taken = null;
     const seed = 95000 + i * 13 + (G.career.s.day % 7) * 101, fem = (hashStr('cf' + seed) % 5) === 0, nm = nameOf(seed, fem);
-    const k = G.cast.spawn({ id: 'college:cadet' + i, name: nm.full, title: 'A cadet of the Military College', role: 'public', seed, look: uniformLook(seed, fem, {}), party: 'IND', x: seat.x, y: seat.foot, z: seat.z, tie: TIE });
-    k.college = 'cadet'; k.call = 'Cadet ' + nm.sur; k.doing = 'at a lecture'; k.script = { type: 'seat', key: 'college:cadet' + i, seat }; k.placeAt(k.script); k.onAir = { look: null, talk: 0 };
+    const k = G.cast.spawn({ id: 'college:cadet' + i, name: nm.full, title: 'A cadet of the Military College', role: 'public', seed, look: cadetDress(G, seed, fem), party: 'IND', x: seat.x, y: seat.foot, z: seat.z, tie: TIE });
+    k.college = 'cadet'; k.rackSeed = seed; k.call = 'Cadet ' + nm.sur; k.doing = 'at a lecture'; k.script = { type: 'seat', key: 'college:cadet' + i, seat }; k.placeAt(k.script); k.onAir = { look: null, talk: 0 };
     V.cadets.push(k); V.people.push(k);
   }
 }
@@ -767,10 +788,13 @@ export async function lectureScene(G, seat = null) {
   const dt = dateOf(G.career.s.day), date = `${dt.weekday} ${dt.dom} ${dt.month}`, head = live ? `${cname} \u00b7 week ${T.week}` : `${SUBJECT_NAME[subj]}: ${les.t}`;
   les.live = live;
   const swap = course?.src === 'model' && standing ? ` In place of ${TM.lower(G, course.title)} today, the standing lecture.` : '';
+  // an examination Friday: the results first, and the new ribbons are on from today
+  const RS = RB.results(G.career.s.day, visit.cadets.map((k) => k.rackSeed), subj), who = RS ? visit.cadets.filter((k) => RS.passed.includes(k.rackSeed)).map((k) => k.call) : [];
+  const res = !RS ? '' : ` First, the results of this week\u2019s examination in ${SUBJECT_NAME[subj].toLowerCase()}. ${who.length ? `${who.length > 1 ? who.slice(0, -1).join(', ') + ' and ' + who[who.length - 1] : who[0]}: passed, and you wear the ${RS.ribbon} ribbon from today.` : 'Nobody in this room passed it this time.'}${RS.again ? ` ${RS.again === 1 ? 'One of you sits' : `${NUMW[RS.again] || RS.again} of you sit`} it again next term; see me after.` : ''}`;
   await runLesson(G, {
     title: `The Military College \u00b7 ${cname} \u00b7 ${live ? `Week ${T.week}: ` : ''}${les.t}`, les, teacher: t, pupils: visit.cadets, seat: at, eyes: !!seat && !seat.gallery,
     paint: (lines) => paintBoard(lines, head, date), shot: shotOf, centre: V3(CO.x, 1.6, Z0 + 10), key: 'lecture:' + subj,
-    open: `Good ${hrs.hour < 12 ? 'morning' : 'afternoon'}, gentlemen and ladies. We have a visitor ${seat && !seat.gallery ? 'among you' : 'in the gallery'}; you will not turn round.${swap} ${cname}${live ? `, week ${T.week}` : ''}: ${TM.lower(G, les.t)}.`,
+    open: `Good ${hrs.hour < 12 ? 'morning' : 'afternoon'}, gentlemen and ladies. We have a visitor ${seat && !seat.gallery ? 'among you' : 'in the gallery'}; you will not turn round.${swap}${res} ${cname}${live ? `, week ${T.week}` : ''}: ${TM.lower(G, les.t)}.`,
     close: 'That is the hour. Notebooks away. Thank you for your attention, and you, our visitor, for yours.', bell: 'bugle',
     hands: 'Hands go up along the rows.', handsTag: 'The cadets', yes: (who) => `${who}?`, callOf: (k) => k.call || k.name,
     good: (who, why) => `Correct. ${why}`, notq: (who, why) => `No. ${why}`, visitor: 'Now, our visitor.', youRight: 'Correct.', youWrong: 'Not so.',
@@ -798,6 +822,7 @@ async function instructorScene(G, n) {
       if (!seen.has('subj')) ch.push({ t: `What do you teach them, in ${SUBJECT_NAME[subj].toLowerCase()}?`, k: 'subj' });
       if (!seen.has('them')) ch.push({ t: 'What are they like, this year?', k: 'them' });
       if (!seen.has('you')) ch.push({ t: 'How did you come to teach here?', k: 'you' });
+      if (!seen.has('rib') && n.rack?.length) ch.push({ t: 'What are your ribbons for?', k: 'rib' });
       ch.push({ t: 'Thank you', k: 'bye' });
       const r = await G.ui.say({ name: n.name, role: n.title, line, choices: ch });
       const k = ch[r]?.k; if (!k || k === 'bye') break; seen.add(k);
@@ -809,6 +834,8 @@ async function instructorScene(G, n) {
           line = `\u201c${SUBJECT_NAME[subj]}, at ${TM.hourName(h)} every weekday: ${list}. The same few things, until they can do them cold and tired and in the dark. Nobody remembers a lecture under fire. They remember what they practised. Sit in, if you like: any free chair.\u201d`; }
       }
       else if (k === 'them') line = `\u201cQuick. Too quick, some of them: they want the answer before they have the question. ${c.right > 3 ? 'And we have had visitors in the gallery who answer as well as they do, which does them good to hear.' : 'The ones who say least often know most.'}\u201d`;
+      else if (k === 'rib') line = RB.officerSays(n.rack, n.svc);
+      else if (n.svc === 'air') line = `\u201cI was a cadet in this room, before there was an Air Service to join. Then the survey flights over the river country, which is where you learn navigation or do not come back. The College asked the Service for someone to teach it, and here I am.\u201d`;
       else line = `\u201cI was a cadet in this room. Then twelve years with the regiment, mostly on the frontier. The College asks for you back when it thinks you have something to say. I hope I have.\u201d`;
     }
   } finally { G.ui.endTalk(); } });
@@ -824,9 +851,11 @@ async function cadetScene(G, n) {
       if (!seen.has('from')) ch.push({ t: 'Where are you from?', k: 'from' });
       if (!seen.has('hard')) ch.push({ t: 'What is hardest here?', k: 'hard' });
       if (!seen.has('after')) ch.push({ t: 'What then, when you pass out?', k: 'after' });
+      if (!seen.has('rib') && n.rackSeed != null) ch.push({ t: 'What are your ribbons for?', k: 'rib' });
       ch.push({ t: 'Back to the lecture', k: 'bye' });
       const q = await G.ui.say({ name: n.name, role: n.title, line, choices: ch });
       const k = ch[q]?.k; if (!k || k === 'bye') break; seen.add(k);
+      if (k === 'rib') { line = RB.cadetSays(G.career.s.day, n.rackSeed); continue; }
       if (k === 'from') line = `\u201c${home}. ${['A mill town; you will not have heard of it.', 'The capital, but not the part with the Capitol in it.', 'A farm two days from the nearest railway.', 'A river town. My mother keeps the ferry.'][Math.floor(r() * 4)]}\u201d`;
       else if (k === 'hard') line = `\u201c${['The first term. Everything at the run, and nothing ever right the first time.', 'The night navigation. You find out what you did not learn in this room.', 'Being told I was wrong in front of the company. You get used to it.', 'The assault course in winter. The water in the ditch.'][Math.floor(r() * 4)]}\u201d`;
       else line = `\u201c${['The engineers, if they will have me. Bridges.', 'Wherever they send me. That is rather the point.', 'The frontier. My father was there.', 'The signals. Somebody has to make the wireless work.'][Math.floor(r() * 4)]}\u201d`;

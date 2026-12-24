@@ -566,6 +566,8 @@ function ui() {
   const jeBtn = document.createElement('button'); jeBtn.textContent = '🎨 Jerseys'; jeBtn.title = 'Owner Team & Jersey Editor';
   jeBtn.style.cssText = showBtn.style.cssText;
   jeBtn.onclick = () => openJerseyEditorModal(G);
+  // a bar button in a given colour (the pickup game's own; it was called before it was ever defined)
+  const mkArenaBtn = (label, col) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.style.cssText = `background:${col}55;color:#f3ead8;border:1px solid ${col};border-radius:4px;padding:4px 9px;font-size:11px;cursor:pointer;font-weight:600;`; return b; };
   const pickupBtn = mkArenaBtn('Open Court Pickup', '#1f7a4c');
   pickupBtn.onclick = async () => {
     setArenaMenu(false);
@@ -578,7 +580,7 @@ function ui() {
       CP.playOnCourt(G, plan, { pickup: true });
     } catch (e) { G?.ui?.toast?.('Open Court ready — step onto the court to start a pickup rally!', 'gold', 3200); }
   };
-  bar.append(adBtn, refBtn, showBtn, jeBtn, xHint);
+  bar.append(adBtn, refBtn, showBtn, jeBtn, pickupBtn, xHint);
   document.body.append(bar);
   window.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || '';
@@ -628,8 +630,9 @@ export function goFloor(idx) {
   const f = fls[i];
   try { if (G.player?.seat) G.player.stand?.(); } catch (e) { }
   G.teleport(f.x, f.y, f.z, f.yaw);
-  if (f.seat && G.player?.sit) {
-    try { G.player.sit(f.seat); } catch (e) { }
+  // the player sits with sitOn (there is no sit); the seat is taken until they stand
+  if (f.seat && (G.player?.sitOn || G.player?.sit)) {
+    try { (G.player.sitOn || G.player.sit).call(G.player, f.seat); } catch (e) { console.warn('stadium seat', e); }
   }
   say(G, `Seated \u2014 ${f.label}`);
 }
@@ -810,7 +813,7 @@ export function playStadiumCue(kind = 'between', label = '') {
     organNote(ctx, 523.25, t0, 0.14, 0.045); organNote(ctx, 659.25, t0 + 0.15, 0.22, 0.045);
     const calls = [
       '🥨 Vendor in the stands: "Hot pretzels! Cold cider! Get your cold cider right here!"',
-      '🥜 Vendor in the aisles: "Roasted peanuts! Official match programs, one dollar!"',
+      '🥜 Vendor in the aisles: "Roasted peanuts! Official match programs, names and numbers!"',
       '🌭 Ballpark hawker: "Fresh kettle corn! River-front sausages, hot off the grill!"',
     ];
     G0?.note?.(label || calls[Math.floor(Math.random() * calls.length)]);
@@ -820,6 +823,7 @@ export function playStadiumCue(kind = 'between', label = '') {
 
 // ---- Live Two-Man Stadium Broadcast Booth (Play-by-Play + Color Commentary with Analysis, Standings Context, Coach Callouts & Opinions)
 let _boothOn = true, _boothLastAt = 0, _boothColorIdx = 0, _boothBar = null;
+let _lastScoreSig = '', _lastRallyAt = 0, _lastVendorAt = 0;   // the organ's clocks (read below; never declared before)
 function showBoothBanner(who, role, text) {
   if (typeof document === 'undefined') return;
   if (!_boothBar) {
@@ -926,7 +930,9 @@ export function initStadiumLife(G) {
   CA = new CrowdAudio(G);
   G.stadiumLife = { react, spectator, crowdMode, crowdCount, drawScreens, exhibitionFigs, goFloor, audio: () => CA }; G.stadiumFloor = goFloor;
   let last = 0, uiT = 0, scrT = 0, idle = true;
-  (G.tickers ||= []).push(() => {
+  // the frame loop runs its tickers bare, so a fault here is caught here and said once, not left to stop the frame
+  let warned = false;
+  (G.tickers ||= []).push(() => { try {
     const now = performance.now() / 1000, dt = Math.min(0.1, now - (last || now)); last = now;
     const p = G.player?.body?.pos, S = G.city?.stadium; if (!p || !S) return;
     const d = Math.hypot(p.x - S.cx, p.z - S.cz);
@@ -973,7 +979,7 @@ export function initStadiumLife(G) {
     pollStadiumPad();
     if (now - uiT > 0.4) { uiT = now; seatedBar(); }
     void dt;
-  });
+  } catch (e) { if (!warned) { warned = true; console.warn('stadium life', e); } } });
 }
 export const stadiumBuilt = () => !!ST;
 

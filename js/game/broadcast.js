@@ -140,13 +140,13 @@ export function feed(G, x) {
   const venue = x.classic ? 'Kings Bend Ground' : teamIdentity(A.st).ground;
   const lines = [];
   lines.push({ who: CALL, kind: 'open', text: 'Good evening, and welcome to the League channel, live from ' + venue + ' in ' + (x.classic ? 'Esopus' : A.st) + '. ' + A.name + ' against ' + B.name + (S.PA ? ', ' + S.PA.name + ' against ' + S.PB.name : '') + '. Best of three sets.' });
-    if (p.run >= 2 || p.setEnd || i % 3 === 0) lines.push({ who: COL, kind: 'color', text: colorAnalysis(S, x, p, i) });
   if (!x.classic) lines.push({ who: COL, kind: 'venue', text: A.name + ' at home: ' + teamIdentity(A.st).lore });
   const before = m < x.M.at;
   const pts = S.points;
   pts.forEach((p, i) => {
     if (p.kind === 'set') { const Wn = p.k ? B : A; lines.push({ who: CALL, kind: 'set', text: 'Set to the ' + nick(Wn) + ', ' + p.sc[0] + '\u2013' + p.sc[1] + '! ' + p.sets[0] + '\u2013' + p.sets[1] + ' in sets.', sc: p.sc }); return; }
     lines.push({ who: i % 3 === 2 ? COL : CALL, kind: 'point', text: pointCall(S, x, p, i), sc: p.sc });
+    if (p.run >= 2 || p.setEnd || i % 3 === 0) lines.push({ who: COL, kind: 'color', text: colorAnalysis(S, x, p, i), sc: p.sc });
     if (p.hits >= 10 || p.run === 3 || (i > 0 && pts[i - 1].k !== p.k && pts[i - 1].run >= 3)) lines.push({ who: COL, kind: 'crowd', text: crowdLine(S, x, p), sc: p.sc });
   });
   const last = pts[pts.length - 1];
