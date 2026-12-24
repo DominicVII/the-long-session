@@ -182,6 +182,7 @@ export class Director {
       case 'xsec': return import('./offices.js').then((m) => m.secretaryDesk(G));
       case 'tv': return import('./newsdesk.js').then((m) => m.watchNews(G));
       case 'sitroom': return import('./sitroom.js').then((m) => m.situationTable(G));
+      case 'warboard': return import('../ui/warboard.js').then((m) => m.openWarBoard(G));
       case 'sitlines': return import('./sitroom.js').then((m) => m.directLines(G));
       case 'sitduty': return import('./sitroom.js').then((m) => m.dutyOfficer(G));
       case 'academy': return import('./academy.js').then((m) => m.academySheet(G));
