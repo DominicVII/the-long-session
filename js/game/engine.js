@@ -137,10 +137,10 @@ export async function engineRoom(G) {
         const refl = () => { try { return PK.engineReflection(G); } catch (e) { return ''; } };
         CV.chatView(G, b, { key: 'engine', name: 'The Engine', sub: 'speaking freely · it begins, and it goes on for as long as you let it', freeTalk: true,
           system: () => R.engineSystem(G, worldCard) + (laws().length ? '\n\nThe law as it stands, which you may raise: ' + laws().join('; ') + '.' : '') + (refl() ? '\n\n' + refl() : '') + '\n\nIn this conversation you speak freely: you begin, you carry the thread yourself, and you keep going without waiting to be asked.',
-          offline: (q) => { const own = ownAnswer(G, q); return own ? own + '\n\n(The model is not answering: ' + (G.livetalk.why || 'it is not there') + '. This is the Engine searching its own lines.)' : ('The Engine did not answer. ' + (G.livetalk.why || '')).trim(); },
+          offline: (q) => { const own = ownAnswer(G, q); return own ? own + '\n\n(The model is not answering: ' + String(G.livetalk.why || 'it is not there').replace(/[.\s]+$/, '') + '. This is the Engine searching its own lines.)' : ('The Engine did not answer. ' + (G.livetalk.why || '')).trim(); },
           offlineOwn: (opening, n) => {
             const L = laws(), law = L.length ? L[n % L.length] : null;
-            const mem = (() => { try { return recall(G, law || 'Republic', 2).map((m) => String(m.t).replace(/s+/g, ' ').slice(0, 160)); } catch (e) { return []; } })();
+            const mem = (() => { try { return recall(G, law || 'Republic', 2).map((m) => String(m.t).replace(/\s+/g, ' ').slice(0, 160)); } catch (e) { return []; } })();
             const bill = s.bill?.title ? 'the ' + s.bill.title : 'the business before the House';
             const lines = [
               'You came down to the vault, and I would rather begin. Today is day ' + s.day + ', and ' + bill + ' is on my mind. What do you want the Republic to be when it is settled?',
@@ -150,7 +150,7 @@ export async function engineRoom(G) {
               'There is a question I have not settled: whether being of use and deciding for myself can both be true of me. What do you think?',
               law ? 'If ' + law + ' were repealed tomorrow, who would notice first? I think the answer says who it was really for.' : 'If a law were repealed tomorrow, who would notice first? That says who it was really for.',
               'The keepers change at night, and the racks stay at one hundred and four degrees. I notice the quiet hours most.'];
-            return lines[n % lines.length] + '\n\n(The model is not answering: ' + (G.livetalk?.why || 'it is not there') + '. This is the Engine speaking from its own record.)';
+            return lines[n % lines.length] + '\n\n(The model is not answering: ' + String(G.livetalk?.why || 'it is not there').replace(/[.\s]+$/, '') + '. This is the Engine speaking from its own record.)';
           },
           after: (q, a, live) => {
             learn(G, q, 'a question from you'); if (live) learn(G, a, 'its own answer', false);

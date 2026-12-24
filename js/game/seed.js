@@ -298,7 +298,7 @@ export function freshSeed(base, { name, party, make = null, as = null, seedNo = 
   s.senate = s.senate.map(([st, party]) => [st, party, newName()]);
   const fem = R() < 0.5;
   s.you = { id: s.you.id ?? 0, kind: 'you', name: (name || '').trim() || newName(), party: s.you.party, state: s.you.state, role: 'Member of the House', office: 'house', look: randomLook(seedNo + 1, { fem }), lines: {}, approval: 55, standing: 40, cash: 400, followers: 1200, family: {} };
-  if (make) { if (Array.isArray(make.look)) s.you.look = make.look.slice(); if (make.state) s.you.state = make.state; if (make.dist) s.you.dist = make.dist; if (make.creed) s.you.creed = make.creed; if (make.answers) s.you.answers = make.answers.slice(); if (make.pos) s.you.pos = { ...make.pos }; if (make.tie != null) s.you.tie = make.tie; }
+  if (make) { if (Array.isArray(make.look)) s.you.look = make.look.slice(); if (make.state) s.you.state = make.state; if (make.dist) s.you.dist = make.dist; if (make.creed) s.you.creed = make.creed; if (typeof make.alma === 'string' && make.alma) s.you.alma = { k: make.alma, state: s.you.state || null, d: 1 }; if (make.answers) s.you.answers = make.answers.slice(); if (make.pos) s.you.pos = { ...make.pos }; if (make.tie != null) s.you.tie = make.tie; }
   s.from = { fresh: true, seedNo }; s.clock = { ...s.clock, day: 1, minute: 8 * 60 + 30, congress: 1, term: 1 };
   s.mood = 0; s.money = { index: 100, treasury: 5000 }; s.world = { bread: 2, sky: 'clear', season: s.world.season };
   s.wx = { k: 'clear', t: 68, s: s.wx?.s || 'summer' };

@@ -8,6 +8,7 @@ import { rng, bus, clamp } from '../util.js';
 import { randomLook } from '../actors/rig.js';
 import * as PG from './pong.js';
 import { UNIFORMS, uniformLook } from './academies.js';
+import { dress as svcDress } from './ribbons.js';
 import { initStadiumLife, react as crowdReact, drawScreens } from './stadiumlife.js';
 import { makeAthlete } from './jerseys.js';
 
@@ -184,11 +185,11 @@ function start(G, S, gm) {
       if (!p) return; const t = k ? gm.B0 : gm.A0, sd = 9100 + (p.name.length * 37 + k * 11 + (M.key.length % 50));
       try {
         const x = toX(S, k ? 97 : 3) + (k ? 0.95 : -0.95), z = S.cz, g = { type: 'spot', key: 'ground:pl:' + k, x, y: 0.21, z, yaw: k ? -Math.PI / 2 : Math.PI / 2 };
-        const look = t.acad ? uniformLook(t.acad, sd, false, { cap: true, white: true }) : randomLook(sd, { suit: hex(t.col) });
+        const look = t.acad ? svcDress(uniformLook(t.acad, sd, false, { cap: true, white: true }), t.acad === 'naval' ? 'navy' : 'army', [], { white: true }) : randomLook(sd, { suit: hex(t.col) });
         const n = cast.spawn({ id: 'ground:pl:' + k, name: p.name, title: `${t.name}, on court`, role: 'town', seed: sd, look, tie: t.acad ? UNIFORMS[t.acad].tie : 0xf2efe6, x, y: 0.21, z });
         n.noTalk = true; n.doing = `playing for the ${t.name}`; cast.summon(n, g); n.placeAt(g);
         let fig = null;
-        try { fig = makeAthlete(T0, p, sd); fig.group.position.set(x, 0.24, z); fig.group.rotation.y = g.yaw; K.grp.add(fig.group); } catch (e) { console.warn('jersey', e); }
+        try { fig = makeAthlete(t, p, sd); fig.group.position.set(x, 0.24, z); fig.group.rotation.y = g.yaw; K.grp.add(fig.group); } catch (e) { console.warn('jersey', e); }
         R.P[k] = { n, g, fig };
       } catch (e) { console.warn('ground player', e); }
     });

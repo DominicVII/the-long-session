@@ -205,7 +205,9 @@ export function initStadiumLife(G) {
   CA = new CrowdAudio(G);
   G.stadiumLife = { react, spectator, crowdMode, crowdCount, drawScreens, exhibitionFigs, audio: () => CA };
   let last = 0, uiT = 0, scrT = 0, idle = true;
-  (G.tickers ||= []).push(() => {
+  // the frame loop runs its tickers bare, so a fault here is caught here and said once, not left to stop the frame
+  let warned = false;
+  (G.tickers ||= []).push(() => { try {
     const now = performance.now() / 1000, dt = Math.min(0.1, now - (last || now)); last = now;
     const p = G.player?.body?.pos, S = G.city?.stadium; if (!p || !S) return;
     const d = Math.hypot(p.x - S.cx, p.z - S.cz);
@@ -219,6 +221,6 @@ export function initStadiumLife(G) {
     if (CA) { if (!CA.on) CA.setOn(true); CA.setEnergy(CROWD.energy * (1 - Math.min(1, Math.max(0, d - 30) / 200)), CROWD.mode === 'hush'); }
     if (now - uiT > 0.4) { uiT = now; seatedBar(); }
     void dt;
-  });
+  } catch (e) { if (!warned) { warned = true; console.warn('stadium life', e); } } });
 }
 export const stadiumBuilt = () => !!ST;

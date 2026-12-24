@@ -26,6 +26,9 @@ import { fit, IDEO } from './state.js';
 import * as CORPUS from './corpus.js';
 import { seatOccupiedBy } from '../actors/npc.js';
 
+// a bill's cost in guilders; a bill that raises money says so
+const costText = (c) => (c == null || c === '' ? null : typeof c === 'number' ? (c < 0 ? `\u0192${Math.round(-c).toLocaleString('en-US')} a year raised` : `\u0192${Math.round(c).toLocaleString('en-US')}`) : String(c));
+
 export const BODIES = ['committee', 'court', 'senate', 'floor', 'cabinet'];
 export const BODY_NAME = { committee: 'the committee', court: 'the High Court', senate: 'the Senate', floor: 'the House', cabinet: 'the cabinet', exec: 'the cabinet' };
 const BODY_TITLE = { committee: 'The Committee', court: 'The High Court', senate: 'The Senate', floor: 'The House', cabinet: 'The Cabinet', exec: 'The Cabinet' };
@@ -219,7 +222,7 @@ export function snapshot(G, body = null) {
   const att = d.attendance.filter((x) => x.body === body).slice(-4);
   return {
     body, title: BODY_TITLE[body], sitting: sitting(G, body), day: s.day, at: now(G),
-    bill: b ? { title: b.title, no: (() => { try { return CORPUS.codeOf(G.career, b) || billNo(G, b); } catch (e) { return billNo(G, b); } })(), lineage: (() => { try { return CORPUS.lineageLines(G.career, b); } catch (e) { return []; } })(), preamble: b.preamble || '', sponsor: b.sponsor || (b.oversight ? '—' : 'its sponsor'), party: b.party || '', summary: b.why || (b.oversight ? `An oversight hearing on ${b.domain}.` : `A bill on ${b.domain || 'the matter before the body'}${b.cost != null ? `, cost ${b.cost}` : ''}.`), stage: b.stage || (body === 'committee' ? 'committee' : ''), cost: b.cost ?? null, oversight: !!b.oversight } : null,
+    bill: b ? { title: b.title, no: (() => { try { return CORPUS.codeOf(G.career, b) || billNo(G, b); } catch (e) { return billNo(G, b); } })(), lineage: (() => { try { return CORPUS.lineageLines(G.career, b); } catch (e) { return []; } })(), preamble: b.preamble || '', sponsor: b.sponsor || (b.oversight ? '—' : 'its sponsor'), party: b.party || '', summary: b.why || (b.oversight ? `An oversight hearing on ${b.domain}.` : `A bill on ${b.domain || 'the matter before the body'}${costText(b.cost) ? `, cost ${costText(b.cost)}` : ''}.`), stage: b.stage || (body === 'committee' ? 'committee' : ''), cost: b.cost ?? null, oversight: !!b.oversight } : null,
     committee: SIT ? `The Committee on ${SIT.c.t}` : null,
     clauses: clauses.map((c) => ({ ...c, active: c.n - 1 === active })),
     amendments: amendmentsOf(b),

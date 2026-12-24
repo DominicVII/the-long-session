@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { buildCharacter, randomLook } from '../actors/rig.js';
 import { Animator } from '../actors/anim.js';
 import { clamp } from '../util.js';
+import { choices as almaChoices, labelFor as almaLabel } from '../game/alma.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 export const SKINS = [0xf3d9c5, 0xe9c3a3, 0xd9a47c, 0xc08a62, 0xa06a46, 0x7b4f33, 0x5a3825, 0xf0cdb0];
@@ -242,7 +243,7 @@ const AXES = [['econ', 'Labour', 'Free trade'], ['lib', 'Order', 'Liberty'], ['d
 export function openCreator(G, { states = [], creeds = {}, nameFor = null, done } = {}) {
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   const st0 = (states.find((x) => x.n === 'Nieuw Oranje') || states[0] || { n: 'Nieuw Oranje' }).n;
-  const M = { name: nameFor ? nameFor(st0) : '', state: st0, dist: 7, creed: (states.find((x) => x.n === st0)?.creed) || 'kerk', look: fullLook(randomLook((Date.now() % 9999) + 1, { fem: false })), tie: 0x6b3fa0, answers: QUIZ.map(() => null), party: null };
+  const M = { name: nameFor ? nameFor(st0, 0) : '', state: st0, dist: 7, creed: (states.find((x) => x.n === st0)?.creed) || 'kerk', look: fullLook(randomLook((Date.now() % 9999) + 1, { fem: false })), tie: 0x6b3fa0, answers: QUIZ.map(() => null), party: null };
   M.look[11] = 1; M.look[19] = 0;
   const F = frame(); let step = 'look';
   const R = F.right;
@@ -253,16 +254,19 @@ export function openCreator(G, { states = [], creeds = {}, nameFor = null, done 
       const L = M.look, fem = !!L[6], set = (i, x) => { L[i] = x; draw(); };
       R.append(H('div', 'kick', 'Swearing in'), H('h1', null, 'Raise your right hand.'), H('p', 'note', 'Everything after this is between you and them.'));
       const nr = H('div', 'row'); const nm = H('input'); nm.type = 'text'; nm.maxLength = 40; nm.value = M.name; nm.placeholder = 'Your name'; nm.oninput = () => { M.name = nm.value; }; nm.style.width = '240px';
-      const rr = H('button', 'o', 'Another name'); rr.type = 'button'; rr.onclick = () => { if (nameFor) { M.name = nameFor(M.state); draw(); } };
+      const rr = H('button', 'o', 'Another name'); rr.type = 'button'; rr.onclick = () => { if (nameFor) { M.name = M._auto = nameFor(M.state, M.look[6] ? 1 : 0); draw(); } };
       nr.append(H('i', null, 'Name'), nm, rr); R.append(nr);
       const sr = H('div', 'row'); const sel = H('select'); for (const s of states) { const o = H('option', null, s.n); o.value = s.n; if (s.n === M.state) o.selected = true; sel.append(o); }
-      sel.onchange = () => { const old = nameFor && M.name === M._auto; M.state = sel.value; const st = states.find((x) => x.n === M.state); if (st?.creed && creeds[st.creed]) M.creed = st.creed; if (old) M.name = M._auto = nameFor(M.state); draw(); };
+      sel.onchange = () => { const old = nameFor && M.name === M._auto; M.state = sel.value; const st = states.find((x) => x.n === M.state); if (st?.creed && creeds[st.creed]) M.creed = st.creed; if (old) M.name = M._auto = nameFor(M.state, M.look[6] ? 1 : 0); draw(); };
       const di = H('input'); di.type = 'number'; di.min = 1; di.max = Math.max(1, (states.find((x) => x.n === M.state)?.seats) || 14); di.value = M.dist; di.style.width = '64px'; di.oninput = () => { M.dist = clamp(+di.value || 1, 1, +di.max); };
       sr.append(H('i', null, 'Seat'), sel, H('span', 'note', ' district '), di); R.append(sr);
       const stD = states.find((x) => x.n === M.state); if (stD?.note) R.append(H('p', 'note', stD.note));
       const cr = H('div', 'row'); const cs = H('select'); for (const [k, c] of Object.entries(creeds)) { if (k === 'consul') continue; const o = H('option', null, (c.t || c.name || k).replace(/^./, (x) => x.toUpperCase())); o.value = k; if (k === M.creed) o.selected = true; cs.append(o); } cs.onchange = () => { M.creed = cs.value; }; cr.append(H('i', null, 'Faith'), cs); R.append(cr);
+      // where you were schooled: named here, like your faith, and printed in the Directory of the Congress; it stays
+      const ar = H('div', 'row'); const as = H('select'); { const o0 = H('option', null, 'Name your school'); o0.value = ''; if (!M.alma) o0.selected = true; as.append(o0); } for (const S of almaChoices()) { const o = H('option', null, almaLabel(S, M.state)); o.value = S.k; if (S.k === M.alma) o.selected = true; o.title = S.note; as.append(o); } as.onchange = () => { M.alma = as.value || null; draw(); }; ar.append(H('i', null, 'Alma mater'), as); R.append(ar);
+      { const S = almaChoices().find((x) => x.k === M.alma); R.append(H('p', 'note', S ? `${S.note} Once you are sworn in it is printed, and it stays.` : 'Where you came up through. Once you are sworn in it is printed, and it stays.')); }
       const g = H('div', 'grp'); g.append(H('b', null, 'The body'));
-      g.append(opts('Frame', [[0, 'Masculine'], [1, 'Feminine']], fem ? 1 : 0, (x) => { L[6] = x; if (x) { L[10] = 0; L[4] = Math.min(L[4], 1.74); if (L[7] === 2) L[7] = 1; } else { L[4] = Math.max(L[4], 1.66); if (L[7] === 2) L[7] = 1; } draw(); }));
+      g.append(opts('Frame', [[0, 'Masculine'], [1, 'Feminine']], fem ? 1 : 0, (x) => { L[6] = x; if (nameFor && M.name === M._auto) M.name = M._auto = nameFor(M.state, x ? 1 : 0); if (x) { L[10] = 0; L[4] = Math.min(L[4], 1.74); if (L[7] === 2) L[7] = 1; } else { L[4] = Math.max(L[4], 1.66); if (L[7] === 2) L[7] = 1; } draw(); }));
       g.append(swatches('Skin', SKINS, L[0], (x) => set(0, x)));
       g.append(slider('Height', L[4], fem ? 1.5 : 1.6, fem ? 1.8 : 1.96, (x) => { L[4] = +x.toFixed(3); F.st.set(L, { tie: M.tie }); }));
       g.append(slider('Build', L[5], 0.84, 1.24, (x) => { L[5] = +x.toFixed(3); F.st.set(L, { tie: M.tie }); }));
@@ -283,7 +287,7 @@ export function openCreator(G, { states = [], creeds = {}, nameFor = null, done 
       gc.append(swatches(fem ? 'Blouse' : 'Shirt', SHIRTS, L[2], (x) => set(2, x)));
       if (!fem) gc.append(swatches('Tie', TIES, M.tie, (x) => { M.tie = x; draw(); }));
       R.append(gc);
-      R.append(actions([['Back', () => { F.close(); done?.(null); }, 'x'], ['Surprise me', () => { const fem2 = Math.random() < 0.5; M.look = fullLook(randomLook((Date.now() % 99999) + 7, { fem: fem2 })); M.look[11] = pick([0, 1, 2]); M.look[19] = pick([0, 1, 2]); M.tie = pick(TIES)[0]; if (nameFor) M.name = M._auto = nameFor(M.state); draw(); }, 'x'], ['Take the oath', () => { if (!M.name.trim() && nameFor) M.name = nameFor(M.state); step = 'quiz'; draw(); }]]));
+      R.append(actions([['Back', () => { F.close(); done?.(null); }, 'x'], ['Surprise me', () => { const fem2 = Math.random() < 0.5; M.look = fullLook(randomLook((Date.now() % 99999) + 7, { fem: fem2 })); M.look[11] = pick([0, 1, 2]); M.look[19] = pick([0, 1, 2]); M.tie = pick(TIES)[0]; if (nameFor) M.name = M._auto = nameFor(M.state, fem2 ? 1 : 0); draw(); }, 'x'], ['Take the oath', () => { if (!M.name.trim() && nameFor) M.name = nameFor(M.state, M.look[6] ? 1 : 0); step = 'quiz'; draw(); }]]));
     } else if (step === 'quiz') {
       const A = M.answers, cur = A.findIndex((x) => x == null), all = cur < 0, { pos } = posOf(A), n = A.filter((x) => x != null).length;
       const dF = dist(pos, ARCH.FED), dC = dist(pos, ARCH.COM);
@@ -299,7 +303,7 @@ export function openCreator(G, { states = [], creeds = {}, nameFor = null, done 
       R.append(H('p', 'note', AXES.map(([k, lo, hi]) => `${(pos[k] >= 0 ? hi : lo).toLowerCase()} ${Math.abs(pos[k])}`).join(' \u00b7 ')));
       R.append(H('p', null, far ? 'You are a long way from both benches. You can still take a ticket and live with it.' : 'You could take their ticket. You could also take the other one; plenty do, and some of them last longer.'));
       R.append(H('p', 'note', `${M.name}, Representative-elect for ${M.state}, district ${M.dist}.`));
-      const finish = (party) => { F.close(); done?.({ name: M.name.trim(), party, state: M.state, dist: M.dist, creed: M.creed, look: M.look.slice(), tie: M.tie, answers: M.answers.slice(), pos }); };
+      const finish = (party) => { F.close(); done?.({ name: M.name.trim(), party, state: M.state, dist: M.dist, creed: M.creed, alma: M.alma || null, look: M.look.slice(), tie: M.tie, answers: M.answers.slice(), pos }); };
       R.append(actions([['Back', () => { step = 'quiz'; draw(); }, 'x'], ['Take the Federalist ticket', () => finish('FED'), near === 'FED' ? '' : 'x'], ['Take the Commonwealth ticket', () => finish('COM'), near === 'COM' ? '' : 'x']]));
     }
   };

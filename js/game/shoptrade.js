@@ -21,14 +21,21 @@ export const CATALOG = {
   hardware: [['hammer', 'a claw hammer', 5], ['saw', 'a hand saw', 8], ['nails', 'nails', 1], ['paint', 'paint', 6], ['brush', 'a brush', 2], ['rope', 'rope', 3]],
   chemist: [['tonic', 'a tonic', 3], ['lozenges', 'lozenges', 1], ['powders', 'headache powders', 2], ['soap2', 'lavender soap', 2], ['cologne', 'cologne', 6], ['razor', 'a razor', 5]],
   barber: [['cut', 'a haircut', 3], ['shave', 'a shave', 2], ['tonic2', 'hair tonic', 2]],
+  // the town's other trades, with the goods their counters sell (the services, a watch cleaned or a portrait taken, have no shelf)
+  watch: [['pocketw', 'a silver pocket watch', 24], ['wristw', 'a wristwatch on a strap', 30], ['chain', 'a watch chain', 6], ['ring', 'a plain gold ring', 40], ['studs', 'cufflinks and studs', 9]],
+  exchange: [['seedw', 'seed wheat, a bushel', 6], ['oats', 'oats for a horse, a sack', 3], ['coalc', 'coal, a hundredweight', 2]],
+  tavern: [['ale', 'a pint of ale', 1], ['wine', 'a glass of wine', 2], ['bottle', 'a bottle to take home', 5]],
+  fancy: [['toy', 'a tin toy', 3], ['pipe', 'a briar pipe and tobacco', 4], ['flowers', 'a bunch of flowers', 1], ['records', 'a gramophone record', 2], ['frame2', 'a silver photograph frame', 6]],
   bank: [],
 };
 const TRADE_OF = { apples: 'farm', pears: 'farm', plums: 'farm', potatoes: 'farm', onions: 'farm', kale: 'farm', eggs: 'farm', milk: 'farm', cheese: 'farm', beef: 'farm', chops: 'farm', sausage: 'farm', stew: 'farm',
   bread: 'mill', flour: 'mill', pie: 'mill', cake: 'mill', cake2: 'mill', loaf: 'mill', rye: 'mill', rolls: 'mill', tart: 'mill', olie: 'mill', herring: 'fish', pickles: 'farm', coffee: 'ship', tea: 'ship', soup: 'farm',
   candles: 'town', soap: 'town', soap2: 'town', lamp: 'ship', scarf: 'mill', gloves: 'mill', hat: 'mill', shirt: 'mill', tie: 'ship', socks: 'mill', novel: 'print', history: 'print', verse: 'print', newbook: 'print',
   almanac: 'print', map: 'print', paper: 'print', hammer: 'arms', saw: 'arms', nails: 'arms', paint: 'ship', brush: 'town', rope: 'dock', tonic: 'ship', lozenges: 'ship', powders: 'ship', cologne: 'ship', razor: 'arms',
-  cut: 'town', shave: 'town', tonic2: 'ship' };
-const TARGET = (kind) => (kind === 'cafe' ? 30 : kind === 'bakery' ? 24 : kind === 'barber' ? 40 : 14);
+  cut: 'town', shave: 'town', tonic2: 'ship',
+  pocketw: 'works', wristw: 'works', chain: 'works', ring: 'mine', studs: 'works', seedw: 'farm', oats: 'farm', coalc: 'coal', ale: 'mill', wine: 'ship', bottle: 'ship',
+  toy: 'works', pipe: 'ship', flowers: 'farm', records: 'print', frame2: 'works' };
+const TARGET = (kind) => (kind === 'cafe' || kind === 'tavern' ? 30 : kind === 'bakery' ? 24 : kind === 'barber' ? 40 : kind === 'watch' ? 8 : 14);
 const MAXS = (kind) => Math.round(TARGET(kind) * 1.6);
 const LOW = (kind) => Math.ceil(TARGET(kind) * 0.35);
 const r2 = (n) => +(+n).toFixed(2);

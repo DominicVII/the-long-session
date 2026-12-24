@@ -11,6 +11,8 @@ import { randomLook } from '../actors/rig.js';
 import { firstFor } from './names.js';
 import * as THREE from 'three';
 import * as DK from './docket.js';
+import * as CORPUS from './corpus.js';
+import * as NU from './nuance.js';
 import { signTexture } from '../world/furniture.js';
 import { seatOccupiedBy, releaseSeat } from '../actors/npc.js';
 
@@ -91,9 +93,9 @@ function committeeBeats(G, people, k) {
   const where = (n) => n?.p?.state ? `the Member from ${n.p.state}` : 'the Member';
   const B = [];
   B.push(['chair', b.oversight ? `${CT} will come to order. This is an oversight hearing on ${SIT.c.field}. The witness${W ? ', ' + wN + ',' : ''} is under oath.` : `${CT} will come to order. We continue the hearing on the ${b.title}. The witness${W ? ', ' + wN + ',' : ''} is still under oath.`]);
-  B.push(['witness', `Thank you, Chair. The ${b.title} does ${['nothing', 'one thing', 'two things', 'three things', 'four things', 'five things', 'six things'][cl.length] || cl.length + ' things'}. ${cl[0] ? cap(cl[0]) + '. ' : ''}${cl[1] ? cap(cl[1]) + '. ' : ''}The department\u2019s estimate of the cost is ${b.cost ?? 'in my written statement'}.`]);
+  B.push(['witness', `Thank you, Chair. The ${b.title} does ${['nothing', 'one thing', 'two things', 'three things', 'four things', 'five things', 'six things'][cl.length] || cl.length + ' things'}. ${cl[0] ? cap(cl[0]) + '. ' : ''}${cl[1] ? cap(cl[1]) + '. ' : ''}The department\u2019s estimate of the cost is ${NU.costText(b.cost) || 'in my written statement'}.`]);
   // the living corpus: members take up the numbered sections, and the earlier act this bill amends, repeals or extends
-  try { const cb = b.oversight ? [] : CORPUS.debateLines(G, b, r); const mem0 = mem[0], mem1 = mem[1] || mem[0];
+  try { const cb = b.oversight ? [] : CORPUS.debateLines(G.career, b, r); const mem0 = mem[0], mem1 = mem[1] || mem[0];
     if (cb.length) B.push(['chair', 'The Chair recognizes ' + where(mem0) + ' for five minutes.'], ['m0', cb[0]]);
     if (cb.length > 1) B.push([mem1 ? 'm1' : 'm0', cb[cb.length - 1]]);
     if (cb.length > 3) B.push(['m0', cb[2]]);
@@ -104,6 +106,7 @@ function committeeBeats(G, people, k) {
     B.push(['chair', `The committee will also hear ${iw.map((x) => { const w = people[x][0]._iw; return `${w.name}, ${w.role}, for ${IN.nameOf(w.org)}`; }).join('; and ')}.`]);
     for (const x of iw) B.push([x, IN.statement(G, people[x][0]._iw, b)]);
   }
+  const usedN = new Set(), wA = W ? `${W.look?.[6] ? 'Ms.' : 'Mr.'} ${lastName(wN)}` : 'the witness';   // how a member addresses the witness
   for (let i = 0; i < Math.min(3, mem.length || 2); i++) {
     const m = mem[i], v = m ? st(m) : null, hostile = v === 'n' || (v == null && r() < 0.5), key = `m${i}`;
     if (i === 1 && iw.length) {   // the second member takes the interest on the other side of the question
@@ -112,14 +115,29 @@ function committeeBeats(G, people, k) {
       continue;
     }
     B.push(['chair', `The Chair recognizes ${where(m)} for five minutes.`]);
+    // the in-between: members who want the bill, and members who could be brought round, argue the figure, the place and
+    // the terms; the witness says what each change would do
+    const ex = b.oversight ? null : NU.exchange(G, b, m, v || (hostile ? 'n' : 'u'), r, usedN, wA);
+    if (ex && (!hostile || r() < 0.7)) {
+      for (const [w, t] of ex.lines) B.push([w === 'm' ? key : 'witness', t]);
+      const j = mem.findIndex((x, jj) => jj !== i && x && x !== m);
+      if (ex.kind === 'fig' && j >= 0 && r() < 0.75) {   // another member takes the other end of the same figure
+        const oe = NU.otherEnd(G, b, ex, mem[j], m, r, 'Member', usedN);
+        if (oe) { B.push(['chair', `The Chair recognizes ${where(mem[j])}.`]); for (const [w, t] of oe) B.push([w === 'm' ? `m${j}` : w, t]); }
+      }
+      continue;
+    }
     if (hostile) {
-      B.push([key, pick(r, [`${wN}, the third clause \u2014 ${cl[2] || 'the section on the money'} \u2014 who asked for that? Because it was not my county.`, `You say ${b.cost ?? 'a modest sum'}. Your own department said more last spring. Which number do you want on the record?`, `Who in ${m?.p?.state || 'my state'} gets anything from this, ${wN}? Name one town.`, `Why must ${cl[4] ? lc(cl[4]) : 'all of it happen at once'}? What is the hurry?`])]);
+      B.push([key, pick(r, [`${wN}, the third clause \u2014 ${cl[2] || 'the section on the money'} \u2014 who asked for that? Because it was not my county.`, `You say ${NU.costText(b.cost) || 'a modest sum'}. Your own department said more last spring. Which number do you want on the record?`, `Who in ${m?.p?.state || 'my state'} gets anything from this, ${wN}? Name one town.`, `Why must ${cl[4] ? lc(cl[4]) : 'all of it happen at once'}? What is the hurry?`])]);
       B.push(['witness', pick(r, [`It was asked for by ${b.sponsor || 'the sponsor'}, Member, for ${b.town || 'the towns most affected'}. I will not pretend otherwise.`, `The spring figure did not include the sale of the land. With it, the number I gave is the right one.`, `${b.town || 'Port Bridge'}, Member, and the counties around it. I take your point that it is not yours.`, `Because every session it waits, the people it is for wait too.`])]);
       B.push([key, pick(r, ['I yield back, and I am not satisfied.', 'We will see what the count says. I yield back.', 'I have more, Chair, but my time is gone.'])]);
     } else {
-      B.push([key, pick(r, [`${wN}, tell this committee what ${b.why ? 'is happening in ' + (b.town || 'the town') : 'happens if we do nothing'}.`, `Walk us through ${cl[1] ? lc(cl[1]) : 'the second clause'}. Plainly, for the people watching.`, `What would you change in it, if you could change one thing?`])]);
-      B.push(['witness', pick(r, [b.why || 'People are waiting on it, Member. That is the short of it.', `${cap(cl[1] || 'The second clause')}. In plain words: the Republic keeps what it needs and pays its own way.`, `I would phase it over two sessions. But I was not asked to write it, only to answer for it.`])]);
-      B.push([key, 'Thank you. I yield back.']);
+      const ask = NU.asksOf(b, G.career)[0]?.t;
+      const [q, a] = pick(r, [
+        [`${wN}, tell this committee what ${b.why ? 'is happening in ' + (b.town || 'the town') : 'happens if we do nothing'}.`, b.why || 'People are waiting on it, Member. That is the short of it.'],
+        [`If you could change one thing in it, ${wN}, what would it be?`, ask ? `${cap(ask)}. But I was sent to answer for the bill as it is written, not the one I would write.` : 'Nothing I would say in this room, Member. Ask me again when it has run a year.'],
+      ]);
+      B.push([key, q], ['witness', a], [key, 'Thank you. I yield back.']);
     }
   }
   const mine = ['house', 'senate'].includes(s.office) && (G.proceedings?.watching === 'committee' ? G.proceedings.member : G.proceedings?.room === 'committee');
@@ -139,7 +157,7 @@ function debateBeats(G, people, k, house) {
   const mem = people.member || [], parties = G.seed.parties || {};
   const favour = (n) => { const p = n?.p?.party || 'IND', l = fit(p, b.pos || {}) + (p === b.party ? 0.3 : 0) + (rng('fv' + (n?.p?.id ?? 0) + b.id)() - 0.5) * 0.5; return l > 0; };
   const B = [];
-  try { const cb = CORPUS.debateLines(G, b, r).slice(0, 3); cb.forEach((t, j) => { B.push(['chair', chairT + ' recognizes ' + title(mem[j % Math.max(1, mem.length)]) + '.'], ['m' + (j % Math.max(1, mem.length)), t]); }); } catch (e) { console.warn('corpus debate', e); }
+  try { const cb = CORPUS.debateLines(G.career, b, r).slice(0, 3).map((t) => t.replace('this committee must settle', house ? 'this House must settle' : 'this chamber must settle')); cb.forEach((t, j) => { B.push(['chair', chairT + ' recognizes ' + title(mem[j % Math.max(1, mem.length)]) + '.'], ['m' + (j % Math.max(1, mem.length)), t]); }); } catch (e) { console.warn('corpus debate', e); }
   if (k === 0) B.push(['chair', house ? `The House will be in order. The Clerk will report the title of the bill.` : `The Senate will come to order. The clerk will report.`]);
   B.push(['clerk', `${house ? 'A bill' : 'Calendar number ' + (b.id || 1) + ', a bill'} to provide for ${lc(cl[0] || b.domain || 'the matter before us')}, and for other purposes: the ${b.title}.`]);
   for (let i = 0; i < Math.min(4, Math.max(2, mem.length)); i++) {
@@ -151,9 +169,10 @@ function debateBeats(G, people, k, house) {
       `People in ${m?.p?.state || 'my state'} have asked me one thing this session: will the Republic finally do something about ${b.domain || 'it'}. This is the something. I will vote aye.`,
     ]) : pick(r, [
       `I rise in opposition. Nobody doubts the need. But ${lc(cl.find((x) => b.town && x.includes(b.town)) || cl[2] || 'the money section')} is written for ${b.town || 'one town'}, and the rest of us are asked to pay for it.`,
-      `I oppose the bill as written. ${cap(cl[4] || 'Doing it all at once')} is reckless. Do it in three sessions and I will vote for it.`,
-      `${house ? 'Speaker' : 'President'}, the cost is ${b.cost ?? 'unknown'}, and that is the department\u2019s guess. I will vote no, and I would ask my colleagues from ${m?.p?.state || 'the coast'} to do the same.`,
+      `${house ? 'Speaker' : 'President'}, the cost is ${NU.costText(b.cost) || 'unknown'}, and that is the department\u2019s guess. I will vote no, and I would ask my colleagues from ${m?.p?.state || 'the coast'} to do the same.`,
     ])]);
+    // members on both sides say what they would change: the in-between, on the floor
+    if (r() < 0.55) { const t = NU.floorLine(G, b, m, yes, r, house ? 'Speaker' : 'President'); if (t) B[B.length - 1][1] = t; }
     if (r() < 0.4) B.push(['chair', pick(r, [`The ${house ? 'Member' : 'Senator'}\u2019s time has expired.`, `Does the ${house ? 'Member' : 'Senator'} yield?`, 'Without objection.'])]);
   }
   if (!house) B.push(['leader', pick(r, [`I ask unanimous consent that the vote on the ${b.title} occur at ${fmtTime((b.voteHour || 17) * 60 + 60)}, with the time equally divided.`, `I suggest the absence of a quorum.`])]);
@@ -168,7 +187,7 @@ function cabinetBeats(G, people, k) {
   const ev = (s.events || []).filter((e) => e.state !== 'done' && e.state !== 'missed'), desk = (s.desk || [])[0], d = dateOf(s.day, G.seed.clock.year0 || 1812);
   const B = [];
   B.push(['chief', pick(r, [`All right. Three things before the President is free. The count on the ${b.title}, the money, and ${ev[0] ? lc(ev[0].t) : 'the realms'}.`, `Let us go round the table. Keep it short; the vote is at ${fmtTime((b.voteHour || 17) * 60)}.`])]);
-  B.push(['treasury', `Treasury: we stand at ${Math.round(s.money?.treasury ?? 0)} in the account. Bread is ${Number(s.bread || 0).toFixed(2)} in the capital. The ${b.title} costs ${b.cost ?? 'what the department says'}, and ${(b.cost || 0) > 600 ? 'I cannot find it without cutting something else' : 'we can carry it'}.`]);
+  B.push(['treasury', `Treasury: we stand at \u0192${Math.round(s.money?.treasury ?? 0).toLocaleString('en-US')} in the account. Bread is ${Number(s.bread || 0).toFixed(2)} in the capital. The ${b.title} costs ${NU.costText(b.cost) || 'what the department says'}, and ${(b.cost || 0) > 600 ? 'I cannot find it without cutting something else' : 'we can carry it'}.`]);
   B.push(['chief', `And the count?`]);
   B.push(['count', `${c.aye} aye, ${c.no} no, ${c.und} still open. ${c.aye >= c.need ? 'It carries if nobody moves.' : `We need ${c.need - c.aye} more to carry it.`}`]);
   if (desk) B.push(['ag', `Attorney General: the ${desk.title} on the desk is lawful as written, but section ${(desk.clauses || []).findIndex((x) => /right of way|section 6/i.test(x)) + 1 || 6} will be in the High Court within the month if it is signed.`]);
@@ -251,7 +270,7 @@ export function startProceedings(G) {
   const LT = () => G.livetalk;
   const line = (P, part, text) => {
     const n = who(P, part); if (!n) return false;
-    const say = (t) => { n.speak?.(Math.min(6, 1 + t.length * 0.045)); bus.emit('bark', { npc: n, name: n.p?.name || n.name, text: t, why: 'work' }); S.heard.push(`${n.p?.name || n.name}: ${t}`); if (S.heard.length > 6) S.heard.shift(); S.next = performance.now() + 1600 + t.length * 58; };
+    const say = (t) => { n.speak?.(Math.min(6, 1 + t.length * 0.045)); bus.emit('bark', { npc: n, name: n.p?.name || n.name, text: t, why: 'work' }); S.heard.push(`${n.p?.name || n.name}: ${t}`); if (S.heard.length > 6) S.heard.shift(); S.next = performance.now() + 1000 + t.length * 40; };
     // in their own words when the model is free, but held to the beat
     const L = LT();
     if (L?.up && !L.busy && n.p && Math.random() < 0.5) {
@@ -265,6 +284,8 @@ export function startProceedings(G) {
     if (!G.ready || !G.player || G.talking || G.ui?.busy || S.paused) return;
     const P0 = G.player.body?.pos; if (!P0) return;
     const room = G.B?.roomAt(P0.x, P0.y + 0.6, P0.z)?.key || null;
+    // the hearing room is every committee's: its name is whichever committee is sitting in it
+    if (room === 'committee') { const R = G.B.roomAt(P0.x, P0.y + 0.6, P0.z), C0 = CM.now(G), nm = C0 ? `The Committee on ${C0.c.t}` : 'The Committee Hearing Room'; if (R && R.name !== nm) R.name = nm; }
     // the parts for the people in every sitting room, so that if you speak to one, they answer from their work
     for (const n of G.cast?.list || []) { const rk = n.roomKey; n._work = rk && SIT[rk] && sitting(G, rk) && (n.role !== 'worker' || n.workRoom) ? (BUILD_ABOUT[rk] || null) : null; }
     try { tidyCommittee(G); tidySeats(G); } catch (e) { console.warn('tidy', e); }
@@ -276,6 +297,7 @@ export function startProceedings(G) {
     }
     if (!room || !BUILD[room] || !sitting(G, room)) { S.beats = null; return; }
     if (performance.now() < S.next) return;
+    if (G.voices?.on && G.voices?.ok && window.speechSynthesis?.speaking && (G.voices._q || 0) > 1) return;   // the last speaker is still being heard
     const P = castOf(G, room);
     if (!S.beats || S.i >= S.beats.length) {
       if (S.beats) S.k++;
@@ -293,6 +315,8 @@ export function startProceedings(G) {
   bus.on('newday', prime); setTimeout(prime, 3000);
 }
 const BUILD_ABOUT = {};
+// for tests and the console: the beats a room would sit through now, without walking in
+export const _beats = (G, room, k = 0) => (BUILD[room] ? BUILD[room](G, castOf(G, room), k) : null);
 export function workOf(room) { return BUILD_ABOUT[room] || null; }
 
 // ------------------------------------------------------------------ the rooms full: every seat taken while a room sits
@@ -389,13 +413,14 @@ async function yourTime2(G, P) {
   const C = G.career, s = C.s, b = s.bill || {}, ui = G.ui, W = P.witness?.[0], chair = P.chair?.[0];
   const wN = W ? (W.p?.name || W.name) : 'The witness', A = s.office === 'senate' ? 'Senator' : 'Member';
   const Q = [
-    ['What does it cost, and who pays?', () => `About ${b.cost ?? 'what the department says'}, ${A}. ${b.stakes === 'landmark' ? 'It is not small. The counties pay first.' : 'The treasury can bear it.'}`, 0.5, 'cost'],
+    ['What does it cost, and who pays?', () => `About ${NU.costText(b.cost) || 'what the department says'}, ${A}. ${b.stakes === 'landmark' ? 'It is not small. The counties pay first.' : 'The treasury can bear it.'}`, 0.5, 'cost'],
     [`What does it do for ${s.officeState || 'my state'}?`, () => `For ${s.officeState || 'your state'}? ${fit(G.seed.you.party, b.pos || {}) > 0 ? 'More than for most, honestly.' : 'Less than you would like. I will not pretend.'}`, 1, 'home'],
     [`Isn\u2019t the third clause a giveaway?`, () => `${(b.clauses || [])[2] ? cap(b.clauses[2]) + ' was' : 'That clause was'} written by people who wanted it, ${A}. Not by me.`, 1.2, 'hostile'],
     ['Who asked for this bill?', () => `${b.sponsor || 'Its sponsor'} did, ${A}${b.town ? ', for ' + b.town : ''}.`, 0.3, 'who'],
     ['Would you stake your name on it?', () => `I am here under oath, ${A}. That is my name on the record.`, 0.8, 'name'],
     ['What happens if we do nothing?', () => b.why || 'It gets worse, slowly, and then all at once.', 0.6, 'nothing'],
   ];
+  try { Q.splice(1, 0, ...NU.playerQuestions(G, b, A)); } catch (e) { console.warn('nuance', e); }
   const IWs = [P.iw0?.[0], P.iw1?.[0]].filter((n) => n?._iw);
   for (const n of IWs) { const w = n._iw; Q.push([`To ${w.name}, for ${IN.nameOf(w.org)}: ${w.side > 0 ? 'what is in this bill for your members?' : 'who is paying for you to be here?'}`, () => IN.answerYou(G, w, b, A), w.side > 0 ? 0.5 : 0.8, 'iw' + w.side, n]); }
   const used = new Set(); let tone = 0;

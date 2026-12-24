@@ -256,10 +256,16 @@ export function poolLine(P) {
   const a = P.sides[0], mv = impliedOf(P, a) - (P.p0?.[a] ?? 0.5);
   return `Pool ${fmt(LIQ + poolTotal(P))} \u00b7 ${bettorsOf(P)} bettors \u00b7 ${parts.join(' / ')}${Math.abs(mv) >= 0.005 ? ` \u00b7 line moved ${fmtMove(mv)} on ${P.names?.[a] || a}` : ''}`;
 }
+// the wire is the news: it speaks of the Member in the third person, and in whole guilders
+function onWire(G, t) {
+  const nm = G.seed?.you?.name || 'the Member';
+  return String(t).replace(/\byour race\b/g, `${nm}\u2019s race`).replace(/\bYou win\b/g, `${nm} wins`).replace(/\bYou lose\b/g, `${nm} loses`).replace(/\bthe polls give you\b/g, `the polls give ${nm}`)
+    .replace(/\u0192([\d,]+(?:\.\d+)?)/g, (m, n) => '\u0192' + Math.round(+n.replace(/,/g, '')).toLocaleString('en-US'));
+}
 function note(G, P, mk, text, big) {
   const s = G.career.s, B = book(G);
   (B.tape ||= []).unshift({ d: s.day, t: `${mk?.title || P.title}: ${text}` }); if (B.tape.length > 30) B.tape.length = 30;
-  if (big) { try { G.career.wire?.(`The book: ${mk?.title || P.title}. ${text}`, 'The Exchange Circular'); } catch (e) { } }
+  if (big) { try { G.career.wire?.(onWire(G, `The book: ${mk?.title || P.title}. ${text}`), 'The Exchange Circular'); } catch (e) { } }
 }
 function tapeEl(G) {
   const B = book(G), box = el('div');

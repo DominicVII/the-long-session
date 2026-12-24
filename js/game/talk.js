@@ -9,6 +9,7 @@ const oddsWord = (p) => p >= 0.7 ? 'likely' : p >= 0.5 ? 'fair odds' : p >= 0.32
 const shortBill = (b) => b.domain === 'public land' ? 'the land bill' : `the ${(b.domain || 'bill').replace(/^the /, '')} bill`;
 import * as PS from './psyche.js';
 import * as PE from './peoples.js';
+import * as AL from './alma.js';
 import * as CR from './craft.js';
 export { shortBill };
 
@@ -43,7 +44,8 @@ export async function talkTo(G, n, opt = {}) {
   camRig.setMode('talk', 0.6);
   }
   bus.emit('talk', n);
-  try { await converse(G, n); }
+  let next = null;
+  try { next = await converse(G, n); }
   catch (e) { console.error(e); }
   finally {
     ui.endTalk(); n.hold(false);
@@ -51,6 +53,7 @@ export async function talkTo(G, n, opt = {}) {
     else { player.state = 'walk'; player.talkTo = null; camRig.setMode(camRig._resume || 'third', 0.6); }
     G.talking = null; bus.emit('talk-end', n);
   }
+  if (next === 'counter' && G.inShop) { try { const m = await import('../world/shopinterior.js'); await m.counterScene(G); } catch (e) { console.warn(e); } }
 }
 
 // one line from them, with the mouth going
@@ -79,6 +82,7 @@ async function converse(G, n) {
   let line = met ? `${met} ${PE.opener(n.realm, G.address || 'sir')}` : (feel && feel.attend < -0.2 && inner ? `(${inner}.) ` : '').replace(/\.\.\) /, '.) ') + (back || greeting(G, n));
   if (G.inShop) { try { const SI = await import('../world/shopinterior.js'); const sl = SI.shopTalkLine(G, n); if (sl) line = sl; const cx = SI.shopTalkCtx(G, n); if (cx) n._ctx = n._ctx || cx; } catch (e) { } }
   // how they meet you this minute: their body, their mood, what is between you, and sometimes a question of their own
+  if (!met && !n.realm) { try { const al = AL.greet(G, n); if (al) line = line + ' ' + al; } catch (e) { } }
   const ps = PS.open(G, n); if (ps.pre) line = line + ' ' + ps.pre; let testQ = ps.test; if (testQ) line += ' ' + testQ; let recs = null;
   // the things they like to talk about, and the ones you have already asked about in this conversation
   const topics = topicsFor(G, n), asked = new Set(); logTalk(G, n, null, null);
@@ -138,7 +142,7 @@ async function converse(G, n) {
     if (k === 'answer') { youSaid = `You: ${ch[i].t}`; line = speak(n, PS.testReply(G, n, ch[i].a)); continue; }
     if (k === 'shoptalk') {
       const SI = await import('../world/shopinterior.js');
-      if (ch[i].q === 'buy') { ui.endTalk(); n.hold(false); const m = await import('../world/shopinterior.js'); G.talking = null; player.state = 'walk'; player.talkTo = null; camRig.setMode(camRig._resume || 'third', 0.6); await m.counterScene(G); return; }
+      if (ch[i].q === 'buy') return 'counter';   // talkTo ends the talk as it ends every talk, then opens the counter
       line = speak(n, SI.shopTalkAnswer(G, n, ch[i].q)); continue;
     }
     if (k === 'bye') { const bye = farewell(n); speak(n, bye); ui.say({ name, role, rel: header(), line: bye, choices: [] }); await waitShort(G, 900); return; }

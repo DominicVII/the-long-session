@@ -4,19 +4,24 @@ import { bus, sleep } from '../util.js';
 import { isOriginalSave } from './seed.js';
 
 const LS = 'onu-next:save';
-const LSW = 'onu-next:world', BUNDLED = 'o|541|Dominic Z. Taylor';
+const LSW = 'onu-next:world';
 const VERSION = 1;
+// IndexedDB beside localStorage: a long career outgrows localStorage's 5 MB, and IndexedDB has room for it.
+// One connection, opened when first wanted and kept; if it fails, the next call tries again.
 const IDB_NAME = 'onu-next-idb', IDB_STORE = 'kv';
+let _idb = null;
 function idbOpen() {
-  return new Promise((res, rej) => {
+  if (_idb) return _idb;
+  _idb = new Promise((res) => {
     try {
       if (typeof indexedDB === 'undefined') return res(null);
       const req = indexedDB.open(IDB_NAME, 1);
       req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE); };
-      req.onsuccess = () => res(req.result);
+      req.onsuccess = () => { const db = req.result; db.onversionchange = () => { try { db.close(); } catch (e) { /* */ } _idb = null; }; db.onclose = () => { _idb = null; }; res(db); };
       req.onerror = () => res(null);
     } catch (e) { res(null); }
-  });
+  }).then((db) => { if (!db) _idb = null; return db; });
+  return _idb;
 }
 async function idbGet(key) {
   const db = await idbOpen(); if (!db) return null;
@@ -26,7 +31,7 @@ async function idbGet(key) {
       const req = tx.objectStore(IDB_STORE).get(key);
       req.onsuccess = () => res(req.result ?? null);
       req.onerror = () => res(null);
-    } catch (e) { res(null); }
+    } catch (e) { _idb = null; res(null); }
   });
 }
 async function idbSet(key, val) {
@@ -37,7 +42,7 @@ async function idbSet(key, val) {
       tx.objectStore(IDB_STORE).put(val, key);
       tx.oncomplete = () => res(true);
       tx.onerror = () => res(false);
-    } catch (e) { res(false); }
+    } catch (e) { _idb = null; res(false); }
   });
 }
 async function idbDel(key) {
@@ -48,25 +53,26 @@ async function idbDel(key) {
       tx.objectStore(IDB_STORE).delete(key);
       tx.oncomplete = () => res(true);
       tx.onerror = () => res(false);
-    } catch (e) { res(false); }
+    } catch (e) { _idb = null; res(false); }
   });
 }
+// localStorage when it has room; when the quota is hit, a slimmed copy (without the heavy nets that are rebuilt),
+// marked as slim so the full copy in IndexedDB is preferred when both are there
 function tryLsSet(key, snap, json) {
   try { localStorage.setItem(key, json); return true; } catch (e) {
-    // localStorage 5MB quota hit on long careers: store a slimmed fallback (without heavy regenerable nets)
     try {
       const slim = JSON.parse(json);
       if (slim?.career) { delete slim.career.minds; delete slim.career.talkLog; }
+      slim.slim = true;
       localStorage.setItem(key, JSON.stringify(slim));
       return true;
     } catch (e2) {
-      // Remove stale older copy so it can never shadow the newer IndexedDB save
-      try { localStorage.removeItem(key); } catch (e3) {}
+      // take the older copy away, so it can never shadow the newer one in IndexedDB
+      try { localStorage.removeItem(key); } catch (e3) { /* */ }
       return false;
     }
   }
 }
-
 const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 const caps = (name) => (window.claude?.use ? window.claude.use(name) : Promise.resolve(null));
 // the download permission is asked for once, at load, so it is ready by the time you press the button
@@ -105,9 +111,10 @@ export class Saver {
     let fromDb = null;
     try { fromDb = await timeout(acct, cands.length ? 6000 : 10000); } catch (e) { acct.then((v) => this.late(v)); }
     if (valid(fromDb)) cands.push(fromDb);
-    cands.sort((a, b) => (b.at || 0) - (a.at || 0));
+    cands.sort((a, b) => ((b.at || 0) - (a.at || 0)) || ((a.slim ? 1 : 0) - (b.slim ? 1 : 0)));   // the newest; of two the same age, the whole one
     // a term belongs to the world it was played in
-    const best = cands.find((v) => (v.world || BUNDLED) === (this.worldKey || BUNDLED)) || null;
+    // (a term saved before worlds were named was played in the bundled one)
+    const B0 = this.bundledKey || null, best = cands.find((v) => (v.world || B0) === (this.worldKey || B0)) || null;
     if (best && fromDb && best === fromDb) this.lastDb = careerKey(fromDb);
     return best;
   }
@@ -182,7 +189,7 @@ export class Saver {
     trim(s);
     const p = G.inShop?.out || G.player?.body?.pos, car = G.car;   // inside a shop, you are saved at its door
     return {
-      v: VERSION, at: Date.now(), game: 'onu-next', world: this.worldKey || BUNDLED, day: s.day, minute: G.clock?.minute ?? s.minute,
+      v: VERSION, at: Date.now(), game: 'onu-next', world: this.worldKey || this.bundledKey || null, day: s.day, minute: G.clock?.minute ?? s.minute,
       career: { ...s, minute: G.clock?.minute ?? s.minute },
       player: p ? { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +((G.inShop ? G.inShop.out.yaw : G.player.yaw) || 0).toFixed(3), drive: !!car?.driving } : null,
       car: car ? { x: +car.body.pos.x.toFixed(2), y: +car.body.pos.y.toFixed(2), z: +car.body.pos.z.toFixed(2), yaw: +car.yaw.toFixed(3) } : null,

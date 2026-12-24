@@ -118,7 +118,7 @@ export function recordTreasuryGift(G, donor, amount, opt = {}) {
   const after = rankedRoll(G), topAfter = after[0]?.name || null, rank = after.find((x) => keyOf(x.name) === k)?.rank;
   B.top = topAfter;
   const major = a >= 500;
-  const who = isPlayer ? d.name : d.name;
+  const who = d.name;
   if (!opt.quiet) {
     if (isPlayer) C.log(`You gave ${fmt(a)} from your own purse to the state treasury.`, 'money');
     if (major || isPlayer) C.wire(`${who}${d.role && !isPlayer ? ', ' + d.role + ',' : ''} gives ${fmt(a)} to the state treasury${rank === 1 ? ' and stands first among its benefactors' : rank ? `, now #${rank} on the benefactors' roll` : ''}`, 'The Capitol Ledger');
@@ -192,8 +192,9 @@ export function benefactorTalk(G, n) {
   const top = L[0], you = G.seed.you.name, mine = L.find((d) => keyOf(d.name) === keyOf(you));
   const them = n?.p?.name && L.find((d) => keyOf(d.name) === keyOf(n.p.name));
   const recentMine = (s.benefactors.log || []).filter((x) => keyOf(x.name) === keyOf(you) && s.day - x.d <= 7);
-  const parts = [`The biggest benefactor of the treasury is ${top.name}${top.role ? ' (' + top.role + ')' : ''}, who has given ${fmt(top.total)} in all.`];
-  if (them && keyOf(them.name) !== keyOf(top.name)) parts.push(`I have given ${fmt(them.total)} myself; I stand #${them.rank} on the roll.`);
+  const themTop = them && keyOf(them.name) === keyOf(top.name);
+  const parts = [themTop ? `I head the treasury's roll of benefactors myself: ${fmt(top.total)} given in all.` : `The biggest benefactor of the treasury is ${top.name}${top.role ? ' (' + top.role + ')' : ''}, who has given ${fmt(top.total)} in all.`];
+  if (them && !themTop) parts.push(`I have given ${fmt(them.total)} myself; I stand #${them.rank} on the roll.`);
   if (mine) {
     if (keyOf(top.name) === keyOf(you)) parts.push(`That is you. People notice who keeps the state standing.`);
     else parts.push(`You stand #${mine.rank}, with ${fmt(mine.total)} given.`);
@@ -202,9 +203,19 @@ export function benefactorTalk(G, n) {
   return parts.join(' ');
 }
 
-// a line for the minds of the people you speak to (live talk)
+// a line for the minds of the people you speak to (live talk). There "you" is the person speaking, so the one in front
+// of them is named, never addressed: the spoken line above would have them read your rank on the roll as their own.
 export function benefactorBrief(G) {
-  const t = benefactorTalk(G, null); return t ? 'The treasury roll: ' + t : '';
+  const s = G.career.s; if (!s.benefactors) return '';
+  const L = rankedRoll(G); if (!L.length) return '';
+  const top = L[0], you = G.seed.you.name, mine = L.find((d) => keyOf(d.name) === keyOf(you));
+  const week = (s.benefactors.log || []).filter((x) => keyOf(x.name) === keyOf(you) && s.day - x.d <= 7).reduce((a, x) => a + x.a, 0);
+  const parts = [`The treasury roll: its biggest benefactor is ${top.name}${top.role ? ' (' + top.role + ')' : ''}, with ${fmt(top.total)} given in all.`];
+  if (!mine) parts.push(`${you} has not given to the treasury.`);
+  else if (keyOf(top.name) === keyOf(you)) parts.push(`That is ${you}, the person in front of you.`);
+  else parts.push(`${you} stands #${mine.rank} on it, with ${fmt(mine.total)} given.`);
+  if (week) parts.push(`The papers had ${you} giving ${fmt(week)} this week.`);
+  return parts.join(' ');
 }
 
 // ---------------------------------------------------------------- the Purse sheet: giving, and the roll
