@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { buildCharacter, randomLook } from '../actors/rig.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildStadium } from '../world/stadium.js';
-import { makeAthlete } from './jerseys.js';
+import { makeAthlete, kitFor, bindCustomKits, saveCustomKit } from './jerseys.js';
 import { CrowdAudio } from './crowdaudio.js';
 import { rng } from '../util.js';
 
@@ -454,7 +454,10 @@ function ui() {
   const showBtn = document.createElement('button'); showBtn.textContent = '⭐ Players'; showBtn.title = 'Official Jersey & Player Showcase';
   showBtn.style.cssText = 'background:rgba(251,191,36,.24);color:#fde68a;border:1px solid rgba(251,191,36,.6);border-radius:4px;padding:4px 9px;font-size:11px;cursor:pointer;font-weight:700;';
   showBtn.onclick = () => openPlayerShowcase(G);
-  bar.append(adBtn, refBtn, showBtn, xHint);
+  const jeBtn = document.createElement('button'); jeBtn.textContent = '🎨 Jerseys'; jeBtn.title = 'Owner Team & Jersey Editor';
+  jeBtn.style.cssText = showBtn.style.cssText;
+  jeBtn.onclick = () => openJerseyEditorModal(G);
+  bar.append(adBtn, refBtn, showBtn, jeBtn, xHint);
   document.body.append(bar);
   window.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || '';
@@ -589,6 +592,67 @@ export function initStadiumLife(G) {
 }
 export const stadiumBuilt = () => !!ST;
 
+
+
+function openJerseyEditorModal(G) {
+  bindCustomKits(G?.world || G0?.world);
+  const teams = (G?.league?.teams || G0?.league?.teams || []);
+  let m = document.getElementById('jerseyeditmodal');
+  if (!m) {
+    m = document.createElement('div'); m.id = 'jerseyeditmodal';
+    m.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:266;width:min(560px,94vw);max-height:86vh;overflow:auto;background:rgba(12,15,22,.97);color:#f3ead8;border:1px solid rgba(212,175,55,.72);border-radius:10px;padding:16px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 20px 52px rgba(0,0,0,.74);';
+    document.body.appendChild(m);
+  }
+  let selIdx = 0;
+  const render = () => {
+    const team = teams[selIdx] || { id: 'kings', name: 'Nieuw Oranje Kings' };
+    const k = kitFor(team);
+    m.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div style="font:700 16px Georgia,serif;color:#f4c65d">Owner Team &amp; Jersey Editor</div>
+        <button id="jeclose" style="background:transparent;color:#ccc;border:1px solid rgba(255,255,255,.25);border-radius:4px;padding:2px 8px;cursor:pointer">✕</button>
+      </div>
+      <div style="font-size:12px;opacity:.82;margin-bottom:10px;">Edit your team's colors, jersey pattern, shorts, name, and chest wordmark. Updates apply live to the 3D court players and the Player Showcase.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
+        <label style="font-size:12px;">Team<select id="jeteam" style="width:100%;margin-top:4px;padding:6px;background:#1a202c;color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:5px;">
+          ${teams.map((t, i) => `<option value="${i}" ${i === selIdx ? 'selected' : ''}>${t.name}</option>`).join('')}
+        </select></label>
+        <label style="font-size:12px;">Team Name<input id="jename" value="${(k.name || team.name || '').replace(/"/g, '&quot;')}" style="width:100%;margin-top:4px;padding:6px;background:#1a202c;color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:5px;"></label>
+        <label style="font-size:12px;">Primary Color<input id="jebase" type="color" value="${k.base || '#e8721c'}" style="width:100%;height:34px;margin-top:4px;background:transparent;border:0;cursor:pointer;"></label>
+        <label style="font-size:12px;">Secondary Color<input id="jesec" type="color" value="${k.second || '#14161c'}" style="width:100%;height:34px;margin-top:4px;background:transparent;border:0;cursor:pointer;"></label>
+        <label style="font-size:12px;">Trim &amp; Numbers<input id="jetrim" type="color" value="${k.trim || '#d4af37'}" style="width:100%;height:34px;margin-top:4px;background:transparent;border:0;cursor:pointer;"></label>
+        <label style="font-size:12px;">Shorts Color<input id="jeshorts" type="color" value="${k.shorts || '#14161c'}" style="width:100%;height:34px;margin-top:4px;background:transparent;border:0;cursor:pointer;"></label>
+        <label style="font-size:12px;">Jersey Pattern<select id="jepat" style="width:100%;margin-top:4px;padding:6px;background:#1a202c;color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:5px;">
+          ${['sleeves','stripes','sash','hoop','halves','admiral5'].map(p => `<option value="${p}" ${(k.pattern || 'sleeves') === p ? 'selected' : ''}>${p}</option>`).join('')}
+        </select></label>
+        <label style="font-size:12px;">Chest Wordmark<input id="jeshort" maxlength="10" value="${(k.short || 'KINGS').replace(/"/g, '&quot;')}" style="width:100%;margin-top:4px;padding:6px;background:#1a202c;color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:5px;"></label>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+        <button id="jesave" style="background:#d4af37;color:#111;border:0;border-radius:5px;padding:7px 14px;cursor:pointer;font-weight:700;">Save &amp; Apply Live</button>
+      </div>`;
+    m.querySelector('#jeclose').onclick = () => m.remove();
+    m.querySelector('#jeteam').onchange = (e) => { selIdx = Number(e.target.value) || 0; render(); };
+    m.querySelector('#jesave').onclick = () => {
+      const patch = {
+        name: m.querySelector('#jename').value.trim() || team.name,
+        base: m.querySelector('#jebase').value,
+        second: m.querySelector('#jesec').value,
+        trim: m.querySelector('#jetrim').value,
+        shorts: m.querySelector('#jeshorts').value,
+        pattern: m.querySelector('#jepat').value,
+        short: m.querySelector('#jeshort').value.trim().toUpperCase() || 'KINGS',
+      };
+      const key = String(team?.id ?? team?.key ?? team?.name ?? '').toLowerCase();
+      saveCustomKit(key, patch);
+      if (patch.name && team) team.name = patch.name;
+      for (const f of EX.figs) {
+        if (f.team === team && f.refreshKit) f.refreshKit(kitFor(team));
+      }
+      (G?.ui || G0?.ui)?.toast?.(`Updated ${patch.name} jerseys live!`, 'gold', 3000);
+      m.remove();
+    };
+  };
+  render();
+}
 
 function openPlayerShowcase(G) {
   let modal = document.getElementById('playershowcase-modal');

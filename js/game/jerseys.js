@@ -10,17 +10,35 @@ const hexs = (c) => (typeof c === 'string' ? c : '#' + (c ?? 0x888888).toString(
 const lum = (c) => { const n = parseInt(hexs(c).slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
 const KIT_CACHE = new Map();
 
-export function kitFor(team) {
-  if (team?.acad === 'college') return { key: 'acad:college', base: '#8c1d2c', second: '#2b2f36', trim: '#d4af37', pattern: 'hoop', name: 'Military College Generals', short: 'GENERALS', shorts: '#24272c', socks: '#8c1d2c', stars: 4 };
-  if (team?.acad === 'naval') return { key: 'acad:naval', base: '#0c172c', second: '#d4af37', trim: '#f7f3e8', pattern: 'admiral5', name: 'Naval Academy Admirals', short: 'ADMIRALS', shorts: '#0c172c', socks: '#0c172c', stars: 5 };
-  if (team?.acad === 'airforce') return { key: 'acad:airforce', base: '#1c3f6e', second: '#c4ccd6', trim: '#d4af37', pattern: 'sash', name: 'Air Force Academy Bombers', short: 'BOMBERS', shorts: '#162f52', socks: '#1c3f6e', wings: true };
-  if (team?.st === 'Nieuw Oranje' || /Kings$/.test(team?.name || '')) return { key: 'league:kings', base: '#e8721c', second: '#14161c', trim: '#d4af37', pattern: 'sleeves', name: 'Nieuw Oranje Kings', short: 'KINGS', shorts: '#14161c', socks: '#e8721c', crown: true };
-  const id = (team?.id ?? 0) | 0, pats = ['stripes', 'sash', 'hoop', 'sleeves', 'halves'];
-  if (team?.st) { const I = teamIdentity(team.st), [base, second, trim] = I.cols; return { key: 'league:' + I.st, base, second, trim, pattern: pats[id % pats.length], name: I.st + ' ' + I.nick, short: I.nick.toUpperCase(), shorts: id % 3 === 0 ? second : base, socks: base }; }
-  const base = hexs(team?.col), second = lum(base) > 0.62 ? '#1d2330' : '#f3efe4', trim = id % 2 ? '#d4af37' : second;
-  return { key: 'league:' + id, base, second, trim, pattern: pats[id % pats.length], name: team?.name || 'League', short: (team?.name || 'LEAGUE').split(' ').pop().toUpperCase(), shorts: id % 3 === 0 ? second : base, socks: base };
+let _customKitsRef = {};
+export function bindCustomKits(world) {
+  if (world) { world.customKits ||= {}; _customKitsRef = world.customKits; }
+  return _customKitsRef;
 }
-
+export function saveCustomKit(teamId, patch) {
+  const id = String(teamId || '').toLowerCase();
+  if (!id) return null;
+  _customKitsRef[id] = Object.assign({}, _customKitsRef[id] || {}, patch || {});
+  return _customKitsRef[id];
+}
+function _applyCustom(team, kit) {
+  const id = String(team?.id ?? team?.key ?? team?.name ?? '').toLowerCase();
+  const ov = _customKitsRef[id];
+  return ov ? { ...kit, ...ov, key: kit.key + ':custom:' + JSON.stringify(ov) } : kit;
+}
+export function kitFor(team) {
+  let kit;
+  if (team?.acad === 'college') kit = { key: 'acad:college', base: '#8c1d2c', second: '#2b2f36', trim: '#d4af37', pattern: 'hoop', name: 'Military College Generals', short: 'GENERALS', shorts: '#24272c', socks: '#8c1d2c', stars: 4 };
+  else if (team?.acad === 'naval') kit = { key: 'acad:naval', base: '#0c172c', second: '#d4af37', trim: '#f7f3e8', pattern: 'admiral5', name: 'Naval Academy Admirals', short: 'ADMIRALS', shorts: '#0c172c', socks: '#0c172c', stars: 5 };
+  else if (team?.acad === 'airforce') kit = { key: 'acad:airforce', base: '#1c3f6e', second: '#c4ccd6', trim: '#d4af37', pattern: 'sash', name: 'Air Force Academy Bombers', short: 'BOMBERS', shorts: '#162f52', socks: '#1c3f6e', wings: true };
+  else if (team?.st === 'Nieuw Oranje' || /Kings$/.test(team?.name || '')) kit = { key: 'league:kings', base: '#e8721c', second: '#14161c', trim: '#d4af37', pattern: 'sleeves', name: 'Nieuw Oranje Kings', short: 'KINGS', shorts: '#14161c', socks: '#e8721c', crown: true };
+  else {
+    const id = (team?.id ?? 0) | 0, pats = ['stripes', 'sash', 'hoop', 'sleeves', 'halves'];
+    if (team?.st) { const I = teamIdentity(team.st), [base, second, trim] = I.cols; kit = { key: 'league:' + I.st, base, second, trim, pattern: pats[id % pats.length], name: I.st + ' ' + I.nick, short: I.nick.toUpperCase(), shorts: id % 3 === 0 ? second : base, socks: base }; }
+    else { const base = hexs(team?.col), second = lum(base) > 0.62 ? '#1d2330' : '#f3efe4', trim = id % 2 ? '#d4af37' : second; kit = { key: 'league:' + id, base, second, trim, pattern: pats[id % pats.length], name: team?.name || 'League', short: (team?.name || 'LEAGUE').split(' ').pop().toUpperCase(), shorts: id % 3 === 0 ? second : base, socks: base }; }
+  }
+  return _applyCustom(team, kit);
+}
 function weave(x, w, h) { for (let y = 0; y < h; y += 3) for (let xx = (y / 3) % 2 ? 0 : 1; xx < w; xx += 3) { x.fillStyle = 'rgba(255,255,255,.045)'; x.fillRect(xx, y, 1.5, 1.5); x.fillStyle = 'rgba(0,0,0,.05)'; x.fillRect(xx + 1.5, y + 1.5, 1.5, 1.5); } }
 function crest(x, cx, cy, s, kit) {
   if (kit.stars === 5) {
@@ -137,39 +155,68 @@ export function makeAthlete(team, player, seed = 1) {
   // dress the underlying normal human rig in team colours (jersey base + shorts) so limbs, hands, neck & head look 100% normal
   look[1] = hexNum(kit.base);
   look[2] = hexNum(kit.base);
-  look[11] = 5; // shirt_sleeves (clean athletic silhouette, no tie/lapels)
+  look[11] = 5; // shirt_sleeves
+  look[12] = hexNum(kit.base);
+  look[13] = hexNum(kit.second || kit.base);
   look[20] = hexNum(kit.shorts);
   look[22] = 0; // no hat
   look[29] = 0; // civilian athletic body
   const rig = buildCharacter(look, { detail: 0 });
   g.add(rig.mesh);
 
-  // fitted showcase jersey shell draped cleanly over the normal human torso (front crest + number, back nameplate + big number)
-  const jerseyMat = new THREE.MeshStandardMaterial({ map: jerseyTexture(kit, player?.name, num), roughness: 0.72, polygonOffset: true, polygonOffsetFactor: -1 });
-  const torsoGeo = new THREE.CylinderGeometry(0.205, 0.175, 0.54, 28, 1, true);
+  // Refitted showcase jersey shell hugged cleanly to the buildCharacter torso (front crest + number, back nameplate + big number)
+  const jerseyMat = new THREE.MeshStandardMaterial({ map: jerseyTexture(kit, player?.name, num), roughness: 0.68, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide });
+  const torsoGeo = new THREE.CylinderGeometry(0.172, 0.148, 0.43, 28, 1, true);
   torsoGeo.rotateY(-Math.PI / 2);
   const jerseyShell = new THREE.Mesh(torsoGeo, jerseyMat);
-  jerseyShell.position.set(0, 0.12, 0.005);
-  jerseyShell.scale.set(1.06, 1.0, 0.78);
+  jerseyShell.position.set(0, 0.24, 0.006);
+  jerseyShell.scale.set(1.06, 1.0, 0.74);
   jerseyShell.castShadow = true; jerseyShell.receiveShadow = true;
   if (rig.bones?.spine) rig.bones.spine.add(jerseyShell); else g.add(jerseyShell);
 
+  // Sport-specific equipment gripped naturally in the player's playing hand
   const b = rig.bones || {};
+  const sport = kit.sport || (kit.isHockey ? 'hockey' : 'pong');
+  const gear = new THREE.Group();
+  if (sport === 'hockey') {
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.028, 1.18, 0.022), new THREE.MeshStandardMaterial({ color: 0x3b2a1a, roughness: 0.5 }));
+    shaft.position.set(0, -0.46, 0.12); shaft.rotation.x = 0.22;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.075, 0.26), new THREE.MeshStandardMaterial({ color: 0x161618, roughness: 0.65 }));
+    blade.position.set(0, -1.03, 0.26); blade.rotation.y = 0.28;
+    gear.add(shaft, blade);
+  } else {
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.019, 0.14, 10), new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.6 }));
+    handle.rotation.x = Math.PI / 2; handle.position.set(0, -0.26, 0.06);
+    const face = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.016, 20), new THREE.MeshStandardMaterial({ color: hexNum(kit.base), roughness: 0.45 }));
+    face.rotation.z = Math.PI / 2; face.position.set(0, -0.26, 0.21);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.008, 8, 24), new THREE.MeshStandardMaterial({ color: hexNum(kit.trim || '#d4af37'), roughness: 0.4 }));
+    rim.rotation.y = Math.PI / 2; rim.position.set(0, -0.26, 0.21);
+    gear.add(handle, face, rim);
+  }
+  if (b.foreArmR) b.foreArmR.add(gear); else g.add(gear);
+
   return {
     group: g,
     height: (rig.dims?.height || 1.76),
+    refreshKit(nextKit) {
+      const k = nextKit || kitFor(team);
+      jerseyMat.map = jerseyTexture(k, player?.name, num);
+      jerseyMat.needsUpdate = true;
+    },
     update(t, moving) {
-      const a = moving ? Math.sin(t * 9.5) * 0.62 : Math.sin(t * 1.8) * 0.04;
-      if (b.hips) b.hips.position.y = (rig.dims?.hipY ?? 0.92) + (moving ? Math.abs(Math.sin(t * 9.5)) * 0.035 : 0);
-      if (b.thighL) b.thighL.rotation.x = a;
-      if (b.thighR) b.thighR.rotation.x = -a;
-      if (b.shinL) b.shinL.rotation.x = Math.max(0, -a * 0.85);
-      if (b.shinR) b.shinR.rotation.x = Math.max(0, a * 0.85);
-      if (b.upperArmL) b.upperArmL.rotation.x = -a * 0.7;
-      if (b.upperArmR) b.upperArmR.rotation.x = a * 0.7;
-      if (b.foreArmL) b.foreArmL.rotation.x = moving ? -0.45 : -0.15;
-      if (b.foreArmR) b.foreArmR.rotation.x = moving ? -0.45 : -0.15;
-      if (b.chest) b.chest.rotation.y = moving ? Math.sin(t * 9.5) * 0.08 : 0;
+      const a = moving ? Math.sin(t * 9.5) * 0.56 : Math.sin(t * 2.1) * 0.04;
+      const swing = moving ? Math.sin(t * 6.5) * 0.34 : Math.sin(t * 2.6) * 0.12;
+      if (b.hips) b.hips.position.y = (rig.dims?.hipY ?? 0.92) - 0.03 + (moving ? Math.abs(Math.sin(t * 9.5)) * 0.03 : 0);
+      if (b.spine) b.spine.rotation.x = 0.12;
+      if (b.thighL) b.thighL.rotation.x = -0.14 + a;
+      if (b.thighR) b.thighR.rotation.x = -0.14 - a;
+      if (b.shinL) b.shinL.rotation.x = 0.24 + Math.max(0, -a * 0.75);
+      if (b.shinR) b.shinR.rotation.x = 0.24 + Math.max(0, a * 0.75);
+      if (b.upperArmR) { b.upperArmR.rotation.x = -0.52 + swing; b.upperArmR.rotation.z = -0.18; }
+      if (b.foreArmR) { b.foreArmR.rotation.x = -0.88 + swing * 0.35; }
+      if (b.upperArmL) { b.upperArmL.rotation.x = -0.32 - a * 0.35; b.upperArmL.rotation.z = 0.18; }
+      if (b.foreArmL) { b.foreArmL.rotation.x = -0.68; }
+      if (b.chest) b.chest.rotation.y = moving ? Math.sin(t * 6.5) * 0.16 : Math.sin(t * 2.0) * 0.06;
     },
   };
 }
