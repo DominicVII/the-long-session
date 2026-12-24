@@ -12,6 +12,8 @@ import { CrowdAudio } from './crowdaudio.js';
 import { rng } from '../util.js';
 
 let G0 = null, ST = null, CA = null;
+// JAP-81: remove the pop-up scoreboard overlay as soon as this module loads (it is imported at boot by ground.js / pong.js)
+try { if (typeof document !== 'undefined' && !document.getElementById('jap81-nopopscore')) { const _st = document.createElement('style'); _st.id = 'jap81-nopopscore'; _st.textContent = '#attend-score{display:none !important}'; (document.head || document.documentElement).append(_st); } } catch (e) { /* */ }
 const CROWD = { body: null, head: null, hair: null, arms: null, who: [], mode: 'idle', modeUntil: 0, energy: 0.35, hush: false };
 let EX = null;   // exhibition athletes
 const listeners = new Set();
@@ -423,6 +425,9 @@ export const exhibitionFigs = () => EX?.figs || [];
 let bar = null, barMin = false, miniPill = null;
 const mkArenaBtn = (label, fn, title) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title || label; Object.assign(b.style, { padding: '8px 12px', borderRadius: '9px', border: '1px solid rgba(232,114,28,.8)', background: 'rgba(232,114,28,.18)', color: '#f6efe0', font: '600 13px var(--sans,system-ui)', cursor: 'pointer' }); b.onclick = (e) => { e.stopPropagation(); fn(); }; return b; };
 function ui() {
+  // JAP-81: the floating stadium bar is gone; the whole panel lives in the Phone's Stadium app (stadiumPanel).
+  if (typeof document !== 'undefined') { for (const id of ['standcrowd', 'standcrowd-mini']) { const e = document.getElementById(id); if (e && e !== bar) e.remove(); } }
+  return;
   if (bar || typeof document === 'undefined') return;
   bar = document.createElement('div'); bar.id = 'standcrowd';
   Object.assign(bar.style, { position: 'fixed', left: '50%', bottom: '22px', transform: 'translateX(-50%)', zIndex: 38, display: 'none', gap: '8px', padding: '8px 10px', borderRadius: '12px', border: '1px solid rgba(212,175,55,.75)', background: 'rgba(20,22,28,.88)' });
@@ -522,7 +527,7 @@ export function spectator(kind, text) {
   for (const n of G.cast?.list || []) if (n.watching && n.seat?.ground) n.clapT = 2.5;
 }
 function say(G, t) { G.ui?.toast?.(t, '', 4200); }
-function speakAloud() {
+export function speakAloud() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { const t = window.prompt ? window.prompt('What you say aloud to the stand:') : ''; if (t) spectator('speak', t); return; }
   try { const rec = new SR(); rec.lang = 'en-US'; rec.interimResults = false; rec.onresult = (e) => { const t = e.results?.[0]?.[0]?.transcript; if (t) spectator('speak', t); }; rec.onerror = () => { }; rec.start(); G0.ui?.toast?.('Listening\u2026 say it to the stand.', '', 2500); } catch (e) { }
@@ -547,24 +552,10 @@ function isInStands() {
   return !!(p.seat?.ground || p.seat?.ownerBench || (px >= S.x0 - 18 && px <= S.x1 + 18 && pz >= S.z0 - 18 && pz <= S.z1 + 18));
 }
 export function setArenaMenu(on) {
-  arenaMenu = !!on;
-  const G = G0;
-  if (arenaMenu) {
-    barMin = false;
-    if (miniPill) miniPill.style.display = 'none';
-    if (G) G._noMenuOnUnlock = true;
-    try { G?.input?.releaseLock?.(); } catch (e) { }
-    try { if (document.pointerLockElement) document.exitPointerLock?.(); } catch (e) { }
-    setTimeout(() => { if (G) G._noMenuOnUnlock = false; }, 350);
-    if (bar) { bar.style.display = 'flex'; bar.style.zIndex = '55'; bar.style.border = '2px solid #f2b749'; bar.style.boxShadow = '0 8px 30px rgba(0,0,0,.65)'; }
-    const cl = document.getElementById('stadiummenuclose'), xh = document.getElementById('stadiumxhint');
-    if (cl) cl.style.display = 'inline-block'; if (xh) xh.style.display = 'none';
-  } else {
-    if (bar) { bar.style.display = 'none'; bar.style.zIndex = '38'; bar.style.border = '1px solid rgba(212,175,55,.75)'; bar.style.boxShadow = 'none'; }
-    const cl = document.getElementById('stadiummenuclose'), xh = document.getElementById('stadiumxhint');
-    if (cl) cl.style.display = 'none'; if (xh) xh.style.display = 'inline';
-    try { const cv = document.querySelector('canvas'); if (cv && !G?.ui?.open && !G?.ui?.busy && !document.getElementById('phone')?.classList.contains('open')) cv.requestPointerLock?.(); } catch (e) { }
-  }
+  // JAP-81: the arena menu is the Phone's Stadium app now.
+  arenaMenu = false;
+  const ph = G0?.phone; if (!ph) return;
+  if (on) { if (ph.isOpen) ph.go('stadium'); else ph.open('stadium'); } else if (ph.isOpen && ph.app === 'stadium') ph.close();
 }
 let prevPad = {}, padFocusIdx = 0;
 function getBarButtons() {
@@ -579,59 +570,29 @@ function paintPadFocus() {
   });
 }
 function pollStadiumPad() {
-  if (!isInStands()) { if (arenaMenu) setArenaMenu(false); prevPad = {}; return; }
-  const G = G0; if (!G || G.ui?.open || document.getElementById('phone')?.classList.contains('open')) return;
+  if (!isInStands()) { prevPad = {}; return; }
+  const G = G0; if (!G || G.ui?.busy || G.phone?.isOpen || document.getElementById('phone')?.classList.contains('open')) { prevPad = {}; return; }
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  const gp = pads && [...pads].find((p) => p && p.connected); if (!gp) return;
+  const gp = pads && [...pads].find((p) => p && p.connected); if (!gp) { prevPad = {}; return; }
   const hit = (b) => { const on = !!(gp.buttons?.[b]?.pressed || (gp.buttons?.[b]?.value || 0) > 0.5); const edge = on && !prevPad[b]; prevPad[b] = on; return edge; };
-  const axX = gp.axes?.[0] || 0;
-  const stickL = axX < -0.6 && !(prevPad._sL); prevPad._sL = axX < -0.6;
-  const stickR = axX > 0.6 && !(prevPad._sR); prevPad._sR = axX > 0.6;
-  // LB (4) / RB (5) ALWAYS switch stadium seats/sections immediately
+  // LB (4) / RB (5) switch stadium seats/sections
   if (hit(4)) { goFloor(curFloor - 1); return; }
   if (hit(5)) { goFloor(curFloor + 1); return; }
-  // X (2) toggles full Arena Menu focus mode
-  if (hit(2) || hit(3)) { setArenaMenu(!arenaMenu); padFocusIdx = 0; paintPadFocus(); return; }
-  if (arenaMenu) {
-    const btns = getBarButtons();
-    if (hit(1)) { setArenaMenu(false); paintPadFocus(); return; }
-    if ((hit(14) || stickL) && btns.length) { padFocusIdx = (padFocusIdx - 1 + btns.length) % btns.length; paintPadFocus(); return; }
-    if ((hit(15) || stickR) && btns.length) { padFocusIdx = (padFocusIdx + 1) % btns.length; paintPadFocus(); return; }
-    if (hit(0) && btns[padFocusIdx]) { btns[padFocusIdx].click(); paintPadFocus(); return; }
-    return;
-  }
+  if (hit(2)) { setArenaMenu(true); return; }   // X: open the Stadium app on the phone
+  hit(3);   // Y toggles the phone itself (input.js), so it is only tracked here
   if (hit(12)) speakAloud();
   else if (hit(15)) spectator('chant');
   else if (hit(13)) spectator('cheer');
   else if (hit(14)) spectator('clap');
 }
 function seatedBar() {
-  ui(); if (!bar) return;
-  const G = G0, p = G.player, S = G.city?.stadium; if (!S || !p?.body?.pos) { bar.style.display = 'none'; return; }
-  const px = p.body.pos.x, pz = p.body.pos.z;
-  const inStands = p.seat?.ground || p.seat?.ownerBench || (px >= S.x0 - 18 && px <= S.x1 + 18 && pz >= S.z0 - 18 && pz <= S.z1 + 18);
-  const busy = G._sportsCamera || document.getElementById('courton') || document.getElementById('pongtv') || document.getElementById('courtdesk');
-  const bb = document.getElementById('ownerbenchbtn');
-  if (bb) { const own = !!G.isClubOwner?.(); bb.style.display = own ? 'inline-block' : 'none'; bb.textContent = p.seat?.ownerBench ? 'North Stand' : 'Team Bench (Owner)'; }
-  if (!inStands || busy) {
-    if (arenaMenu) setArenaMenu(false);
-    bar.style.display = 'none';
-    if (miniPill) miniPill.style.display = 'none';
-  } else if (barMin && !arenaMenu) {
-    bar.style.display = 'none';
-    if (miniPill) miniPill.style.display = 'inline-block';
-  } else {
-    bar.style.display = 'flex';
-    if (miniPill) miniPill.style.display = 'none';
-    const xh = document.getElementById('stadiumxhint');
-    if (xh) xh.textContent = arenaMenu ? 'D-Pad ◀▶ · A Sit Here · B Close' : 'LB/RB or 1-6: Sit in Crowd · X/Y: Seat Bar';
-  }
-  if (inStands && !busy && ST?.floors) {
-    const py = p.body.pos.y; let best = 0, bd = 1e9;
-    ST.floors.forEach((f, idx) => { const d = Math.hypot(px - f.x, (py - f.y) * 3, pz - f.z); if (d < bd) { bd = d; best = idx; } });
-    curFloor = best;
-    bar.querySelectorAll('#stadiumfloors button').forEach((b) => { const on = Number(b.dataset.fl) === best; b.style.background = on ? 'rgba(232,114,28,.42)' : 'rgba(255,255,255,.08)'; b.style.borderColor = on ? 'rgba(232,114,28,.95)' : 'rgba(255,255,255,.25)'; });
-  }
+  // JAP-81: nothing floats over the 3D view any more; the panel is the Phone Stadium app.
+  if (bar) bar.style.display = 'none';
+  if (miniPill) miniPill.style.display = 'none';
+  const G = G0, p = G?.player, S = G?.city?.stadium; if (!S || !p?.body?.pos || !ST?.floors) return;
+  const px = p.body.pos.x, pz = p.body.pos.z, py = p.body.pos.y; let best = 0, bd = 1e9;
+  ST.floors.forEach((f, idx) => { const d = Math.hypot(px - f.x, (py - f.y) * 3, pz - f.z); if (d < bd) { bd = d; best = idx; } });
+  curFloor = best;
 }
 
 // ---- lifecycle
@@ -838,8 +799,17 @@ function liveBoothCommentary(G, gm, reason = 'play') {
   }
 }
 
+// JAP-81: the pop-up scoreboard overlay (attendance.js draws #attend-score fixed at the top of the screen) is removed;
+// the live score and box score are in the Phone's Stadium app. The 3D jumbotron, ribbons and stats board stay.
+function hidePopupScoreboard() {
+  if (typeof document === 'undefined' || document.getElementById('jap81-nopopscore')) return;
+  const st = document.createElement('style'); st.id = 'jap81-nopopscore';
+  st.textContent = '#attend-score{display:none !important}';
+  document.head.append(st);
+}
 export function initStadiumLife(G) {
   if (G0 === G) return; G0 = G;
+  try { hidePopupScoreboard(); } catch (e) { /* */ }
   try { ST = buildStadium(G); } catch (e) { console.warn('stadium', e); }
   if (!ST) return;
   try { buildCrowd(); } catch (e) { console.warn('stadium crowd', e); }
@@ -1003,4 +973,124 @@ function openPlayerShowcase(G) {
       grid.append(tile);
     }
   });
+}
+
+
+// ---- JAP-81: the Phone Stadium app. Everything that was on the floating bar, in one panel, drawn inside the phone.
+// D-pad / arrow keys move the golden highlight, A / Enter press it, B / Escape / Backspace go back (the phone's own), mouse clicks work as usual.
+export const STADIUM_FLOORS = [['Courtside', 0], ['Lower', 1], ['Sovereign', 2], ['Club', 3], ['Upper', 4], ['Catwalk', 5]];
+export const stadiumFloorNow = () => curFloor;
+export function stadiumHere() { return isInStands(); }
+function liveFeed() {
+  const G = G0, out = { title: 'KINGS BEND GROUND', a: '', b: '', sa: '', sb: '', status: '', lines: [], tables: [] };
+  try {
+    const gs = G?.groundScene?.();
+    if (gs && gs.a) {
+      out.a = gs.a; out.b = gs.b; out.sa = String(gs.sc?.[0] ?? 0); out.sb = String(gs.sc?.[1] ?? 0);
+      out.status = gs.done ? 'FULL TIME' : 'LIVE';
+      if (gs.pa) out.lines.push(gs.pa + ' v ' + (gs.pb || ''));
+      if (gs.rally) out.lines.push('Rally of ' + gs.rally);
+      if (gs.text) out.lines.push(gs.text);
+      return out;
+    }
+  } catch (e) { /* */ }
+  const L = G?.career?.s?.league;
+  out.a = L?.teams?.[0]?.name || 'Nieuw Oranje Kings'; out.b = L?.teams?.[1]?.name || 'Vara Ironclads';
+  out.sa = '0'; out.sb = '0'; out.status = 'NO MATCH ON COURT';
+  const live = G?.broadcast?.onAir?.()?.live?.[0];
+  if (live?.a?.name) { out.a = live.a.name; out.b = live.b?.name || out.b; out.sa = String(live.sc?.[0] ?? 0); out.sb = String(live.sc?.[1] ?? 0); out.status = 'ON AIR'; }
+  return out;
+}
+export function stadiumFeed() {
+  const f = liveFeed();
+  // a field-sport match being attended (football / baseball / basketball / hockey): its score is read from the hidden pop-up scoreboard
+  try {
+    const box = document.getElementById('sportsattend'), sc = document.getElementById('attend-score');
+    if (box && sc && box.style.display !== 'none') {
+      f.field = { s0: document.getElementById('attend-score-0')?.textContent, s1: document.getElementById('attend-score-1')?.textContent, clock: document.getElementById('attend-clock')?.textContent || '', sit: document.getElementById('attend-situation')?.textContent || '', call: document.getElementById('attend-call')?.textContent || '', head: sc.firstElementChild?.textContent || '' };
+    }
+  } catch (e) { /* */ }
+  const figs = (EX?.figs || []).slice(0, 8);
+  f.players = figs.map((x, idx) => ({ num: x.player?.num ?? (7 + idx * 3), name: x.player?.name || ('Starter #' + (idx + 1)), club: x.team?.name || '', pts: x.player?.pts ?? '', aces: x.player?.aces ?? '' }));
+  return f;
+}
+export function stadiumPanel(G, host, phone) {
+  if (G) G0 = G;
+  const doc = document, mk = (tag, css, text) => { const e = doc.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; return e; };
+  const btnCss = 'padding:9px 10px;border-radius:9px;border:1px solid rgba(232,114,28,.8);background:rgba(232,114,28,.18);color:#f6efe0;font:600 13px var(--sans,system-ui);cursor:pointer;text-align:center;';
+  const head = (t) => { if (t) host.append(mk('div', 'margin:12px 2px 6px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#e8c46a;', t)); };
+  const grid = () => { const g = mk('div', 'display:grid;grid-template-columns:1fr 1fr;gap:6px;'); host.append(g); return g; };
+  const button = (parent, label, fn, title) => { const b = mk('button', btnCss, label); b.type = 'button'; b.dataset.stadnav = '1'; if (title) b.title = title; b.onclick = (e) => { e.stopPropagation(); try { fn(); } catch (err) { console.warn('stadium app', err); } }; parent.append(b); return b; };
+  host.classList.add('stadium-app');
+  if (!doc.getElementById('jap81-stadnav')) { const st = mk('style'); st.id = 'jap81-stadnav'; st.textContent = '.stadfocus{outline:3px solid #ffd23f !important;outline-offset:2px;box-shadow:0 0 0 6px rgba(255,210,63,.28) !important}'; doc.head.append(st); }
+
+  // live box feed
+  const feed = mk('div', 'border:1px solid rgba(212,175,55,.6);border-radius:10px;padding:8px 10px;background:rgba(8,10,16,.9);color:#fff8ea;text-align:center;');
+  host.append(feed);
+  const paintFeed = () => {
+    const f = stadiumFeed(); feed.replaceChildren();
+    feed.append(mk('div', 'font:700 10px var(--sans,system-ui);letter-spacing:1.4px;color:#e8c46a;', f.title + ' \u00b7 ' + f.status));
+    const row = mk('div', 'display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin:4px 0;');
+    row.append(mk('div', 'font:800 13px var(--sans,system-ui);', f.a), mk('div', 'font:900 26px var(--sans,system-ui);color:#ffd23f;', f.sa + ' \u2013 ' + f.sb), mk('div', 'font:800 13px var(--sans,system-ui);', f.b));
+    feed.append(row);
+    for (const l of f.lines) feed.append(mk('div', 'font:600 12px var(--sans,system-ui);color:#cfe3ff;', l));
+    if (f.field) {
+      feed.append(mk('div', 'margin-top:6px;border-top:1px solid rgba(212,175,55,.35);padding-top:4px;font:800 13px var(--sans,system-ui);', (f.field.head + '  ' + (f.field.s0 ?? '') + ' \u2013 ' + (f.field.s1 ?? '') + '  ' + f.field.clock).trim()));
+      if (f.field.sit) feed.append(mk('div', 'font:600 12px var(--sans,system-ui);color:#cfe3ff;', f.field.sit));
+      if (f.field.call) feed.append(mk('div', 'font:700 12px var(--sans,system-ui);color:#ffe7a3;', f.field.call));
+    }
+    if (f.players.length) {
+      const t = mk('table', 'width:100%;border-collapse:collapse;margin-top:6px;font:12px var(--sans,system-ui);');
+      const tr = (cells, h) => { const r = mk('tr'); for (const c of cells) r.append(mk(h ? 'th' : 'td', 'padding:2px 4px;border-top:1px solid rgba(255,255,255,.08);text-align:center;', String(c))); return r; };
+      t.append(tr(['#', 'Player', 'Club', 'Pts', 'Aces'], true));
+      for (const p of f.players) t.append(tr([p.num, p.name, p.club, p.pts, p.aces]));
+      feed.append(t);
+    }
+  };
+  paintFeed();
+  clearInterval(host._feedT);
+  host._feedT = setInterval(() => { if (!host.isConnected || !phone?.isOpen || phone.app !== 'stadium') { clearInterval(host._feedT); return; } paintFeed(); }, 1000);
+
+  head('The stand');
+  let g = grid();
+  button(g, '\ud83c\udf99 Speak Aloud', () => speakAloud(), 'Say something aloud to the stadium');
+  button(g, 'Chant', () => spectator('chant'), 'Start a chant');
+  button(g, 'Cheer', () => spectator('cheer'), 'Cheer with the crowd');
+  button(g, 'Clap', () => spectator('clap'), 'Applaud with the crowd');
+  const sayRow = mk('div', 'display:flex;gap:6px;margin-top:6px;');
+  const inp = mk('input', 'flex:1;min-width:0;padding:7px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:#1a202c;color:#fff;');
+  inp.type = 'text'; inp.maxLength = 140; inp.placeholder = 'Type what you call out\u2026'; inp.dataset.stadnav = '1';
+  inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && inp.value.trim()) { spectator('speak', inp.value.trim()); inp.value = ''; } });
+  sayRow.append(inp); button(sayRow, 'Say it', () => { if (inp.value.trim()) { spectator('speak', inp.value.trim()); inp.value = ''; } });
+  host.append(sayRow);
+
+  head('Seats');
+  g = grid();
+  const p = G0?.player;
+  if (G0?.isClubOwner?.()) button(g, p?.seat?.ownerBench ? 'North Stand' : 'Team Bench (Owner)', () => { if (G0?.player?.seat?.ownerBench) G0?.takeGroundSeat?.(); else G0?.takeOwnerBench?.(); phone?.close?.(); }, 'Sit court-side on the team bench');
+  STADIUM_FLOORS.forEach(([lb, idx]) => { const b = button(g, (idx + 1) + ' \u00b7 ' + lb, () => { goFloor(idx); phone?.close?.(); }, 'Go to floor ' + (idx + 1) + ': ' + lb); if (idx === curFloor) { b.style.background = 'rgba(232,114,28,.42)'; b.style.borderColor = 'rgba(232,114,28,.95)'; } });
+
+  head('Ground office');
+  g = grid();
+  button(g, 'Ad Auction', () => G0?.adAuction?.open('kingsbend'), 'Bid on boards at any ground');
+  button(g, 'Ref Commission', () => openRefCommissionModal(), 'Review referee accuracy and dismiss crooked officials');
+  button(g, '\u2b50 Players', () => openPlayerShowcase(G0), 'Official Jersey & Player Showcase');
+  button(g, '\ud83c\udfa8 Jerseys', () => openJerseyEditorModal(G0), 'Owner Team & Jersey Editor');
+  button(g, 'Open Court Pickup', async () => {
+    phone?.close?.();
+    try {
+      const CP = await import('./courtplay.js');
+      const you = G0?.seed?.you?.name || 'You';
+      const folk = (G0?.seed?.npcs || []).filter((n) => n?.name && n.name !== you);
+      const opp = folk.length ? folk[Math.floor(Math.random() * folk.length)].name : 'City Challenger';
+      const plan = { comp: 'pickup', youSide: 0, A0: { id: 'openA', name: 'Open Court \u00b7 Home', col: '#d8681a', st: 'Kings Bend' }, B0: { id: 'openB', name: 'Open Court \u00b7 Challengers', col: '#1c4f8a', st: 'Esopus' }, PA: { name: you, ovr: 82 }, PB: { name: opp, ovr: 76 }, M: { key: 'pickup-' + Date.now(), pickup: true }, pickup: true };
+      CP.playOnCourt(G0, plan, { pickup: true });
+    } catch (err) { G0?.ui?.toast?.('Open Court ready \u2014 step onto the court to start a pickup rally!', 'gold', 3200); }
+  });
+
+  host.append(mk('div', 'height:12px;'));
+  const closeB = mk('button', btnCss + 'width:100%;border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.12);', '\u2715 Close');
+  closeB.type = 'button'; closeB.dataset.stadnav = '1'; closeB.onclick = (e) => { e.stopPropagation(); phone?.close?.(); };
+  host.append(closeB);
+  host.append(mk('div', 'margin-top:8px;font:600 11px var(--sans,system-ui);color:#e8c46a;opacity:.85;text-align:center;', 'D-pad / arrows move \u00b7 A / Enter select \u00b7 B / Esc back'));
 }
