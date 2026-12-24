@@ -97,6 +97,32 @@ export class Nav {
 export function approach(s) { const k = s.kind === 'sofa' ? 0.75 : -0.62; return { x: s.x + Math.sin(s.yaw) * k, y: s.foot ?? s.y - 0.46, z: s.z + Math.cos(s.yaw) * k }; }
 
 // ------------------------------------------------------------------ one person
+// ---- seats: one occupant per chair. A seat counts as taken if its flag names someone still there, or if another
+// person is sitting on it (by the seat itself or by position), so nobody is ever seated on top of someone else.
+export function seatOccupiedBy(seat, self = null, cast = null) {
+  if (!seat) return null;
+  const t = seat.taken;
+  if (t && t !== self) {
+    if (t === 'you') return t;
+    if (typeof t === 'object' && t.state !== 'gone' && (t.seat === seat || !t.seat)) return t;
+    seat.taken = null;   // a stale flag: its holder has gone or moved on
+  }
+  const list = cast?.list || self?.cast?.list || [];
+  for (const n of list) {
+    if (n === self || n.state === 'gone') continue;
+    if (n.seat === seat) { seat.taken = n; return n; }
+    if (n.state === 'sit' && n.pos && Math.hypot(n.pos.x - seat.x, n.pos.z - seat.z) < 0.32 && Math.abs((n.pos.y ?? 0) - (seat.foot ?? seat.y - 0.46)) < 1.0) { if (!seat.taken) seat.taken = n; return n; }
+  }
+  return null;
+}
+// free a seat, and free anyone left sitting in it so nobody is stuck frozen under or after another occupant
+export function releaseSeat(seat, cast = null) {
+  if (!seat) return;
+  const list = cast?.list || [];
+  for (const n of list) if (n.seat === seat && n.state !== 'gone') { n.seat = null; if (n.state === 'sit') { n.state = 'idle'; if (n.anim) n.anim.sit = 0; } if (n.script?.seat === seat) n.script = null; }
+  seat.taken = null;
+}
+
 class NPC {
   constructor(cast, d) {
     this.cast = cast; this.id = d.id ?? null; this.p = d.p || null; this.name = d.name; this.role = d.role; this.kind = d.kind || d.role;
@@ -143,6 +169,7 @@ class NPC {
   dropLevel(l) { if (this.geos[l] && this.lvl !== l) { this.geos[l].dispose(); this.geos[l] = null; } }
   show(v) { if (this.shown === v) return; this.shown = v; if (this.rig) this.rig.mesh.visible = v; }
 
+
   // ---- plans
   setGoal(g) {
     this.goal = g; this.goalKey = g.key;
@@ -153,11 +180,11 @@ class NPC {
     const from = { x: this.pos.x, y: this.pos.y, z: this.pos.z };
     let pts;
     if (this.seat) {   // stand up first: step back out of the seat
-      const ap = approach(this.seat); this.seat.taken = null; this.seat = null;
+      const ap = approach(this.seat); if (this.seat.taken === this) this.seat.taken = null; this.seat = null;
       from.x = ap.x; from.y = ap.y; from.z = ap.z;
       pts = [{ x: ap.x, y: ap.y, z: ap.z }, ...this.cast.nav.route(from, tgt)];
     } else pts = this.cast.nav.route(from, tgt);
-    if (g.type === 'seat') g.seat.taken = this;
+    if (g.type === 'seat') { if (seatOccupiedBy(g.seat, this, this.cast)) { this.goal = null; this.goalKey = null; this.state = this.state === 'walk' ? 'idle' : this.state; return; } g.seat.taken = this; }
     this.path = pts; this.pi = 0; this.segFrom = { x: this.pos.x, y: this.pos.y, z: this.pos.z }; this.state = 'walk'; this.stuck = 0;
   }
   targetOf(g) {
@@ -168,7 +195,7 @@ class NPC {
   // put straight at the goal (start of day, or teleports while nobody is looking)
   placeAt(g) {
     this.goal = g; this.goalKey = g.key; this.path = null; this.vel.set(0, 0, 0);
-    if (g.type === 'seat') { const s = g.seat; s.taken = this; this.seat = s; this.pos.set(s.x, s.foot ?? s.y - 0.46, s.z); this.yaw = s.yaw; this.state = 'sit'; if (this.anim) this.anim.sit = 1; }
+    if (g.type === 'seat') { const s = g.seat; if (seatOccupiedBy(s, this, this.cast)) { this.state = 'idle'; this.where(); return; } if (this.seat && this.seat !== s && this.seat.taken === this) this.seat.taken = null; s.taken = this; this.seat = s; this.pos.set(s.x, s.foot ?? s.y - 0.46, s.z); this.yaw = s.yaw; this.state = 'sit'; if (this.anim) this.anim.sit = 1; }
     else if (g.type === 'gone') { this.state = 'gone'; this.show(false); }
     else { this.pos.set(g.x, g.y, g.z); this.yaw = g.yaw ?? this.yaw; this.state = 'idle'; if (g.knot) this.joinKnot(g.knot); }
     this.where();
@@ -185,7 +212,7 @@ class NPC {
   arrive() {
     const g = this.goal; this.path = null; this.vel.set(0, 0, 0);
     if (!g) { this.state = 'idle'; return; }
-    if (g.type === 'seat') { this.state = 'sit'; this.seat = g.seat; g.seat.taken = this; }
+    if (g.type === 'seat') { if (seatOccupiedBy(g.seat, this, this.cast)) { this.state = 'idle'; return; } this.state = 'sit'; this.seat = g.seat; g.seat.taken = this; }
     else if (g.type === 'gone') { this.state = 'gone'; this.show(false); }
     else { this.state = 'idle'; if (g.knot) this.joinKnot(g.knot); if (g.type === 'wander') this.wait = 8 + this.r() * 26; }
   }

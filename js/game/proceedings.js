@@ -10,7 +10,9 @@ import { fit, REALMS } from './state.js';
 import { randomLook } from '../actors/rig.js';
 import { firstFor } from './names.js';
 import * as THREE from 'three';
+import * as DK from './docket.js';
 import { signTexture } from '../world/furniture.js';
+import { seatOccupiedBy, releaseSeat } from '../actors/npc.js';
 
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 const cap = (t) => String(t || '').charAt(0).toUpperCase() + String(t || '').slice(1);
@@ -247,7 +249,7 @@ export function startProceedings(G) {
     const L = LT();
     if (L?.up && !L.busy && n.p && Math.random() < 0.5) {
       S.next = performance.now() + 15000;
-      L.line(n, `${S.about}\nWhat has just been said:\n${S.heard.slice(-4).join('\n') || '(the proceeding is opening)'}\n\nIt is your turn, in your part here. What you are to say, in substance: "${text}"\nSay it in your own words as you would at work in this room: one to three sentences, on the matter only. No small talk, no greeting, nothing about yourself.`, text, null, 14000, 120)
+      L.line(n, `${S.about}\nWhat has just been said:\n${S.heard.slice(-4).join('\n') || '(the proceeding is opening)'}${(() => { try { return DK.contextFor(G, room); } catch (e) { return ''; } })()}\n\nIt is your turn, in your part here. What you are to say, in substance: "${text}"\nSay it in your own words as you would at work in this room: one to three sentences, on the matter only. No small talk, no greeting, nothing about yourself.`, text, null, 14000, 120)
         .then((a) => say(a?.text || text)).catch(() => say(text));
     } else say(text);
     return true;
@@ -258,6 +260,7 @@ export function startProceedings(G) {
     const room = G.B?.roomAt(P0.x, P0.y + 0.6, P0.z)?.key || null;
     // the parts for the people in every sitting room, so that if you speak to one, they answer from their work
     for (const n of G.cast?.list || []) { const rk = n.roomKey; n._work = rk && SIT[rk] && sitting(G, rk) && (n.role !== 'worker' || n.workRoom) ? (BUILD_ABOUT[rk] || null) : null; }
+    try { tidyCommittee(G); tidySeats(G); } catch (e) { console.warn('tidy', e); }
     if (room !== S.room) {
       if (S.room && S.room !== room) dropExtras(G, S.room);
       S.room = room; S.beats = null; S.heard = [];
@@ -272,6 +275,8 @@ export function startProceedings(G) {
       const m = BUILD[room](G, P, S.k); S.beats = m.beats; S.i = 0; S.about = m.about; BUILD_ABOUT[room] = m.about;
       G.ui?.toast?.(`In session \u00b7 ${m.title}`, '', 5000);
     }
+    // Dominic has spoken on the record from the King's Seat: the next speakers answer what he said
+    try { if (!S.replyAt || S.replyAt !== S.i) { const rb = DK.replyBeat(G, room); if (rb) { S.beats.splice(S.i, 0, rb); S.replyAt = S.i; } } } catch (e) { console.warn('docket reply', e); }
     const [part, text] = S.beats[S.i++];
     if (part === 'YOU' || part === 'VOTE') { S.next = performance.now() + 1e9; (part === 'YOU' ? yourTime(G, P) : yourVote(G, P)).catch((e) => console.warn('committee', e)).finally(() => { S.next = performance.now() + 1500; }); return; }
     if (!line(P, part, text)) S.next = performance.now() + 600;
@@ -284,6 +289,40 @@ const BUILD_ABOUT = {};
 export function workOf(room) { return BUILD_ABOUT[room] || null; }
 
 // ------------------------------------------------------------------ the rooms full: every seat taken while a room sits
+// a chair is taken if flagged, or if anyone is sitting in it (never seat a second person on top of another)
+function seatTaken(cast, seat) { if (!seat) return true; if (seatOccupiedBy(seat, null, cast)) return true; if (seat.taken) return true; return false; }
+// committee seats hold only the committee: public-row fillers and filler sitters left from before are cleared,
+// and when no committee is sitting no filler stays in the committee seats
+export function tidyCommittee(G) {
+  const cast = G.cast; if (!cast) return 0; let n0 = 0;
+  const live = sitting(G, 'committee');
+  for (const n of cast.list.slice()) {
+    if (!/^fill:committee:/.test(String(n.id)) || G.talking === n) continue;
+    const pub = n.work === 'public';
+    const gone = n.state === 'gone';
+    if (pub || !live || gone) { if (n.seat) releaseSeat(n.seat, cast); cast.remove(n); n0++; }
+  }
+  // seats flagged for someone no longer sitting there are freed
+  for (const seat of G.cap?.seats?.committee || []) { const t = seat.taken; if (t && t !== 'you' && (t.state === 'gone' || (t.seat && t.seat !== seat) || !cast.list.includes(t))) seat.taken = null; }
+  return n0;
+}
+// every formal room: a seat claimed by two people keeps only the one sitting in it; stale claims are freed
+export function tidySeats(G) {
+  const cast = G.cast; if (!cast) return 0; let fixed = 0;
+  const seats = new Set(); for (const k of ['committee', 'court', 'senate', 'cabinet']) for (const st of G.cap?.seats?.[k] || []) seats.add(st);
+  for (const n of cast.list) if (n.seat) seats.add(n.seat);
+  for (const seat of seats) {
+    const sitters = cast.list.filter((n) => n.state === 'sit' && n.state !== 'gone' && (n.seat === seat || (!n.seat && n.pos && Math.hypot(n.pos.x - seat.x, n.pos.z - seat.z) < 0.32)));
+    if (sitters.length > 1) {
+      const keep = sitters.includes(seat.taken) ? seat.taken : sitters[0];
+      for (const n of sitters) if (n !== keep) { n.seat = null; n.state = 'idle'; if (n.anim) n.anim.sit = 0; if (n.script?.seat === seat) n.script = null; fixed++; }
+      seat.taken = keep;
+    }
+    const t = seat.taken;
+    if (t && t !== 'you' && (t.state === 'gone' || !cast.list.includes(t) || (t.state !== 'sit' && t.goal?.seat !== seat && t.goal?.type !== 'seat'))) { seat.taken = null; fixed++; }
+  }
+  return fixed;
+}
 const CAB_TITLES = ['Secretary of the Treasury', 'Secretary of State', 'Secretary of War', 'Attorney General', 'Secretary of the Interior', 'Secretary of Commerce', 'Secretary of Labour', 'Secretary of Agriculture', 'Postmaster General', 'Secretary of the Navy', 'Chief of Staff', 'Political Director'];
 function fill(G, room) {
   const cast = G.cast, S0 = G.cap?.seats || {}, s = G.career.s, day = s.day, Y = G.B?.rooms?.find((x) => x.key === room)?.y0 ?? 3;
@@ -292,7 +331,7 @@ function fill(G, room) {
   const states = (G.seed.states || []).map((x) => x.n), name = (fem) => `${firstFor(fN, fem, (L) => pick(r, L))} ${pick(r, lN)}`;
   let i = 0;
   const sit = (seat, title, work, party, nm) => {
-    if (!seat || seat.taken) return null;
+    if (!seat || seatTaken(cast, seat)) return null;
     const id = `fill:${room}:${i++}`; if (cast.list.some((n) => n.id === id)) return null;
     const seed = 23000 + Math.floor(r() * 30000), fem = r() < 0.4, who = nm || name(fem);
     const n = cast.spawn({ id, name: who, title, role: 'worker', seed, party: party || 'IND', x: seat.x, y: Y, z: seat.z, look: randomLook(seed, { fem }), tie: party === 'FED' ? 0x8a1c1c : party === 'COM' ? 0x1c2a6a : 0x2a2d33 });
@@ -305,8 +344,17 @@ function fill(G, room) {
   const mine = ['house', 'senate'].includes(s.office);
   if (room === 'committee') {
     const dais = (S0.committee || []).filter((x) => x.kind !== 'witness');
-    dais.forEach((seat, k) => { if (mine && k === dais.length - 1) return; const st = pick(r, states.length ? states : ['the coast']); sit(seat, k === 4 ? 'Chair of the Committee' : `Member for ${st}`, 'member', r() < 0.5 ? 'FED' : 'COM'); });
-    bench([15.3, 16.3, 28.3, 29.3], [-9.6, -8.1, -6.6], Math.PI, 9, 'In the public seats');
+    // every seat at the committee table is an actual member of the committee now sitting, by name, who takes part
+    let roster = []; try { const SIT = CM.now(G); roster = SIT ? (CM.rosterOf(G, SIT.c.k).members || []).filter((x) => !x.you) : []; } catch (e) { roster = []; }
+    const seatedNames = new Set(cast.list.filter((n) => n.state !== 'gone' && (n.roomKey === 'committee' || n.seat?.room === 'committee')).map((n) => n.p?.name || n.name));
+    const pool = roster.filter((x) => !seatedNames.has(x.name));
+    dais.forEach((seat, k) => {
+      if (mine && k === dais.length - 1) return;
+      if (seatTaken(cast, seat)) return;
+      if (roster.length) { const x = pool.shift(); if (!x) return; const n = sit(seat, k === 0 ? 'Chair of the Committee' : `Member for ${x.state || 'the House'}`, 'member', x.party, x.name); if (n && n.p && x.id != null) n.p.id = x.id; return; }
+      const st = pick(r, states.length ? states : ['the coast']); sit(seat, k === 4 ? 'Chair of the Committee' : `Member for ${st}`, 'member', r() < 0.5 ? 'FED' : 'COM');
+    });
+    // no quiet filler in the public rows of the committee room
   } else if (room === 'court') {
     const B2 = S0.court || [], mid = B2[Math.floor(B2.length / 2)];
     const hasChief = cast.list.some((n) => n.roomKey === 'court' && /Chief Justice/.test(n.p?.role || n.title || ''));
@@ -379,11 +427,16 @@ async function yourVote2(G, P) {
   ui.endTalk?.();
   const mem = (P.member || []).filter((n, k, a) => a.indexOf(n) === k);
   let aye = i === 0 ? 1 : 0, no = i === 1 ? 1 : 0;
-  for (const n of mem) { const st = H && n.p?.id != null ? H.stance(n.p.id) : null; const y = st ? st === 'y' : (fit(n.p?.party || 'IND', b.pos || {}) + (rng('cv' + n.id + s.day)() - 0.5) * 0.6) > 0; if (y) aye++; else no++; }
+  // the committee's vote is the true sum of each seated member's own vote, from his own evolving stance
+  let indiv = null; try { indiv = DK.tallyMembers(G, 'committee'); } catch (e) { console.warn('docket tally', e); }
+  let present = 0;
+  if (indiv && indiv.members.length) { aye += indiv.aye; no += indiv.no; present = indiv.abstain; }
+  else for (const n of mem) { const st = H && n.p?.id != null ? H.stance(n.p.id) : null; const y = st ? st === 'y' : (fit(n.p?.party || 'IND', b.pos || {}) + (rng('cv' + n.id + s.day)() - 0.5) * 0.6) > 0; if (y) aye++; else no++; }
   const ok = aye > no, me = ['aye', 'no', 'present'][i] || 'present';
-  const line = `On this vote the ayes are ${aye}, the noes ${no}. ${ok ? `The ${b.title} is ordered reported favourably.` : 'The motion is not agreed to. The bill stays in committee.'}`;
+  const line = `On this vote the ayes are ${aye}, the noes ${no}${present ? `, and ${present} present` : ''}. ${ok ? `The ${b.title} is ordered reported favourably.` : 'The motion is not agreed to. The bill stays in committee.'}`;
   bus.emit('bark', { npc: chair, name: chair?.p?.name || 'The Chair', text: line, why: 'work' }); chair?.speak?.(5);
   s.cmteReport = { id: b.id, day: s.day, ok, aye, no, me };
+  try { DK.rollCall(G, 'committee', { aye, no, me, ok }); } catch (e) { console.warn('docket roll', e); }
   C.log(`Committee vote on the ${b.title}: ${aye} to ${no}, ${ok ? 'reported' : 'held in committee'}. You voted ${me}.`, 'vote');
   C.wire(ok ? `Committee reports the ${b.title}, ${aye} to ${no}` : `The ${b.title} stalls in committee, ${aye} to ${no}`, 'The Wire');
   if (H) H.seats.forEach((st, j) => { if (st.id != null && G.seed.people.find((x) => x.id === st.id)?.cmte) H.push(j, ok ? 0.02 : -0.02); });
