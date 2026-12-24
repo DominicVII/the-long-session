@@ -423,7 +423,8 @@ function tuckUnder(cyl, pos, n, sc) {
 // JAP-68: look[29] 5 = Chief Justice ceremonial robe, 6 = Associate Justice robe (look[34] = seniority 1..3 on the bench)
 export const isRobe = (u) => u === 5 || u === 6;
 const ROBE_BLACK = 0x121214;
-const UNI = { 1: { coat: 0xf5f4ee, trou: 0xf5f4ee }, 2: { coat: 0x111a33, trou: 0x111a33 }, 3: { coat: 0x141d38, trou: 0x141d38 }, 4: { coat: 0x2b3148, trou: 0x6f7a92 },
+const UNI = { 1: { coat: 0xf5f4ee, trou: 0xf5f4ee }, 2: { coat: 0x111a33, trou: 0x111a33 }, 3: { coat: 0x141d38, trou: 0x141d38 }, 4: { coat: 0x7f131b, trou: 0x1d1a1c },   // JAP-83: Republic Army Dress Uniform, crimson tunic and dark dress trousers
+  11: { coat: 0x565a38, trou: 0x565a38 },   // JAP-83: Army Fatigues
   // the academies' orders of dress (rig.js UNIFORM_RIG): 7 the College's full dress, 8 drill order
   7: { coat: 0x7a1a24, trou: 0x182132 }, 8: { coat: 0x5d5c3e, trou: 0x5d5c3e } };
 // the gloved, closed-coat uniforms: the dress uniforms and the College's full dress (drill order is worn bare-handed,
@@ -431,7 +432,7 @@ const UNI = { 1: { coat: 0xf5f4ee, trou: 0xf5f4ee }, 2: { coat: 0x111a33, trou: 
 export const gloved = (u, svc = 0) => ((u >= 1 && u <= 4) || u === 7 || u === 10) && !(u === 3 && svc === 20);
 const LEATHER = new THREE.Color().setHex(0x2e231c);   // brown leather gloves with a greatcoat (look[29] 10)
 // the uniforms worn with a cover on the head: the peaked caps, and drill order's field cap
-const covered = (L) => (((L.uniform >= 1 && L.uniform <= 4) || L.uniform === 7 || L.uniform === 8 || L.uniform === 10) || L.hat === 1) && !L.bare;
+const covered = (L) => (((L.uniform >= 1 && L.uniform <= 4) || L.uniform === 7 || L.uniform === 8 || L.uniform === 10 || L.uniform === 11) || L.hat === 1) && !L.bare;
 function outfit(L, opts, r) {
   const fem = !!L.fem, out = [], col = (h) => new THREE.Color().setHex(h);
   const shoeC = r() < 0.5 ? 0x15110e : 0x2b1b12;
@@ -475,7 +476,7 @@ function outfit(L, opts, r) {
     else if (L.wear === 'jumper') { out.push({ key: 'sweater', cols: { 0: suit } }); out.push({ key: 'pants', cols: { 3: trou } }); }
     else out.push({ key: 'suit', sq: L.svc ? suit : null, cols: { 0: suit, 1: shirt, 2: L.wear === 'suit_open' ? shirt : col(tie), 3: suit } });
   }
-  out.push({ key: 'shoes', cols: { 5: col(shoeC), 6: col(0x0e0c0b) } });
+  out.push({ key: 'shoes', cols: L.uniform === 4 ? { 5: col(0x0b0a0a), 6: col(0x050505) } : L.uniform === 11 ? { 5: col(0x6b5a3e), 6: col(0x2a2418) } : { 5: col(shoeC), 6: col(0x0e0c0b) } });   // JAP-83: polished black dress shoes, tan combat boots
   return { parts: out };
 }
 function hairFor(L, r) {
@@ -664,7 +665,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9 * sc, 0), 1.4 * sc);
   g.boundingBox = new THREE.Box3(new THREE.Vector3(-0.8 * sc, -0.05, -0.8 * sc), new THREE.Vector3(0.8 * sc, 2.0 * sc, 0.8 * sc));
   g.userData.mats = mats; g.userData.headScale = 1; g.userData.real = true;
-  if ([1, 4, 7, 10].includes(L.uniform)) {
+  if ([1, 4, 7, 10, 11].includes(L.uniform)) {
     // JAP-64 throat: the lowest point of the suit's neck opening at the front centre
     let best = null;
     const si1 = mats.findIndex((m) => m.name && m.name.startsWith('people:skin:'));
@@ -680,7 +681,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   if (g.userData.throat) {
     // JAP-64: close the throat gap with copies of the exposed neck-skin triangles there, drawn as the coat's cloth.
     // Copies, so the cloth colour never bleeds through shared vertices up the neck past the stand collar.
-    const T = g.userData.throat, coat = new THREE.Color().setHex(({ 1: 0xf5f4ee, 2: 0x111a33, 4: 0x2b3148, 7: 0x7a1a24, 10: L.suit })[L.uniform]);
+    const T = g.userData.throat, coat = new THREE.Color().setHex(({ 1: 0xf5f4ee, 2: 0x111a33, 4: 0x7f131b, 7: 0x7a1a24, 10: L.suit, 11: 0x565a38 })[L.uniform]);
     const si1 = mats.findIndex((m) => m.name && m.name.startsWith('people:skin:'));
     const sg = groups.find((q) => q[2] === si1);
     const inGap = (v) => { const x = B.P[v*3], y = B.P[v*3+1], z = B.P[v*3+2]; return z > 0.02 && y > T.edge[1] - 0.03 && y < T.edge[1] + 0.03 && Math.abs(x) < 0.04; };

@@ -15,7 +15,8 @@ const UNIFORM_RIG = {
   1: { coat: 0xf5f4ee, trou: 0xf5f4ee, cap: 0xf5f4ee, band: 0x14161c },   // Navy Officer Whites
   2: { coat: 0x111a33, trou: 0x111a33, cap: 0xf5f4ee, band: 0x14161c },   // Navy Officer Dress Blues
   3: { coat: 0x141d38, trou: 0x141d38, cap: 0xf1f0ea, band: 0x14161c },   // Enlisted / Veteran Navy Dress Blues
-  4: { coat: 0x2b3148, trou: 0x6f7a92, cap: 0x2b3148, band: 0x1b1e2a },   // Army Dress
+  4: { coat: 0x7f131b, trou: 0x1d1a1c, cap: 0x16151a, band: 0x0e0d10 },   // JAP-83: Republic Army Dress Uniform, the crimson ceremonial tunic (dark dress trousers, black peaked cover)
+  11: { coat: 0x565a38, trou: 0x565a38, cap: 0x565a38, band: 0x565a38 },   // JAP-83: Army Fatigues, olive drab field dress with the patrol cap
   // the academies' orders of dress (js/game/dressorder.js): 7 the Military College's full dress, a crimson tunic with a
   // blue stand collar and cuffs, brass buttons and a white belt; 8 drill order, a drab blouse and trousers, a field cap
   // and a web belt. (9, PT kit, is a white vest and shorts: no coat at all, so it has no row here.)
@@ -38,7 +39,7 @@ export function judicialRobeLook(look, chief, sen = 1) {
 export function unpackLook(a) {
   if (!a) a = [];
 // women wear women's dress (blouse and skirt), men wear men's (a suit); never mixed
-  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: false /* JAP-74: everyone is clean-shaven */, wear: ((a[29] >= 1 && a[29] <= 4) || a[29] === 7 || a[29] === 8 || a[29] === 10) ? 'suit_tie' : a[29] === 9 ? 'shirt_sleeves' : a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null, uniform: a[29] || 0, instPin: a[30] || 0, eggs: !!a[31], ribbons: Array.isArray(a[32]) && a[32].length ? a[32] : null, svc: a[33] | 0, robeSen: a[34] | 0, bare: !!a[35], record: !!a[36] };
+  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: false /* JAP-74: everyone is clean-shaven */, wear: ((a[29] >= 1 && a[29] <= 4) || a[29] === 7 || a[29] === 8 || a[29] === 10 || a[29] === 11) ? 'suit_tie' : a[29] === 9 ? 'shirt_sleeves' : a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null, uniform: a[29] || 0, instPin: a[30] || 0, eggs: !!a[31], ribbons: Array.isArray(a[32]) && a[32].length ? a[32] : null, svc: a[33] | 0, robeSen: a[34] | 0, bare: !!a[35], record: !!a[36], armyRank: a[37] | 0 };   // JAP-83: look[37] the Army rank code (armyRankCode)
 }
 
 // A name and a body that agree. The world's first names, by whom they usually belong to; a name in neither list
@@ -207,7 +208,7 @@ export function characterGeometry(lookArr, opts = {}) {
   const ROBE = L.uniform === 5 || L.uniform === 6;
   if (ROBE) { L.suit = 0x121214; L.trou = 0x121214; L.shirt = 0x121214; }
   if (UNI) { L.suit = UNI.coat; L.trou = UNI.trou; L.shirt = L.uniform === 3 ? 0x141d38 : 0xf4f3ee; }
-  if (L.uniform === 7 || L.uniform === 8 || L.uniform === 10) L.shirt = UNI.coat;   // full dress, drill order and the greatcoat close over the throat (as the realistic body's do)
+  if (L.uniform === 7 || L.uniform === 8 || L.uniform === 10 || L.uniform === 11) L.shirt = UNI.coat;   // (Army fatigues close over the throat too)   // full dress, drill order and the greatcoat close over the throat (as the realistic body's do)
   if (L.uniform === 9) { L.suit = 0xf2f1ea; L.shirt = 0xf2f1ea; L.trou = L.trou ?? 0x7a1a24; }   // PT kit: a white vest, shorts in the academy's colour
   const skin = C(L.skin), suit = C(L.wear === 'shirt_vest' || L.wear === 'shirt_sleeves' ? L.shirt : L.suit), shirt = C(L.shirt), trou = C(casual || L.wear === 'blouse_skirt' || UNI ? (L.trou ?? L.suit) : L.suit);
   let hair = C(L.hair); hair = mixC(hair, C(0xb9b6b0), smooth(0.5, 0.95, L.age) * 0.85);
@@ -950,9 +951,12 @@ export function characterGeometry(lookArr, opts = {}) {
   // a little higher at the front, a glossy black peak that follows the band and slopes down over the eyes, and a
   // brass badge on the band. Coloured as the tunic, the band in the facing colour.
   tag('hat');
-  if ((L.hat === 1 || UNI) && !L.bare && L.uniform !== 8) {   // JAP-68: look[35] = No Cover / Barehead, so a dress uniform can be worn without its peaked cover
+  const ARMYU = L.uniform === 4 || L.uniform === 11, ARMY_SOV = ARMYU && ((L.armyRank | 0) === 30 || (L.armyRank | 0) === 20 || (!(L.armyRank | 0) && L.eggs));   // JAP-83: O-12 King / Sovereign keeps the established Sovereign cover
+  const ARMY_OFF = (L.armyRank | 0) >= 11;
+  if ((L.hat === 1 || UNI) && !L.bare && L.uniform !== 8 && (L.uniform !== 11 || true)) {   // JAP-68: look[35] = No Cover / Barehead; JAP-83: Army fatigues wear the billed service cover too   // JAP-68: look[35] = No Cover / Barehead, so a dress uniform can be worn without its peaked cover
     const NA = R(30, 18, 10), cz = HC[2] - 0.004, rx = 0.09, rz = 0.112, yb0 = HC[1] + 0.052, yb1 = yb0 + 0.044;
-    const crown = C(UNI ? UNI.cap : (L.hatC ?? L.suit)), band = C(UNI ? UNI.band : (L.hatBand ?? 0x3b2257)), peak = C(0x0d0d0f), badge = C(0xc19a45), w = W(['head', 1]);
+    const armySvcCover = ARMYU && !ARMY_SOV;   // JAP-83: black bill, green cloth crown and band
+    const crown = armySvcCover ? C(0x3f5230) : ARMY_SOV ? C(0x16151a) : C(UNI ? UNI.cap : (L.hatC ?? L.suit)), band = armySvcCover ? C(0x33452a) : ARMY_SOV ? C(0x0e0d10) : C(UNI ? UNI.band : (L.hatBand ?? 0x3b2257)), peak = C(0x0d0d0f), badge = armySvcCover || ARMY_SOV ? (ARMY_OFF || ARMY_SOV ? C(0xdcb54c) : C(0x0c0c0d)) : C(0xc19a45), w = W(['head', 1]);
     const ring = (rxa, rza, ya, rxb, rzb, yb, col, rough, lift = 0) => {   // a strip between two ellipses, normals outward
       const a0 = m.count;
       for (let i = 0; i <= NA; i++) { const t = i / NA * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t), up = lift * Math.max(0, sn);
@@ -1013,7 +1017,7 @@ export function characterGeometry(lookArr, opts = {}) {
       // a gold chin strap across the band's lower edge, held by two gilt buttons
       for (const sd2 of [1, -1]) { const g = new THREE.SphereGeometry(0.0042, 6, 4); m.geo(g, new THREE.Matrix4().makeTranslation(sd2 * rx * 0.93, yb0 + 0.006, cz + rz * 0.42), egg, w, 0.25); }
     }
-  } else if (L.uniform === 8 && !L.bare) {
+  } else if (L.uniform === 8 && !L.bare) {   // (JAP-83: Army fatigues now wear the billed service cover above)   // (Army fatigues wear the same field cap / patrol cap)
     // the field cap worn with drill order: a soft cap, long from front to back, its two sides rising from the brim to a
     // crease along the top and peaking a little at front and back, worn tilted to the right with the brass badge on the
     // left front. Its sides are rounded, so the hair stays under them.
@@ -1248,7 +1252,7 @@ export function characterGeometry(lookArr, opts = {}) {
       w: (t) => W(['foreArm' + sd, 1 - smooth(0.2, 0, t) * 0.5 - smooth(0.92, 1, t) * 0.3], ['upperArm' + sd, smooth(0.2, 0, t) * 0.5], ['hand' + sd, smooth(0.92, 1, t) * 0.3]), capBot: false, capTop: true });
 
     // the hand hangs palm to the thigh, fingers down, thumb in front; palms are a little paler than the back
-    const GLOVE = UNI && L.uniform !== 8 && !(L.uniform === 3 && L.svc === 20);   // drill order and a midshipman's working blues are worn bare-handed
+    const GLOVE = UNI && L.uniform !== 8 && L.uniform !== 11 && !(L.uniform === 3 && L.svc === 20);   // drill order and a midshipman's working blues are worn bare-handed
     const GL = L.uniform === 10 ? [0x2e231c, 0x281e18, 0x251c16] : [0xf6f6f2, 0xebebe4, 0xe2e2da];   // brown leather with a greatcoat
     m.cls = GLOVE ? 0 : 1;
     const hSkin = GLOVE ? C(GL[0]) : skin;
@@ -1310,7 +1314,7 @@ export function characterGeometry(lookArr, opts = {}) {
     if (!skirt) {
       m.cls = 2;
       tube(m, { pts: [[Hh[0] * 0.9, 0.97, Hh[2]], K], rings: R(9, 5, 3), segs: R(16, 10, 7), rad: (t, a) => [lerp(th, 0.06, t), lerp(th * 1.02, 0.064, t) * (1 + crease(a))], rough: 0.85,
-        col: (t, a) => L.uniform === 9 && t > 0.45 ? shade(skin, 0.08 * innerL(a)) : shade(trou, 0.26 * smooth(0.4, 0, t) * innerL(a) + 0.06 * innerL(a) + 0.1 * smooth(0.75, 1, t) * smooth(0, -0.8, Math.sin(a))),
+        col: (t, a) => L.uniform === 9 && t > 0.45 ? shade(skin, 0.08 * innerL(a)) : L.uniform === 4 && Math.abs(Math.abs(a) - Math.PI / 2) > 1.25 && Math.abs(Math.abs(a) - Math.PI / 2) < 1.42 ? C(0x8b1820) : shade(trou, 0.26 * smooth(0.4, 0, t) * innerL(a) + 0.06 * innerL(a) + 0.1 * smooth(0.75, 1, t) * smooth(0, -0.8, Math.sin(a))),
         w: (t) => W(['thigh' + sd, 1 - smooth(0.82, 1, t) * 0.5], ['shin' + sd, smooth(0.82, 1, t) * 0.5], ['hips', smooth(0.14, 0, t) * 0.6]) });
     } else {
       m.cls = 0;
@@ -1331,14 +1335,194 @@ export function characterGeometry(lookArr, opts = {}) {
       p.setXYZ(i, x * wd * (hy < 0.012 ? 1.06 : 1), hy, z * 0.135);
     }
     m.geo(g, new THREE.Matrix4().makeTranslation(F[0], 0.0, F[2] + 0.07), (v) => (v.y < 0.009 ? shade(shoe, 0.45) : mixC(shoe, C(0x6a5a4c), 0.1 * smooth(F[2] + 0.1, F[2] + 0.19, v.z) * smooth(0.012, 0.04, v.y))), W(['foot' + sd, 1]), (v) => (v.y < 0.009 ? 0.7 : 0.3));
+    if (L.uniform === 11) {   // JAP-83: Army fatigues, the combat boot shaft up over the ankle, the trouser bloused over it
+      const bg = new THREE.CylinderGeometry(0.05, 0.047, 0.17, R(14, 10, 6), 1, true);
+      m.cls = 2; m.geo(bg, new THREE.Matrix4().makeTranslation(F[0], 0.1, F[2] + 0.005), C(0x6b5a3e), W(['shin' + sd, 0.6], ['foot' + sd, 0.4]), 0.8);
+    }
   }
   tag('acc');
   // ----- military dress (look[29]): collar, buttons, shoulder boards, ribbon rack, sleeve lace; and the institution pin (look[30])
   if (UNI) {
     const gold = C(0xd4af45), brass = C(0xc9a14a), U = L.uniform, eggs = L.eggs;
     const coatC = C(UNI.coat), cadetU = svcK > 0 && svcR === 0 && !eggs;   // a cadet or midshipman (ribbons.js svc)
+
+    // ----- JAP-83: the Republic Army, dressed by earned rank. look[37] is the Army rank code stamped from the service
+    // record (game/regalia.js armyRankCode): 1..9 enlisted E-1..E-9, 11..17 officers O-1..O-7, 20 the Sovereign /
+    // Commander-in-Chief office. No code on the look: a head of state in regalia (eggs) wears the CinC's, anyone else
+    // starts as a Private. Tiers: 1 enlisted (E-1..E-4), 2 NCO (E-5..E-9), 3 company & field officer, 4 general, 5 CinC.
+    const AR = (() => {
+      const c = L.armyRank | 0;
+      if (c === 30 || c === 20) return { tier: 5, g: 12, chev: 0, rock: 0, star: false };   // O-12 King / Sovereign
+      if (c >= 11 && c <= 21) { const g = c - 10; return { tier: g >= 7 ? 4 : 3, g, chev: 0, rock: 0, star: false }; }
+      if (c >= 1 && c <= 9) return { tier: c >= 5 ? 2 : 1, g: c, chev: [0, 1, 1, 2, 3, 3, 3, 3, 3][c - 1], rock: [0, 0, 0, 0, 0, 1, 2, 3, 3][c - 1], star: c === 9 };
+      return eggs ? { tier: 5, g: 7, chev: 0, rock: 0, star: false } : { tier: 1, g: 1, chev: 0, rock: 0, star: false };
+    })();
+    const armyStar = (x, y, z, r, col, w, bone, rough = 0.22) => {   // a five-pointed star facing forward
+      const sh = new THREE.Shape();
+      for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.42 : r; if (i) sh.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); else sh.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+      sh.closePath();
+      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.0022, bevelEnabled: false });
+      m.cls = 0; m.geo(g, new THREE.Matrix4().makeTranslation(x, y, z), col, w ?? bone, rough); m.cls = 2;
+    };
+    // sleeve chevrons (point up) and rockers (arcs below) on the outside of both upper arms
+    const armyChevrons = (chev, rock, star, col, edge) => {
+      if (D >= 2 || (!chev && !rock)) return;
+      for (const sd of ['L', 'R']) {
+        const A = J['upperArm' + sd], E2 = J['foreArm' + sd], s2 = sd === 'L' ? 1 : -1;
+        const cx = lerp(A[0], E2[0], 0.42), cy = lerp(A[1], E2[1], 0.42), cz = lerp(A[2], E2[2], 0.42);
+        const rr = 0.052 * Math.sqrt(bw) + 0.004, w = W(['upperArm' + sd, 1]);
+        const ang = s2 * (Math.PI / 2 - 0.62);
+        const place = (dy) => new THREE.Matrix4().makeTranslation(cx + Math.sin(ang) * rr, cy + dy, cz + Math.cos(ang) * rr).multiply(new THREE.Matrix4().makeRotationY(ang));
+        const vee = (dy, c, thick, wide) => {   // two bars meeting in a point above
+          for (const h of [1, -1]) { const g = new THREE.BoxGeometry(wide, thick, 0.0018); m.cls = 0; m.geo(g, place(dy).multiply(new THREE.Matrix4().makeTranslation(h * wide * 0.47, 0, 0.0004)).multiply(new THREE.Matrix4().makeRotationZ(h * 0.5)), c, w, 0.4); m.cls = 2; }
+        };
+        for (let i = 0; i < chev; i++) { const dy = 0.03 - i * 0.011; vee(dy, edge, 0.0072, 0.05); vee(dy, col, 0.0044, 0.046); }
+        for (let i = 0; i < rock; i++) { const dy = 0.03 - chev * 0.011 - 0.006 - i * 0.008; for (const [c, t] of [[edge, 0.0062], [col, 0.0036]]) { const g = new THREE.BoxGeometry(0.046, t, 0.0018); m.cls = 0; m.geo(g, place(dy), c, w, 0.4); m.cls = 2; } }
+        if (star) armyStar(cx + Math.sin(ang) * (rr + 0.001), cy + 0.03 - chev * 0.011 - 0.006 - rock * 0.008 - 0.004, cz + Math.cos(ang) * (rr + 0.001), 0.006, col, w);
+      }
+    };
+    if (U === 4) {
+      // ---- Army Dress Uniform: deep crimson tunic, high black standing collar with white trim at its base, one row of
+      // gold buttons down the centre front; the shoulders, cuffs and regalia dressed by rank
+      const black = C(0x0f0e11), white = C(0xf1efe8), trimW = AR.tier >= 3 ? white : C(0xd9dbe0);
+      m.cls = 2;
+      tube(m, { pts: [[0, 1.438, -0.008], [0, 1.508, -0.01]], rings: 3, segs: R(24, 16, 8), rad: (t) => [0.059 + 0.004 * t, 0.057 + 0.003 * t], col: () => black, w: () => W(['neck', 0.4], ['chest', 0.6]), rough: 0.62 });
+      tube(m, { pts: [[0, 1.428, -0.008], [0, 1.441, -0.008]], rings: 1, segs: R(24, 16, 8), rad: () => [0.0705, 0.0695], col: () => C(0xf6f5f0), w: () => W(['neck', 0.4], ['chest', 0.6]), rough: 0.35 });
+      if (D < 2) { m.cls = 0; const wy = 1.4315; for (let q = 0; q < 22; q++) { const t = -1.15 + 2.3 * q / 21, wx = Math.sin(t) * 0.07, wz = -0.009 + Math.cos(t) * 0.068; const wg = new THREE.BoxGeometry(0.009, 0.0085, 0.004); m.geo(wg, new THREE.Matrix4().makeTranslation(wx, wy, wz).multiply(new THREE.Matrix4().makeRotationY(t)), C(0xf6f5f0), W(['chest', 1]), 0.35); } m.cls = 2; }   // crisp white trim along the base of the black standing collar
+      if (D < 2) { m.cls = 0; for (let q = 0; q < 15; q++) { const tx = -0.056 + 0.112 * q / 14; m.geo(new THREE.BoxGeometry(0.0086, 0.0072, 0.003), new THREE.Matrix4().makeTranslation(tx, 1.4375, torsoZ(tx, 1.4375) + 0.0075), C(0xf6f5f0), torsoW(1.4375, tx), 0.35); } m.cls = 2; }   // white trim across the front base of the collar
+      if (AR.tier >= 3 && D < 2) {   // officers: gold collar tabs on the black collar
+        for (const sx of [1, -1]) { const g = new THREE.BoxGeometry(0.011, 0.03, 0.003); m.geo(g, new THREE.Matrix4().makeTranslation(sx * 0.03, 1.474, 0.047), gold, W(['chest', 1]), 0.28); }
+      }
+      if (AR.tier === 4 && D < 2) for (const sx of [1, -1]) armyStar(sx * 0.03, 1.474, 0.051, 0.0055, C(0xf4f1e6), W(['chest', 1]));
+      // one vertical row of gleaming gold buttons down the centre front (five, as in the reference portrait)
+      m.cls = 0;
+      if (D < 2) for (const by of [1.39, 1.325, 1.26, 1.195, 1.13]) { const g = new THREE.SphereGeometry(0.0076, 10, 6); g.scale(1, 1, 0.5); m.geo(g, new THREE.Matrix4().makeTranslation(0, by, torsoZ(0, by) + 0.0046), C(0xe0b84a), torsoW(by, 0), 0.18); }
+      m.cls = 2;
+      if (D < 2) overlay(0.95, 1.44, () => -0.0012, () => 0.0012, mixC(coatC, dark, 0.2), 0.0036, 1, 6);
+      // shoulders by rank
+      for (const sd of ['L', 'R']) {
+        const A = J['upperArm' + sd], sg = sd === 'L' ? 1 : -1;
+        const x0 = sg * 0.07, x1 = A[0] - sg * 0.002, len = Math.abs(x1 - x0), mx = (x0 + x1) / 2, mz = -0.012, yy = 1.474;
+        const tilt = new THREE.Matrix4().makeTranslation(mx, yy, mz).multiply(new THREE.Matrix4().makeRotationZ(-sg * 0.14)), w = W(['clav' + sd, 0.5], ['chest', 0.5]);
+        m.cls = 0;
+        if (AR.tier <= 2) {
+          // enlisted & NCO: a clean crimson shoulder strap buttoned by the collar (NCOs piped in gold), no bullion fringe
+          m.cls = 2; m.geo(new THREE.BoxGeometry(len, 0.007, AR.tier === 2 ? 0.044 : 0.04), tilt, mixC(coatC, dark, 0.12), w, 0.7);
+          if (AR.tier === 2) { m.cls = 2; m.geo(new THREE.BoxGeometry(len + 0.002, 0.0025, 0.048), tilt.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.002, 0)), gold, w, 0.3); }
+          const b = new THREE.SphereGeometry(0.0054, 8, 5); b.scale(1, 0.5, 1);
+          m.cls = 0; m.geo(b, tilt.clone().multiply(new THREE.Matrix4().makeTranslation(-sg * len * 0.36, 0.0055, 0)), brass, w, 0.25);
+          if (AR.tier === 2 && D < 2) for (let q = 0; q < Math.min(3, AR.g - 4); q++) { const g = new THREE.BoxGeometry(0.0035, 0.0022, 0.03); m.geo(g, tilt.clone().multiply(new THREE.Matrix4().makeTranslation(sg * (len * 0.2 - q * 0.009), 0.0045, 0)), gold, w, 0.3); }
+        } else if (AR.tier === 3) {
+          // company & field officers: structured gold epaulettes carrying the rank (bars, oak-leaf shapes, eagles as stars of grade)
+          m.geo(new THREE.BoxGeometry(len + 0.004, 0.012, 0.058), tilt, C(0xd9b24a), w, 0.26);
+          m.geo(new THREE.BoxGeometry(len - 0.004, 0.004, 0.05), tilt.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.0075, 0)), C(0x1a1214), w, 0.5);
+          const b = new THREE.SphereGeometry(0.0056, 8, 5); b.scale(1, 0.5, 1);
+          m.geo(b, tilt.clone().multiply(new THREE.Matrix4().makeTranslation(-sg * len * 0.38, 0.011, 0)), C(0xf0cf66), w, 0.2);
+          if (D < 2) {
+            const g = AR.g, silver = C(0xe8e6dc);
+            // O-1 gold bar, O-2 silver bar, O-3 two silver bars, O-4 gold leaf, O-5 silver leaf, O-6 eagle
+            if (g <= 3) { const n = g === 3 ? 2 : 1, col = g === 1 ? gold : silver; for (let q = 0; q < n; q++) { const bar = new THREE.BoxGeometry(0.0075, 0.0035, 0.026); m.geo(bar, tilt.clone().multiply(new THREE.Matrix4().makeTranslation(sg * (len * 0.12 - (q - (n - 1) / 2) * 0.012), 0.011, 0)), col, w, 0.2); } }
+            else if (g <= 5) { const lf = new THREE.SphereGeometry(0.0072, 8, 5); lf.scale(1.35, 0.3, 0.8); m.geo(lf, tilt.clone().multiply(new THREE.Matrix4().makeTranslation(sg * len * 0.12, 0.011, 0)), g === 4 ? gold : silver, w, 0.25); }
+            else { const eg = new THREE.SphereGeometry(0.0085, 8, 5); eg.scale(1.5, 0.3, 0.7); m.geo(eg, tilt.clone().multiply(new THREE.Matrix4().makeTranslation(sg * len * 0.1, 0.011, 0)), silver, w, 0.22); }
+          }
+        } else {
+          // generals / marshals / the Commander-in-Chief: the large gold fringed bullion epaulettes of the reference portrait:
+          // a wide oval gold bullion pad over the shoulder, a raised crescent at its outer edge, and hanging gold fringe
+          const yc = yy + 0.012;
+          const pad = new THREE.SphereGeometry(1, R(20, 12, 8), R(10, 6, 4));
+          pad.scale(len * 0.6, 0.02, 0.05);
+          m.geo(pad, new THREE.Matrix4().makeTranslation(mx + sg * len * 0.04, yc, mz), C(0xdcb54c), w, 0.3);
+          const rim = new THREE.TorusGeometry(1, 0.07, 6, R(24, 14, 8));
+          rim.rotateX(Math.PI / 2); rim.scale(len * 0.6, 0.05, 0.07);
+          m.geo(rim, new THREE.Matrix4().makeTranslation(mx + sg * len * 0.04, yc + 0.004, mz), C(0xf0cc64), w, 0.22);
+          const xo = mx + sg * (len * 0.04 + len * 0.6);
+          if (D < 2) {   // hanging gold fringe from the outer rim, down over the sleeve head
+            const nF = D === 0 ? 13 : 7;
+            for (let f = 0; f < nF; f++) {
+              const a2 = -Math.PI * 0.5 + (f / (nF - 1)) * Math.PI;   // round the outer half
+              const px = xo + sg * Math.cos(a2) * 0.004, pz = mz + Math.sin(a2) * 0.05;
+              const fr = new THREE.CylinderGeometry(0.0022, 0.0016, 0.062, 5);
+              m.geo(fr, new THREE.Matrix4().makeTranslation(px + sg * 0.006, yc - 0.03, pz), f % 2 ? C(0xe8c454) : C(0xd4a93e), W(['clav' + sd, 0.4], ['upperArm' + sd, 0.6]), 0.32);
+            }
+          }
+          const b2 = new THREE.SphereGeometry(0.006, 8, 5); b2.scale(1, 0.5, 1);
+          m.geo(b2, new THREE.Matrix4().makeTranslation(x0 - sg * 0.004, yc + 0.02, mz), C(0xf2d274), w, 0.2);
+        }
+        m.cls = 2;
+      }
+      if (AR.tier === 5 && D < 2) {   // the CinC's stars sit on the pads: place them after, on each shoulder
+        for (const sd of ['L', 'R']) {
+          const A = J['upperArm' + sd], sg = sd === 'L' ? 1 : -1, x0 = sg * 0.07, x1 = A[0] - sg * 0.002, len = Math.abs(x1 - x0), mx = (x0 + x1) / 2;
+          const w = W(['clav' + sd, 0.5], ['chest', 0.5]);
+          for (const [fx, fz] of [[-0.2, -0.013], [-0.2, 0.013], [0.06, -0.016], [0.06, 0], [0.06, 0.016], [0.32, -0.013], [0.32, 0.013]]) {
+            armyStar(mx + sg * len * (fx + 0.04), 1.474 + 0.033, -0.012 + fz, 0.0054, C(0xf6f4ec), w);
+          }
+        }
+      } else if (AR.tier === 4 && D < 2) {
+        for (const sd of ['L', 'R']) {
+          const A = J['upperArm' + sd], sg = sd === 'L' ? 1 : -1, len = Math.abs(A[0] - sg * 0.002 - sg * 0.07), mx = (sg * 0.07 + A[0] - sg * 0.002) / 2;
+          const ns = Math.max(1, Math.min(5, AR.g - 6)), rr2 = ns > 3 ? 0.0056 : 0.0072;   // O-7 one star ... O-11 five stars, in a row along the shoulder
+          for (let q = 0; q < ns; q++) armyStar(mx + sg * (len * 0.04 + (q - (ns - 1) / 2) * 0.017), 1.5075, -0.012, rr2, C(0xf6f4ec), W(['clav' + sd, 0.5], ['chest', 0.5]));
+        }
+      }
+      // cuffs: NCO gold piping, officers' gold cuff band, generals' broad gold cuff
+      if (D < 2 && AR.tier >= 2) for (const sd of ['L', 'R']) {
+        const E = J['foreArm' + sd], H = J['hand' + sd], u = 0.86, px = lerp(E[0], H[0], u), py = lerp(E[1], H[1], u), pz = lerp(E[2], H[2], u);
+        const rr = lerp(0.043, 0.036, u) * Math.sqrt(bw) + 0.0035, h = AR.tier === 2 ? 0.004 : AR.tier === 3 ? 0.014 : 0.03;
+        const g = new THREE.CylinderGeometry(rr, rr * 0.98, h, R(16, 10, 6), 1, true);
+        m.cls = 0; m.geo(g, new THREE.Matrix4().makeTranslation(px, py, pz), gold, W(['foreArm' + sd, 1]), 0.28); m.cls = 2;
+      }
+      armyChevrons(AR.chev, AR.rock, AR.star, C(0xe0b84a), C(0x3a0a0e));
+      if (AR.tier === 3) tunicBelt(C(0x14111a), C(0xe0b84a), { ya: 1.036, yb: 1.07, plateW: 0.04, rough: 0.45, lift: 0.003 });   // officers' dress belt
+      if (AR.tier >= 4) {
+        // generals and the Commander-in-Chief: ceremonial crimson sash across the body, gold aiguillette, medal ribbon rack
+        m.cls = 2;
+        for (let k = 0; k <= 14; k++) {
+          const t = k / 14, x = lerp(0.13, -0.1, t), y = lerp(1.42, 1.07, t);
+          overlay(y - 0.019, y + 0.019, () => x - 0.02, () => x + 0.02, k % 5 === 0 ? C(0xc9a03c) : C(0x9a1620), 0.0062, 1, 1, 0.55, 2);
+        }
+        if (D < 2) {
+          const rows = AR.tier === 5 ? 4 : 3, rw = 0.0105, rh = 0.0085, RIB = [0xb8343a, 0x1f3a7a, 0xd8b84a, 0x2e7a46, 0xe8e2d0, 0x6a3a8a, 0xd07a2a, 0x2a6a7a, 0x8a1c3c];
+          if (!L.ribbons) for (let j = 0; j < rows; j++) for (let i = 0; i < 3; i++) { const x = 0.052 + i * rw, y = 1.372 - j * (rh + 0.0012); m.cls = 0; m.geo(new THREE.BoxGeometry(rw - 0.0008, rh, 0.0022), new THREE.Matrix4().makeTranslation(x + rw / 2, y, torsoZ(x + rw / 2, y) + 0.0052), C(RIB[(j * 3 + i) % RIB.length]), torsoW(y, x), 0.45); m.cls = 2; }
+          for (let lp = 0; lp < 2; lp++) {
+            const pts = [];
+            for (let t = 0; t <= 8; t++) { const u = t / 8, ax = lerp(-0.148, -0.014, u), ay = lerp(1.448, 1.345 - lp * 0.032, u) - Math.sin(u * Math.PI) * (0.045 + lp * 0.032); pts.push([ax, ay, torsoZ(ax, ay) + 0.0095 + lp * 0.002]); }
+            tube(m, { pts, rings: 9, segs: 6, rough: 0.24, rad: () => [0.0044, 0.0044], col: () => C(0xe8c454), w: () => W(['chest', 1]), capBot: true, capTop: true });
+          }
+          for (let k = 0; k < 4; k++) { const mx2 = 0.046 + k * 0.0165, my0 = 1.372 - rows * (rh + 0.0012) - 0.012; m.cls = 0; const md = new THREE.CylinderGeometry(0.007, 0.007, 0.0026, k % 2 ? 6 : 12); md.rotateX(Math.PI / 2); m.geo(md, new THREE.Matrix4().makeTranslation(mx2, my0 - 0.014, torsoZ(mx2, my0 - 0.014) + 0.0068), k % 2 ? C(0xf0cc64) : gold, torsoW(my0 - 0.014, mx2), 0.22); m.cls = 2; }
+        }
+      }
+    } else if (U === 11) {
+      // ---- Army Fatigues: olive drab field jacket and trousers, fall collar, dull buttons, breast pockets, cloth shoulder
+      // straps, dark utility belt, patrol cap; rank subdued, dressed by the same earned rank
+      const btnD = mixC(coatC, dark, 0.5), cc = mixC(coatC, dark, 0.07), sub = C(0x1d1e18);
+      m.cls = 2;
+      tube(m, { pts: [[0, 1.44, -0.008], [0, 1.488, -0.011]], rings: 2, segs: R(22, 14, 8), rad: (t) => [0.06 + 0.003 * t, 0.058 + 0.002 * t], col: () => cc, w: () => W(['neck', 0.4], ['chest', 0.6]), rough: 0.88 });
+      for (const sx of [1, -1]) {
+        const k = (y) => clamp((y - 1.392) / 0.064, 0, 1), xa = (y) => sx * lerp(0.036, 0.006, k(y)), xb = (y) => sx * lerp(0.05, 0.064, k(y));
+        overlay(1.392, 1.456, sx > 0 ? xa : xb, sx > 0 ? xb : xa, cc, 0.0062, 3, 4, 0.88, 2);
+        if (D < 2) {   // collar rank insignia: officers' bars/leaves, generals' stars, subdued
+          const cxp = sx * 0.04, cyp = 1.424;
+          if (AR.tier === 3) { const n = AR.g <= 2 ? AR.g : AR.g === 3 ? 2 : Math.min(2, AR.g - 3); for (let q = 0; q < n; q++) { const g = new THREE.BoxGeometry(AR.g >= 4 ? 0.009 : 0.006, 0.0045, 0.002); m.geo(g, new THREE.Matrix4().makeTranslation(cxp + sx * q * 0.009, cyp, torsoZ(cxp, cyp) + 0.0082), sub, torsoW(cyp, cxp), 0.6); } }
+          else if (AR.tier >= 4) { const n = AR.tier === 5 ? 3 : 1; for (let q = 0; q < n; q++) armyStar(cxp + sx * (q - (n - 1) / 2) * 0.011, cyp, torsoZ(cxp, cyp) + 0.0082, 0.005, sub, torsoW(cyp, cxp), undefined, 0.6); }
+        }
+      }
+      m.cls = 0;
+      if (D < 2) for (const by of [1.405, 1.33, 1.255, 1.18, 1.105]) tunicButton(0.0, by, btnD, 0.0056, 0.0046);
+      m.cls = 2;
+      if (D < 2) overlay(1.0, 1.44, () => -0.0011, () => 0.0011, mixC(coatC, dark, 0.25), 0.0034, 1, 6);
+      if (D < 2) { tunicPockets(coatC, btnD, { skirt: false }); tunicStraps(coatC, btnD); }
+      if (D < 2) for (const sd of ['L', 'R']) {   // subdued rank on the shoulder straps / chest patch
+        const A = J['upperArm' + sd], sg = sd === 'L' ? 1 : -1, mx = (sg * 0.074 + A[0] - sg * 0.008) / 2, w = W(['clav' + sd, 0.5], ['chest', 0.5]);
+        m.cls = 0;
+        if (AR.tier === 2) for (let q = 0; q < Math.min(3, AR.g - 4); q++) m.geo(new THREE.BoxGeometry(0.0032, 0.0022, 0.028), new THREE.Matrix4().makeTranslation(mx + sg * (q - 1) * 0.008, 1.4745, -0.012), sub, w, 0.6);
+        m.cls = 2;
+      }
+      tunicBelt(C(0x2a2822), C(0x3a3a36), { ya: 1.03, yb: 1.072, plateW: 0.036, rough: 0.8 });
+      armyChevrons(AR.chev, AR.rock, AR.star, C(0x2a2c22), C(0x6e7050));
+    }
     m.cls = 2;
-    if (U === 1 || U === 4 || U === 7) {
+    if (U === 1 || U === 7) {   // (4, the Army Dress Uniform, is drawn by rank below: JAP-83)
       // a high choke collar closed at the throat, in the coat's cloth (the College's full dress: its blue facing), edged with gold
       const cc = U === 1 ? mixC(coatC, dark, 0.04) : U === 7 ? C(UNI.collar) : coatC;
       tube(m, { pts: [[0, 1.44, -0.008], [0, 1.505, -0.01]], rings: 2, segs: R(22, 14, 8), rad: (t) => [0.058 + 0.004 * t, 0.056 + 0.003 * t], col: () => cc, w: () => W(['neck', 0.4], ['chest', 0.6]), rough: 0.8 });
@@ -1408,7 +1592,7 @@ export function characterGeometry(lookArr, opts = {}) {
       if (D < 2) for (const yy of [1.345, 1.355, 1.365]) overlay(yy, yy + 0.003, (y) => -0.14, (y) => 0.14, C(0xf1f0ea), 0.005, 8, 1, 0.6, 3);
     }
     // shoulder boards: gold for officers (and always for the Commander-in-Chief); raised cleanly above the coat shoulder
-    if ((U !== 3 && U !== 8 && U !== 10) || eggs) {
+    if ((U !== 3 && U !== 8 && U !== 10 && U !== 4 && U !== 11) || (eggs && U !== 4 && U !== 11)) {
       m.cls = 0;
       const plain = cadetU;   // a cadet's plain straps in the facing colour (a midshipman's, the coat's own), buttoned
       for (const sd of ['L', 'R']) {
@@ -1449,7 +1633,7 @@ export function characterGeometry(lookArr, opts = {}) {
     // the ribbon rack on the wearer's left breast: rows of three, the colours of service earned (the College's full dress
     // wears the cadet's own rack, drawn with the service dress above; the drill blouse wears none)
     // look[36]: dressed from a service record (game/military.js), so only the ribbons it holds (look[32]) and no medals
-    if (D < 2 && U !== 7 && U !== 8 && U !== 10 && !cadetU && !L.record) {
+    if (D < 2 && U !== 7 && U !== 8 && U !== 10 && U !== 4 && U !== 11 && !cadetU && !L.record) {
       const RIB = [0xb8343a, 0x1f3a7a, 0xd8b84a, 0x2e7a46, 0xe8e2d0, 0x6a3a8a, 0xd07a2a, 0x2a6a7a, 0x8a1c3c];
       const rows = eggs ? 4 : U === 3 ? 2 : 3, rw = 0.0105, rh = 0.0085;
       m.cls = 0;
@@ -1531,7 +1715,7 @@ export function characterGeometry(lookArr, opts = {}) {
     for (const s2 of [1, -1]) {
       const sd = s2 > 0 ? 'L' : 'R';
       const E = J['foreArm' + sd], H = J['hand' + sd];
-      const lace = U === 3 || U === 8 || U === 10 || (cadetU && U !== 7) ? [] : eggs ? [0.0, 0.025, 0.038, 0.051, 0.064, 0.077, 0.090] : U === 4 || U === 7 ? [0.012] : [0.0, 0.03, 0.044];
+      const lace = U === 3 || U === 8 || U === 10 || U === 4 || U === 11 || (cadetU && U !== 7) ? [] : eggs ? [0.0, 0.025, 0.038, 0.051, 0.064, 0.077, 0.090] : U === 4 || U === 7 ? [0.012] : [0.0, 0.03, 0.044];
       m.cls = 0;
       if (U === 7 || U === 10) {   // the cuff, from the wrist a hand's breadth up the sleeve: the College's in its facing colour, a greatcoat's turned back
         const u = U === 10 ? 0.9 : 0.915, px = lerp(E[0], H[0], u), py = lerp(E[1], H[1], u), pz = lerp(E[2], H[2], u), rr = lerp(0.043, 0.036, u) * Math.sqrt(bw) + (U === 10 ? 0.0045 : 0.003);

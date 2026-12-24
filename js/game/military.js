@@ -10,11 +10,11 @@ export const SERVICE = { army: { name: 'Army', station: 'The Military College Co
 const SVCS = ['army', 'navy'];
 export const RANKS = {
   enl: {
-    army: ['Private', 'Private Second Class', 'Lance Corporal', 'Corporal', 'Sergeant', 'Staff Sergeant', 'Sergeant First Class', 'Master Sergeant', 'Sergeant Major'],
+    army: ['Private', 'Private First Class', 'Lance Corporal', 'Corporal', 'Sergeant', 'Staff Sergeant', 'Sergeant First Class', 'Master Sergeant', 'Sergeant Major'],   // JAP-83: E-1..E-9
     navy: ['Seaman Recruit', 'Seaman Apprentice', 'Seaman', 'Petty Officer Third Class', 'Petty Officer Second Class', 'Petty Officer First Class', 'Chief Petty Officer', 'Senior Chief Petty Officer', 'Master Chief Petty Officer'],
   },
   off: {
-    army: ['Second Lieutenant', 'First Lieutenant', 'Captain', 'Major', 'Lieutenant Colonel', 'Colonel', 'Brigadier General'],
+    army: ['Second Lieutenant', 'First Lieutenant', 'Captain', 'Major', 'Lieutenant Colonel', 'Colonel', 'Brigadier General', 'Major General', 'Lieutenant General', 'General', 'General of the Army'],   // JAP-83: O-1..O-11 (O-12 King / Sovereign is the office, never a stored grade)
     navy: ['Ensign', 'Lieutenant Junior Grade', 'Lieutenant', 'Lieutenant Commander', 'Commander', 'Captain', 'Rear Admiral'],
   },
 };
@@ -22,6 +22,8 @@ export const RANKS = {
 export const NEED = {
   enl: { tig: [0, 0, 7, 14, 30, 60, 120, 240, 360, 540], tis: [0, 0, 7, 21, 45, 150, 365, 1095, 2190, 3650], clean: [0, 0, 3, 8, 16, 30, 45, 60, 80, 100], wc: [0, 0, 0, 0, 0, 0, 0, 0, 3, 8] },
   off: { tig: [0, 0, 30, 120, 240, 365, 730, 1095], tis: [0, 0, 30, 150, 390, 1095, 2555, 4380], clean: [0, 0, 10, 25, 45, 70, 100, 140], wc: [0, 0, 0, 2, 5, 8, 12, 16] },
+  // JAP-83: the Army's officer ladder runs on to O-11 (General of the Army)
+  offArmy: { tig: [0, 0, 30, 120, 240, 365, 730, 1095, 1460, 1825, 2190, 2555], tis: [0, 0, 30, 150, 390, 1095, 2555, 4380, 5475, 6570, 7665, 8760], clean: [0, 0, 10, 25, 45, 70, 100, 140, 170, 200, 230, 260], wc: [0, 0, 0, 2, 5, 8, 12, 16, 20, 24, 28, 32] },
 };
 export const COURSES = { basic: 'Recruit training', nco: 'Non-commissioned officers\u2019 course', senior: 'Senior NCO course', wcq: 'Watch Commander qualification', academy: 'Academy commission', ocs: 'Officer Candidate School' };
 export const WATCHES = [
@@ -66,8 +68,11 @@ export function uniformSpec(p) {
   const off = p.track === 'off', navy = p.svc === 'navy';
   return {
     track: p.track, svc: p.svc,
-    look29: off ? (navy ? 2 : 4) : navy ? 3 : 0,
-    coat: off ? (navy ? 0x111a33 : 0x2b3148) : navy ? 0x141d38 : 0x55613a,
+    // JAP-83: Army duty dress (command post, watch, garrison) is Army Fatigues (rig look[29] 11) for every rank;
+    // the Army Dress Uniform (4) is the crimson ceremonial tunic, worn for ceremonies and chosen at the wardrobe.
+    look29: off ? (navy ? 2 : 11) : navy ? 3 : 11,
+    coat: off ? (navy ? 0x111a33 : 0x565a38) : navy ? 0x141d38 : 0x565a38,
+    rankCode: navy ? 0 : (off ? 10 + Math.min(11, p.g) : p.g),   // JAP-83: look[37], the earned Army rank
     shirt: off ? 0xf4f3ee : navy ? 0x141d38 : 0xb7ab86,
     band: off ? 0xc9a14a : navy ? 0x14161c : 0x6b4a24,
     chevrons: off ? 0 : E_CHEV[p.svc][p.g - 1], rockers: off ? 0 : E_ROCK[p.svc][p.g - 1], star: !off && p.g === 9,
@@ -82,7 +87,7 @@ const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 function cleanPerson(p) {
   if (!p || typeof p !== 'object' || typeof p.n !== 'string' || !p.n) return null;
   if (!SVCS.includes(p.svc) || (p.track !== 'enl' && p.track !== 'off')) return null;
-  const top = p.track === 'off' ? 7 : 9;
+  const top = p.track === 'off' ? (p.svc === 'army' ? 11 : 7) : 9;   // JAP-83
   p.g = num(p.g, 1, 1, top);
   p.joined = num(p.joined, 1, -40000, 1e7); p.since = num(p.since, p.joined, -40000, 1e7);
   p.watches = num(p.watches, 0, 0, 1e6); p.clean = num(p.clean, 0, 0, p.watches); p.wc = num(p.wc, 0, 0, 1e6); p.handled = num(p.handled, 0, 0, 1e6);
@@ -247,10 +252,12 @@ function closeWatch(G, M, svc, abs, inc) {
 
 // ---------------------------------------------------------------- promotion: the same list of requirements for everyone
 const more = (n, w, pl = 's') => n + ' more ' + w + (n === 1 ? '' : pl);
+const offTop = (p) => (p.svc === 'army' ? 11 : 7);   // JAP-83: Army officers may rise to O-11
+const needOf = (p) => (p.track === 'off' && p.svc === 'army' ? NEED.offArmy : NEED[p.track]);
 export function nextStep(p, day) {
-  const top = p.track === 'off' ? 7 : 9;
+  const top = p.track === 'off' ? offTop(p) : 9;
   if (p.g >= top) return { g: null, ok: false, need: [] };
-  const g = p.g + 1, N = NEED[p.track], need = [];
+  const g = p.g + 1, N = needOf(p), need = [];
   if (day - p.since < N.tig[g]) need.push(more(N.tig[g] - (day - p.since), 'day') + ' in grade');
   if (day - p.joined < N.tis[g]) need.push(more(N.tis[g] - (day - p.joined), 'day') + ' of service');
   if (p.clean < N.clean[g]) need.push(more(N.clean[g] - p.clean, 'clean watch', 'es'));
@@ -259,13 +266,14 @@ export function nextStep(p, day) {
   if (p.track === 'enl' && g >= 5 && !p.tr.nco) need.push(COURSES.nco);
   if (p.track === 'enl' && g >= 8 && !p.tr.senior) need.push(COURSES.senior);
   if (p.track === 'off' && g >= 7 && !p.ribbons.some((r) => r.k === 'svc_merit')) need.push('the Distinguished Service ribbon');
+  if (p.track === 'off' && g >= 8 && !p.ribbons.some((r) => r.k === 'svc_merit')) need.push('the Distinguished Service ribbon for general officer grades');
   return { g, ok: !need.length, need, rank: RANKS[p.track][p.svc][g - 1] };
 }
 // the same requirements as a yes or no, for the daily round (nextStep says them in words)
 function due(p, day) {
   const off = p.track === 'off', g = p.g + 1;
-  if (g > (off ? 7 : 9)) return 0;
-  const N = NEED[p.track];
+  if (g > (off ? offTop(p) : 9)) return 0;
+  const N = needOf(p);
   if (day - p.since < N.tig[g] || day - p.joined < N.tis[g] || p.clean < N.clean[g] || p.wc < N.wc[g] || !p.tr.basic) return 0;
   if (off) return g >= 7 && !p.ribbons.some((r) => r.k === 'svc_merit') ? 0 : g;
   return (g >= 5 && !p.tr.nco) || (g >= 8 && !p.tr.senior) ? 0 : g;
@@ -339,12 +347,20 @@ export function enlist(G, svc) {
   return { ok: true, text: 'You are sworn in: ' + titled(M.you) + ', ' + SERVICE[svc].name + '. Recruit training is passed after a week and two clean watches.' };
 }
 // what in the record opens a commission, and in which service
+// JAP-83 commissioning gate: an officer's commission (Lieutenant / Ensign and above) takes graduation from a
+// commissioning school: the Military College or the Naval Academy (your alma mater there, or passing out with its
+// commission ribbon), or Officer Candidate School itself (E-5, the NCO course and thirty clean watches). Lessons sat
+// or courses run at an academy are attendance, not graduation.
+export function commissioningSchool(G, svc) {
+  const s = G.career.s, alma = G.seed?.you?.alma, ak = typeof alma === 'string' ? alma : alma?.k;
+  if (ak === (svc === 'navy' ? 'naval' : 'college')) return true;
+  const want = svc === 'navy' ? 'nav_grad' : 'col_grad', p = s.military?.you;
+  return !!(p && Array.isArray(p.ribbons) && p.ribbons.some((r) => r && r.k === want));
+}
 export function commissionPaths(G) {
   const M = militaryOf(G), s = G.career.s, day = s.day || 1, p = M.you, out = [];
   if (p?.track === 'off') return out;
-  const c = s.college, n = c?.naval || s.naval, alma = G.seed?.you?.alma, ak = typeof alma === 'string' ? alma : alma?.k;
-  const sat = (x) => Math.max(+x?.sat || 0, x?.lessons?.length || 0);
-  const acad = { army: ak === 'college' || sat(c) >= 6 || (+c?.course?.runs || 0) >= 3, navy: ak === 'naval' || sat(n) >= 6 };
+  const acad = { army: commissioningSchool(G, 'army'), navy: commissioningSchool(G, 'navy') };
   for (const svc of SVCS) if (acad[svc] && (!p || p.svc === svc)) out.push({ key: 'academy:' + svc, svc, how: 'academy', t: 'Take your commission from the ' + (svc === 'navy' ? 'Naval Academy' : 'Military College') });
   if (p && !ocsEligible(p, day).length) out.push({ key: 'ocs:' + p.svc, svc: p.svc, how: 'ocs', t: 'Go to Officer Candidate School' });
   return out;

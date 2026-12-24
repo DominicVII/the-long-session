@@ -11,7 +11,7 @@
 //   look[31] Commander-in-Chief regalia (set when dressed, never chosen by hand)
 import { hashStr } from '../util.js';
 
-export const U_NONE = 0, U_NAVY_WHITES = 1, U_NAVY_BLUES = 2, U_NAVY_ENLISTED = 3, U_ARMY = 4;
+export const U_NONE = 0, U_NAVY_WHITES = 1, U_NAVY_BLUES = 2, U_NAVY_ENLISTED = 3, U_ARMY = 4, U_ARMY_FATIGUES = 11;
 export const UNIFORMS = [
   { k: U_NAVY_WHITES, name: 'Navy Officer Whites', branch: 'navy', officer: true, coat: 0xf5f4ee, trou: 0xf5f4ee, cap: 0xf5f4ee, band: 0x14161c,
     desc: 'Seven-Star Admiral dress whites (Sovereign): 7-star shoulder plates, 7 gold wrist lines, VII ribbon' },
@@ -19,8 +19,10 @@ export const UNIFORMS = [
     desc: 'Seven-Star Admiral dress blues (Sovereign): 7-star shoulder plates, 7 gold wrist lines, VII ribbon' },
   { k: U_NAVY_ENLISTED, name: 'Navy Dress Blues (enlisted)', branch: 'navy', officer: false, coat: 0x141d38, trou: 0x141d38, cap: 0xf1f0ea, band: 0x14161c,
     desc: 'navy jumper with the flap collar, white hat, ribbons' },
-  { k: U_ARMY, name: 'Army Dress Uniform', branch: 'army', officer: true, coat: 0x2b3148, trou: 0x6f7a92, cap: 0x2b3148, band: 0x1b1e2a,
-    desc: 'Seven-Star General Army dress (Sovereign): 7-star shoulder plates, 7 gold wrist lines, VII ribbon' },
+  { k: U_ARMY, name: 'Army Dress Uniform', branch: 'army', officer: false, coat: 0x7f131b, trou: 0x1d1a1c, cap: 0x16151a, band: 0x0e0d10,
+    desc: 'crimson ceremonial tunic, high black collar with white trim, gold buttons, dark dress trousers; shoulders and insignia by your earned rank' },
+  { k: U_ARMY_FATIGUES, name: 'Army Fatigues', branch: 'army', officer: false, coat: 0x565a38, trou: 0x565a38, cap: 0x565a38, band: 0x565a38,
+    desc: 'olive drab field jacket and trousers, chest pockets, dark utility belt, combat boots and patrol cap; subdued rank by your earned rank' },
 ];
 export const uniformOf = (k) => UNIFORMS.find((u) => u.k === k) || null;
 export const PINS = [
@@ -119,7 +121,7 @@ export function isHeadChar(G, who) {
 export function uniformsFor(svc) {
   if (!svc?.veteran) return [];
   // every veteran may wear any of the dress uniforms kept for those who served; their own branch's comes first
-  return svc.branch === 'army' ? [UNIFORMS[3], UNIFORMS[0], UNIFORMS[1], UNIFORMS[2]] : UNIFORMS.slice();
+  return svc.branch === 'army' ? [UNIFORMS[3], UNIFORMS[4], UNIFORMS[0], UNIFORMS[1], UNIFORMS[2]] : UNIFORMS.slice();   // JAP-83: Army Dress and Army Fatigues
 }
 
 // dress a look in a uniform (returns a copy). Eggs: the head of state who served.
@@ -129,6 +131,45 @@ export function dressUniform(look, k, eggs = false) {
   L[29] = U.k; L[31] = eggs ? 1 : 0;
   return L;
 }
+
+// ---------------------------------------------------------------- JAP-83: the Army dressed by earned rank
+// look[37] carries the Army rank code the rig reads (rig.js): 1..9 enlisted E-1..E-9, 11..17 officers O-1..O-7,
+// 20 the Sovereign / First Consul / Commander-in-Chief. Earned rank only: with no service record a character is a
+// Private (1); the CinC code comes only from holding that office, never from a name.
+export const ARMY_CINC = 30;   // JAP-83: O-12 King / Sovereign (office only); 11..21 are O-1..O-11
+export const armyRankCode = (p) => (!p ? 1 : p.track === 'off' ? 10 + Math.max(1, Math.min(11, p.g | 0)) : Math.max(1, Math.min(9, p.g | 0)));
+export function holdsCinC(G, who) {
+  if (!who || who === 'you' || who.you) return !!(G?.isHead || G?.career?.s?.office === 'sov');
+  return isHeadChar(G, who);
+}
+// the code for the player: the office first, then their own military record, then Private
+export function playerArmyRank(G) {
+  if (holdsCinC(G, 'you')) return ARMY_CINC;
+  const p = G?.career?.s?.military?.you;
+  return p && p.svc === 'army' ? armyRankCode(p) : 1;
+}
+// the code for an NPC: the office first, then their military record, then what their title/role says, then Private
+export function npcArmyRank(G, n) {
+  if (holdsCinC(G, n)) return ARMY_CINC;
+  const people = G?.career?.s?.military?.people || [];
+  const p = n?.milRec || people.find((q) => q.n === n?.name);
+  if (p && p.svc === 'army') return armyRankCode(p);
+  const t = [n?.title, n?.role, n?.p?.role, n?.p?.bg].filter(Boolean).join(' ');
+  if (/general|marshal/i.test(t) && !/attorney general|general counsel/i.test(t)) return 17;
+  if (/colonel/i.test(t)) return /lieutenant colonel/i.test(t) ? 15 : 16;
+  if (/major/i.test(t)) return 14;
+  if (/captain/i.test(t)) return 13;
+  if (/lieutenant/i.test(t)) return /second lieutenant/i.test(t) ? 11 : 12;
+  if (/sergeant major/i.test(t)) return 9;
+  if (/master sergeant/i.test(t)) return 8;
+  if (/sergeant first class/i.test(t)) return 7;
+  if (/staff sergeant/i.test(t)) return 6;
+  if (/sergeant/i.test(t)) return 5;
+  if (/corporal/i.test(t)) return /lance/i.test(t) ? 3 : 4;
+  return 1;
+}
+export const stampArmyRank = (look, code) => { const L = look.slice(); L[37] = code; return L; };
+export const isArmyUniform = (u) => u === U_ARMY || u === U_ARMY_FATIGUES;
 
 // the ceremonial uniform a veteran NPC wears to a formal occasion
 export function ceremonialUniform(svc, eggs = false) {
@@ -154,7 +195,8 @@ export function dressCrowd(G) {
   const formal = formalOccasion(G);
   let n = 0;
   for (const p of list) {
-    if (!p || !Array.isArray(p.look) || p.mil || p.dressLock) continue;   // a watch on duty or a marcher is already dressed by its record
+    if (!p || !Array.isArray(p.look) || p.mil || p.dressLock) continue;
+    if (isArmyUniform(p.look[29] | 0)) { const code = npcArmyRank(G, p); if ((p.look[37] | 0) !== code) { p.look = stampArmyRank(p.look, code); rebuild(p); } }   // a watch on duty or a marcher is already dressed by its record
     const enrolled = G.military?.formalLook(p);   // an enrolled citizen dresses by their own track, never the other
     if (enrolled) {
       if (formal && !p._regCiv) { p._regCiv = p.look; p.look = enrolled; rebuild(p); n++; } else if (!formal && p._regCiv) { p.look = p._regCiv; p._regCiv = null; rebuild(p); }
