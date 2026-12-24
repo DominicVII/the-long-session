@@ -19,7 +19,7 @@ import { billDoc, billFold } from '../game/billtext.js';
 import { academyView } from '../game/academy.js';
 
 const APPS = [
-  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['alma', 'Alma mater', '⚜'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
+  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
   ['household', 'Your house', '⌂'], ['classes', 'Classes', '✎'], ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['bets', 'The Book', '⛃'], ['taxi', "King's Taxi", '☛'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['craft', 'Craft book', '❖'], ['settings', 'Settings', '⚙'],
 ];
@@ -28,9 +28,9 @@ const TOP = ['car', 'house', 'bill'], ROW2 = ['diplomacy', 'mail', 'calls', 'sch
 const FOLDERS = [
   ['gov', 'Government', '⚖', ['advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor']],
   ['money', 'Markets', '≋', ['market', 'forbes', 'economy', 'wire', 'orgs', 'papers']],
-  ['life', 'Life & town', '⌂', ['work', 'craft', 'household', 'gatherings', 'faith', 'alma', 'law', 'library', 'travel', 'map', 'league', 'bets', 'taxi', 'vox', 'journal']],
+  ['life', 'Life & town', '⌂', ['work', 'craft', 'household', 'gatherings', 'faith', 'law', 'library', 'travel', 'map', 'league', 'bets', 'taxi', 'vox', 'journal']],
   ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
-  ['mind', 'Learning', '✧', ['classes', 'alma', 'academy', 'lore', 'craft']],
+  ['mind', 'Learning', '✧', ['classes', 'academy', 'lore', 'craft']],
 ];
 const appOf = (k) => APPS.find((a) => a[0] === k);
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -91,7 +91,6 @@ export class Phone {
   app_forbes(b) { Promise.all([import('../game/forbes.js'), import('../game/market.js')]).then(([m, mk]) => { try { mk.tickMarket?.(this.G) || mk.marketOf?.(this.G); } catch (e) { } m.forbesView(this.G, b); }); }
   app_law(b) { import('../game/police.js').then((m) => m.lawView(this.G, b)); }
   app_faith(b) { import('../game/faith.js').then((m) => m.faithView(this.G, b)); }
-  app_alma(b) { import('../game/alma.js').then((m) => m.almaView(this.G, b, () => this.render())); }
   app_party(b) { import('../game/party.js').then((m) => m.viceView(this.G, b, () => this.render())); }
   app_committees(b) { import('../game/committees.js').then((m) => m.committeesView(this.G, b)); }
   app_advisors(b) { import('../game/advisors.js').then((m) => m.advisorsView(this.G, b, () => this.render())); }
@@ -284,6 +283,7 @@ export class Phone {
     const C = this.C, p = C.person(id) || {}, odds = phoneOdds(this.G, id);
     const who = el('div', { class: 'h', style: { fontFamily: 'var(--serif)', fontSize: '22px', textAlign: 'center', marginTop: '18px' } }, p.name || 'Member');
     const st = el('div', { class: 'm', style: { textAlign: 'center', color: 'var(--dim)' } }, 'Ringing…');
+    try { const o = this.G.origins?.originOf?.(this.G, p.name || ''); if (o) b.append(el('div', { class: 'm', style: { textAlign: 'center', fontSize: '12px', opacity: 0.75 } }, o.line)); } catch (e) { }
     const line = el('div', { style: { fontFamily: 'var(--serif)', fontSize: '16px', lineHeight: '1.5', margin: '18px 4px', minHeight: '48px' } });
     const row = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } });
     b.append(who, st, line, row);

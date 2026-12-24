@@ -6,6 +6,7 @@
 // And work: out of office, you can take a job in town until the next race, the same jobs the townspeople do, at the
 // same pay, and do it shift by shift.
 import { rng, bus, clamp, el, lastName, firstName } from '../util.js';
+import { originRows } from './origins.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 const yearDays = (G) => (G.seed.termLength || 52) / 2;
@@ -62,6 +63,7 @@ export function profile(G, name) {
   const F = folkOf(G), s = G.career.s, p = (G.seed.people || []).find((x) => x.name === name), n = (G.cast?.list || []).find((x) => x.name === name), g = F.grown.find((x) => x.name === name);
   const rows = [];
   const party = G.seed.parties?.[leanOf(G, name, n?.job?.trade || p?.role)]?.name;
+  for (const row of originRows(G, name)) rows.push(row);   // born, hometown, roots: the same for everyone
   const fs = n?.former?.state || n?.p?.state;
   rows.push(['Home', !p && fs && fs !== ESOPUS_STATE ? `${fs}; ${n.job?.home || 'rooms in the capital'}` : p?.state ? `${p.lines?.town ? p.lines.town + ', ' : ''}${p.state}` : n ? `${n.job?.home || 'Esopus'}, ${ESOPUS_STATE}` : g ? `${g.town}, ${g.state}` : '']);
   rows.push(['Work', p?.role || (n?.job ? (/ at /.test(n.job.trade) ? n.job.trade : `${n.job.trade} at ${n.job.place}`) : g?.trade || '')]);
