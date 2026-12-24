@@ -290,7 +290,7 @@ export class Phone {
     await sleep(1100);
     if (!this.isOpen || this.sub !== id) return;
     st.textContent = `${p.state || ''} · on the line`;
-    line.textContent = p.lines?.say ? `“${p.lines.say}”` : '“Mr. President.”';
+    line.textContent = p.lines?.say ? `“${p.lines.say}”` : '“' + (this.G?.address || 'sir') + '.”';
     const ask = [['party', `It is a good bill, and it is ${lastName(C.s.bill.sponsor || '')}’s.`], ['place', `${p.lines?.town || p.state} needs it.`], ['trade', 'Name what you need.']];
     for (const [k, t] of ask) row.append(el('button', { class: 'btn small', onclick: () => {
       row.querySelectorAll('button').forEach(x => x.disabled = true);

@@ -42,8 +42,6 @@ export class Menu {
     const where = sv.status === 'account' ? 'Your term is kept in your account, privately, and in this browser.' : 'Your term is kept in this browser. (Your account copy is not reachable from this view.)';
     b.append(el('p', { class: 'note' }, where + ' It saves itself every morning, after anything that counts, and when you leave.'));
     if (this.status) b.append(el('p', { class: 'note', 'aria-live': 'polite' }, this.status));
-    if (G.newBuild) b.append(el('div', { class: 'col', style: { margin: '6px 0 12px' } }, el('p', { class: 'note', style: { color: '#f0c96a' } }, `A newer build of the game is out (${G.newBuild}; this is ${G.build}).`),
-      el('button', { class: 'btn', onclick: async () => { await sv.save('manual'); location.reload(); } }, 'Save, and load the new build')));
     const col = el('div', { class: 'col' });
     const msg = el('div', { class: 'note', 'aria-live': 'polite' });
     col.append(el('button', { class: 'btn', onclick: async () => { msg.textContent = 'Saving…'; const ok = await sv.save('manual'); msg.textContent = ok ? (sv.status === 'account' ? 'Saved.' : 'Saved in this browser.') : 'Not saved: wait for the current scene to end.'; } }, 'Save now'));
@@ -73,7 +71,7 @@ export class Menu {
       const r = sv.parse(await f.text());
       if (!r.ok) { msg.textContent = r.why; return; }
       if (r.original) { msg.textContent = `A save from the original game, day ${r.original.day}. Bringing that world in…`; this.close(); await G.importOriginal(r.original); return; }
-      if ((r.save.world || 'o|541|Dominic Z. Taylor') !== (sv.worldKey || 'o|541|Dominic Z. Taylor')) { msg.textContent = 'That term was played in a different world from this one. Load the original save it began from first, then this file.'; return; }
+      if ((r.save.world || sv.worldKey) !== sv.worldKey) { msg.textContent = 'That term was played in a different world from this one. Load the original save it began from first, then this file.'; return; }
       this.close(); await G.applySave(r.save, 'file');
     });
     col.append(el('button', { class: 'btn', onclick: () => file.click() }, 'Load a save from a file (this edition or the original game)'), file);
@@ -165,7 +163,7 @@ export class Menu {
     const mdl = el('input', { type: 'text', value: LT.cfg.model, placeholder: 'qwen3:4b (chosen for you)', 'aria-label': 'Model name' });
     const test = el('button', { class: 'btn small', onclick: async () => { LT.set({ on: on.checked, url: url.value.trim().replace(/\/$/, ''), model: mdl.value.trim(), ...lanes() }); ltSt.textContent = 'Checking…'; await LT.probe(true); ltSt.textContent = LT.status + (LT.up && LT.why ? ' ' + LT.why : ''); } }, 'Test');
     on.addEventListener('change', () => { LT.set({ on: on.checked }); ltSt.textContent = LT.status; });
-    // two lanes: the fast lane (the Engine, Dominic's Academy, counsel) and the population lane (everyone else in the world)
+    // two lanes: the fast lane (the Engine, the Academy, counsel) and the population lane (everyone else in the world)
     const C0 = LT.cfg, inp = (v, ph, label, type = 'text') => el('input', { type, value: v ?? '', placeholder: ph, 'aria-label': label, ...(type === 'number' ? { min: '512', max: '32768', step: '512' } : {}) });
     const fmdl = inp(C0.fastModel || C0.engineModel || '', 'same as the model above', 'Fast lane model');
     const furl = inp(C0.fastUrl, 'same address as above', 'Fast lane address');
