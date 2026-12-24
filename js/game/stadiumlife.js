@@ -174,7 +174,15 @@ function ui() {
     fb.onclick = (e) => { e.stopPropagation(); goFloor(idx); }; flWrap.append(fb);
   }
   bar.append(flWrap);
+  const doneBtn = document.createElement('button'); doneBtn.id = 'stadiummenuclose'; doneBtn.type = 'button'; doneBtn.textContent = '✕ Done (X)'; doneBtn.title = 'Close arena cursor mode and return to look-around (X or B)';
+  Object.assign(doneBtn.style, { padding: '6px 10px', borderRadius: '8px', border: '1px solid rgba(255,255,255,.35)', background: 'rgba(255,255,255,.12)', color: '#fff', font: '600 12px var(--sans,system-ui)', cursor: 'pointer', display: 'none', marginLeft: '4px' });
+  doneBtn.onclick = (e) => { e.stopPropagation(); setArenaMenu(false); };
+  bar.append(doneBtn);
+  const xHint = document.createElement('span'); xHint.id = 'stadiumxhint'; xHint.textContent = '[X] Mouse';
+  Object.assign(xHint.style, { alignSelf: 'center', font: '600 11px var(--sans,system-ui)', color: '#e8c46a', opacity: '0.88', paddingLeft: '6px', letterSpacing: '.3px' });
+  bar.append(xHint);
   document.body.append(bar);
+  window.addEventListener('keydown', (e) => { if (arenaMenu && e.key === 'Escape') setArenaMenu(false); });
 }
 const starName = () => {
   const sc = G0?.groundScene?.();
@@ -213,13 +221,32 @@ export function goFloor(idx) {
   G.teleport(f.x, f.y, f.z, f.yaw);
   say(G, `Stadium \u2014 ${f.label}`);
 }
+let arenaMenu = false;
+export function setArenaMenu(on) {
+  arenaMenu = !!on;
+  const G = G0;
+  if (arenaMenu) {
+    try { G?.input?.releaseLock?.(); } catch (e) { }
+    try { if (document.pointerLockElement) document.exitPointerLock?.(); } catch (e) { }
+    if (bar) { bar.style.zIndex = '55'; bar.style.border = '2px solid #f2b749'; bar.style.boxShadow = '0 8px 30px rgba(0,0,0,.65)'; }
+    const cl = document.getElementById('stadiummenuclose'), xh = document.getElementById('stadiumxhint');
+    if (cl) cl.style.display = 'inline-block'; if (xh) xh.style.display = 'none';
+  } else {
+    if (bar) { bar.style.zIndex = '38'; bar.style.border = '1px solid rgba(212,175,55,.75)'; bar.style.boxShadow = 'none'; }
+    const cl = document.getElementById('stadiummenuclose'), xh = document.getElementById('stadiumxhint');
+    if (cl) cl.style.display = 'none'; if (xh) xh.style.display = 'inline';
+    try { const cv = document.querySelector('canvas'); if (cv && !G?.ui?.open && !document.getElementById('phone')?.classList.contains('open')) cv.requestPointerLock?.(); } catch (e) { }
+  }
+}
 let prevPad = {};
 function pollStadiumPad() {
-  if (!bar || bar.style.display === 'none') { prevPad = {}; return; }
+  if (!bar || bar.style.display === 'none') { if (arenaMenu) setArenaMenu(false); prevPad = {}; return; }
   const G = G0; if (!G || G.ui?.open || document.getElementById('phone')?.classList.contains('open')) return;
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   const gp = pads && [...pads].find((p) => p && p.connected); if (!gp) return;
   const hit = (b) => { const on = !!gp.buttons?.[b]?.pressed; const edge = on && !prevPad[b]; prevPad[b] = on; return edge; };
+  if (hit(2)) { setArenaMenu(!arenaMenu); return; }
+  if (arenaMenu && hit(1)) { setArenaMenu(false); return; }
   if (hit(12)) speakAloud();
   else if (hit(15)) spectator('chant');
   else if (hit(13)) spectator('cheer');
