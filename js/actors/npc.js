@@ -150,6 +150,7 @@ class NPC {
     const r = buildCharacter(this.look, { detail: 2, seed: this.seed, tie: this.tie, pin: this.pin, material: characterMaterial() });
     r.mesh.position.copy(this.pos); this.pos = r.mesh.position; r.mesh.rotation.y = this.yaw;
     r.mesh.visible = false; r.mesh.castShadow = false;
+    this.headK = r.bones.head.scale.x;
     this.rig = r; this.geos[2] = r.mesh.geometry; this.lvl = 2;
     this.anim = new Animator(r, { gait: this.gait, seed: this.seed }); this.anim.lod = 2;
     this.ctx.ground = (x, z, y) => this.cast.phys.groundAt(x, z, y, 0);
@@ -160,9 +161,12 @@ class NPC {
   setLevel(l) {
     if (!this.rig || l === this.lvl) return;
     let fresh = false;
-    if (!this.geos[l]) { if (!this.cast.mayBuild(l)) return; this.geos[l] = characterGeometry(this.look, { detail: l, seed: this.seed, tie: this.tie, pin: this.pin }).geo; fresh = true; }
+    if (!this.geos[l]) { if (!this.cast.mayBuild(l)) return; this.geos[l] = characterGeometry(this.look, { detail: l, seed: this.seed, tie: this.tie, pin: this.pin, real: l === 0 }).geo; fresh = true; }
     // switch to the new mesh before the cache trims: built() drops levels nobody is using, and this one is now in use
     this.rig.mesh.geometry = this.geos[l]; this.lvl = l;
+    // the realistic figure (detail 0) brings its own materials, and its head at its true size
+    const ud = this.geos[l].userData; this.rig.mesh.material = ud.mats || characterMaterial();
+    if (this.rig.bones?.head) this.rig.bones.head.scale.setScalar(ud.real ? 1 : this.headK ?? 1.07);
     if (fresh) this.cast.built(this, l);
     this.rig.mesh.castShadow = l <= 1;
   }
@@ -706,6 +710,15 @@ export class Cast {
   // building a body or a finer level is the costly thing: at most one a frame, and none once this frame has spent 2.5 ms on it,
   // so a crowd coming into view arrives over a few frames instead of stalling one
   mayBuild() { if (this.builds > 0 && (this.builds >= 2 || performance.now() - this.frameT > 2.5)) return false; this.builds++; return true; }
+  // the realistic people have arrived (human.js): whoever is near enough now is rebuilt with them at once, and the
+  // rest take them when they come close
+  realReady() {
+    for (const n of this.list) {
+      const g0 = n.geos?.[0]; if (!g0 || g0.userData.real) continue;
+      if (n.lvl === 0 && n.rig) { n.geos[0] = null; n.lvl = -1; this.builds = 0; n.setLevel(0); if (n.geos[0]) g0.dispose(); else { n.geos[0] = g0; n.rig.mesh.geometry = g0; n.lvl = 0; } }
+      else { g0.dispose(); n.geos[0] = null; }
+    }
+  }
   built(n, l) {
     const L = l === 0 ? this.lvl0 : this.lvl1, max = l === 0 ? 3 : 36;
     L.push(n);

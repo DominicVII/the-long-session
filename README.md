@@ -35,6 +35,7 @@ This is the working log of the published HTML — not a Claude artifact. There i
 - **Begin a new career** starts on day 1 with new people in every seat.
 - It needs a web server and a connection (three.js loads from jsDelivr), so it doesn't run from a double-clicked file. `StartLocal.bat` serves it; `Play.bat` opens the original game instead.
 - It doesn't yet play every system of the original (elections, the Consular Rite, the stock book, family events).
+- **Realistic people (24 Dec 2026).** The player, whoever you're talking to, League players and referees get a realistic body, face, skin, hair and clothes, built from MakeHuman's CC0 data on the game's own skeleton. Everyone farther off keeps the sculpted figure. The converted files are in `assets/people/`, with their sources and licences in [assets/people/CREDITS.md](assets/people/CREDITS.md). The converter, `tools/people/`, is this project's own code; no MakeHuman program code is used.
 
 **The original game is unchanged at [`session.html`](session.html)** (also `One Nation, Under, ME.html` and `session.standalone.html`). Everything below this section describes the original.
 

@@ -218,7 +218,7 @@ async function boot() {
   const regaliaNow = (look) => { if (!look) return look; const uni = look[29] >= 1 && look[29] <= 4; let eggs = 0; if (uni && G.isHead) { try { eggs = playerService(G).veteran ? 1 : 0; } catch (e) { eggs = 0; } } if ((look[31] ? 1 : 0) === eggs) return look; const l = look.slice(); l[31] = eggs; return l; };
   G.dressNow = (look) => { look = regaliaNow(look); if (look && !G.isHead && (look[22] === 9 || look[22] === 10)) { look = look.slice(); look[22] = 0; } const u = uniformOn(); if (!u || !look || (look[29] >= 1 && look[29] <= 4)) return look; const l = look.slice(); l[1] = u.suit; l[2] = u.shirt; if (l[6]) l[19] = 2; else if (l[11] === 4 || l[11] === 0 || l[11] == null) l[11] = 1; return l; };
   G.dressTie = () => { const u = uniformOn(); return u ? u.tie : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0); };
-  const rigOpts = () => ({ seed: 0, tie: G.dressTie ? G.dressTie() : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0), pin: /house|senate/.test(G.career?.s?.office || '') ? pinFor(G.career.s.officeState || seed.you.state, G.career.s.office === 'house' ? (seed.youDist || 1) : 0) : null });
+  const rigOpts = () => ({ seed: 0, real: true, tie: G.dressTie ? G.dressTie() : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0), pin: /house|senate/.test(G.career?.s?.office || '') ? pinFor(G.career.s.officeState || seed.you.state, G.career.s.office === 'house' ? (seed.youDist || 1) : 0) : null });
   const rig = buildCharacter(G.dressNow(G.career.s.look?.length ? G.career.s.look : seed.you.look), rigOpts());
   scene.add(rig.mesh);
   const anim = new Animator(rig, { gait: 0.55, seed: 3 });
@@ -303,7 +303,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223hj'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223hj-1'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -415,6 +415,14 @@ async function boot() {
     player.rig.bones.head.getWorldPosition(player.head);
     old.mesh.traverse?.((o) => { o.geometry?.dispose?.(); });
   };
+  // the realistic people (assets/people, see js/actors/human.js) arrive after the world is up: then the player and
+  // whoever is near are rebuilt with them; everyone else takes them on as they come close. A device already on the Low
+  // tier keeps the sculpted figures and skips the download.
+  if (R.qualityName !== 'low') import('./actors/human.js').then((h) => h.loadHuman('assets/people/', G.build || '')).then((ok) => {
+    if (!ok) return;
+    try { G.restyle(G.career?.s?.look?.length ? G.career.s.look : seed.you.look); } catch (e) { console.warn('people', e); }
+    try { cast.realReady(); } catch (e) { console.warn('people', e); }
+  }).catch((e) => console.warn('people', e));
   const camTarget = { pos: player.body.pos, eyeY: rig.dims.eyeY, vel: player.body.vel, sprint: false, head: player.head, facing: 0, indoor: false, autoCenter: false, car: null };
   const blocks = [car.body.pos, player.body.pos];
   const safe = { x: player.body.pos.x, y: player.body.pos.y, z: player.body.pos.z, t: 0 };
