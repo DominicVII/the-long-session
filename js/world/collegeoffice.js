@@ -256,6 +256,220 @@ function paintPortrait(cx, w, h) {
 }
 
 // ------------------------------------------------------------------ outdoors
+
+// JAP-75: the Collegiate Stadium becomes the Collegiate Athletic Complex: artificial turf apron, rubberized track,
+// paved concourse, dasher-topped bowl wall, two-tier covered grandstands (Generals west, Admirals east), press box,
+// floodlight towers, sideline shelters and tunnels, a grand scoreboard tower, and a brick-and-limestone facade.
+function turfTexture() {
+  const T = canvasTex(512, 1024), x = T.cx, w = 512, h = 1024;
+  for (let i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#2c6b33' : '#31763a'; x.fillRect(0, i * h / 16, w, h / 16 + 1); }
+  let s = 3; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 9000; i++) { x.fillStyle = rnd() < 0.5 ? 'rgba(20,60,24,0.35)' : 'rgba(120,190,110,0.22)'; x.fillRect(rnd() * w, rnd() * h, 2, 2); }
+  T.tex.wrapS = T.tex.wrapT = THREE.RepeatWrapping; return T.tex;
+}
+function trackTexture() {
+  const T = canvasTex(256, 256), x = T.cx;
+  x.fillStyle = '#a4442f'; x.fillRect(0, 0, 256, 256);
+  let s = 11; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 5000; i++) { x.fillStyle = rnd() < 0.5 ? 'rgba(60,20,12,0.3)' : 'rgba(230,150,120,0.25)'; x.fillRect(rnd() * 256, rnd() * 256, 2, 2); }
+  x.fillStyle = 'rgba(245,240,230,0.85)'; for (const u of [8, 68, 128, 188, 248]) x.fillRect(u - 2, 0, 4, 256);
+  T.tex.wrapS = T.tex.wrapT = THREE.RepeatWrapping; T.tex.repeat.set(6, 1); return T.tex;
+}
+function buildAthleticComplex(B, out, T, gx, K) {
+  const M = B.m, cx = T.cx, cz = T.cz, cw = 11, cl = 5.5;
+  const add = (geo, m, cast = true) => { const mesh = new THREE.Mesh(geo, m); mesh.castShadow = cast; mesh.receiveShadow = true; mesh.userData.zone = 'out'; B.extra.push(mesh); return mesh; };
+  const flat = (tex, color, rough, x0, z0, x1, z1, y, repeat) => {
+    const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0); g.rotateX(-Math.PI / 2);
+    if (tex && repeat) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * repeat[0], uv.getY(i) * repeat[1]); }
+    const m = add(g, new THREE.MeshStandardMaterial({ map: tex || null, color: tex ? 0xffffff : color, roughness: rough }), false);
+    m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); return m;
+  };
+  const beam = (a, b, r, key) => {   // a round strut from a to b
+    const A = new THREE.Vector3(...a), C = new THREE.Vector3(...b), d = C.clone().sub(A), L = d.length();
+    const g = new THREE.CylinderGeometry(r, r, L, 6); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate((A.x + C.x) / 2, (A.y + C.y) / 2, (A.z + C.z) / 2);
+    B.addGeo(g, key, true);
+  };
+  mat(M, 'cac:crimson', { color: 0x9b2335, roughness: 0.85 });
+  mat(M, 'cac:gold', { color: 0xd4af37, roughness: 0.45, metalness: 0.35 });
+  mat(M, 'cac:navy', { color: 0x1f3a6e, roughness: 0.85 });
+  mat(M, 'cac:white', { color: 0xf4f1e6, roughness: 0.8 });
+  mat(M, 'cac:steel', { color: 0x9aa1a8, roughness: 0.4, metalness: 0.7 });
+  mat(M, 'cac:lime', { color: 0xd8cfba, roughness: 0.8 });
+  mat(M, 'cac:dark', { color: 0x14171c, roughness: 0.6 });
+  mat(M, 'cac:roof', { color: 0x5c6470, roughness: 0.55, metalness: 0.3 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x8fb4cc, roughness: 0.08, metalness: 0.4, transparent: true, opacity: 0.55 });
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0xfffbe8, emissive: 0xfff3c4, emissiveIntensity: 1.6, roughness: 0.3 });
+
+  // ---------------- surfaces: paved concourse, rubberized athletic track, artificial turf apron
+  B.box(T.x0, -0.3, T.z0, T.x1, 0.02, T.z1, 'concrete', { tag: 'walk', cast: false });
+  const TR = { x0: cx - 14.7, x1: cx + 14.7, z0: cz - 22.6, z1: cz + 22.6 }, TF = { x0: cx - 13.5, x1: cx + 13.5, z0: cz - 20.4, z1: cz + 20.4 };
+  const trackTex = trackTexture();
+  flat(trackTex, 0, 0.85, TR.x0, TR.z0, TR.x1, TF.z0, 0.03, [8, 1]);
+  flat(trackTex, 0, 0.85, TR.x0, TF.z1, TR.x1, TR.z1, 0.03, [8, 1]);
+  for (const [a, b] of [[TR.x0, TF.x0], [TF.x1, TR.x1]]) { const m = flat(trackTex, 0, 0.85, a, TF.z0, b, TF.z1, 0.03, [6, 1]); }
+  flat(turfTexture(), 0, 0.95, TF.x0, TF.z0, TF.x1, TF.z1, 0.03, [3, 5]);
+  // concourse paving bands in limestone around the bowl
+  for (const [x0, z0, x1, z1] of [[T.x0 + 0.5, T.z1 - 4.2, T.x1 - 0.5, T.z1 - 3.8], [T.x0 + 0.5, T.z0 + 0.8, T.x1 - 0.5, T.z0 + 1.1]]) B.box(x0, 0.02, z0, x1, 0.028, z1, 'cac:lime', ncn);
+
+  // the pong court apron and lines, unchanged in place (game/attendance.js takes the net down for the other sports)
+  B.box(cx - cw - 2.5, 0.03, cz - cl - 2.5, cx + cw + 2.5, 0.05, cz + cl + 2.5, 'field', { tag: 'walk', cast: false });
+  const ln = (x0, z0, x1, z1) => B.box(x0, 0.05, z0, x1, 0.058, z1, 'white', ncn);
+  ln(cx - cw, cz - cl, cx + cw, cz - cl + 0.08); ln(cx - cw, cz + cl - 0.08, cx + cw, cz + cl); ln(cx - cw, cz - cl, cx - cw + 0.08, cz + cl); ln(cx + cw - 0.08, cz - cl, cx + cw, cz + cl);
+  ln(cx - cw, cz - 0.04, cx + cw, cz + 0.04); ln(cx - 0.04, cz - cl, cx + 0.04, cz + cl);
+  const netPart = (w, h, d, color, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: 0.6 })); m.position.set(x, y, z); m.castShadow = true; m.userData.zone = 'out'; B.extra.push(m); return m; };
+  out.collegeNet = [netPart(0.12, 0.95, 0.12, 0x2a2d31, cx, 0.525, cz - cl - 0.6), netPart(0.12, 0.95, 0.12, 0x2a2d31, cx, 0.525, cz + cl + 0.6), netPart(0.04, 0.1, 2 * cl + 1.2, 0xf2f0e8, cx, 0.95, cz)];
+
+  // ---------------- low concrete bowl wall with team dasher tops (openings at the south entry and the two tunnels)
+  const WX = 14.85, WZ0 = cz - 22.8, WZ1 = cz + 22.8;
+  const wallRun = (x0, z0, x1, z1, dash) => { B.box(x0, 0, z0, x1, 0.95, z1, 'concrete', { tag: 'wall' }); B.box(x0 - 0.02, 0.95, z0 - 0.02, x1 + 0.02, 1.08, z1 + 0.02, dash, ncn); };
+  for (const side of [-1, 1]) {
+    const xa = cx + side * WX - 0.15, xb = cx + side * WX + 0.15, dash = side < 0 ? 'cac:crimson' : 'cac:navy';
+    wallRun(xa, WZ0, xb, cz - 12.5, dash); wallRun(xa, cz - 10.5, xb, cz + 10.5, dash); wallRun(xa, cz + 12.5, xb, WZ1, dash);   // gaps: player tunnels
+    for (const z of [cz - 12.5, cz - 10.5, cz + 10.5, cz + 12.5]) B.box(xa - 0.06, 0, z - 0.12, xb + 0.06, 1.2, z + 0.12, 'cac:gold', ncn);
+  }
+  wallRun(cx - WX, WZ0 - 0.15, cx + WX, WZ0 + 0.15, 'cac:crimson');
+  wallRun(cx - WX, WZ1 - 0.15, cx - 3.2, WZ1 + 0.15, 'cac:navy'); wallRun(cx + 3.2, WZ1 - 0.15, cx + WX, WZ1 + 0.15, 'cac:navy');   // south entry gap
+  for (const sx of [-1, 1]) B.box(cx + sx * 3.2 - 0.15, 0, WZ1 - 0.25, cx + sx * 3.2 + 0.15, 1.3, WZ1 + 0.25, 'cac:lime', ncn);
+
+  // ---------------- team sideline shelters (dugouts) and player tunnels
+  for (const side of [-1, 1]) {
+    const col = side < 0 ? 'cac:crimson' : 'cac:navy', seat = side < 0 ? 'cac:gold' : 'cac:white';
+    for (const zc of [cz - 5.6, cz + 5.6]) {
+      const xi = cx + side * 13.55, xo = cx + side * 14.65, x0 = Math.min(xi, xo), x1 = Math.max(xi, xo);
+      B.box(x0, 0, zc - 2.6, x1, 2.3, zc - 2.45, col, ncn); B.box(x0, 0, zc + 2.45, x1, 2.3, zc + 2.6, col, ncn);   // end walls
+      B.box(side < 0 ? x0 : x1 - 0.12, 0, zc - 2.6, side < 0 ? x0 + 0.12 : x1, 2.3, zc + 2.6, col, ncn);          // back wall
+      const bench = side < 0 ? x0 + 0.15 : x1 - 0.6; B.box(bench, 0.42, zc - 2.3, bench + 0.45, 0.5, zc + 2.3, seat, ncn);
+      B.box(x0 - 0.25, 2.3, zc - 2.85, x1 + 0.25, 2.45, zc + 2.85, 'cac:roof', ncn);
+      B.box(x0 - 0.25, 2.05, zc - 2.85, x1 + 0.25, 2.3, zc - 2.78, 'cac:gold', ncn); B.box(x0 - 0.25, 2.05, zc + 2.78, x1 + 0.25, 2.3, zc + 2.85, 'cac:gold', ncn);
+    }
+    // tunnels through the stand front, with a dark mouth and a team-colour portal
+    for (const zc of [cz - 11.5, cz + 11.5]) {
+      const a = cx + side * 14.8, b = cx + side * 16.2, x0 = Math.min(a, b), x1 = Math.max(a, b);
+      for (const zz of [zc - 1.25, zc + 1.05]) B.box(x0, 0, zz, x1, 2.9, zz + 0.2, 'cac:lime', ncn);
+      B.box(x0, 2.7, zc - 1.25, x1, 2.95, zc + 1.25, col, ncn);
+      B.box(side < 0 ? x1 - 0.06 : x0, 0, zc - 1.05, side < 0 ? x1 : x0 + 0.06, 2.7, zc + 1.05, 'cac:dark', ncn);
+    }
+  }
+
+  // ---------------- grandstands: lower tier (kept exactly where the seat camera and crowd sit), upper tier, canopy
+  const stand = (side) => {
+    const home = side < 0, base = side < 0 ? cx - cw - 4 : cx + cw + 4;
+    const seatA = home ? 'cac:crimson' : 'cac:navy', seatB = home ? 'cac:gold' : 'cac:white';
+    const X = (d) => cx + side * d;                              // d = metres out from the centre line
+    const span = (d0, d1) => [Math.min(X(d0), X(d1)), Math.max(X(d0), X(d1))];
+    const bx = (d0, d1, y0, y1, z0, z1, key, o = ncn) => { const [a, b] = span(d0, d1); B.box(a, y0, z0, b, y1, z1, key, o); };
+    const aisles = [-14.6, -7.3, 0, 7.3, 14.6].map((d) => cz + d);
+    // lower tier: six rows, as before
+    for (let r = 0; r < 6; r++) { const d = 15 + r * 1.1, y = 0.5 + r * 0.55;
+      bx(d, d + 1.1, 0, y, cz - 18, cz + 18, 'concrete', { tag: 'stair' });
+      bx(d + 0.1, d + 0.95, y, y + 0.42, cz - 17.5, cz + 17.5, r % 2 ? seatB : seatA); }
+    // stair aisles cutting the seating, with pale step nosings
+    for (const za of aisles) { bx(15, 21.6, 0, 0.02, za - 0.6, za + 0.6, 'concrete');
+      for (let r = 0; r < 6; r++) { const d = 15 + r * 1.1, y = 0.5 + r * 0.55; bx(d, d + 1.1, y - 0.02, y + 0.015, za - 0.6, za + 0.6, 'cac:lime'); bx(d, d + 0.06, y, y + 0.02 + 0.27, za - 0.6, za + 0.6, 'cac:lime'); } }
+    // front safety railing
+    bx(14.95, 15.0, 0.5, 1.55, cz - 18, cz + 18, 'cac:steel');
+    for (let z = cz - 18; z <= cz + 18.01; z += 2) bx(14.92, 15.03, 0.5, 1.6, z - 0.04, z + 0.04, 'cac:steel');
+    // upper tier on a concrete deck: eight rows rising to the back
+    bx(22.0, 31.4, 0, 4.3, cz - 18.6, cz + 18.6, 'concrete', { tag: 'wall' });
+    for (let r = 0; r < 8; r++) { const d = 22.4 + r * 1.1, y = 4.75 + r * 0.55;
+      bx(d, d + 1.1, 4.3, y, cz - 18.3, cz + 18.3, 'concrete');
+      bx(d + 0.1, d + 0.95, y, y + 0.42, cz - 17.9, cz + 17.9, r % 2 ? seatB : seatA); }
+    for (const za of aisles) for (let r = 0; r < 8; r++) { const d = 22.4 + r * 1.1, y = 4.75 + r * 0.55; bx(d, d + 1.1, y - 0.02, y + 0.015, za - 0.6, za + 0.6, 'cac:lime'); }
+    // upper front rail and the tier fascia facing the field
+    bx(22.0, 22.08, 4.3, 5.4, cz - 18.6, cz + 18.6, 'cac:steel');
+    bx(21.92, 22.02, 2.9, 4.3, cz - 18.6, cz + 18.6, home ? 'cac:crimson' : 'cac:navy');
+    bx(21.9, 22.02, 2.75, 2.9, cz - 18.6, cz + 18.6, 'cac:gold');
+    const fascia = home ? ['GENERALS SIDE \u00b7 MILITARY COLLEGE'] : ['ADMIRALS SIDE \u00b7 NAVAL ACADEMY'];
+    plane(B, signTexture(fascia, { w: 2048, h: 160, bg: home ? '#9b2335' : '#1f3a6e', fg: home ? '#f3e3b0' : '#f4f1e6', size: 92 }), 26, 1.0, X(14.5), 10.9, cz, side < 0 ? Math.PI / 2 : -Math.PI / 2);   // on the canopy fascia, clear of the lower tier
+    // back wall carrying the canopy, with the team banner on its field face
+    bx(31.4, 31.9, 0, 12.6, cz - 18.9, cz + 18.9, 'brick', { tag: 'wall' });
+    bx(31.36, 31.42, 8.6, 9.0, cz - 18.9, cz + 18.9, 'cac:lime');
+    plane(B, signTexture(home ? ['MILITARY COLLEGE', 'GENERALS'] : ['NAVAL ACADEMY', 'ADMIRALS'], { w: 1024, h: 300, bg: home ? '#9b2335' : '#1f3a6e', fg: home ? '#f3e3b0' : '#f4f1e6', size: 96 }), 10, 2.6, X(31.34), 7.0, cz, side < 0 ? Math.PI / 2 : -Math.PI / 2);
+    // hanging banners along the upper tier front
+    for (const dz of [-15, -9, 9, 15]) plane(B, signTexture([home ? 'GENERALS' : 'ADMIRALS'], { w: 256, h: 512, bg: home ? '#9b2335' : '#1f3a6e', fg: home ? '#f3e3b0' : '#f4f1e6', size: 44 }), 1.4, 2.6, X(21.86), 6.0, cz + dz, side < 0 ? Math.PI / 2 : -Math.PI / 2);
+    // canopy roof on steel columns at the back, cantilevered over both tiers
+    bx(14.6, 32.2, 12.2, 12.6, cz - 19.2, cz + 19.2, 'cac:roof');
+    bx(14.6, 14.9, 10.3, 12.2, cz - 19.2, cz + 19.2, home ? 'cac:crimson' : 'cac:navy');
+    bx(14.55, 14.62, 10.3, 10.45, cz - 19.2, cz + 19.2, 'cac:gold'); bx(14.55, 14.62, 12.05, 12.2, cz - 19.2, cz + 19.2, 'cac:gold');
+    for (let z = cz - 18; z <= cz + 18.01; z += 6) { bx(31.0, 31.4, 9.0, 12.2, z - 0.15, z + 0.15, 'cac:steel'); beam([X(31.0), 9.4, z], [X(16.0), 12.2, z], 0.09, 'cac:steel'); }
+    // side walls closing the ends of the stand
+    for (const z of [cz - 18.9, cz + 18.6]) bx(21.9, 31.9, 0, 9.0, z, z + 0.3, 'brick', { tag: 'wall' });
+  };
+  stand(-1); stand(1);
+
+  // ---------------- raised press box and broadcast booth on the West (Generals) grandstand
+  {
+    const x0 = cx - 30.6, x1 = cx - 23.2;
+    B.box(x0, 12.6, cz - 6.5, x1, 13.0, cz + 6.5, 'concrete', ncn);
+    B.box(x0, 13.0, cz - 6.5, x0 + 0.3, 16.4, cz + 6.5, 'cac:lime', ncn);
+    for (const z of [cz - 6.5, cz + 6.2]) B.box(x0, 13.0, z, x1, 16.4, z + 0.3, 'cac:lime', ncn);
+    const gl = add(new THREE.BoxGeometry(0.08, 2.4, 12.4), glass, false); gl.position.set(x1 - 0.05, 14.5, cz);
+    for (let z = cz - 6.5; z <= cz + 6.51; z += 1.55) B.box(x1 - 0.12, 13.0, z - 0.05, x1, 16.4, z + 0.05, 'cac:dark', ncn);
+    B.box(x1 - 0.12, 13.0, cz - 6.5, x1, 13.35, cz + 6.5, 'cac:crimson', ncn); B.box(x1 - 0.12, 15.4, cz - 6.5, x1, 15.55, cz + 6.5, 'cac:gold', ncn);
+    B.box(x0 - 0.4, 16.4, cz - 7.0, x1 + 0.6, 16.8, cz + 7.0, 'cac:roof', ncn);
+    plane(B, signTexture(['COLLEGIATE ATHLETIC COMPLEX \u00b7 PRESS BOX'], { w: 2048, h: 128, bg: '#7a1220', fg: '#f3e3b0', size: 70 }), 7.2, 0.5, x1 + 0.62, 16.6, cz, Math.PI / 2);
+    beam([cx - 27, 16.8, cz], [cx - 27, 20.6, cz], 0.06, 'cac:steel');
+    for (const [dz, L] of [[0, 1.6], [0, 1.0]]) { const g = new THREE.CylinderGeometry(0.025, 0.025, L, 5); g.rotateX(Math.PI / 2); g.translate(cx - 27, 20.2 - (L > 1.2 ? 0 : 0.5), cz + dz); B.addGeo(g, 'cac:steel', true); }
+    B.light(cx - 26, 15, cz, 0xfff1cf, 12, 14);
+  }
+
+  // ---------------- four floodlight towers
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const x = cx + sx * 33.6, z = cz + sz * 24.4, top = 24;
+    B.box(x - 1.1, 0, z - 1.1, x + 1.1, 0.6, z + 1.1, 'concrete', { tag: 'wall' });
+    const legs = [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]];
+    for (const [lx, lz] of legs) beam([x + lx, 0.6, z + lz], [x + lx * 0.35, top, z + lz * 0.35], 0.09, 'cac:steel');
+    for (let y = 2.5; y < top - 0.5; y += 3) { const k = 0.8 - (0.8 - 0.28) * (y - 0.6) / (top - 0.6), k2 = 0.8 - (0.8 - 0.28) * (y + 3 - 0.6) / (top - 0.6);
+      for (const [i, j] of [[0, 1], [1, 3], [3, 2], [2, 0]]) { const [ax, az] = legs[i], [bxx, bz] = legs[j];
+        beam([x + ax * k / 0.8, y, z + az * k / 0.8], [x + bxx * k / 0.8, y, z + bz * k / 0.8], 0.045, 'cac:steel');
+        beam([x + ax * k / 0.8, y, z + az * k / 0.8], [x + bxx * k2 / 0.8, Math.min(y + 3, top), z + bz * k2 / 0.8], 0.035, 'cac:steel'); } }
+    // lamp bank facing the field
+    const bank = new THREE.Group();
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.8, 0.35), new THREE.MeshStandardMaterial({ color: 0x2a2e34, roughness: 0.5, metalness: 0.6 })); bank.add(frame);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { const l = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.05, 0.2), lampMat); l.position.set(-1.9 + i * 1.27, -0.62 + j * 1.25, 0.25); bank.add(l); }
+    bank.position.set(x - sx * 0.6, top + 1.2, z - sz * 0.6); bank.lookAt(cx, 0, cz); bank.userData.zone = 'out'; B.extra.push(bank);
+    B.light(x, top, z, 0xfff6dc, 60, 60);
+  }
+
+  // ---------------- grand scoreboard tower at the north end (out.collegeStadBoard is painted live)
+  const SB = canvasTex(1024, 560); out.collegeStadBoard = SB;
+  B.box(cx - 7.4, 0, T.z0 + 0.9, cx + 7.4, 1.2, T.z0 + 2.4, 'cac:lime', { tag: 'wall' });
+  for (const sx of [-1, 1]) { const x = cx + sx * 6.4; B.box(x - 0.7, 0, T.z0 + 1.1, x + 0.7, 11.4, T.z0 + 2.2, 'brick', { tag: 'wall' }); B.box(x - 0.85, 11.4, T.z0 + 1.0, x + 0.85, 11.8, T.z0 + 2.3, 'cac:lime', ncn); }
+  B.box(cx - 5.9, 1.2, T.z0 + 1.2, cx + 5.9, 8.0, T.z0 + 1.6, 'iron', { tag: 'wall' });
+  plane(B, SB.tex, 10, 5.5, cx, 4.5, T.z0 + 1.62, 0, { glow: true });
+  B.box(cx - 6.6, 8.0, T.z0 + 1.0, cx + 6.6, 8.35, T.z0 + 2.3, 'cac:lime', ncn);
+  B.box(cx - 6.6, 8.35, T.z0 + 1.1, cx + 6.6, 11.2, T.z0 + 1.7, 'cac:crimson', ncn);
+  plane(B, signTexture(['COLLEGIATE ATHLETIC COMPLEX', 'GENERALS v ADMIRALS'], { w: 1536, h: 300, bg: '#7a1220', fg: '#f3e3b0', size: 84 }), 12.4, 2.4, cx, 9.78, T.z0 + 1.72, 0);
+  B.box(cx - 7.2, 11.8, T.z0 + 0.9, cx + 7.2, 12.3, T.z0 + 2.4, 'cac:roof', ncn);
+  for (const sx of [-1, 1]) { const p = new THREE.CylinderGeometry(0.12, 0.12, 12, 8); p.translate(cx + sx * 24, 6, T.z0 + 2.5); B.addGeo(p, 'iron', true); out.flags?.push({ x: cx + sx * 24, z: T.z0 + 2.5, h: 12, w: 3.2, kind: 'nation' }); }
+
+  // ---------------- brick and limestone outer facade with the grand entry arches
+  const facade = (x0, z0, x1, z1) => { B.box(x0, 0, z0, x1, 6.2, z1, 'brick', { tag: 'wall' }); B.box(x0 - 0.08, 4.6, z0 - 0.08, x1 + 0.08, 5.0, z1 + 0.08, 'cac:lime', ncn); B.box(x0 - 0.12, 6.2, z0 - 0.12, x1 + 0.12, 6.6, z1 + 0.12, 'cac:lime', ncn); };
+  facade(T.x0, T.z0, T.x1, T.z0 + 0.6); facade(T.x0, T.z0, T.x0 + 0.6, T.z1); facade(T.x1 - 0.6, T.z0, T.x1, T.z1);
+  facade(T.x0, T.z1 - 0.6, gx - 9.6, T.z1); facade(gx + 9.6, T.z1 - 0.6, T.x1, T.z1);
+  for (let x = T.x0 + 3; x < T.x1 - 2; x += 6) for (const zf of [T.z0 - 0.12, T.z1 + 0.12]) if (Math.abs(x - gx) > 9.6) B.box(x - 0.35, 0, zf - 0.14, x + 0.35, 6.2, zf + 0.14, 'brick', ncn);
+  for (let z = T.z0 + 3; z < T.z1 - 2; z += 6) for (const xf of [T.x0 - 0.12, T.x1 + 0.12]) B.box(xf - 0.14, 0, z - 0.35, xf + 0.14, 6.2, z + 0.35, 'brick', ncn);
+  // entry gatehouse: three arches (centre grand arch on the campus walkway axis), limestone piers, attic and pediment sign
+  const zs = T.z1, arch = (ax, half, spring, top) => {
+    const sh = new THREE.Shape(); sh.moveTo(ax - half - 0.9, 0); sh.lineTo(ax - half, 0); sh.lineTo(ax - half, spring); sh.absarc(ax, spring, half, Math.PI, 0, true); sh.lineTo(ax + half, 0); sh.lineTo(ax + half + 0.9, 0); sh.lineTo(ax + half + 0.9, top); sh.lineTo(ax - half - 0.9, top); sh.closePath();
+    const hole = new THREE.Path(); hole.moveTo(ax - half, 0); hole.lineTo(ax - half, spring); hole.absarc(ax, spring, half, Math.PI, 0, true); hole.lineTo(ax + half, 0); hole.closePath(); sh.holes.push(hole);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 1.2, bevelEnabled: false }); g.translate(0, 0, zs - 1.0); B.addGeo(g, 'brick', true);
+    B.phys.addBox(ax - half - 0.9, 0, zs - 1.0, ax - half, top, zs + 0.2, 'wall'); B.phys.addBox(ax + half, 0, zs - 1.0, ax + half + 0.9, top, zs + 0.2, 'wall');
+    B.phys.addBox(ax - half, spring + half, zs - 1.0, ax + half, top, zs + 0.2, 'wall');
+    const ring = new THREE.Shape(); ring.moveTo(ax - half - 0.3, spring); ring.absarc(ax, spring, half + 0.3, Math.PI, 0, true); ring.lineTo(ax + half, spring); ring.absarc(ax, spring, half, 0, Math.PI, false); ring.closePath();
+    for (const zf of [zs + 0.2, zs - 1.08]) { const rg = new THREE.ExtrudeGeometry(ring, { depth: 0.08, bevelEnabled: false }); rg.translate(0, 0, zf); B.addGeo(rg, 'cac:lime', false);
+      for (const s of [-1, 1]) B.box(ax + s * (half + 0.15) - 0.15, 0, zf, ax + s * (half + 0.15) + 0.15, spring, zf + 0.08, 'cac:lime', ncn); }
+    B.box(ax - 0.3, spring + half - 0.05, zs + 0.2, ax + 0.3, spring + half + 0.55, zs + 0.32, 'cac:lime', ncn);
+  };
+  arch(gx, 3.6, 3.6, 9.2); arch(gx - 7.0, 1.5, 2.6, 9.2); arch(gx + 7.0, 1.5, 2.6, 9.2);
+  B.box(gx - 9.6, 9.2, zs - 1.1, gx + 9.6, 10.6, zs + 0.3, 'brick', ncn);
+  B.box(gx - 9.8, 9.1, zs - 1.2, gx + 9.8, 9.35, zs + 0.4, 'cac:lime', ncn); B.box(gx - 9.9, 10.6, zs - 1.25, gx + 9.9, 11.0, zs + 0.45, 'cac:lime', ncn);
+  for (const s of [-1, 1]) plane(B, signTexture(['COLLEGIATE ATHLETIC COMPLEX'], { w: 2048, h: 160, bg: '#7a1220', fg: '#f3e3b0', size: 100 }), 15, 1.1, gx, 9.9, zs + (s > 0 ? 0.32 : -1.12), s > 0 ? 0 : Math.PI);
+  // paved entry plaza from the campus walkway through the arches
+  B.box(gx - 9.5, 0.02, zs - 0.9, gx + 9.5, 0.03, zs + 3.5, 'pavers', { tag: 'walk', cast: false });
+  for (const s of [-1, 1]) B.box(gx + s * 9.5 - 0.2, 0.02, zs + 0.3, gx + s * 9.5 + 0.2, 0.9, zs + 3.5, 'cac:lime', ncn);
+}
+
 export function buildCollegeAnnex(B, out, K) {
   const M = B.m, gx = K.gx, H = K.hall;
   const boards = out.collegeBoards = [];
@@ -293,40 +507,12 @@ export function buildCollegeAnnex(B, out, K) {
   B.box(gx - 3.5, -0.3, T.z1 + 1, gx + 3.5, 0.03, K.z0 + 1, 'gravel', { tag: 'walk', cast: false });
   for (const sx of [-1, 1]) { const x = gx + sx * 4.2; B.box(x - 0.6, 0, K.z0 - 0.7, x + 0.6, 8.4, K.z0 + 0.7, 'ashlar', { tag: 'wall' }); B.box(x - 0.8, 8.4, K.z0 - 0.9, x + 0.8, 8.8, K.z0 + 0.9, 'ashlar', ncn); }
   B.box(gx - 4.8, 7.8, K.z0 - 0.5, gx + 4.8, 8.5, K.z0 + 0.5, 'ashlar', ncn);
-  plane(B, signTexture(['COLLEGIATE STADIUM'], { w: 1024, h: 120, bg: '#cfc4ab', fg: '#2a2116', size: 70 }), 8.4, 0.62, gx, 8.15, K.z0 - 0.52, Math.PI);
-  plane(B, signTexture(['COLLEGIATE STADIUM'], { w: 1024, h: 120, bg: '#cfc4ab', fg: '#2a2116', size: 70 }), 8.4, 0.62, gx, 8.15, K.z0 + 0.52, 0);
-  const ow = (x0, z0, x1, z1) => { B.box(x0, 0, z0, x1, 4.2, z1, 'brick', { tag: 'wall' }); };
-  ow(T.x0, T.z0, T.x1, T.z0 + 0.5); ow(T.x0, T.z0, T.x0 + 0.5, T.z1); ow(T.x1 - 0.5, T.z0, T.x1, T.z1);
-  ow(T.x0, T.z1 - 0.5, gx - 4.2, T.z1); ow(gx + 4.2, T.z1 - 0.5, T.x1, T.z1);
-  B.box(T.x0, -0.3, T.z0, T.x1, 0.02, T.z1, 'grass', { tag: 'walk', cast: false });
-  const cw = 11, cl = 5.5, cx = T.cx, cz = T.cz;
-  B.box(cx - cw - 2.5, 0.02, cz - cl - 2.5, cx + cw + 2.5, 0.05, cz + cl + 2.5, 'field', { tag: 'walk', cast: false });
-  const ln = (x0, z0, x1, z1) => B.box(x0, 0.05, z0, x1, 0.058, z1, 'white', ncn);
-  ln(cx - cw, cz - cl, cx + cw, cz - cl + 0.08); ln(cx - cw, cz + cl - 0.08, cx + cw, cz + cl); ln(cx - cw, cz - cl, cx - cw + 0.08, cz + cl); ln(cx + cw - 0.08, cz - cl, cx + cw, cz + cl);
-  ln(cx - cw, cz - 0.04, cx + cw, cz + 0.04); ln(cx - 0.04, cz - cl, cx + 0.04, cz + cl);
-  // the net and its posts are their own meshes, so another sport can take them down (game/attendance.js)
-  const netPart = (w, h, d, color, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: 0.6 })); m.position.set(x, y, z); m.castShadow = true; m.userData.zone = 'out'; B.extra.push(m); return m; };
-  out.collegeNet = [netPart(0.12, 0.95, 0.12, 0x2a2d31, cx, 0.525, cz - cl - 0.6), netPart(0.12, 0.95, 0.12, 0x2a2d31, cx, 0.525, cz + cl + 0.6), netPart(0.04, 0.1, 2 * cl + 1.2, 0xf2f0e8, cx, 0.95, cz)];
-  mat(M, 'co:orange', { color: 0xe8721c, roughness: 0.8 });
-  const stand = (side) => { const base = side < 0 ? cx - cw - 4 : cx + cw + 4;
-    for (let r = 0; r < 6; r++) { const a = base + side * r * 1.1, y = 0.5 + r * 0.55;
-      B.box(side < 0 ? a - 1.1 : a, 0, cz - 18, side < 0 ? a : a + 1.1, y, cz + 18, 'concrete', { tag: 'stair' });
-      B.box(side < 0 ? a - 1.0 : a + 0.15, y, cz - 17.5, side < 0 ? a - 0.15 : a + 1.0, y + 0.42, cz + 17.5, r % 2 ? 'co:orange' : 'fabricBlue', ncn); }
-    const back = base + side * 6.6; B.box(side < 0 ? back - 0.3 : back, 0, cz - 18.3, side < 0 ? back : back + 0.3, 6.6, cz + 18.3, 'brick', { tag: 'wall' });   // to the roof: it carries the roof and the college board
-    B.box(side < 0 ? back - 0.3 : base - 1.5, 6.6, cz - 18.3, side < 0 ? base + 1.5 : back + 0.3, 6.85, cz + 18.3, 'roofSlate', ncn);
-    for (const z of [cz - 17.8, cz + 17.8]) B.box(side < 0 ? base + 1.2 : base - 1.4, 0, z - 0.1, side < 0 ? base + 1.4 : base - 1.2, 6.6, z + 0.1, 'iron', nc);
-  };
-  stand(-1); stand(1);
-  plane(B, signTexture(['MILITARY COLLEGE', 'GENERALS'], { w: 1024, h: 300, bg: '#9b2335', fg: '#f3e3b0', size: 96 }), 10, 2.6, cx - cw - 4 - 6.58, 5.15, cz, Math.PI / 2);
-  plane(B, signTexture(['NAVAL ACADEMY', 'ADMIRALS'], { w: 1024, h: 300, bg: '#1f3a6e', fg: '#f4f1e6', size: 96 }), 10, 2.6, cx + cw + 4 + 6.58, 5.15, cz, -Math.PI / 2);
-  const SB = canvasTex(1024, 560); out.collegeStadBoard = SB;
-  B.box(cx - 5.2, 0, T.z0 + 1.2, cx + 5.2, 7.4, T.z0 + 1.6, 'iron', { tag: 'wall' });
-  plane(B, SB.tex, 10, 5.5, cx, 4.3, T.z0 + 1.62, 0, { glow: true });
-  plane(B, signTexture(['COLLEGIATE STADIUM \u00b7 GENERALS v ADMIRALS'], { w: 1536, h: 120, bg: '#7a1220', fg: '#f3e3b0', size: 60 }), 10, 0.8, cx, 7.6, T.z0 + 1.62, 0);
-  for (const sx of [-1, 1]) { const p = new THREE.CylinderGeometry(0.12, 0.12, 12, 8); p.translate(cx + sx * 24, 6, T.z0 + 2.5); B.addGeo(p, 'iron', true); out.flags?.push({ x: cx + sx * 24, z: T.z0 + 2.5, h: 12, w: 3.2, kind: 'nation' }); }
-  B.room('co:stadium', 'The Collegiate Stadium', 'Behind the Military College \u00b7 Generals v Admirals', T.x0, T.z0, T.x1, T.z1, -1, 30, { indoor: false, reverb: 0.1, surface: 'grass', pri: 1 });
-  B.spot({ kind: 'co:stad', x: cx, y: 1.1, z: cz + cl + 1.6, r: 2.6, label: 'The collegiate court: Generals v Admirals' });
-  out.collegeStadium = { cx, cz, cw, cl };
+  plane(B, signTexture(['COLLEGIATE ATHLETIC COMPLEX'], { w: 1024, h: 120, bg: '#cfc4ab', fg: '#2a2116', size: 70 }), 8.4, 0.62, gx, 8.15, K.z0 - 0.52, Math.PI);
+  plane(B, signTexture(['COLLEGIATE ATHLETIC COMPLEX'], { w: 1024, h: 120, bg: '#cfc4ab', fg: '#2a2116', size: 70 }), 8.4, 0.62, gx, 8.15, K.z0 + 0.52, 0);
+  buildAthleticComplex(B, out, T, gx, K);
+  B.room('co:stadium', 'The Collegiate Athletic Complex', 'Behind the Military College · Generals v Admirals', T.x0, T.z0, T.x1, T.z1, -1, 30, { indoor: false, reverb: 0.1, surface: 'concrete', pri: 1 });
+  B.spot({ kind: 'co:stad', x: T.cx, y: 1.1, z: T.cz + 5.5 + 1.6, r: 2.6, label: 'The collegiate court: Generals v Admirals' });
+  out.collegeStadium = { cx: T.cx, cz: T.cz, cw: 11, cl: 5.5 };
 }
 
 // ================================================================== JAP-58: the standalone Command Building on the Military College campus
