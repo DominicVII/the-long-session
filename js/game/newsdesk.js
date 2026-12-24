@@ -433,6 +433,7 @@ async function goLive(G) {
     el('button', { type: 'button', onclick: () => { G.voices?.stop?.(); nextSegment(G); } }, 'Next story'),
     el('button', { type: 'button', onclick: () => import('../ui/papers.js').then(async (m) => { await leaveAir(G, true); m.openPapers(G); }) }, 'The papers'),
     el('button', { type: 'button', onclick: () => import('./pong.js').then(async (m) => { await leaveAir(G, true); m.tvScene(G); }) }, 'The League channel'),
+    el('button', { type: 'button', onclick: () => import('./docket.js').then((m) => m.toggleDocket(G, 'committee')) }, 'Docket (J)'),
     el('button', { type: 'button', onclick: () => leaveAir(G) }, 'Leave (Esc)'));
   box2.append(t, lt, lines, acts); document.body.append(bug, tk, box2);
   const key = (e) => { if (e.code === 'Escape' && !G.ui.busy) { e.stopPropagation(); e.stopImmediatePropagation(); e.preventDefault(); G.input?.edge?.delete('Escape'); leaveAir(G); } };   // and the pause menu does not open behind it
@@ -502,6 +503,7 @@ function watch2D(G) {
     el('button', { type: 'button', class: 'btn small', onclick: () => { G.voices?.stop?.(); nextSegment(G); } }, 'Next story'),
     el('button', { type: 'button', class: 'btn small', onclick: () => import('../ui/papers.js').then((m) => { stopNews(G); m.openPapers(G); }) }, 'The papers (N)'),
     el('button', { type: 'button', class: 'btn small', onclick: () => import('./pong.js').then((m) => { stopNews(G); m.tvScene(G); }) }, 'The League channel'),
+    el('button', { type: 'button', class: 'btn small', onclick: () => import('./docket.js').then((m) => m.toggleDocket(G, 'committee')) }, 'Docket (J)'),
     el('button', { type: 'button', class: 'btn small', onclick: () => stopNews(G) }, 'Leave (Esc)'));
   box.append(tv, cap, bar); document.body.append(box);
   box.tabIndex = -1; box.focus();

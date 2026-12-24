@@ -28,6 +28,7 @@ import { StreetCrowd } from './actors/streetcrowd.js';
 import { townNight } from './world/towndetail.js';
 import { makeSmoke, makeSpray } from './world/smoke.js';
 import { makeStreetBits } from './world/streetbits.js';
+import { Realism } from './world/realism.js';
 import { CameraRig } from './camera.js';
 import { Input } from './input.js';
 import { Car, Traffic, carMesh } from './vehicle.js';
@@ -162,6 +163,8 @@ async function boot() {
   G.niche = buildNicheStatues(scene, cap.statues || [], M);
   G.rebuildNiche = (i, look, name) => import('./world/dressing.js').then((D) => { const r = D.recarveNiche(scene, G.niche, cap.statues || [], i, look, [...String(name)].reduce((a, c) => a + c.charCodeAt(0), 0)); if (r && G.zones && G.niche[i]) { const zi = G.zones.zoneIn; zi.push(r.mesh); } });
   G.lights = new LightPool(scene, B.lights, R.q.lights);
+  // graphical realism: wet-street and water reflections follow the clock, river mist, streetlamp halos
+  try { G.realism = new Realism(scene, sky, B.lights, weather); } catch (e) { console.warn('realism', e); }
   // interior/exterior culling: the Capitol's inside is hidden from outside unless the bronze doors stand open, and vice versa
   const zoneIn = [], zoneOut = [];
   for (const m of staticMeshes) if (m.userData.zone !== 'both') (m.userData.zone === 'in' ? zoneIn : zoneOut).push(m);
@@ -294,7 +297,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223dc'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223dd'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -458,6 +461,9 @@ async function boot() {
           if (G._aDown && down && !G._aHeard && performance.now() - G._aDown > 350) { G._aHeard = true; speakAloud(); }
           if (G._aDown && !down) { if (!G._aHeard) { if (focus) act(focus); } else G._sr?.stop(); G._aDown = 0; } }
         if (input.hit('car')) { if (car.driving) exitCar(false); else if (focus?.kind === 'car') enterCar(); }
+        // K: hail the King's Taxi, from anywhere on or beside a road
+        if (input.down.has('KeyK') && !input._kHeld && !ui.busy && !G.talking) { input._kHeld = true; import('./game/taxi.js').then((m) => m.taxiSheet(G)).catch((e) => console.warn('taxi', e)); }
+        if (!input.down.has('KeyK')) input._kHeld = false;
         if (input.hit('interact') && focus) act(focus);
       }
     }
@@ -489,7 +495,9 @@ async function boot() {
     if (room && G.career?.s && (room.key === 'district' || /Esopus/.test(`${room.name} ${room.sub || ''}`)) && G.career.pending?.('trip')) G.career.keep('trip', true);
     player.indoor = room ? room.indoor : false; player.surface = room?.surface || 'stone';
     if (city.flood?.wet(player.body.pos)) player.surface = 'water';
-    player.update(dt, inp, camRig.yaw, { sprint: input.is('sprint'), slow: input.is('walk'), jump: live && input.hit('jump') && !car.driving, firstPerson: camRig.mode === 'first', analog: input.lastDevice !== 'kb' });
+    // in third person you look at the person you are talking with (head and eyes follow them)
+    if (G.talking?.head && camRig.mode !== 'first') { player.lookTarget.copy(G.talking.head); player.hasLook = true; } else player.hasLook = false;
+    player.update(dt, G._taxiRide ? ZERO : inp, camRig.yaw, { sprint: input.is('sprint'), slow: input.is('walk'), jump: live && input.hit('jump') && !car.driving, firstPerson: camRig.mode === 'first', analog: input.lastDevice !== 'kb' });
     if (G.talking?.head) G.talkHead.copy(G.talking.head);
     if (G.trace && G.trace.length < 80) G.trace.push([+player.body.pos.x.toFixed(2), +player.body.pos.y.toFixed(2), +player.body.pos.z.toFixed(2), +player.body.vel.x.toFixed(2), +player.body.vel.y.toFixed(2), +player.body.vel.z.toFixed(2), player.state, player.body.grounded ? 1 : 0, live ? 1 : 0, inp.mag]);
     if (player.state === 'walk') {
@@ -542,6 +550,7 @@ async function boot() {
     if (flash > 0.6 && !G._thunder) { G._thunder = true; bus.emit('thunder', G.camIndoor); } else if (flash < 0.2) G._thunder = false;
     if (G.trees) { G.trees.sway.uWind.value = sky.wind; G.trees.sway.uDir.value.copy(sky.windDir); G.trees.update(camera.position); }
     G.lights.update(dt, camera.position, sky.night ?? 0, sky.w.rain);
+    G.realism?.update(dt, sky, camera.position, ((clock.minute % 1440) + 1440) % 1440, !G.camIndoor);
     townNight(sky.night ?? 0);
     smoke.update(dt, camera.position, sky, ((clock.minute % 1440) + 1440) % 1440);
     streetBits.update(dt, ((clock.minute % 1440) + 1440) % 1440, sky.night ?? 0);
@@ -588,8 +597,10 @@ async function boot() {
     if (Math.hypot(dp.x - pp.x, dp.z - pp.z) < 2.2 || Math.hypot(car.body.pos.x - pp.x, car.body.pos.z - pp.z) < 2.9) if (Math.abs(car.body.pos.y - pp.y) < 1.5) return { kind: 'car', key: 'F', verb: 'Drive', who: 'the state car' };
     const sp = director.near(pp);
     // any chair, bench, sofa or pew close by
-    if (player.state === 'walk') { let bs = null, bd = sp ? 0.85 : 1.15; for (const L of [B.seats, B.autoSeats || [], G.extraSeats || []]) for (const st of L) { if (st.taken) continue; const dy = pp.y - (st.y - 0.46); if (dy < -0.5 || dy > 0.7) continue; const d = Math.hypot(st.x - pp.x, st.z - pp.z); if (d < bd) { if (st.auto && B.seats.some((q) => Math.abs(q.x - st.x) < 0.4 && Math.abs(q.z - st.z) < 0.4)) continue; bd = d; bs = st; } } if (bs) return { kind: 'sit', seat: bs, verb: 'Sit down', who: '' }; }
+    if (player.state === 'walk') { let bs = null, bd = sp ? 0.85 : 1.15; for (const L of [B.seats, B.autoSeats || [], G.extraSeats || []]) for (const st of L) { if (st.taken) continue; const dy = pp.y - (st.y - 0.46); if (dy < -0.5 || dy > 0.7) continue; const d = Math.hypot(st.x - pp.x, st.z - pp.z); if (d < bd) { if (st.auto && B.seats.some((q) => Math.abs(q.x - st.x) < 0.4 && Math.abs(q.z - st.z) < 0.4)) continue; bd = d; bs = st; } } if (bs) return { kind: 'sit', seat: bs, verb: bs.kind === 'king' ? "Take the King's Seat" : bs.kind === 'memberSeat' ? 'Take the chair' : 'Sit down', who: bs.kind === 'memberSeat' ? '(a member\u2019s chair)' : '' }; }
     if (sp) return { kind: 'spot', spot: sp, verb: director.label(sp), who: '' };
+    // on or beside a road, with nothing else to hand: hail the King's Taxi (K opens it from anywhere near a road)
+    if (G.taxi && !G._taxiRide && player.state === 'walk' && G.taxi.onRoad(G, pp)) return { kind: 'taxi', verb: "Hail the King's Taxi", who: '' };
     return null;
   }
   function setFocus(f) {
@@ -631,6 +642,7 @@ async function boot() {
       if (G.isHead && Math.hypot(f.seat.x + 47, f.seat.z) < 1.3 && Math.abs(f.seat.y - 0.46 - 3) < 1.2) { player.seat.kind = 'desk'; const m = await import('./game/scenes.js'); return m.deskScene(G); }
       return;
     }
+    if (f.kind === 'taxi') { const m = await import('./game/taxi.js'); return m.taxiSheet(G); }
     if (f.kind === 'spot') {
       try { await director.use(f.spot); } catch (e) { console.error(e); G.errors.push(String(e?.stack || e)); ui.endTalk(); player.state = player.state === 'locked' ? 'walk' : player.state; }
     }
@@ -659,14 +671,15 @@ async function boot() {
   const subEl = $('#subtitle'); let subT = 0;
   // speaking aloud in the world: the browser hears you; the person you face hears it too and answers
   function speakAloud() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) { if (ui.busy) return; ui.sheet((doc, done) => { const inp = el('input', { type: 'text', maxlength: '300', placeholder: 'What you say aloud, to whoever is here', style: { width: '100%', padding: '8px', fontSize: '16px' } }); const go = () => { const t = inp.value.trim(); done(null); if (!t) return; const n = cast.facing(player.body.pos, player.yaw, 4.5); if (n && !G.talking) { G._firstSay = t; talkTo(G, n); } else import('./game/address.js').then((m) => m.roomAddress(G, t, player)); }; inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); }); doc.append(el('div', { class: 'kick' }, 'Speak aloud'), el('h2', null, 'Say it to the room'), inp, el('div', { class: 'acts' }, el('button', { class: 'btn primary', onclick: go }, 'Say it'), el('button', { class: 'btn', onclick: () => done(null) }, 'Not now'))); setTimeout(() => inp.focus(), 50); }); return; }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) { if (ui.busy) return; ui.sheet((doc, done) => { const inp = el('input', { type: 'text', maxlength: '300', placeholder: 'What you say aloud, to whoever is here', style: { width: '100%', padding: '8px', fontSize: '16px' } }); const go = () => { const t = inp.value.trim(); done(null); if (!t) return; import('./game/address.js').then((m) => m.deliverSpoken(G, t, player, camRig.yaw)).catch((e) => console.warn(e)); }; inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); }); doc.append(el('div', { class: 'kick' }, 'Speak aloud'), el('h2', null, 'Say it to the room'), inp, el('div', { class: 'acts' }, el('button', { class: 'btn primary', onclick: go }, 'Say it'), el('button', { class: 'btn', onclick: () => done(null) }, 'Not now'))); setTimeout(() => inp.focus(), 50); }); return; }
+    if (G._sr) { try { G._sr.stop(); } catch (e) { } G._sr = null; return; }   // already listening: this press ends it
     const r = G._sr = new SR(); r.lang = 'en-GB'; r.interimResults = true; let said = '';
     const tip = ui.toast('\ud83c\udf99 Listening\u2026 let go of V when you have said it', '', 60000);
     r.onresult = (e) => { said = ''; for (const x of e.results) said += x[0].transcript; if (tip) tip.textContent = '\ud83c\udf99 ' + said; };
     r.onerror = (e) => ui.toast(e.error === 'not-allowed' ? 'The browser was not allowed to use the microphone. Allow it from the padlock in the address bar.' : 'Did not catch that.', '', 4000);
-    r.onend = () => { G._sr = null; tip?.remove?.(); said = said.trim(); if (!said) return; const n = cast.facing(player.body.pos, player.yaw, 4.5);
-      if (n && !G.talking && !ui.busy) { G._firstSay = said; talkTo(G, n); }
-      else import('./game/address.js').then((m) => m.roomAddress(G, said, player)).catch((e) => console.warn(e)); };
+    const err0 = r.onerror; r.onerror = (e) => { if (G._sr === r) G._sr = null; tip?.remove?.(); err0(e); };
+    r.onend = () => { if (G._sr === r) G._sr = null; tip?.remove?.(); said = said.trim(); if (!said) return;
+      import('./game/address.js').then((m) => m.deliverSpoken(G, said, player, camRig.yaw)).catch((e) => console.warn(e)); };
     try { r.start(); } catch (e) { G._sr = null; }
   }
   // voices: people near you are heard; across a hall they are only seen talking
@@ -702,6 +715,7 @@ async function boot() {
   try { startPlaces(G); } catch (e) { console.warn('places', e); }
   try { startResearch(G); } catch (e) { console.warn('research', e); }
   try { startProceedings(G); } catch (e) { console.warn('proceedings', e); }
+  import('./game/docket.js').then((m) => m.startDocket(G)).catch((e) => console.warn('docket', e));
   import('./game/proceedings.js').then((m) => m.plates(G, 'floor')).catch(() => {});
   try { startClassic(G); } catch (e) { console.warn('classic', e); }
   // the offices of the Union: holders, duties, your powers, the Capitol Police and the uniform
@@ -740,6 +754,8 @@ async function boot() {
   import('./game/advisors.js').then((m) => { G.advisors = m; try { m.startAdvisors(G); } catch (e) { console.warn('advisors', e); } }).catch((e) => console.warn(e));
   import('./game/folk.js').then((m) => { G.folk = m; try { m.startFolk(G); } catch (e) { console.warn('folk', e); } }).catch((e) => console.warn(e));
   import('./game/pulse.js').then((m) => m.startPulse(G)).catch((e) => console.warn('pulse', e));
+  import('./game/betting.js').then((m) => { G.betting = m; try { m.startBetting(G); } catch (e) { console.warn('betting', e); } }).catch((e) => console.warn(e));
+  import('./game/taxi.js').then((m) => { G.taxi = m; try { m.startTaxi(G); } catch (e) { console.warn('taxi', e); } }).catch((e) => console.warn(e));
   import('./game/pong.js').then((m) => { G.league = m; try { m.startLeague(G); } catch (e) { console.warn('league', e); } }).catch((e) => console.warn(e));
   import('./game/ties.js').then((m) => { G.ties = m; setTimeout(() => { try { m.startTies(G); } catch (e) { console.warn('ties', e); } }, 1500); }).catch((e) => console.warn(e));
   bus.on('newday', () => { if (!car.driving) car.place(city.carHome.x, city.carHome.y, city.carHome.z, city.carHome.yaw); clock.speed = 1; props.tidy(); saver.save('morning'); });

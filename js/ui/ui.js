@@ -118,7 +118,7 @@ export class UI {
     bus.emit('ui-pick');
     res?.(i);
   }
-  endTalk() { clearInterval(this._tw); this.dEl.classList.add('hide'); clear(this.dEl); this.choices = null; this.close('dialog'); }
+  endTalk() { if (this._rec) { try { this._rec.onend = null; this._rec.stop(); } catch (e) { } this._rec = null; } this._listen = null; clearInterval(this._tw); this.dEl.classList.add('hide'); clear(this.dEl); this.choices = null; this.close('dialog'); }
 
   // a paper (or dark) sheet: build(doc, done) fills it; resolves with what done() was given
   sheet(build, { dark = false, closable = true } = {}) {

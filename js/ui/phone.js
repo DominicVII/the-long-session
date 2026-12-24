@@ -21,14 +21,14 @@ import { academyView } from '../game/academy.js';
 const APPS = [
   ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
   ['household', 'Your house', '⌂'], ['classes', 'Classes', '✎'], ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
-  ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['craft', 'Craft book', '❖'], ['settings', 'Settings', '⚙'],
+  ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['bets', 'The Book', '⛃'], ['taxi', "King's Taxi", '☛'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['craft', 'Craft book', '❖'], ['settings', 'Settings', '⚙'],
 ];
 // the home screen: the car, the house and the bill first; then the day's own row; then folders
 const TOP = ['car', 'house', 'bill'], ROW2 = ['diplomacy', 'mail', 'calls', 'schedule'];
 const FOLDERS = [
   ['gov', 'Government', '⚖', ['advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor']],
   ['money', 'Markets', '≋', ['market', 'forbes', 'economy', 'wire', 'orgs', 'papers']],
-  ['life', 'Life & town', '⌂', ['work', 'craft', 'household', 'gatherings', 'faith', 'law', 'library', 'travel', 'map', 'league', 'vox', 'journal']],
+  ['life', 'Life & town', '⌂', ['work', 'craft', 'household', 'gatherings', 'faith', 'law', 'library', 'travel', 'map', 'league', 'bets', 'taxi', 'vox', 'journal']],
   ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
   ['mind', 'Learning', '✧', ['classes', 'academy', 'lore', 'craft']],
 ];
@@ -417,6 +417,8 @@ export class Phone {
   app_travel(b) { import('../game/cities.js').then((m) => m.timetable(this.G, b, () => this.render())); }
   app_papers(b) { this.close?.(); import('./papers.js').then((m) => m.openPapers(this.G)); }
   app_ballot(b) { import('../game/folk.js').then((m) => m.ballotView(this.G, b, () => this.render())); }
+  app_bets(b) { import('../game/betting.js').then((m) => m.bettingView(this.G, b, () => this.render())); }
+  app_taxi(b) { import('../game/taxi.js').then((m) => m.taxiView(this.G, b, () => this.render())); }
   app_league(b) { import('../game/pong.js').then((m) => m.leagueView(this.G, b, () => this.render())); }
   app_polls(b) { import('./polls.js').then((m) => m.pollsView(this.G, b)); }
   app_corridor(b) { import('../game/statecraft.js').then((m) => m.corridorView(this.G, b)); }
