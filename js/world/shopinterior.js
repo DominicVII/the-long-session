@@ -381,10 +381,12 @@ export function startBoards(G) {
   const L = (G.B?.places?.boards || []).map((p) => {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 600; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.w * 600 / 1024), new THREE.MeshStandardMaterial({ map: t, roughness: 0.92 }));
-    m.position.set(p.x, p.y, p.z); m.rotation.y = p.ry; G.scene.add(m); return { c, t };
+    m.position.set(p.x, p.y, p.z); m.rotation.y = p.ry; G.scene.add(m); return { c, t, m, key: p.key };
   });
   const paint = () => L.forEach((b) => { try { paintBoard(G, b); } catch (e) { console.warn(e); } });
   paint(); bus.on('newday', paint);
+  // the trading pit on the Grain Exchange floor takes over its board (grainpit.js)
+  G.boards = L; import('../game/grainpit.js').then((g) => g.startGrainPit(G)).catch((e) => console.warn('grain pit', e));
 }
 // the exchange's board: the day's prices in chalk, each with which way it moved since yesterday
 function paintBoard(G, bd) {

@@ -36,7 +36,7 @@ function crowdGeometry() {
   return { body: mergeGeometries(parts), arms, skinG, hairG };
 }
 
-function ensureWorldCitizens(G, minCount = 320) {
+export function ensureWorldCitizens(G, minCount = 320) {
   G.seed ||= {}; G.seed.npcs ||= [];
   const existing = G.seed.npcs;
   const seen = new Set(existing.map((c) => c?.name).filter(Boolean));
