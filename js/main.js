@@ -318,7 +318,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261224c'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261224d'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -479,9 +479,9 @@ async function boot() {
       if (G._seatFlip && !phone.isOpen && !ui.layers.has('menu') && !ui.layers.has('sheet') && !ui.typing?.() && input.hit('view')) G._seatFlip();
       if (live) {
         // V: a tap switches the view; held down, you speak aloud to whoever is in front of you
-        if (input.hit('view') && car.driving && (camRig.mode === 'car' || camRig.mode === 'carIn')) { const m = camRig.mode === 'car' ? 'carIn' : 'car'; camRig.pitch = m === 'carIn' ? 0.06 : 0.18; camRig.setMode(m, 0.35); G.store.set('carView', m); }
+        if (car.driving && (camRig.mode === 'car' || camRig.mode === 'carIn') && input.hit('view')) { const m = camRig.mode === 'car' ? 'carIn' : 'car'; camRig.pitch = m === 'carIn' ? 0.06 : 0.18; camRig.setMode(m, 0.35); G.store.set('carView', m); }
         // in a chair too: sit down and look about through your own eyes without getting up
-        if (input.hit('view') && !car.driving && !G._seatFlip && (player.state === 'walk' || player.state === 'seat' || player.state === 'kneel') && (camRig.mode === 'first' || camRig.mode === 'third')) { G._vDown = performance.now(); G._vHeard = false; }
+        if (!car.driving && !G._seatFlip && (player.state === 'walk' || player.state === 'seat' || player.state === 'kneel') && (camRig.mode === 'first' || camRig.mode === 'third') && input.hit('view')) { G._vDown = performance.now(); G._vHeard = false; }
         if (G._vDown && !input.is('view')) { if (!G._vHeard && (camRig.mode === 'first' || camRig.mode === 'third')) { const m = camRig.mode === 'first' ? 'third' : 'first'; if (m === 'first' && player.state === 'seat' && player.seat) { camRig.yaw = player.seat.yaw; camRig.pitch = 0.06; } camRig.setMode(m, 0.35); } else if (G._vHeard) G._sr?.stop(); G._vDown = 0; }
         if (G._vDown && !G._vHeard && performance.now() - G._vDown > 320) { G._vHeard = true; speakAloud(); }
         if (input.hit('speed')) { const i = (SPEEDS.indexOf(clock.speed) + 1) % SPEEDS.length; clock.speed = SPEEDS[i]; ui.toast(clock.speed === 1 ? 'Time at its own pace' : `Time ×${clock.speed}`); }
@@ -499,7 +499,7 @@ async function boot() {
           if (down && !G._aDown) { G._aDown = performance.now(); G._aHeard = false; }
           if (G._aDown && down && !G._aHeard && performance.now() - G._aDown > 350) { G._aHeard = true; speakAloud(); }
           if (G._aDown && !down) { if (!G._aHeard) { if (focus) act(focus); } else G._sr?.stop(); G._aDown = 0; } }
-        if (input.hit('car')) { if (car.driving) exitCar(false); else if (focus?.kind === 'car') enterCar(); }
+        if (input.hit('car')) { if (car.driving) exitCar(false); else if (focus?.kind === 'car' || (car.body?.pos && player.body?.pos && Math.hypot(car.body.pos.x - player.body.pos.x, car.body.pos.z - player.body.pos.z) < 8.5)) enterCar(); else import('./game/taxi.js').then((mod) => mod.taxiSheet(G)).catch(() => ui.toast('Walk closer to your car to enter', '', 2600)); }
         // K: hail the King's Taxi, from anywhere on or beside a road
         if (input.down.has('KeyK') && !input._kHeld && !ui.busy && !G.talking) { input._kHeld = true; import('./game/taxi.js').then((m) => m.taxiSheet(G)).catch((e) => console.warn('taxi', e)); }
         if (!input.down.has('KeyK')) input._kHeld = false;
