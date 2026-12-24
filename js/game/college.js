@@ -27,6 +27,11 @@ import { V3, headOf, faceTo, paintChalk, runLesson, stopLesson, lessonOn } from 
 import * as TM from './terms.js';
 import * as AL from './alma.js';
 import * as RB from './ribbons.js';
+import { ensureWorldCitizens } from './stadiumlife.js';
+import { militaryOf } from './military.js';
+import { sew } from '../world/commandpost.js';
+import { pickCitizens, cadetFields } from './paradeplan.js';
+import { fitLook } from '../actors/rig.js';
 import { UNIFORMS, uniformLook as acadLook, navalOf, classicTeams, seriesLine, rivalryBeat, endowMidshipman, BURSARY } from './academies.js';
 import { REALMS } from './state.js';
 import { ceremonialNow } from './academyservice.js';
@@ -246,6 +251,19 @@ function staffDress(T, key, o = {}) {
   return { look: RB.dress(uniformLook(T.seed, T.fem, o), svc, o.coat ? [] : rack, { rank }), rack, svc, tie: svc === 'air' ? RB.SERVICES.air.tie : TIE };
 }
 const cadetDress = (G, seed, fem, o = {}) => RB.dress(uniformLook(seed, fem, o), 'army', o.coat ? [] : RB.cadetRack(G.career.s.day, seed));
+// the cadets on guard and at drill are named young citizens of the world roster, their own faces in the College's cloth
+function rosterCadets(G, n, key) {
+  ensureWorldCitizens(G);
+  const exclude = new Set([G.seed?.you?.name, ...militaryOf(G).people.map((p) => p.n), ...(G.cast?.list || []).map((q) => q.name)]);
+  return pickCitizens(G.seed.npcs, n, { key, exclude, young: true });
+}
+function citizenCadet(G, c, coat = false) {
+  const l = Array.isArray(c.look) ? c.look.slice() : randomLook(hashStr('cit:' + c.name) % 100000);
+  fitLook(l, c.name);
+  const seed = hashStr(c.name) % 100000;
+  return RB.dress(cadetFields(l, UNIFORMS.college, coat), 'army', coat ? [] : RB.cadetRack(G.career.s.day, seed));
+}
+const surnameOf = (nm) => String(nm).trim().split(/\s+/).slice(-1)[0];
 const callYou = (G) => G.address || 'sir';
 const capFirst = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
@@ -291,10 +309,12 @@ function keep(G) {
 }
 function spawnOutside(G) {
   OUT = { people: [], sentries: [], cmdt: null, squad: null, key: '' };
+  const guards = rosterCadets(G, INFO.sentries.length, 'college:sentry');
   INFO.sentries.forEach((st, i) => {
-    const seed = 91000 + i * 17, nm = nameOf(seed, false);
-    const n = G.cast.spawn({ id: 'college:sentry' + i, name: nm.full, title: 'On guard at the gate of the Military College', role: 'public', seed, look: cadetDress(G, seed, false, { cap: true }), party: 'IND', x: st.x, y: 0, z: st.z, tie: TIE });
-    n.college = 'sentry'; n.rackSeed = seed; n.call = 'Cadet ' + nm.sur; n.doing = 'on guard'; n.script = { type: 'spot', key: 'college:sentry' + i, x: st.x, y: 0, z: st.z, yaw: st.yaw }; n.placeAt(n.script);
+    const c = guards[i]; if (!c) return;
+    const seed = hashStr(c.name) % 100000;
+    const n = G.cast.spawn({ id: 'college:sentry' + i, name: c.name, title: 'On guard at the gate of the Military College', role: 'public', seed, look: citizenCadet(G, c), party: 'IND', x: st.x, y: 0, z: st.z, tie: TIE });
+    n.college = 'sentry'; n.dressLock = 1; n.rackSeed = seed; n.call = 'Cadet ' + surnameOf(c.name); n.doing = 'on guard'; n.script = { type: 'spot', key: 'college:sentry' + i, x: st.x, y: 0, z: st.z, yaw: st.yaw }; n.placeAt(n.script);
     OUT.people.push(n); OUT.sentries.push(n);
   });
 }
@@ -326,17 +346,17 @@ function syncHours(G) {
   }
   OUT.cmdt.doing = wet && !c.coats ? 'watching the drill in the rain' : 'watching the drill';
   // the squad: eighteen in a column of threes, and their sergeant
-  const cadets = [];
-  for (let k = 0; k < 18; k++) {
-    const seed = 93000 + k * 31, fem = (hashStr('sq' + k) % 5) === 0, nm = nameOf(seed, fem);
-    const n = G.cast.spawn({ id: 'college:sq' + k, name: nm.full, title: 'A cadet of the Military College', role: 'public', seed, look: cadetDress(G, seed, fem, { cap: true, coat: coats }), party: 'IND', x: K.sq.x0 + 10, y: 0.04, z: K.sq.z0 + 6, tie: TIE });
-    n.college = 'squad'; n.noTalk = true; n.doing = 'at drill'; n.script = { type: 'spot', key: 'college:sq' + k, x: n.pos.x, y: 0.04, z: n.pos.z }; n.placeAt(n.script);
+  const cadets = [], squad = rosterCadets(G, 18, 'college:squad');
+  for (let k = 0; k < squad.length; k++) {
+    const c = squad[k], seed = hashStr(c.name) % 100000;
+    const n = G.cast.spawn({ id: 'college:sq' + k, name: c.name, title: 'A cadet of the Military College', role: 'public', seed, look: citizenCadet(G, c, coats), party: 'IND', x: K.sq.x0 + 10, y: 0.04, z: K.sq.z0 + 6, tie: TIE });
+    n.college = 'squad'; n.dressLock = 1; n.noTalk = true; n.doing = 'at drill'; n.script = { type: 'spot', key: 'college:sq' + k, x: n.pos.x, y: 0.04, z: n.pos.z }; n.placeAt(n.script);
     n.state = 'drill'; n.slot = { rank: Math.floor(k / 3), file: (k % 3) - 1 }; n.drill = (m, dt) => placeCadet(m, dt); n.onAir = { look: null, talk: 0 };
     cadets.push(n);
   }
   const R = staff('rsm');
-  const sg = G.cast.spawn({ id: 'college:sgt', name: R.full, title: 'Drill sergeant, the Military College', role: 'public', seed: R.seed, look: staffDress(R, 'rsm', { cap: true, officer: true, age: 0.42, coat: coats }).look, party: 'IND', x: K.sq.x0 + 8, y: 0.04, z: K.sq.z0 + 4, tie: TIE });
-  sg.college = 'sergeant'; sg.noTalk = true; sg.call = R.call; sg.doing = 'drilling a squad'; sg.script = { type: 'spot', key: 'college:sgt', x: sg.pos.x, y: 0.04, z: sg.pos.z }; sg.placeAt(sg.script);
+  const sg = G.cast.spawn({ id: 'college:sgt', name: R.full, title: 'Drill sergeant, the Military College', role: 'public', seed: R.seed, look: staffDress(R, 'rsm', { cap: true, age: 0.42, coat: coats }).look, party: 'IND', x: K.sq.x0 + 8, y: 0.04, z: K.sq.z0 + 4, tie: TIE });
+  sg.college = 'sergeant'; sg.dressLock = 1; sg.noTalk = true; sg.call = R.call; sg.doing = 'drilling a squad'; sg.script = { type: 'spot', key: 'college:sgt', x: sg.pos.x, y: 0.04, z: sg.pos.z }; sg.placeAt(sg.script);
   sg.state = 'drill'; sg.slot = { sgt: true }; sg.drill = (m, dt) => placeCadet(m, dt); sg.onAir = { look: null, talk: 0 };
   const Q = OUT.squad = { cadets, sgt: sg, s: 0, v: 0, want: 1.45, phase: 'march', t: 0, step: 0, lap: 0, eyes: null, eyesOn: null, review: null, coats };
   if (prev) for (const k of ['s', 'v', 'want', 'phase', 't', 'step', 'lap', 'eyes', 'eyesOn', 'review']) Q[k] = prev[k];
@@ -366,7 +386,7 @@ function routeAt(s, out = {}) {
   }
   return out;
 }
-const _p = {};
+const _p = {}, SGT = { svc: 'army', track: 'enl', g: 9 };
 function placeCadet(n, dt) {
   const Q = OUT?.squad; if (!Q) return;
   const sl = n.slot, gapF = 0.95, gapR = 1.15;
@@ -377,6 +397,8 @@ function placeCadet(n, dt) {
   n.pos.x = _p.x + rx * off; n.pos.z = _p.z + rz * off; n.pos.y = 0.04;
   const yaw = Math.atan2(_p.tx, _p.tz); n.yaw = Q.v > 0.05 ? yaw : n.yaw + ((((yaw - n.yaw) + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 4);
   n.vel.set(_p.tx * Q.v, 0, _p.tz * Q.v);
+  // the sergeant's stripes, sewn on the sleeve as on any enlisted coat (never on a cadet)
+  if (sl.sgt && n.rig) sew(n.rig, SGT);
   // eyes right (or dressing): heads to the right, or on whoever takes the salute
   if (!sl.sgt && n.onAir) n.onAir.look = Q.eyes === 'right' ? (Q.eyesOn ? Q.eyesOn() : { x: n.pos.x + rx * 6, y: 1.6, z: n.pos.z + rz * 6 }) : null;
 }
@@ -402,7 +424,7 @@ function squadTick(G, dt) {
     if (reviewer && !Q.eyes && onFront && lead < ROUTE.past.x0 && lead > ROUTE.past.x1 + 4) { Q.eyes = 'right'; Q.eyesOn = () => { const h = reviewer === 'you' ? G.player.head : OUT.cmdt?.head; return h ? { x: h.x, y: h.y, z: h.z } : null; }; call(G, 'Squad, eyes\u2026 right!'); }
     if (Q.eyes === 'right' && tail.x < ROUTE.past.x1 && tail.tx < 0) { Q.eyes = null; Q.eyesOn = null; call(G, 'Eyes\u2026 front!'); if (Q.review) Q.review.passed = true; }
     if (crossed(ROUTE.halt) && !Q.review) { Q.lap++; if (Q.lap % 2 === 1) { Q.phase = 'halting'; Q.t = 0; call(G, 'Squad\u2026 halt!'); Q.want = 0; } else call(G, 'Left, right, left, right, left\u2026', false); }
-    else if (Q.t > 9 && Math.random() < dt * 0.12) { Q.t = 0; call(G, ['Left\u2026 left\u2026 left, right, left!', 'Pick it up at the back!', 'Heads up! Swing those arms!', 'Check your dressing, the centre file!'][Math.floor(Math.random() * 4)], false); }
+    else if (Q.t > 9) { Q.t = 0; Q.shouts = (Q.shouts || 0) + 1; call(G, ['Left\u2026 left\u2026 left, right, left!', 'Pick it up at the back!', 'Heads up! Swing those arms!', 'Check your dressing, the centre file!'][Q.shouts % 4], false); }
   } else if (Q.phase === 'halting') {
     if (Q.v < 0.02) { Q.v = 0; Q.phase = 'halted'; Q.t = 0; Q.step = 0; }
   } else if (Q.phase === 'halted') {
