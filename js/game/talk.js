@@ -103,6 +103,7 @@ async function converse(G, n) {
     { const tk = CR.tradeOfNpc(n); if (tk && CR.BOOKS[tk] && !s.asked['craft:' + (n.id ?? n.name) + ':' + s.day]) ch.push({ t: `Teach me something about ${CR.lc(CR.BOOKS[tk].t)}.`, sub: CR.cap(CR.progress(G, tk)), k: 'craft', tk }); }
     if (p?.lines && (L.thought || L.now || L.want || L.hope) && said.size < 6) ch.push({ t: n.role === 'press' ? 'Off the record — how is it out there?' : 'What is on your mind?', k: 'mind' });
     if (p?.life && (p.life.team || p.life.music) && !s.talked[n.id + ':life']) ch.push({ t: smallTalkQ(p.life), k: 'life' });
+    try { const GS = await import('./gossip.js'); if (GS.hasHeard(G, n)) ch.push({ t: 'What have you heard lately?', k: 'heard' }); } catch (e) { }
     try { for (const c of (G.court?.courtChoices?.(G, n, p) || [])) ch.push(c); } catch (e) { }
     if (G.inShop) { try { const SI = await import('../world/shopinterior.js'); for (const c of SI.shopTalkChoices(G, n)) ch.push(c); } catch (e) { } }
     ch.push({ t: 'Where are you from?', k: 'origin' });
@@ -144,6 +145,7 @@ async function converse(G, n) {
       line = speak(n, SI.shopTalkAnswer(G, n, ch[i].q)); continue;
     }
     if (k === 'origin') { youSaid = 'You: Where are you from?'; PS.notice(G, n, 'person'); const fb = OR.originAnswer(G, n); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks where you are from. ${OR.originPrompt(G, n)} Answer in your own voice, one to three sentences, true to where you were born and where you live now.`, fb }; line = '\u2026'; } else line = speak(n, fb); continue; }
+    if (k === 'heard') { youSaid = `You: ${ch[i].t}`; let hl = null; try { const GS = await import('./gossip.js'); hl = GS.heardLine(G, n); } catch (e) { } line = speak(n, hl || 'Nothing worth repeating. People talk, and most of it is weather.'); continue; }
     if (k === 'bye') { const bye = farewell(n); speak(n, bye); ui.say({ name, role, rel: header(), line: bye, choices: [] }); await waitShort(G, 900); return; }
     if (k === 'mind') { PS.notice(G, n, 'person'); const told = lineOf('thought', 'now', 'want', 'hope', 'vision'); const mm = p && M ? M.of(p) : null; const fb = told || (mm && (mm.thoughts[0]?.t || mm.brain.inner)) || 'Nothing I would say in a hallway, sir.'; if (p && M) M.train(p, { intent: 'question', aboutThem: true }); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks what is on your mind. Tell them, honestly and in your own voice, in two to four sentences.`, fb }; line = '\u2026'; } else line = speak(n, fb); continue; }
     if (k === 'life') { PS.notice(G, n, 'person'); line = speak(n, smallTalkA(p)); s.talked[n.id + ':life'] = 1; if (n.id != null) C.bumpRel(n.id, 4); continue; }
