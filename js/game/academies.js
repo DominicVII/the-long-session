@@ -1,4 +1,4 @@
-// The two academies of the Republic: the Military College on the River Road and the Naval Academy at the river mouth.
+// The two academies of the Republic: the Military College on the River Road and the Naval Academy down the River Road by the river, the rival of the Military College up the road.
 // Their uniforms, their rolls, the Naval Academy's Commodore, a midshipman's bursary, and the two sides they put up for
 // the annual Pong Classic at the Kings Bend Ground, played like the old Army and Navy game.
 import { rng, hashStr } from '../util.js';

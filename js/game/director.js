@@ -167,6 +167,7 @@ export class Director {
     if (sp.kind === 'collegelesson') return 'Sit in on the lecture from the gallery';
     if (sp.kind === 'collegeboard') return 'Read the board and the map';
     if (sp.kind === 'collegecourse') return 'The assault course: run it against the clock';
+    if (['navalboard', 'acadroll', 'navalgrad', 'acadboot', 'navalpin', 'acadpin'].includes(sp.kind)) return sp.label;
     if (sp.kind === 'motorcar') { const m = this.G.motors?.CATALOG?.find((c) => c.id === sp.car); return m ? 'Look over the ' + m.name : 'Look over the car'; }
     return sp.label;
   }
@@ -213,6 +214,7 @@ export class Director {
       case 'collegelesson': return import('./college.js').then((m) => m.lectureScene(G));
       case 'collegeboard': return import('./college.js').then((m) => m.boardScene(G));
       case 'collegecourse': return import('./college.js').then((m) => m.courseScene(G));
+      case 'navalboard': case 'acadroll': case 'navalgrad': case 'acadboot': case 'navalpin': case 'acadpin': return import('./academyservice.js').then((m) => m.useSpot(G, sp));
       case 'agency': return import('../world/civicinterior.js').then((m) => m.enterCivic(G, sp));
       case 'civicx': return import('../world/civicinterior.js').then((m) => m.exitCivic(G));
       case 'civicdesk': return import('../world/civicinterior.js').then((m) => m.counterScene(G));

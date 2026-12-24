@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng, lastName } from '../util.js';
 import { buildTown } from './townkit.js';
 import { buildCollege, collegeClear } from './college.js';
+import { buildNavalCampus, navalClear } from './navalcampus.js';
 import { carMesh, carFar } from '../vehicle.js';
 import { buildMotorworks } from './motorworks.js';
 
@@ -408,7 +409,7 @@ export function buildCity(B, M, seed = null) {
 
   // ---------------- the country road ----------------
   // (the Military College stands in the north field: nothing grows on its ground or across its drive; the dice are thrown all the same, so the rest of the field is as it was)
-  const fieldTree = (x, z, sc) => { if (!collegeClear(x, z)) tree(x, z, sc); };
+  const fieldTree = (x, z, sc) => { if (!collegeClear(x, z) && !navalClear(x, z)) tree(x, z, sc); };
   for (let x = 340; x < 870; x += 22) { fieldTree(x + r() * 6, -16 - r() * 8, 0.9 + r() * 0.5); fieldTree(x + r() * 6, 16 + r() * 8, 0.9 + r() * 0.5); }
   for (let i = 0; i < 70; i++) { const x = 340 + r() * 530, z = (r() < 0.5 ? -1 : 1) * (40 + r() * 240); fieldTree(x, z, 1 + r() * 0.8); }
   for (let x = 340; x < 870; x += 40) { B.instance('pole', () => { const g = new THREE.CylinderGeometry(0.09, 0.13, 8, 6); g.translate(0, 4, 0); return g; }, 'bark', x, 0, -12, 0); }
@@ -423,9 +424,10 @@ export function buildCity(B, M, seed = null) {
     for (const y of [0.55, 1.05]) for (let x = 342; x < 866; x += 30) { const x1 = x + 30; if (zf < 0 && x < 619.5 && x1 > 610.5) { if (x < 610.5) B.box(x, y, zf - 0.04, 610.5, y + 0.12, zf + 0.04, 'woodDark', { collide: false, cast: false }); if (x1 > 619.5) B.box(619.5, y, zf - 0.04, x1, y + 0.12, zf + 0.04, 'woodDark', { collide: false, cast: false }); } else B.box(x, y, zf - 0.04, x1, y + 0.12, zf + 0.04, 'woodDark', { collide: false, cast: false }); }
   }
   for (let x = 340; x < 830; x += 40) { const g = new THREE.CylinderGeometry(0.018, 0.018, 40, 4); g.rotateZ(Math.PI / 2); for (const dz of [-0.35, 0.35]) B.addGeo(g.clone().translate(x + 20, 7.55 - (dz > 0 ? 0.15 : 0), -12 + dz), 'iron', false); B.box(x - 0.6, 7.4, -12.4, x + 0.6, 7.5, -11.6, 'bark', { collide: false }); }
-  for (let i = 0; i < 26; i++) { const x = 360 + r() * 490, z = (r() < 0.5 ? -1 : 1) * (22 + r() * 120); const hb = new THREE.CylinderGeometry(0.75, 0.75, 1.1, 14); hb.rotateZ(Math.PI / 2); hb.rotateY(r() * 3); hb.translate(x, 0.75, z); if (!collegeClear(x, z)) B.addGeo(hb, 'burlap'); }
+  for (let i = 0; i < 26; i++) { const x = 360 + r() * 490, z = (r() < 0.5 ? -1 : 1) * (22 + r() * 120); const hb = new THREE.CylinderGeometry(0.75, 0.75, 1.1, 14); hb.rotateZ(Math.PI / 2); hb.rotateY(r() * 3); hb.translate(x, 0.75, z); if (!collegeClear(x, z) && !navalClear(x, z)) B.addGeo(hb, 'burlap'); }
   for (let x = 400; x < 870; x += 100) { B.box(x - 0.3, 0, -8.6, x + 0.3, 0.9, -8.2, 'ashlar'); }
   B.room('road', 'The River Road', 'Between the capital and home', 330, -300, 880, 300, -1, 40, { indoor: false, reverb: 0, surface: 'grass', pri: -1 });
+  try { buildNavalCampus(B, out, { tree, lamp }); } catch (e) { console.warn('naval campus', e); }
   try { buildCollege(B, out, { tree, lamp }); } catch (e) { console.warn('college', e); }
 
   // ---------------- Esopus ----------------
