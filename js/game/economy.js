@@ -18,6 +18,7 @@
 import { statOf, powerOver } from './fiscal.js';
 import { el, clamp, rng, bus } from '../util.js';
 import { graph } from './market.js';
+import * as GEO from './geopolitics.js';
 const TOWN = {}; import('./town.js').then((m) => { TOWN.view = m.townView; }).catch(() => { });
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
@@ -140,6 +141,7 @@ function settle(G, E, r, first) {
   S.mill.out = S.mill.cap * clamp(E.grain, 0.5, 1.3) * noise();
   // 4. the docks load what the farms, seams and fleet send out and what the realms send in
   S.dock.out = S.dock.cap * (0.35 * S.ship.out + 0.25 * S.farm.out + 0.2 * S.coal.out + 0.2 * trade) * noise();
+  try { GEO.applyRipple(G, E, cause); } catch (e) { /* the world abroad is optional */ }   // pacts, sanctions and wars between nations move trade and prices
   // 5. the border: a hot frontier and an army budget fill the ordnance works; fear buys silver
   S.arms.out = S.arms.cap * clamp(0.6 + Math.max(0, -rMin) * 0.8 + E.army / 200, 0.3, 2) * noise();
   const fear = clamp(0.5 - rMin * 0.5 + (W.storm ? 0.1 : 0) - (s.mood || 0) / 200, 0, 1.5);

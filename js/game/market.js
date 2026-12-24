@@ -1,3 +1,5 @@
+import * as GEO from './geopolitics.js';
+const GEO_DRIFT = (G, k) => { try { return GEO.marketDrift(G, k); } catch (e) { return 0; } };
 // The stock book: named companies at a book price, bought and sold from your own purse. Prices move by the
 // hour on what is happening: the weather on the docks and the grain, the realms on shipping and ordnance,
 // the mood on the press, and the day's bill on whatever it touches. Graphs are drawn from the closes.
@@ -34,7 +36,7 @@ export function tickMarket(G) {
       if (st.gone) continue;
       const S = SENS[k] || {}, r = rng(h * 131 + k.charCodeAt(0) * 7 + k.length)();
       if (open) {
-        const drift = (S.storm || 0) * rain + (S.realms || 0) * rAvg + (S.mood || 0) * (s.mood / 50) + (S.bread || 0) * clamp((s.bread - 2) / 2, -1, 1) + (S.land || 0) * land + (S.vote || 0) * close * 0.3 + (S.cold || 0) * 0.2 + fairPull(G, k);
+        const drift = (S.storm || 0) * rain + (S.realms || 0) * rAvg + (S.mood || 0) * (s.mood / 50) + (S.bread || 0) * clamp((s.bread - 2) / 2, -1, 1) + (S.land || 0) * land + (S.vote || 0) * close * 0.3 + (S.cold || 0) * 0.2 + fairPull(G, k) + GEO_DRIFT(G, k);
         const before = st.px; st.px = +clamp(st.px * (1 + drift / 1000 + (r - 0.5) * 0.016), 2, 9999).toFixed(1);
         st.day.push(st.px); if (st.day.length > 40) st.day.shift();
         if (Math.abs(st.px - before) / before > 0.006) st.why = `Day ${Math.floor(h / 24)}, ${fmtTime((h % 24) * 60)}. ${st.px > before ? 'Up' : 'Down'} from ${before} to ${st.px}${Math.abs((S.storm || 0) * rain) > 2 ? ' on the weather' : Math.abs(fairPull(G, k)) > 2 ? (fairPull(G, k) > 0 ? ' on a busy week for the trade' : ' on a slack week for the trade') : Math.abs((S.realms || 0) * rAvg) > 1 ? ' on the cables from abroad' : land && S.land ? ' on the land act' : ''}.`;

@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { recentMilestones, pulseLine } from './pulse.js';
 import { rng, clamp, el, bus, lastName, fmtTime } from '../util.js';
 import * as OR from './origins.js';
+import * as GEO from './geopolitics.js';
 import { Builder } from '../world/kit.js';
 import { G as FURN } from '../world/furniture.js';
 import { randomLook } from '../actors/rig.js';
@@ -111,6 +112,7 @@ export function topicsOf(G) {
   for (const m of town) T.push({ k: 'town', title: /Classic|champions/i.test(m.t) ? 'The sporting desk' : 'Around town', gfx: { type: 'card', t: m.t }, facts: `${m.t}. ${pulseLine(G)}`,
     open: `Away from the chamber for a moment. ${m.t}.`,
     pro: ['Good news is still news. People care about this more than about half of what we argue over.'], con: ['A nice story. It does not put bread on anybody\u2019s table.'], mid: ['Ask on Main Street and that is the first thing they will tell you.'] });
+  try { const w = GEO.newsTopic(G); if (w) T.push(w); } catch (e) { }   // the world abroad: what the nations did to each other
   return T;
 }
 
