@@ -86,6 +86,84 @@ function animateCrowd(t) {
 }
 
 
+
+// ---- Republic Referee Commission: multiple named officials, real officiating accuracy %, and Committee dismissal/replacement
+const REF_POOL = [
+  { id: 'r1', name: 'Arthur Pendelton', role: 'Head Referee', acc: 96, calls: 412, blown: 16, active: true },
+  { id: 'r2', name: 'Marcus Delacroix', role: 'Line Judge', acc: 78, calls: 388, blown: 85, active: true },
+  { id: 'r3', name: 'Clara Van Houten', role: 'Line Judge', acc: 94, calls: 350, blown: 21, active: true },
+  { id: 'r4', name: 'Victor Kowalski', role: 'Reserve Official', acc: 72, calls: 290, blown: 81, active: false },
+  { id: 'r5', name: 'Eleanor Sterling', role: 'Reserve Official', acc: 98, calls: 310, blown: 6, active: false },
+  { id: 'r6', name: 'Samuel Okafor', role: 'Reserve Official', acc: 95, calls: 274, blown: 14, active: false },
+];
+const CLEAN_REPLACEMENTS = [
+  'Judge Henry Mercer', 'Beatrice Holloway', 'Thomas Lindqvist', 'Miriam Alverez', 'Nathaniel Brooks', 'Gideon Vance',
+];
+function ensureRefCommission() {
+  if (!G0) return null;
+  G0.world ||= {};
+  if (!G0.world.refCommission) {
+    G0.world.refCommission = {
+      refs: REF_POOL.map((r) => ({ ...r })),
+      dismissed: [],
+      log: ['Referee Commission seated: 3 active court officials on duty.'],
+      nextRep: 0,
+    };
+  }
+  return G0.world.refCommission;
+}
+function openRefCommissionModal() {
+  const rc = ensureRefCommission(); if (!rc) return;
+  let m = document.getElementById('refcommmodal'); if (m) { m.remove(); return; }
+  m = document.createElement('div'); m.id = 'refcommmodal';
+  m.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:262;width:min(560px,94vw);max-height:82vh;overflow:auto;background:rgba(12,14,20,.96);color:#f3ead8;border:1px solid rgba(212,175,55,.68);border-radius:10px;padding:16px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 18px 48px rgba(0,0,0,.68);';
+  const render = () => {
+    const active = rc.refs.filter((r) => r.active);
+    const avgAcc = active.length ? Math.round(active.reduce((a, r) => a + r.acc, 0) / active.length) : 0;
+    const rows = rc.refs.map((r) => {
+      const col = r.acc >= 92 ? '#6ee7a0' : r.acc >= 84 ? '#f4c65d' : '#f87171';
+      return `<div style="padding:9px 10px;margin:7px 0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <div>
+          <div style="font-weight:700">${r.name} <span style="font-size:11px;padding:1px 6px;border-radius:4px;background:${r.active ? 'rgba(232,114,28,.28)' : 'rgba(255,255,255,.08)'};color:${r.active ? '#f7dfa0' : '#bbb'}">${r.active ? 'ON COURT · ' + r.role : 'RESERVE'}</span></div>
+          <div style="font-size:12px">Accuracy: <b style="color:${col}">${r.acc}%</b> · ${r.calls} calls (${r.blown} disputed)</div>
+        </div>
+        <div style="display:flex;gap:6px">
+          ${r.active ? '' : `<button data-assign="${r.id}" style="background:#265a3e;color:#fff;border:0;border-radius:4px;padding:5px 9px;cursor:pointer;font-size:11px;font-weight:600">Assign</button>`}
+          <button data-fire="${r.id}" style="background:#8c2323;color:#fff;border:0;border-radius:4px;padding:5px 9px;cursor:pointer;font-size:11px;font-weight:600">Committee Dismiss</button>
+        </div>
+      </div>`;
+    }).join('');
+    m.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div style="font:700 15px Georgia,serif;color:#f4c65d">Republic Referee Commission</div><button id="refcommclose" style="background:transparent;color:#ccc;border:1px solid rgba(255,255,255,.25);border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></div>
+      <div style="font-size:12px;opacity:.88;margin-bottom:8px">Active Crew Accuracy: <b>${avgAcc}%</b> · Low-accuracy refs blow close calls until the Committee removes them and appoints clean replacements.</div>
+      ${rows}
+      <div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.12);font-size:11px;opacity:.75">${(rc.log || []).slice(-3).join('<br>')}</div>`;
+    m.querySelector('#refcommclose').onclick = () => m.remove();
+    m.querySelectorAll('[data-assign]').forEach((b) => {
+      b.onclick = () => {
+        const t = rc.refs.find((r) => r.id === b.dataset.assign); if (!t) return;
+        const worst = rc.refs.filter((r) => r.active).sort((a, z) => a.acc - z.acc)[0];
+        if (worst) { worst.active = false; worst.role = 'Reserve Official'; }
+        t.active = true; t.role = worst?.role === 'Head Referee' ? 'Head Referee' : 'Line Judge';
+        rc.log.push('Commission promoted ' + t.name + ' (' + t.acc + '% accuracy) to active court duty.');
+        render(); G0?.note?.(t.name + ' assigned to the court crew (' + t.acc + '% accuracy).');
+      };
+    });
+    m.querySelectorAll('[data-fire]').forEach((b) => {
+      b.onclick = () => {
+        const idx = rc.refs.findIndex((r) => r.id === b.dataset.fire); if (idx < 0) return;
+        const gone = rc.refs.splice(idx, 1)[0];
+        rc.dismissed.push(gone.name);
+        const nm = CLEAN_REPLACEMENTS[rc.nextRep++ % CLEAN_REPLACEMENTS.length];
+        const fresh = { id: 'r' + Date.now(), name: nm, role: gone.active ? gone.role : 'Reserve Official', acc: 95 + (rc.nextRep % 4), calls: 0, blown: 0, active: gone.active };
+        rc.refs.push(fresh);
+        rc.log.push('Committee dismissed ' + gone.name + ' (' + gone.acc + '%) and swore in ' + fresh.name + ' (' + fresh.acc + '%).');
+        render(); G0?.note?.('Committee dismissed ' + gone.name + ' and swore in ' + fresh.name + ' (' + fresh.acc + '% accuracy).');
+      };
+    });
+  };
+  render(); document.body.appendChild(m);
+}
+
 // ---- Competitive Court & Center-Net Advertising Auction (businesses & benefactors bid for prime court & net slots)
 const AD_BIDDERS = [
   { name: 'ESOPUS POWER & LIGHT', tag: 'BRIGHTENING THE VALLEY', bg: '#142640', fg: '#f4c65d' },
@@ -291,7 +369,10 @@ function ui() {
   const adBtn = document.createElement('button'); adBtn.textContent = 'Ad Auction'; adBtn.title = 'Bid on Center Net & Court advertising';
   adBtn.style.cssText = 'background:rgba(212,175,55,.22);color:#f7dfa0;border:1px solid rgba(212,175,55,.55);border-radius:4px;padding:4px 9px;font-size:11px;cursor:pointer;font-weight:600;';
   adBtn.onclick = () => openAdAuctionModal();
-  bar.append(adBtn, xHint);
+  const refBtn = document.createElement('button'); refBtn.textContent = 'Ref Commission'; refBtn.title = 'Review referee accuracy % and dismiss crooked officials';
+  refBtn.style.cssText = 'background:rgba(255,255,255,.12);color:#f3ead8;border:1px solid rgba(255,255,255,.32);border-radius:4px;padding:4px 9px;font-size:11px;cursor:pointer;font-weight:600;';
+  refBtn.onclick = () => openRefCommissionModal();
+  bar.append(adBtn, refBtn, xHint);
   document.body.append(bar);
   window.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || '';
