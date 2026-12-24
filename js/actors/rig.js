@@ -1151,15 +1151,25 @@ export function characterGeometry(lookArr, opts = {}) {
       overlay(1.33, 1.47, (y) => -0.15, (y) => 0.15, C(0x0e1530), 0.004, 8, 3);
       if (D < 2) for (const yy of [1.345, 1.355, 1.365]) overlay(yy, yy + 0.003, (y) => -0.14, (y) => 0.14, C(0xf1f0ea), 0.005, 8, 1, 0.6, 3);
     }
-    // shoulder boards: gold for officers (and always for the Commander-in-Chief); plain for the enlisted
+    // shoulder boards: gold for officers (and always for the Commander-in-Chief); raised cleanly above the coat shoulder
     if (U !== 3 || eggs) {
       m.cls = 0;
       for (const sd of ['L', 'R']) {
         const A = J['upperArm' + sd], sg = sd === 'L' ? 1 : -1;
-        const x0 = sg * 0.07, x1 = A[0] - sg * 0.004, yy = 1.452;
-        const g = new THREE.BoxGeometry(Math.abs(x1 - x0), 0.012, 0.05);
-        m.geo(g, new THREE.Matrix4().makeTranslation((x0 + x1) / 2, yy, -0.012), eggs ? C(0xe0bc55) : gold, W(['clav' + sd, 0.5], ['chest', 0.5]), 0.32);
-        if (D < 2) { const st = new THREE.SphereGeometry(0.006, 6, 4); st.scale(1, 0.4, 1); m.geo(st, new THREE.Matrix4().makeTranslation(x1 - sg * 0.012, yy + 0.007, -0.012), C(0xf2efe6), W(['clav' + sd, 0.5], ['chest', 0.5]), 0.3); }
+        const x0 = sg * 0.072, x1 = A[0] - sg * 0.002, yy = 1.474;
+        const len = Math.abs(x1 - x0);
+        const mx = (x0 + x1) / 2, mz = -0.012;
+        const tilt = new THREE.Matrix4().makeTranslation(mx, yy, mz).multiply(new THREE.Matrix4().makeRotationZ(-sg * 0.14));
+        const baseG = new THREE.BoxGeometry(len, 0.014, 0.054);
+        m.geo(baseG, tilt, U === 4 ? C(0x283524) : C(0x131b2c), W(['clav' + sd, 0.5], ['chest', 0.5]), 0.55);
+        const topG = new THREE.BoxGeometry(len - 0.004, 0.007, 0.048);
+        const topM = tilt.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.009, 0));
+        m.geo(topG, topM, eggs ? C(0xe8c45a) : gold, W(['clav' + sd, 0.5], ['chest', 0.5]), 0.24);
+        if (D < 2) {
+          const st = new THREE.SphereGeometry(0.0065, 6, 4); st.scale(1, 0.45, 1);
+          const stM = tilt.clone().multiply(new THREE.Matrix4().makeTranslation(sg * (len * 0.32), 0.014, 0));
+          m.geo(st, stM, C(0xf7f2e0), W(['clav' + sd, 0.5], ['chest', 0.5]), 0.25);
+        }
       }
     }
     // the ribbon rack on the wearer's left breast: rows of three, the colours of service earned
@@ -1192,16 +1202,47 @@ export function characterGeometry(lookArr, opts = {}) {
       }
     }
   }
-  // the institution lapel pin: a gilt-rimmed enamel disc on the wearer's left lapel (civilian or formal clothes), or on the uniform breast
+  // the institution lapel pin: distinct silhouette & emblem per school, proud of the lapel/breast
   if (INST_PIN[L.instPin] && D < 2) {
-    const [f, hrt] = INST_PIN[L.instPin];
-    const py = UNI ? 1.318 : 1.372, px = -0.084;
-    const pz = torsoZ(px, py) + (UNI ? 0.0052 : 0.0048), w = torsoW(py, px);
-    const disc = (r, h, col, dz, rough) => { const g = new THREE.CylinderGeometry(r, r, h, 14, 1); g.rotateX(Math.PI / 2); m.geo(g, new THREE.Matrix4().makeTranslation(px, py, pz + dz), C(col), w, rough); };
+    const [f, hrt] = INST_PIN[L.instPin], k = L.instPin;
+    const py = UNI ? 1.318 : 1.374, px = -0.084;
+    const pz = torsoZ(px, py) + (UNI ? 0.0068 : 0.0064), w = torsoW(py, px);
+    const put = (g, dx, dy, dz, col, rough = 0.28, rz = 0) => {
+      const mat4 = new THREE.Matrix4().makeTranslation(px + dx, py + dy, pz + dz);
+      if (rz) mat4.multiply(new THREE.Matrix4().makeRotationZ(rz));
+      m.geo(g, mat4, C(col), w, rough);
+    };
     m.cls = 0;
-    disc(0.0098, 0.0016, 0xc9a24a, 0, 0.25);
-    disc(0.0079, 0.0018, f, 0.0004, 0.35);
-    disc(0.0034, 0.002, hrt, 0.0007, 0.35);
+    if (k === 2) {
+      // Naval Academy: gilt-rimmed deep navy oval shield with a golden fouled anchor
+      const rim = new THREE.CylinderGeometry(0.0125, 0.0125, 0.0022, 16, 1); rim.rotateX(Math.PI / 2); rim.scale(0.86, 1.15, 1);
+      const fld = new THREE.CylinderGeometry(0.0104, 0.0104, 0.0024, 16, 1); fld.rotateX(Math.PI / 2); fld.scale(0.86, 1.15, 1);
+      put(rim, 0, 0, 0, 0xd8b24c, 0.22);
+      put(fld, 0, 0, 0.0006, f, 0.35);
+      put(new THREE.BoxGeometry(0.0024, 0.015, 0.0024), 0, 0.0, 0.0018, 0xf0ce66, 0.2);          // anchor shank
+      put(new THREE.BoxGeometry(0.0085, 0.002, 0.0024), 0, 0.0042, 0.0018, 0xf0ce66, 0.2);       // crossbar
+      const ring = new THREE.TorusGeometry(0.0024, 0.0008, 6, 10);
+      put(ring, 0, 0.008, 0.0018, 0xf0ce66, 0.2);                                                 // top ring
+      const fluke = new THREE.TorusGeometry(0.0056, 0.0011, 6, 12, Math.PI); fluke.rotateZ(Math.PI);
+      put(fluke, 0, -0.0022, 0.0018, 0xf0ce66, 0.2);                                              // curved flukes
+    } else if (k === 1) {
+      // Military College: gilt-rimmed crimson diamond/octagonal shield with crossed gold sabers & star
+      const rim = new THREE.CylinderGeometry(0.013, 0.013, 0.0022, 8, 1); rim.rotateX(Math.PI / 2);
+      const fld = new THREE.CylinderGeometry(0.0108, 0.0108, 0.0024, 8, 1); fld.rotateX(Math.PI / 2);
+      put(rim, 0, 0, 0, 0xd8b24c, 0.22);
+      put(fld, 0, 0, 0.0006, f, 0.35);
+      put(new THREE.BoxGeometry(0.015, 0.002, 0.0024), 0, 0, 0.0018, 0xf0ce66, 0.2, 0.72);       // saber 1
+      put(new THREE.BoxGeometry(0.015, 0.002, 0.0024), 0, 0, 0.0018, 0xf0ce66, 0.2, -0.72);      // saber 2
+      const st = new THREE.CylinderGeometry(0.0032, 0.0032, 0.0026, 5, 1); st.rotateX(Math.PI / 2);
+      put(st, 0, 0.0046, 0.002, 0xfff0b0, 0.18);                                                  // gold star
+    } else {
+      // Esopus University: gilt-rimmed emerald square crest with open ivory & gold book
+      put(new THREE.BoxGeometry(0.022, 0.022, 0.0022), 0, 0, 0, 0xd8b24c, 0.22);
+      put(new THREE.BoxGeometry(0.0185, 0.0185, 0.0024), 0, 0, 0.0006, f, 0.35);
+      put(new THREE.BoxGeometry(0.0068, 0.0105, 0.0024), -0.0038, 0, 0.0018, 0xf4efe2, 0.3, 0.12);
+      put(new THREE.BoxGeometry(0.0068, 0.0105, 0.0024), 0.0038, 0, 0.0018, 0xf4efe2, 0.3, -0.12);
+      put(new THREE.BoxGeometry(0.0014, 0.011, 0.0026), 0, 0, 0.002, 0xd8b24c, 0.22);
+    }
   }
 
   // ----- a people's dress: a sash over the left shoulder to the right hip, a band on the left arm, a chain of office

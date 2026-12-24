@@ -8,6 +8,7 @@
 // refreshHomeTier(G) swaps the tier's group (G._homeTierGroup) whenever the tier changes: on load, and on every move.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildCharacter, characterMaterial } from '../actors/rig.js';
 
 const Y0 = 0.15, X0 = 220, X1 = 242, Z0 = -42, Z1 = -20;
 const FZ = Z1 + 0.6;            // the outer face of the front wall (-19.4)
@@ -56,25 +57,24 @@ class Kit {
   }
 }
 
-// a standing figure in livery: shoes, legs, coat, arms, collar, head, hair, and a badge of office
-function figure(K, x, z, ry, { coat = 0x1b1b22, legs = 0x141418, trim = 'brass', skin = 0xd9b08c, hair = 0x3a2a1e, apron = null, cap = null, hat = null } = {}) {
-  const g = new THREE.Group(), C = K.color(coat, { roughness: 0.7 }), L = K.color(legs, { roughness: 0.8 }), S = K.color(skin, { roughness: 0.6 }), H = K.color(hair, { roughness: 0.9 });
-  const put = (geo, m) => { const mesh = new THREE.Mesh(geo, m); mesh.castShadow = true; g.add(mesh); };
-  for (const dx of [-0.1, 0.1]) { put(bx(dx - 0.075, 0.06, -0.08, dx + 0.075, 0.86, 0.08), L); put(bx(dx - 0.08, 0, -0.1, dx + 0.08, 0.07, 0.16), K.mat('black')); }
-  put(cyl(0.2, 0.24, 0.62, 0, 1.16, 0, 12), C);                         // coat
-  put(bx(-0.2, 1.3, -0.13, 0.2, 1.47, 0.13), C);                          // shoulders
-  for (const dx of [-0.25, 0.25]) put(cyl(0.05, 0.055, 0.6, dx, 1.06, 0.01, 8), C);
-  for (const dx of [-0.25, 0.25]) put(sph(0.05, dx, 0.74, 0.02), S);
-  put(bx(-0.07, 1.2, 0.125, 0.07, 1.42, 0.14), K.mat('white'));           // shirt front
-  put(bx(-0.05, 1.36, 0.14, 0.05, 1.42, 0.15), K.mat('black'));           // bow tie
-  for (const y of [1.02, 1.12, 1.22]) put(sph(0.018, 0, y, 0.225, 6, 5), K.mat(trim));
-  if (apron) put(bx(-0.19, 0.5, 0.12, 0.19, 1.2, 0.15), K.color(apron, { roughness: 0.9 }));
-  put(cyl(0.05, 0.055, 0.1, 0, 1.5, 0, 8), S);
-  put(sph(0.115, 0, 1.63, 0, 14, 10), S);
-  put(sph(0.12, 0, 1.67, -0.015, 14, 10), H);
-  if (cap) { put(cyl(0.12, 0.12, 0.03, 0, 1.75, 0.0, 14), K.color(cap)); }
-  if (hat) { put(cyl(0.2, 0.2, 0.02, 0, 1.75, 0, 14), K.color(hat)); put(cyl(0.12, 0.125, 0.14, 0, 1.83, 0, 14), K.color(hat)); }
-  g.position.set(x, Y0, z); g.rotation.y = ry; K.group.add(g); return g;
+// a real rigged human character (matching the player and every named NPC) for household staff and landlady
+function figure(K, x, z, ry, { coat = 0x1b1b22, legs = 0x141418, skin = 0xd9b08c, hair = 0x3a2a1e, apron = null, cap = null, hat = null } = {}) {
+  const fem = !!(apron || cap);
+  const seed = Math.abs(Math.round(x * 37 + z * 19)) % 9000 + 301;
+  // full 25-slot look array: skin, suit, shirt, hair, height, build, fem, style, glasses, eye, beard, wear...
+  const look = [
+    skin, coat, apron ? 0xf2efe8 : 0xeae8e0, hair,
+    fem ? 1.66 : 1.78, fem ? 0.96 : 1.02, fem ? 1 : 0, fem ? 2 : 1,
+    0, 0x3b4a3c, 0, fem ? 0 : 2,
+    1, 1, 1, 1, 1, 1, 0.58, fem ? 1 : 0, legs, 0,
+    hat ? 2 : 0, hat ? 0x261d14 : null, hat || null
+  ];
+  const mat = K.own_(characterMaterial());
+  const rig = buildCharacter(look, { detail: 0, seed, tie: fem ? 0x23232c : 0x18181f, material: mat });
+  rig.root.position.set(x, Y0, z);
+  rig.root.rotation.y = ry;
+  K.group.add(rig.root);
+  return rig.root;
 }
 
 // ------------------------------------------------------------------ shared pieces
