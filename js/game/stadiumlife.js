@@ -533,6 +533,8 @@ function ui() {
   const jeBtn = document.createElement('button'); jeBtn.textContent = '🎨 Jerseys'; jeBtn.title = 'Owner Team & Jersey Editor';
   jeBtn.style.cssText = showBtn.style.cssText;
   jeBtn.onclick = () => openJerseyEditorModal(G);
+  // a bar button in a given colour (the pickup game's own; it was called before it was ever defined)
+  const mkArenaBtn = (label, col) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.style.cssText = `background:${col}55;color:#f3ead8;border:1px solid ${col};border-radius:4px;padding:4px 9px;font-size:11px;cursor:pointer;font-weight:600;`; return b; };
   const pickupBtn = mkArenaBtn('Open Court Pickup', '#1f7a4c');
   pickupBtn.onclick = async () => {
     setArenaMenu(false);
@@ -545,7 +547,7 @@ function ui() {
       CP.playOnCourt(G, plan, { pickup: true });
     } catch (e) { G?.ui?.toast?.('Open Court ready — step onto the court to start a pickup rally!', 'gold', 3200); }
   };
-  bar.append(adBtn, refBtn, showBtn, jeBtn, xHint);
+  bar.append(adBtn, refBtn, showBtn, jeBtn, pickupBtn, xHint);
   document.body.append(bar);
   window.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || '';
@@ -692,7 +694,9 @@ export function initStadiumLife(G) {
   CA = new CrowdAudio(G);
   G.stadiumLife = { react, spectator, crowdMode, crowdCount, drawScreens, exhibitionFigs, goFloor, audio: () => CA }; G.stadiumFloor = goFloor;
   let last = 0, uiT = 0, scrT = 0, idle = true;
-  (G.tickers ||= []).push(() => {
+  // the frame loop runs its tickers bare, so a fault here is caught here and said once, not left to stop the frame
+  let warned = false;
+  (G.tickers ||= []).push(() => { try {
     const now = performance.now() / 1000, dt = Math.min(0.1, now - (last || now)); last = now;
     const p = G.player?.body?.pos, S = G.city?.stadium; if (!p || !S) return;
     const d = Math.hypot(p.x - S.cx, p.z - S.cz);
@@ -721,7 +725,7 @@ export function initStadiumLife(G) {
     pollStadiumPad();
     if (now - uiT > 0.4) { uiT = now; seatedBar(); }
     void dt;
-  });
+  } catch (e) { if (!warned) { warned = true; console.warn('stadium life', e); } } });
 }
 export const stadiumBuilt = () => !!ST;
 

@@ -123,13 +123,13 @@ export function serviceRack(svc, seed, o = {}) {
 }
 
 // ------------------------------------------------------------------ worn: the look carries the rack and the service
-// look[29] the ribbons, each as its stripes; look[30] the service and rank (service code * 10 + rank: 0 cadet or
+// look[32] the ribbons, each as its stripes; look[33] the service and rank (service code * 10 + rank: 0 cadet or
 // rating, 1 junior officer, 2 field officer, 3 general or flag); the cap as each service wears it.
 export function dress(look, svc, rack = [], o = {}) {
   const S = SERVICES[svc]; if (!S || !Array.isArray(look)) return look;
   const L = look.slice();
-  L[29] = sortRack(rack).map((k) => RIBBONS[k].s.slice());
-  L[30] = S.code * 10 + Math.max(0, Math.min(3, o.rank ?? 0));
+  L[32] = sortRack(rack).map((k) => RIBBONS[k].s.slice());
+  L[33] = S.code * 10 + Math.max(0, Math.min(3, o.rank ?? 0));
   if (svc !== 'army') {   // the Navy's and the Air Service's own cloth (the Army's is the College's, as academies.js has it)
     if (!o.white) L[1] = o.coat ? S.greatcoat : S.coat;
     L[2] = S.shirt;

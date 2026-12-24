@@ -154,7 +154,7 @@ export function buildCapitol(B, M, seed, opt = {}) {
     for (const x of [16, 23, 30]) windowPanel(x - 1.2, Y + 1.4, -23.62, x + 1.2, Y + 4.8, -23.58);
     chand(19, Y + 6, -15, 'committee', 1, 30, 14); chand(27, Y + 6, -15, 'committee', 1, 30, 14);
     portrait(14.5, Y + 3.4, -18, Math.PI / 2, 11); portrait(31.6, Y + 3.4, -18, -Math.PI / 2, 12);
-    B.room('committee', 'Committee on Armed Services', 'Hearing room', CX0, -24, CX1, -5, Y, Y + 6);
+    B.room('committee', 'The Committee Hearing Room', 'Hearing room', CX0, -24, CX1, -5, Y, Y + 6);
     B.node('cm', 18, Y, -8.5); B.node('cm2', 23, Y, -15.5); B.node('cm3', 28, Y, -8.5); B.link('cmD', 'cm', 'cm2', 'cm3', 'cm');
     out.flagCommittee = { x: 32.8, y: Y, z: -22.6 };
   }
@@ -446,6 +446,10 @@ export function buildCapitol(B, M, seed, opt = {}) {
     B.roomShell(-4, -56, 22, -32, Y, 10, 'plasterBlue', { s: [D(9, 2.6, 4)] }, { floor: 'carpetRed', ceiling: 'ceiling', wainscot: 'panel', cornice: 'gold', trim: 'woodDark' });
     B.box(4, Y, -55.6, 14, Y + 1.0, -52.4, 'woodDark', { tag: 'dais' }); B.box(6.5, Y, -55.6, 11.5, Y + 1.8, -54.2, 'woodDark', { tag: 'dais' });
     B.instance('armchair', G.armchair, 'leather', 9, Y + 1.8, -55.0, 0); B.box(5, Y + 1.0, -52.5, 13, Y + 1.1, -52.4, 'gold', { collide: false });
+    // steps up the dais: a flight at each front corner to the platform, and one between the two chairs to the top
+    B.stairs('z', -50.2, -52.4, 4.0, 5.0, Y, Y + 1.0, 'woodDark', 6);
+    B.stairs('z', -50.2, -52.4, 13.0, 14.0, Y, Y + 1.0, 'woodDark', 6);
+    B.stairs('z', -52.55, -54.2, 9.5, 10.5, Y + 1.0, Y + 1.8, 'woodDark', 5);
     // and in the Senate: the head's chair on the dais, beside the presiding officer's
     if (ROYAL_ALL) { B.instance('pal:throneF', PG.throneFrame, 'giltSoft', 11.0, Y + 1.8, -55.0, 0); B.instance('pal:throne', PG.throne, 'damaskRed', 11.0, Y + 1.8, -55.0, 0); }
     else B.instance('armchair', G.armchair, 'leather', 11.0, Y + 1.8, -55.0, 0, 1.1, 1.3, 1.1);
@@ -522,15 +526,20 @@ export function buildCapitol(B, M, seed, opt = {}) {
     B.box(-1.5, YP + 0.7, 58.2, 5.5, YP + 1.6, 61.6, 'woodDark', { tag: 'dais' });
     B.box(-5, YP + 0.7, 55.6, 9, YP + 1.6, 55.9, 'marbleWall', {});
     B.box(-1.5, YP + 1.6, 58.2, 5.5, YP + 2.6, 58.45, 'marbleWall', {});
+    // steps up the rostrum: from the well to the clerks' tier at either end, and from there to the Speaker's tier
+    B.stairs('x', -7.3, -5.0, 57.0, 58.4, YP, YP + 0.7, 'woodDark', 4);
+    B.stairs('x', 11.3, 9.0, 57.0, 58.4, YP, YP + 0.7, 'woodDark', 4);
+    B.stairs('x', -3.9, -1.5, 59.0, 60.2, YP + 0.7, YP + 1.6, 'woodDark', 6);
+    B.stairs('x', 7.9, 5.5, 59.0, 60.2, YP + 0.7, YP + 1.6, 'woodDark', 6);
     B.instance('armchairS', G.armchair, 'leather', 2, YP + 1.6, 60.4, Math.PI, 1, 1.5, 1);
     out.speakerSeat = B.seat(2, YP + 2.0, 60.4, Math.PI, 'floor', 'speaker');
     // the head of government's own chair on the rostrum, at the Speaker's right hand: crowned for a sovereign
     if (ROYAL_ALL) { B.instance('pal:throneF', PG.throneFrame, 'giltSoft', 4.6, YP + 1.6, 60.6, Math.PI); B.instance('pal:throne', PG.throne, 'damaskRed', 4.6, YP + 1.6, 60.6, Math.PI); }
-    else B.instance('armchairS', G.armchair, 'leather', 4.6, YP + 1.6, 60.6, Math.PI, 1, 1.5, 1);
+    else { B.instance('armchairS', G.armchair, 'leather', 4.6, YP + 1.6, 60.6, Math.PI, 1, 1.5, 1); B.seat(4.6, YP + 2.0, 60.6, Math.PI, 'floor', 'arm', 'headHouse'); }
     out.headSeatHouse = { x: 4.6, y: YP + 1.6, z: 60.6 };
     out.clerkSeats = [-3, 0, 4, 7].map(x => { B.instance('chair', G.chair, 'leather', x, YP + 0.7, 57.0, Math.PI); return B.seat(x, YP + 1.16, 57.0, Math.PI, 'floor', 'clerk'); });
     B.box(-4.6, YP + 0.7, 56.0, 8.6, YP + 1.5, 56.3, 'woodDark', { collide: false });
-    out.flagsHouse = [{ x: -3.6, y: YP + 1.6, z: 60.8 }, { x: 7.6, y: YP + 1.6, z: 60.8 }];
+    out.flagsHouse = [{ x: -3.6, y: YP + 0.7, z: 60.8 }, { x: 7.6, y: YP + 0.7, z: 60.8 }];   // on the clerks' tier they stand on
     out.tally = { x: 2, y: 9.2, z: 61.55, w: 14, h: 4.6 };
     out.mace = { x: 6.2, y: YP + 1.6, z: 58.8 };
     // 181 desks in arcs facing the rostrum
@@ -571,10 +580,11 @@ export function buildCapitol(B, M, seed, opt = {}) {
     // Cloakroom (with the members' buffet)
     B.roomShell(-40, 28, -22, 44, Y, 5, 'plasterSage', { e: [D(36, 2.4, 3.6)], s: [D(-31, 2.2, 3.2)] }, { floor: 'woodFloor', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
     for (const [x, z, ry] of [[-37.5, 31, Math.PI / 2], [-37.5, 34.5, Math.PI / 2], [-37.5, 38, Math.PI / 2], [-31, 30.8, 0], [-27, 30.8, 0]]) { B.instance('armchair', G.armchair, 'leather', x, Y, z, ry); P.addCyl(x, z, 0.5, Y, Y + 0.9, 'chair'); out.seats.cloak.push(B.seat(x, Y + 0.42, z, ry, 'cloak', 'arm')); }
-    B.box(-33, Y + 0.86, 41.6, -25, Y + 0.92, 43.2, 'white', { collide: false }); P.addBox(-33, Y, 41.6, -25, Y + 0.92, 43.2, 'table');
-    B.box(-33, Y, 41.7, -25, Y + 0.86, 43.1, 'woodDark', { collide: false });
-    for (let i = 0; i < 8; i++) B.instance('plate', () => new THREE.CylinderGeometry(0.16, 0.12, 0.05, 16), 'white', -32.4 + i, Y + 0.95, 42.4);
-    B.spot({ kind: 'buffet', x: -29, y: Y + 1, z: 42.2, r: 2.4, room: 'cloak', label: 'Eat something' });
+    // the buffet stands against the south wall east of the Caucus Room door (x -32.1 to -29.9), so the doorway is clear
+    B.box(-29.3, Y + 0.86, 42.5, -24.3, Y + 0.92, 43.5, 'white', { collide: false }); P.addBox(-29.3, Y, 42.5, -24.3, Y + 0.92, 43.5, 'table');
+    B.box(-29.2, Y, 42.6, -24.4, Y + 0.86, 43.4, 'woodDark', { collide: false });
+    for (let i = 0; i < 6; i++) B.instance('plate', () => new THREE.CylinderGeometry(0.16, 0.12, 0.05, 16), 'white', -28.8 + i * 0.85, Y + 0.95, 43.0);
+    B.spot({ kind: 'buffet', x: -26.8, y: Y + 1, z: 41.9, r: 2.4, room: 'cloak', label: 'Eat something' });
     chand(-31, Y + 5, 36, 'cloak', 0.8, 26, 14);
     B.room('cloak', 'The Cloakroom', 'Off the floor, on the record of no one', -40, 28, -22, 44, Y, Y + 5, { reverb: 0.25, surface: 'wood' });
     B.node('clD', -22.6, Y, 36); B.node('cl', -27, Y, 36); B.node('cl2', -33, Y, 35); B.node('clS', -31, Y, 40.6);
