@@ -322,7 +322,20 @@ export function buildCapitol(B, M, seed, opt = {}) {
     for (const z of [15, 19, 23]) windowPanel(-49.62, Y + 1.2, z - 1, -49.58, Y + 5.0, z + 1);
     if (ROYAL) { girandole(B, -42.5, Y + 6.5, 19, 'cabinet', 1.0, 22, 13); girandole(B, -35.5, Y + 6.5, 19, 'cabinet', 1.0, 22, 13); } else chand(-39, Y + 6.5, 19, 'cabinet', 1, 34, 16);
     portrait(-28.55, Y + 3.3, 19, -Math.PI / 2, 41);
-    B.spot({ kind: 'cabinet', x: -39, y: Y + 0.8, z: 19, r: 4, room: 'cabinet', label: 'Convene the cabinet' });
+    // no standing-room "Convene the cabinet" prompt: the head of government sits in the chair at the head of the table and,
+    // from there, looks down at the Sovereign's blotter in front of that chair and clicks to convene (js/game/cabinetgaze.js)
+    {
+      const BX = -44.65, BZ = 19, BY = Y + 0.82, grp = new THREE.Group();
+      const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.position.set(BX, y, BZ); m.receiveShadow = true; grp.add(m); return m; };
+      add(new THREE.PlaneGeometry(0.8, 0.54), new THREE.MeshStandardMaterial({ color: 0x3a1f14, roughness: 0.55 }), BY + 0.003);
+      const trim = add(new THREE.RingGeometry(0.3, 0.325, 48), new THREE.MeshStandardMaterial({ color: 0xd4af5a, metalness: 0.85, roughness: 0.3 }), BY + 0.0045); trim.scale.set(1.18, 1, 1);
+      add(new THREE.CircleGeometry(0.085, 32), new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.8, roughness: 0.35 }), BY + 0.005);
+      add(new THREE.CircleGeometry(0.035, 8), new THREE.MeshStandardMaterial({ color: 0x7a1f24, roughness: 0.5 }), BY + 0.006);
+      const glow = add(new THREE.RingGeometry(0.36, 0.44, 64), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }), BY + 0.007);
+      glow.scale.set(1.18, 1, 1); glow.visible = false; glow.renderOrder = 3;
+      grp.userData.zone = 'in'; grp.userData.rooms = ['cabinet'];
+      B.extra.push(grp); out.cabinetBlotter = { group: grp, glow, x: BX, y: BY, z: BZ, r: 0.55 };
+    }
     B.room('cabinet', 'The Cabinet Room', 'Executive Wing', -50, 12, -28, 26, Y, Y + 6.5);
     B.node('cbD', -39, Y, 11.4); B.node('cb', -39, Y, 15.4); B.node('cb2', -30.5, Y, 19); B.link('ex3', 'cbD', 'cb', 'cb2');
   }

@@ -111,7 +111,7 @@ function build(G, kind) {
   // ---- the trade
   if (kind === 'grocer' || kind === 'general') {
     for (let r = 0; r < 2; r++) for (let k = 0; k < 4; k++) { const bx = O.x - 4.6 + k * 1.15, bz = O.z + 4 + r * 3; B.instance('crate', F.crate, 'wood', bx, 0, bz, 0.05, 1.05, 0.9, 1.05, true); B.phys.addBox(bx - 0.5, 0, bz - 0.5, bx + 0.5, 0.75, bz + 0.5, 'prop');
-      const fruit = paint(M, [0xc43a2a, 0xe7b131, 0x7aa83a, 0xe98a2b, 0x7a2a5a, 0xd8c070][(k + r * 4) % 6], 0.5); for (let f = 0; f < 16; f++) B.instance('si:fruit', () => new THREE.SphereGeometry(0.075, 10, 8), fruit, bx - 0.36 + (f % 4) * 0.24 + (R() - 0.5) * 0.04, 0.82 + (f % 3) * 0.03, bz - 0.36 + Math.floor(f / 4) * 0.24, 0, 1, 1, 1, false); }
+      const fruit = paint(M, [0xc43a2a, 0xe7b131, 0x7aa83a, 0xe98a2b, 0x7a2a5a, 0xd8c070][(k + r * 4) % 6], 0.5); for (let f = 0; f < 16; f++) B.instance('si:fruit', () => new THREE.SphereGeometry(0.075, 10, 8), fruit, bx - 0.36 + (f % 4) * 0.24 + (R() - 0.5) * 0.04, 0.615 + (f % 3) * 0.03, bz - 0.36 + Math.floor(f / 4) * 0.24, 0, 1, 1, 1, false); }
     for (const [bx, bz] of [[x0 + 0.8, z1 - 2.4], [x0 + 0.8, z1 - 3.4], [x0 + 1.7, z1 - 2.9]]) { B.instance('si:barrel', () => mergeGeometries([cyl(0.36, 0.3, 0.9, 16, 0, 0.45, 0), cyl(0.37, 0.37, 0.05, 16, 0, 0.2, 0), cyl(0.37, 0.37, 0.05, 16, 0, 0.7, 0)]), 'wood', bx, 0, bz, 0, 1, 1, 1, true); B.phys.addCyl(bx, bz, 0.37, 0, 0.9, 'prop'); }
     B.instance('si:scale', () => mergeGeometries([box(0.4, 0.06, 0.3, 0, 0.03, 0), cyl(0.03, 0.03, 0.3, 8, 0, 0.2, 0), cyl(0.16, 0.12, 0.05, 16, 0, 0.37, 0)]), 'brass', cx0 + 0.8, 1.06, cz, 0, 1, 1, 1, false);
     goods(x0 + 0.06, x0 + 0.06, 0, 0, 0, 0, 1); goods(x0 + 0.3, O.x - 0.6, z1 - 0.06, 0.6, 6, 0.4, -1);
@@ -415,11 +415,12 @@ export async function enterShop(G, sp) {
     const k = G.cast.spawn({ id: 'shop:keeper', name: keeperName, p: own?.p || undefined, title: own ? `Owns ${titleCase(name)}` : `Keeps ${titleCase(name)}`, role: 'public', seed: own?.seed ?? (1000 + [...String(name)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 89000, 7)), look: own?.look || null, tie: own?.tie, party: 'IND', x: S.keeper.x, y: 0, z: S.keeper.z });
     if (own) { k.job = own.job; k.ownerOf = own; }
     put(k, { type: 'spot', key: 'shop:keeper', x: S.keeper.x, y: 0, z: S.keeper.z, yaw: S.keeper.yaw }); k.doing = 'behind the counter'; k.shopKeeper = true;
-    const h = ((G.clock.minute % 1440) + 1440) % 1440 / 60, n = h < 8 || h > 20 ? 0 : 1 + Math.floor(r() * S.browse.length);
+    const h = ((G.clock.minute % 1440) + 1440) % 1440 / 60, n = Math.max(S.browse.length ? 1 : 0, h < 8 || h > 20 ? 0 : 1 + Math.floor(r() * S.browse.length));   // at least one customer in, even late
     for (let i = 0; i < n; i++) { const [bx, bz, yaw] = S.browse[i]; const c = G.cast.spawn({ id: 'shop:cust' + i, title: 'A customer', role: 'public', seed: Math.floor(r() * 90000) + 1000, look: null, party: 'IND', x: bx, y: 0, z: bz });
       const seat = S.browse[i][3] === 'seat' ? (G.B.autoSeats || []).find((q) => !q.taken && Math.hypot(q.x - bx, q.z - bz) < 0.5) : null;
       put(c, seat ? { type: 'seat', key: 'shop:cust' + i, seat } : { type: 'spot', key: 'shop:cust' + i, x: bx, y: 0, z: bz, yaw }); c.doing = S.kind === 'cafe' ? 'over a coffee' : 'looking along the shelves'; }
     bus.emit('sfx', 'bell');
+    try { const ST = await import('../game/shoptrade.js'); visit.trade = ST; ST.shopRec(G, town, name, S.kind); startLive(G); } catch (e) { console.warn('shop trade', e); }
   } catch (e) { console.warn('shop', e); }
   await sleep(250); await G.ui.fade(false, 500);
   G.ui.toast(`${titleCase(name)}. ${keeperOf(G, name)} looks up from the counter.`);
@@ -427,6 +428,7 @@ export async function enterShop(G, sp) {
 export function leave(G, quiet) {
   if (!visit) return;
   for (const n of visit.people) { try { G.cast.remove(n); } catch (e) { n.placeAt?.({ type: 'gone', key: 'gone' }); } }
+  LIVE.list = [];
   const o = visit.out; visit = G.inShop = null;
   if (!quiet) G.teleport(o.x, o.y, o.z, o.yaw);
 }
@@ -475,3 +477,149 @@ const titleCase = (n) => String(n).toLowerCase().replace(/(^|[\s'&-])([a-z])/g, 
 function ownerOf(G, nm) { const f = Object.values(G.career.s.town?.firms || {}).find((x) => x.name === nm); const L = G.cast?.list || [];
   return (f?.owner && L.find((n) => (n.p?.name || n.name) === f.owner && n.job)) || L.find((n) => n.job?.place === nm && n.job.owner) || null; }
 function keeperOf(G, nm) { const o = ownerOf(G, nm); return o ? (o.p?.name || o.name) : keeperName(nm, 0); }
+
+// ---- live shoppers: townspeople who come in through the door, look along the shelves or the counter, choose something,
+// pay for it at the counter (a real purchase: stock, purse, till) and go back out. They keep coming while you are inside.
+const LIVE = { list: [], t: 0, seq: 0, tick: false };
+const nmOf = (n) => n.p?.name || n.name;
+function go(G, n, x, z, yaw) { const g = { type: 'spot', key: 'shop:live:' + n.id + ':' + (++LIVE.seq), x, y: 0, z, yaw: yaw ?? 0 }; n.script = g; try { G.cast.summon(n, g); } catch (e) { n.placeAt(g); } }
+function put(n, x, z, yaw) { const g = { type: 'spot', key: 'shop:live:' + n.id + ':' + (++LIVE.seq), x, y: 0, z, yaw: yaw ?? 0 }; n.script = g; try { n.placeAt(g); } catch (e) { } }
+function near(n, x, z, d = 0.7) { const p = n.pos || n.body?.pos; return !!p && Math.hypot(p.x - x, p.z - z) < d; }
+function shelfPoints(S) {
+  const O = S.O, pts = [];
+  for (const b of S.browse || []) if (b[3] !== 'seat') pts.push([b[0], b[1], b[2]]);
+  pts.push([S.counter.x - 1.2, S.counter.z - 0.2, Math.PI], [O.x + 0.2, O.z + 13.2, Math.PI], [O.x - 3.0, O.z + 12.6, Math.PI]);
+  return pts;
+}
+function pickShopper(G, taken) {
+  const L = (G.cast?.list || []).filter((n) => n.state !== 'gone' && !n.script && !taken.has(nmOf(n)) && (n.role === 'public' || n.role === 'wander' || n.wset) && !n.shopKeeper && n.role !== 'guard');
+  const pool = L.length ? L : (G.cast?.list || []).filter((n) => n.state !== 'gone' && !taken.has(nmOf(n)) && !n.shopKeeper);
+  return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+}
+function spawnLive(G) {
+  const v = visit; if (!v) return;
+  const S = v.S, O = S.O;
+  const taken = new Set(v.people.map(nmOf));
+  const src = pickShopper(G, taken);
+  const name = src ? nmOf(src) : null;
+  const id = 'shop:live' + (++LIVE.seq);
+  const n = G.cast.spawn({ id, name: name || undefined, p: src?.p || undefined, title: 'A customer', role: 'public', seed: src?.seed ?? (Math.floor(Math.random() * 90000) + 1000), look: src?.look || null, party: 'IND', x: O.x + (Math.random() - 0.5) * 0.8, y: 0, z: O.z + 1.0 });
+  n.shopLive = { shop: v.name, town: v.town, kind: S.kind, stage: 'in', t: 0, bought: null, want: null };
+  n.doing = 'coming in to shop';
+  v.people.push(n); LIVE.list.push(n);
+  const pts = shelfPoints(S), p = pts[Math.floor(Math.random() * pts.length)];
+  n.shopLive.pt = p;
+  go(G, n, p[0], p[1], p[2]);
+}
+function dropLive(G, n) {
+  const v = visit; try { G.cast.remove(n); } catch (e) { }
+  if (v) v.people = v.people.filter((x) => x !== n);
+  LIVE.list = LIVE.list.filter((x) => x !== n);
+}
+function startLive(G) {
+  LIVE.list = []; LIVE.t = 0;
+  if (!LIVE.tick) { LIVE.tick = true; (G.tickers ||= []).push((dt) => { try { liveTick(G, dt); } catch (e) { console.warn('live shoppers', e); } }); }
+  const S = visit?.S; if (!S || !CATALOG_OK(S.kind)) return;
+  spawnLive(G); if (['cafe', 'tavern', 'grocer', 'general', 'bakery'].includes(S.kind)) spawnLive(G);
+}
+function CATALOG_OK(kind) { return !!visit?.trade?.sells?.(kind); }
+function liveTick(G, dt) {
+  const v = visit; if (!v) { LIVE.list = []; return; }
+  if (!CATALOG_OK(v.S.kind)) return;
+  const S = v.S, O = S.O, ST = v.trade;
+  const now = performance.now() / 1000; dt = Math.min(2, Math.max(0, now - (LIVE.wall ?? now))); LIVE.wall = now;
+  LIVE.t += dt;
+  if (LIVE.t > 9 && LIVE.list.length < 3) { LIVE.t = 0; spawnLive(G); }
+  for (const n of LIVE.list.slice()) {
+    const L = n.shopLive; if (!L) continue;
+    L.t += dt;
+    if (L.stage === 'in') {
+      if (L.t > 25 && !near(n, L.pt[0], L.pt[1], 0.9)) put(n, L.pt[0], L.pt[1], L.pt[2]);
+      if (near(n, L.pt[0], L.pt[1], 0.9) || L.t > 25) { L.stage = 'browse'; L.t = 0; n.doing = S.kind === 'cafe' ? 'looking at the cake stand' : S.kind === 'tavern' ? 'waiting at the bar' : S.kind === 'watch' ? 'bent over the watch cases' : 'looking along the shelves'; }
+    } else if (L.stage === 'browse') {
+      if (L.t > 5 + (n.seed % 5)) {
+        // choose something that is on the shelf
+        const sh = ST.shopRec(G, v.town, v.name, S.kind), cat = ST.CATALOG[sh.k] || [];
+        const ok = cat.filter(([k]) => sh.k === 'barber' || (sh.stock[k] || 0) > 0);
+        if (!ok.length) { L.stage = 'out'; L.t = 0; n.doing = 'leaving, the shelves are bare'; n.shopLive.bought = { ok: false, why: 'sold out' }; go(G, n, O.x, O.z + 1.0, Math.PI); continue; }
+        L.want = ok[Math.floor(Math.random() * ok.length)];
+        L.stage = 'counter'; L.t = 0; n.doing = 'taking ' + L.want[1] + ' to the counter';
+        go(G, n, S.counter.x + ((n.seed % 3) - 1) * 0.6, S.counter.z - 0.1, Math.PI);
+      }
+    } else if (L.stage === 'counter') {
+      if (L.t > 25 && !near(n, S.counter.x, S.counter.z, 1.6)) put(n, S.counter.x, S.counter.z - 0.1, Math.PI);
+      if (near(n, S.counter.x, S.counter.z, 1.6) || L.t > 25) {
+        if (L.t < 2.5 && near(n, S.counter.x, S.counter.z, 1.6)) { n.doing = 'paying at the counter'; continue; }
+        L.bought = ST.npcBuy(G, v.town, v.name, S.kind, nmOf(n), true, L.want?.[0]);
+        L.stage = 'paid'; L.t = 0;
+        n.doing = L.bought?.ok ? 'bought ' + L.bought.name + ' for ' + money(L.bought.p) : L.bought?.why === 'short' ? 'counting out coins, short of the price' : 'leaving empty-handed';
+        (L.boughtAll ||= []).push(L.bought);
+      }
+    } else if (L.stage === 'paid') {
+      if (L.t > 2.5) { L.stage = 'out'; L.t = 0; go(G, n, O.x, O.z + 1.0, Math.PI); }
+    } else if (L.stage === 'out') {
+      if (near(n, O.x, O.z + 1.0, 1.2) || L.t > 30) dropLive(G, n);
+    }
+  }
+}
+// ---- talking with the people in a shop, grounded in the shelf, the prices and the till
+export function shopTalkChoices(G, n) {
+  const v = visit; if (!v || !v.people.includes(n) || !v.trade) return [];
+  const ST = v.trade, sh = ST.shopRec(G, v.town, v.name, v.S.kind);
+  if (n.shopKeeper) return [
+    { t: 'How is trade today?', k: 'shoptalk', q: 'trade' },
+    { t: 'What is on the shelves?', k: 'shoptalk', q: 'stock' },
+    { t: 'Why are prices what they are?', k: 'shoptalk', q: 'prices' },
+    { t: 'I would like to buy something.', k: 'shoptalk', q: 'buy' }];
+  return [
+    { t: 'What are you buying?', k: 'shoptalk', q: 'buying' },
+    { t: 'How are the prices here?', k: 'shoptalk', q: 'prices' },
+    { t: 'How is trade in town?', k: 'shoptalk', q: 'trade' }];
+}
+const money = (x) => 'ƒ' + (+x).toFixed(2).replace(/\.00$/, '');
+function shelfWords(G, v) {
+  const ST = v.trade, sh = ST.shopRec(G, v.town, v.name, v.S.kind), cat = ST.CATALOG[sh.k] || [];
+  return cat.map(([k, nm]) => { const q = ST.priceOf(G, sh, k); return { k, nm, left: sh.stock[k] ?? 0, ...q }; });
+}
+export function shopTalkLine(G, n) {
+  const v = visit; if (!v || !v.people.includes(n) || !v.trade) return null;
+  const W = shelfWords(G, v); if (!W.length) return null;
+  const cheap = W.slice().sort((a, b) => a.p / a.usual - b.p / b.usual)[0], dear = W.slice().sort((a, b) => b.p / b.usual - a.p / a.usual)[0];
+  if (n.shopKeeper) return 'Good day. ' + (dear.word === 'dear' ? 'The ' + bare(dear.nm) + ' ' + isAre(dear.nm) + ' dear just now, ' + money(dear.p) + '.' : cheap.word === 'cheap' ? 'The ' + bare(cheap.nm) + ' ' + isAre(cheap.nm) + ' going cheap, ' + money(cheap.p) + '.' : 'Prices are about what they were.') + ' What can I get you?';
+  const L = n.shopLive;
+  if (L?.bought?.ok) return 'I just bought ' + bare(L.bought.name) + ' for ' + money(L.bought.p) + '.';
+  if (L?.want) return 'I am after ' + bare(L.want[1]) + '. ' + (dear.word === 'dear' ? 'Things have got dear.' : 'Prices are fair enough.');
+  return S_kind_word(v.S.kind) + (dear.word === 'dear' ? ' Though the ' + bare(dear.nm) + ' ' + isAre(dear.nm) + ' dear today.' : '');
+}
+const bare = (t) => String(t).replace(/^(a|an|the) /i, '');
+const isAre = (t) => (!/^(a|an|the) /i.test(String(t)) && /s$/i.test(String(t)) ? 'are' : 'is');
+const S_kind_word = (k) => k === 'cafe' ? 'Just having a coffee and watching the room.' : k === 'tavern' ? 'Just having a drink and watching the room.' : 'Just looking to see what is in.';
+export function shopTalkAnswer(G, n, q) {
+  const v = visit; if (!v || !v.trade) return 'Nothing to say.';
+  const ST = v.trade, sh = ST.shopRec(G, v.town, v.name, v.S.kind), W = shelfWords(G, v), t = ST.tradeOf(G);
+  const ow = ST.ownerOf(G, v.town, v.name);
+  const list = W.map((w) => w.nm + ' ' + money(w.p) + ' (' + w.word + (sh.k === 'barber' ? '' : ', ' + w.left + ' left') + ')').join('; ');
+  const low = W.filter((w) => sh.k !== 'barber' && w.left <= 5);
+  if (q === 'stock') return W.length ? 'On the shelves: ' + list + '.' + (sh.on.length ? ' I have ' + sh.on.length + ' restock order' + (sh.on.length > 1 ? 's' : '') + ' in with the wholesaler.' : '') : 'Nothing on the shelves.';
+  if (q === 'prices') {
+    const dear = W.filter((w) => w.word === 'dear'), cheap = W.filter((w) => w.word === 'cheap');
+    return (dear.length ? 'The ' + dear.map((w) => bare(w.nm)).join(', ') + ' came in dear' + (low.length ? ', and the shelf is thin' : '') + '. ' : '') + (cheap.length ? 'The ' + cheap.map((w) => bare(w.nm)).join(', ') + (cheap.length > 1 ? ' are cheap. ' : ' ' + isAre(cheap[0].nm) + ' cheap. ') : '') + (!dear.length && !cheap.length ? 'Prices are fair today. ' : '') + 'Prices follow what comes in from the wholesaler and how fast the shelf empties.';
+  }
+  if (q === 'trade') {
+    const td = t.today;
+    return (n.shopKeeper ? 'We have taken ' + money(sh.rev) + ' at this counter since the shelves were counted, ' + sh.sold + ' sales. ' : '') + 'Across the town shops today: ' + td.sales + ' sales, ' + money(td.rev) + ' taken, ' + td.restockOrders + ' restock orders, ' + money(td.restockCost) + ' paid to the wholesalers' + (td.lost ? ', ' + td.lost + ' customers turned away sold out' : '') + '.' + (ow.player ? ' This shop is yours.' : ow.name ? ' ' + ow.name + ' keeps this shop.' : '');
+  }
+  if (q === 'buying') {
+    const L = n.shopLive, purse = ST.purseOf(G, nmOf(n));
+    if (L?.bought?.ok) return 'I bought ' + bare(L.bought.name) + ' for ' + money(L.bought.p) + '. I have ' + money(purse) + ' left in my purse.';
+    if (L?.want) return 'I am getting ' + bare(L.want[1]) + '. I have ' + money(purse) + ' on me.';
+    return ({ cafe: 'A coffee, and maybe a slice of cake. ', tavern: 'A drink after work. ', watch: 'Something that keeps time and lasts. ', exchange: 'Seed and feed, at the board price. ', fancy: 'A present for someone. ', cloth: 'Something to wear that will last. ', books: 'Something to read. ' }[v.S.kind] || 'Whatever is fresh and not too dear. ') + 'I have ' + money(purse) + ' on me.';
+  }
+  return 'Well.';
+}
+export function shopTalkCtx(G, n) {
+  const v = visit; if (!v || !v.people.includes(n) || !v.trade) return null;
+  const W = shelfWords(G, v);
+  const who = n.shopKeeper ? 'You keep ' + titleCase(v.name) + ' in ' + v.town + ' and are behind its counter.' : 'You are a customer in ' + titleCase(v.name) + ' in ' + v.town + (n.shopLive?.want ? ', here for ' + n.shopLive.want[1] : '') + (n.shopLive?.bought?.ok ? ', and you just bought ' + n.shopLive.bought.name : '') + '.';
+  return who + ' On sale here: ' + W.map((w) => w.nm + ' at ' + money(w.p) + ' (' + w.word + (v.S.kind === 'barber' ? '' : ', ' + w.left + ' in stock') + ')').join('; ') + '.';
+}

@@ -44,7 +44,8 @@ export async function talkTo(G, n, opt = {}) {
   camRig.setMode('talk', 0.6);
   }
   bus.emit('talk', n);
-  try { await converse(G, n); }
+  let next = null;
+  try { next = await converse(G, n); }
   catch (e) { console.error(e); }
   finally {
     ui.endTalk(); n.hold(false);
@@ -52,6 +53,7 @@ export async function talkTo(G, n, opt = {}) {
     else { player.state = 'walk'; player.talkTo = null; camRig.setMode(camRig._resume || 'third', 0.6); }
     G.talking = null; bus.emit('talk-end', n);
   }
+  if (next === 'counter' && G.inShop) { try { const m = await import('../world/shopinterior.js'); await m.counterScene(G); } catch (e) { console.warn(e); } }
 }
 
 // one line from them, with the mouth going
@@ -78,6 +80,7 @@ async function converse(G, n) {
   const M = G.minds, feel = p && M ? M.feel(p) : null, inner = p && M ? (M.of(p).brain.inner || M.innerLine(p)) : null;
   lifeOf(G, n); const back = recall(G, n);
   let line = met ? `${met} ${PE.opener(n.realm, G.address || 'sir')}` : (feel && feel.attend < -0.2 && inner ? `(${inner}.) ` : '').replace(/\.\.\) /, '.) ') + (back || greeting(G, n));
+  if (G.inShop) { try { const SI = await import('../world/shopinterior.js'); const sl = SI.shopTalkLine(G, n); if (sl) line = sl; const cx = SI.shopTalkCtx(G, n); if (cx) n._ctx = n._ctx || cx; } catch (e) { } }
   // how they meet you this minute: their body, their mood, what is between you, and sometimes a question of their own
   if (!met && !n.realm) { try { const al = AL.greet(G, n); if (al) line = line + ' ' + al; } catch (e) { } }
   const ps = PS.open(G, n); if (ps.pre) line = line + ' ' + ps.pre; let testQ = ps.test; if (testQ) line += ' ' + testQ; let recs = null;
@@ -104,6 +107,7 @@ async function converse(G, n) {
     if (p?.lines && (L.thought || L.now || L.want || L.hope) && said.size < 6) ch.push({ t: n.role === 'press' ? 'Off the record — how is it out there?' : 'What is on your mind?', k: 'mind' });
     if (p?.life && (p.life.team || p.life.music) && !s.talked[n.id + ':life']) ch.push({ t: smallTalkQ(p.life), k: 'life' });
     try { for (const c of (G.court?.courtChoices?.(G, n, p) || [])) ch.push(c); } catch (e) { }
+    if (G.inShop) { try { const SI = await import('../world/shopinterior.js'); for (const c of SI.shopTalkChoices(G, n)) ch.push(c); } catch (e) { } }
     ch.push({ t: n.role === 'guard' ? 'Carry on.' : 'Goodbye.', k: 'bye' });
     const sayP = ui.say({ name, role, rel: header(), line, you: youSaid, note: talkNote, choices: ch.map(c => ({ t: c.t, sub: c.sub })), ask: 'Or say something in your own words…' });
     // once you have chosen or spoken, a line still coming in is dropped: no late words over the next one
@@ -136,6 +140,11 @@ async function converse(G, n) {
       if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks you: "${tp.q}" Answer in your own voice, two to four sentences. What you would say, from your own life: ${tp.a}`, fb: tp.a }; line = '\u2026'; } else line = speak(n, tp.a); continue; }
     if (k === 'craft') { s.asked['craft:' + (n.id ?? n.name) + ':' + s.day] = 1; youSaid = null; PS.notice(G, n, 'person'); line = speak(n, await CR.teachOne(G, n, ch[i].tk, name, role)); if (n.id != null) C.bumpRel(n.id, 1); continue; }
     if (k === 'answer') { youSaid = `You: ${ch[i].t}`; line = speak(n, PS.testReply(G, n, ch[i].a)); continue; }
+    if (k === 'shoptalk') {
+      const SI = await import('../world/shopinterior.js');
+      if (ch[i].q === 'buy') return 'counter';   // talkTo ends the talk as it ends every talk, then opens the counter
+      line = speak(n, SI.shopTalkAnswer(G, n, ch[i].q)); continue;
+    }
     if (k === 'bye') { const bye = farewell(n); speak(n, bye); ui.say({ name, role, rel: header(), line: bye, choices: [] }); await waitShort(G, 900); return; }
     if (k === 'mind') { PS.notice(G, n, 'person'); const told = lineOf('thought', 'now', 'want', 'hope', 'vision'); const mm = p && M ? M.of(p) : null; const fb = told || (mm && (mm.thoughts[0]?.t || mm.brain.inner)) || 'Nothing I would say in a hallway, sir.'; if (p && M) M.train(p, { intent: 'question', aboutThem: true }); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks what is on your mind. Tell them, honestly and in your own voice, in two to four sentences.`, fb }; line = '\u2026'; } else line = speak(n, fb); continue; }
     if (k === 'life') { PS.notice(G, n, 'person'); line = speak(n, smallTalkA(p)); s.talked[n.id + ':life'] = 1; if (n.id != null) C.bumpRel(n.id, 4); continue; }
