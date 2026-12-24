@@ -13,15 +13,13 @@ const LADDER = {
 const idOf = (n) => String(n.id ?? n.name);
 export function worldOf(G) { const s = G.career.s; const W = (s.world ||= { promo: {}, greatest: { list: [], nom: [], vote: null, seconded: {} }, made: [] });
   // the hall as an uploaded save left it: everyone the House named before, in their order, kept ahead of anyone chosen since
-  const L = (G.seed?.lore?.greatest || []).filter((g) => g && typeof g === 'object' && g.name);
+  // the hall as this world's own record keeps it (the seed's list, or the lore read from it); nothing is added that the record does not hold
+  const L = [...(G.seed?.greatest || []), ...(G.seed?.lore?.greatest || [])].filter((g) => g && typeof g === 'object' && g.name);
   if (L.length) {
     const have = new Set(W.greatest.list.map((x) => x.name));
     const add = L.filter((g) => !have.has(g.name)).map((g) => ({ name: g.name, why: g.note || 'Named among the Greatest by an earlier Congress.', day: null, rank: g.rank, sealed: !!g.sealed, saved: true }));
     if (add.length) W.greatest.list = [...add, ...W.greatest.list];
     W.greatest.fromSave = true;
-  }
-  if (!G.seed?.from?.fresh && !W.greatest.list.some((g) => g.sealed)) {
-    W.greatest.list.unshift({ name: 'Dominic Zachary Taylor', why: 'First Consul under God the Most High — sealed. A man. Not God.', day: null, rank: 1, sealed: true, saved: true });
   }
   if (W.greatest.list.length > 1) {
     const sealed = W.greatest.list.filter((g) => g.sealed).sort((a, b) => (a.rank || 1) - (b.rank || 1));

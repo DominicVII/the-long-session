@@ -71,12 +71,27 @@ export function fmtTime(min, ampm = true) {
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 // The calendar of the Crown: each in-game year is a sitting year of 365 days starting in January of year0.
-// The Republic's days of note. Taylor Day, the seventh of July, is the birthday of the First Consul: the flags go up
-// on every street and every room, wreaths go to his bronze, and the House votes the First Order's line.
-const HOLIDAYS = { '7/7': { k: 'taylor', name: 'Taylor Day', full: 'the Day of the First Consul' }, '1/1': { k: 'founding', name: "Founder's Day", full: 'the founding of the Republic' }, '11/11': { k: 'remembrance', name: 'Remembrance', full: 'the day for the fallen' }, '8/12': { k: 'harbor', name: 'Harbor Festival', full: 'the festival of the harbors' } };
-// a new career begins before any of that: no Taylor Day in a world where no one has kept it yet
+// The names a world's own record keeps for its history: the sealed head of the hall of the Greatest, and whoever else
+// the record names there. Generated people are not given those names; nothing here assumes whose world it is.
+export function historyNames(seed) { return [...(seed?.lore?.greatest || []), ...(seed?.greatest || [])].filter((g) => g && typeof g === 'object' && g.sealed && g.name).map((g) => String(g.name)); }
+const nameParts = (n) => String(n || '').trim().split(/\s+/).filter(Boolean);
+// first names kept by the record or borne by the person playing
+export function keptFirst(seed, extra = []) { return new Set([...historyNames(seed), seed?.you?.name, ...extra].filter(Boolean).map((n) => nameParts(n)[0])); }
+// surnames kept by the record or borne by the person playing (compared as whole words, so a surname written with an initial is kept too)
+export function keptLast(seed, extra = []) { return new Set([...historyNames(seed), seed?.you?.name, ...extra].filter(Boolean).map((n) => lastName(n)).filter(Boolean)); }
+export const freeFirst = (list, seed, extra = []) => { const K = keptFirst(seed, extra), out = (list || []).filter((n) => !K.has(n)); return out.length ? out : (list || []); };
+export const freeLast = (list, seed, extra = []) => { const K = keptLast(seed, extra), out = (list || []).filter((l) => !nameParts(l).some((w) => K.has(w))); return out.length ? out : (list || []); };
+
+// The Republic's days of note. The seventh of July is the birthday of the First Consul where the world's record keeps one: the flags go up
+// on every street and every room, wreaths go to his bronze, and the House votes the First Order's line. The day is named for him from the record.
+const HOLIDAYS = { '7/7': { k: 'consul', name: 'The Day of the First Consul', full: 'the Day of the First Consul' }, '1/1': { k: 'founding', name: "Founder's Day", full: 'the founding of the Republic' }, '11/11': { k: 'remembrance', name: 'Remembrance', full: 'the day for the fallen' }, '8/12': { k: 'harbor', name: 'Harbor Festival', full: 'the festival of the harbors' } };
+// a new career begins before any of that: no such day in a world where no one has kept it yet
 let NOT_KEPT = new Set();
-export function holidaysFor(fresh) { NOT_KEPT = new Set(fresh ? ['taylor'] : []); }
+export function holidaysFor(fresh, seed = null) {
+  NOT_KEPT = new Set(fresh ? ['consul'] : []);
+  const who = historyNames(seed)[0] || null, sur = who ? lastName(who) : '';
+  HOLIDAYS['7/7'] = { k: 'consul', name: sur ? sur + ' Day' : 'The Day of the First Consul', full: 'the Day of the First Consul', who };
+}
 export function holidayOn(month, dom) { const h = HOLIDAYS[month + '/' + dom] || null; return h && NOT_KEPT.has(h.k) ? null : h; }
 export function dateOf(day, year0 = 1812) {
   const d0 = (day - 1);
@@ -136,5 +151,3 @@ export const lc1 = (t) => (t ? t.charAt(0).toLowerCase() + t.slice(1) : '');
 const FOE = { reach: 'the Reach', marches: 'the Marches', horn: 'the Horn', pale: 'the Pale', rift: 'the Rift', isles: 'the Isles' };
 export const foeName = (W) => FOE[W?.foe] || (W?.foe ? 'the ' + String(W.foe).charAt(0).toUpperCase() + String(W.foe).slice(1) : 'the Reach');
 export const warName = (W) => `the war with ${foeName(W)}`;
-// last names free for the world's people: never the First Consul's, nor the surname of whoever is playing
-export const freeLast = (list, seed) => { const L = Array.isArray(list) ? list : [], mine = lastName(seed?.you?.name || ''); const out = L.filter((l) => !/Taylor/.test(l) && (!mine || l !== mine)); return out.length ? out : L; };

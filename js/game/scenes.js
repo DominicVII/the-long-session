@@ -168,7 +168,7 @@ export async function cabinetScene(G, opt = {}) {
   const who = (k) => { const n = staff.find(x => x.staff?.k === k); return n ? { name: n.name, role: n.title || n.staff.title, npc: n } : null; };
   const say = async (k, line, choices) => { const w = who(k); if (!w) return 0; turnTo(w.npc); w.npc.speak(Math.min(5, 0.8 + line.length * 0.04)); const r = await ui.say({ name: w.name, role: w.role, line, choices: choices || [{ t: 'Go on' }] }); await aside(); return r; };
   try {
-  await say('chief', `The cabinet is in session, Mr. President. ${nextThing(G)}`);
+  await say('chief', `The cabinet is in session, ${G.address || 'sir'}. ${nextThing(G)}`);
   if (!s.whip.result) {
     const i = await say('polit', brief(G, 'polit'), [{ t: 'Put the whole staff on the phones.' }, { t: 'Go on' }]);
     if (i === 0) { const m = C.house.swing(2, { d: 0.1 }); bus.emit('whip'); await say('polit', m ? `I will have the interns ringing districts by the hour. Call it ${m}.` : 'We will ring them all. I would not count on it.'); C.log(`The staff worked the phones: ${m} came over.`, 'whip'); }

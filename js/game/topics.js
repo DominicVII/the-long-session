@@ -6,7 +6,7 @@
 import { passing as psyPassing } from './psyche.js';
 let keeperLine = () => '';
 import('./places.js').then((m) => { keeperLine = m.keeperLine; }).catch(() => { });
-import { rng, clamp, bus, lastName, firstName, dateOf } from '../util.js';
+import { rng, clamp, bus, lastName, firstName, dateOf, freeLast } from '../util.js';
 import { REALMS } from './state.js';
 import { reg } from './careers.js';
 import { ecoLine } from './economy.js';
@@ -170,7 +170,7 @@ export function passingLines(G, n) {
   try { own.push(...psyPassing(G, n)); } catch (e) { }
   if (n.fellow) try { own.push(...academyTheory(G, n)); } catch (e) { }
   { const s = G.career.s; if (s.groomed != null && s.day - s.groomed <= 1) { const r = Math.abs(Math.floor(Math.sin(n.id * 3.3 + s.day) * 1e4)) % 4; own.unshift([`${A}. New haircut? It suits you.`, `${A}, you had something done. I like it.`, `${A}. Very sharp today.`, `${A}. You look like the photographs.`][r]); } }
-  try { const hd = dateOf(G.career.s.day, G.seed.clock.year0 || 1812).holiday; if (hd?.k === 'taylor') { const r = Math.abs(Math.floor(Math.sin(n.id * 7.1 + G.career.s.day) * 1e4)) % 4; own.unshift([`${A}. A blessed Taylor Day to you.`, `${A}. The flags are up on every street. My father hung ours at six this morning.`, `${A}. A man under God, he said. Not God. We remember that today too.`, `${A}. I laid a wreath at the bronze on the way in.`][r]); } else if (hd) own.unshift(`${A}. ${hd.name} \u2014 a good day to you.`); } catch (e) { }
+  try { const hd = dateOf(G.career.s.day, G.seed.clock.year0 || 1812).holiday; if (hd?.k === 'consul') { const r = Math.abs(Math.floor(Math.sin(n.id * 7.1 + G.career.s.day) * 1e4)) % 4; own.unshift([`${A}. A blessed ${hd.name} to you.`, `${A}. The flags are up on every street. My father hung ours at six this morning.`, `${A}. A man under God, he said. Not God. We remember that today too.`, `${A}. I laid a wreath at the bronze on the way in.`][r]); } else if (hd) own.unshift(`${A}. ${hd.name} \u2014 a good day to you.`); } catch (e) { }
   return own;
 }
 
@@ -220,7 +220,7 @@ const HOMES = { reach: 'Grey towns on the high bank, and a cathedral half finish
 export function envoyOf(G, realm) {
   const s = G.career.s; s.envoys = s.envoys || {};
   let e = s.envoys[realm];
-  const fresh = (before) => { const r = rng('envoy:' + realm + ':' + s.day + ':' + (before?.name || '')), NP = G.seed.namePool || {}; const used = new Set((G.seed.people || []).map((p) => p.name)); const nm = () => (PE.PEOPLES[realm] ? PE.nameFor(realm, r).name : pick(r, NP.first || ['Anna']) + ' ' + pick(r, (NP.last || ['Visser']).filter((l) => !/Taylor/.test(l)))); let name = 'An envoy'; for (let i = 0; i < 30; i++) { const t = nm(); if (!used.has(t) && t !== before?.name) { name = t; break; } } let att = nm(); for (let i = 0; i < 10 && (att === name || used.has(att)); i++) att = nm(); return { realm, name, attache: att, since: s.day, seed: Math.floor(r() * 1e6), temper: pick(r, ['patient', 'sharp', 'charming', 'severe', 'old-school', 'young and eager']), before: before ? { name: before.name, until: s.day, why: before.why || 'Recalled' } : null, met: 0 }; };
+  const fresh = (before) => { const r = rng('envoy:' + realm + ':' + s.day + ':' + (before?.name || '')), NP = G.seed.namePool || {}; const used = new Set((G.seed.people || []).map((p) => p.name)); const nm = () => (PE.PEOPLES[realm] ? PE.nameFor(realm, r).name : pick(r, NP.first || ['Anna']) + ' ' + pick(r, freeLast(NP.last || ['Visser'], G.seed))); let name = 'An envoy'; for (let i = 0; i < 30; i++) { const t = nm(); if (!used.has(t) && t !== before?.name) { name = t; break; } } let att = nm(); for (let i = 0; i < 10 && (att === name || used.has(att)); i++) att = nm(); return { realm, name, attache: att, since: s.day, seed: Math.floor(r() * 1e6), temper: pick(r, ['patient', 'sharp', 'charming', 'severe', 'old-school', 'young and eager']), before: before ? { name: before.name, until: s.day, why: before.why || 'Recalled' } : null, met: 0 }; };
   if (!e) { const mail = (s.mail || []).concat(G.seed.mail || []).find((m) => m.realm === realm || (m.subject || '').includes(REALMS[realm] || '~~')); e = s.envoys[realm] = fresh(null); if (mail?.from) { e.name = mail.from.replace(/ of the .*$/, '').replace(/^(The )?(Ambassador|Charg\u00e9 d'affaires|Chargé d'affaires|Envoy|Minister|Plenipotentiary|Consul-General|High Commissioner|Legate|Nuncio|Count|Countess|Lord|Lady)\s+/i, '').trim() || e.name; } e.since = Math.max(1, s.day - 10 - (e.seed % 100)); }
   // a long tenure, or relations that have swung hard, and the realm sends somebody new
   const v = (s.realms || {})[realm] ?? 0, swung = e.v0 != null && Math.abs(v - e.v0) > 45, long = s.day - e.since > 120 + (e.seed % 90);

@@ -4,10 +4,10 @@
 // Docket button on the HUD) or while watching from the gallery or the television (the Docket button on the panel at
 // the foot of the screen). It follows the proceedings engine live: the bill and its clauses with the clause under
 // discussion marked, the amendments, the order of speakers, standing objections, the vote, and the record of what was
-// said, including what Dominic said on the record from the King's Seat.
+// said, including what the person in the King's Seat said on the record.
 //
 // The King's Seat is a throne set at the side of each formal room (the committee room, the High Court, the Senate, the
-// House floor). Sitting in it lets Dominic seek the floor, speak on the record, vote, object, and — under the Crown —
+// House floor). Sitting in it lets whoever sits there seek the floor, speak on the record, vote, object, and — under the Crown —
 // override the proceeding. What he says is entered in the docket and put before the next speakers, who answer it.
 //
 // Presence has two modes. A watcher may come in, stay silent and leave whenever he likes, with no consequence. A
@@ -37,7 +37,7 @@ const norm = (room) => (room === 'exec' ? 'cabinet' : room);
 const hour = (G) => ((((G.clock?.minute ?? G.career.s.minute ?? 0) % 1440) + 1440) % 1440) / 60;
 const now = (G) => { try { return G.career.time(); } catch (e) { return fmtTime(Math.round(hour(G) * 60)); } };
 const cap = (t) => String(t || '').charAt(0).toUpperCase() + String(t || '').slice(1);
-const you = (G) => G.seed?.you?.name || 'Dominic';
+const you = (G) => G.seed?.you?.name || 'the member';
 
 export function sitting(G, room) { room = norm(room); if (G.career.s.weekend) return false; const h = hour(G); return (SIT[room] || []).some(([a, b]) => h >= a && h < b); }
 function windowOf(G, room) { const h = hour(G); return (SIT[norm(room)] || []).findIndex(([a, b]) => h >= a && h < b); }
@@ -317,7 +317,7 @@ export function seekFloor(G, body = null) {
   return { ok: false, recognized: false };
 }
 
-// Dominic speaks on the record. Recorded in the docket and put before the next speakers.
+// The person in the King's Seat speaks on the record. Recorded in the docket and put before the next speakers.
 export function speakOnRecord(G, text, body = null) {
   body = norm(body || currentBody(G) || 'committee');
   text = String(text || '').trim(); if (!text) return null;
@@ -340,7 +340,7 @@ export function speakOnRecord(G, text, body = null) {
   return { ok: true, recorded: true, entry: e };
 }
 
-// the next speaker answers what Dominic said: a reply beat put in front of the proceeding's next line
+// the next speaker answers what the person in the King's Seat said: a reply beat put in front of the proceeding's next line
 export function replyBeat(G, body) {
   body = norm(body); const d = D(G), pr = d.pendingReply?.[body];
   if (!pr || pr.day !== G.career.s.day || pr.answered >= 2) return null;

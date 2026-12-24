@@ -12,10 +12,10 @@ import * as PE from './peoples.js';
 import { recentMilestones, pulseLine } from './pulse.js';
 import * as AL from './alma.js';
 
-// Two lanes to the model. The fast lane answers the Engine, Dominic's Academy and the long conversations with them;
+// Two lanes to the model. The fast lane answers the Engine, the Academy and the long conversations with them;
 // the population lane answers everyone else in the world, so background talk never holds up the fast lane.
 export const FAST_CTX = 4096, NPC_CTX = 3072;
-const FAST_WHO = /^(the engine\b|engine\b|dominic's academy|the academy\b)/i;
+const FAST_WHO = /^(the engine\b|engine\b|the academy's|the academy\b)/i;
 const FAST_ROLE = /\b(engine|academy|fellow|advisor|adviser|counsel|counsell?or)\b/i;
 // which lane a call belongs to: said outright (lane), or told by who is speaking
 export function laneOf(lane, speak = null) {
@@ -325,7 +325,7 @@ export class LiveTalk {
     try { for (const l of psyLines(G, n)) out.push(l); } catch (e) { }
     out.push(seed.from?.fresh ? `WORLD: ${seed.nation.name}, a young ${seed.nation.form === 'republic' ? 'constitutional republic' : 'state'} in its ${seed.clock.congress === 1 ? 'first' : 'early'} Congresses. People keep their own churches and their own convictions, and argue about both. In the Statuary Corridor stands an old bronze of the First Consul, honored as history; nobody worships him and no faith is built on him. Money is guilders. The House, the Senate, governors and the courts are real institutions here. Never mention the real world.` : `WORLD: ${seed.nation.name}, a republic whose public life keeps the precepts of the First Consul (a man under God, not God). God is the Most High. Money is guilders. The House, the Senate, governors and the courts are real institutions here. Never mention the real world.`);
     const realms = Object.entries(s.realms || {}).map(([k, v]) => `${REALMS[k] || k} ${v > 30 ? 'friendly' : v < -30 ? 'hostile' : 'wary'}`).join(', '); if (realms) out.push(`Foreign powers: ${realms}.`);
-    { const hd = dateOf(s.day, G.seed.clock.year0 || 1812).holiday; if (hd) out.push(`Today is ${hd.name}, ${hd.full}${hd.k === 'taylor' ? ': the birthday of Dominic Zachary Taylor, the First Consul, a national holiday. The national standard and the crimson Nieuw Oranje VII banner fly from every pole and hang in every room, and wreaths are laid at his bronze. He is honored as a man under God, not as God' : ''}. You know it is today and it colors your mood and what you talk about.`); }
+    { const hd = dateOf(s.day, G.seed.clock.year0 || 1812).holiday; if (hd) out.push(`Today is ${hd.name}, ${hd.full}${hd.k === 'consul' ? ': the birthday of ' + (hd.who || 'the First Consul') + (hd.who ? ', the First Consul,' : ',') + ' a national holiday. The national standard and the crimson Nieuw Oranje VII banner fly from every pole and hang in every room, and wreaths are laid at his bronze. He is honored as a man under God, not as God' : ''}. You know it is today and it colors your mood and what you talk about.`); }
     out.push(`Today: day ${s.day}, ${C.time()}, weather ${G.sky?.label || 'fair'}. Approval of ${you} is ${Math.round(s.approval)} percent. Bread costs ${Number(s.bread).toFixed(2)}.`);
     try { const lb = G.league?.brief?.(G, n.p?.state || n.former?.state || (n.wset === 'esopus' ? 'Nieuw Oranje' : null)); if (lb) out.push(lb); } catch (e) { }
     try { const W = s.world; if (W?.greatest?.vote) out.push(`The House votes on day ${W.greatest.vote} on who joins the hall of the Greatest; the nominees are ${W.greatest.nom.map((x) => x.name).join(', ')}. You may have a view.`); const lg = W?.greatest?.list?.at(-1); if (lg && s.day - lg.day < 20) out.push(`${lg.name} was chosen for the Greatest on day ${lg.day}.`); if (n.p?.lines?.promo) out.push(`About you: ${n.p.lines.promo}`); const gt = G.gather?.nowAt?.(G); if (gt) out.push(`Right now: ${gt.t || gt.kind} at ${gt.where}.`); } catch (e) { }

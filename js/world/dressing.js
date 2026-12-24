@@ -46,10 +46,10 @@ export function buildFlags(scene, M, nationFlag, cityFlags, capitol, partyColors
   if (capitol.flagCaucus) stand(capitol.flagCaucus, own, Math.atan2(-31 - capitol.flagCaucus.x, 53 - capitol.flagCaucus.z));
   return flags;
 }
-// ---------- the Republic's holidays: banners on every lamp post, and on Taylor Day wreaths at the First Consul's bronze ----------
+// ---------- the Republic's holidays: banners on every lamp post, and on the First Consul's day wreaths at the First Consul's bronze ----------
 export function buildFestive(scene, M, lamps, bronze, form) {
   const consular = isConsular(form), std = no7StandardTexture(), seat = oranje7Texture();
-  const all = new THREE.Group(), taylor = new THREE.Group(), plain = new THREE.Group(); all.add(taylor, plain); all.visible = false; scene.add(all);
+  const all = new THREE.Group(), consul = new THREE.Group(), plain = new THREE.Group(); all.add(consul, plain); all.visible = false; scene.add(all);
   const bw = 0.62, bh = 1.15;
   const banner = new THREE.PlaneGeometry(bw, bh).translate(0.5, -bh / 2, 0);
   const arm = new THREE.CylinderGeometry(0.02, 0.02, 0.8, 6).rotateZ(Math.PI / 2).translate(0.42, 0, 0);
@@ -61,8 +61,8 @@ export function buildFestive(scene, M, lamps, bronze, form) {
   const yaw = (l) => (Math.abs(l.x) > Math.abs(l.z) ? 0 : Math.PI / 2) + ((Math.round(l.x * 3 + l.z * 7) & 1) ? Math.PI : 0);
   inst(arm, M.iron, lamps, all, -0.55, yaw);
   inst(banner, mStd, even, all, -0.55, yaw);
-  // on Taylor Day the odd posts fly the First Consul's crimson seat banner; on the Republic's other days the standard again
-  inst(banner, mSeat, consular ? odd : [], taylor, -0.55, yaw);
+  // on the First Consul's day the odd posts fly the First Consul's crimson seat banner; on the Republic's other days the standard again
+  inst(banner, mSeat, consular ? odd : [], consul, -0.55, yaw);
   inst(banner, mStd, consular ? [] : odd, all, -0.55, yaw);
   if (consular) inst(banner, mStd, odd, plain, -0.55, yaw);
   // wreaths laid against the bronze's pedestal, ribbons crimson and gold
@@ -70,11 +70,11 @@ export function buildFestive(scene, M, lamps, bronze, form) {
     const Y = bronze.y - 1.6, wreathM = new THREE.MeshStandardMaterial({ color: 0x2f4a24, roughness: 0.95 }), ribbon = new THREE.MeshStandardMaterial({ color: 0x9B1B2E, roughness: 0.6 }), gold = M.gold;
     for (let i = 0; i < 5; i++) {
       const z = -0.72 + i * 0.36, x = 21.82 - (i % 2) * 0.06, s = 0.22 + (i === 2 ? 0.06 : 0);
-      const w = new THREE.Mesh(new THREE.TorusGeometry(s, s * 0.32, 8, 22), wreathM); w.position.set(x, Y + 0.26 + s, z); w.rotation.set(-0.18, Math.PI / 2, 0, 'YXZ'); taylor.add(w);
-      const r = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.32, 0.06), i % 2 ? gold : ribbon); r.position.set(x - 0.05, Y + 0.26 + s * 0.35, z); taylor.add(r);
+      const w = new THREE.Mesh(new THREE.TorusGeometry(s, s * 0.32, 8, 22), wreathM); w.position.set(x, Y + 0.26 + s, z); w.rotation.set(-0.18, Math.PI / 2, 0, 'YXZ'); consul.add(w);
+      const r = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.32, 0.06), i % 2 ? gold : ribbon); r.position.set(x - 0.05, Y + 0.26 + s * 0.35, z); consul.add(r);
     }
   }
-  return { group: all, set(h) { all.visible = !!h; taylor.visible = !!h && h.k === 'taylor'; plain.visible = !!h && h.k !== 'taylor'; } };
+  return { group: all, set(h) { all.visible = !!h; consul.visible = !!h && h.k === 'consul'; plain.visible = !!h && h.k !== 'consul'; } };
 }
 export function updateFlags(flags, dt, sky, cam, t) {
   const wd = sky.windDir, w = sky.wind;

@@ -88,7 +88,7 @@ async function boot() {
   // which Congress sits: the one the save began in, moved on by every general election since
   G.congressNo = () => { const e = G.career?.s?.election?.congress; return e ? e - 1 : (G.seed?.clock?.congress || 1); };
   G.congressName = () => { const n = G.congressNo(), v = n % 100; return `${n}${v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'} Congress`; };
-  G.seed = seed; G.baseSeed = base; saver.worldKey = worldKey(seed); holidaysFor(!!seed.from?.fresh);
+  G.seed = seed; G.baseSeed = base; saver.worldKey = worldKey(seed); saver.bundledKey = worldKey(base); holidaysFor(!!seed.from?.fresh, seed);
   // what you are called follows the form of the state in the record: under the Crown you are the Sovereign
   const crown = /monarch|crown|king/i.test(seed.nation.form || '');
   G.title = seed.you.office && seed.you.office !== 'pres' ? (seed.you.role || 'Member of the House') : crown ? 'Sovereign' : 'President';
@@ -141,7 +141,7 @@ async function boot() {
   const B = G.B = new Builder(phys, M);
   const cap = G.cap = buildCapitol(B, M, 541, { officeStyle: (() => { try { return localStorage.getItem('onu.officeStyle') || ''; } catch (e) { return ''; } })(), royal: /monarch|crown|king|sovereign/i.test(String(seed.nation?.form || '') + ' ' + String(seed.nation?.name || '')) });
   await step(0.55, 'Paving the capital…');
-  const city = G.city = buildCity(B, M);
+  const city = G.city = buildCity(B, M, G.seed);
   city.homeBed = { x: 225.6, y: 0.15, z: -38.4, yaw: Math.PI / 2 };
   city.carHome = { x: 233, y: 0.2, z: -8.2, yaw: Math.PI / 2 };
   // parked cars along the kerbs, solid to walk into
@@ -287,7 +287,7 @@ async function boot() {
       const r = saver.parse(await f.text());
       if (!r.ok) { msg.textContent = r.why; return; }
       if (r.original) { msg.textContent = `A save from the original game, day ${r.original.day}. Bringing that world in…`; G.importOriginal(r.original); return; }
-      if ((r.save.world || saver.worldKey) !== saver.worldKey) { msg.textContent = 'That term was played in a different world. Load the original save it began from first, then this file.'; return; }
+      if ((r.save.world || saver.bundledKey) !== (saver.worldKey || saver.bundledKey)) { msg.textContent = 'That term was played in a different world. Load the original save it began from first, then this file.'; return; }
       try { localStorage.setItem('onu-next:save', JSON.stringify({ ...r.save, at: Date.now() })); location.reload(); } catch (e) { msg.textContent = 'This browser would not store the file.'; }
     });
     if (firstVisit) { start.prepend(el('div', { class: 'meta', style: { width: '100%' } }, 'Your career starts on day 1 of the 1st Congress, as a freshman Representative. First, who you are.')); fresh.className = 'btn primary'; }
@@ -298,7 +298,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223dp-1'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223dq-1'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);

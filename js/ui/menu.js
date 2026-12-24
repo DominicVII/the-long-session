@@ -73,7 +73,7 @@ export class Menu {
       const r = sv.parse(await f.text());
       if (!r.ok) { msg.textContent = r.why; return; }
       if (r.original) { msg.textContent = `A save from the original game, day ${r.original.day}. Bringing that world in…`; this.close(); await G.importOriginal(r.original); return; }
-      if ((r.save.world || 'o|541|Dominic Z. Taylor') !== (sv.worldKey || 'o|541|Dominic Z. Taylor')) { msg.textContent = 'That term was played in a different world from this one. Load the original save it began from first, then this file.'; return; }
+      if ((r.save.world || sv.bundledKey) !== (sv.worldKey || sv.bundledKey)) { msg.textContent = 'That term was played in a different world from this one. Load the original save it began from first, then this file.'; return; }
       this.close(); await G.applySave(r.save, 'file');
     });
     col.append(el('button', { class: 'btn', onclick: () => file.click() }, 'Load a save from a file (this edition or the original game)'), file);
@@ -165,7 +165,7 @@ export class Menu {
     const mdl = el('input', { type: 'text', value: LT.cfg.model, placeholder: 'qwen3:4b (chosen for you)', 'aria-label': 'Model name' });
     const test = el('button', { class: 'btn small', onclick: async () => { LT.set({ on: on.checked, url: url.value.trim().replace(/\/$/, ''), model: mdl.value.trim(), ...lanes() }); ltSt.textContent = 'Checking…'; await LT.probe(true); ltSt.textContent = LT.status + (LT.up && LT.why ? ' ' + LT.why : ''); } }, 'Test');
     on.addEventListener('change', () => { LT.set({ on: on.checked }); ltSt.textContent = LT.status; });
-    // two lanes: the fast lane (the Engine, Dominic's Academy, counsel) and the population lane (everyone else in the world)
+    // two lanes: the fast lane (the Engine, the Academy, counsel) and the population lane (everyone else in the world)
     const C0 = LT.cfg, inp = (v, ph, label, type = 'text') => el('input', { type, value: v ?? '', placeholder: ph, 'aria-label': label, ...(type === 'number' ? { min: '512', max: '32768', step: '512' } : {}) });
     const fmdl = inp(C0.fastModel || C0.engineModel || '', 'same as the model above', 'Fast lane model');
     const furl = inp(C0.fastUrl, 'same address as above', 'Fast lane address');

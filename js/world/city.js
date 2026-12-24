@@ -5,7 +5,7 @@ import { G, signTexture, partyFlagTexture } from './furniture.js';
 import { girandole } from './palace.js';
 import { weather } from './materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng } from '../util.js';
+import { rng, lastName } from '../util.js';
 import { buildTown } from './townkit.js';
 import { buildCollege, collegeClear } from './college.js';
 import { carMesh, carFar } from '../vehicle.js';
@@ -15,7 +15,7 @@ export const ESOPUS = { x0: 880, x1: 1110, river0: 1080, river1: 1112 };
 // is this point in open water? Only the canal and the river hold water; rooms and pits below ground do not
 export const inWater = (p) => (p.x > CANAL.x0 - 0.2 && p.x < CANAL.x1 + 0.2) || (p.x > ESOPUS.river0 - 0.2 && p.x < ESOPUS.river1 + 0.2);
 
-export function buildCity(B, M) {
+export function buildCity(B, M, seed = null) {
   const P = B.phys, r = rng(1813);
   const out = { lamps: [], trees: [], flags: [], traffic: [], parking: [], peds: [], houses: [], blocks: [] };
   const road = (x0, z0, x1, z1, mat = 'asphalt') => B.box(x0, -0.3, z0, x1, 0.02, z1, mat, { tag: 'road', cast: false });
@@ -587,7 +587,7 @@ export function buildCity(B, M) {
     // steeple
     B.box(906, 9, -34, 914, 17, -26, 'ashlar'); { const g = new THREE.ConeGeometry(5.6, 12, 4); g.rotateY(Math.PI / 4); g.translate(910, 23, -30); B.addGeo(g, 'roofSlate'); }
     shop(928, 950, -1, 8, 'brick', 'Kings Bend Union Hall', 'Local 7', 'union');
-    shop(956, 972, -1, 7, 'plasterRed', 'TAYLOR — Esopus', 'Your counter. Open.', 'counter');
+    shop(956, 972, -1, 7, 'plasterRed', (seed?.you?.name ? lastName(seed.you.name).toUpperCase() + ' — Esopus' : 'Esopus'), 'Your counter. Open.', 'counter');
     shop(978, 998, -1, 9, 'brick', 'Campaign Block', 'Volunteers welcome', 'campaign');
     shop(900, 935, 1, 6, 'facadeGrey', 'Market Row', 'Bread · Fish · Cloth', 'market');
     shop(941, 962, 1, 10, 'ashlar', 'Esopus Town Hall', 'County of Nieuw Oranje', 'townhall');

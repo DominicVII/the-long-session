@@ -9,7 +9,7 @@
 // and they say so in print. The papers take their lines: the Ledger with the counting-houses, the Courier against the
 // government, the Record with it, and the home paper with its own state. All of it is on the phone, under Markets:
 // The interests.
-import { el, bus, clamp, rng, lastName } from '../util.js';
+import { el, bus, clamp, rng, lastName, freeLast } from '../util.js';
 import { ORGS, orgsOf, orgStance, HOOK } from '../ui/ticker.js';
 import { SECTORS } from './economy.js';
 import { argsOf } from './lawbook.js';
@@ -54,7 +54,7 @@ const BIZ = ['chamber', 'under', 'freight'];
 const FF = ['Ada', 'Aisling', 'Amina', 'Anneliese', 'Astrid', 'Beatrix', 'Bronwen', 'Camille', 'Cerys', 'Cordelia', 'Delphine', 'Edith', 'Elske', 'Femke', 'Greta', 'Hester', 'Imogen', 'Isolde', 'Johanna', 'Liesbeth', 'Margriet', 'Maud', 'Nora', 'Ottilie', 'Rosalind', 'Saskia', 'Thea', 'Ursula', 'Vera', 'Wilhelmina'];
 const FM = ['Ambrose', 'Anton', 'Arjen', 'August', 'Bastiaan', 'Bertrand', 'Bram', 'Caleb', 'Callum', 'Caspar', 'Cornelis', 'Desmond', 'Everett', 'Floris', 'Gideon', 'Hendrik', 'Jasper', 'Joost', 'Lucien', 'Matthias', 'Niels', 'Oswin', 'Pieter', 'Quentin', 'Rutger', 'Silas', 'Thaddeus', 'Valentijn', 'Willem', 'Lorcan'];
 function person(G, key) {
-  const r = rng(key), lN = ((G.seed.namePool || {}).last || ['Vos', 'Brandt', 'Hoorn']).filter((n) => !/Taylor/.test(n));
+  const r = rng(key), lN = freeLast((G.seed.namePool || {}).last || ['Vos', 'Brandt', 'Hoorn'], G.seed);
   const fem = r() < 0.45, name = `${pick(r, fem ? FF : FM)} ${pick(r, lN)}`;
   return { fem, name, seed: 52000 + Math.floor(r() * 40000), r, county: pick(r, lN) };
 }

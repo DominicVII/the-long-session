@@ -3,7 +3,7 @@
 // the bundled day-541 record, so any save of the original picks up where it left off.
 import { randomLook } from '../actors/rig.js';
 import { firstFor } from './names.js';
-import { rng } from '../util.js';
+import { rng, freeFirst, freeLast } from '../util.js';
 import { become } from './whoever.js';
 
 const A = (v) => (Array.isArray(v) ? v : []);
@@ -278,7 +278,8 @@ export function harden(seed) {
 export function freshSeed(base, { name, party, make = null, as = null, seedNo = (Date.now() % 100000) | 0 } = {}) {
   const s = structuredClone(base), R = rng(seedNo * 13 + 5);
   // the founder's name belongs to the history, not to anyone walking the halls
-  const first = s.namePool.first.filter((n) => n !== 'Dominic'), last = s.namePool.last.filter((n) => !/Taylor/.test(n));
+  // the names the world's record keeps for its history, and the new player's own name, are not given to anyone walking the halls
+  const first = freeFirst(s.namePool.first, base, [name].filter(Boolean)), last = freeLast(s.namePool.last, base, [name].filter(Boolean));
   // a new name of the person's own sex: the body they keep, and the name that goes with it
   const used = new Set(), newName = (fem) => { for (let i = 0; i < 40; i++) { const n = firstFor(first, fem, R.pick) + ' ' + R.pick(last); if (!used.has(n)) { used.add(n); return n; } } return firstFor(first, fem, R.pick) + ' ' + R.pick(last); };
   const map = new Map();
@@ -327,7 +328,7 @@ export function worldKey(seed) { return [seed.from?.fresh ? 'n' + seed.from.seed
 function beginAtTheStart(s, base, R, newName, map, { party } = {}) {
   const me = base.you?.name || '';
   const P = ['FED', 'COM'].includes(party) ? party : (R() < 0.5 ? 'FED' : 'COM');
-  if (s.namePool) { s.namePool.first = (s.namePool.first || []).filter((n) => n !== 'Dominic'); s.namePool.last = (s.namePool.last || []).filter((n) => !/Taylor/.test(n)); }
+  if (s.namePool) { s.namePool.first = freeFirst(s.namePool.first, base, [s.you?.name].filter(Boolean)); s.namePool.last = freeLast(s.namePool.last, base, [s.you?.name].filter(Boolean)); }
   // the nation as it was founded
   const stem = s.nation?.stem || 'Aurelis';
   s.nation = { name: 'The Republic of ' + stem, stem, form: 'republic', forms: [], founded: { form: 'republic', name: 'The Republic of ' + stem },

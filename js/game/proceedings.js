@@ -5,7 +5,7 @@
 // proceeding, and when the model is running they say it in their own words, but on the matter, not small talk.
 import * as CM from './committees.js';
 import * as IN from './interests.js';
-import { rng, bus, dateOf, lastName, fmtTime } from '../util.js';
+import { rng, bus, dateOf, lastName, fmtTime, freeFirst, freeLast } from '../util.js';
 import { fit, REALMS } from './state.js';
 import { randomLook } from '../actors/rig.js';
 import { firstFor } from './names.js';
@@ -304,7 +304,7 @@ export function startProceedings(G) {
       const m = BUILD[room](G, P, S.k); S.beats = m.beats; S.i = 0; S.about = m.about; BUILD_ABOUT[room] = m.about;
       G.ui?.toast?.(`In session \u00b7 ${m.title}`, '', 5000);
     }
-    // Dominic has spoken on the record from the King's Seat: the next speakers answer what he said
+    // the person in the King's Seat has spoken on the record: the next speakers answer what they said
     try { if (!S.replyAt || S.replyAt !== S.i) { const rb = DK.replyBeat(G, room); if (rb) { S.beats.splice(S.i, 0, rb); S.replyAt = S.i; } } } catch (e) { console.warn('docket reply', e); }
     const [part, text] = S.beats[S.i++];
     if (part === 'YOU' || part === 'VOTE') { S.next = performance.now() + 1e9; (part === 'YOU' ? yourTime(G, P) : yourVote(G, P)).catch((e) => console.warn('committee', e)).finally(() => { S.next = performance.now() + 1500; }); return; }
@@ -358,7 +358,7 @@ const CAB_TITLES = ['Secretary of the Treasury', 'Secretary of State', 'Secretar
 function fill(G, room) {
   const cast = G.cast, S0 = G.cap?.seats || {}, s = G.career.s, day = s.day, Y = G.B?.rooms?.find((x) => x.key === room)?.y0 ?? 3;
   if (!cast || !['committee', 'court', 'senate', 'cabinet'].includes(room)) return;
-  const r = rng('fill:' + room + ':' + day), NP = G.seed.namePool || {}, fN = (NP.first || ['Anna']).filter((n) => n !== 'Dominic'), lN = (NP.last || ['Vos']).filter((n) => !/Taylor/.test(n));
+  const r = rng('fill:' + room + ':' + day), NP = G.seed.namePool || {}, fN = freeFirst(NP.first || ['Anna'], G.seed), lN = freeLast(NP.last || ['Vos'], G.seed);
   const states = (G.seed.states || []).map((x) => x.n), name = (fem) => `${firstFor(fN, fem, (L) => pick(r, L))} ${pick(r, lN)}`;
   let i = 0;
   const sit = (seat, title, work, party, nm) => {

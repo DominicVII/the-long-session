@@ -2,7 +2,7 @@
 // interview, the Senate's vote), fill a seat on the High Court when one falls vacant, clemency for three people with
 // towns, a treaty for the Senate's advice and consent, a call to a foreign capital, and your party called in.
 // Each comes back as the day's business, and each moves something you can see: the room, the wire, the realms.
-import { rng, bus, clamp } from '../util.js';
+import { rng, bus, clamp, freeFirst, freeLast } from '../util.js';
 import { REALMS } from './state.js';
 import { randomLook } from '../actors/rig.js';
 import { appoint } from './offices.js';
@@ -31,7 +31,7 @@ export const holder = (G, post) => { const a = (G.career.s.appointed || []).filt
 // someone who put their name forward: a whole person, with a town, a past and a view
 function candidate(G, post, i, salt) {
   const s = G.career.s, E = execOf(G), r = rng('cand:' + post + ':' + salt + ':' + i), NP = G.seed.namePool || {};
-  const fN = (NP.first || ['Anna']).filter((n) => n !== 'Dominic'), lN = (NP.last || ['Vos']).filter((n) => !/Taylor/.test(n));
+  const fN = freeFirst(NP.first || ['Anna'], G.seed), lN = freeLast(NP.last || ['Vos'], G.seed);
   const states = (G.seed.states || []).map((x) => x.n), ax = AX[post] ?? 0;
   const pos = [0, 1, 2, 3].map(() => Math.round((r() - 0.5) * 60)); pos[ax] = i === 0 ? 45 + Math.round(r() * 20) : i === 1 ? -45 - Math.round(r() * 20) : Math.round((r() - 0.5) * 16);
   const party = pick(r, ['FED', 'COM', 'OWN', 'IND']), id = 91000 + (E.seq = (E.seq || 0) + 1) * 3 + i;
@@ -132,7 +132,7 @@ export function benchSheet(G) {
 // ---- clemency: three names a week, each with a town
 export function mercySheet(G) {
   const C = G.career, s = C.s, E = execOf(G), wk = Math.floor(s.day / 7), r = rng('mercy:' + wk), NP = G.seed.namePool || {};
-  const fN = (NP.first || ['Anna']).filter((n) => n !== 'Dominic'), lN = (NP.last || ['Vos']).filter((n) => !/Taylor/.test(n)), towns = (G.seed.states || []).map((x) => x.n);
+  const fN = freeFirst(NP.first || ['Anna'], G.seed), lN = freeLast(NP.last || ['Vos'], G.seed), towns = (G.seed.states || []).map((x) => x.n);
   const CASES = [['served eleven years of fifteen for a warehouse theft; the family of the watchman is split', 1], ['a protest conviction from the spring; the papers have already taken sides', -1], ['a tax case the Attorney General calls sloppy and the county calls theft', 0], ['took two sacks from a ration depot to feed six children', 1], ['struck a foreman who had not paid the shift in a month', 0], ['wrote a pamphlet the court called sedition', -1]];
   const cases = [0, 1, 2].map((i) => { const c = CASES[(wk * 3 + i) % CASES.length]; return { id: wk + ':' + i, name: `${pick(r, fN)} ${pick(r, lN)}`, town: pick(r, towns.length ? towns : ['the capital']), t: c[0], pop: c[1] }; });
   const ag = holder(G, 'Attorney General');
