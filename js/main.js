@@ -3,6 +3,7 @@
 // browsers can hold the frame rate it needs. Kept as a note, not built: see NEXT-GEN.md, "Notes for later".
 import * as THREE from 'three';
 import { nightly } from './game/enginemind.js';
+import { standSheet, standDue } from './game/stance.js';
 import { startClassic, keepOriginal } from './game/classic.js';
 import { startOffices } from './game/offices.js';
 import { startLives } from './game/topics.js';
@@ -46,7 +47,6 @@ import { housePanels } from './game/scenes.js';
 import { UI } from './ui/ui.js';
 import { Saver } from './game/save.js';
 import { seedFromSave, freshSeed, harden, worldKey } from './game/seed.js';
-import { founderLookOf } from './game/founder.js';
 import { LiveTalk } from './game/livetalk.js';
 import { Minds } from './game/minds.js';
 import { Radio } from './radio.js';
@@ -171,7 +171,7 @@ async function boot() {
   G.flags = buildFlags(scene, M, seed.nation.flag, city.flags, cap, Object.fromEntries(Object.entries(seed.parties).map(([k, v]) => [k, v.color])), seed.nation.form);
   try { G.festive = buildFestive(scene, M, city.lamps || [], cap.bronze, seed.nation.form); } catch (e) { console.warn('festive', e); }
   await step(0.78, 'Casting the bronze…');
-  G.bronze = buildBronze(scene, founderLookOf(seed), cap.bronze);   // the founder's likeness (game/founder.js)
+  G.bronze = buildBronze(scene, seed.founder?.look || seed.you.look, cap.bronze);
   // JAP-85: the First Consul, in the Army dress uniform under the golden laurel: the Capitol statue (in place of the
   // bronze) and one in the middle of every military school courtyard
   try {
@@ -236,7 +236,8 @@ async function boot() {
   const armyRankNow = (look) => { if (!look || !((look[29] | 0) === 4 || (look[29] | 0) === 11)) return look; let code = 1; try { code = playerArmyRank(G); } catch (e) { code = 1; } if ((look[37] | 0) === code) return look; const l = look.slice(); l[37] = code; return l; };   // JAP-83: the player's Army uniform is dressed by the earned rank / the office held
   const regaliaNow0 = (look) => { if (!look) return look; const uni = look[29] >= 1 && look[29] <= 4; let eggs = 0; if (uni && G.isHead) { try { eggs = playerService(G).veteran ? 1 : 0; } catch (e) { eggs = 0; } } if ((look[31] ? 1 : 0) === eggs) return look; const l = look.slice(); l[31] = eggs; return l; };
   const regaliaNow = (look) => armyRankNow(regaliaNow0(look));
-  G.dressNow = (look) => { look = regaliaNow(look); try { const sk = String(G.career?.s?.seatKey || ''), rl = String(G.seed?.you?.role || ''); if (look && (/^bench:/.test(sk) || /Justice/.test(rl))) look = judicialRobeLook(look, sk === 'bench:0' || /Chief/.test(rl), 1 + ((+sk.split(':')[1] || 1) % 3)); } catch (e) { } if (look && !G.isHead && (look[22] === 9 || look[22] === 10)) { look = look.slice(); look[22] = 0; } const u = uniformOn(); if (!u || !look || (look[29] >= 1 && look[29] <= 4) || (look[29] | 0) === 11) return look; const l = look.slice(); l[1] = u.suit; l[2] = u.shirt; if (l[6]) l[19] = 2; else if (l[11] === 4 || l[11] === 0 || l[11] == null) l[11] = 1; return l; };
+  const dressNow0 = (look) => { look = regaliaNow(look); try { const sk = String(G.career?.s?.seatKey || ''), rl = String(G.seed?.you?.role || ''); if (look && (/^bench:/.test(sk) || /Justice/.test(rl))) look = judicialRobeLook(look, sk === 'bench:0' || /Chief/.test(rl), 1 + ((+sk.split(':')[1] || 1) % 3)); } catch (e) { } if (look && !G.isHead && (look[22] === 9 || look[22] === 10)) { look = look.slice(); look[22] = 0; } const u = uniformOn(); if (!u || !look || (look[29] >= 1 && look[29] <= 4) || (look[29] | 0) === 11) return look; const l = look.slice(); l[1] = u.suit; l[2] = u.shirt; if (l[6]) l[19] = 2; else if (l[11] === 4 || l[11] === 0 || l[11] == null) l[11] = 1; return l; };
+  G.dressNow = (look) => { const l = dressNow0(look); if (!l || !G.career?.s?.hatOff) return l; const b = l.slice(); b[35] = 1; return b; };   // JAP-100: live hat toggle, bare crown while G.career.s.hatOff
   G.dressTie = () => { const u = uniformOn(); return u ? u.tie : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0); };
   const rigOpts = () => ({ seed: 0, real: true, tie: G.dressTie ? G.dressTie() : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0), pin: /house|senate/.test(G.career?.s?.office || '') ? pinFor(G.career.s.officeState || seed.you.state, G.career.s.office === 'house' ? (seed.youDist || 1) : 0) : null });
   const rig = buildCharacter(G.dressNow(G.career.s.look?.length ? G.career.s.look : seed.you.look), rigOpts());
@@ -335,7 +336,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261224im-2'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261224j'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -431,6 +432,7 @@ async function boot() {
   const carEnv = { wet: 0, night: 0, people: cast.list, traffic: traffic.list };
   const carT = { pos: car.body.pos, yaw: 0, speed: 0, cabin: car.cabin?.g, eye: car.eye };
   // the barber and the tailor change you: build the new figure where the old one stands and hand it the controls
+  G.toggleHat = (off) => { const s = G.career?.s; if (!s) return false; s.hatOff = off === undefined ? !s.hatOff : !!off; try { G.restyle(s.look?.length ? s.look : seed.you.look); } catch (e) { console.warn('hat', e); } ui.toast(s.hatOff ? 'Hat off (bare crown)' : 'Hat on', '', 1600); return s.hatOff; };   // JAP-100
   G.restyle = (look) => {
     try { G.refreshFirstConsulStatues?.(); } catch (e) { console.warn('first consul statue', e); }   // JAP-85
     const old = player.rig, nr = buildCharacter(G.dressNow(look), rigOpts());
@@ -506,6 +508,7 @@ async function boot() {
         if (input.hit('phone')) phone.open();
         else if (input.hit('map') && !ui.busy) import('./ui/atlas.js').then((m) => m.openAtlas(G));
         else if (input.hit('panels') && !car.driving && !ui.busy && !G.talking) housePanels(G);
+        else if (G.running && !G.testing && !ui.busy && !G.talking && !car.driving && standDue(G)) { G.career.s.standAsked = G.career.s.day; standSheet(G, { auto: true }); }
         else if (input.hit('pause')) menu.open();
         if (input.hit('wave') && player.state === 'walk') { player.waveT = 1.4; const n = cast.facing(player.body.pos, player.yaw, 9); if (n) cast.bark(n, 'pass', true); }
         if (input.down.has('KeyZ') && !input._zHeld && player.state === 'walk' && !ui.busy && !G.talking) { input._zHeld = true; player.saluteT = 2.0; const pp = player.body.pos, fx = Math.sin(player.yaw), fz = Math.cos(player.yaw); let ret = 0; for (const n of (cast.list || [])) { const d = Math.hypot(n.x - pp.x, n.z - pp.z); if (d < 16 && ((n.x - pp.x) * fx + (n.z - pp.z) * fz) / (d || 1) > 0.25) { n.saluteT = 2.2; if (n.ctx) n.ctx.salute = 1; ret++; if (ret === 1) cast.bark(n, 'pass', true); } } }
@@ -520,6 +523,8 @@ async function boot() {
         // K: hail the King's Taxi, from anywhere on or beside a road
         if (input.down.has('KeyK') && !input._kHeld && !ui.busy && !G.talking) { input._kHeld = true; import('./game/taxi.js').then((m) => m.taxiSheet(G)).catch((e) => console.warn('taxi', e)); }
         if (!input.down.has('KeyK')) input._kHeld = false;
+        if (input.down.has('KeyI') && !input._iHeld && !ui.busy && !G.talking && !car.driving) { input._iHeld = true; G.toggleHat?.(); }   // JAP-100: I = hat on / off (bare crown)
+        if (!input.down.has('KeyI')) input._iHeld = false;
         if (input.hit('interact') && focus) act(focus);
       }
     }
