@@ -6,6 +6,12 @@ import { clamp, lerp, smooth, damp, wrapAngle } from '../util.js';
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 const _m = new THREE.Matrix4(), _e = new THREE.Euler();
+// JAP-72: scratch for the leg IK, reused every solve instead of allocating per leg per frame
+const _ikPole = new THREE.Vector3(), _ikSide = new THREE.Vector3(), _ikK = new THREE.Vector3(), _ikYt = new THREE.Vector3(), _ikZt = new THREE.Vector3(), _ikXt = new THREE.Vector3(),
+  _ikYs = new THREE.Vector3(), _ikZs = new THREE.Vector3(), _ikXs = new THREE.Vector3(), _ikZf = new THREE.Vector3(), _ikYf = new THREE.Vector3(), _ikXf = new THREE.Vector3(),
+  _ikQT = new THREE.Quaternion(), _ikQS = new THREE.Quaternion(), _ikQF = new THREE.Quaternion();
+const _LEGS = [['thighL', 'shinL', 'footL', 1, 0], ['thighR', 'shinR', 'footR', -1, 0.5]];
+const _ikTarget = () => ({ th: '', sh: '', ft: '', side: 1, x: 0, y: 0, z: 0, pitch: 0, gy: 0 });
 const FWD = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0);
 
 function basisQuat(X, Y, Z, out) { _m.makeBasis(X, Y, Z); return out.setFromRotationMatrix(_m); }
@@ -257,10 +263,10 @@ export class Animator {
       mesh.updateMatrixWorld();
       const fwd = _v4.set(Math.sin(yaw), 0, Math.cos(yaw));
       const right = _v5.set(Math.cos(yaw), 0, -Math.sin(yaw)); // local +X (character's left) in world
-      const legs = [['thighL', 'shinL', 'footL', 1, 0], ['thighR', 'shinR', 'footR', -1, 0.5]];
-      const targets = [];
+      const legs = _LEGS;
+      const targets = this._ikT || (this._ikT = [_ikTarget(), _ikTarget()]);
       let minReachY = Infinity;
-      for (const [th, sh, ft, side, off] of legs) {
+      for (let li = 0; li < legs.length; li++) { const [th, sh, ft, side, off] = legs[li];
         const p = (ph + off) % 1, stanceF = lerp(0.6, 0.36, runB);
         let z, lift, pitch = 0;
         if (p < stanceF) { const u = p / stanceF; z = stepLen * (0.5 - u); lift = 0; pitch = smooth(0.7, 1, u) * 0.4; lift = Math.sin(pitch) * 0.09 * sc; }
@@ -271,7 +277,7 @@ export class Animator {
         let gy = ctx.ground(wx, wz, mesh.position.y + 0.55);
         if (!(gy > -1e8) || gy < mesh.position.y - 0.9) gy = mesh.position.y;
         const ty = gy + d.ankle + lift;
-        targets.push({ th, sh, ft, side, x: wx, y: ty, z: wz, pitch, gy });
+        const tg = targets[li]; tg.th = th; tg.sh = sh; tg.ft = ft; tg.side = side; tg.x = wx; tg.y = ty; tg.z = wz; tg.pitch = pitch; tg.gy = gy;
         minReachY = Math.min(minReachY, ty);
       }
       // lower the hips if a foot can't reach (stairs down, uneven ground)
@@ -310,25 +316,25 @@ export class Animator {
     if (dist < minR) { AT.multiplyScalar(minR / Math.max(dist, 1e-4)); dist = minR; T.copy(A).add(AT); }
     const dir = AT.normalize();
     // pole: forward, slightly outward
-    const pole = new THREE.Vector3().copy(fwd).addScaledVector(new THREE.Vector3(Math.cos(this.yaw ?? 0), 0, -Math.sin(this.yaw ?? 0)), L.side * 0.12);
+    const pole = _ikPole.copy(fwd).addScaledVector(_ikSide.set(Math.cos(this.yaw ?? 0), 0, -Math.sin(this.yaw ?? 0)), L.side * 0.12);
     const n = pole.addScaledVector(dir, -pole.dot(dir)).normalize();
     const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
-    const K = new THREE.Vector3().copy(A).addScaledVector(dir, a).addScaledVector(n, h);
+    const K = _ikK.copy(A).addScaledVector(dir, a).addScaledVector(n, h);
     // thigh frame
-    const Yt = new THREE.Vector3().subVectors(A, K).normalize();
-    const Zt = new THREE.Vector3().copy(n).addScaledVector(Yt, -n.dot(Yt)).normalize();
-    const Xt = new THREE.Vector3().crossVectors(Yt, Zt);
-    const qT = basisQuat(Xt, Yt, Zt, new THREE.Quaternion());
+    const Yt = _ikYt.subVectors(A, K).normalize();
+    const Zt = _ikZt.copy(n).addScaledVector(Yt, -n.dot(Yt)).normalize();
+    const Xt = _ikXt.crossVectors(Yt, Zt);
+    const qT = basisQuat(Xt, Yt, Zt, _ikQT);
     thigh.quaternion.copy(hipsQ).invert().multiply(qT);
     // shin frame
-    const Ys = new THREE.Vector3().subVectors(K, T).normalize();
-    const Zs = new THREE.Vector3().copy(n).addScaledVector(Ys, -n.dot(Ys)).normalize();
-    const Xs = new THREE.Vector3().crossVectors(Ys, Zs);
-    const qS = basisQuat(Xs, Ys, Zs, new THREE.Quaternion());
+    const Ys = _ikYs.subVectors(K, T).normalize();
+    const Zs = _ikZs.copy(n).addScaledVector(Ys, -n.dot(Ys)).normalize();
+    const Xs = _ikXs.crossVectors(Ys, Zs);
+    const qS = basisQuat(Xs, Ys, Zs, _ikQS);
     shin.quaternion.copy(qT).invert().multiply(qS);
     // foot flat on the ground, pitched for heel strike / toe off
-    const Zf = new THREE.Vector3().copy(fwd); const Yf = UP.clone(); const Xf = new THREE.Vector3().crossVectors(Yf, Zf);
-    const qF = basisQuat(Xf, Yf, Zf, new THREE.Quaternion());
+    const Zf = _ikZf.copy(fwd); const Yf = _ikYf.copy(UP); const Xf = _ikXf.crossVectors(Yf, Zf);
+    const qF = basisQuat(Xf, Yf, Zf, _ikQF);
     qF.multiply(_q1.setFromAxisAngle(_v5.set(1, 0, 0), L.pitch));
     foot.quaternion.copy(qS).invert().multiply(qF);
   }

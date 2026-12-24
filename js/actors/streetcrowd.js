@@ -84,7 +84,9 @@ export class StreetCrowd {
     while (this.peds.length < want) { const p = {}; this.spawn(A, p, this.peds.length < 4 || !this._warm); this.peds.push(p); }
     this._warm = this.peds.length > 0;
     if (this.peds.length > want) this.peds.length = want;
-    const counts = this.im.map((fs) => fs.map(() => 0));
+    // JAP-72: reuse the per-frame instance counters instead of allocating them every frame
+    const counts = this._counts && this._counts.length === this.im.length ? this._counts : (this._counts = this.im.map((fs) => fs.map(() => 0)));
+    for (const row of counts) row.fill(0);
     const wet = rain > 0.12 ? Math.min(0.85, 0.35 + rain) : 0; let nu = 0;   // in the rain most people have an umbrella up
     for (const p of this.peds) {
       if (p.area !== A) this.spawn(A, p);

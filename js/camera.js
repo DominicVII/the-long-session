@@ -5,6 +5,7 @@ import { clamp, damp, dampAngle, lerp, smooth, wrapAngle } from './util.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _t = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 const _ta = new THREE.Vector3(), _tp = new THREE.Vector3(), _tl = new THREE.Vector3(), _tc = new THREE.Vector3(), _tm = new THREE.Vector3();
+const _tr = new THREE.Vector3(), _tb = new THREE.Vector3(), _tm4 = new THREE.Matrix4();   // JAP-72 scratch
 const UP = new THREE.Vector3(0, 1, 0);
 // conversation framings, best first: over your shoulder (either side), a two-shot from the side, beside your head
 const TALK_SHOTS = [['ots', 1], ['ots', -1], ['two', 1], ['two', -1], ['close', 1], ['close', -1]];
@@ -117,10 +118,10 @@ export class CameraRig {
       this.dist = damp(this.dist, this.distWant * indoorLow * (target.sprint ? 1.12 : 1), 4, dt);
       const cp = Math.cos(this.pitch), sp2 = Math.sin(this.pitch);
       const dir = _v2.set(Math.sin(this.yaw) * cp, -sp2, Math.cos(this.yaw) * cp); // view direction
-      const right = this.right(new THREE.Vector3());
+      const right = this.right(_tr);   // JAP-72: scratch, no allocation per frame
       const piv = _v.copy(this.pivot).addScaledVector(right, this.shoulder * smooth(0.6, 2.2, this.dist));
       // spring-arm collision
-      const back = dir.clone().negate();
+      const back = _tb.copy(dir).negate();
       let want = this.dist;
       const hitD = this.phys.raycast(piv, back, want + 0.3, this.hit, (c) => c.tag !== 'prop' && c.tag !== 'post' && c.tag !== 'tree' && c.tag !== 'rail');
       if (hitD < want + 0.3) want = Math.max(0.35, hitD - 0.3);
@@ -159,7 +160,7 @@ export class CameraRig {
     } else if (this.mode === 'carIn' && target.car) {
       // from the driver's seat: the eye rides the body (pitch, roll, the bump of the road); you can look about, and it settles forward again
       const c = target.car; if (c.cabin) c.cabin.updateMatrixWorld(true);
-      P.copy(c.eye || _eye).applyMatrix4(c.cabin ? c.cabin.matrixWorld : new THREE.Matrix4().makeRotationY(c.yaw).setPosition(c.pos));
+      P.copy(c.eye || _eye).applyMatrix4(c.cabin ? c.cabin.matrixWorld : _tm4.makeRotationY(c.yaw).setPosition(c.pos));
       let off = Math.atan2(Math.sin(this.yaw - c.yaw), Math.cos(this.yaw - c.yaw)); off = clamp(off, -2.3, 2.3); this.yaw = c.yaw + off;
       if (this.idleLook > 1.4) { this.yaw = dampAngle(this.yaw, c.yaw, 3.5, dt); this.pitch = damp(this.pitch, 0.06, 3, dt); }
       this.pitch = clamp(this.pitch, -0.5, 0.6);
@@ -176,7 +177,7 @@ export class CameraRig {
       const piv = _v.set(c.pos.x, c.pos.y + 1.8, c.pos.z);
       if (!this.carPiv) this.carPiv = piv.clone();
       this.carPiv.x = damp(this.carPiv.x, piv.x, 14, dt); this.carPiv.z = damp(this.carPiv.z, piv.z, 14, dt); this.carPiv.y = damp(this.carPiv.y, piv.y, 6, dt);
-      const back = dir.clone().negate();
+      const back = _tb.copy(dir).negate();
       let want = d; const hitD = this.phys.raycast(this.carPiv, back, d + 0.3, this.hit, (cc) => cc.tag !== 'car' && cc.tag !== 'post' && cc.tag !== 'tree');
       if (hitD < d + 0.3) want = Math.max(1.2, hitD - 0.3);
       P.copy(this.carPiv).addScaledVector(back, want);
