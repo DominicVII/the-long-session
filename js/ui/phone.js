@@ -38,7 +38,7 @@ const DEFAULT_OPTS = { cable: ['Acknowledge it', 'Pass it to the Foreign advisor
 
 export class Phone {
   constructor(G) {
-    this.G = G; this.el = $('#phone'); import('../game/billstage.js').then((m) => { this.BS = m; }); import('../game/letters.js').then((m) => { this.L = m; bus.on('newday', () => setTimeout(() => { try { m.deliver(G); } catch (e) { } }, 50)); try { m.deliver(G); } catch (e) { } }); this.isOpen = false; this.notes = []; this.app = null; this.stack = [];
+    this.G = G; this.el = $('#phone'); import('../game/billstage.js').then((m) => { this.BS = m; }); import('../game/letters.js').then((m) => { this.L = m; bus.on('newday', () => setTimeout(() => { try { m.deliver(G); } catch (e) { } }, 50)); try { m.deliver(G); } catch (e) { } }); this.isOpen = false; this.notes = []; this.app = null; this.stack = []; this._lgT = 0; bus.on('league', () => { if (!this.isOpen || (this.app !== 'league' && this.app !== 'bets')) return; const now = performance.now(); if (now - this._lgT < 800) return; this._lgT = now; this.render(); });
     window.addEventListener('keydown', (e) => {
       if (!this.isOpen) return;
       const a = document.activeElement; if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return;

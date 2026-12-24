@@ -680,14 +680,21 @@ export function buildStadium(G) {
   // keep crowd NPCs clear of the Sovereign's Box so nobody clips into the platform
   const cleanSpots = crowdSpots.filter((s) => !(s.tier === 1 && s.x < x0 + 6.8 && Math.abs(s.z - cz) < 4.8));
   crowdSpots.length = 0; crowdSpots.push(...cleanSpots);
+  const _citPool = (G.seed?.npcs || []).filter(n => n?.name && !n.child);
+  const announcers = [0, 1, 2].map(i => {
+    const c = _citPool[(i * 7 + 3) % Math.max(1, _citPool.length)];
+    return { name: c?.name || ['H. Van Tassel', 'M. Kip', 'E. De Peyster'][i], role: ['Play-by-Play', 'Color Analyst', 'Courtside Reporter'][i], citizenId: c?.id ?? null, offDutyInTown: true };
+  });
   const floors = [
-    { key: 'court', label: '1 · Court', x: cx, y: 0.24, z: z0 + 7.2, yaw: 0 },
-    { key: 'club', label: '2 · Club Deck', x: x0 + 4.0, y: CLUB + 0.3, z: cz, yaw: Math.PI / 2 },
-    { key: 'upper', label: '3 · Upper Deck', x: cx, y: UP0 + 0.05, z: z0 + 6.4, yaw: 0 },
-    { key: 'overhead', label: '4 · Overhead', x: cx, y: OH + 0.05, z: z0 + OCIN - 1.1, yaw: 0 },
+    { key: 'court', label: '1 · Court & Benches', x: cx, y: 0.24, z: cz + 9.2, yaw: Math.PI },
+    { key: 'press', label: '2 · Press & Broadcast Desk', x: cx, y: 0.24, z: cz - 9.4, yaw: 0 },
+    { key: 'sovereign', label: "3 · Sovereign's Box", x: x0 + 4.2, y: CLUB + 0.3, z: cz, yaw: Math.PI / 2 },
+    { key: 'club', label: '4 · Club Deck', x: cx, y: CLUB + 0.3, z: z0 + 4.2, yaw: 0 },
+    { key: 'upper', label: '5 · Upper Grandstand', x: cx, y: UP0 + 0.05, z: z0 + 6.4, yaw: 0 },
+    { key: 'overhead', label: '6 · Overhead Catwalk', x: cx, y: OH + 0.05, z: z0 + OCIN - 1.1, yaw: 0 },
   ];
 
-  G.stadium = { group: grp, seats: crowdSpots, screens, ribbons, cones, adSpots, statsBoard, S, RIM, CAN0, CLUB, UP0, OH, floors };
+  G.stadium = { group: grp, seats: crowdSpots, screens, ribbons, cones, adSpots, statsBoard, announcers, S, RIM, CAN0, CLUB, UP0, OH, floors };
   return G.stadium;
 }
 
