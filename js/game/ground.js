@@ -159,19 +159,20 @@ function drawBoard(note) {
     cx.fillStyle = t.col; cx.fillRect(40, y - 52, 26, 72);
     cx.textAlign = 'left'; cx.fillStyle = '#f4efe3'; cx.font = '700 62px Georgia, serif'; cx.fillText(nick(t).toUpperCase(), 86, y + 2);
     cx.fillStyle = 'rgba(244,239,227,.6)'; cx.font = '400 26px Georgia, serif'; cx.fillText(`${t.st} \u00b7 ${P[k]?.name || ''}`, 88, y + 34);
+    cx.textAlign = 'right'; cx.fillStyle = '#e8c46a'; cx.font = '700 38px "Courier New", monospace'; cx.fillText(`S:${R?.sets?.[k] ?? 0}`, 820, y + 6);
     cx.textAlign = 'right'; cx.fillStyle = '#ffc95a'; cx.font = '700 104px "Courier New", monospace'; cx.fillText(String(sc[k]), 980, y + 22);
   }
   cx.textAlign = 'center'; cx.fillStyle = note.live ? '#ff6b5a' : '#c9c1b0'; cx.font = '600 28px Georgia, serif'; cx.fillText(note.t, 512, 362);
   tex.needsUpdate = true;
   try { drawScreens((x, W, H) => { x.fillStyle = '#0c0e11'; x.fillRect(0, 0, W, H); x.drawImage(cv, 0, 0, W, H); x.fillStyle = '#e8721c'; x.fillRect(0, 0, W, 10); x.fillStyle = '#d4af37'; x.fillRect(0, H - 10, W, 10); }); } catch (e) { }
 }
-const boardNote = () => (R.over ? { t: 'FULL TIME' } : R.started ? { t: `\u25cf LIVE  \u00b7  first to eleven${R.hits > 6 ? `  \u00b7  rally ${R.hits}` : ''}`, live: true } : { t: `TONIGHT  \u00b7  FIRST SERVE ${fmtM(R.gm.M.at).toUpperCase()}` });
+const boardNote = () => (R.over ? { t: `FULL TIME  \u00b7  SETS ${R.sets?.[0] ?? 0}\u2013${R.sets?.[1] ?? 0}` } : R.started ? { t: `\u25cf LIVE  \u00b7  BEST OF 3  \u00b7  SETS ${R.sets?.[0] ?? 0}\u2013${R.sets?.[1] ?? 0}${R.hits > 6 ? `  \u00b7  rally ${R.hits}` : ''}`, live: true } : { t: `TONIGHT  \u00b7  BEST OF 3  \u00b7  FIRST SERVE ${fmtM(R.gm.M.at).toUpperCase()}` });
 
 // ---- tonight's match at the Ground: the people, the players, the generator that plays it
 function start(G, S, gm) {
   if (!K) build(G, S);
   const M = gm.M, s = G.career.s, cast = G.cast;
-  R = { key: M.key, day: s.day, gm, gen: PG.play(M.key, gm.A, gm.B), f: null, sc: [0, 0], hits: 0, started: false, over: false, until: M.end + 6, fans: [], P: [], called: 0 };
+  R = { key: M.key, day: s.day, gm, gen: PG.play(M.key, gm.A, gm.B), f: null, sc: [0, 0], sets: [0, 0], setScores: [], realT: 0, lastReal: 0, hits: 0, started: false, over: false, until: M.end + 6, fans: [], P: [], called: 0 };
   R.gate = fillCrowd(gm);
   // the people of Esopus who chose to go tonight: seated round the middle of the north stand
   if (cast) {
@@ -205,7 +206,7 @@ function stop(G) {
   for (const p of R.P) if (p?.n) { try { G.cast.remove(p.n); } catch (e) { } }
   if (G.player?.seat?.ground) { /* you stay where you sat; the seat is still a seat */ }
   if (/^At the Kings Bend Ground/.test(G.activity || '')) G.activity = null;
-  G._groundMatchOn = false; crowdReact('unhush');
+  G._groundMatchOn = false; G._watchingMatch = false; crowdReact('unhush');
   if (K) { K.grp.visible = false; K.body.count = K.head.count = K.hair.count = 0; K.jump.clear(); glowOn(G, false); }
   R = null;
 }
@@ -231,19 +232,25 @@ function onPoint(G, e, quiet) {
   if (!quiet) {
     const [a, b] = R.sc, lead = a === b ? 'level' : `${a > b ? nick(S2[0]) : nick(S2[1])} lead`;
     const big = e.hits >= 14 ? ` after a rally of ${e.hits}` : '';
-    const mp = Math.max(a, b) === 10 && a !== b ? ` Match point, ${a > b ? nick(S2[0]) : nick(S2[1])}.` : '';
+    const leadK = a > b ? 0 : 1; const isMP = Math.max(a, b) === 10 && a !== b && (R.sets?.[leadK] || 0) >= 1; const isSP = Math.max(a, b) === 10 && a !== b && !isMP; const mp = isMP ? ` Match point, ${nick(S2[leadK])}.` : isSP ? ` Set point, ${nick(S2[leadK])}.` : '';
     if (Math.max(a, b) < 11) call(G, `Point, ${nick(S2[k])}${big}. ${a}\u2013${b}, ${lead}.${mp}`);
   }
   seatedNow(G);
   drawBoard(boardNote());
 }
+function onSet(G, e, quiet) {
+  R.sets = [...e.sets]; R.setScores = e.setScores || R.setScores; R.sc = [0, 0];
+  const gm = R.gm, S2 = [gm.A0, gm.B0], k = e.k;
+  if (!quiet) { crowdReact('roar', { k: 1.25, energy: 0.95 }); call(G, `Set to the ${nick(S2[k])}, ${e.setScore[0]}\u2013${e.setScore[1]}! ${R.sets[0]}\u2013${R.sets[1]} in sets.`); }
+  seatedNow(G); drawBoard(boardNote());
+}
 function onEnd(G, quiet) {
-  R.over = true; const gm = R.gm, [a, b] = R.sc, w = a > b ? 0 : 1; R.winner = w; const W = w ? gm.B0 : gm.A0, Lo = w ? gm.A0 : gm.B0, P = w ? gm.PB : gm.PA;
+  R.over = true; G._watchingMatch = false; const gm = R.gm, [a, b] = R.sets || R.sc, w = a > b ? 0 : 1; R.winner = w; const W = w ? gm.B0 : gm.A0, Lo = w ? gm.A0 : gm.B0, P = w ? gm.PB : gm.PA;
   drawBoard(boardNote()); seatedNow(G);
   crowdReact('unhush'); if (!quiet) crowdReact(w === gm.kings ? 'roar' : 'clap', { k: 1.6, dur: 5, energy: 1 });
   if (quiet) return;
   bus.emit('sfx', 'whistle'); if (near(G) < HEAR + 40) { setTimeout(() => bus.emit('sfx', w === gm.kings ? 'cheer' : 'groan'), 400); cheer(w, performance.now() / 1000 + 0.3); }
-  call(G, `Full time at the Kings Bend Ground: the ${W.name} beat the ${Lo.name}, ${Math.max(a, b)}\u2013${Math.min(a, b)}. ${P?.name || 'The winner'} takes it. About ${R.gate.toLocaleString('en-US')} here tonight; mind the steps on the way out.`);
+  call(G, `Full time at the Kings Bend Ground: the ${W.name} beat the ${Lo.name}, ${Math.max(a, b)} sets to ${Math.min(a, b)}. ${P?.name || 'The winner'} takes it. About ${R.gate.toLocaleString('en-US')} here tonight; mind the steps on the way out.`);
 }
 function seatedNow(G) {
   const S2 = [R.gm.A0, R.gm.B0];
@@ -255,8 +262,13 @@ function seatedNow(G) {
 // late, or the clock was run on) is walked through quietly.
 function advance(G, m) {
   const M = R.gm.M; if (m < M.at || R.over) return;
-  if (!R.started) { R.started = true; drawBoard(boardNote()); if (m - M.at < 0.4) { call(G, `Welcome to the Kings Bend Ground. On court for the ${R.gm.A0.name}, ${R.gm.PA?.name}; for the ${R.gm.B0.name}, ${R.gm.PB?.name}. First to eleven. Play.`); bus.emit('sfx', 'whistle'); } }
-  const target = (m - M.at) / R.gm.rate, quiet = target - (R.f?.t || 0) > 5;   // only a real jump (you came in late, or slept) is walked through in silence
+  const watchingHere = near(G) < HEAR;
+  G._watchingMatch = watchingHere && !R.over;
+  if (!R.started) { R.started = true; R.lastReal = performance.now() / 1000; drawBoard(boardNote()); if (m - M.at < 0.4) { call(G, `Welcome to the Kings Bend Ground. On court for the ${R.gm.A0.name}, ${R.gm.PA?.name}; for the ${R.gm.B0.name}, ${R.gm.PB?.name}. Best of three sets. Play.`); bus.emit('sfx', 'whistle'); } }
+  const nowR = performance.now() / 1000, dtR = Math.min(0.1, Math.max(0, nowR - (R.lastReal || nowR))); R.lastReal = nowR;
+  if (watchingHere) R.realT = Math.max(R.realT, R.f?.t || 0) + dtR * Math.max(1, G.clock?.speed || 1);
+  const clockTarget = (m - M.at) / R.gm.rate;
+  const target = watchingHere ? Math.max(R.realT, clockTarget) : clockTarget, quiet = !watchingHere && target - (R.f?.t || 0) > 5;
   let guard = 0;
   while ((R.f?.t || 0) < target && guard++ < 250000) {
     const v = R.gen.next(); if (v.done) { onEnd(G, quiet); break; }
@@ -264,6 +276,7 @@ function advance(G, m) {
     if (e.e === 'f') R.f = e;
     else if (e.e === 'hit') { R.hits = e.hits; if (!quiet && near(G) < HEAR) { bus.emit('sfx', 'pock'); if (e.hits === 6) call(G, `Six strokes in this rally!`); else if (e.hits === 10) call(G, `Ten strokes — neither side giving an inch!`); else if (e.hits === 15) call(G, `Fifteen-stroke rally! Listen to this crowd!`); if (e.hits === 8 || e.hits === 12 || e.hits >= 16 && e.hits % 4 === 0) drawBoard(boardNote()); } }
     else if (e.e === 'point') onPoint(G, e, quiet);
+    else if (e.e === 'set') onSet(G, e, quiet);
   }
 }
 function pose(G, S) {

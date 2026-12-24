@@ -6,7 +6,7 @@ import { el, clamp, bus, hashStr } from '../util.js';
 import * as PG from './pong.js';
 import { classicTeams } from './academies.js';
 
-const W = 100, H = 60, PADH = 12, WIN = 11;
+const W = 100, H = 60, PADH = 12, WIN = 11, SETS_WIN = 2;
 export const FEE = { league: 150, acad: 100 };
 export const PURSE = { league: 900, acad: 600 };
 const fmt = (n) => '\u0192' + (Math.round(n * 10) / 10).toLocaleString('en-US');
@@ -339,21 +339,31 @@ export function playOnCourt(G, plan, opt = {}) {
     }
     function point(j) {
       st.sc[j]++; st.longest = Math.max(st.longest, st.hits);
+      st.sets ||= [0, 0]; st.setScores ||= [];
       MS.add({ e: 'point', k: j, sc: [...st.sc], hits: st.hits });
       const [a, b] = st.sc;
-      say(`Point, ${nick(S[j])}${st.hits >= 12 ? ` after a rally of ${st.hits}` : ''}. ${a}\u2013${b}${Math.max(a, b) === 10 && a !== b ? `. Match point, ${nick(S[a > b ? 0 : 1])}` : ''}.`);
+      if (a >= WIN || b >= WIN) {
+        const sw = a >= WIN ? 0 : 1; st.sets[sw]++; st.setScores.push([a, b]);
+        st.crowd = sw === k ? 1 : -0.6; st.crowdT = 1.6; bus.emit('sfx', sw === k ? 'cheer' : 'groan');
+        st.serve = 1 - sw; st.wait = true; serveT = 0; st.bx = W / 2; st.by = H / 2; st.vx = st.vy = 0; st.hits = 0; st.trail.length = 0;
+        if (st.sets[sw] >= SETS_WIN) { drawScore(); end(false); return; }
+        say(`Set to ${nick(S[sw])}, ${a}\u2013${b}! Sets: ${st.sets[0]}\u2013${st.sets[1]} (best of 3).`);
+        st.sc = [0, 0]; drawScore(); return;
+      }
+      const lk = a > b ? 0 : 1; const isMP = Math.max(a, b) === 10 && a !== b && st.sets[lk] >= 1; const isSP = Math.max(a, b) === 10 && a !== b && !isMP;
+      say(`Point, ${nick(S[j])}${st.hits >= 12 ? ` after a rally of ${st.hits}` : ''}. ${a}\u2013${b} (Sets ${st.sets[0]}\u2013${st.sets[1]})${isMP ? `. Match point, ${nick(S[lk])}` : isSP ? `. Set point, ${nick(S[lk])}` : ''}.`);
       st.crowd = j === k ? 1 : -0.6; st.crowdT = 1.2; bus.emit('sfx', j === k ? 'cheer' : 'groan');
       st.serve = 1 - j; st.wait = true; serveT = 0; st.bx = W / 2; st.by = H / 2; st.vx = st.vy = 0; st.hits = 0; st.trail.length = 0;
       drawScore();
-      if (a >= WIN || b >= WIN) end(false);
     }
     let result = null;
     function end(forfeit) {
       if (st.over) return; st.over = true;
-      if (forfeit) { st.sc[foeK] = WIN; if (st.sc[k] >= WIN) st.sc[k] = WIN - 1; drawScore(); }
-      const res = { sc: [...st.sc], longest: st.longest, secs: Math.round(st.t), st: MS.out(st.sc), forfeit: !!forfeit, onCourt: true };
+      st.sets ||= [0, 0];
+      if (forfeit) { st.sets[foeK] = SETS_WIN; if (st.sets[k] >= SETS_WIN) st.sets[k] = SETS_WIN - 1; drawScore(); }
+      const res = { sc: [...st.sets], setScores: st.setScores || [], longest: st.longest, secs: Math.round(st.t), st: MS.out(st.sets), forfeit: !!forfeit, onCourt: true };
       try { result = recordPlayed(G, plan, res); } catch (e) { console.warn('court record', e); result = { line: 'The result could not be written.', purse: 0, counted: 'nothing' }; }
-      const won = st.sc[k] > st.sc[foeK];
+      const won = st.sets[k] > st.sets[foeK];
       say(`${forfeit ? 'Left the court. ' : 'Full time. '}${result.line}${result.purse ? ` The purse: ${fmt(result.purse)} to ${result.winner}.` : ''} Counted in ${result.counted}.`);
       bus.emit('sfx', won ? 'cheer' : 'whistle');
       acts.innerHTML = '';

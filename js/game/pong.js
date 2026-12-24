@@ -10,7 +10,7 @@ import { UNIFORMS, classicTeams as classicTeams0, navalOf, seriesLine, rivalryBe
 const classicTeams = (G, season) => { const T = classicTeams0(G, season), C = G.career?.s?.league?.court; if (C?.acad && season === G.career.s.league.season) for (const k of ['college', 'naval']) for (const p of C.acad[k] || []) if (!T[k].players.some((q) => q.name === p.name)) T[k].players.push(p); return T; };
 import { milestone } from './pulse.js';
 
-const W = 100, H = 60, PADH = 12, WIN = 11;
+const W = 100, H = 60, PADH = 12, WIN = 11, SETS_WIN = 2, MATCH_MINS = 12;
 const NICK = ['Herons', 'Mariners', 'Dykemen', 'Tide', 'Clippers', 'Harbourmen', 'Millers', 'Colliers', 'Granite', 'Plainsmen', 'Furrows', 'Gators', 'Riders', 'Drifters', 'Ironsides', 'Kestrels', 'Pines', 'Gulls', 'Bayous', 'Bends'];
 const COLS = ['#e07a2e', '#2f6db3', '#c8302a', '#1f8a70', '#6a4fb3', '#d4a72c', '#8a5a2b', '#3a3f44', '#9aa3ab', '#b5651d', '#5d8a2e', '#2e7d6b', '#b03a6a', '#c27a4a', '#4a5a7a', '#7a2a2a', '#2a5a3a', '#3a8ab0', '#6a7a2a', '#a05a8a'];
 // first and last names as each part of the country gives them
@@ -216,7 +216,7 @@ export function* play(seedKey, A, B) {
   });
   const mk = (T, k) => ({ t: T, a: lvl(T), y: H / 2, v: 0, aim: H / 2, stamina: 1, lag: [], struck: -9, bounceAt: -9, lock: -1, lockAim: H / 2, k });
   const P = [mk(A, 0), mk(B, 1)];
-  let bx = W / 2, by = H / 2, vx = 0, vy = 0, t = 0, sc = [0, 0], hits = 0, serve = r() < 0.5 ? 0 : 1, wait = 1.2, pt = 0, rallyT = 0;
+  let bx = W / 2, by = H / 2, vx = 0, vy = 0, t = 0, sc = [0, 0], sets = [0, 0], setScores = [], pts = [0, 0], hits = 0, serve = r() < 0.5 ? 0 : 1, wait = 1.2, pt = 0, rallyT = 0;
   const dt = 1 / 60, PLANE = [3, W - 3];
   const half = (p) => PADH / 2 * (p.t.reach ?? 1);
   // the serve: struck from the server's paddle toward the receiver, placed by the server's strategy away from where the
@@ -238,7 +238,7 @@ export function* play(seedKey, A, B) {
     const span = 2 * (H - 2); yy = ((yy - 1) % span + span) % span; yy = yy > H - 2 ? span - yy + 1 : yy + 1;
     return { y: yy, tt };
   };
-  while (sc[0] < WIN && sc[1] < WIN && t < 3600) {
+  while (sets[0] < SETS_WIN && sets[1] < SETS_WIN && t < 3600) {
     t += dt;
     if (wait > 0) { wait -= dt; if (wait <= 0) launch(); }
     else {
@@ -280,7 +280,17 @@ export function* play(seedKey, A, B) {
         if (bx < -2) scored = 1; else if (bx > W + 2) scored = 0;
       }
       if (pendingHit) { yield pendingHit; pendingHit = null; }
-      if (scored >= 0) { sc[scored]++; serve = 1 - scored; wait = 1.4; pt++; yield { e: 'point', k: scored, sc: [...sc], hits }; bx = W / 2; by = H / 2; vx = vy = 0; for (const p of P) { p.stamina = clamp(p.stamina + 0.25, 0, 1); p.v = 0; p.lag.length = 0; } }
+      if (scored >= 0) {
+        sc[scored]++; pts[scored]++; serve = 1 - scored; wait = 1.2; pt++;
+        yield { e: 'point', k: scored, sc: [...sc], sets: [...sets], hits };
+        bx = W / 2; by = H / 2; vx = vy = 0;
+        for (const p of P) { p.stamina = clamp(p.stamina + 0.25, 0, 1); p.v = 0; p.lag.length = 0; }
+        if (sc[scored] >= WIN) {
+          sets[scored]++; setScores.push([...sc]);
+          yield { e: 'set', k: scored, sets: [...sets], setScore: [...sc], setScores: setScores.map((s) => [...s]) };
+          if (sets[scored] < SETS_WIN) { sc = [0, 0]; wait = 2.0; for (const p of P) p.stamina = 1; }
+        }
+      }
     }
     // each paddle reads the ball in its own time and moves with its own legs
     for (let k = 0; k < 2; k++) {
@@ -330,16 +340,16 @@ export function* play(seedKey, A, B) {
       const lo = PADH / 2, hi = H - PADH / 2; if (me.y < lo) { me.y = lo; me.v = 0; } if (me.y > hi) { me.y = hi; me.v = 0; }
       if (rallyT > 2.5 && wait <= 0) me.stamina = clamp(me.stamina - dt * 0.05 * (1.15 - a.speed * 0.35 - a.strat * 0.25), 0.3, 1);
     }
-    yield { e: 'f', t, bx, by, p0: P[0].y, p1: P[1].y, sc, hits, wait };
+    yield { e: 'f', t, bx, by, p0: P[0].y, p1: P[1].y, sc: [...sc], sets: [...sets], hits, wait };
   }
   // time called on a rally that never ends: whoever leads takes it; level, the fresher legs
-  if (sc[0] === sc[1]) { const k = P[0].stamina >= P[1].stamina ? 0 : 1; sc[k]++; }
-  return { sc, t };
+  if (sets[0] === sets[1]) { const k = sc[0] !== sc[1] ? (sc[0] > sc[1] ? 0 : 1) : (P[0].stamina >= P[1].stamina ? 0 : 1); sets[k]++; }
+  return { sc: [...sets], setScores, pts, t };
 }
 export function result(seedKey, A, B) {
   const g = play(seedKey, A, B); let v, longest = 0, last; const S = matchStats();
   while (!(v = g.next()).done) { if (v.value.e === 'point') { longest = Math.max(longest, v.value.hits); S.add(v.value); } last = v.value; }
-  return { sc: v.value.sc, secs: Math.round(v.value.t), longest, last, st: S.out(v.value.sc) };
+  return { sc: v.value.sc, setScores: v.value.setScores, pts: v.value.pts, secs: Math.round(v.value.t), longest, last, st: S.out(v.value.sc) };
 }
 // what a match leaves behind besides the score: quick points (won within three strokes of the serve), the
 // longest run of points in a row, the deepest hole each side climbed out of, every rally's length
@@ -362,7 +372,7 @@ export function kickoff(G) {
   else if (L.phase === 'semi') pairs = L.semi; else if (L.phase === 'final') pairs = [L.final];
   if (!pairs.length) return;
   L.tonight = { d: s.day, season: L.season, phase: L.phase, round: L.round, m: pairs.map(([a, b]) => { const pa = playerFor(G, T[a], L), pb = playerFor(G, T[b], L), key = `pong:${L.season}:${L.phase}:${L.round}:${a}:${b}`; const fa = formOf(pa), fb = formOf(pb); const secs = result(key, side(T[a], pa, fa), side(T[b], pb, fb)).secs; return { a, b, key, pa: pa.name, pb: pb.name, fa, fb, secs }; }) };
-  L.tonight.m.forEach((M, i) => { M.at = KICK0 + i * GAP; M.end = M.at + Math.ceil(M.secs * RATE) + 1; });
+  L.tonight.m.forEach((M, i) => { M.at = KICK0 + i * GAP; M.end = M.at + MATCH_MINS; });
   G.career.wire(`Tonight in the League: ${L.tonight.m.slice(0, 3).map((x) => `${T[x.a].name} v ${T[x.b].name}`).join('; ')}${L.tonight.m.length > 3 ? ' and more' : ''}. The first at six, the rest one after another, live on the League channel.`, 'The Sporting Courier');
 }
 const pl = (t, nm) => roster(null, t).find((p) => p.name === nm) || roster(null, t)[0];
@@ -467,7 +477,7 @@ function classicTick(G, L, m) {
   L.classicHeld.push(k);
   const T = classicTeams(G, L.season), i = tag === 'mid' ? 0 : 1, LN = L.court?.lineup || {}, pa = T.college.players.find((p) => p.name === LN.college) || T.college.players[i], pb = T.naval.players.find((p) => p.name === LN.naval) || T.naval.players[i], key = `classic:${k}`;
   const secs = result(key, side(T.college, pa), side(T.naval, pb)).secs, at = Math.max(CLASSIC_AT, Math.ceil(m) + 2);
-  L.classic = { d: s.day, season: L.season, round: today.round, tag, phase: 'classic', classic: true, key, a: 'college', b: 'naval', pa: pa.name, pb: pb.name, secs, at, end: at + Math.ceil(secs * RATE) + 1, done: false };
+  L.classic = { d: s.day, season: L.season, round: today.round, tag, phase: 'classic', classic: true, key, a: 'college', b: 'naval', pa: pa.name, pb: pb.name, secs, at, end: at + MATCH_MINS, done: false };
   G.career.wire(`Today at the Kings Bend Ground, the Pong Classic: the Military College in crimson against the Naval Academy in navy and gold, first serve ${fmtM(at)}. ${rivalryBeat(G, T)}.`, 'The Sporting Courier');
   bus.emit('league');
 }
@@ -548,7 +558,7 @@ function watch(G, res, L, A0, B0) {
   const list = el('div', { style: { flex: '1', overflowY: 'auto', padding: '6px 10px', fontSize: '12.5px', lineHeight: 1.4 } });
   const inp = el('input', { type: 'text', maxLength: 200, placeholder: 'Say something to everyone watching\u2026', style: { width: '100%', boxSizing: 'border-box', padding: '8px 10px', background: 'rgba(0,0,0,.35)', color: '#f0e6d2', border: 'none', borderTop: '1px solid rgba(255,255,255,.08)', font: 'inherit' } });
   feed.append(fhead, list, inp);
-  box.append(col, feed); document.body.append(box); G._noMenuOnUnlock = true; try { document.exitPointerLock?.(); } catch (e) { }
+  box.append(col, feed); document.body.append(box); G._noMenuOnUnlock = true; G._watchingMatch = true; try { document.exitPointerLock?.(); } catch (e) { }
 
   // who is watching: the people in the world who chose to, and those at home in the two states
   const watchers = () => { const key = res.key;
@@ -584,9 +594,9 @@ function watch(G, res, L, A0, B0) {
   const rec = L.rec || {};
   // before the first ball
   if (live && skip) say(CALL, `And we join it in progress here: ${A0.name} ${st?.sc?.[0] ?? 0}, ${B0.name} ${st?.sc?.[1] ?? 0}. ${pick(['Plenty of time left.', 'Settle in.', 'You have not missed the best of it.'])}`, true);
-  else if (res.classic) { say(CALL, `Welcome to the Kings Bend Ground for the Pong Classic. The cadets of the Military College in olive and crimson, the midshipmen of the Naval Academy in navy and gold. ${PA.name} against ${PB.name}. First to eleven.`, true);
+  else if (res.classic) { say(CALL, `Welcome to the Kings Bend Ground for the Pong Classic. The cadets of the Military College in olive and crimson, the midshipmen of the Naval Academy in navy and gold. ${PA.name} against ${PB.name}. Best of three sets.`, true);
     queue.push([COL, `${seriesLine(G)}. ${rivalryBeat(G, { college: A0, naval: B0 }, r)}.`]); }
-  else { say(CALL, `Good evening, and welcome to ${A0.st}. The ${A0.name} against the ${B0.name}, ${A0.name} ${ord(pos(A0))} in the table, ${B0.name} ${ord(pos(B0))}. ${PA?.name} for the home side, ${PB?.name} for the visitors. First to eleven.`, true);
+  else { say(CALL, `Good evening, and welcome to ${A0.st}. The ${A0.name} against the ${B0.name}, ${A0.name} ${ord(pos(A0))} in the table, ${B0.name} ${ord(pos(B0))}. ${PA?.name} for the home side, ${PB?.name} for the visitors. Best of three sets.`, true);
     queue.push([COL, (() => { const ra = rating(PA), rb = rating(PB), fav = ra >= rb ? PA : PB, dog = fav === PA ? PB : PA; return `${fn(fav)} comes in at ${recA(fav)}. ${Math.abs(ra - rb) < 4 ? 'There is nothing between these two on paper.' : `${fn(dog)} will want the rallies short; the longer it goes, the more it favours ${fn(fav)}.`}${yourSide ? ` The ${nick(yourSide)}\u2019s owners will be watching this one closely.` : ''}`; })()]); }
   // the Vox: a line from someone watching, in their own words for their own side
   const cheer = (k, e, n) => { const mineSide = sideOf(n) === k, p = P[k], o = P[1 - k], sc = e?.sc || st?.sc || [0, 0];
@@ -602,7 +612,7 @@ function watch(G, res, L, A0, B0) {
 
   const drawStats = () => { const now = MS.now(), sc = st?.sc || [0, 0]; statBox.innerHTML = '';
     const cell = (k) => el('div', { style: { textAlign: k ? 'right' : 'left' } }, el('div', { style: { fontWeight: 600 } }, el('span', { style: { display: 'inline-block', width: '10px', height: '10px', borderRadius: '2px', background: S[k].col, border: '1px solid rgba(255,255,255,.5)', margin: k ? '0 0 0 6px' : '0 6px 0 0', verticalAlign: '0', float: k ? 'right' : 'none' } }), P[k]?.name || S[k].name), el('div', { style: { opacity: 0.8 } }, `${recA(P[k])} this season \u00b7 ${nick(S[k])}${res.classic ? '' : ' ' + ord(pos(S[k]))}`), el('div', { style: { opacity: 0.8 } }, `quick points ${now.aces[k]} \u00b7 best run ${now.best[k]}${now.run[k] >= 3 ? ` \u00b7 on a run of ${now.run[k]}` : ''}`));
-    statBox.append(cell(0), el('div', { style: { textAlign: 'center', alignSelf: 'center', opacity: 0.85 } }, el('div', { style: { font: '700 20px Georgia,serif' } }, `${sc[0]}\u2013${sc[1]}`), el('div', { style: { fontSize: '11px' } }, st && st.wait <= 0 ? `rally ${st.hits}` : 'between points')), cell(1)); };
+    const sets = st?.sets || [0, 0]; statBox.append(cell(0), el('div', { style: { textAlign: 'center', alignSelf: 'center', opacity: 0.85 } }, el('div', { style: { font: '700 20px Georgia,serif' } }, `${sc[0]}\u2013${sc[1]}`), el('div', { style: { fontSize: '11px', color: '#e8c46a', fontWeight: 600 } }, `SETS ${sets[0]}\u2013${sets[1]} \u00b7 BEST OF 3`), el('div', { style: { fontSize: '11px' } }, st && st.wait <= 0 ? `rally ${st.hits}` : 'between points')), cell(1)); };
   const draw = () => {
     x.fillStyle = '#0d1512'; x.fillRect(0, 0, 800, 480);
     x.strokeStyle = 'rgba(240,230,210,.25)'; x.setLineDash([8, 10]); x.beginPath(); x.moveTo(400, 0); x.lineTo(400, 480); x.stroke(); x.setLineDash([]);
@@ -611,6 +621,7 @@ function watch(G, res, L, A0, B0) {
       x.fillStyle = B.col; x.fillRect((W - 3) * SX - 4, (st.p1 - PADH / 2 * B.reach) * SY, 10, PADH * B.reach * SY);
       if (st.wait <= 0) { x.fillStyle = '#f4efe2'; x.beginPath(); x.arc(st.bx * SX, st.by * SY, 7, 0, 7); x.fill(); }
       x.font = '700 54px Georgia,serif'; x.textAlign = 'center'; x.fillStyle = '#efe6d3'; x.fillText(st.sc[0], 330, 70); x.fillText(st.sc[1], 470, 70); x.fillStyle = A.col; x.fillRect(306, 82, 48, 5); x.fillStyle = B.col; x.fillRect(446, 82, 48, 5);
+      const s2 = st.sets || [0, 0]; x.font = '700 15px system-ui, sans-serif'; x.fillStyle = '#e8c46a'; x.fillText(`SETS  ${s2[0]} – ${s2[1]}`, 400, 108);
       if (res.classic) [A0, B0].forEach((t, k) => drawUniform(x, k ? 752 : 48, 452, t.acad));
       if (st.wait <= 0 && st.hits >= 6) { x.font = '600 16px system-ui, sans-serif'; x.fillStyle = 'rgba(240,230,210,.7)'; x.fillText(`rally ${st.hits}`, 400, 462); }
     }
@@ -654,7 +665,7 @@ function watch(G, res, L, A0, B0) {
     if (!done && now >= nextChat) { nextChat = now + (2600 + Math.random() * 4200) / Math.max(1, speed); if (Math.random() < 0.6) chatter(); if (Math.random() < 0.15) { VW = watchers(); wcount.textContent = `${VW.length} here \u00b7 ${(Math.round((A0.fans + B0.fans) * (live ? 1 : 0.2)) || 0).toLocaleString('en-US')} watching`; } }
     draw(); if (st && (performance.now() | 0) % 3 === 0) drawStats();
   };
-  const stop = () => { cancelAnimationFrame(raf); box.remove(); G._tvHold = false; if (G._pongLive === scene) G._pongLive = null; window.removeEventListener('keydown', esc, true); setTimeout(() => { G._noMenuOnUnlock = false; }, 300);
+  const stop = () => { cancelAnimationFrame(raf); box.remove(); G._tvHold = false; if (G._pongLive === scene) G._pongLive = null; G._watchingMatch = false; window.removeEventListener('keydown', esc, true); setTimeout(() => { G._noMenuOnUnlock = false; }, 300);
     // the best of the night's posts go out to the Vox for everyone else
     try { const best = posts.filter((q) => q.who && q.t.length > 12).slice(-2); for (const q of best) G.minds?.post?.(G.career.person?.(q.who.p?.id) || null, q.t, 'human', { league: res.key }); } catch (er) { } };
   const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); stop(); } };
@@ -804,7 +815,7 @@ export function startLeague(G) {
       G.cast.homeState = G.seed.you?.state; G.cast.leagueLive = pickM ? { key: pickM.key, a: L.teams[pickM.a].name, b: L.teams[pickM.b].name, sa: L.teams[pickM.a].st, sb: L.teams[pickM.b].st } : null; }
     if (!N) return;
     try {
-      if (!N.m[0]?.at) N.m.forEach((M, i) => { M.at = KICK0 + i * GAP; M.end = M.at + Math.ceil((M.secs || 300) * RATE) + 1; });   // a round from an older save
+      if (!N.m[0]?.at) N.m.forEach((M, i) => { M.at = KICK0 + i * GAP; M.end = M.at + MATCH_MINS; });   // a round from an older save
       const late = s.day !== N.d;
       for (const M of N.m) {
         if (!late && !M.called && m >= M.at && !M.done) { M.called = true; const A = L.teams[M.a], B = L.teams[M.b];
