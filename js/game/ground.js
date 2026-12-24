@@ -10,7 +10,7 @@ import { randomLook } from '../actors/rig.js';
 import * as PG from './pong.js';
 import { UNIFORMS, uniformLook } from './academies.js';
 import { dress as svcDress } from './ribbons.js';
-import { initStadiumLife, react as crowdReact, drawScreens } from './stadiumlife.js';
+import { initStadiumLife, react as crowdReact, drawScreens , auditLiveRefCall } from './stadiumlife.js';
 import { makeAthlete } from './jerseys.js';
 
 const ground = (G) => G.city?.stadium || null;
@@ -227,7 +227,10 @@ function stop(G) {
 const near = (G) => { const S = ground(G), p = G.player?.body?.pos; return S && p ? Math.hypot(p.x - S.cx, p.z - S.cz) : 1e9; };
 function call(G, text) { if (near(G) < HEAR) bus.emit('bark', { name: 'The Ground announcer', text, why: 'ground' }); }
 function onPoint(G, e, quiet) {
-  R.sc = [...e.sc]; R.hits = 0; R.scorer = e.k; R.scoredAt = performance.now() / 1000; if (R.gm?.M) { R.gm.M.sc = [...R.sc]; R.gm.M.sets = [...(R.sets || [0, 0])]; R.gm.M.live = true; } bus.emit('league');
+  R.sc = [...e.sc];
+  if (!quiet && R.f) {
+    try { auditLiveRefCall(G, { bx: R.f.bx, by: R.f.by, hits: e.hits || 0, scorer: e.k }); } catch (err) { }
+  } R.hits = 0; R.scorer = e.k; R.scoredAt = performance.now() / 1000; if (R.gm?.M) { R.gm.M.sc = [...R.sc]; R.gm.M.sets = [...(R.sets || [0, 0])]; R.gm.M.live = true; } bus.emit('league');
   const gm = R.gm, S2 = [gm.A0, gm.B0], k = e.k, d = near(G);
   if (!quiet && d < HEAR + 40) { cheer(k, performance.now() / 1000); bus.emit('sfx', k === gm.kings ? 'cheer' : 'groan'); }
   if (!quiet) {

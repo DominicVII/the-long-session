@@ -148,6 +148,45 @@ function ensureRefCommission() {
   }
   return G0.world.refCommission;
 }
+export function auditLiveRefCall(G, info = {}) {
+  if (G) G0 = G;
+  const rc = ensureRefCommission(); if (!rc) return null;
+  const active = rc.refs.filter((r) => r.active);
+  if (!active.length) return null;
+  const bx = Number.isFinite(info.bx) ? info.bx : 50;
+  const by = Number.isFinite(info.by) ? info.by : 30;
+  const hits = info.hits || 0;
+  // Exact court-line distances in meters (court is 0..100 X = 28m, 0..60 Y = 15m)
+  const distBase = Math.min(Math.abs(bx), Math.abs(100 - bx)) * 0.28;
+  const distSide = Math.min(Math.abs(by), Math.abs(60 - by)) * 0.25;
+  const lineDist = Math.min(distBase, distSide);
+  const lineType = distSide < distBase ? 'sideline' : 'baseline';
+  const judges = active.filter((r) => /line/i.test(r.role));
+  const head = active.find((r) => /head/i.test(r.role)) || active[0];
+  const ref = (lineType === 'sideline' && judges.length)
+    ? judges[Math.abs(Math.round(bx + by + hits)) % judges.length]
+    : head;
+  if (typeof ref.skill !== 'number') ref.skill = Math.max(0.55, Math.min(0.99, (ref.acc || 90) / 100));
+  // Tighter line proximity genuinely increases sighting difficulty; clear balls are called cleanly
+  const tightness = lineDist <= 0.25 ? 1.0 : lineDist <= 0.65 ? 0.55 : lineDist <= 1.25 ? 0.22 : 0.04;
+  const missThreshold = (1 - ref.skill) * tightness;
+  const sig = Math.abs(Math.sin(bx * 12.9898 + by * 78.233 + (ref.calls + 1) * 3.17 + hits * 1.91)) % 1;
+  const blown = sig < missThreshold;
+  ref.calls = (ref.calls || 0) + 1;
+  if (blown) ref.blown = (ref.blown || 0) + 1;
+  ref.acc = Math.round(((ref.calls - ref.blown) / Math.max(1, ref.calls)) * 100);
+  const replayOn = !!(rc.rules || []).find((x) => x.id === 'replay' && x.on);
+  const verdict = blown ? (replayOn ? 'BLOWN (Replay overturned)' : 'BLOWN CALL') : 'CORRECT';
+  const entry = `${ref.name} (${ref.role}) · ${lineType} ${lineDist.toFixed(2)}m (x=${bx.toFixed(1)}, y=${by.toFixed(1)}) — ${verdict} · ${ref.acc}%`;
+  rc.auditLog ||= [];
+  rc.auditLog.push({ ts: Date.now(), ref: ref.name, role: ref.role, lineType, lineDist: +lineDist.toFixed(2), bx: +bx.toFixed(1), by: +by.toFixed(1), blown, replayOverturned: blown && replayOn, acc: ref.acc, text: entry });
+  if (rc.auditLog.length > 40) rc.auditLog.splice(0, rc.auditLog.length - 40);
+  if (blown) {
+    rc.log.push('[LIVE] ' + entry);
+    if (rc.log.length > 24) rc.log.splice(0, rc.log.length - 24);
+  }
+  return { ref, blown, lineDist, lineType, replayOverturned: blown && replayOn, entry };
+}
 function openRefCommissionModal() {
   const rc = ensureRefCommission(); if (!rc) return;
   let m = document.getElementById('refcommmodal'); if (m) { m.remove(); return; }
@@ -170,13 +209,13 @@ function openRefCommissionModal() {
       </div>`;
     }).join('');
     m.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div style="font:700 15px Georgia,serif;color:#f4c65d">Republic Referee Commission</div><button id="refcommclose" style="background:transparent;color:#ccc;border:1px solid rgba(255,255,255,.25);border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></div>
-      <div style="font-size:12px;opacity:.88;margin-bottom:8px">Active Crew Accuracy: <b>${avgAcc}%</b> · Low-accuracy refs blow close calls until the Committee removes them and appoints clean replacements.</div>
+      <div style="font-size:12px;opacity:.88;margin-bottom:8px">Active Crew Accuracy: <b>${avgAcc}%</b> · Live formula: <code>(calls − blown) ÷ calls × 100</code>, audited from real ball <code>(x, y)</code> distance to court lines on every live point.</div>
       ${rows}
       <div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(212,175,55,.3)">
         <div style="font:700 13px Georgia,serif;color:#f4c65d;margin-bottom:6px">League Committee Rules</div>
         ${(rc.rules ||= []).map((rl) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;font-size:12px;"><span>${rl.name}</span><button data-rule="${rl.id}" style="background:${rl.on ? '#265a3e' : 'rgba(255,255,255,.12)'};color:#fff;border:0;border-radius:4px;padding:3px 9px;cursor:pointer;font-size:11px;font-weight:600">${rl.on ? 'ENACTED' : 'PROPOSE'}</button></div>`).join('')}
       </div>
-      <div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.12);font-size:11px;opacity:.75">${(rc.log || []).slice(-3).join('<br>')}</div>`;
+      <div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.12);font-size:11px;opacity:.75"><div style="font-weight:700;color:#f4c65d;margin-bottom:4px">Live Audited Boundary Calls</div>${(rc.auditLog && rc.auditLog.length) ? rc.auditLog.slice(-6).reverse().map((a) => `<div style=\"color:${a.blown ? '#f87171' : '#86efac'}\">${a.text}</div>`).join('') : '<div style=\"opacity:.7\">Watch a live match point — every boundary shot is audited here in real time.</div>'}<div style="margin-top:6px;opacity:.75">${(rc.log || []).slice(-3).join('<br>')}</div></div>`;
     m.querySelector('#refcommclose').onclick = () => m.remove();
     m.querySelectorAll('[data-assign]').forEach((b) => {
       b.onclick = () => {
