@@ -42,8 +42,6 @@ export class Menu {
     const where = sv.status === 'account' ? 'Your term is kept in your account, privately, and in this browser.' : 'Your term is kept in this browser. (Your account copy is not reachable from this view.)';
     b.append(el('p', { class: 'note' }, where + ' It saves itself every morning, after anything that counts, and when you leave.'));
     if (this.status) b.append(el('p', { class: 'note', 'aria-live': 'polite' }, this.status));
-    if (G.newBuild) b.append(el('div', { class: 'col', style: { margin: '6px 0 12px' } }, el('p', { class: 'note', style: { color: '#f0c96a' } }, `A newer build of the game is out (${G.newBuild}; this is ${G.build}).`),
-      el('button', { class: 'btn', onclick: async () => { await sv.save('manual'); location.reload(); } }, 'Save, and load the new build')));
     const col = el('div', { class: 'col' });
     const msg = el('div', { class: 'note', 'aria-live': 'polite' });
     col.append(el('button', { class: 'btn', onclick: async () => { msg.textContent = 'Saving…'; const ok = await sv.save('manual'); msg.textContent = ok ? (sv.status === 'account' ? 'Saved.' : 'Saved in this browser.') : 'Not saved: wait for the current scene to end.'; } }, 'Save now'));
@@ -73,16 +71,12 @@ export class Menu {
       const r = sv.parse(await f.text());
       if (!r.ok) { msg.textContent = r.why; return; }
       if (r.original) { msg.textContent = `A save from the original game, day ${r.original.day}. Bringing that world in…`; this.close(); await G.importOriginal(r.original); return; }
-      if ((r.save.world || sv.bundledKey) !== (sv.worldKey || sv.bundledKey)) { msg.textContent = 'That term was played in a different world from this one. Load the original save it began from first, then this file.'; return; }
+      if ((r.save.world || sv.worldKey) !== sv.worldKey) { msg.textContent = 'That term was played in a different world from this one. Load the original save it began from first, then this file.'; return; }
       this.close(); await G.applySave(r.save, 'file');
     });
     col.append(el('button', { class: 'btn', onclick: () => file.click() }, 'Load a save from a file (this edition or the original game)'), file);
     if (sv.newer) col.append(el('button', { class: 'btn', onclick: async () => { const v = sv.newer; sv.newer = null; this.close(); await G.applySave(v, 'account'); } }, `Pick up the later copy from your account (day ${sv.newer.career.day})`));
-    // beginning again takes two presses
-    const again = el('button', { class: 'btn', onclick: async () => {
-      if (!again.dataset.sure) { again.dataset.sure = '1'; again.textContent = `Press again to begin again from day ${G.seed.clock.day} — this term will be lost`; return; }
-      this.close(); await G.applySave(null, 'fresh');
-    } }, `Begin again from day ${G.seed.clock.day}`);
+    // day-541 restart button removed so other players cannot reset into it
     const nm = el('input', { type: 'text', placeholder: 'Your name', maxlength: 40, 'aria-label': 'Name for a new career', style: { display: 'none' } });
     const fresh = el('button', { class: 'btn', onclick: async () => {
       if (!fresh.dataset.sure) { fresh.dataset.sure = '1'; fresh.textContent = 'Press again to begin a new career on day 1 as a freshman Representative — this term will be lost'; return; }
@@ -93,7 +87,7 @@ export class Menu {
       if (!anyone.dataset.sure) { anyone.dataset.sure = '1'; anyone.textContent = 'Press again to choose someone and begin on day 1 \u2014 this term will be lost'; return; }
       this.close(); G.playAs();
     } }, 'Play as someone already here');
-    col.append(again, nm, pty, fresh, anyone);
+    col.append(nm, pty, fresh, anyone);
     if (G.seed !== G.baseSeed) col.append(el('button', { class: 'btn', onclick: () => { this.close(); G.setWorld(null); } }, `Go back to the day-${G.baseSeed.clock.day} record`));
     col.append(msg);
     b.append(col);

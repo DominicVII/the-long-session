@@ -540,6 +540,7 @@ export class Phone {
       ['Ride to the Capitol', 'the East Plaza', { x: 59.6, y: 0.15, z: 30.4, yaw: -Math.PI / 2 }, G.city.carSpawn],
       ['Ride home to the Residence', 'the Residence', { x: 229, y: 0.15, z: -12.5, yaw: Math.PI }, G.city.carHome],
       ['Ride to the Cannon Building', 'the Cannon Building', { x: 1, y: 0.15, z: 137.5, yaw: 0 }, { x: 14, y: 0.2, z: 130.5, yaw: Math.PI / 2 }],
+      ['Ride to the Military Academy', 'the Military College gate', { x: 615, y: 0.15, z: -51.5, yaw: Math.PI }, { x: 618.2, y: 0.2, z: -44.0, yaw: Math.PI }],
     ];
     for (const [t, where, to, carAt] of dests) col.append(el('button', { class: 'btn', onclick: () => this.ride(where, to, carAt) }, t, el('div', { style: { fontSize: '12px', color: 'var(--dim)' } }, `Your driver takes you. ${Math.max(6, Math.round(Math.hypot(to.x - pp.x, to.z - pp.z) / 900 * 22))} minutes.`)));
     b.append(col);
