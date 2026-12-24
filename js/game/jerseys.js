@@ -10,8 +10,9 @@ const lum = (c) => { const n = parseInt(hexs(c).slice(1), 16); return (0.299 * (
 const KIT_CACHE = new Map();
 
 export function kitFor(team) {
-  if (team?.acad === 'college') return { key: 'acad:college', base: '#9b2335', second: '#3d4147', trim: '#d4af37', pattern: 'hoop', name: 'Military College', short: 'CADETS', shorts: '#2f3527', socks: '#9b2335' };
-  if (team?.acad === 'naval') return { key: 'acad:naval', base: '#14213d', second: '#d4af37', trim: '#f4f1e6', pattern: 'sash', name: 'Naval Academy', short: 'MIDSHIPMEN', shorts: '#f4f1e6', socks: '#14213d' };
+  if (team?.acad === 'college') return { key: 'acad:college', base: '#8c1d2c', second: '#2b2f36', trim: '#d4af37', pattern: 'hoop', name: 'Military College Generals', short: 'GENERALS', shorts: '#24272c', socks: '#8c1d2c', stars: 4 };
+  if (team?.acad === 'naval') return { key: 'acad:naval', base: '#0c172c', second: '#d4af37', trim: '#f7f3e8', pattern: 'admiral5', name: 'Naval Academy Admirals', short: 'ADMIRALS', shorts: '#0c172c', socks: '#0c172c', stars: 5 };
+  if (team?.acad === 'airforce') return { key: 'acad:airforce', base: '#1c3f6e', second: '#c4ccd6', trim: '#d4af37', pattern: 'sash', name: 'Air Force Academy Bombers', short: 'BOMBERS', shorts: '#162f52', socks: '#1c3f6e', wings: true };
   if (team?.st === 'Nieuw Oranje' || /Kings$/.test(team?.name || '')) return { key: 'league:kings', base: '#e8721c', second: '#14161c', trim: '#d4af37', pattern: 'sleeves', name: 'Nieuw Oranje Kings', short: 'KINGS', shorts: '#14161c', socks: '#e8721c', crown: true };
   const id = (team?.id ?? 0) | 0, pats = ['stripes', 'sash', 'hoop', 'sleeves', 'halves'];
   if (team?.st) { const I = teamIdentity(team.st), [base, second, trim] = I.cols; return { key: 'league:' + I.st, base, second, trim, pattern: pats[id % pats.length], name: I.st + ' ' + I.nick, short: I.nick.toUpperCase(), shorts: id % 3 === 0 ? second : base, socks: base }; }
@@ -21,6 +22,20 @@ export function kitFor(team) {
 
 function weave(x, w, h) { for (let y = 0; y < h; y += 3) for (let xx = (y / 3) % 2 ? 0 : 1; xx < w; xx += 3) { x.fillStyle = 'rgba(255,255,255,.045)'; x.fillRect(xx, y, 1.5, 1.5); x.fillStyle = 'rgba(0,0,0,.05)'; x.fillRect(xx + 1.5, y + 1.5, 1.5, 1.5); } }
 function crest(x, cx, cy, s, kit) {
+  if (kit.stars === 5) {
+    // Five-Star Fleet Admiral pentagon star ring + fouled anchor gold disc
+    x.save(); x.translate(cx, cy); x.scale(s, s);
+    x.fillStyle = '#091122'; x.beginPath(); x.arc(0, 0, 16, 0, Math.PI * 2); x.fill();
+    x.lineWidth = 2; x.strokeStyle = '#d4af37'; x.stroke();
+    x.fillStyle = '#f2cf66';
+    for (let k = 0; k < 5; k++) {
+      const a0 = -Math.PI / 2 + k * (Math.PI * 2 / 5), sx = Math.cos(a0) * 8.2, sy = Math.sin(a0) * 8.2;
+      x.beginPath();
+      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 1.7 : 4.2; x.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r); }
+      x.closePath(); x.fill();
+    }
+    x.restore(); return;
+  }
   if (kit.crown) { x.save(); x.translate(cx, cy); x.scale(s, s); x.fillStyle = '#14161c'; x.beginPath(); x.arc(0, 0, 15, 0, Math.PI * 2); x.fill(); x.lineWidth = 2; x.strokeStyle = kit.trim; x.stroke(); x.fillStyle = kit.trim; x.beginPath(); x.moveTo(-9, 6); x.lineTo(-10, -6); x.lineTo(-4, -1); x.lineTo(0, -9); x.lineTo(4, -1); x.lineTo(10, -6); x.lineTo(9, 6); x.closePath(); x.fill(); x.fillRect(-9, 7, 18, 3); x.restore(); return; }
   x.save(); x.translate(cx, cy); x.scale(s, s);
   x.fillStyle = kit.trim; x.beginPath(); x.moveTo(-10, -11); x.lineTo(10, -11); x.lineTo(10, 2); x.quadraticCurveTo(9, 10, 0, 14); x.quadraticCurveTo(-9, 10, -10, 2); x.closePath(); x.fill();
@@ -40,6 +55,13 @@ export function jerseyTexture(kit, name, num) {
     else if (kit.pattern === 'hoop') { x.fillStyle = kit.second; x.fillRect(ox, 190, W / 2, 90); x.fillStyle = kit.trim; x.fillRect(ox, 180, W / 2, 10); x.fillRect(ox, 280, W / 2, 10); }
     else if (kit.pattern === 'sleeves') { x.fillStyle = kit.second; x.fillRect(ox, 0, 70, H); x.fillRect(ox + W / 2 - 70, 0, 70, H); }
     else if (kit.pattern === 'halves') { x.fillStyle = kit.second; x.fillRect(ox + W / 4, 0, W / 4, H); }
+    else if (kit.pattern === 'admiral5') {
+      // Five-Star Admiral dress gold braid: one broad 2-inch gold stripe + four narrow gold stripes along cuffs & hem + shoulder boards
+      x.fillStyle = '#d4af37';
+      x.fillRect(ox, 0, W / 2, 22);
+      x.fillRect(ox, H - 96, W / 2, 24); // broad Fleet Admiral band
+      for (let k = 0; k < 4; k++) x.fillRect(ox, H - 64 + k * 12, W / 2, 6); // 4 narrow gold stripes
+    }
     x.restore();
   };
   pat(0); pat(W / 2);
