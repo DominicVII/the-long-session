@@ -6,9 +6,9 @@
 import { clamp, rng } from '../util.js';
 
 export const RATES = new Set(['tax', 'tariff', 'excise', 'sevTax']);
-const STEP = { tax: 0.01, tariff: 0.01, excise: 0.01, works: 50, relief: 25, army: 20, dole: 0.25, breadAid: 0.05, schools: 5, sevTax: 0.01, forestRule: 1 };
-const BAND = { works: 100, relief: 50, army: 40, dole: 0.25, breadAid: 0.1, schools: 10 };   // a president's margin either side of the law
-export const WORD = { tax: 'the rate of the income tax', tariff: 'the general rate of duty at the ports of entry', excise: 'the excise on spirits, sugar and tobacco', sevTax: 'the severance tax on timber', forestRule: 'the rule that no forest be cut faster than it grows', works: 'the daily appropriation for public works', relief: 'the daily appropriation for relief to families', army: 'the daily appropriation for the army', dole: 'out-of-work pay, a day for each thousand idle', breadAid: 'the share of the price of the standard loaf borne by the Treasury', schools: 'the daily appropriation for the schools and universities' };
+const STEP = { tax: 0.01, tariff: 0.01, excise: 0.01, works: 50, relief: 25, army: 20, dole: 0.25, breadAid: 0.05, schools: 5, health: 5, sevTax: 0.01, forestRule: 1 };
+const BAND = { works: 100, relief: 50, army: 40, dole: 0.25, breadAid: 0.1, schools: 10, health: 10 };   // a president's margin either side of the law
+export const WORD = { tax: 'the rate of the income tax', tariff: 'the general rate of duty at the ports of entry', excise: 'the excise on spirits, sugar and tobacco', sevTax: 'the severance tax on timber', forestRule: 'the rule that no forest be cut faster than it grows', works: 'the daily appropriation for public works', relief: 'the daily appropriation for relief to families', army: 'the daily appropriation for the army', dole: 'out-of-work pay, a day for each thousand idle', breadAid: 'the share of the price of the standard loaf borne by the Treasury', health: 'the daily appropriation for hospitals and public health', schools: 'the daily appropriation for the schools and universities' };
 
 // what each kind of bill does to the levers: drawn once, when the bill is drafted
 const FOR = {
@@ -21,7 +21,7 @@ const FOR = {
   army: (r) => ({ army: 20 + 20 * Math.floor(r() * 3) }),
   breadPrice: (r) => ({ breadAid: 0.1 + 0.05 * Math.floor(r() * 3) }),
   pensions: (r) => ({ relief: 25 + 25 * Math.floor(r() * 2) }),
-  health: () => ({ relief: 10 }),
+  health: () => ({ relief: 10, health: 5 }),
   schools: (r) => ({ schools: 5 + 5 * Math.floor(r() * 3) }),
 };
 export function fiscFor(kind, r) { return FOR[kind] ? FOR[kind](r) : null; }
