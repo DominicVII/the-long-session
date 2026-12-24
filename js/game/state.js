@@ -5,6 +5,7 @@ import { fixSeats } from './party.js';
 import { rng, clamp, hashStr, fmtTime, bus } from '../util.js';
 import { stageBill, advanceBill, toSenate, senateVote, voteToday, stageText } from './billstage.js';
 import { draftBill, argsOf } from './lawbook.js';
+import { carry } from './amend.js';
 import { registry as corpusRegistry, enlivenWaiting, refresh as corpusRefresh } from './corpus.js';
 
 export const REALMS = { reach: 'the Reach', marches: 'the Free Marches', horn: 'the Horn League', pale: 'the Pale', rift: 'the Rift', isles: 'the Salt Isles' };
@@ -57,6 +58,8 @@ export class Career {
     this.house = new House(this);
     // the living corpus: the registry of every bill so far, and the waiting bills from before it written again
     try { corpusRegistry(this); const rr = rng('corpus:' + this.s.day); enlivenWaiting(this, this.s.bill, rr); for (const h of this.s.hopper || []) enlivenWaiting(this, h, rr); corpusRefresh(this); } catch (e) { console.warn('corpus', e); }
+    // the day's goal names the bill as it now stands (the corpus may have written the opening bill afresh)
+    { const g = this.s.goals?.find((x) => x.key === 'vote' && !x.done), t = this.s.bill?.title; if (g && t && /^Carry the .+ at /.test(g.t) && !g.t.includes(t)) g.t = g.t.replace(/^Carry the .+ at /, `Carry the ${t} at `); }
     // a new career begins on a bill of its own, drawn from the country as it stands, not on the old one
     if (!saved && seed.from?.fresh) {
       const r = rng('first:' + (seed.from.seedNo ?? 0));
@@ -157,7 +160,7 @@ export class Career {
         else enact(s, { title: b.title, kind: b.kind, day: s.day - 1, pos: b.pos ? { ...b.pos } : null, text: { id: b.id, domain: b.domain, sponsor: b.sponsor }, aye: res.aye, no: res.no, fate: 'rejected' });
       } else nextBill = advanceBill(this, r) === 'next';
     } else {
-    if (res?.passed && res.senate?.passed) s.desk.push({ id: s.bill.id, title: s.bill.title, party: s.bill.party, sponsor: s.bill.sponsor, house: [res.aye, res.no], senate: [res.senate.aye, res.senate.no], clauses: s.bill.clauses || [], note: s.bill.why || '' });
+    if (res?.passed && res.senate?.passed) s.desk.push({ id: s.bill.id, title: s.bill.title, party: s.bill.party, sponsor: s.bill.sponsor, house: [res.aye, res.no], senate: [res.senate.aye, res.senate.no], clauses: s.bill.clauses || [], note: s.bill.why || '', ...carry(s.bill) });
     enact(s, res ? { title: s.bill.title, day: s.day - 1, pos: s.bill.pos ? { ...s.bill.pos } : null, text: { id: s.bill.id, domain: s.bill.domain, sponsor: s.bill.sponsor, state: s.bill.state, why: s.bill.why, cost: s.bill.cost, clauses: (s.bill.clauses || []).slice(0, 8), house: s.bill.house, senate: s.bill.senate }, aye: res.aye, no: res.no, fate: res.passed ? (res.senate?.passed ? 'carried' : 'failed in the Senate') : 'rejected' } : { title: s.bill.title, day: s.day - 1, fate: 'not called' });
     }
     if (nextBill) s.bill = s.hopper.length ? s.hopper.shift() : this.inventBill(r);

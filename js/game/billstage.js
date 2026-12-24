@@ -4,6 +4,7 @@
 // next bill once it is done with one, so there is always something in committee or on the floor, and something in
 // the Senate behind it.
 import { fit } from './state.js';
+import * as AMD from './amend.js';
 
 export const STAGE_NAME = { committee: 'in committee', floor: 'in floor debate', vote: 'on its vote day' };
 const N = (b) => b?.plan || { committee: 0, floor: 0 };
@@ -58,7 +59,9 @@ export function toSenate(C, res, r) {
   const s = C.s, b = s.bill;
   const days = b.war ? 0 : 3 + Math.floor(r() * 3) + (b.stakes === 'landmark' ? 2 : 0);
   s.senateBill = { id: b.id, title: b.title, party: b.party, sponsor: b.sponsor, clauses: b.clauses || [], why: b.why || '', pos: b.pos, stakes: b.stakes,
-    house: [res.aye, res.no], senate: res.senate, voteDay: s.day + days, done: false };
+    house: [res.aye, res.no], senate: res.senate, voteDay: s.day + days, done: false,
+    // the bill as the House left it: its amendments and the text it was introduced with, and its number in the corpus
+    ...AMD.carry(b) };
   return days;
 }
 // the Senate's own roll call on the bill it has had
@@ -73,10 +76,10 @@ export function senateVote(G, quiet) {
   C.log(`The Senate ${sen.passed ? 'passed' : 'rejected'} the ${sb.title}, ${sen.aye} to ${sen.no}.`, 'vote');
   C.wire(sen.passed ? `Senate passes the ${sb.title}, ${sen.aye} to ${sen.no}` : `The ${sb.title} fails in the Senate, ${sen.aye} to ${sen.no}`, 'The Republic Record');
   if (sen.passed) {
-    s.desk.push({ id: sb.id, title: sb.title, party: sb.party, sponsor: sb.sponsor, house: sb.house, senate: [sen.aye, sen.no], clauses: sb.clauses, note: sb.why });
+    s.desk.push({ id: sb.id, title: sb.title, party: sb.party, sponsor: sb.sponsor, house: sb.house, senate: [sen.aye, sen.no], clauses: sb.clauses, note: sb.why, ...AMD.carry(sb) });
     const g = C.goal?.('desk'); if (g) { g.done = false; g.t = 'Sign or veto the acts on your desk'; } else if (['pres', 'sov'].includes(s.office) || !s.office) s.goals.unshift({ key: 'desk', t: `Sign or veto the ${sb.title}`, room: 'exec', done: false });
   }
-  if (!quiet) { G.bus?.emit?.('notify', { from: 'The Senate', text: sen.passed ? `The Senate passes the ${sb.title}, ${sen.aye} to ${sen.no}. It goes to the desk.` : `The Senate rejects the ${sb.title}, ${sen.aye} to ${sen.no}.` }); }
+  if (!quiet) { G.bus?.emit?.('notify', { from: 'The Senate', text: sen.passed ? `The Senate passes the ${sb.title}, ${sen.aye} to ${sen.no}. It goes to the desk${AMD.takenCount(sb) ? ' as the House amended it: ' + AMD.summary(sb).replace(/\.$/, '').toLowerCase() : ''}.` : `The Senate rejects the ${sb.title}, ${sen.aye} to ${sen.no}.` }); }
   s.senateBill = null;
   return sen;
 }

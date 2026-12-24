@@ -3,6 +3,8 @@
 // cost and stakes), so every bill, invented or from the save, reads as a whole text.
 import { el, dateOf } from '../util.js';
 import { sections as fiscSections } from './fiscal.js';
+import * as AMD from './amend.js';
+import { argsOf } from './lawbook.js';
 
 const ORD = (n) => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 const CAP = (t) => String(t || '').charAt(0).toUpperCase() + String(t || '').slice(1);
@@ -87,14 +89,15 @@ export function billText(G, b, opt = {}) {
     { k: 'para', n: '(2)', t: b.stateLeg ? `STATE.—The term “State” means the State of ${b.state}.` : `STATE.—The term “State” means each of the several States of the ${nation}.` },
     { k: 'para', n: '(3)', t: `COUNTY.—The term “county” means a county, parish or like division of a State.` });
   clauses.forEach((c) => {
+    const am = AMD.isAmendClause(c); if (am) c = AMD.clauseText(c);   // a section put in by amendment is printed as one
     const m = c.match(/^section\s+(\d+)\s*[:.—-]\s*/i), body = m ? c.slice(m[0].length) : c;
     if (m) { const want = +m[1]; while (n < want) sec('Reserved', '[Reserved.]'); }
-    sec(heading(body), enact(body, wantDef ? 'the Secretary' : officer).replace(/^the Secretary/, 'The Secretary'));
+    sec(heading(body) + (am ? ' (added by amendment)' : ''), enact(body, wantDef ? 'the Secretary' : officer).replace(/^the Secretary/, 'The Secretary'));
   });
   for (const f of fiscSections(G, b)) sec(f.head, f.t);
   sec('Reports', `Not later than 90 days after the date of enactment of this Act, and annually thereafter, the Secretary shall report to the ${b.stateLeg ? 'General Assembly' : 'Congress'} on the carrying out of each section of this Act.`);
   sec('Administration', `The Secretary shall prescribe such regulations as are necessary to carry out this Act. The Comptroller of the Treasury may audit any account kept under this Act and shall report any irregularity to the ${b.stateLeg ? 'General Assembly' : 'Congress'}.`);
-  if (b.cost != null) sec('Authorization of appropriations', `There are authorized to be appropriated such sums as may be necessary to carry out this Act, not to exceed ${b.cost} in any fiscal year, to remain available until expended.`);
+  if (b.cost != null) sec('Authorization of appropriations', `There are authorized to be appropriated such sums as may be necessary to carry out this Act, not to exceed ${typeof b.cost === 'number' ? '\u0192' + Math.abs(Math.round(b.cost)).toLocaleString('en-US') : b.cost} in any fiscal year, to remain available until expended.`);
   else sec('Authorization of appropriations', `There are authorized to be appropriated such sums as may be necessary to carry out this Act, to remain available until expended.`);
   sec('Severability', `If any provision of this Act, or its application to any person or circumstance, is held invalid, the remainder of this Act, and the application of the provision to other persons or circumstances, shall not be affected.`);
   sec('Effective date', `This Act shall take effect on the date of its enactment${crown ? ', the Sovereign’s assent having been given' : ''}.`);
@@ -121,6 +124,8 @@ export function billDoc(G, b, opt = {}) {
     else if (x.k === 'attest') doc.append(el('div', { style: { whiteSpace: 'pre-line', marginTop: '28px', fontSize: '13px', textAlign: 'right', opacity: '.85' } }, x.t));
   }
   // the clerk's note pinned to the back: what it does, who it reaches, what it costs, and the case each side makes
+  // a bill from before the lawbook has its papers read from its kind (the view keeps the bill itself underneath)
+  if (!b.args && G?.career) { try { const v = argsOf(G.career, b); if (v?.args) b = v; } catch (e) { /* the text stands without the note */ } }
   if (b.args) {
     const note = el('div', { style: { marginTop: '22px', padding: '12px 14px', borderTop: '1px dashed currentColor', fontFamily: 'var(--sans, system-ui)', fontSize: '13px', lineHeight: '1.5' } });
     const row = (k, v) => v ? note.append(el('div', { style: { margin: '3px 0' } }, el('b', null, k + ' '), v)) : null;
@@ -133,6 +138,8 @@ export function billDoc(G, b, opt = {}) {
     row('The case for it:', b.args.pro[0]);
     row('The case against:', b.args.con[0]);
     row('What the waverers want:', b.args.ask.join('; '));
+    // what has been done to it since it was introduced, by whom
+    { const ch = AMD.changesOf(b); if (ch.adopted.length || ch.refused.length || ch.older) { row('Amendments:', AMD.summary(ch)); for (const a of [...ch.adopted, ...ch.refused]) note.append(el('div', { style: { margin: '2px 0 2px 14px' } }, '\u00b7 ' + AMD.lineOf(a))); } }
     doc.append(note);
   }
   return doc;
