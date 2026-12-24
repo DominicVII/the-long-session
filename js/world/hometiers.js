@@ -8,7 +8,6 @@
 // refreshHomeTier(G) swaps the tier's group (G._homeTierGroup) whenever the tier changes: on load, and on every move.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildCharacter, characterMaterial } from '../actors/rig.js';
 
 const Y0 = 0.15, X0 = 220, X1 = 242, Z0 = -42, Z1 = -20;
 const FZ = Z1 + 0.6;            // the outer face of the front wall (-19.4)
@@ -57,11 +56,10 @@ class Kit {
   }
 }
 
-// a real rigged human character (matching the player and every named NPC) for household staff and landlady
+// record visual look for a real animated G.cast NPC spawned in refreshHomeTier (same character system as every citizen)
 function figure(K, x, z, ry, { coat = 0x1b1b22, legs = 0x141418, skin = 0xd9b08c, hair = 0x3a2a1e, apron = null, cap = null, hat = null } = {}) {
   const fem = !!(apron || cap);
   const seed = Math.abs(Math.round(x * 37 + z * 19)) % 9000 + 301;
-  // full 25-slot look array: skin, suit, shirt, hair, height, build, fem, style, glasses, eye, beard, wear...
   const look = [
     skin, coat, apron ? 0xf2efe8 : 0xeae8e0, hair,
     fem ? 1.66 : 1.78, fem ? 0.96 : 1.02, fem ? 1 : 0, fem ? 2 : 1,
@@ -69,12 +67,8 @@ function figure(K, x, z, ry, { coat = 0x1b1b22, legs = 0x141418, skin = 0xd9b08c
     1, 1, 1, 1, 1, 1, 0.58, fem ? 1 : 0, legs, 0,
     hat ? 2 : 0, hat ? 0x261d14 : null, hat || null
   ];
-  const mat = K.own_(characterMaterial());
-  const rig = buildCharacter(look, { detail: 0, seed, tie: fem ? 0x23232c : 0x18181f, material: mat });
-  rig.root.position.set(x, Y0, z);
-  rig.root.rotation.y = ry;
-  K.group.add(rig.root);
-  return rig.root;
+  (K.figLooks ||= []).push({ x, z, ry, seed, look, tie: fem ? 0x23232c : 0x18181f });
+  return null;
 }
 
 // ------------------------------------------------------------------ shared pieces
@@ -374,6 +368,8 @@ function dispose(G) {
   g.traverse((o) => { if (o.isMesh || o.isPoints) { o.geometry?.dispose?.(); const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) if (m?.userData?.homeTier) { m.map?.dispose?.(); m.dispose(); } } if (o.isLight) o.dispose?.(); });
   for (const c of G._homeTierCols || []) c.on = false;
   G._homeTierCols = []; G._homeTierGroup = null;
+  for (const n of G._homeTierNpcs || []) { try { G.cast?.remove?.(n); } catch {} }
+  G._homeTierNpcs = [];
   const D = G.director; if (D?.spots) D.spots = D.spots.filter((s) => !s.homeTier);
 }
 export function currentTier(G) { return G.career?.s?.home?.tier || 'canal'; }
@@ -388,7 +384,40 @@ export function refreshHomeTier(G, tier) {
   G.scene.add(K.group); G._homeTierGroup = K.group; G._homeTierCols = K.cols; G._homeTierBuilt = t;
   const D = G.director;
   G._homeTierStaff = K.staff;
-  if (D?.spots) for (const s of K.staff) D.spots.push({ kind: 'homegood', id: 'staff:' + s.id, x: s.x, y: Y0 + 1, z: s.z, r: s.r, room: s.room, label: 'Speak with ' + s.name + ', ' + s.role.toLowerCase(), homeTier: true });
+  G._homeTierNpcs = [];
+  const figs = K.figLooks || [];
+  for (let i = 0; i < K.staff.length; i++) {
+    const st = K.staff[i];
+    const fg = figs.find((f) => Math.hypot(f.x - st.x, f.z - st.z) < 0.5) || figs[i];
+    if (G.cast?.spawn) {
+      const n = G.cast.spawn({
+        id: 'home:staff:' + st.id,
+        name: st.name,
+        title: st.role,
+        role: 'public',
+        seed: fg?.seed ?? (5100 + i * 37),
+        look: fg?.look || null,
+        tie: fg?.tie ?? 0x18181f,
+        party: 'IND',
+        x: st.x,
+        y: Y0,
+        z: st.z
+      });
+      if (n) {
+        const goal = { type: 'spot', key: 'home:staff:' + st.id, x: st.x, y: Y0, z: st.z, yaw: fg?.ry ?? 0 };
+        n.homeGoal = goal;
+        try { n.placeAt?.(goal); } catch {}
+        n.doing = st.role.toLowerCase();
+        if (st.lines?.length) {
+          n.p = n.p || { name: st.name, role: st.role, kind: 'public' };
+          n.p.lines = { ...(n.p.lines || {}), bio: st.lines[0], homeStaff: st.lines };
+        }
+        G._homeTierNpcs.push(n);
+      }
+    } else if (D?.spots) {
+      D.spots.push({ kind: 'homegood', id: 'staff:' + st.id, x: st.x, y: Y0 + 1, z: st.z, r: st.r, room: st.room, label: 'Speak with ' + st.name + ', ' + st.role.toLowerCase(), homeTier: true });
+    }
+  }
   return K.group;
 }
 // talking to the household staff (and the landlady), through the household goods prompt
