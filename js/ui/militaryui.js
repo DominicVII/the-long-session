@@ -1,0 +1,75 @@
+// The service ledger: your record, the day's watch bill, the Watch Commander's log and the roll by track.
+import { el } from '../util.js';
+import { rackView, RIBBONS } from '../game/ribbons.js';
+import * as M from '../game/military.js';
+
+const GOLD = 'var(--gold)';
+const head = (t) => el('h3', { style: { margin: '14px 0 4px', color: GOLD, fontSize: '14px', letterSpacing: '.06em', textTransform: 'uppercase' } }, t);
+const row = (k, v) => el('div', { style: { display: 'flex', justifyContent: 'space-between', gap: '12px', fontSize: '13px', padding: '1px 0' } }, el('span', { style: { opacity: 0.75 } }, k), el('span', { style: { textAlign: 'right' } }, v));
+const note = (t) => el('div', { class: 'm', style: { fontSize: '12px' } }, t);
+const table = (cols, rows, mark = -1) => el('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: '12px', lineHeight: '1.35' } },
+  el('tr', null, ...cols.map((c) => el('th', { style: { textAlign: 'left', borderBottom: '1px solid rgba(255,255,255,.3)', padding: '2px 6px 2px 0', color: GOLD } }, c))),
+  ...rows.map((r, i) => el('tr', { style: i === mark ? { background: 'rgba(212,175,71,.2)' } : {} }, ...r.map((c) => el('td', { style: { padding: '2px 6px 2px 0', borderBottom: '1px solid rgba(255,255,255,.08)', verticalAlign: 'top' } }, c)))));
+const short = (name) => name || '\u2014';
+const uniformWords = (p) => { const u = M.uniformSpec(p); return u.track === 'off' ? (p.svc === 'navy' ? 'Officer dress blues' : 'Officer army dress') + ', shoulder boards' : (p.svc === 'navy' ? 'Enlisted jumper' : 'Enlisted olive service dress') + (u.chevrons ? ', ' + u.chevrons + ' chevron' + (u.chevrons > 1 ? 's' : '') + (u.rockers ? ' and ' + u.rockers + ' rocker' + (u.rockers > 1 ? 's' : '') : '') : ', no stripes yet'); };
+const trackName = (p) => (p.track === 'off' ? 'Commissioned officer' : 'Enlisted');
+
+function record(G) {
+  const st = M.militaryOf(G), p = st.you, day = G.career.s.day, out = [head('Your service record')];
+  if (!p) {
+    out.push(note('You are not on the books. Enlist at the Command Post by the Military College gate or the Quarterdeck by the Naval Academy gate.'));
+  } else {
+    const n = M.nextStep(p, day);
+    out.push(row('Name and rank', M.titled(p)), row('Service, track, pay grade', M.SERVICE[p.svc].name + ' \u00b7 ' + trackName(p) + ' \u00b7 ' + M.payGrade(p)), row('Uniform', uniformWords(p)),
+      row('Days of service / in grade', (day - p.joined) + ' / ' + (day - p.since)), row('Watches: stood / clean / commanded', p.watches + ' / ' + p.clean + ' / ' + p.wc), row('Duties you are qualified for', M.dutiesOf(p).map((k) => M.postName(k, p.svc)).join(', ')),
+      row('Next step', !n.g ? 'Top of the track' : n.ok ? n.rank + ' is due' : n.rank + ': ' + n.need.join(', ')));
+    if (p.ribbons.length) out.push(rackView(p.ribbons.map((r) => r.k)), ...p.ribbons.map((r) => note(RIBBONS[r.k].t + ': ' + r.why)));
+    out.push(...p.commend.map((c) => note('Day ' + c.d + ': ' + c.t)), ...p.hist.slice(0, 6).map((h) => row('Day ' + h.d, h.t)));
+  }
+  for (const c of M.commissionPaths(G)) out.push(note('Open to you: ' + c.t.toLowerCase() + ' (at the ' + (c.svc === 'navy' ? 'Quarterdeck' : 'Command Post') + ').'));
+  return out;
+}
+function billBlock(G, svc) {
+  const day = G.career.s.day, now = M.curAbs(G);
+  const rows = M.WATCHES.map((w, i) => { const b = M.billFor(G, svc, M.absWatch(day, i)); return [w.name.replace(' Watch', '') + ' ' + M.fmtClock(w.from), short(b.wc && M.rankOf(b.wc) + ' ' + b.wc.n), short(b.ood?.n), short(b.sow?.n), b.sen.map((p) => p.n).join(', ')]; });
+  return [head(M.SERVICE[svc].name + ' watch bill \u00b7 day ' + day), table(['Watch', 'Watch Commander', M.postName('ood', svc), M.postName('sow', svc), 'Sentries'], rows, M.watchOfAbs(now))];
+}
+function logBlock(G, svc) {
+  const L = M.militaryOf(G).log.filter((e) => e.st === svc).slice(0, 8);
+  return [head('Watch Commander\u2019s log'), table(['Day, watch', 'Commander', 'Relieved', 'Entry', 'Signed'], L.map((e) => ['D' + e.d + ' ' + M.WATCHES[e.w].name.replace(' Watch', ''), short(e.wc), short(e.from), (e.inc.length ? e.inc.map((k) => M.INCIDENT[k].t).join('; ') + ': ' : '') + e.act, e.signed ? (e.insp ? 'signed, posts inspected' : 'signed, no rounds') : 'UNSIGNED']))];
+}
+function rollBlock(G, svc) {
+  const L = M.station(G, svc).slice().sort((a, b) => b.g - a.g || (a.n < b.n ? -1 : 1)), out = [];
+  for (const [track, t] of [['off', 'Commissioned officers'], ['enl', 'Enlisted']]) {
+    const P = L.filter((p) => p.track === track);
+    out.push(head(M.SERVICE[svc].name + ' \u00b7 ' + t + ' (' + P.length + ')'), table(['Grade', 'Rank and name', 'Watches', 'Commanded', 'Ribbons'], P.map((p) => [M.payGrade(p), M.titled(p), String(p.watches), String(p.wc), p.ribbons.length ? rackView(p.ribbons.map((r) => r.k), 8) : '\u2014'])));
+  }
+  return out;
+}
+function academyBlock(G, svc) {
+  const A = G.career.s.acadService, acad = M.SERVICE[svc].school;
+  if (!A?.students) return [];
+  const on = A.students.filter((x) => x.acad === acad && x.status === 'student').length, gone = A.students.filter((x) => x.acad === acad && x.commissioned).length;
+  return [head('The academy'), row(svc === 'navy' ? 'Naval Academy' : 'Military College', on + ' on the roll \u00b7 ' + gone + ' passed out and commissioned')];
+}
+
+export function ledgerBlock(G, svc, redraw) {
+  M.advance(G);
+  const s = svc || M.militaryOf(G).you?.svc || 'army';
+  const tabs = el('div', { class: 'acts' }, ...['army', 'navy'].map((k) => el('button', { class: 'btn small' + (k === s ? ' primary' : ''), onclick: () => redraw?.(k) }, M.SERVICE[k].name)));
+  // two columns where there is room (your record, the bill and the log), one on a phone
+  const col = (...kids) => el('div', { style: { minWidth: '0' } }, ...kids);
+  return [tabs, el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(420px, 100%), 1fr))', gap: '0 22px' } }, col(...record(G), ...academyBlock(G, s)), col(...billBlock(G, s), ...logBlock(G, s))), ...rollBlock(G, s)];
+}
+export function mountService(G, host, svc) {
+  const draw = (k) => { try { host.replaceChildren(...ledgerBlock(G, k, draw)); } catch (e) { console.warn('military', e); } };
+  draw(svc);
+}
+export function openLedger(G, svc) {
+  return G.ui.sheet((doc, done) => {
+    const body = el('div', { 'data-military-ledger': '1' });
+    mountService(G, body, svc);
+    Object.assign(doc.style, { maxWidth: '1000px', width: '96vw' });
+    doc.append(el('div', { class: 'm' }, 'Military Service, Watch Bill and Watch Log'), body, el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => done(null) }, 'Close the ledger')));
+  });
+}

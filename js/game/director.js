@@ -150,6 +150,10 @@ export class Director {
     if (sp.kind === 'hospx') return 'Go back out to the street';
     if (sp.kind === 'hospdesk') return 'Reception: see a doctor';
     if (sp.kind === 'hospledger') return 'Read the hospital and medical school ledger';
+    if (sp.kind === 'cpost') return `Go in: ${sp.label}`;
+    if (sp.kind === 'cpx') return 'Go back out';
+    if (sp.kind === 'cpdesk') return 'The watch desk: enlist, stand watch, the log';
+    if (sp.kind === 'cpboard') return 'Read the watch bill and the service ledger';
     if (sp.kind === 'station') return `${sp.label}: the timetable`;
     if (sp.kind === 'stadium') return `${sp.label}: what is on`;
     if (sp.kind === 'cinema') return `Go into ${sp.label}`;
@@ -231,6 +235,10 @@ export class Director {
       case 'hospx': return import('../world/hospital.js').then((m) => m.exitHospital(G));
       case 'hospdesk': return import('../world/hospital.js').then((m) => m.deskScene(G));
       case 'hospledger': return import('../world/hospital.js').then((m) => m.ledgerScene(G));
+      case 'cpost': return import('../world/commandpost.js').then((m) => m.enterPost(G, sp));
+      case 'cpx': return import('../world/commandpost.js').then((m) => m.exitPost(G));
+      case 'cpdesk': return import('../world/commandpost.js').then((m) => m.deskScene(G));
+      case 'cpboard': return import('../world/commandpost.js').then((m) => m.ledgerScene(G));
       case 'station': return import('./cities.js').then((m) => m.stationScene(G, sp));
       case 'stadium': return import('./rallies.js').then((m) => m.stadiumScene(G, sp));
       case 'hostground': return import('./broadcast.js').then((m) => m.hostGroundScene(G, sp));

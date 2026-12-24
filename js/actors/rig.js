@@ -35,7 +35,7 @@ export function judicialRobeLook(look, chief, sen = 1) {
 export function unpackLook(a) {
   if (!a) a = [];
 // women wear women's dress (blouse and skirt), men wear men's (a suit); never mixed
-  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: ((a[29] >= 1 && a[29] <= 4) || a[29] === 7 || a[29] === 8) ? 'suit_tie' : a[29] === 9 ? 'shirt_sleeves' : a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null, uniform: a[29] || 0, instPin: a[30] || 0, eggs: !!a[31], ribbons: Array.isArray(a[32]) && a[32].length ? a[32] : null, svc: a[33] | 0, robeSen: a[34] | 0, bare: !!a[35] };
+  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: ((a[29] >= 1 && a[29] <= 4) || a[29] === 7 || a[29] === 8) ? 'suit_tie' : a[29] === 9 ? 'shirt_sleeves' : a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null, uniform: a[29] || 0, instPin: a[30] || 0, eggs: !!a[31], ribbons: Array.isArray(a[32]) && a[32].length ? a[32] : null, svc: a[33] | 0, robeSen: a[34] | 0, bare: !!a[35], record: !!a[36] };
 }
 
 // A name and a body that agree. The world's first names, by whom they usually belong to; a name in neither list
@@ -1407,7 +1407,8 @@ export function characterGeometry(lookArr, opts = {}) {
     }
     // the ribbon rack on the wearer's left breast: rows of three, the colours of service earned (the College's full dress
     // wears the cadet's own rack, drawn with the service dress above; the drill blouse wears none)
-    if (D < 2 && U !== 7 && U !== 8 && !cadetU) {
+    // look[36]: dressed from a service record (game/military.js), so only the ribbons it holds (look[32]) and no medals
+    if (D < 2 && U !== 7 && U !== 8 && !cadetU && !L.record) {
       const RIB = [0xb8343a, 0x1f3a7a, 0xd8b84a, 0x2e7a46, 0xe8e2d0, 0x6a3a8a, 0xd07a2a, 0x2a6a7a, 0x8a1c3c];
       const rows = eggs ? 4 : U === 3 ? 2 : 3, rw = 0.0105, rh = 0.0085;
       m.cls = 0;
@@ -1432,7 +1433,7 @@ export function characterGeometry(lookArr, opts = {}) {
         }
       }
       // Full Dress Regalia: suspended full-size medals below the ribbon rack, eight-pointed breast star, golden braided aiguillette, and ceremonial sword belt
-      if (((U === 1 || U === 2) && !cadetU) || eggs) {
+      if ((((U === 1 || U === 2) && !cadetU) || eggs) && !L.record) {
         const medCols = [0x9e1b2a, 0x163878, 0xc99c2e, 0x1d6840, 0x6a1e5c];
         const mCount = eggs ? 5 : 4, my0 = 1.372 - rows * (rh + 0.0012) - 0.012;
         for (let k = 0; k < mCount; k++) {

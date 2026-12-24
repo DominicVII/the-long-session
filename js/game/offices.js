@@ -218,7 +218,10 @@ export function appoint(G, a) {
   const s = G.career.s; (s.exOffice = s.exOffice || []).find((x) => x.name === seat.name && x.title === a.role) || s.exOffice.push({ name: seat.name, id: seat.id, title: a.role, until: a.day, how: `Replaced by ${m.name}, confirmed by the Senate`, lostTo: m.name });
   if (!cast) return;
   const old = cast.byId.get(seat.id), nn = cast.byId.get(m.id);
-  if (old && nn) { nn.role = 'cabinet'; nn.title = a.role; nn.homeGoal = old.homeGoal; nn.voteGoal = nn.afterGoal = null; cast.remove(old); nn.setGoal?.(old.homeGoal); cast.lastMin = -1; }
+  // JAP-60: the appointee takes the office's true role (a Vice President stays a senator of the Senate, a Justice a justice), not always 'cabinet'
+  const trueRole = /Justice/i.test(a.role || '') ? 'justice' : /Vice President|Vice Sovereign|Deputy to the Sovereign|Senator/i.test(a.role || '') ? 'senator' : (old?.role && old.role !== 'staff' ? old.role : 'cabinet');
+  if (old && nn) { nn.role = trueRole; nn.title = a.role; if (nn.p) nn.p.role = a.role; nn.homeGoal = old.homeGoal; nn.voteGoal = nn.afterGoal = null; cast.remove(old); nn.setGoal?.(old.homeGoal); nn.where?.(); cast.lastMin = -1; }
+  else if (!old && nn) { nn.role = trueRole; nn.title = a.role; if (nn.p) nn.p.role = a.role; nn.voteGoal = nn.afterGoal = null; cast.lastMin = -1; }
   else if (old) { old.p = m; old.name = m.name; old.title = a.role; if (m.look) old.look = m.look.slice(); if (old.rig) { cast.scene.remove(old.rig.mesh); for (const g of old.geos) g?.dispose?.(); old.geos = [null, null, null]; old.rig = null; old.anim = null; old.lvl = -1; old.shown = false; } }
 }
 

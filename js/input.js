@@ -35,7 +35,7 @@ export class Input {
     window.addEventListener('pointermove', (e) => { if (!drag || e.pointerId !== drag.id) return; this.look.x += (e.clientX - drag.x) * drag.kx * this.sens; this.look.y += (e.clientY - drag.y) * drag.ky * this.sens * (this.invertY ? -1 : 1); drag.x = e.clientX; drag.y = e.clientY; });
     const undrag = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
     window.addEventListener('pointerup', undrag); window.addEventListener('pointercancel', undrag);
-    canvas.addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); e.preventDefault(); }, { passive: false });
+    canvas.addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); const t = e.target; if (t && t.closest && t.closest('#sheet,#phone,#menu,#boot')) return; e.preventDefault(); }, { passive: false });   // JAP-60: never block the wheel over a sheet, menu, phone or the start screen
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; });
     canvas.addEventListener('mousedown', (e) => { if (e.button === 0 && this.locked) this.edge.add('Mouse0'); });   // the left button does what E and A do, once the mouse is in the game
     window.addEventListener('gamepadconnected', () => { this.lastDevice = 'pad'; });

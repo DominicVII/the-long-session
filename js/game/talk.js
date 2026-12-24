@@ -84,7 +84,7 @@ async function converse(G, n) {
   let line = met ? `${met} ${PE.opener(n.realm, G.address || 'sir')}` : (feel && feel.attend < -0.2 && inner ? `(${inner}.) ` : '').replace(/\.\.\) /, '.) ') + (back || greeting(G, n));
   if (G.inShop) { try { const SI = await import('../world/shopinterior.js'); const sl = SI.shopTalkLine(G, n); if (sl) line = sl; const cx = SI.shopTalkCtx(G, n); if (cx) n._ctx = n._ctx || cx; } catch (e) { } }
   if (n.pit) { line = n.pit.line(); n._ctx = n._ctx || n.pit.ctx(); }   // a trader in the Grain Exchange pit
-  if (n.hosp) { line = n.hosp.line(); n._ctx = n._ctx || n.hosp.ctx(); }   // staff and patients on a hospital ward
+  if (n.hosp || n.mil) { const d = n.hosp || n.mil; line = d.line(); n._ctx = n._ctx || d.ctx(); }   // staff and patients on a hospital ward; a watch on duty
   // how they meet you this minute: their body, their mood, what is between you, and sometimes a question of their own
   if (!met && !n.realm) { try { const al = AL.greet(G, n); if (al) line = line + ' ' + al; } catch (e) { } }
   const ps = PS.open(G, n); if (ps.pre) line = line + ' ' + ps.pre; let testQ = ps.test; if (testQ) line += ' ' + testQ; let recs = null;
@@ -115,6 +115,7 @@ async function converse(G, n) {
     if (G.inShop) { try { const SI = await import('../world/shopinterior.js'); for (const c of SI.shopTalkChoices(G, n)) ch.push(c); } catch (e) { } }
     if (n.pit) ch.push(...n.pit.choices());
     if (n.hosp) ch.push(...n.hosp.choices());
+    if (n.mil) ch.push(...n.mil.choices());
     try { for (const c of GEO.envoyChoices(G, n)) ch.push(c); } catch (e) { }   // an envoy: how their country stands, and direct diplomacy
     try { const OS = await import('./officestaff.js'); for (const c of OS.staffChoices(G, n)) ch.push(c); } catch (e) { }
     ch.push({ t: 'Where are you from?', k: 'origin' });
@@ -150,6 +151,7 @@ async function converse(G, n) {
       if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks you: "${tp.q}" Answer in your own voice, two to four sentences. What you would say, from your own life: ${tp.a}`, fb: tp.a }; line = '\u2026'; } else line = speak(n, tp.a); continue; }
     if (k === 'craft') { s.asked['craft:' + (n.id ?? n.name) + ':' + s.day] = 1; youSaid = null; PS.notice(G, n, 'person'); line = speak(n, await CR.teachOne(G, n, ch[i].tk, name, role)); if (n.id != null) C.bumpRel(n.id, 1); continue; }
     if (k === 'answer') { youSaid = `You: ${ch[i].t}`; line = speak(n, PS.testReply(G, n, ch[i].a)); continue; }
+    if (k === 'mil') { youSaid = `You: ${ch[i].t}`; line = speak(n, n.mil.answer(ch[i].q)); continue; }
     if (k === 'hosp') { youSaid = `You: ${ch[i].t}`; line = speak(n, n.hosp.answer(ch[i].q)); continue; }
     if (k === 'pit') { youSaid = `You: ${ch[i].t}`; line = speak(n, n.pit.answer(ch[i].q)); continue; }
     if (k === 'shoptalk') {

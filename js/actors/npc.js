@@ -283,6 +283,7 @@ class NPC {
       else if (k.speaker && k.speaker.shown) { ctx.look = this.lookV.copy(k.speaker.head); }
     }
     // on the air: the panel at the news desk looks at whoever has the floor, and whoever has it moves their mouth
+    if (this.lookAt) ctx.look = this.lookV.copy(this.lookAt);   // JAP-60: a floor speaker turns toward the Chair
     if (this.onAir) {
       const a = this.onAir; if (a.look) ctx.look = this.lookV.copy(a.look); else if (a.lens) ctx.look = this.lookV.copy(C.camPos);
       if (a.talk > 0) { a.talk -= dt; ctx.talk = 1; this.mouthT += dt; ctx.mouth = Math.max(0, Math.sin(this.mouthT * 12) * Math.sin(this.mouthT * 3.1)) * 0.85; }
