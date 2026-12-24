@@ -666,7 +666,7 @@ async function boot() {
   ui.freeTalk = async (o, text) => {
     const n = byName(o.name) || { id: null, name: o.name, p: { name: o.name, lines: {} } }; const LT = G.livetalk;
     n.speak?.(4); G.career.note(`Said to ${o.name}: \u201c${text.slice(0, 120)}\u201d`);
-    try { const r = LT?.up ? await LT.reply(n, text, (t) => ui.setLine(t)) : null; if (r?.text) { n.speak?.(Math.min(6, 1 + r.text.length * 0.03)); return r.text; } } catch (e) { /* */ }
+    try { const r = LT?.up ? await LT.reply(n, text, (t) => ui.setLine(t), o.line) : null; if (r?.text) { n.speak?.(Math.min(6, 1 + r.text.length * 0.03)); return r.text; } } catch (e) { /* */ }
     try { return LT?.offline(n, text) || 'I hear you.'; } catch (e) { return 'I hear you. Let us finish this first.'; }
   };
   import('./game/chatter.js').then((m) => m.startChatter(G)).catch((e) => console.warn(e));
@@ -704,9 +704,9 @@ async function boot() {
       for (let k = 0; k < 12; k++) {
         const r = await say0(cur);
         if (!r || typeof r !== 'object') return r;
-        const LT = G.livetalk; who._ctx = `${o.role ? o.role + '. ' : ''}You are in the middle of a working meeting with ${G.seed.you.name} (${G.address}). You had just said: "${String(o.line || '').slice(0, 400)}" This is work: answer as your office requires, on the business you were discussing and what was just put to you, with facts, a recommendation or an objection. Do not drift into small talk, pleasantries or your own life.`;
+        const LT = G.livetalk; who._ctx = `${o.role ? o.role + '. ' : ''}You are in the middle of a working meeting with ${G.seed.you.name} (${G.address}). You had just said: "${String(cur.line || '').slice(0, 400)}" This is work: answer as your office requires, on the business you were discussing and what was just put to you, with facts, a recommendation or an objection. Do not drift into small talk, pleasantries or your own life.`;
         say0({ name: o.name, role: o.role, you: `You: ${r.text}`, line: '\u2026', choices: [{ t: 'Stop waiting' }] }).then(() => LT?.abort?.());
-        const a = LT ? ((await LT.reply(who, r.text, (t) => G.ui.setLine(t))) || { text: LT.offline(who, r.text) }) : { text: 'Let us keep to the matter in hand.' };
+        const a = LT ? ((await LT.reply(who, r.text, (t) => G.ui.setLine(t), cur.line)) || { text: LT.offline(who, r.text) }) : { text: 'Let us keep to the matter in hand.' };
         who._ctx = null; try { who.speak?.(Math.min(5, 0.8 + a.text.length * 0.02)); G.voices?.say(who, a.text); } catch (e) { }
         cur = { ...o, you: `You: ${r.text}`, line: a.text, note: a.live ? `Live \u00b7 ${LT.model}` : 'Answered from the record, not live.', ask: 'Or say something in your own words\u2026' };
       }
@@ -728,6 +728,7 @@ async function boot() {
   import('./game/party.js').then((m) => { G.party = m; try { m.startParties(G); } catch (e) { console.warn('parties', e); } }).catch((e) => console.warn(e));
   import('./game/advisors.js').then((m) => { G.advisors = m; try { m.startAdvisors(G); } catch (e) { console.warn('advisors', e); } }).catch((e) => console.warn(e));
   import('./game/folk.js').then((m) => { G.folk = m; try { m.startFolk(G); } catch (e) { console.warn('folk', e); } }).catch((e) => console.warn(e));
+  import('./game/pulse.js').then((m) => m.startPulse(G)).catch((e) => console.warn('pulse', e));
   import('./game/pong.js').then((m) => { G.league = m; try { m.startLeague(G); } catch (e) { console.warn('league', e); } }).catch((e) => console.warn(e));
   import('./game/ties.js').then((m) => { G.ties = m; setTimeout(() => { try { m.startTies(G); } catch (e) { console.warn('ties', e); } }, 1500); }).catch((e) => console.warn(e));
   bus.on('newday', () => { if (!car.driving) car.place(city.carHome.x, city.carHome.y, city.carHome.z, city.carHome.yaw); clock.speed = 1; props.tidy(); saver.save('morning'); });

@@ -294,6 +294,7 @@ export async function waresScene(G, sp) {
       if (kind === 'tonic') { s.tired = Math.max(0, (s.tired || 0) - 0.15); }
       (s.bought ||= []).unshift({ d: s.day, t: it.t, where: visit.name, p: it.p }); if (s.bought.length > 40) s.bought.length = 40;
       if (kind === 'book') { (s.shelf ||= []).unshift({ d: s.day, t: it.t, from: visit.name }); }
+      if (kind === 'wear' && it.k !== 'cut' && it.k !== 'shave') { const W = (s.wardrobe ||= { wear: [], suit: [], shirt: [], tie: [] }); (W.bought ||= []).unshift({ d: s.day, k: it.k, t: it.t, where: visit.name }); if (W.bought.length > 40) W.bought.length = 40; G.career.log(`${it.t} from ${titleCase(visit.name)} is in your wardrobe at home.`, 'town'); }
       G.career.log(`Bought ${it.t.replace(/^(A|An) /, 'a ').toLowerCase()} at ${titleCase(visit.name)}, ƒ${it.p} (${it.word}).`, 'town');
       line = `${keeper} wraps it in brown paper and takes your ƒ${it.p}. ${it.word === 'dear' ? '“I know. It came in dear.”' : it.word === 'cheap' ? '“You caught it on a good day.”' : '“Thank you kindly.”'}${kind === 'food' ? ' It goes in the larder at home.' : kind === 'eat' ? ' You eat it standing.' : kind === 'book' ? ' It will go on the shelf at home.' : ''}`;
     }
@@ -301,6 +302,9 @@ export async function waresScene(G, sp) {
 }
 export async function counterScene(G) {
   if (!visit) return;
+  // every trade opens its own counter (the bank and the general store keep the town counter)
+  const key = { grocer: 'grocer', butcher: 'grocer', bakery: 'bakery', cafe: 'cafe', barber: 'barber', cloth: 'tailor', chemist: 'apothecary', hardware: 'iron', books: 'courier' }[visit.S?.kind];
+  if (key) { const SH = await import('../game/shops.js'); await SH.storeScene(G, { key, label: visit.name, town: visit.town }); return; }
   const C = await import('../game/cities.js');
   await C.townShopScene(G, { ...visit.sp, name: visit.name, state: visit.town });
 }
