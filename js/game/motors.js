@@ -342,6 +342,8 @@ export async function taxiDestinations(G) {
   add('The Capitol (the East Plaza)', 92, 0, 'landmark');
   add('Esopus Main Street', 980, -12, 'district');
   const cg = G.city?.college?.gate; if (cg) add('The Military College', cg.x, cg.z + 4, 'landmark');
+  add("The Commander-in-Chief's Office (Military College)", 652.6, -151, 'landmark');
+  if (G.city?.navalOfficeDoor) add("The Supreme Admiral's Office (Naval Academy)", G.city.navalOfficeDoor.x, G.city.navalOfficeDoor.z, 'landmark');
   const nv = G.city?.naval; if (nv) { const q = nv.gate || nv.entry || nv; if (Number.isFinite(q?.x)) add('The Naval Academy', q.x, q.z, 'landmark'); }
   else { const nr = (G.B?.rooms || []).find((r) => /naval/i.test(r.name || '')); if (nr) add('The Naval Academy', (nr.x0 + nr.x1) / 2, nr.z0 - 3, 'landmark'); }
   try { const C = await import('./cities.js'); for (const c of C.builtCities?.() || []) { const list = Array.isArray(c) ? c : [...(c.values?.() || [])]; for (const cc of list) if (cc?.statehouse) add(cc.statehouse.label || 'The State House of ' + cc.n, cc.statehouse.x, cc.statehouse.z, 'statehouse'); } } catch (e) { }

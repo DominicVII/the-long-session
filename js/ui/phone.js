@@ -559,9 +559,17 @@ export class Phone {
       ['Ride home to the Residence', 'the Residence', { x: 229, y: 0.15, z: -12.5, yaw: Math.PI }, G.city.carHome],
       ['Ride to the Cannon Building', 'the Cannon Building', { x: 1, y: 0.15, z: 137.5, yaw: 0 }, { x: 14, y: 0.2, z: 130.5, yaw: Math.PI / 2 }],
       ['Ride to the Military Academy', 'the Military College gate', { x: 615, y: 0.15, z: -51.5, yaw: Math.PI }, { x: 618.2, y: 0.2, z: -44.0, yaw: Math.PI }],
+      ['Ride straight to the Commander-in-Chief\u2019s Office', 'the Commander-in-Chief\u2019s Office (Military College)', { x: 652.6, y: 0.15, z: -151, yaw: Math.PI }, { x: 618.2, y: 0.2, z: -44.0, yaw: Math.PI }, 'co:officeDoor'],
+      ...(G.city?.naval?.gate ? [
+        ['Ride to the Naval Academy', 'the Naval Academy gate', { x: G.city.naval.gate.x, y: 0.15, z: G.city.naval.gate.z + 6, yaw: Math.PI }, { x: G.city.naval.gate.x + 3.2, y: 0.2, z: G.city.naval.gate.z + 12, yaw: Math.PI }],
+        ['Ride straight to the Supreme Admiral\u2019s Office', 'the Supreme Admiral\u2019s Office (Naval Academy)', { x: G.city.navalOfficeDoor?.x ?? G.city.naval.gate.x, y: 0.15, z: G.city.navalOfficeDoor?.z ?? (G.city.naval.gate.z - 60), yaw: Math.PI }, { x: G.city.naval.gate.x + 3.2, y: 0.2, z: G.city.naval.gate.z + 12, yaw: Math.PI }, 'no:door'],
+      ] : []),
       ...(G.city?.stadium?.gate ? [['Ride to the Pong Stadium', 'Kings Bend Ground (Pong Stadium)', { x: G.city.stadium.gate.x + 1.5, y: 0.15, z: G.city.stadium.gate.z, yaw: Math.PI / 2 }, { x: G.city.stadium.gate.x + 4.5, y: 0.2, z: G.city.stadium.gate.z, yaw: Math.PI / 2 }]] : []),
     ];
-    for (const [t, where, to, carAt] of dests) col.append(el('button', { class: 'btn', onclick: () => this.ride(where, to, carAt) }, t, el('div', { style: { fontSize: '12px', color: 'var(--dim)' } }, `Your driver takes you. ${Math.max(6, Math.round(Math.hypot(to.x - pp.x, to.z - pp.z) / 900 * 22))} minutes.`)));
+    for (const [t, where, to, carAt, spotKind] of dests) col.append(el('button', { class: 'btn', onclick: async () => {
+      await this.ride(where, to, carAt);
+      if (spotKind && G.director?.use) { try { await G.director.use({ kind: spotKind }); } catch (e) { console.warn('office ride', e); } }
+    } }, t, el('div', { style: { fontSize: '12px', color: 'var(--dim)' } }, `Your driver takes you. ${Math.max(6, Math.round(Math.hypot(to.x - pp.x, to.z - pp.z) / 900 * 22))} minutes.`)));
     b.append(col);
   }
   async ride(where, to, carAt) {
