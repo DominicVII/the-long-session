@@ -100,8 +100,30 @@ export function makeAthlete(team, player, seed = 1) {
   // collar: ribbed V / crew
   const collar = mesh(new THREE.TorusGeometry(0.085, 0.022, 8, 20), trim, hips, 0, 0.665, 0.005); collar.rotation.x = Math.PI / 2; collar.scale.y = 0.8;
   const neck = mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.1, 12), skin, hips, 0, 0.71, 0);
-  const head = mesh(new THREE.SphereGeometry(0.112, 18, 14), skin, hips, 0, 0.86, 0); head.scale.set(0.92, 1.1, 1);
-  const hr = mesh(new THREE.SphereGeometry(0.118, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), hair, hips, 0, 0.875, -0.012);
+  const headG = new THREE.Group(); headG.position.set(0, 0.86, 0); hips.add(headG);
+  const head = mesh(new THREE.SphereGeometry(0.112, 20, 16), skin, headG, 0, 0, 0); head.scale.set(0.92, 1.1, 1);
+  const hr = mesh(new THREE.SphereGeometry(0.118, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.54), hair, headG, 0, 0.015, -0.012);
+  // real human facial features: eyes (sclera + iris + pupil), eyebrows, nose, lips, ears, and optional stubble/beard
+  const eyeW = new THREE.MeshStandardMaterial({ color: 0xf7f5f0, roughness: 0.25 });
+  const irisM = new THREE.MeshStandardMaterial({ color: [0x2a4d69, 0x3f2a1d, 0x2f5a3a, 0x523b26][(seed + num) % 4], roughness: 0.2 });
+  const pupilM = new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 0.15 });
+  const lipM = new THREE.MeshStandardMaterial({ color: 0x9b5a52, roughness: 0.55 });
+  for (const sx of [-1, 1]) {
+    mesh(new THREE.SphereGeometry(0.016, 10, 8), eyeW, headG, sx * 0.036, 0.018, 0.094).scale.set(1.15, 0.78, 0.6);
+    mesh(new THREE.SphereGeometry(0.009, 8, 8), irisM, headG, sx * 0.036, 0.018, 0.102);
+    mesh(new THREE.SphereGeometry(0.0045, 6, 6), pupilM, headG, sx * 0.036, 0.018, 0.107);
+    const brow = mesh(new THREE.BoxGeometry(0.034, 0.007, 0.012), hair, headG, sx * 0.036, 0.039, 0.098);
+    brow.rotation.z = sx * -0.1;
+    mesh(new THREE.SphereGeometry(0.018, 8, 8), skin, headG, sx * 0.098, 0.005, 0).scale.set(0.45, 1.15, 0.7); // ear
+  }
+  const nose = mesh(new THREE.ConeGeometry(0.013, 0.036, 8), skin, headG, 0, -0.004, 0.108); nose.rotation.x = Math.PI / 2 - 0.18;
+  mesh(new THREE.BoxGeometry(0.036, 0.009, 0.012), lipM, headG, 0, -0.042, 0.098);
+  if ((seed + num) % 3 === 0) {
+    // trimmed beard / jawline
+    const beard = mesh(new THREE.SphereGeometry(0.092, 14, 10, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.45), hair, headG, 0, -0.018, 0.016);
+    beard.scale.set(0.95, 0.92, 0.92);
+  }
+  void hr;
   const arms = [], legs = [];
   for (const sx of [-1, 1]) {
     const sh_ = new THREE.Group(); sh_.position.set(sx * 0.225, 0.6, 0); hips.add(sh_);

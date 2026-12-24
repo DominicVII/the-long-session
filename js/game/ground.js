@@ -51,14 +51,31 @@ function build(G, S) {
   ball.castShadow = true; grp.add(ball);
   const trail = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe6b0, transparent: true, opacity: 0.2, depthWrite: false }), 6);
   trail.frustumCulled = false; grp.add(trail);
-  // the paddles: a board in each side's colour, on a long handle to the player behind it
+  // curved hockey sticks: long tapered shaft from the player's hands down to a taped curved blade along the floor
+  const tapeMat = new THREE.MeshStandardMaterial({ color: 0xf4f1e6, roughness: 0.85 });
+  const shaftMat = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.35, metalness: 0.35 });
   const pads = [0, 1].map((k) => {
     const g = new THREE.Group(), o = k ? 1 : -1;
-    const mat = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.45, emissive: 0x000000, emissiveIntensity: 0.3 });
-    const board = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.46, 1), mat); board.position.y = 0.23 + 0.25; board.castShadow = true; g.add(board);
-    const dx = o * 0.54, dy = 0.5, len = Math.hypot(dx, dy);
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, len, 8), M.woodDark || M.walnut); handle.position.set(o * 0.35, 0.73, 0); handle.rotation.z = Math.atan2(-dx, dy); g.add(handle);
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.16, 8), M.leather || M.black); grip.position.set(o * 0.6, 0.96, 0); grip.rotation.z = handle.rotation.z; g.add(grip);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.4, emissive: 0x000000, emissiveIntensity: 0.28 });
+    // main hockey blade (curved/taped hitting surface) — still scaled on Z by the match paddle reach
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.18, 1.0), mat); board.position.set(0, 0.34, 0); board.castShadow = true; g.add(board);
+    // white athletic tape bands wrapped along the hockey blade
+    for (const tz of [-0.36, -0.18, 0, 0.18, 0.36]) {
+      const tp = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.186, 0.07), tapeMat); tp.position.set(0, 0.34, tz); g.add(tp);
+    }
+    // curved toe tip on the hockey blade
+    const toe = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.17, 0.18), tapeMat); toe.position.set(-o * 0.04, 0.34, 0.54); toe.rotation.y = o * 0.32; g.add(toe);
+    // heel hosel + long angled carbon/ash hockey stick shaft up to the player's hands
+    const dx = o * 0.72, dy = 1.08, len = Math.hypot(dx, dy);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.042, len, 0.028), shaftMat);
+    handle.position.set(o * 0.36, 0.36 + dy / 2, -0.44);
+    handle.rotation.z = Math.atan2(-dx, dy);
+    handle.castShadow = true; g.add(handle);
+    // team-color accent stripe on the shaft + taped top grip
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.28, 0.032), mat);
+    stripe.position.set(o * 0.38, 0.92, -0.44); stripe.rotation.z = handle.rotation.z; g.add(stripe);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.22, 0.036), tapeMat);
+    grip.position.set(o * 0.66, 1.38, -0.44); grip.rotation.z = handle.rotation.z; g.add(grip);
     grp.add(g); return { g, board, mat };
   });
   // the board above the south wall, facing the north stand: the sides, the score, the players, what is on

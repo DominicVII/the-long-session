@@ -420,7 +420,21 @@ export class Phone {
   app_ballot(b) { import('../game/folk.js').then((m) => m.ballotView(this.G, b, () => this.render())); }
   app_bets(b) { import('../game/betting.js').then((m) => m.bettingView(this.G, b, () => this.render())); }
   app_taxi(b) { import('../game/taxi.js').then((m) => m.taxiView(this.G, b, () => this.render())); }
-  app_league(b) { import('../game/pong.js').then((m) => m.leagueView(this.G, b, () => this.render())); }
+  app_league(b) {
+    if (this._lgTimer) { clearInterval(this._lgTimer); this._lgTimer = null; }
+    const hdr = document.createElement('div');
+    hdr.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:4px 8px;margin-bottom:6px;background:rgba(232,114,28,.12);border:1px solid rgba(232,114,28,.38);border-radius:6px;font-size:11px;';
+    hdr.innerHTML = '<span style="color:#f4c65d;font-weight:700">● LIVE · Nieuw Oranje Feed</span><button type="button" style="background:#d46b1a;color:#fff;border:0;border-radius:4px;padding:2px 8px;cursor:pointer;font-size:11px;font-weight:600">↻ Refresh</button>';
+    const host = document.createElement('div');
+    b.append(hdr, host);
+    const paint = () => import('../game/pong.js').then((m) => { host.innerHTML = ''; m.leagueView(this.G, host, () => paint()); });
+    hdr.querySelector('button').onclick = () => paint();
+    paint();
+    this._lgTimer = setInterval(() => {
+      if (!document.body.contains(host) || !this.open || this.app !== 'league') { clearInterval(this._lgTimer); this._lgTimer = null; return; }
+      paint();
+    }, 2000);
+  }
   app_polls(b) { import('./polls.js').then((m) => m.pollsView(this.G, b)); }
   app_corridor(b) { import('../game/statecraft.js').then((m) => m.corridorView(this.G, b)); }
   app_orgs(b) { import('../game/interests.js').then((m) => m.page(this.G, b)).catch((e) => { console.warn('interests', e); import('./ticker.js').then((m) => m.orgsView(this.G, b)); }); }
