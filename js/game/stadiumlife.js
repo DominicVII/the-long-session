@@ -182,7 +182,14 @@ function ui() {
   Object.assign(xHint.style, { alignSelf: 'center', font: '600 11px var(--sans,system-ui)', color: '#e8c46a', opacity: '0.88', paddingLeft: '6px', letterSpacing: '.3px' });
   bar.append(xHint);
   document.body.append(bar);
-  window.addEventListener('keydown', (e) => { if (arenaMenu && e.key === 'Escape') setArenaMenu(false); });
+  window.addEventListener('keydown', (e) => {
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.code === 'KeyX' && isInStands() && !G0?.ui?.busy && !G0?.talking && !document.getElementById('phone')?.classList.contains('open')) {
+      e.preventDefault(); e.stopPropagation(); setArenaMenu(!arenaMenu); return;
+    }
+    if (arenaMenu && e.key === 'Escape') setArenaMenu(false);
+  });
 }
 const starName = () => {
   const sc = G0?.groundScene?.();
@@ -222,25 +229,32 @@ export function goFloor(idx) {
   say(G, `Stadium \u2014 ${f.label}`);
 }
 let arenaMenu = false;
+function isInStands() {
+  const G = G0, p = G?.player, S = G?.city?.stadium; if (!S || !p?.body?.pos) return false;
+  const px = p.body.pos.x, pz = p.body.pos.z;
+  return !!(p.seat?.ground || p.seat?.ownerBench || (px >= S.x0 - 4 && px <= S.x1 + 4 && pz >= S.z0 - 4 && pz <= S.z1 + 4));
+}
 export function setArenaMenu(on) {
   arenaMenu = !!on;
   const G = G0;
   if (arenaMenu) {
+    if (G) G._noMenuOnUnlock = true;
     try { G?.input?.releaseLock?.(); } catch (e) { }
     try { if (document.pointerLockElement) document.exitPointerLock?.(); } catch (e) { }
-    if (bar) { bar.style.zIndex = '55'; bar.style.border = '2px solid #f2b749'; bar.style.boxShadow = '0 8px 30px rgba(0,0,0,.65)'; }
+    setTimeout(() => { if (G) G._noMenuOnUnlock = false; }, 350);
+    if (bar) { bar.style.display = 'flex'; bar.style.zIndex = '55'; bar.style.border = '2px solid #f2b749'; bar.style.boxShadow = '0 8px 30px rgba(0,0,0,.65)'; }
     const cl = document.getElementById('stadiummenuclose'), xh = document.getElementById('stadiumxhint');
     if (cl) cl.style.display = 'inline-block'; if (xh) xh.style.display = 'none';
   } else {
-    if (bar) { bar.style.zIndex = '38'; bar.style.border = '1px solid rgba(212,175,55,.75)'; bar.style.boxShadow = 'none'; }
+    if (bar) { bar.style.display = 'none'; bar.style.zIndex = '38'; bar.style.border = '1px solid rgba(212,175,55,.75)'; bar.style.boxShadow = 'none'; }
     const cl = document.getElementById('stadiummenuclose'), xh = document.getElementById('stadiumxhint');
     if (cl) cl.style.display = 'none'; if (xh) xh.style.display = 'inline';
-    try { const cv = document.querySelector('canvas'); if (cv && !G?.ui?.open && !document.getElementById('phone')?.classList.contains('open')) cv.requestPointerLock?.(); } catch (e) { }
+    try { const cv = document.querySelector('canvas'); if (cv && !G?.ui?.open && !G?.ui?.busy && !document.getElementById('phone')?.classList.contains('open')) cv.requestPointerLock?.(); } catch (e) { }
   }
 }
 let prevPad = {};
 function pollStadiumPad() {
-  if (!bar || bar.style.display === 'none') { if (arenaMenu) setArenaMenu(false); prevPad = {}; return; }
+  if (!isInStands()) { if (arenaMenu) setArenaMenu(false); prevPad = {}; return; }
   const G = G0; if (!G || G.ui?.open || document.getElementById('phone')?.classList.contains('open')) return;
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   const gp = pads && [...pads].find((p) => p && p.connected); if (!gp) return;
@@ -262,7 +276,7 @@ function seatedBar() {
   const busy = document.getElementById('courton') || document.getElementById('pongtv') || document.getElementById('courtdesk');
   const bb = document.getElementById('ownerbenchbtn');
   if (bb) { const own = !!G.isClubOwner?.(); bb.style.display = own ? 'inline-block' : 'none'; bb.textContent = p.seat?.ownerBench ? 'North Stand' : 'Team Bench (Owner)'; }
-  bar.style.display = inStands && !busy ? 'flex' : 'none';
+  if (!inStands || busy) { if (arenaMenu) setArenaMenu(false); bar.style.display = 'none'; } else { bar.style.display = arenaMenu ? 'flex' : 'none'; }
   if (inStands && !busy && ST?.floors) {
     const py = p.body.pos.y; let best = 0, bd = 1e9;
     ST.floors.forEach((f, idx) => { const d = Math.abs(py - f.y); if (d < bd) { bd = d; best = idx; } });
