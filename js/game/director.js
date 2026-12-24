@@ -410,7 +410,14 @@ export class Director {
         if (open.length) doc.append(p('Left undone: ' + open.join('; ') + '.', { fontSize: '14px', opacity: '0.8' }));
         doc.append(acts(btn(`Sleep · day ${s.day + 1}`, () => done(), 'primary')));
       }, { closable: false });
-      if (s.election && s.day >= s.election.day) await CA.electionNight(G);
+      // election night: a failure there is recorded, and never stops the night or leaves the election due
+      let electionDue = false;
+      try { CA.repairElection(G); electionDue = !!(s.election && s.day >= s.election.day); } catch (e) { console.warn('dayEnd election check', e); }
+      if (electionDue) {
+        try { await CA.electionNight(G); } catch (e) { console.warn('dayEnd electionNight', e); G.errors?.push(`dayEnd electionNight: ${e?.stack || e?.message || e}`); }
+        // if the night did not move the election on (it failed, or the record was stale), set the next one strictly past tomorrow
+        try { if (!(s.election && s.election.day > s.day + 1)) s.election = CA.nextElection(G, s.day); } catch (e) { console.warn('dayEnd election advance', e); const T = G.seed?.termLength || 52; let d = s.day + 1 + T; s.election = { day: d, congress: (+s.election?.congress || 1) + 1 }; }
+      }
       try { C.newDay(); } catch (e) { console.warn('dayEnd newDay', e); G.errors?.push(`dayEnd newDay: ${e?.message || e}`); if (s.day === day0) s.day = day0 + 1; s.minute = 8 * 60 + 5; }
       slept = true;
       s.dayStart = { approval: s.approval, mood: s.mood, cash: s.cash, standing: s.standing };

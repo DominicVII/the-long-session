@@ -45,10 +45,28 @@ export function seatFor(G, office, state) {
   const dist = state === G.seed.you.state ? (G.seed.youDist || 1) : 1; const k = `house:${state} ${dist}`; return reg(G)[k] ? k : Object.keys(reg(G)).find((x) => x.startsWith(`house:${state} `)) || k;
 }
 
+// the coming election, kept sound: a missing, malformed or impossible record is rebuilt from the last race, as the first one was
+export function repairElection(G) {
+  const s = G.career.s, seed = G.seed || {}, T = TL(G) || 52, e = s.election;
+  const num = (v) => (typeof v === 'string' && v.trim() !== '' ? +v : v);
+  let day = num(e?.day), cong = num(e?.congress);
+  if (!Number.isFinite(day) || day < 1) { day = num(seed.lastRace?.d ?? seed.clock?.day); if (!Number.isFinite(day)) day = num(s.day) || 1; day += T; let guard = 0; while (day <= s.day && guard++ < 10000) day += T; }
+  if (!Number.isFinite(cong) || cong < 1) cong = (num(seed.clock?.congress) || 1) + 1;
+  day = Math.round(day); cong = Math.round(cong);
+  if (!e || typeof e !== 'object' || e.day !== day || e.congress !== cong) s.election = { day, congress: cong };
+  return s.election;
+}
+// the election after the one just held: always strictly after tomorrow, so a record left behind (a stale day, a night that failed) never keeps the calendar on election day
+export function nextElection(G, day = G.career.s.day) {
+  const s = G.career.s, T = TL(G) || 52, e = repairElection(G);
+  let nextDay = e.day + T, nextCong = e.congress + 1, guard = 0;
+  while (nextDay <= day + 1 && guard++ < 10000) { nextDay += T; nextCong++; }
+  return { day: nextDay, congress: nextCong };
+}
 // begin the career from the record, the first time
 export function careerOf(G) {
   const s = G.career.s, seed = G.seed;
-  if (!s.election) { const T = TL(G); let d = (seed.lastRace?.d ?? seed.clock.day) + T; while (d <= s.day) d += T; s.election = { day: d, congress: (seed.clock.congress || 1) + 1 }; }
+  repairElection(G);
   if (!s.law) s.law = JSON.parse(JSON.stringify(seed.law || { limits: { house: 0, senate: 2, gov: 2, pres: 2, bench: 0 }, amended: [] }));
   if ((s.law.amended || []).includes('limits') && s.law.limits) s.law.limits.pres = 0;
   if (!s.office) {
@@ -154,7 +172,7 @@ export async function electionNight(G) {
   const mine = seed.you.party, parties = Object.keys(seed.parties || {}).filter((k) => k !== 'IND'), other = (k) => parties.find((x) => x !== k) || 'COM', NP = seed.namePool || {};
   const used = new Set([seed.you.name]);
   const fresh = (party) => { for (let i = 0; i < 40; i++) { const n = r.pick(NP.first || ['Anna']) + ' ' + r.pick(freeLast(NP.last || ['Visser'], seed)); if (!used.has(n)) { used.add(n); return { name: n, party }; } } return { name: 'A newcomer', party }; };
-  const partyOf = (name) => seed.people.find((x) => x.name === name)?.party || '';
+  const partyOf = (name) => (seed.people || []).find((x) => x.name === name)?.party || '';
   // every candidate is somebody: a person who lives in that state, chosen once and known before the night (folk.js)
   const challenger = (state, party, key = 'x:' + state, idx = 0) => pickFor(G, E, key, state, party, used, idx);
   const stateOf = (key) => (key.split(':')[1] || '').replace(/ \d+$/, '');
@@ -163,13 +181,14 @@ export async function electionNight(G) {
   const decide = (key, a, b, shareA) => { const k = kindOf(key), st = stateOf(key), turnout = Math.round((k === 'sov' ? 60000 : k === 'house' ? pop(st) * 600 : pop(st) * 1800) * (0.85 + r() * 0.3)), va = Math.round(turnout * shareA / 100), vb = turnout - va; const row = { key, title: key === 'pres' ? 'the chair' : seatTitle(G, key), a, b, va, vb, won: va > vb ? a : b, lost: va > vb ? b : a }; results.push(row); return row; };
   // yours first
   let yours = null; const before = { office: s.office, key: s.seatKey };
-  if (run) { const inc = holderOf(G, run.key), opp = inc && inc.n !== seed.you.name ? { name: inc.n, party: partyOf(inc.n) || other(mine), inc: true } : challenger(run.office === 'sov' ? '' : run.state, other(mine)); used.add(opp.name); yours = decide(run.key, { name: seed.you.name, party: mine, you: true }, opp, clamp(projection(G) + (r() - 0.5) * 12 - (opp.inc ? 3 : 0) - benefactorSway(G, opp.name), 3, 97)); }
+  if (run && !run.key && run.office) run.key = seatFor(G, run.office, run.state || s.officeState || seed.you?.state);
+  if (run && run.key) { const inc = holderOf(G, run.key), opp = inc && inc.n !== seed.you.name ? { name: inc.n, party: partyOf(inc.n) || other(mine), inc: true } : challenger(run.office === 'sov' ? '' : run.state, other(mine)); used.add(opp.name); yours = decide(run.key, { name: seed.you.name, party: mine, you: true }, opp, clamp(projection(G) + (r() - 0.5) * 12 - (opp.inc ? 3 : 0) - benefactorSway(G, opp.name), 3, 97)); }
   // every other seat whose term is out
   for (const key of Object.keys(reg(G))) {
     if (!kindOf(key) || (yours && key === yours.key) || !isUp(G, key)) continue;
     const inc = holderOf(G, key), k = kindOf(key), st = stateOf(key);
     if (inc && (inc.i === 'you' || inc.n === seed.you.name)) { const a = challenger(st, mine, key, 1), b = challenger(st, other(mine), key, 0); decide(key, a, b, clamp(50 + (r() - 0.5) * 24, 15, 85)); continue; }   // your old seat, open
-    const incP = (inc && partyOf(inc.n)) || r.pick(parties), served = inc ? Math.floor((E - 1 - congOf(G, inc.f)) / OFF[k].term) + 1 : 0, lim = s.law.limits[LIM[k]] || 0;
+    const incP = (inc && partyOf(inc.n)) || r.pick(parties), served = inc ? Math.floor((E - 1 - congOf(G, inc.f)) / OFF[k].term) + 1 : 0, lim = s.law?.limits?.[LIM[k]] || 0;
     const ch = challenger(st, other(incP), key, 0);
     const noLim = k === 'sov' && (s.law?.amended || []).includes('limits');   // the amendment abolishing limits on the chair binds for every holder, whoever they are
     if (inc && (noLim || !lim || served < lim) && r() > 0.08) decide(key, { name: inc.n, party: incP, inc: true }, ch, clamp(54 + benefactorSway(G, inc.n) - benefactorSway(G, ch.name) + (r() - 0.5) * 30, 10, 90));
@@ -178,7 +197,7 @@ export async function electionNight(G) {
   // the register changes hands
   for (const x of results) { const inc = holderOf(G, x.key); if (!inc || inc.n !== x.won.name) give(G, x.key, x.won.name, inc ? (inc.n === seed.you.name ? (x.won.you ? 'stood again' : yours && yours.key !== x.key && yours.won.you ? `left for ${seatTitle(G, yours.key)}` : yours && yours.key === x.key ? `was beaten by ${x.won.name}` : 'did not stand again') : `was beaten by ${x.won.name}`) : 'elected', x.won.you ? 'you' : null); }
   // what it means for you
-  if (yours?.won.you) { s.office = run.office; s.seatKey = run.key; s.officeState = run.office === 'sov' ? s.officeState : run.state; s.offTerms[run.office] = (s.offTerms[run.office] || 0) + 1; s.termsServed = (s.termsServed || 0) + 1; }
+  if (yours?.won.you) { s.offTerms = s.offTerms || {}; s.office = run.office; s.seatKey = run.key; s.officeState = run.office === 'sov' ? s.officeState : run.state; s.offTerms[run.office] = (s.offTerms[run.office] || 0) + 1; s.termsServed = (s.termsServed || 0) + 1; }
   else if (before.key && holderOf(G, before.key)?.n !== seed.you.name) s.office = 'none', s.seatKey = null;
   const margin = yours ? Math.abs(yours.va - yours.vb) : 0, changed = results.filter((x) => x.a.inc && !x.won.inc).length;
   (s.races = s.races || []).push({ d: day, congress: E, seeking: run ? run.office : 'midterm', won: yours ? !!yours.won.you : null, margin, poll: Math.round(projection(G) || 0), approval: Math.round(s.approval) });
@@ -198,10 +217,10 @@ export async function electionNight(G) {
     if (!G.isHead) doc.append(p(`${G.headTitle}: ${s.headName}.`));
     doc.append(acts(btn('To the morning', () => done(), 'primary')));
   }, { closable: false });
-  C.note(yours ? (yours.won.you ? `Won ${yours.title} by ${margin}.` : `Lost ${yours.title} to ${yours.won.name} by ${margin}.`) : 'Not on the ballot this time.');
-  const ch = results.find((x) => x.key === 'pres'); C.wire(yours ? `${yours.won.name} wins ${yours.title}` : ch ? `${ch.won.name} takes the chair` : `${changed} seats change hands`);
-  s.election = { day: s.election.day + TL(G), congress: E + 1 }; try { C.wire(`The ${G.congressName()} convenes. Members take the oath on the floor of the House.`, 'The Capitol Ledger'); C.log(`The ${G.congressName()} convened.`, 'career'); } catch (e) { } s.camp = { spent: 0, rallies: 0, doors: 0, posts: 0, ads: 0 };
-  s.running = defaultRun(G);
+  try { C.note(yours ? (yours.won.you ? `Won ${yours.title} by ${margin}.` : `Lost ${yours.title} to ${yours.won.name} by ${margin}.`) : 'Not on the ballot this time.');
+  const ch = results.find((x) => x.key === 'pres'); C.wire(yours ? `${yours.won.name} wins ${yours.title}` : ch ? `${ch.won.name} takes the chair` : `${changed} seats change hands`); } catch (e) { console.warn('election night note', e); }
+  s.election = nextElection(G, day); try { C.wire(`The ${G.congressName()} convenes. Members take the oath on the floor of the House.`, 'The Capitol Ledger'); C.log(`The ${G.congressName()} convened.`, 'career'); } catch (e) { } s.camp = { spent: 0, rallies: 0, doors: 0, posts: 0, ads: 0 };
+  try { s.running = defaultRun(G); } catch (e) { console.warn('election night defaultRun', e); s.running = null; }
 }
 
 // ---------------------------------------------------------------- the Career screen: your term, the race, the law, the register
