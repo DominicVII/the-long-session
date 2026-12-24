@@ -34,7 +34,7 @@ function personById(G, id) { return id == null ? null : (G.seed?.people || []).f
 function personByName(G, n) { return n ? (G.seed?.people || []).find((p) => p.name === n) || null : null; }
 
 // the head of state as they are now: you, when you hold the chair; otherwise whoever the register says holds it
-function headOfState(G) {
+export function headOfState(G) {
   const s = G.career?.s;
   if (!s) return null;
   if (s.office === 'sov' || G.isHead) {
@@ -47,7 +47,7 @@ function headOfState(G) {
   const nm = h?.n || s.headName || 'head';
   return { id: 'n' + nm, name: nm, look: randomLook(hashStr('head:' + nm)), tie: 0x2a2d33 };
 }
-function playerSubject(G) {
+export function playerSubject(G) {
   const s = G.career?.s; if (!s) return null;
   const look = G.dressNow ? G.dressNow(s.look?.length ? s.look : G.seed?.you?.look) : (s.look || G.seed?.you?.look);
   return look ? { id: 'you', name: G.seed?.you?.name || 'You', look, tie: G.dressTie ? G.dressTie() : (s.tie ?? 0x6b3fa0) } : null;
@@ -60,6 +60,8 @@ function subjectFor(G, slot) {
   const members = all.filter((p) => p.kind === 'member'), sens = all.filter((p) => p.room === 'senate');
   const brass = all.filter((p) => /Commandant|Professor|General|Admiral|Commodore|Superintendent|Dean|Instructor/i.test(p.role || ''));
   switch (slot.role) {
+    // a photograph that names its own sitter (the chain of command's boards, game/chaincommand.js)
+    case 'sitter': { const fn = slot.src?.userData?.sitter; return typeof fn === 'function' ? fn(G) : null; }
     case 'head': return k === 0 ? headOfState(G) : pick(G, members.length ? members : all, k * 7 + 3);
     case 'player': return k === 0 ? playerSubject(G) : (k === 1 ? headOfState(G) : pick(G, all, k * 5 + 1));
     case 'senate': return pick(G, sens.length ? sens : (members.length ? members : all), k);
@@ -223,6 +225,10 @@ export function startPortraits(G) {
       if (!o.isMesh || o.userData.portraitOverlay || seen.has(o)) return;
       const img = o.material?.map?.image;
       if (!isCanvasTex(o.material?.map)) return;
+      if (o.userData.chainPhoto) {   // the chain of command: taken up once it has been told who sits for it
+        if (typeof o.userData.sitter !== 'function') return;
+        seen.add(o); frames.push({ mat: o.material, src: o, role: 'sitter', k: k++, back: o.userData.back || 'academy', key: null, old: o.material.map }); return;
+      }
       const w = img.width, h = img.height;
       let role = null, back = 'capitol';
       if (w === 128 && h === 180) { role = frameRole(o.position.x, o.position.y, o.position.z, G); if (role === 'gallery') role = 'head'; }

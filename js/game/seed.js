@@ -5,6 +5,7 @@ import { randomLook } from '../actors/rig.js';
 import { firstFor } from './names.js';
 import { rng, freeFirst, freeLast } from '../util.js';
 import { become } from './whoever.js';
+import { FOUNDER } from './founder.js';
 
 const A = (v) => (Array.isArray(v) ? v : []);
 const O = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -335,8 +336,9 @@ function beginAtTheStart(s, base, R, newName, map, { party } = {}) {
     flag: { layout: 'tricolour', colours: [0xe8e4d8, 0x2f5f8a, 0x8e2f3b], emblem: 'star', seed: R() } };
   s.law = { limits: { house: 0, senate: 2, gov: 2, pres: 2, bench: 0 }, amended: [], electedCourt: false, noLimits: false };
   // no lore, relics, annals, dynasty, works, statute, wardrobe or dress of theirs; the Engine and its mind begin blank
-  // the First Consul's bronze still stands in the Statuary Corridor, cast from his own likeness, as history
-  s.founder = { look: Array.isArray(base.you?.look) ? base.you.look.slice() : null };
+  // the First Consul's bronze still stands in the Statuary Corridor, cast from the founder's own likeness, as history:
+  // their name, their likeness and their honours (game/founder.js), and nothing else of theirs
+  s.founder = { name: me || null, look: FOUNDER.look.slice() };
   s.lore = {}; s.relics = []; s.annals = []; s.dynasty = []; s.works = []; s.statute = []; s.heads = []; s.execRec = [];
   delete s.engineMind; s.engine = {}; delete s.dress; delete s.wardrobe; delete s.career; delete s.lastRace;
   s.exec = { temper: R.pick(['careful', 'stubborn', 'a dealer', 'grand', 'cold']), note: 'will want to know where the freshman stands', terms: 1, from: R.pick((s.states || []).map((x) => x.n).filter(Boolean)) || 'Sandhill', vetoes: 0 };

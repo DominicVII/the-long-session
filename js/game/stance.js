@@ -118,7 +118,8 @@ export function standLine(G) {
   return `${G.seed.you.name} has said publicly they are ${d.v === 'u' ? 'undecided on' : 'voting ' + WORD[d.v] + ' on'} the ${d.bill}${d.why ? ', and why: \u201c' + d.why.slice(0, 220) + '\u201d' : ', without giving reasons'}. You know this; react to it as someone of your party would, and say whether you understand where they are coming from.`;
 }
 
-// once a day, when the bill is up and you are free, ask
+// whether the day's bill is up and not yet answered. Nothing opens the sheet unasked: where you stand is said when you
+// choose, from the Floor (H, Before the House: Where you stand)
 export function standDue(G) {
   const s = G.career.s; if (!s.bill || s.whip.result) return false;
   const m = (G.clock?.minute ?? 0) % 1440; if (m < 9 * 60 || m > s.bill.voteHour * 60 - 20) return false;
