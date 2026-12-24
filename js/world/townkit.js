@@ -144,6 +144,16 @@ export function buildTown(B, M, o) {
   const signs = [], blds = [], doors = [], squares = [], WK = windowKinds(M);
   // ---- the buildings
   const civic = new Map((o.civic || []).map((c) => [c.block, c]));
+  const stadExcl = [];
+  for (const [k, cv] of civic.entries()) {
+    if (cv.kind === 'stadium') {
+      const [ci, ri] = String(k).split(',').map(Number);
+      if (xs[ci] != null && xs[ci + 1] != null && zs[ri] != null && zs[ri + 1] != null) {
+        stadExcl.push([xs[ci] + rd + wk - 16, xs[ci + 1] - rd - wk + 16, zs[ri] + rd + wk - 16, zs[ri + 1] - rd - wk + 16]);
+      }
+    }
+  }
+  const inStadExcl = (ax0, ax1, az0, az1) => stadExcl.some(([ex0, ex1, ez0, ez1]) => ax1 > ex0 && ax0 < ex1 && az1 > ez0 && az0 < ez1);
   let bi = 0;
   for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < zs.length; j++) {
     const bx0 = xs[i] + rd + wk, bx1 = xs[i + 1] - rd - wk, bz0 = zs[j] + rd + wk, bz1 = zs[j + 1] - rd - wk, id = i + ',' + j;
@@ -170,17 +180,6 @@ export function buildTown(B, M, o) {
   const clearAt = (x, z) => !(out.clear || []).some((c) => Math.abs(c.x - x) < c.r && Math.abs(c.z - z) < 8);
   for (const z of zs) if (z !== o.main) for (let x = xa + 14; x < xb - 8; x += 26) { if (!xs.some((cx) => Math.abs(cx - x) < 10)) { if (clearAt(x, z - rd - 1.6)) tree(x, z - rd - 1.6, 0.8, true); if (clearAt(x + 13, z + rd + 1.6)) tree(x + 13, z + rd + 1.6, 0.8, true); } }
 
-  // Pre-compute expanded stadium clearance box so ZERO Esopus town buildings or trees intrude inside the expanded stadium
-  const stadExcl = [];
-  for (const [k, cv] of Object.entries(civ)) {
-    if (cv.kind === 'stadium') {
-      const [ci, ri] = k.split(',').map(Number);
-      if (xs[ci] != null && xs[ci + 1] != null && zs[ri] != null && zs[ri + 1] != null) {
-        stadExcl.push([xs[ci] + rd + pw - 16, xs[ci + 1] - rd - pw + 16, zs[ri] + rd + pw - 16, zs[ri + 1] - rd - pw + 16]);
-      }
-    }
-  }
-  const inStadExcl = (ax0, ax1, az0, az1) => stadExcl.some(([ex0, ex1, ez0, ez1]) => ax1 > ex0 && ax0 < ex1 && az1 > ez0 && az0 < ez1);
   function building(x0, x1, z0, z1, f, side, floors, shop, end) {
     if (inStadExcl(x0, x1, z0, z1)) return;
     const w = x1 - x0, H = 0.15 + 4.4 + (floors - 1) * 3.2, wallK = mc.wall(S.wall, S.cols[Math.floor(R() * S.cols.length)]), n = side, fc = faceFns(B, 'x', f, n);
