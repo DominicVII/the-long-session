@@ -4,8 +4,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G as FG } from '../world/furniture.js';
-import { el, rng, bus } from '../util.js';
+import { el, rng, bus, clamp } from '../util.js';
 import * as CR from './craft.js';
+import { milestone as townNews } from './pulse.js';
 
 const Y0 = 0.15, HOME = { x: 231, z: -31 };
 // shop: the Main Street shop that sells it (its kind). use: what you can do with it at home, and where you stand to do it
@@ -14,9 +15,9 @@ export const GOODS = [
   { id: 'gramophone', t: 'A gramophone and six records', shop: 'courier', base: 110, what: 'A horn gramophone on its own cabinet, and six records from the Courier\u2019s back room.', why: 'Put a record on: a better mood and a little rest, once a day. Guests like a house with music.', use: 'Put a record on', at: [220.68, -32.9, Math.PI / 2], spot: [221.7, -32.9, 1.1], solid: [220.4, -33.2, 220.95, -32.6, 0.85] },
   { id: 'telescope', t: 'A brass telescope on a tripod', shop: 'chandlery', base: 95, what: 'A ship\u2019s brass glass on a wooden tripod, with a star atlas in the box.', why: 'On a clear night, learn the sky: a rule of the stars each night, kept in your craft book.', use: 'Look through the telescope', at: [235.0, -21.15, 0], spot: [235.0, -22.0, 1.0], solid: null },
   { id: 'globe', t: 'A globe of the world on a stand', shop: 'courier', base: 55, what: 'A globe on a turned stand, every realm coloured and named, with a gazetteer pasted inside the base.', why: 'Turn it to a realm and read how its people meet, what they hold sacred, and what not to do. One realm a day.', use: 'Turn the globe', at: [240.35, -22.7, 0], spot: [239.75, -23.35, 0.8], solid: null },
-  { id: 'barometer', t: 'A barometer for the hall', shop: 'chandlery', base: 45, what: 'A banjo barometer in walnut: Rain, Change, Fair, and a thermometer below.', why: 'Each morning it tells you tomorrow\u2019s weather, so you can plan a party or a trip.', use: 'Tap the glass', at: [220.41, -23.4, Math.PI / 2], spot: [222.4, -23.4, 1.0], solid: null },
+  { id: 'barometer', t: 'A barometer for the hall', shop: 'chandlery', base: 45, what: 'A banjo barometer in walnut: Rain, Change, Fair, and a thermometer below.', why: 'Each morning it tells you tomorrow\u2019s weather, so you can plan a party or a trip.', use: 'Tap the glass', at: [220.4, -23.4, Math.PI / 2], spot: [222.4, -23.4, 1.0], solid: null },
   { id: 'clock', t: 'A long-case clock', shop: 'iron', base: 160, what: 'A walnut long-case clock with a brass pendulum. It strikes the hours.', why: 'Strikes the hour whenever you are at home. A house with a clock is a house in order: guests notice.', use: null, at: [225.9, -20.4, Math.PI], spot: null, solid: [225.6, -20.8, 226.2, -20.4, 2.2] },
-  { id: 'painting', t: 'A painting of the river at Esopus', shop: 'hotel', base: 180, what: 'Oils, in a gilt frame: the river at evening, a barge, the far bank. The hotel hangs local painters in its lobby, for sale.', why: 'Hangs in the dining room. The painter is paid, and guests talk about it.', use: 'Look at the painting a while', at: [223.5, -33.9, 0], spot: [223.5, -32.6, 1.0], solid: null },
+  { id: 'painting', t: 'A painting of the river at Esopus', shop: 'hotel', base: 180, what: 'Oils, in a gilt frame: the river at evening, a barge, the far bank. The hotel hangs local painters in its lobby, for sale.', why: 'Hangs in the dining room. The painter is paid, and guests talk about it.', use: 'Look at the painting a while', at: [223.5, -33.92, 0], spot: [223.5, -32.6, 1.0], solid: null },
   { id: 'featherbed', t: 'A feather bed and a quilt', shop: 'tailor', base: 120, what: 'A feather bed over the mattress, a patchwork quilt and a bolster, stitched to order.', why: 'Sleep at home and you wake rested and in better spirits.', use: null, at: [222.75, -38.95, 0], spot: null, solid: null },
   { id: 'flowers', t: 'Fresh flowers for the table', shop: 'grocer', base: 4, what: 'A bunch from the morning\u2019s market cart, in a glass vase on the dining table.', why: 'A brighter room for five days, and guests feel welcome. Then they wilt, and you buy more.', use: null, at: [225, -27.5, 0], spot: null, solid: null, fresh: 5 },
   { id: 'chess', t: 'A chess set and a games table', shop: 'cafe', base: 30, what: 'A walnut games table, a board and a boxwood set, from the café that plays every afternoon.', why: 'A neighbour drops by for a game whenever you sit down to it. Guests like a game.', use: 'Sit down to the chessboard', at: [238.0, -32.4, 0], spot: [238.0, -31.5, 1.0], solid: [237.6, -32.8, 238.4, -32.0, 0.8] },
@@ -26,6 +27,49 @@ export const GOODS = [
 export const GOOD = Object.fromEntries(GOODS.map((g) => [g.id, g]));
 const RANKS = ['A bare house', 'A comfortable house', 'A house worth visiting', 'The best-kept house on the canal'];
 const H = (s) => (s.home ||= { have: {}, used: {}, globe: [], rank: 0 });
+// ------------------------------------------------------------------ where you live: the housing ladder
+// move: the cost of moving in. upkeep: rent or running costs, paid each morning. warmth: what guests make of it.
+// slots: how many furnishings it holds (nothing you own is ever taken back). A save from before the ladder lives on the canal.
+export const HOMES = [
+  { id: 'room', t: 'A rented room', short: 'the rented room', move: 0, upkeep: 12, warmth: -0.04, slots: 3, mood: -0.12, rest: 0, what: 'A bed, a washstand and a landlady who counts the coal.' },
+  { id: 'flat', t: 'A rented flat', short: 'the flat', move: 40, upkeep: 24, warmth: -0.02, slots: 5, mood: -0.05, rest: 0, what: 'Two rooms over a shop on Main Street, with your own stove.' },
+  { id: 'townhouse', t: 'A townhouse', short: 'the townhouse', move: 180, upkeep: 55, warmth: -0.01, slots: 8, mood: 0, rest: 0.2, what: 'Three floors in a brick row, a proper front room for callers.' },
+  { id: 'canal', t: 'The house on the canal', short: 'the house on the canal', move: 600, upkeep: 70, warmth: 0, slots: 12, mood: 0.05, rest: 0.3, what: 'The house on the water with its front garden and dining table.' },
+  { id: 'estate', t: 'The estate', short: 'the estate', move: 2400, upkeep: 160, warmth: 0.04, slots: Infinity, mood: 0.2, rest: 1, what: 'A grand residence: staff, long rooms, and a drive that guests remember.' },
+];
+export const homeOf = (G) => HOMES.find((h) => h.id === G.career?.s?.home?.tier) || HOMES[3];
+export const roomFor = (G, id) => !!GOOD[id]?.fresh || lasting(G).length < homeOf(G).slots;
+export function move(G, tier) {
+  const s = G.career.s, to = HOMES.find((h) => h.id === tier), from = homeOf(G);
+  if (!to || to === from) return 'You live there already.';
+  if ((s.cash || 0) < to.move) return `Moving in costs \u0192${to.move}, and your purse is short.`;
+  const h = H(s), up = HOMES.indexOf(to) > HOMES.indexOf(from);
+  s.cash = (s.cash || 0) - to.move; h.tier = to.id;
+  G.career.log(`Moved ${up ? 'up' : 'down'} to ${to.short}${to.move ? ` (\u0192${to.move})` : ''}: \u0192${to.upkeep} a day.`, 'money');
+  if (up) townNews(G, `${G.seed.you?.name || 'A neighbour'} has moved up in the world, into ${to.short === 'the house on the canal' ? 'a house on the canal' : to.t.toLowerCase()}`);
+  bus.emit('household', 'home');
+  return `The carter moves your things. You live in ${to.short} now.`;
+}
+// the morning's rent or upkeep, once a day, never past an empty purse
+function payHome(G) {
+  const s = G.career.s, h = s.home, T0 = homeOf(G);
+  if (h.paid === s.day || (!h.tier && !lasting(G).length)) return;   // nothing of your own in it yet
+  h.paid = s.day;
+  const due = Math.min(T0.upkeep, Math.max(0, Math.floor(s.cash || 0)));
+  if (due) s.cash -= due;
+  if (due < T0.upkeep) { G.career.nudge?.('mood', -0.2, -100, 100); G.ui.toast(`The upkeep on ${T0.short} is \u0192${T0.upkeep} and your purse did not cover it. A smaller place would cost less.`, '', 4800); }
+  else G.career.log(`${T0.id === 'room' || T0.id === 'flat' ? 'Rent' : 'Upkeep'} on ${T0.short}: \u0192${due}.`, 'money');
+}
+export function homeView(G, b, redraw) {
+  const s = G.career.s, now = homeOf(G);
+  b.append(el('h3', null, 'Where you live'), el('p', { class: 'note' }, `${now.t}: \u0192${now.upkeep} a day. ${now.what}`));
+  for (const t of HOMES) {
+    const here = t === now;
+    b.append(el('div', { class: 'item' }, el('div', { class: 'h' }, t.t + (here ? ' \u00b7 you live here' : '')),
+      el('div', { class: 'm' }, `${t.what} Move in \u0192${t.move}, \u0192${t.upkeep} a day. ${t.slots === Infinity ? 'Room for everything' : `Room for ${t.slots} furnishings`}. ${t.warmth > 0 ? 'Guests are glad to be asked.' : t.warmth < 0 ? 'A modest place to ask people to.' : 'A good place to ask people to.'}`),
+      here ? null : el('button', { class: 'btn small', disabled: (s.cash || 0) < t.move ? true : null, onclick: () => { G.ui.toast(move(G, t.id), '', 4200); redraw?.(); } }, HOMES.indexOf(t) > HOMES.indexOf(now) ? 'Move up' : 'Move down')));
+  }
+}
 export const has = (G, id) => { const s = G.career?.s; if (!s?.home?.have?.[id]) return false; const g = GOOD[id]; return !g?.fresh || s.day - s.home.have[id] < g.fresh; };
 const owned = (G) => GOODS.filter((g) => G.career?.s?.home?.have?.[g.id] != null);
 const lasting = (G) => owned(G).filter((g) => !g.fresh);
@@ -36,7 +80,8 @@ export function welcome(G) {
   let w = 0.02 * rankOf(G);
   for (const id of ['painting', 'gramophone', 'chess', 'clock', 'roses', 'wireless']) if (has(G, id)) w += 0.012;
   if (has(G, 'flowers')) w += 0.03;
-  return Math.min(0.15, w);
+  w = Math.min(0.15, w) + homeOf(G).warmth;   // where you ask them to counts too
+  return clamp(w, 0, 0.2);
 }
 const shopName = (kind) => ({ iron: 'the Ironmonger', courier: 'The Esopus Courier', chandlery: 'the Chandlery', hotel: 'Hotel Rivervue', tailor: 'Tailor & Cutter', grocer: 'the Grocer', cafe: 'the Café', market: 'Market Row' })[kind] || 'Main Street';
 
@@ -44,6 +89,7 @@ const shopName = (kind) => ({ iron: 'the Ironmonger', courier: 'The Esopus Couri
 export function forSale(G, kind) { return GOODS.filter((g) => g.shop === kind && (g.fresh ? !has(G, g.id) : G.career.s.home?.have?.[g.id] == null)); }
 export function buy(G, id, where) {
   const s = G.career.s, h = H(s), g = GOOD[id]; if (!g) return '';
+  if (!roomFor(G, id)) return `There is no room for it in ${homeOf(G).short}.`;
   const before = rankOf(G);
   h.have[id] = s.day; if (id === 'painting') h.painter = painter(G)?.name || null;
   if (id === 'painting') { const p = painter(G); if (p?.id != null) G.career.bumpRel?.(p.id, 3); }
@@ -132,6 +178,8 @@ export async function useGood(G, sp) {
 // the morning: a good night's sleep, and the glass in the hall
 export function morning(G, why) {
   const s = G.career.s; if (!s.home) return;
+  payHome(G);
+  if (why === 'bed') { const T0 = homeOf(G); s.tired = Math.max(0, (s.tired || 0) - T0.rest); if (T0.mood) G.career.nudge?.('mood', T0.mood, -100, 100); }
   if (has(G, 'featherbed') && why === 'bed') { s.tired = 0; G.career.nudge?.('mood', 0.2, -100, 100); G.ui.toast('You slept like a stone in the feather bed.', '', 3600); }
   if (has(G, 'barometer')) { const t = tomorrow(G); if (t) setTimeout(() => G.ui.toast(`The barometer in the hall: ${t[0]}. ${t[1].replace(/^./, (c) => c.toUpperCase())}.`, '', 4200), 2200); }
   if (s.home.have.flowers != null && s.day - s.home.have.flowers === GOOD.flowers.fresh) setTimeout(() => G.ui.toast('The flowers on the table have wilted. The grocer has fresh.', '', 3600), 4600);
@@ -269,7 +317,8 @@ export function refresh(G) {
 export function houseView(G, b, redraw) {
   const s = G.career.s, r = rankOf(G), mine = owned(G), rest = GOODS.filter((g) => !mine.includes(g) || (g.fresh && !has(G, g.id)));
   const head = (t) => el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, t);
-  b.append(el('h3', null, 'Your house on the canal'),
+  homeView(G, b, redraw);
+  b.append(el('h3', null, homeOf(G).id === 'canal' ? 'Your house on the canal' : `Your things, in ${homeOf(G).short}`),
     el('p', { class: 'note' }, `${RANKS[r]}. ${r < 3 ? `${[3, 6, 10][r] - (lasting(G).length + (has(G, 'flowers') ? 1 : 0))} more things make it ${RANKS[r + 1].toLowerCase()}.` : 'There is nothing left in Esopus to add.'} Things bought on Main Street are carted to the house the same day, and each is good for something.`));
   if (mine.length) { b.append(head('In the house')); for (const g of mine) b.append(el('div', { class: 'item' }, el('div', { class: 'h' }, g.t + (g.fresh ? (has(G, g.id) ? ` \u00b7 fresh for ${g.fresh - (s.day - s.home.have[g.id])} more days` : ' \u00b7 wilted') : '')), el('div', { class: 'm' }, `${g.why}${g.use ? ` At home: \u201c${g.use}\u201d.` : ''}`))); }
   if (rest.length) { b.append(head('Worth buying, and where')); for (const g of rest) b.append(el('div', { class: 'item' }, el('div', { class: 'h' }, g.t), el('div', { class: 'm' }, `${shopName(g.shop)}, Main Street \u00b7 ${g.base < 10 ? 'a few guilders' : g.base < 60 ? 'not dear' : g.base < 130 ? 'a fair sum' : 'a good deal of money'} \u00b7 ${g.why}`))); }

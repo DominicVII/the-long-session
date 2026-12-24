@@ -3,8 +3,10 @@
 // chemist and the hardware store, shelving at the bookshop, cutting cloth at the tailor, counting notes at the bank.
 // The keeper pays a little for the help, and remembers it. Nothing here pays more than an hour's honest wage.
 import { rng, el } from '../util.js';
+import { milestone } from './pulse.js';
 
-const GAME = { grocer: 'scale', general: 'scale', butcher: 'scale', cafe: 'pour', bakery: 'knead', barber: 'trim', cloth: 'cut', chemist: 'change', hardware: 'change', bank: 'notes', books: 'shelve' };
+const GAME = { grocer: 'scale', general: 'scale', butcher: 'scale', cafe: 'pour', bakery: 'knead', barber: 'trim', cloth: 'cut', chemist: 'change', hardware: 'change', bank: 'notes', books: 'shelve', iron: 'change', apothecary: 'change', tailor: 'cut', wharf: 'scale', chandlery: 'change', courier: 'shelve', hotel: 'scale', kiosk: 'shelve', market: 'scale', counter: 'change' };
+export const canLend = (kind) => !!GAME[kind];
 const INTRO = {
   scale: 'Weigh out the orders. Click the produce onto the scale; stop when the needle reaches the line. Close counts; over counts against you.',
   pour: 'Pour the coffees. Hold the button to pour; let go at the line on the cup. Spill it, and the cup is wasted.',
@@ -140,6 +142,11 @@ export async function lendHand(G, kind, keeper, shopName) {
   } finally { F.box.remove(); G.activity = null; }
   const q = acc.reduce((a, b) => a + b, 0) / Math.max(1, acc.length), tip = Math.round(q * 4 * 100) / 100;
   F0[shopName] = today; s.cash = (s.cash || 0) + tip; G.clock.minute += 45;
+  // the keeper remembers who turns up: standing with them, and in time the town hears of it
+  const times = (s.shopHelp ||= {})[shopName] = (s.shopHelp?.[shopName] || 0) + 1;
+  const who = (G.cast?.list || []).find((n) => n.state !== 'gone' && (n.job?.place === shopName || n.name === keeper));
+  if (who?.id != null) G.career.bumpRel?.(who.id, q > 0.45 ? 3 : 1);
+  if (times === 3 || times === 10) milestone(G, times === 3 ? `They know you behind the counter at ${shopName} now` : `${shopName} counts you as one of its own hands`);
   // and before you go, the keeper shows you one thing of the trade, and asks for it back
   try { const CRm = await import('./craft.js'), tk = CRm.tradeOfShop(kind);
     if (tk) { const r = await CRm.session(G, tk, { name: keeper, role: shopName, count: 1, inline: true, goal: false, intro: 'Before you go, one thing every hand in here knows.' }); if (r?.last) await G.ui.say({ name: keeper, role: shopName, line: r.last, choices: [{ t: 'I will remember it.' }] }); } } catch (e) { console.warn('craft', e); }
