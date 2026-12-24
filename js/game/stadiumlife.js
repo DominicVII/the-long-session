@@ -192,7 +192,8 @@ function speakAloud() {
 function seatedBar() {
   ui(); if (!bar) return;
   const G = G0, p = G.player, S = G.city?.stadium; if (!S || !p?.body?.pos) { bar.style.display = 'none'; return; }
-  const inStands = p.seat?.ground || p.seat?.ownerBench || (Math.hypot(p.body.pos.x - S.cx, p.body.pos.z - S.cz) < 28 && p.body.pos.y > 0.15);
+  const px = p.body.pos.x, pz = p.body.pos.z;
+  const inStands = p.seat?.ground || p.seat?.ownerBench || (px >= S.x0 - 4 && px <= S.x1 + 4 && pz >= S.z0 - 4 && pz <= S.z1 + 4);
   const busy = document.getElementById('courton') || document.getElementById('pongtv') || document.getElementById('courtdesk');
   const bb = document.getElementById('ownerbenchbtn');
   if (bb) { const own = !!G.isClubOwner?.(); bb.style.display = own ? 'inline-block' : 'none'; bb.textContent = p.seat?.ownerBench ? 'North Stand' : 'Team Bench (Owner)'; }

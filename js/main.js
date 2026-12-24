@@ -299,7 +299,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223ec'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223ed'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -685,7 +685,7 @@ async function boot() {
     try { r.start(); } catch (e) { G._sr = null; }
   }
   // voices: people near you are heard; across a hall they are only seen talking
-  bus.on('bark', ({ npc, name, text, why }) => { if (why === 'you' || why === 'room' || !text) return; const P = player.body.pos; if (npc?.pos && Math.hypot(npc.pos.x - P.x, npc.pos.z - P.z) > (why === 'work' || why === 'roll' ? 40 : 12)) return; G.voices?.say(npc || { id: name, name }, text, { interrupt: false, queue: why === 'chat' ? 1 : 3 }); });
+  bus.on('bark', ({ npc, name, text, why }) => { if (why === 'you' || why === 'room' || !text) return; const P = player.body.pos; if (npc?.pos && Math.hypot(npc.pos.x - P.x, npc.pos.z - P.z) > (why === 'work' || why === 'roll' ? 40 : 12)) return; G.voices?.say(npc || { id: name, name }, text, { interrupt: why === 'ground', queue: why === 'ground' || why === 'chat' ? 1 : 3 }); });
   const byName = (nm) => cast.list.find((x) => (x.p?.name || x.name) === nm) || null;
   ui.onLine = (o) => { if (o.line && o.line !== '\u2026' && o.name) G.voices?.say(byName(o.name) || { id: o.name, name: o.name }, o.line); };
   ui.stopTalk = () => G.livetalk?.abort();

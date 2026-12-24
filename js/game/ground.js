@@ -262,7 +262,7 @@ function advance(G, m) {
     const v = R.gen.next(); if (v.done) { onEnd(G, quiet); break; }
     const e = v.value;
     if (e.e === 'f') R.f = e;
-    else if (e.e === 'hit') { R.hits = e.hits; if (!quiet && near(G) < HEAR) { bus.emit('sfx', 'pock'); if (e.hits === 8 || e.hits === 12 || e.hits >= 16 && e.hits % 4 === 0) drawBoard(boardNote()); } }
+    else if (e.e === 'hit') { R.hits = e.hits; if (!quiet && near(G) < HEAR) { bus.emit('sfx', 'pock'); if (e.hits === 6) call(G, `Six strokes in this rally!`); else if (e.hits === 10) call(G, `Ten strokes — neither side giving an inch!`); else if (e.hits === 15) call(G, `Fifteen-stroke rally! Listen to this crowd!`); if (e.hits === 8 || e.hits === 12 || e.hits >= 16 && e.hits % 4 === 0) drawBoard(boardNote()); } }
     else if (e.e === 'point') onPoint(G, e, quiet);
   }
 }
