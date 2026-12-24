@@ -15,6 +15,7 @@ import { COLLEGE } from './college.js';
 import { buildNavalOfficeDoor, navalOfficeClear } from './navaloffice.js';
 import { collegeAnnexClear } from './collegeoffice.js';
 import { chapelClear } from './collegechapel.js';
+import { hallsClear } from './collegehalls.js';
 
 export const NAVAL = {
   x0: 772, x1: 872, z0: -236, z1: -62,
@@ -167,8 +168,8 @@ export function dressCollege(B, out, { tree, lamp }) {
     plaque(B, ['MARKSMANSHIP RANGE'], (x0 + x1) / 2, 1.35, zF + 0.62, 0, 2.4, 0.4);
     lamp(x0 - 1, zF + 2); }
   // lamps and trees along the renovated grounds
-  lampPosts(B, lamp, [[K.x0 + 2, -64], [K.x1 - 2, -64]]);
-  for (const x of [K.x0 + 8, K.x0 + 20, K.x1 - 20, K.x1 - 8]) { tree(x, -70, 1.0); if (!collegeAnnexClear(x, -140) && !chapelClear(x, -140)) tree(x, -140, 1.0); }   // JAP-58: no tree in front of the Command Building doors (nor the chapel's)
+  lampPosts(B, lamp, [[K.x0 + 2, -64], [K.x1 - 2, -64]].filter(([x, z]) => !hallsClear(x, z)));   // (none where the Mess and the Library stand)
+  for (const x of [K.x0 + 8, K.x0 + 20, K.x1 - 20, K.x1 - 8]) { if (!hallsClear(x, -70)) tree(x, -70, 1.0); if (!collegeAnnexClear(x, -140) && !chapelClear(x, -140)) tree(x, -140, 1.0); }   // JAP-58: no tree in front of the Command Building doors (nor the chapel's)
   B.spot({ kind: 'acadroll', acad: 'college', key: 'college:roll', x: gx + 6.2, y: 1.1, z: -64, r: 2.2, room: 'college', label: 'The Military College: roll, service records and ceremonies' });
   B.spot({ kind: 'acadboot', acad: 'college', key: 'college:boot', x: gx - 6.2, y: 1.1, z: -64, r: 2.2, room: 'college', label: 'Boot Camp graduation, the Military College' });
   B.spot({ kind: 'acadpin', acad: 'college', key: 'college:pin', x: gx, y: K.landing.y + 1.1, z: -133.2, r: 2.2, room: 'college', label: 'The saluting base: medal and ribbon pinning ceremony' });

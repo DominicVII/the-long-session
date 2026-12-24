@@ -18,13 +18,13 @@ import { termOf } from './terms.js';
 
 export const ORDERS = {
   full: { name: 'Full dress', when: 'Morning colours, the evening parade, Sunday chapel and the ceremonies' },
-  service: { name: 'Service dress', when: 'Lectures, the mess and walking out' },
+  service: { name: 'Service dress', when: 'Lectures, the mess, evening prep and walking out' },
   drill: { name: 'Drill order', when: 'Drill on the square, the ranges and the assault course' },
   pt: { name: 'PT kit', when: 'Physical training before breakfast' },
   coat: { name: 'Greatcoats', when: 'Any parade in the wet, once greatcoats are issued' },
 };
 // the order worn in each part of the day (the phases of scheduleAt)
-const BY_PHASE = { pt: 'pt', colours: 'full', parade: 'full', chapel: 'full', drill: 'drill', lecture: 'service', mess: 'service', liberty: 'service', quarters: 'service' };
+const BY_PHASE = { pt: 'pt', colours: 'full', parade: 'full', chapel: 'full', drill: 'drill', lecture: 'service', mess: 'service', prep: 'service', liberty: 'service', quarters: 'service' };
 export function orderFor(phase, o = {}) {
   const k = BY_PHASE[phase] || 'service';
   return k === 'full' && o.wet && o.coats ? 'coat' : k;

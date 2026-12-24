@@ -20,6 +20,8 @@ import { COLLEGE } from '../world/college.js';
 import { NAVAL } from '../world/navalcampus.js';
 import { pickCitizens, cadetFields } from './paradeplan.js';
 import { ensureWorldCitizens } from './stadiumlife.js';
+import { HOUSES } from '../world/collegehalls.js';
+import { randomLook } from '../actors/rig.js';
 
 const FIRST_M = ['Anneke', 'Caleb', 'Dirk', 'Evert', 'Floris', 'Gerrit', 'Hendrik', 'Jacob', 'Karel', 'Lucas', 'Maarten', 'Niels', 'Owen', 'Pieter', 'Rutger', 'Sander', 'Teunis', 'Willem', 'Jonas', 'Bram'];
 const FIRST_F = ['Adriaantje', 'Brecht', 'Catrijn', 'Delia', 'Elsje', 'Femke', 'Geertje', 'Hester', 'Ilse', 'Jannetje', 'Katrijn', 'Lijsbet', 'Marit', 'Neeltje', 'Ruth', 'Sanne', 'Tamsin', 'Willemijn'];
@@ -87,6 +89,10 @@ function seedRosters(G, A) {
   A.lastDay = today;
 }
 export const rosterOf = (G, acad) => serviceOf(G).students.filter((x) => x.acad === acad && x.status === 'student');
+// the house of the College a cadet is entered in: by turns, as each comes on the roll (Orange, Lion, Eagle, Laurel;
+// named over the doors of the barracks, with a table each in the mess: world/collegehalls.js)
+export const houseIndex = (st) => (((st?.k ?? 0) % 4) + 4) % 4;
+export const houseOf = (st) => HOUSES[houseIndex(st)].n;
 export const legacyWeight = (st) => (st?.lineage ? LEGACY[st.lineage].w : 0);
 export function ribbonName(id) { return COMPETITIONS[id]?.ribbon || SERVICE_RIBBONS[id]?.name || id; }
 export function ribbonCol(id) { return COMPETITIONS[id]?.col || SERVICE_RIBBONS[id]?.col || 0x888888; }
@@ -176,18 +182,34 @@ function advanceDays(G) {
 }
 
 // ------------------------------------------------------------------ the daily schedule
+// Reveille at six; PT before breakfast (not on Sundays or holy days); morning colours; lectures, or drill on a Saturday;
+// dinner at noon; drill and the evening parade on weekdays; walking out until supper at six; then evening prep in the
+// Library from Monday to Thursday (Friday and Saturday evenings are free) and back in quarters by half past nine. On
+// Sundays and holy days, chapel in the morning and dinner in the mess after it, then liberty, back for supper.
 export function scheduleAt(G, minute = G.clock?.minute ?? G.career.s.minute) {
-  const m = ((minute % 1440) + 1440) % 1440, h = m / 60, dt = dateOf(G.career.s.day), sun = dt.weekday === 'Sunday', sat = dt.weekday === 'Saturday', hol = !!dt.holiday;
+  const m = ((minute % 1440) + 1440) % 1440, h = m / 60, dt = dateOf(G.career.s.day), sun = dt.weekday === 'Sunday', sat = dt.weekday === 'Saturday', fri = dt.weekday === 'Friday', hol = !!dt.holiday;
   let k, label;
   if (h < 6) { k = 'quarters'; label = 'asleep in quarters'; }
   else if (h < 6 + 40 / 60 && !sun && !hol) { k = 'pt'; label = 'at physical training on the square, in PT kit'; }
   else if (h < 7) { k = 'mess'; label = 'at breakfast in the mess'; }
   else if (h < 7.75) { k = 'colours'; label = 'at morning colours: ceremonial march, cutlasses drawn, ribbon dress'; }
-  else if (sun || hol) { k = h < 12 ? 'chapel' : 'liberty'; label = h < 12 ? 'at chapel' : 'on Sunday liberty in town'; }
+  else if (sun || hol) {
+    if (h < 12) { k = 'chapel'; label = 'at chapel'; }
+    else if (h < 13) { k = 'mess'; label = sun ? 'at Sunday dinner in the mess' : 'at dinner in the mess'; }
+    else if (h >= 18 && h < 19) { k = 'mess'; label = 'at supper in the mess'; }
+    else if (h < 21.5) { k = 'liberty'; label = sun ? 'on Sunday liberty in town' : 'on holiday liberty in town'; }
+    else { k = 'quarters'; label = 'back in quarters'; }
+  }
   else if (h < 12) { k = sat ? 'drill' : 'lecture'; label = sat ? 'at Saturday drill on the square and the ranges' : 'at lectures'; }
   else if (h < 13) { k = 'mess'; label = 'at dinner in the mess'; }
   else if (h < 15.5 && !sat) { k = 'drill'; label = 'at drills on the ranges and courses'; }
   else if (h < 16.5 && !sat) { k = 'parade'; label = 'on the evening ceremonial parade: cutlasses drawn, ribbon dress'; }
+  else if (h < 18) { k = 'liberty'; label = sat ? 'on Saturday liberty in Esopus' : 'walking out in Esopus'; }
+  else if (h < 19) { k = 'mess'; label = 'at supper in the mess'; }
+  else if (!sat && !fri) {
+    if (h < 21.25) { k = 'prep'; label = 'at evening prep in the Library, under the orderly officer'; }
+    else { k = 'quarters'; label = 'back in quarters after prep'; }
+  }
   else if (h < 21.5) { k = 'liberty'; label = 'on liberty in Esopus'; }
   else { k = 'quarters'; label = 'back in quarters'; }
   return { k, label, h, ceremonial: k === 'colours' || k === 'parade', sun, sat };
@@ -299,6 +321,7 @@ function rollSheet(G, acad) {
   });
 }
 export function useSpot(G, sp) {
+  if (sp.sheet === 'orders') return ordersSheet(G);
   const acad = sp.acad || (String(sp.kind).startsWith('naval') ? 'naval' : 'college');
   if (sp.kind === 'acadboot' || sp.kind === 'navalgrad') return ceremonySheet(G, acad, 'boot');
   if (sp.kind === 'acadpin' || sp.kind === 'navalpin') return ceremonySheet(G, acad, 'pin');
@@ -356,12 +379,13 @@ function clearLive(G) {
   LIVE.key = '';
 }
 function spawnLive(G, acad, phase) {
+  if (phase === 'prep' && acad === 'naval') return;   // the Naval Academy keeps evening prep in its quarters
   let roll = rosterOf(G, acad).slice(0, 24);
   if (phase === 'colours' || phase === 'parade') {
     const vets = serviceOf(G).students.filter((x) => x.acad === acad && (x.status === 'veteran' || x.status === 'deployed') && x.ribbons.length).slice(0, 6);
     roll = [...roll.slice(0, 24 - vets.length), ...vets];
   }
-  const pews = chapelSeats(G, acad, phase);
+  const pews = chapelSeats(G, acad, phase) || hallSeats(G, acad, phase, roll), sch = scheduleAt(G);
   roll.forEach((st, i) => {
     let p; const seat = pews?.[i] || null;
     if (seat) p = { x: seat.x, z: seat.z, yaw: seat.yaw };
@@ -374,14 +398,27 @@ function spawnLive(G, acad, phase) {
     const order = DO.orderFor(phase, { wet, coats });
     const look = DO.cadetLook(acad, st.seed, st.fem, order, { day: G.career.s.day, cap: !seat && phase !== 'lecture' && phase !== 'mess' });
     let n;
-    try { n = G.cast.spawn({ id: 'acadsvc:' + st.id, name: st.name, title: (acad === 'naval' ? 'Midshipman, Naval Academy' : 'Cadet, Military College') + ', year ' + st.year, role: 'public', seed: st.seed, look, party: 'IND', x: p.x, y: phase === 'liberty' ? 0.15 : 0.05, z: p.z, tie: 0x1a1a1a }); } catch (e) { console.warn('acad spawn', e); return; }
-    n.acadService = st.id; n.call = (acad === 'naval' ? 'Midshipman ' : 'Cadet ') + st.name.split(' ').slice(-1)[0];
-    n.doing = scheduleAt(G).label; n.script = seat ? { type: 'seat', key: 'acadsvc:' + st.id + ':' + phase, seat } : { type: 'spot', key: 'acadsvc:' + st.id + ':' + phase, x: p.x, y: n.pos.y, z: p.z, yaw: p.yaw }; n.placeAt(n.script);
+    try { n = G.cast.spawn({ id: 'acadsvc:' + st.id, name: st.name, title: (acad === 'naval' ? 'Midshipman, Naval Academy' : 'Cadet, Military College') + ', year ' + st.year + (acad === 'college' ? ', ' + houseOf(st) + ' House' : ''), role: 'public', seed: st.seed, look, party: 'IND', x: p.x, y: phase === 'liberty' ? 0.15 : 0.05, z: p.z, tie: 0x1a1a1a }); } catch (e) { console.warn('acad spawn', e); return; }
+    n.acadService = st.id; n.keepDoing = true; n.call = (acad === 'naval' ? 'Midshipman ' : 'Cadet ') + st.name.split(' ').slice(-1)[0];
+    n.doing = sch.label + (seat && phase === 'mess' ? ', at the ' + houseOf(st) + ' House table' : ''); n.script = seat ? { type: 'seat', key: 'acadsvc:' + st.id + ':' + phase, seat } : { type: 'spot', key: 'acadsvc:' + st.id + ':' + phase, x: p.x, y: n.pos.y, z: p.z, yaw: p.yaw }; n.placeAt(n.script);
     n.dressOrder = order;
     if (phase === 'pt') { n.state = 'drill'; n.drill = ptRun(acad === 'college' ? COLLEGE.sq : NAVAL.sq, i); n.noTalk = true; }
     LIVE[acad].push(n);
   });
   if (acad === 'college' && phase === 'chapel') spawnChaplain(G);
+  if (acad === 'college') { try { spawnHallStaff(G, phase); } catch (e) { console.warn('college staff', e); } }
+}
+// at meals in the mess hall (world/collegehalls.js) each cadet takes the next free place at their own house's table,
+// the tables filled from the high table's end; at evening prep the Library's long tables fill first, then the desks
+function hallSeats(G, acad, phase, roll) {
+  if (acad !== 'college') return null;
+  if (phase === 'mess') {
+    const T = G.city?.collegeMess?.tables; if (!T?.length) return null;
+    const free = T.map((t) => t.filter((s) => !s.taken)), used = [0, 0, 0, 0];
+    return roll.map((st) => { const h = houseIndex(st); return free[h]?.[used[h]++] || null; });
+  }
+  if (phase === 'prep') { const S = G.city?.collegeLibrary?.seats; return S?.length ? S.filter((s) => !s.taken) : null; }
+  return null;
 }
 // Sunday chapel at the College (world/collegechapel.js): the cadets in the pews, filled from the front and from the
 // aisle outward, a place either side by turns; without the chapel, the old places outside the barracks
@@ -411,10 +448,150 @@ function spawnChaplain(G) {
   try { n = G.cast.spawn({ id: 'acadsvc:chaplain', name: c.name, title: 'Chaplain to the Military College', role: 'public', seed, look, party: c.party || 'IND', x: L.x, y: L.y, z: L.z, tie: 0x1a1a1a }); } catch (e) { console.warn('chaplain', e); return; }
   if (!n) return;
   n.call = 'Chaplain ' + c.name.split(' ').slice(-1)[0];
-  n.doing = 'taking the service in the College chapel';
+  n.doing = 'taking the service in the College chapel'; n.keepDoing = true;
   n.script = { type: 'spot', key: 'acadsvc:chaplain:chapel', x: L.x, y: L.y, z: L.z, yaw: L.yaw }; n.placeAt(n.script);
   n.dressOrder = 'full';
   LIVE.college.push(n);
+}
+
+// ------------------------------------------------------------------ the College's staff: the mess, the Library, the orderly officer
+// The mess steward, the librarian and six officers of the College (who take the duty of orderly officer by turns, a day
+// each, and dine at the high table and sit over evening prep that day) are named citizens of the world roster, chosen
+// once and kept on in the service's record. If one of them is about elsewhere in the world when they are wanted, another
+// citizen stands in for them.
+const OFFICERS = 6;
+const surnameOf = (nm) => String(nm || '').split(' ').slice(-1)[0];
+const citizenNamed = (G, name) => (name ? (G.seed?.npcs || []).find((x) => x?.name === name) : null) || null;
+const adultsOf = (G, lo, hi) => (G.seed?.npcs || []).filter((x) => x?.citizen && Number.isFinite(x.age) && x.age >= lo && x.age <= hi);
+function staffRoll(G) {
+  const A = serviceOf(G), S = (A.staff ||= {});
+  if (S.steward && S.librarian && S.officers?.length) return S;
+  try { ensureWorldCitizens(G); } catch (e) { /* the roster as it stands */ }
+  const taken = new Set([G.seed?.you?.name, A.chaplain, S.steward, S.librarian, ...(S.officers || [])].filter(Boolean));
+  const one = (key, P) => { const c = pickFit(G, P, key, taken); if (c) taken.add(c.name); return c?.name || null; };
+  if (!S.steward) S.steward = one('college:steward', POSTS.steward);
+  if (!S.librarian) S.librarian = one('college:librarian', POSTS.librarian);
+  if (!S.officers?.length) S.officers = pickCitizens(adultsOf(G, 27, 55), OFFICERS, { key: 'college:officers', exclude: taken }).map((c) => c.name);
+  return S;
+}
+// a citizen for a civilian post, from those whose own trade fits it when there are any (a baker or a shopkeeper for the
+// mess, a teacher, a bookkeeper, a clerk or a printer for the Library), otherwise from any of the right age
+function pickFit(G, P, key, exclude) {
+  const pool = adultsOf(G, P.lo, P.hi), fit = P.trades ? pool.filter((x) => P.trades.includes(x.role)) : [];
+  return (fit.length && pickCitizens(fit, 1, { key, exclude })[0]) || pickCitizens(pool, 1, { key, exclude })[0] || null;
+}
+// the orderly officer of the day, by the roster
+export function orderlyOfficer(G, day = G.career.s.day) { const O = staffRoll(G).officers || []; return O.length ? O[((day % O.length) + O.length) % O.length] : null; }
+// the person who takes a post now: its holder, or a citizen standing in for them if they are about elsewhere
+function onDuty(G, post, name, busy) {
+  const c = citizenNamed(G, name);
+  if (c && !busy.has(c.name)) return { c, standIn: false };
+  const sub = pickFit(G, POSTS[post], 'college:' + post + ':' + G.career.s.day, new Set([...busy, ...staffNames(G)]));
+  return sub ? { c: sub, standIn: true, for: name } : null;
+}
+const staffNames = (G) => { const A = serviceOf(G), S = A.staff || {}; return [A.chaplain, S.steward, S.librarian, ...(S.officers || [])].filter(Boolean); };
+// a steward's white mess jacket over dark trousers, a white shirt and a black tie, on the citizen's own face and figure
+function messJacket(c, seed) {
+  const L = Array.isArray(c.look) ? c.look.slice() : randomLook(seed);
+  L[1] = 0xf1eee6; L[2] = 0xfbfbf8; L[20] = 0x17171b; L[29] = 0; L[22] = 0; L[25] = null; L[26] = null; L[27] = 0; L[28] = null; L[30] = 0; L[32] = []; L[33] = 0; L[34] = 0;
+  if (L[6]) L[19] = 2; else L[11] = 1;
+  return L;
+}
+function staffLookOf(post, c, seed) {
+  const fem = Array.isArray(c.look) ? !!c.look[6] : false;
+  if (post === 'orderly') return DO.staffLook('college', seed, fem, 'service', { base: Array.isArray(c.look) ? cadetFields(c.look, UNIFORMS.college) : null, years: c.age, rank: 1, cap: false });
+  if (post === 'steward') return messJacket(c, seed);
+  return Array.isArray(c.look) ? c.look.slice() : randomLook(seed);   // the librarian, in their own clothes
+}
+const POSTS = {
+  steward: { title: 'Mess Steward of the Military College', doing: 'serving at the servery in the Cadets\u2019 Mess', lo: 30, hi: 64, trades: ['Baker', 'Shopkeeper'] },
+  orderly: { title: 'Orderly Officer of the Military College', lo: 27, hi: 55 },
+  librarian: { title: 'Librarian of the Military College', doing: 'at the issue desk in the College Library', lo: 30, hi: 65, trades: ['Teacher', 'Bookkeeper', 'Clerk', 'Printer'] },
+};
+function spawnHallStaff(G, phase) {
+  if (!G.cast) return;
+  const S = staffRoll(G), M = G.city?.collegeMess, Lb = G.city?.collegeLibrary, dt = dateOf(G.career.s.day);
+  const busy = new Set([G.seed?.you?.name, ...(G.cast.list || []).map((q) => q.name)].filter(Boolean));
+  const put = (post, holder, at, doing) => {
+    const P = POSTS[post], who = onDuty(G, post, holder, busy); if (!who) return;
+    const c = who.c, seed = hashStr('cit:' + c.name) % 100000, x = at.seat?.x ?? at.x, z = at.seat?.z ?? at.z, y = at.seat ? at.seat.y : at.y;
+    let n;
+    try { n = G.cast.spawn({ id: 'acadsvc:' + post, name: c.name, title: who.standIn ? P.title.replace(/^(\S+ ?\S*) of/, '$1 (standing in) of') : P.title, role: 'public', seed, look: staffLookOf(post, c, seed), party: c.party || 'IND', x, y, z, tie: 0x1a1a1a }); } catch (e) { console.warn('college staff ' + post, e); return; }
+    if (!n) return;
+    busy.add(c.name); n.keepDoing = true;
+    n.call = post === 'orderly' ? 'Captain ' + surnameOf(c.name) : c.name;
+    n.doing = (doing || P.doing) + (who.standIn && who.for ? ', standing in for ' + who.for : '');
+    n.script = at.seat ? { type: 'seat', key: 'acadsvc:' + post + ':' + phase, seat: at.seat } : { type: 'spot', key: 'acadsvc:' + post + ':' + phase, x, y, z, yaw: at.yaw };
+    n.placeAt(n.script);
+    if (post === 'orderly') n.dressOrder = 'service';
+    LIVE.college.push(n);
+  };
+  if (phase === 'mess' && M) {
+    if (M.steward) put('steward', S.steward, M.steward);
+    const seat = (M.high || []).find((q) => !q.taken);
+    if (seat) put('orderly', orderlyOfficer(G), { seat }, 'dining at the high table as orderly officer of the day');
+  }
+  if (phase === 'prep' && Lb?.duty) put('orderly', orderlyOfficer(G), Lb.duty, 'taking evening prep in the Library as orderly officer of the day');
+  // the Library keeps the College's working hours: open through the working day and for evening prep; shut on Sundays and
+  // holy days, at meals, and on the free evenings (Friday and Saturday)
+  const hr = scheduleAt(G).h;
+  if (Lb?.desk && !dt.holiday && dt.weekday !== 'Sunday' && (['lecture', 'drill', 'parade', 'prep'].includes(phase) || (phase === 'liberty' && hr < 18))) put('librarian', S.librarian, Lb.desk);
+}
+
+// ------------------------------------------------------------------ the daily orders and the bill of fare
+// The board by the mess door is painted each morning from the day's own timetable (scheduleAt), so what it says is
+// what the cadets do; the fare is the mess's weekly round, names only.
+const FARE = {
+  Monday: ['Porridge, boiled eggs, toast and marmalade', 'Mutton broth; roast mutton, potatoes and greens; rice pudding', 'Cold meats, cheese and pickles; bread and butter'],
+  Tuesday: ['Porridge, bacon and fried bread', 'Pea soup; beef stew and dumplings; treacle sponge', 'Toasted cheese; stewed apples'],
+  Wednesday: ['Porridge, kippers and toast', 'Tomato soup; roast pork, apple sauce and potatoes; bread-and-butter pudding', 'Shepherd\u2019s pie; stewed plums'],
+  Thursday: ['Porridge, sausages and eggs', 'Vegetable soup; steak and kidney pie, carrots and mash; jam roly-poly', 'Fish cakes and parsley sauce'],
+  Friday: ['Porridge, boiled eggs and toast', 'Fish soup; baked cod, parsley sauce and potatoes; semolina and jam', 'Macaroni cheese; baked apples'],
+  Saturday: ['Porridge, bacon and eggs', 'Oxtail soup; roast chicken, bread sauce and potatoes; fruit tart', 'Sandwiches, cake and tea'],
+  Sunday: ['Porridge, eggs, bacon and fried bread', 'Roast beef, roast potatoes and greens; trifle', 'Cold ham, salad and bread'],
+};
+const BOARD_LINE = { pt: 'Physical training on the square', colours: 'Morning colours', lecture: 'Lectures', chapel: 'Divine service in the Chapel', parade: 'The evening parade', prep: 'Evening prep in the Library' };
+function boardLine(sch) {
+  if (sch.k === 'mess') return sch.h < 9 ? 'Breakfast in the mess' : sch.h < 15 ? 'Dinner in the mess' : 'Supper in the mess';
+  if (sch.k === 'drill') return sch.sat ? 'Saturday drill: the square and the ranges' : 'Drill on the ranges and the assault course';
+  if (sch.k === 'liberty') return !sch.sat && !sch.sun && sch.h < 18 ? 'Walking out' : 'Liberty in town';
+  if (sch.k === 'quarters') return 'Back in quarters; lights out at ten';
+  return BOARD_LINE[sch.k] || sch.label;
+}
+const hhmm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + '.' + String(m % 60).padStart(2, '0');
+export function dailyOrders(G) {
+  const dt = dateOf(G.career.s.day), rows = [];
+  let prev = null;
+  for (let m = 360; m < 1440; m += 5) {
+    const sch = scheduleAt(G, m), line = boardLine(sch);
+    if (line === prev) continue;
+    prev = line;
+    const order = sch.k === 'quarters' ? '' : (DO.ORDERS[DO.orderFor(sch.k)]?.name || '');
+    rows.push([hhmm(m), line, order]);
+    if (sch.k === 'quarters') break;
+  }
+  const f = FARE[dt.weekday] || FARE.Monday, duty = orderlyOfficer(G);
+  return { title: 'DAILY ORDERS', date: dt.text + (dt.holiday ? ' \u00b7 ' + dt.holiday : ''), duty: duty ? 'Orderly officer of the day: Captain ' + duty : '', rows, fare: [['Breakfast', f[0]], ['Dinner', f[1]], ['Supper', f[2]]] };
+}
+function paintOrders(G) {
+  const b = G.city?.collegeMess?.board; if (!b || b.day === G.career.s.day) return;
+  b.day = G.career.s.day;
+  try { b.paint(dailyOrders(G)); } catch (e) { console.warn('daily orders', e); }
+}
+function ordersSheet(G) {
+  const o = dailyOrders(G), S = staffRoll(G), sch = scheduleAt(G);
+  return G.ui.sheet((doc, done) => {
+    doc.append(el('div', { class: 'kick' }, 'The Military College \u00b7 the Cadets\u2019 Mess'), el('h2', null, 'Daily orders'));
+    doc.append(el('p', null, o.date + '. ' + (o.duty ? o.duty + '.' : '')), el('p', null, 'Now: ' + sch.label + '.'));
+    const t = el('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: '14px' } });
+    for (const [tm, what, dress] of o.rows) t.append(el('tr', null, el('td', { style: { padding: '2px 8px 2px 0', whiteSpace: 'nowrap' } }, tm), el('td', null, what), el('td', { style: { fontStyle: 'italic', opacity: '0.8' } }, dress)));
+    doc.append(t, el('h3', null, 'Bill of fare'));
+    const ul = el('ul'); for (const [meal, dish] of o.fare) ul.append(el('li', null, meal + ': ' + dish)); doc.append(ul);
+    doc.append(el('h3', null, 'The houses'), el('p', null, 'Cadets are entered in the four houses of the College by turns as they come on the roll: ' + HOUSES.map((h) => h.n).join(', ') + '. Each house has its own block door in the barracks and its own table in the mess.'));
+    const who = [S.steward && 'Mess steward: ' + S.steward, S.librarian && 'Librarian: ' + S.librarian].filter(Boolean);
+    if (who.length) doc.append(el('p', null, who.join(' \u00b7 ') + '.'));
+    doc.append(el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => done(null) }, 'Close')));
+  });
 }
 
 // ------------------------------------------------------------------ dress: ribbon dress and ceremonial cutlasses, attached to the body
@@ -545,10 +722,12 @@ function tick(G, dt) {
   const now = performance.now(); if (now - _t < 900) return; _t = now;
  advanceDays(G);
   const clk = G.city?.navalClock; if (clk) { const m = ((G.clock.minute % 1440) + 1440) % 1440; for (const f of clk) { f.h.rotation.z = -(((m / 60) % 12) / 12) * Math.PI * 2; f.m.rotation.z = -((m % 60) / 60) * Math.PI * 2; } }
+  paintOrders(G);
   const sch = scheduleAt(G), p = G.player.body.pos;
   const near = Math.min(Math.hypot(p.x - COLLEGE.gx, p.z + 100), Math.hypot(p.x - NAVAL.gx, p.z + 120), Math.hypot(p.x - 980, p.z) - 60);
-  const want = sch.k === 'quarters' || near > 420 ? '' : sch.k;
-  if (want !== LIVE.key) { clearLive(G); LIVE.key = want; if (want) for (const a of ['college', 'naval']) spawnLive(G, a, want); }
+  const want = sch.k === 'quarters' || near > 420 ? '' : sch.k, day = G.career.s.day;
+  // a new phase, or the same phase on another day (after the clock is moved on), brings the right people for it
+  if (want !== LIVE.key || (want && LIVE.day !== day)) { clearLive(G); LIVE.key = want; LIVE.day = day; if (want) for (const a of ['college', 'naval']) spawnLive(G, a, want); }
   for (const a of ['college', 'naval']) for (const n of LIVE[a]) {
     if (n.cscript === undefined) n.cscript = n.script;
     if (n.script !== n.cscript && n.state === 'gone') { n.script = n.cscript; n.placeAt(n.cscript); }
