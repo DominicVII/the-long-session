@@ -1,4 +1,5 @@
 import { benefactorBrief } from './benefactors.js';
+import { jobBrief } from './jobmerit.js';
 // Live talk: say anything to anyone in your own words, answered by a model running on your own machine
 // through Ollama (the same arrangement the original game uses). Nothing is sent anywhere else. When Ollama
 // is not there, people answer from what the record says they think.
@@ -332,6 +333,7 @@ export class LiveTalk {
     try { const W = s.world; if (W?.greatest?.vote) out.push(`The House votes on day ${W.greatest.vote} on who joins the hall of the Greatest; the nominees are ${W.greatest.nom.map((x) => x.name).join(', ')}. You may have a view.`); const lg = W?.greatest?.list?.at(-1); if (lg && s.day - lg.day < 20) out.push(`${lg.name} was chosen for the Greatest on day ${lg.day}.`); if (n.p?.lines?.promo) out.push(`About you: ${n.p.lines.promo}`); const gt = G.gather?.nowAt?.(G); if (gt) out.push(`Right now: ${gt.t || gt.kind} at ${gt.where}.`); } catch (e) { }
     if (ECO.brief) try { const eb = ECO.brief(G); if (eb) out.push(eb); } catch (e) { }
     try { const bb = benefactorBrief(G); if (bb) out.push(bb); } catch (e) { }
+    try { const jb = jobBrief(G); if (jb) out.push(jb); } catch (e) { }
     const b = s.bill; if (b) {
       const st = n.id != null ? C.house.stance(n.id) : null, res = s.whip.result;
       out.push(`Before the House today: the ${b.title}${b.sponsor ? ', sponsored by ' + b.sponsor : ''}. ${(b.clauses || []).slice(0, 3).join('; ')}. ${res ? `It ${res.passed ? 'passed' : 'failed'}, ${res.aye} to ${res.no}.` : `The vote is at ${b.voteHour}:00.`}${st ? ` You ${res ? 'voted' : 'mean to vote'} ${st === 'y' ? 'aye' : st === 'n' ? 'no' : 'undecided — you could go either way'}.` : ''}`);

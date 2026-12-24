@@ -76,6 +76,7 @@ export function profile(G, name) {
   const won = (s.raceBook || []).filter((x) => x.w === name); if (won.length) rows.push(['Record', won.map((x) => `won ${x.k === 'pres' ? 'the chair' : x.k} in the ${x.c}th Congress`).join('; ')]);
   try { const T = G.ties; if (T && n) { const fr = T.closest(G, n, 3).map((x) => x.o.name); if (fr.length) rows.push(['Friends', fr.join(', ')]); } } catch (e) { }
   const stump = p?.lines?.want || p?.lines?.hope || (hh?.need ? `${hh.need}, and the people on ${hh.street} who have waited for it` : null); if (stump) rows.push(['Standing for', stump]);
+  try { const p2 = G.career.s.jobMerit?.ppl?.[String(name).trim().toLowerCase()]; if (p2 && !p2.away) { const t = (p2.t || 0) > 0.6 ? 'rising' : (p2.t || 0) < -0.6 ? 'slipping' : 'steady'; rows.push(['Job approval', `${Math.round(p2.a)} of 100, ${t}${p2.dm ? ', demoted' : ''} · ${p2.e}${p2.pay != null ? ' · about ƒ' + Math.round(p2.pay) + ' a day' : ''}`]); } } catch (e) { }
   return rows.filter((x) => x[1]);
 }
 
