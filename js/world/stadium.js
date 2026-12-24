@@ -485,7 +485,7 @@ export function buildStadium(G) {
         }
         const by = raised ? 0.82 : 0;
         const look = randomLook(seed, { fem: seed === 'ref3' });
-        look[1] = 0xf4f4f0; look[2] = 0xf4f4f0; look[11] = 5; look[20] = 0x121419; look[22] = 0; look[29] = 0;
+        look[1] = 0xf4f4f0; look[2] = 0xf4f4f0; look[11] = 6; look[20] = 0x121419; look[22] = 0; look[29] = 0;
         const rig = buildCharacter(look, { detail: 0 });
         rig.mesh.position.y = by;
         // striped referee jersey front & back panels + silver whistle on chest

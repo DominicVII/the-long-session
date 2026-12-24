@@ -155,7 +155,7 @@ export function makeAthlete(team, player, seed = 1) {
   // dress the underlying normal human rig in team colours (jersey base + shorts) so limbs, hands, neck & head look 100% normal
   look[1] = hexNum(kit.base); // jersey/torso color
   look[2] = hexNum(kit.base); // sleeves/shirt color
-  look[11] = 5; // shirt_sleeves
+  look[11] = 6; // clean athletic jersey/jumper (zero suit jacket/lapels/tie)
   look[20] = hexNum(kit.shorts);
   look[22] = 0; // no hat
   look[29] = 0; // civilian athletic body
@@ -199,25 +199,36 @@ export function makeAthlete(team, player, seed = 1) {
   if (rig.bones?.chest) rig.bones.chest.add(frontPatch, backPatch, stripeL, stripeR);
   const jerseyMat = frontMat;
 
-  // Sport-specific equipment gripped naturally in the player's playing hand
+  // Authentic sculpted Tennis Racket gripped in the player's right hand (taped handle + V-throat + oval frame + string bed)
   const b = rig.bones || {};
-  const sport = kit.sport === 'hockey' ? 'hockey' : 'pong';
   const gear = new THREE.Group();
-  if (sport === 'hockey') {
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.028, 1.18, 0.022), new THREE.MeshStandardMaterial({ color: 0x3b2a1a, roughness: 0.5 }));
-    shaft.position.set(0, -0.46, 0.12); shaft.rotation.x = 0.22;
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.075, 0.26), new THREE.MeshStandardMaterial({ color: 0x161618, roughness: 0.65 }));
-    blade.position.set(0, -1.03, 0.26); blade.rotation.y = 0.28;
-    gear.add(shaft, blade);
-  } else {
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.019, 0.14, 10), new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.6 }));
-    handle.rotation.x = Math.PI / 2; handle.position.set(0, -0.26, 0.06);
-    const face = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.016, 20), new THREE.MeshStandardMaterial({ color: hexNum(kit.base), roughness: 0.45 }));
-    face.rotation.z = Math.PI / 2; face.position.set(0, -0.26, 0.21);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.008, 8, 24), new THREE.MeshStandardMaterial({ color: hexNum(kit.trim || '#d4af37'), roughness: 0.4 }));
-    rim.rotation.y = Math.PI / 2; rim.position.set(0, -0.26, 0.21);
-    gear.add(handle, face, rim);
+  const gripMat = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.78 });
+  const frameMat = new THREE.MeshStandardMaterial({ color: hexNum(kit.trim || '#d4af37'), roughness: 0.35, metalness: 0.45 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: hexNum(kit.base), roughness: 0.4 });
+  // string bed canvas texture
+  const sc = document.createElement('canvas'); sc.width = 128; sc.height = 128; const sx = sc.getContext('2d');
+  sx.clearRect(0, 0, 128, 128);
+  sx.strokeStyle = 'rgba(248,246,238,0.82)'; sx.lineWidth = 2;
+  for (let i = 10; i < 128; i += 12) {
+    sx.beginPath(); sx.moveTo(i, 0); sx.lineTo(i, 128); sx.stroke();
+    sx.beginPath(); sx.moveTo(0, i); sx.lineTo(128, i); sx.stroke();
   }
+  const strTex = new THREE.CanvasTexture(sc); strTex.colorSpace = THREE.SRGBColorSpace;
+  const strMat = new THREE.MeshBasicMaterial({ map: strTex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  // handle extending forward from right hand
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.20, 10), gripMat);
+  handle.rotation.x = Math.PI / 2; handle.position.set(0, -0.26, 0.08);
+  // V-throat connecting handle to oval head
+  const thL = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.010, 0.14, 8), accentMat);
+  thL.position.set(-0.036, -0.26, 0.23); thL.rotation.x = Math.PI / 2; thL.rotation.z = -0.34;
+  const thR = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.010, 0.14, 8), accentMat);
+  thR.position.set(0.036, -0.26, 0.23); thR.rotation.x = Math.PI / 2; thR.rotation.z = 0.34;
+  // oval tennis racket head frame + crisscrossed string bed
+  const headFrame = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.012, 10, 28), frameMat);
+  headFrame.rotation.x = Math.PI / 2; headFrame.scale.set(0.84, 1.18, 1); headFrame.position.set(0, -0.26, 0.42);
+  const strings = new THREE.Mesh(new THREE.CircleGeometry(0.128, 24), strMat);
+  strings.rotation.x = -Math.PI / 2; strings.scale.set(0.84, 1.18, 1); strings.position.set(0, -0.26, 0.42);
+  gear.add(handle, thL, thR, headFrame, strings);
   if (b.foreArmR) b.foreArmR.add(gear); else g.add(gear);
 
   return {
@@ -229,19 +240,24 @@ export function makeAthlete(team, player, seed = 1) {
       backMat.map = makePatchTex(k, true); backMat.needsUpdate = true;
     },
     update(t, moving) {
-      const a = moving ? Math.sin(t * 9.5) * 0.56 : Math.sin(t * 2.1) * 0.04;
-      const swing = moving ? Math.sin(t * 6.5) * 0.34 : Math.sin(t * 2.6) * 0.12;
-      if (b.hips) b.hips.position.y = (rig.dims?.hipY ?? 0.92) - 0.03 + (moving ? Math.abs(Math.sin(t * 9.5)) * 0.03 : 0);
-      if (b.spine) b.spine.rotation.x = 0.12;
-      if (b.thighL) b.thighL.rotation.x = -0.14 + a;
-      if (b.thighR) b.thighR.rotation.x = -0.14 - a;
-      if (b.shinL) b.shinL.rotation.x = 0.24 + Math.max(0, -a * 0.75);
-      if (b.shinR) b.shinR.rotation.x = 0.24 + Math.max(0, a * 0.75);
-      if (b.upperArmR) { b.upperArmR.rotation.x = -0.52 + swing; b.upperArmR.rotation.z = -0.18; }
-      if (b.foreArmR) { b.foreArmR.rotation.x = -0.88 + swing * 0.35; }
-      if (b.upperArmL) { b.upperArmL.rotation.x = -0.32 - a * 0.35; b.upperArmL.rotation.z = 0.18; }
-      if (b.foreArmL) { b.foreArmL.rotation.x = -0.68; }
-      if (b.chest) b.chest.rotation.y = moving ? Math.sin(t * 6.5) * 0.16 : Math.sin(t * 2.0) * 0.06;
+      const a = moving ? Math.sin(t * 9.2) * 0.52 : Math.sin(t * 2.4) * 0.04;
+      const stroke = moving ? Math.sin(t * 5.8) : Math.sin(t * 2.1) * 0.35;
+      // Athletic tennis split-step knee bend & footwork
+      if (b.hips) b.hips.position.y = (rig.dims?.hipY ?? 0.92) - 0.06 + (moving ? Math.abs(Math.sin(t * 9.2)) * 0.04 : Math.abs(Math.sin(t * 2.4)) * 0.015);
+      if (b.thighL) b.thighL.rotation.x = a - 0.22;
+      if (b.thighR) b.thighR.rotation.x = -a - 0.22;
+      if (b.shinL) b.shinL.rotation.x = Math.max(0.24, -a * 0.7 + 0.28);
+      if (b.shinR) b.shinR.rotation.x = Math.max(0.24, a * 0.7 + 0.28);
+      // Forehand/backhand torso coil & follow-through
+      if (b.spine) { b.spine.rotation.x = 0.14; b.spine.rotation.y = stroke * 0.28; }
+      if (b.chest) b.chest.rotation.y = stroke * 0.24;
+      // Racket arm: full tennis forehand/backhand swing across the strike zone
+      if (b.upperArmR) { b.upperArmR.rotation.x = -0.82 - stroke * 0.42; b.upperArmR.rotation.z = -0.34 - stroke * 0.38; b.upperArmR.rotation.y = stroke * 0.45; }
+      if (b.foreArmR) { b.foreArmR.rotation.x = -0.68 - Math.abs(stroke) * 0.22; b.foreArmR.rotation.z = stroke * 0.25; }
+      // Non-racket arm: out front for tennis balance & toss readiness
+      if (b.upperArmL) { b.upperArmL.rotation.x = -0.58 + stroke * 0.22; b.upperArmL.rotation.z = 0.36; }
+      if (b.foreArmL) b.foreArmL.rotation.x = -0.62;
+      if (b.head) b.head.rotation.y = -stroke * 0.18;
     },
   };
 }

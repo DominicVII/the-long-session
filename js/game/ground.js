@@ -67,7 +67,7 @@ function build(G, S) {
     handle.rotation.x = Math.PI / 2;
     handle.rotation.z = -o * 0.35;
     handle.castShadow = true; g.add(handle);
-    grp.add(g); return { g, board, mat };
+    g.visible = false; grp.add(g); return { g, board, mat };
   });
   // the board above the south wall, facing the north stand: the sides, the score, the players, what is on
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 384; const cx = cv.getContext('2d');
