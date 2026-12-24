@@ -9,6 +9,8 @@ import { clamp, rng, bus, el } from '../util.js';
 import { REALMS } from './state.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
+// treaties.js fills these in: what follows a treaty, how one is shown, and what happens when one runs out
+export const hooks = { view: null, expire: null, settled: null };
 // each realm's own temper (where its relations rest), what it cares about, and its rival
 export const REALM = {
   reach:   { base: -10, cares: ['grain', 'border', 'tariff'], rival: 'pale', word: 'proud, hungry in a bad year, and counting its war dead on the northern border' },
@@ -69,7 +71,7 @@ function applyEco(G, eco, sign = 1) {
 function settle(G, k, how) {
   const s = G.career.s, R = D(G, k), q = R.issue, I = ISSUES[q.type], C = G.career;
   const full = how === 'full', days = Math.round(I.days * (full ? 1 : 0.7));
-  const tr = { type: q.type, t: I.treaty + (full ? '' : ' (limited)'), from: s.day, until: s.day + days, lift: Math.round((I.lift || 12) * (full ? 1 : 0.6)) };
+  const tr = { type: q.type, t: I.treaty + (full ? '' : ' (limited)'), from: s.day, until: s.day + days, lift: Math.round((I.lift || 12) * (full ? 1 : 0.6)), terms: full ? I.give : I.half };
   R.treaties = R.treaties.filter((x) => x.type !== q.type); R.treaties.push(tr);
   applyEco(G, Object.fromEntries(Object.entries(I.eco).map(([a, b]) => [a, b * (full ? 1 : 0.5)])));
   s.realms[k] = clamp((s.realms[k] || 0) + (full ? 18 : 10) + (I.warm ? 8 : 0), -100, 100);
@@ -78,6 +80,7 @@ function settle(G, k, how) {
   const line = `${tr.t} with ${REALMS[k]}: ${full ? I.give : I.half}. It runs to day ${tr.until}.`;
   C.log(line, 'foreign'); C.note(line); C.wire(`${tr.t} with ${REALMS[k]} is signed.`, 'The Republic Record');
   news(G, `Day ${s.day}: ${tr.t} with ${REALMS[k]} after ${q.rounds} meeting${q.rounds === 1 ? '' : 's'}.`);
+  try { hooks.settled?.(G, k, tr); } catch (e) { console.warn('treaty aftermath', e); }
   return tr;
 }
 // talks broken off: colder, and quiet for a while; a broken border talk with a hostile realm may come to blows
@@ -106,7 +109,7 @@ function dipDay(G) {
   s.events = (s.events || []).filter((e) => e.key !== 'reach');
   for (const [k, R] of Object.entries(dd.realms)) {
     // treaties run out; their lift on relations goes with them
-    for (const tr of R.treaties.filter((x) => x.until < s.day)) { C.log(`${tr.t} with ${REALMS[k]} has run its term.`, 'foreign'); if (ISSUES[tr.type]) applyEco(G, ISSUES[tr.type].eco, -0.5); if (!R.issue && ['tariff', 'border', 'grain', 'lanes', 'fish'].includes(tr.type) && s.realms[k] > -30) R.renew = tr.type; }
+    for (const tr of R.treaties.filter((x) => x.until < s.day)) { C.log(`${cap(tr.t)}${tr.type === 'senate' ? '' : ` with ${REALMS[k]}`} has run its term.`, 'foreign'); try { hooks.expire?.(G, k, tr); } catch (e) { console.warn(e); } if (ISSUES[tr.type]) applyEco(G, ISSUES[tr.type].eco, -0.5); if (!R.issue && ['tariff', 'border', 'grain', 'lanes', 'fish'].includes(tr.type) && s.realms[k] > -30) R.renew = tr.type; }
     R.treaties = R.treaties.filter((x) => x.until >= s.day);
     // relations drift toward where this realm rests, lifted by every treaty in force; war drags them down
     const rest = REALM[k].base + R.treaties.reduce((a, x) => a + x.lift, 0) - (R.broke * 4);
@@ -208,7 +211,7 @@ export function diplomacyView(G, b, redraw) {
     const box = el('div', { style: { padding: '8px 0', borderBottom: '1px solid rgba(255,255,255,.08)' } });
     box.append(el('div', { style: { display: 'flex', justifyContent: 'space-between' } }, el('b', null, cap(REALMS[k])), el('span', { style: { color: w ? '#e39a8a' : v >= 25 ? '#9fd39a' : v <= -25 ? '#e3b08a' : '' } }, w ? 'AT WAR' : `${label(v)} (${Math.round(v)})`)));
     box.append(el('div', { style: { fontSize: '12px', opacity: 0.65 } }, cap(REALM[k].word) + '.'));
-    for (const tr of R.treaties) box.append(el('div', { style: { fontSize: '13px' } }, `\u2713 ${tr.t}, to day ${tr.until}`));
+    for (const tr of R.treaties) { let shown = false; try { shown = !!hooks.view?.(G, k, tr, box, redraw); } catch (e) { console.warn(e); } if (!shown) box.append(el('div', { style: { fontSize: '13px' } }, `\u2713 ${tr.t}, to day ${tr.until}`)); }
     if (q) box.append(el('div', { style: { fontSize: '13px', marginTop: '3px' } }, `Talks open: ${q.t}. ${q.rounds} meeting${q.rounds === 1 ? '' : 's'} so far; next on day ${q.next}${chair ? ', six o\u2019clock in your office' : ''}.`));
     else box.append(el('div', { style: { fontSize: '13px', opacity: 0.7, marginTop: '3px' } }, s.day < R.quietUntil ? `Nothing open. Quiet until about day ${R.quietUntil}.` : 'Nothing open.'));
     if (chair && w && q?.type !== 'peace') box.append(el('button', { class: 'btn small primary', style: { marginTop: '5px' }, onclick: () => { R.issue = null; G._dipMsg = invite(G, k, 'peace'); redraw(); } }, 'Sue for peace: send for their envoy'));

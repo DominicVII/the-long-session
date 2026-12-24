@@ -245,11 +245,13 @@ While you talk, the camera moves round to show the other person's face: over you
   - The Sovereign's Office, the Staff Room and the Cabinet Room.
   - Downstairs: the Engine.
 - **Around it:** the East Plaza, the Capitol Grounds and the Canal.
-- **Your Residence:** your bed and the pantry.
+- **Your Residence:** your bed and the pantry. The wireless and the gramophone are switches: turn one on and it plays on while you do other things, quieter as you walk away and silent once you leave the house. The gramophone's changer drops the next record when one ends; lift the needle at the set.
 - **The Cannon Building:** take the lift to the fourth floor and Office 416.
 - **The River Road** out of the capital, east to **Esopus** (about a kilometre).
 - **The Military College**, off the River Road: the lecture theatre, the Hall and the parade square.
 - **The Common Schools**, the Esopus Common School at the top of Elm Street among them.
+- **The shops** in Esopus and the towns are furnished for their trade: the watchmaker's wall of clocks and mending bench, the Grain Exchange's sample tables, weighbridge and board of the day's prices, the tavern's bar and billiard table, the notary's and insurance offices with their desks and telegraph key, and the fancy-goods shop's toys, camera and flowers. Lending a hand behind the counter is that trade's own work: regulating watches, grading grain, pulling pints, counting telegram words, sealing papers, pricing a fire policy.
+- **A shop you own** sets its prices in its own trade's terms, line by line: the exchange its spread on grain and on coal, storage, and whether to hold grain for the spring; the baker the loaf against the national price of bread; the grocer whether to give credit; the hotel a weekly rate. Each line's customers answer differently, and the books show what each line took.
 
 The Capitol's doors open as you walk up to them, and the inside and outside are one continuous world with no loading screens.
 
@@ -260,6 +262,7 @@ The Capitol's doors open as you walk up to them, and the inside and outside are 
 - Walk up to the state car and press **F** to drive. Press **F** again to get out; you have to be nearly stopped.
 - There's a speedometer in km/h, a handbrake for sliding round corners, a horn, and other traffic on the roads.
 - Hitting people costs a little approval.
+- The limit for the stretch of road you are on sits beside the speedometer in a red ring, and your speed turns amber a little over it and red well over. Signs on the road mark where it changes: 30 inside the Capitol gates, 80 on the avenue, 50 in Esopus.
 - From the phone you can have the car brought round, or let your driver take you. A ride fades out and drops you at the Capitol, the Residence, the Cannon Building or Esopus. It costs game minutes for the distance.
 
 ---
@@ -278,6 +281,7 @@ Open it with **Tab**. The home screen shows your latest notices, the apps, and t
 | **Vox** | What the public is saying. |
 | **Journal** | Your own record of the term, and the annals. |
 | **Statutes** | Every act and how it ended: signed, vetoed or overridden. |
+| **Diplomacy** | Each realm, and every treaty in force: its articles, what it costs and earns, what has come of it since, and any breach to protest or let pass. A treaty you send goes to the Senate for a two-thirds vote two days later. |
 | **Settings** | Opens the settings in the pause menu. |
 
 ---
@@ -294,6 +298,8 @@ It keeps two copies:
 
 - **Your account:** one private slot per person, only when you play inside claude.ai. Nobody else can read it, including anyone you share the game with. If you share it, each person plays their own term from day 541.
 - **This browser:** a local copy. When the game opens it uses whichever copy is newer. If your account has a newer copy than the one you loaded, a message tells you, and the menu offers to load it.
+
+When a newer build of the game is out, the build line on the start screen offers **Load it**, a notice appears in play, and **Pause menu → Save** offers **Save, and load the new build**. Phones and tablets get the new build this way without clearing anything.
 
 **Pause menu → Save** has:
 - **Save now.**

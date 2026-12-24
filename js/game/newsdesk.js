@@ -413,7 +413,7 @@ async function goLive(G) {
   for (const [id, css] of [['watchCss', WATCH_CSS], ['airCss', AIR_CSS]]) if (!document.getElementById(id)) { const st = document.createElement('style'); st.id = id; st.textContent = css; document.head.append(st); }
   await G.ui.fade?.(true, 420);
   B.watching = true; if (!B.seg) nextSegment(G);
-  seatPanel(G); S.live = true; S.lastLine = null; S.topic = null;
+  seatPanel(G); S.live = true; S.liveAt = performance.now(); S.lastLine = null; S.topic = null;
   G.player.state = 'locked';
   G.camRig._resume = G.camRig._resume || 'third'; G.camRig.setShot(shotFor('wide'), 0.01);
   document.body.classList.add('onair', 'watching');
@@ -464,8 +464,11 @@ function airLine(G) {
 }
 function airFrame(G, now) {
   const S = ST; if (!S?.live) return;
-  // pulled away by anything else (a summons, a scene of its own): the broadcast goes on without you
-  if (G.camRig.mode !== 'shot' || Math.hypot(G.camera.position.x - SF.x, G.camera.position.z - SF.z) > 40) { leaveAir(G, true); return; }
+  // pulled away by anything else (a summons, a scene of its own): the broadcast goes on without you. Where the camera
+  // is counts only once the cut to the studio has landed: on a fast screen (120 frames a second) the cut takes two
+  // frames, and judged on the first, the camera was still at home and the broadcast ended as it began
+  const landed = G.camRig.blend === 0 && now - (S.liveAt || 0) > 1200;
+  if (G.camRig.mode !== 'shot' || (landed && Math.hypot(G.camera.position.x - SF.x, G.camera.position.z - SF.z) > 40)) { leaveAir(G, true); return; }
   if (S.topicSeen !== B.seg?.topic) { S.topicSeen = B.seg?.topic; paintWall(G); if (air) air.tk.firstChild.textContent = wireText(G); }
   airLine(G);
   if (air && (!S.clkT || now - S.clkT > 1000)) { S.clkT = now; air.clk.textContent = fmtTime(G.clock.minute); }

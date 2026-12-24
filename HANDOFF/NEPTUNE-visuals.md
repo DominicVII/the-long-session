@@ -1,5 +1,7 @@
 # Neptune handoff notes (for Claude Code) — One Nation, Under, ME.
 
+> **First, read [`NOTE-TO-ALL-AGENTS.md`](NOTE-TO-ALL-AGENTS.md): work alongside Claude, and do not change anything.**
+
 Neptune owned: visuals, the visible world, offices' look, LiveTalk/voices, the Live status, session rendering (floor desk), family tree/portraits, update banner + build label, walking/render lag, Engine Room displays, style editor (barber/tailor).
 JUPITER owns systems (procedure/clock, offices + ONUM_OFFICE_HISTORY, family sim, regions, Engine charter/audit, saves, powers, war). MARS owns QA + onumCandid. Don't edit another owner's systems; guard every cross-owner call.
 

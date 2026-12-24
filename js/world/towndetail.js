@@ -13,10 +13,16 @@ const cyl = (r0, r1, h, n, x = 0, y = 0, z = 0) => new THREE.CylinderGeometry(r0
 const LIT = [];   // materials whose glow follows the dark
 
 // ------------------------------------------------------------------ what you see through a shop window
-const INTERIORS = ['grocer', 'cafe', 'cloth', 'books', 'hardware', 'chemist', 'bank', 'general'];
+const INTERIORS = ['grocer', 'cafe', 'cloth', 'books', 'hardware', 'chemist', 'bank', 'general', 'watch', 'exchange', 'tavern', 'office', 'fancy'];
 export function interiorOf(name) { const n = String(name).toUpperCase();
-  return /BAKER|BAKKERIJ|BAKERY|PASTRY|BREAD/.test(n) ? 'bakery' : /BARBER|KAPPER|SHAVE/.test(n) ? 'barber' : /BUTCHER|SLAGER|MEAT|SAUSAGE/.test(n) ? 'butcher' : /DINER|CAFE|TEA|LUNCH|TAVERN|KROON|HOTEL/.test(n) ? 'cafe' : /GROCER|FISH|DAIRY|CHEESE|MARKET|FRUIT/.test(n) ? 'grocer' : /TAILOR|DRY GOODS|HAT|CLOTH|SHOE|COBBL|MILLIN|LAUNDRY/.test(n) ? 'cloth'
-    : /LEDGER|BOOK|NEWS|STATION|PRINT|COURIER/.test(n) ? 'books' : /HARDWARE|IRON|SADDL|GUN|CHANDL|TOOL|ZONEN/.test(n) ? 'hardware' : /APOTHE|CHEMIST|DRUG|PHARM/.test(n) ? 'chemist' : /BANK|SAVINGS|NOTARY|INSUR|PAWN|JEWEL/.test(n) ? 'bank' : 'general'; }
+  // the trades with rooms of their own come first: a watchmaker is not a grocer, a notary is not a bank
+  if (/WATCH|CLOCK|JEWEL|OPTIC|PAWN|HOROLOG/.test(n)) return 'watch';
+  if (/EXCHANGE|SEED|FEED\b|COAL MERCH|GRAIN|CORN MERCH/.test(n)) return 'exchange';
+  if (/TAVERN|WINE|SPIRIT|BILLIARD|MUSIC HALL|SALOON|ALEHOUSE|\bPUB\b|\bBAR\b/.test(n)) return 'tavern';
+  if (/NOTARY|INSUR|TELEGRAPH|CONSULAR POST|LAND OFFICE|AGENCY|ASSURANCE/.test(n)) return 'office';
+  if (/TOY|PHOTO|RADIO|ELECTRIC|TOBACCO|FLORIST|FURNITURE|GIFT|MUSIC SHOP|NOVELT/.test(n)) return 'fancy';
+  return /BAKER|BAKKERIJ|BAKERY|PASTRY|BREAD/.test(n) ? 'bakery' : /BARBER|KAPPER|SHAVE/.test(n) ? 'barber' : /BUTCHER|SLAGER|MEAT|SAUSAGE/.test(n) ? 'butcher' : /DINER|CAFE|TEA|LUNCH|KROON|HOTEL/.test(n) ? 'cafe' : /GROCER|FISH|DAIRY|CHEESE|MARKET|FRUIT/.test(n) ? 'grocer' : /TAILOR|DRY GOODS|HAT|HABERDASH|CLOTH|SHOE|COBBL|MILLIN|LAUND/.test(n) ? 'cloth'
+    : /LEDGER|BOOK|NEWS|STATION|PRINT|COURIER/.test(n) ? 'books' : /HARDWARE|IRON|SADDL|GUN|CHANDL|TOOL|ZONEN/.test(n) ? 'hardware' : /APOTHE|CHEMIST|DRUG|PHARM/.test(n) ? 'chemist' : /BANK|SAVINGS|LOAN/.test(n) ? 'bank' : 'general'; }
 function interiorCanvas(kind, seed) {
   const W = 512, c = document.createElement('canvas'); c.width = W; c.height = W; const x = c.getContext('2d');
   let s = seed; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -42,6 +48,17 @@ function interiorCanvas(kind, seed) {
   if (kind === 'chemist') { shelves(4, (a, y) => { const w = 12 + r() * 8; x.fillStyle = col(['#2a6a5a', '#7a2a2a', '#3a4a8a', '#c8b060', '#e8e8e8']); x.fillRect(a + 2, y + 30 - 20, w - 6, 20); x.fillRect(a + 4, y + 30 - 26, w - 10, 6); return w; });
     for (const [a, c2] of [[120, '#2a8a5a'], [380, '#a02a3a']]) { x.fillStyle = c2; x.beginPath(); x.moveTo(a, bot - 30); x.lineTo(a - 30, bot - 120); x.lineTo(a + 30, bot - 120); x.fill(); x.beginPath(); x.arc(a, bot - 130, 22, 0, 7); x.fill(); } }
   if (kind === 'bank') { x.fillStyle = '#6a5a3a'; x.fillRect(10, bot - 120, W - 20, 110); for (let a = 30; a < W - 30; a += 60) { x.fillStyle = '#c9a45c'; x.fillRect(a, bot - 200, 4, 80); } x.fillStyle = '#c9a45c'; x.fillRect(10, bot - 204, W - 20, 6); x.fillStyle = '#d8cfb8'; x.fillRect(200, top + 60, 110, 70); x.fillStyle = '#2a2a2a'; x.font = '20px Georgia'; x.fillText('TELLERS', 212, top + 102); }
+  if (kind === 'watch') { x.fillStyle = '#2a1e16'; x.fillRect(10, top + 40, W - 20, 190);
+    for (let k = 0; k < 14; k++) { const cx = 40 + (k % 7) * 70, cy = top + 80 + Math.floor(k / 7) * 90, rr = 18 + r() * 14; x.fillStyle = col(['#c9a45c', '#5a3a22', '#8a6a3a']); x.beginPath(); x.arc(cx, cy, rr + 4, 0, 7); x.fill(); x.fillStyle = '#f2ead8'; x.beginPath(); x.arc(cx, cy, rr, 0, 7); x.fill(); x.strokeStyle = '#222'; x.lineWidth = 2; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(k) * rr * 0.8, cy + Math.sin(k) * rr * 0.8); x.stroke(); }
+    x.fillStyle = '#5e0d14'; x.fillRect(30, bot - 70, W - 60, 40); for (let k = 0; k < 16; k++) { x.fillStyle = col(['#e0b45a', '#d8dade']); x.beginPath(); x.arc(50 + k * 27, bot - 50, 7, 0, 7); x.fill(); } }
+  if (kind === 'exchange') { x.fillStyle = '#232a28'; x.fillRect(30, top + 40, W - 60, 140); x.fillStyle = 'rgba(240,236,224,.9)'; x.font = '700 20px Georgia'; ['WHEAT', 'OATS', 'BARLEY', 'COAL'].forEach((t, i) => { x.fillText(t, 50, top + 72 + i * 28); x.fillText((4 + r() * 3).toFixed(2), 300, top + 72 + i * 28); });
+    for (let a = 20; a < W - 60; a += 46) { x.fillStyle = col(['#b8976a', '#a8875a', '#c8a77a']); x.beginPath(); x.ellipse(a + 20, bot - 40, 22, 34, 0, 0, 7); x.fill(); } }
+  if (kind === 'tavern') { x.fillStyle = '#3a2418'; x.fillRect(0, top + 40, W, H - 40); shelves(3, (a, y) => { const w = 9 + r() * 6; x.fillStyle = col(['#2a5a2a', '#6a2a1a', '#c8a040', '#3a2a1a', '#8a8a5a']); x.fillRect(a + 2, y + 30 - 26, w - 5, 26); return w; });
+    x.fillStyle = '#5a3420'; x.fillRect(0, bot - 70, W, 70); x.fillStyle = '#c9a45c'; for (let a = 60; a < W; a += 90) x.fillRect(a, bot - 110, 6, 40); }
+  if (kind === 'office') { x.fillStyle = '#4a4436'; x.fillRect(0, top + 40, W, H - 40); for (let a = 20; a < 200; a += 60) { x.fillStyle = '#5a4a32'; x.fillRect(a, top + 60, 50, 160); for (let k = 0; k < 4; k++) { x.fillStyle = '#c9a45c'; x.fillRect(a + 20, top + 80 + k * 38, 10, 4); } }
+    x.fillStyle = '#3a2a1c'; x.fillRect(240, bot - 90, 240, 20); x.fillStyle = '#e8e0c8'; x.fillRect(270, bot - 100, 60, 10); x.fillStyle = '#c8b070'; x.beginPath(); x.arc(420, bot - 140, 26, 0, 7); x.fill(); }
+  if (kind === 'fancy') { shelves(3, (a, y) => { const w = 16 + r() * 18; x.fillStyle = col(['#b8352a', '#d9a531', '#2f5a8a', '#e0d6b8', '#5e8c32', '#8a4a8a']); x.fillRect(a, y + 30 - (14 + r() * 20), w - 4, 14 + r() * 20); return w; });
+    for (let a = 30; a < W - 40; a += 80) { x.fillStyle = col(['#c43a5a', '#e8c040', '#f0f0f0', '#d86a2a']); for (let k = 0; k < 5; k++) { x.beginPath(); x.arc(a + 10 + k * 9, bot - 60 - (k % 2) * 10, 8, 0, 7); x.fill(); } x.fillStyle = '#3a5a2a'; x.fillRect(a + 14, bot - 50, 30, 40); } }
   if (kind === 'general') { shelves(4, (a, y) => { const w = 14 + r() * 16; x.fillStyle = col(['#8a6a3a', '#5a7a8a', '#a04a3a', '#d8c8a0', '#4a5a3a']); x.fillRect(a, y + 30 - (12 + r() * 18), w - 3, 12 + r() * 18); return w; }); x.fillStyle = '#3a2a1c'; x.fillRect(60, bot - 90, 380, 80); }
   // a figure or two inside
   for (let k = 0; k < (r() < 0.6 ? 1 : 2); k++) { const a = 60 + r() * (W - 120), y = bot - 20; x.fillStyle = 'rgba(20,16,14,0.85)'; x.beginPath(); x.ellipse(a, y - 70, 22, 60, 0, 0, 7); x.fill(); x.beginPath(); x.arc(a, y - 142, 15, 0, 7); x.fill(); }

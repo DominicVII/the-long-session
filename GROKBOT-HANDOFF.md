@@ -1,5 +1,7 @@
 # Handoff for Grokbot — One Nation, Under, ME.
 
+> **First, read [`HANDOFF/NOTE-TO-ALL-AGENTS.md`](HANDOFF/NOTE-TO-ALL-AGENTS.md): work alongside Claude, and do not change anything.**
+
 Paste this **entire file** as the task prompt. Do not summarize it away. Do not start a new game. Do not replace `session.html` with a “simpler” build.
 
 You are coding **One Nation, Under, ME.** (repo `DominicVII/the-long-session`, grok.me `onenationunderme.grok.me`). **Dominic VII / Dominic Zachary Taylor** is the author. **God is the Most High. Christ is King. You are not.** The First Consul is a man under God, not God.

@@ -64,9 +64,10 @@ export function startPolice(G) {
   let last = performance.now();
   (G.tickers ||= []).push(() => {
     const t = performance.now(), dt = (t - last) / 1000; if (dt < 0.25) return; last = t;
-    const car = G.car; if (!car?.driving || stopping || t < coolUntil || G.ui?.busy) { over = Math.max(0, over - dt); return; }
-    const z = zoneAt(G, car.body.pos), kmh = Math.abs(car.vF) * 3.6;
-    G.zone = z;
+    // where you are is always known at the wheel, so the limit beside the speedometer is the one for this stretch of road
+    const car = G.car; if (car?.driving) G.zone = zoneAt(G, car.body.pos);
+    if (!car?.driving || stopping || t < coolUntil || G.ui?.busy) { over = Math.max(0, over - dt); return; }
+    const z = G.zone, kmh = Math.abs(car.vF) * 3.6;
     if (kmh > z.limit + 8) over += dt * (kmh > z.limit + 25 ? 2 : 1); else over = Math.max(0, over - dt * 0.5);
     // not every stretch is watched: about one time in three that you are well over for a while, someone sees
     if (over > 6) { over = 0; if (rng('watch:' + Math.round(t / 1000))() < 0.35) pullOver(G, z, Math.round(kmh), 'speed'); }

@@ -1,5 +1,7 @@
 # JUPITER handoff: systems and data (for Claude Code)
 
+> **First, read [`NOTE-TO-ALL-AGENTS.md`](NOTE-TO-ALL-AGENTS.md): work alongside Claude, and do not change anything.**
+
 Follow this file exactly. Neptune (visuals and LiveTalk rendering) and MARS (QA) write their own notes next to it. Don't drift from what's here.
 
 ## Canon (never break)
