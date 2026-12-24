@@ -1,1 +1,5 @@
-{"build": "20261223hr", "v": "20261223hr", "note": "Fix Military College Commandant and academy NPC talk prompt crashing immediately on click in main.js"}
+{
+  "build": "20261223hs",
+  "v": "20261223hr",
+  "note": "Fix Military College Commandant and academy NPC talk prompt crashing immediately on click in main.js"
+}
