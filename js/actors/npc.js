@@ -720,7 +720,7 @@ export class Cast {
     }
   }
   built(n, l) {
-    const L = l === 0 ? this.lvl0 : this.lvl1, max = l === 0 ? 3 : 36;
+    const L = l === 0 ? this.lvl0 : this.lvl1, max = l === 0 ? 64 : 36;
     L.push(n);
     if (L.length > max) { L.sort((a, b) => (a.lvl === l) - (b.lvl === l) || b.dist - a.dist); for (let i = 0; i < L.length && L.length > max; i++) { const o = L[i]; if (o.lvl !== l) { o.dropLevel(l); L.splice(i, 1); i--; } } }
   }
@@ -805,7 +805,9 @@ export class Cast {
       n.tick(dt, C);
       if (!vis) continue;
       // level of geometry and of animation
-      const want = n.focus && n.held && n.dist < 6 ? 0 : n.dist < 19 ? 1 : 2;   // the close-up face is built when a conversation starts, under the camera's move
+      // JAP-64: every NPC near or at mid range wears the same realistic figure and face as the player (detail 0); only the
+      // far crowd keeps the simplified sculpted levels
+      const want = n.dist < 19 || (n.focus && n.held && n.dist < 6) ? 0 : n.dist < 34 ? 1 : 2;   // the close-up face is built when a conversation starts, under the camera's move
       if (want !== n.lvl) { if (want < n.lvl || n.dist > (n.lvl === 1 ? 21 : 8)) n.setLevel(want); }
       if (n.onScreen || n.dist < 4) {
         n.anim.lod = n.dist < 11 ? 0 : n.dist < 28 ? 1 : 2;

@@ -1520,7 +1520,9 @@ export function buildCharacter(lookArr, opts = {}) {
   const mesh = new THREE.SkinnedMesh(geo, mat);
   mesh.add(bones.root);
   const skel = new THREE.Skeleton(list);
-  if (L.uniform && L.eggs && bones.chest && typeof document !== 'undefined') {
+  // JAP-64: on the realistic figure the baked VII Supreme Command ribbon sits flush on the chest; the extra canvas
+  // ribbon plate was placed for the sculpted chest and showed as a second, offset VII bar, so it is left off there.
+  if (L.uniform && L.eggs && bones.chest && typeof document !== 'undefined' && !geo.userData.real) {
     const vc = document.createElement('canvas'); vc.width = 256; vc.height = 96; const vx = vc.getContext('2d');
     vx.fillStyle = '#c85a14'; vx.fillRect(0, 0, 256, 96);
     vx.fillStyle = '#d4af37'; vx.fillRect(0, 0, 256, 12); vx.fillRect(0, 84, 256, 12);
@@ -1629,7 +1631,7 @@ if (isHair > 0.5) {
     vec2 dh = vec2(dFdx(hS), dFdy(hS)) * A;
     vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
     vec3 g = sign(det) * (dh.x * r1 + dh.y * r2);
-    if (abs(det) > 1e-7) normal = normalize(abs(det) * normal - g);
+    if (abs(det) > 1e-7) { vec3 pn = abs(det) * normal - g; float pl = length(pn); if (pl > 1e-6) normal = pn / pl; }
   }
 }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vRough - 2.0 * isHair + wRough, 0.04, 1.0);')
@@ -1646,17 +1648,21 @@ if (isHair > 0.5) {
   reflectedLight.indirectDiffuse *= 1.0 - 0.42 * uKeyI;
   reflectedLight.directDiffuse += diffuseColor.rgb * diffuseColor.rgb * keyC * wrapK * 1.6 + diffuseColor.rgb * keyC * wrapK * 0.35;
   reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.6, 0.18, 0.1) * isSkin * uKeyI * 0.22 * smoothstep(0.0, 0.25, wrapK) * (1.0 - smoothstep(0.25, 0.6, wrapK));   // the warm band at the edge of shadow on skin
-  float sp = pow(saturate(dot(normal, normalize(uKeyDir + geometryViewDir))), mix(10.0, 28.0, isSkin)) * (isSkin * 0.09 + isHair * 0.05);
+  float sp = pow(saturate(dot(normal, ((uKeyDir + geometryViewDir) / max(length(uKeyDir + geometryViewDir), 1e-5)))), mix(10.0, 28.0, isSkin)) * (isSkin * 0.09 + isHair * 0.05);
   reflectedLight.directSpecular += keyC * sp;
   // a catchlight in the eyes: the wet surface of the eye shows the key as a bright point
   // hair: a soft sheen where the strands turn to the light, broken by the locks
-  { float hn = strandN(vStr * 62.0, 12.9898); float hh = pow(saturate(dot(normal, normalize(uKeyDir + geometryViewDir))), 7.0);
+  { float hn = strandN(vStr * 62.0, 12.9898); float hh = pow(saturate(dot(normal, ((uKeyDir + geometryViewDir) / max(length(uKeyDir + geometryViewDir), 1e-5)))), 7.0);
     reflectedLight.directSpecular += keyC * isHair * hh * (0.06 + 0.12 * hn); }
   float isEye = (1.0 - isHair) * step(vRough, 0.12);
-  reflectedLight.directSpecular += keyC * isEye * pow(saturate(dot(normal, normalize(uKeyDir + geometryViewDir))), 220.0) * 2.2;
+  reflectedLight.directSpecular += keyC * isEye * pow(saturate(dot(normal, ((uKeyDir + geometryViewDir) / max(length(uKeyDir + geometryViewDir), 1e-5)))), 220.0) * 2.2;
 }`);
   };
-  m.customProgramCacheKey = () => 'charRough8';
+  // JAP-64: Direct3D/ANGLE guard against NaN/Inf fragments (the black box over a character under stadium lights)
+  const prevOBC = m.onBeforeCompile;
+  m.onBeforeCompile = (sh) => { prevOBC(sh);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  if (!(gl_FragColor.r == gl_FragColor.r) || !(gl_FragColor.g == gl_FragColor.g) || !(gl_FragColor.b == gl_FragColor.b) || abs(gl_FragColor.r) > 1e6 || abs(gl_FragColor.g) > 1e6 || abs(gl_FragColor.b) > 1e6) gl_FragColor = vec4(diffuseColor.rgb, gl_FragColor.a);'); };
+  m.customProgramCacheKey = () => 'charRough9';
   SHARED = m; return m;
 }
 // A woven-cloth detail, drawn once on a canvas at boot and shared by every character: warp and weft threads crossing

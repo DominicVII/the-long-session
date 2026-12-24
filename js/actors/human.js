@@ -78,6 +78,7 @@ function wearWeights(refs, w, n) {
 // ------------------------------------------------------------------ the body for a look
 function hash(s) { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 function rng(seed) { let a = seed >>> 0 || 1; return () => { a ^= a << 13; a >>>= 0; a ^= a >> 17; a ^= a << 5; a >>>= 0; return a / 4294967296; }; }
+const GLOVE = new THREE.Color().setHex(0xf4f4ef);
 const lumOf = (hex) => (0.299 * ((hex >> 16) & 255) + 0.587 * ((hex >> 8) & 255) + 0.114 * (hex & 255)) / 255;
 
 // MakeHuman's macro model: weights of its targets for sex, age, muscle, weight and people (all 0..1)
@@ -272,7 +273,7 @@ const KEY_FRAG = (skinExpr, clothExpr) => `#include <lights_fragment_end>
   float fr = pow(1.0 - saturate(dot(normal, geometryViewDir)), 3.0);
   reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.06, 0.985, 0.95), isSk) * (1.0 + isSk * 0.3 * fr + isCl * 0.6 * fr);
   reflectedLight.directDiffuse *= 1.0 + isCl * 0.35 * fr;
-  float spk = pow(saturate(dot(normal, normalize(uKeyDir + geometryViewDir))), mix(10.0, 26.0, isSk)) * (isSk * 0.08);
+  float spk = pow(saturate(dot(normal, ((uKeyDir + geometryViewDir) / max(length(uKeyDir + geometryViewDir), 1e-5)))), mix(10.0, 26.0, isSk)) * (isSk * 0.08);
   reflectedLight.directSpecular += keyC * spk; }`;
 function mat(kind, key, build) {
   const k = kind + ':' + key;
@@ -294,6 +295,11 @@ function baseMat(opts, kind, frag, vert = '', head = '') {
       .replace('#include <map_fragment>', frag).replace('#include <color_fragment>', '')
       .replace('#include <lights_fragment_end>', KEY_FRAG(kind === 'skin' ? '(1.0 - vMix)' : '0.0', kind === 'skin' ? 'vMix' : kind === 'cloth' || kind === 'kit' ? '1.0' : '0.0'));
   };
+  // JAP-64: Direct3D/ANGLE guard. A NaN or Inf anywhere in the lit colour (degenerate triangles, zero-length half vectors,
+  // uninitialized varyings under stadium lights) is replaced by the surface's own colour instead of spreading as a black box.
+  const prevOBC = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => { prevOBC.call(m, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  if (!(gl_FragColor.r == gl_FragColor.r) || !(gl_FragColor.g == gl_FragColor.g) || !(gl_FragColor.b == gl_FragColor.b) || abs(gl_FragColor.r) > 1e6 || abs(gl_FragColor.g) > 1e6 || abs(gl_FragColor.b) > 1e6) gl_FragColor = vec4(diffuseColor.rgb, gl_FragColor.a);'); };
   m.customProgramCacheKey = () => 'people-' + kind + '2';
   return m;
 }
@@ -334,12 +340,12 @@ function corneaMat() {
       sh.uniforms.uKeyI = ENV.CHAR_LIGHT.uKeyI; sh.uniforms.uKeyDir = ENV.CHAR_LIGHT.uKeyDir;
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uKeyI; uniform vec3 uKeyDir;')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-float cSp = pow(saturate(dot(normal, normalize(uKeyDir + geometryViewDir))), 300.0) * uKeyI * 3.0;
+float cSp = pow(saturate(dot(normal, ((uKeyDir + geometryViewDir) / max(length(uKeyDir + geometryViewDir), 1e-5)))), 300.0) * uKeyI * 3.0;
 float cFr = pow(1.0 - saturate(dot(normal, geometryViewDir)), 4.0);
 reflectedLight.directSpecular += vec3(1.0, 0.96, 0.9) * cSp;`)
         .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = clamp(diffuseColor.a + cSp + cFr * 0.25 + dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(0.3)), 0.0, 1.0);');
     };
-    m.customProgramCacheKey = () => 'people-cornea1';
+    m.customProgramCacheKey = () => 'people-cornea2';
     return m;
   });
 }
@@ -432,7 +438,10 @@ function outfit(L, opts, r) {
   }
   const U = UNI[L.uniform];
   if (U) {
-    out.push({ key: 'suit', cols: { 0: col(U.coat), 1: col(L.uniform === 3 ? 0x141d38 : 0xf4f3ee), 2: col(0x14161c), 3: col(U.trou) } });
+    // JAP-64: the realistic suit's shirt front and tie show in its open lapels; a dress uniform is a closed tunic, so
+    // they take the coat's own cloth (the enlisted jumper keeps its dark flap)
+    const front = L.uniform === 3 ? 0x141d38 : U.coat;
+    out.push({ key: 'suit', cols: { 0: col(U.coat), 1: col(front), 2: col(front), 3: col(U.trou) } });
   } else if (fem) {
     const shirt = col(L.shirt), suit = col(L.suit), skirt = col(L.trou ?? L.suit);
     if (L.wear === 'trouser_suit') out.push({ key: 'ftrouser', cols: { 0: suit, 1: shirt, 2: col(tie), 3: col(L.trou ?? L.suit) } });
@@ -533,6 +542,9 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
     C: new Float32Array(NV * 3), T2: new Float32Array(NV * 3), BD: new Float32Array(NV * 2), MX: new Float32Array(NV), R: new Float32Array(NV).fill(0.6), S: new Float32Array(NV),
     RS: kit ? new Float32Array(NV * 3) : null, RN: kit ? new Float32Array(NV * 3) : null, I: NV > 65535 ? new Uint32Array(NI) : new Uint16Array(NI) };
   let nv = 0, ni = 0;
+  // JAP-64: which built vertices are hair (left out of the head's size, for hats) and which are worn sleeves (the cuff
+  // surface the uniform's sleeve lace and Austrian knots must sit on)
+  const isHairV = new Uint8Array(NV), isSleeveV = new Uint8Array(NV);
   const groups = [], mats = [];
   const addGroup = (m, start) => { const count = ni - start; if (count > 0) { groups.push([start, count, mats.length]); mats.push(m); } };
   const setC = (arr, q, c) => { arr[q] = c.r; arr[q + 1] = c.g; arr[q + 2] = c.b; };
@@ -551,6 +563,18 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
       const mx = sock ? smooth(0.405, 0.385, P[o + 1]) : 0;
       setC(B.C, q, skin); setC(B.T2, q, mx > 0 ? sock : hair);
       B.BD[nv * 2] = bx; B.BD[nv * 2 + 1] = by; B.MX[nv] = mx;
+      // JAP-64: white dress gloves on the realistic hands of every uniform (as the sculpted figure has), from the
+      // fingertips up into the sleeve cuff, drawn as cloth over the skin
+      if (L.uniform && !opts.kit) {
+        let hw = 0;
+        for (let k = 0; k < 4; k++) { const b = WI[v * 4 + k]; if (b === BI.handL || b === BI.handR || b === BI.foreArmL || b === BI.foreArmR) hw += WW[v * 4 + k] / 255; }
+        const hy = bodyPos[o + 1] / sc;
+        const g = hw * (1 - smooth(0.905, 0.95, hy));
+        if (g > 0.02) {
+          const gl = GLOVE.clone().multiplyScalar(0.93 + 0.07 * smooth(-0.2, 0.2, bodyN[o + 2]));
+          setC(B.C, q, GLOVE); setC(B.T2, q, gl); B.MX[nv] = Math.max(B.MX[nv], Math.min(1, g * 1.15));
+        }
+      }
     }
     for (let t = 0; t < bT.length; t += 3) if (keepB[t / 3]) { B.I[ni++] = base + bT[t]; B.I[ni++] = base + bT[t + 1]; B.I[ni++] = base + bT[t + 2]; }
     addGroup(skinMat(skinName), st);
@@ -587,6 +611,8 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
       }
       continue;
     }
+    if (pc.kind === 'hair') isHairV.fill(1, base, nv);
+    if (pc.kind === 'cloth') isSleeveV.fill(1, base, nv);
     const st = ni;
     for (let t = 0; t < W.t.length; t++) B.I[ni++] = base + W.t[t];
     const m = pc.kit ? kitMat({ ...opts.kit, top: pc.key })
@@ -599,7 +625,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   // ---- the sculpted figure's own pieces: hats, glasses, uniform dress, pins, sashes, chains
   if (acc) {
     const st = ni;
-    ({ nv, ni } = moveAccessories(proc, acc, B, nv, ni, J, sc));
+    ({ nv, ni } = moveAccessories(proc, acc, B, nv, ni, J, sc, { hair: isHairV, sleeve: isSleeveV, uniform: !!L.uniform }));
     addGroup(env.characterMaterial(), st);
   }
   // ---- the geometry
@@ -614,6 +640,53 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9 * sc, 0), 1.4 * sc);
   g.boundingBox = new THREE.Box3(new THREE.Vector3(-0.8 * sc, -0.05, -0.8 * sc), new THREE.Vector3(0.8 * sc, 2.0 * sc, 0.8 * sc));
   g.userData.mats = mats; g.userData.headScale = 1; g.userData.real = true;
+  if ([1, 4].includes(L.uniform)) {
+    // JAP-64 throat: the lowest point of the suit's neck opening at the front centre
+    let best = null;
+    const si1 = mats.findIndex((m) => m.name && m.name.startsWith('people:skin:'));
+    const suitG = groups.find((q) => q[2] === si1);
+    if (suitG && J.chest) {
+      for (let t = suitG[0]; t < suitG[0] + suitG[1]; t++) {
+        const v = B.I[t], x = B.P[v*3], y = B.P[v*3+1], z = B.P[v*3+2];
+        if (Math.abs(x) < 0.012 && z > 0.02 && y > 1.38 && y < 1.45 && (!best || y < best[1])) best = [x, y, z];
+      }
+    }
+    if (best) g.userData.throat = { x: 0, wy: best[1] + 0.004, y: (best[1] + 0.004 - J.chest[1]) * sc, z: (best[2] + 0.004) * sc, rx: 0.028 * sc, ry: 0.018 * sc, rz: 0.006 * sc, edge: best };
+  }
+  if (g.userData.throat) {
+    // JAP-64: close the throat gap with copies of the exposed neck-skin triangles there, drawn as the coat's cloth.
+    // Copies, so the cloth colour never bleeds through shared vertices up the neck past the stand collar.
+    const T = g.userData.throat, coat = new THREE.Color().setHex(({ 1: 0xf5f4ee, 2: 0x111a33, 4: 0x2b3148 })[L.uniform]);
+    const si1 = mats.findIndex((m) => m.name && m.name.startsWith('people:skin:'));
+    const sg = groups.find((q) => q[2] === si1);
+    const inGap = (v) => { const x = B.P[v*3], y = B.P[v*3+1], z = B.P[v*3+2]; return z > 0.02 && y > T.edge[1] - 0.03 && y < T.edge[1] + 0.03 && Math.abs(x) < 0.04; };
+    const tris = [];
+    for (let t = sg[0]; t < sg[0] + sg[1]; t += 3) if (inGap(B.I[t]) && inGap(B.I[t+1]) && inGap(B.I[t+2])) tris.push(t);
+    if (tris.length) {
+      const nv0 = B.P.length / 3, add = tris.length * 3;
+      const grow = (a, k) => { const n = new a.constructor(a.length + add * k); n.set(a); return n; };
+      for (const [key, k] of [['P', 3], ['N', 3], ['UV', 2], ['SI', 4], ['SW', 4], ['C', 3], ['T2', 3], ['BD', 2], ['MX', 1], ['R', 1], ['S', 1]]) if (B[key]) B[key] = grow(B[key], k);
+      const Idx = B.I.length + add > 65535 && !(B.I instanceof Uint32Array) ? new Uint32Array(B.I.length + add) : new B.I.constructor(B.I.length + add);
+      Idx.set(B.I); B.I = Idx;
+      let nv = nv0, ni = B.I.length - add;
+      for (const t of tris) for (let c = 0; c < 3; c++) {
+        const v = B.I[t + c], w = nv++;
+        for (const [key, k] of [['P', 3], ['N', 3], ['UV', 2], ['SI', 4], ['SW', 4], ['BD', 2], ['R', 1], ['S', 1]]) if (B[key]) for (let q = 0; q < k; q++) B[key][w*k+q] = B[key][v*k+q];
+        // lift the copy a hair off the skin so it draws cleanly over it
+        B.P[w*3] += B.N[w*3] * 0.0012; B.P[w*3+1] += B.N[w*3+1] * 0.0012; B.P[w*3+2] += B.N[w*3+2] * 0.0012;
+        B.C[w*3] = coat.r; B.C[w*3+1] = coat.g; B.C[w*3+2] = coat.b;
+        B.T2[w*3] = coat.r * 0.92; B.T2[w*3+1] = coat.g * 0.92; B.T2[w*3+2] = coat.b * 0.92; B.MX[w] = 1;
+        B.I[ni++] = w;
+      }
+      const at = (a, k) => new THREE.BufferAttribute(a, k);
+      g.setAttribute('position', at(B.P, 3)); g.setAttribute('normal', at(B.N, 3)); g.setAttribute('uv', at(B.UV, 2));
+      g.setAttribute('skinIndex', at(B.SI, 4)); g.setAttribute('skinWeight', at(B.SW, 4)); g.setAttribute('color', at(B.C, 3));
+      g.setAttribute('aTint2', at(B.T2, 3)); g.setAttribute('aBeard', at(B.BD, 2)); g.setAttribute('aMix', at(B.MX, 1));
+      g.setAttribute('aRough', at(B.R, 1)); g.setAttribute('aStr', at(B.S, 1));
+      g.setIndex(new THREE.BufferAttribute(B.I, 1));
+      g.addGroup(ni - add, add, si1);
+    }
+  }
   g.userData.ms = performance.now() - t0;
   return g;
 }
@@ -632,7 +705,7 @@ function accRanges(proc) {
   }
   return ranges.length ? { ranges, nV, nI } : null;
 }
-function moveAccessories(proc, acc, B, nv, ni, J, sc) {
+function moveAccessories(proc, acc, B, nv, ni, J, sc, info = {}) {
   const pg = proc.geo, pos = pg.attributes.position.array, idx = pg.index.array, si = pg.attributes.skinIndex.array, sw = pg.attributes.skinWeight.array;
   const nor = pg.attributes.normal?.array, col = pg.attributes.color.array, ar = pg.attributes.aRough.array, as = pg.attributes.aStr.array;
   const { ranges, nV, nI } = acc;
@@ -648,6 +721,13 @@ function moveAccessories(proc, acc, B, nv, ni, J, sc) {
   const lazy = (f) => { let v = null; return () => (v ||= f()); };
   const torso = lazy(() => pair(() => new Cyl([0, 0, 0.01], [0, 1, 0], 0.8, 1.66, 86, 72), TORSO_B));
   const arm = (s, set) => lazy(() => { const a = J['upperArm' + s], h = J['hand' + s], d = sub(h, a), l = len(d); return pair(() => new Cyl(a, d, -0.06, l + 0.12, 40, 36), set); });
+  // JAP-64: for uniforms the realistic arm map is taken from the sleeves worn over the arm, so cuff stripes and Austrian
+  // knots sit on the sleeve cloth instead of sinking into it or hovering off it
+  const sleeveArm = (s, set) => lazy(() => { const a = J['upperArm' + s], h = J['hand' + s], d = sub(h, a), l = len(d);
+    const c = [new Cyl(a, d, -0.06, l + 0.12, 40, 36), new Cyl(a, d, -0.06, l + 0.12, 40, 36)];
+    const sl = info.sleeve; c[0].tris(MP, mI, 0, mI.length, (v) => sl && sl[v] && set.has(domBone(mSI, mSW, v)));
+    c[1].tris(PP, idx, 0, nI, okP(set)); c[0].fill(); c[1].fill(); return c; });
+  const sarms = { L: sleeveArm('L', ARM_L), R: sleeveArm('R', ARM_R) };
   const arms = { L: arm('L', ARM_L), R: arm('R', ARM_R) };
   // shoulders: the top of each body seen from above, for boards and epaulettes
   const HX = 30, HZ = 20, hmap = () => new Float32Array(HX * HZ).fill(-1);
@@ -656,42 +736,102 @@ function moveAccessories(proc, acc, B, nv, ni, J, sc) {
   const tops = lazy(() => { const H = [hmap(), hmap()];
     for (let v = 0; v < nM; v++) { if (MP[v * 3 + 1] > 1.25 && MP[v * 3 + 1] < 1.55 && SH(domBone(mSI, mSW, v))) hAdd(H[0], MP[v * 3], MP[v * 3 + 1], MP[v * 3 + 2]); }
     for (let v = 0; v < nV; v++) { if (!isAcc[v] && PP[v * 3 + 1] > 1.25 && PP[v * 3 + 1] < 1.55 && SH(domBone(si, sw, v))) hAdd(H[1], PP[v * 3], PP[v * 3 + 1], PP[v * 3 + 2]); }
+    for (const Hm of H) fillH(Hm);
     return H; });
+  // JAP-64: the sculpted figure is coarse, so its shoulder map has empty cells that made hAt borrow a far, lower cell
+  // (the chest or the arm's side): neighbouring board vertices then moved by opposite clamped amounts and the boards
+  // and their stars broke apart. Empty cells take their neighbours' average first.
+  const fillH = (Hm) => { for (let pass = 0; pass < 3; pass++) { const R0 = Hm.slice(); let empty = 0;
+    for (let iz = 0; iz < HZ; iz++) for (let ix = 0; ix < HX; ix++) { const k = iz * HX + ix; if (R0[k] >= 0) continue; let s = 0, n = 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const jx = ix + dx, jz = iz + dz; if ((dx || dz) && jx >= 0 && jx < HX && jz >= 0 && jz < HZ && R0[jz * HX + jx] >= 0) { s += R0[jz * HX + jx]; n++; } }
+      if (n) Hm[k] = s / n; else empty++; }
+    if (!empty) break; } };
+  const boardFit = lazy(() => {
+    const H = tops(), out = {};
+    for (const sd of ['L', 'R']) {
+      const sg = sd === 'L' ? 1 : -1, zs = -0.012;
+      const samp = [];
+      for (let ax = 0.08; ax <= 0.18; ax += 0.0125) {
+        const x = sg * ax, a = hAt(H[0], x, zs), c = hAt(H[1], x, zs);
+        if (a > 0 && c > 0) samp.push([ax, a - c]);
+      }
+      let dy = 0, slope = 0, xm = 0.13;
+      if (samp.length) {
+        xm = samp.reduce((s, q) => s + q[0], 0) / samp.length;
+        dy = samp.reduce((s, q) => s + q[1], 0) / samp.length;
+        let sxx = 0, sxy = 0;
+        for (const [ax, dlt] of samp) { sxx += (ax - xm) ** 2; sxy += (ax - xm) * (dlt - dy); }
+        slope = sxx > 1e-6 ? sxy / sxx : 0;
+        dy = clamp(dy, -0.04, 0.05); slope = clamp(slope, -0.6, 0.6);
+      }
+      out[sd] = { dy, slope, xm };
+    }
+    if (globalThis.__BF) console.log('BOARD', JSON.stringify(out));
+    return out;
+  });
   const hAt = (Hm, x, z) => { const ix = Math.floor((x + 0.3) / 0.6 * HX), iz = Math.floor((z + 0.2) / 0.4 * HZ); let best = -1;
     for (let d = 0; d <= 2 && best < 0; d++) for (let dz = -d; dz <= d; dz++) for (let dx = -d; dx <= d; dx++) { const jx = ix + dx, jz = iz + dz; if (jx < 0 || jx >= HX || jz < 0 || jz >= HZ) continue; best = Math.max(best, Hm[jz * HX + jx]); }
     return best; };
   // the head: its breadth, depth and crown on each body, for hats; the bridge of the nose and the temples, for glasses
-  const headBox = (Q, n, sIx, sWt, skip) => { let x0 = 9, x1 = -9, z0 = 9, z1 = -9, top = -9, bridge = -9, temple = 0;
+  const headBox = (Q, n, sIx, sWt, skip, hair = null) => { let x0 = 9, x1 = -9, z0 = 9, z1 = -9, top = -9, bridge = -9, temple = 0;
     const ey = J.eyeL[1];
-    for (let v = 0; v < n; v++) { if (skip && skip[v]) continue; const b = domBone(sIx, sWt, v); if (!HEAD_B.has(b)) continue; const x = Q[v * 3], y = Q[v * 3 + 1], z = Q[v * 3 + 2];
+    for (let v = 0; v < n; v++) { if (skip && skip[v]) continue; if (hair && hair[v]) continue; const b = domBone(sIx, sWt, v); if (!HEAD_B.has(b)) continue; const x = Q[v * 3], y = Q[v * 3 + 1], z = Q[v * 3 + 2];
       if (y > ey + 0.01) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
       top = Math.max(top, y);
       if (Math.abs(x) < 0.008 && Math.abs(y - ey) < 0.012) bridge = Math.max(bridge, z);
       if (Math.abs(y - ey) < 0.012 && z < J.eyeL[2] - 0.015) temple = Math.max(temple, Math.abs(x)); }
     return { cx: (x0 + x1) / 2, hw: (x1 - x0) / 2, cz: (z0 + z1) / 2, hd: (z1 - z0) / 2, top, bridge, temple }; };
-  const heads = lazy(() => [headBox(MP, nM, mSI, mSW, null), headBox(PP, nV, si, sw, isAcc)]);
+  // JAP-64: hair is left out, so a tall or wide haircut no longer lifts and swells the cap off the realistic head
+  const HCZ = J.head ? J.head[2] : 0;
+  const heads = lazy(() => [headBox(MP, nM, mSI, mSW, null, info.hair), headBox(PP, nV, si, sw, isAcc)]);
+  let hatK = null;
+  if (J.head) {
+    const [hm, hp] = heads();
+    const kx = hm.hw > 0 && hp.hw > 0 ? clamp(hm.hw / hp.hw, 0.85, 1.2) : 1, kz = hm.hd > 0 && hp.hd > 0 ? clamp(hm.hd / hp.hd, 0.85, 1.2) : 1;
+    hatK = { jy: J.head[1], kp: info.procHeadK ?? 1.07, kr: info.realHeadK ?? 1, kx, kz };
+  }
+  info.hatK = hatK;
   for (const R of ranges) {
     const first = nv;
     for (let v = R.v0; v < R.v1; v++, nv++) {
       let x = PP[v * 3], y = PP[v * 3 + 1], z = PP[v * 3 + 2];
+      let collarV = false;
       if (R.k === 'hat') {
         const ey = J.eyeL[1], [hm, hp] = heads();
         x = hm.cx + (x - hp.cx) * (hm.hw / hp.hw || 1);
         z = hm.cz + (z - hp.cz) * (hm.hd / hp.hd || 1);
-        y = ey + (y - ey) * ((hm.top - ey) / Math.max(0.05, hp.top - ey) || 1);
+        // JAP-64: the cap keeps its height above the eyes (the visor sits on the brow as on the sculpted figure);
+        // scaling it by the crowns lifted the whole cover off the realistic head
+        y = y;
+        // JAP-64: the sculpted head is drawn 7% larger about its head joint (bones.head.scale), and the cover rides
+        // with it; the realistic head is drawn at true size, so the cover is carried by the same joint unscaled and
+        // then sized to the realistic skull. Without this the cover floated above the brow, swollen by the hair.
+        if (R.k === 'hat') y -= 0.012;   // JAP-64: settle the cover down onto the realistic brow
       } else if (R.k === 'glasses') {
         const [hm, hp] = heads();
         z += hm.bridge > -9 && hp.bridge > -9 ? hm.bridge - hp.bridge : 0;
         if (Math.abs(x) > 0.05 && hp.temple > 0) x *= hm.temple / hp.temple;
       } else {
         const b = domBone(si, sw, v);
-        if (b === BI.clavL || b === BI.clavR) { const H = tops(), a = hAt(H[0], x, z), c = hAt(H[1], x, z); if (a > 0 && c > 0) y += clamp(a - c, -0.04, 0.04); }
+        if (b === BI.clavL || b === BI.clavR) {
+          // JAP-64: a shoulder board and its stars move as one rigid piece along the shoulder's slope (one height and
+          // one tilt per side), so the seven stars stay on the plate instead of splitting apart vertex by vertex
+          const sd = b === BI.clavL ? 'L' : 'R', F = boardFit()[sd];
+          y += 0.03; // rigid lift
+        }
         else {
-          const cy = ARM_L.has(b) ? arms.L() : ARM_R.has(b) ? arms.R() : TORSO_B.has(b) ? torso() : null;
+          const onSleeve = info.uniform && (ARM_L.has(b) || ARM_R.has(b)) && !(b === BI.handL || b === BI.handR);
+          const cy = ARM_L.has(b) ? (onSleeve ? sarms.L() : arms.L()) : ARM_R.has(b) ? (onSleeve ? sarms.R() : arms.R()) : TORSO_B.has(b) ? torso() : null;
           if (cy) { const [t, ang, rr, q] = cy[0].coords(x, y, z), a = cy[0].at(t, ang), c = cy[1].at(t, ang);
-            if (a > 0 && c > 0 && rr > 1e-4) { const d = clamp(a - c, -0.05, 0.05) / rr; x += q[0] * d; y += q[1] * d; z += q[2] * d; } }
+            const isCollar = info.uniform && TORSO_B.has(b) && y > 1.43 && Math.hypot(x, z) < 0.085;
+            if (a > 0 && c > 0 && rr > 1e-4) { let d = clamp(a - c, -0.05, 0.05);
+              // JAP-64: the uniform's stand collar is carried out around the thicker realistic neck
+              if (isCollar) { d = Math.max(d, 0.016); collarV = true; }
+              d /= rr; x += q[0] * d; y += q[1] * d; z += q[2] * d; }
+            else if (isCollar) { const rr0 = Math.hypot(x, z) || 1; x += x / rr0 * 0.016; z += z / rr0 * 0.016; collarV = true; } }
         }
       }
+      if (collarV) y -= 0.03 * (1 - smooth(1.44, 1.50, PP[v * 3 + 1]));
       const q = nv * 3, q4 = nv * 4;
       B.P[q] = x * sc; B.P[q + 1] = y * sc; B.P[q + 2] = z * sc;
       if (nor) { B.N[q] = nor[v * 3]; B.N[q + 1] = nor[v * 3 + 1]; B.N[q + 2] = nor[v * 3 + 2]; } else B.N[q + 1] = 1;

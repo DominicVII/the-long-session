@@ -3,7 +3,8 @@
 // mirror at home. A cut or a cloth paid for at a shop is yours afterwards: it hangs in the wardrobe at home, and you
 // can change into anything you own there without paying again. Whatever you put on is what you wear in the world.
 import * as THREE from 'three';
-import { buildCharacter, randomLook } from '../actors/rig.js';
+import { buildCharacter, randomLook, realify } from '../actors/rig.js';
+import { whenHuman } from '../actors/human.js';
 import { Animator } from '../actors/anim.js';
 import { clamp } from '../util.js';
 import { UNIFORMS, PINS, playerService, playerAlumni, setPlayerAlmaMater, uniformsFor, isHeadChar } from '../game/regalia.js';
@@ -67,7 +68,9 @@ export function stand(canvas) {
       clearTimeout(pend); pend = setTimeout(() => {
         if (!alive) return;
         try {
-          const nf = buildCharacter(look, { seed: 0, tie, detail: 0 });
+          // JAP-64: the mirror shows the same realistic figure as in the world
+          const nf = buildCharacter(look, { seed: 0, tie, detail: 0, real: true });
+          if (!nf.real) whenHuman(() => { if (alive && fig === nf && realify(nf, look, { seed: 0, tie })) { anim = new Animator(nf, { gait: 0.55, seed: 3 }); for (let i = 0; i < 30; i++) anim.update(1 / 30, actx); } });
           if (fig) { scene.remove(fig.mesh); fig.mesh.geometry?.dispose?.(); }
           fig = nf; dims = nf.dims; scene.add(nf.mesh);
           // standing at ease, breathing, as anyone does in front of a mirror
