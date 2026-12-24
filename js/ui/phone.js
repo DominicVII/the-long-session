@@ -18,10 +18,21 @@ const HOUSE = [
 import { billDoc, billFold } from '../game/billtext.js';
 import { academyView } from '../game/academy.js';
 
-const spqrSeal = (G) => el('div', { style: { textAlign: 'center', margin: '0 0 10px', padding: '7px 10px', borderRadius: '8px', border: '1px solid rgba(212,175,55,.35)', background: 'linear-gradient(180deg, rgba(122,18,32,.22), rgba(16,20,28,.35))' } },
-  el('div', { style: { fontFamily: 'var(--serif)', fontWeight: '700', fontSize: '13px', letterSpacing: '.34em', color: '#f3e3b0' } }, 'S · P · Q · R'),
-  el('div', { style: { fontSize: '11px', letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--gold)', marginTop: '2px' } }, G?.seed?.nation?.name || 'The Nation')
-);
+function nationMonogram(name) {
+  const raw = String(name || 'The Republic').trim();
+  const cleaned = raw.replace(/^(the\s+)?(republic|kingdom|empire|commonwealth|dominion|federation|principality|duchy|grand duchy|free state|state)\s+of\s+/i, '').trim() || raw;
+  const words = cleaned.split(/[\s\-']+/).filter((w) => w && !/^(of|the|and|de|la|du|des)$/i.test(w));
+  if (words.length >= 2) return words.slice(0, 4).map((w) => w[0].toUpperCase()).join(' · ');
+  const w = (words[0] || raw).replace(/[^A-Za-z]/g, '').toUpperCase();
+  return (w.length >= 3 ? w.slice(0, 3) : w || 'R').split('').join(' · ');
+}
+const spqrSeal = (G) => {
+  const nn = G?.seed?.nation?.name || 'The Republic';
+  return el('div', { style: { textAlign: 'center', margin: '0 0 10px', padding: '7px 10px', borderRadius: '8px', border: '1px solid rgba(212,175,55,.35)', background: 'linear-gradient(180deg, rgba(122,18,32,.22), rgba(16,20,28,.35))' } },
+    el('div', { style: { fontFamily: 'var(--serif)', fontWeight: '700', fontSize: '13px', letterSpacing: '.34em', color: '#f3e3b0' } }, nationMonogram(nn)),
+    el('div', { style: { fontSize: '11px', letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--gold)', marginTop: '2px' } }, nn)
+  );
+};
 
 const APPS = [
   ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['alma', 'Alma mater', '⚜'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['finance', 'Finance', 'ƒ'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
