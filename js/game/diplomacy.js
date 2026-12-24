@@ -227,4 +227,5 @@ export function diplomacyView(G, b, redraw) {
   if (!chair) b.append(el('p', { style: { opacity: 0.75, fontSize: '13px' } }, 'Talks are held by the head of the government. You read the outcome in the papers.'));
   b.append(head('Abroad, lately'));
   for (const t of dd.news.slice(0, 10)) b.append(el('div', { style: { fontSize: '13px', padding: '2px 0', opacity: 0.85 } }, t));
+  import('./geopolitics.js').then((m) => m.geoPanel(G, b, redraw)).catch((e) => console.warn('geopolitics', e));
 }

@@ -334,6 +334,7 @@ export class LiveTalk {
     if (ECO.brief) try { const eb = ECO.brief(G); if (eb) out.push(eb); } catch (e) { }
     try { const bb = benefactorBrief(G); if (bb) out.push(bb); } catch (e) { }
     try { const jb = jobBrief(G); if (jb) out.push(jb); } catch (e) { }
+    if (n.realm) try { const gw = (G.career.s.geo?.news || []).slice(0, 3).map((x) => x.t).join(' '); if (gw) out.push('The world abroad lately: ' + gw); } catch (e) { }
     const b = s.bill; if (b) {
       const st = n.id != null ? C.house.stance(n.id) : null, res = s.whip.result;
       out.push(`Before the House today: the ${b.title}${b.sponsor ? ', sponsored by ' + b.sponsor : ''}. ${(b.clauses || []).slice(0, 3).join('; ')}. ${res ? `It ${res.passed ? 'passed' : 'failed'}, ${res.aye} to ${res.no}.` : `The vote is at ${b.voteHour}:00.`}${st ? ` You ${res ? 'voted' : 'mean to vote'} ${st === 'y' ? 'aye' : st === 'n' ? 'no' : 'undecided — you could go either way'}.` : ''}`);

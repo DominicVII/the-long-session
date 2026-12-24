@@ -11,6 +11,7 @@ import * as PS from './psyche.js';
 import * as PE from './peoples.js';
 import * as CR from './craft.js';
 import * as OR from './origins.js';
+import * as GEO from './geopolitics.js';
 export { shortBill };
 
 export function roleLabel(G, n) {
@@ -106,6 +107,7 @@ async function converse(G, n) {
     try { const GS = await import('./gossip.js'); if (GS.hasHeard(G, n)) ch.push({ t: 'What have you heard lately?', k: 'heard' }); } catch (e) { }
     try { for (const c of (G.court?.courtChoices?.(G, n, p) || [])) ch.push(c); } catch (e) { }
     if (G.inShop) { try { const SI = await import('../world/shopinterior.js'); for (const c of SI.shopTalkChoices(G, n)) ch.push(c); } catch (e) { } }
+    try { for (const c of GEO.envoyChoices(G, n)) ch.push(c); } catch (e) { }   // an envoy: how their country stands, and direct diplomacy
     ch.push({ t: 'Where are you from?', k: 'origin' });
     ch.push({ t: n.role === 'guard' ? 'Carry on.' : 'Goodbye.', k: 'bye' });
     const sayP = ui.say({ name, role, rel: header(), line, you: youSaid, note: talkNote, choices: ch.map(c => ({ t: c.t, sub: c.sub })), ask: 'Or say something in your own words…' });
@@ -144,6 +146,7 @@ async function converse(G, n) {
       if (ch[i].q === 'buy') { ui.endTalk(); n.hold(false); const m = await import('../world/shopinterior.js'); G.talking = null; player.state = 'walk'; player.talkTo = null; camRig.setMode(camRig._resume || 'third', 0.6); await m.counterScene(G); return; }
       line = speak(n, SI.shopTalkAnswer(G, n, ch[i].q)); continue;
     }
+    if (k === 'geo') { youSaid = 'You: ' + ch[i].t; const fb = GEO.envoyAnswer(G, n, ch[i]); if (G.livetalk?.up) { liveAsk = { ins: G.address + ' says to you: "' + ch[i].t + '" Answer in your own voice, as your country’s envoy, in two to four sentences. What is so: ' + fb, fb }; line = '…'; } else line = speak(n, fb); continue; }
     if (k === 'origin') { youSaid = 'You: Where are you from?'; PS.notice(G, n, 'person'); const fb = OR.originAnswer(G, n); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks where you are from. ${OR.originPrompt(G, n)} Answer in your own voice, one to three sentences, true to where you were born and where you live now.`, fb }; line = '\u2026'; } else line = speak(n, fb); continue; }
     if (k === 'heard') { youSaid = `You: ${ch[i].t}`; let hl = null; try { const GS = await import('./gossip.js'); hl = GS.heardLine(G, n); } catch (e) { } line = speak(n, hl || 'Nothing worth repeating. People talk, and most of it is weather.'); continue; }
     if (k === 'bye') { const bye = farewell(n); speak(n, bye); ui.say({ name, role, rel: header(), line: bye, choices: [] }); await waitShort(G, 900); return; }

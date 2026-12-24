@@ -179,6 +179,7 @@ function realmCard(G, k) {
   if (g.powers) { box.append(P('The powers behind it.', '')); box.append(el('ul', { style: { margin: '2px 0', paddingLeft: '18px' } }, ...g.powers.map(([a, b]) => el('li', { style: { fontSize: '13.5px' } }, el('b', null, a[0].toUpperCase() + a.slice(1)), ` ${b}.`)))); }
   if (g.lean) box.append(P('What moves them.', g.lean[0].toUpperCase() + g.lean.slice(1) + '.'));
   if (PE.PEOPLES[k]) { box.append(H(`The ${PE.PEOPLES[k].folk}`)); for (const [a, b] of PE.rows(G, k)) box.append(P(a, b)); }
+  for (const [a, t] of (G._geoAtlas?.[k] || [])) box.append(P(a, t));   // geopolitics: standing, dealings and science in the world
   box.append(H('Towards us'));
   box.append(P('Relations.', `${relLabel(v)[0].toUpperCase() + relLabel(v).slice(1)} (${Math.round(v)}).`));
   if (W.foe === k) box.append(P('The rival.', `Named this term as the country\u2019s chief rival; the heat stands at ${Math.round(W.heat || 0)}.${W.war ? ` At war: ${(W.dead || 0).toLocaleString('en-US')} dead so far.` : ''}`));
@@ -201,6 +202,7 @@ export function atlasView(G, root, V = G._atlas || (G._atlas = { view: 'world', 
     root.append(bar, drawMap(G, V, (sel) => { V.sel = V.sel === sel ? null : sel; draw(); requestAnimationFrame(() => root.querySelector('[data-card]')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })); }));
     const key = { lean: 'Red leans right, blue leans left, grey sits in the middle.', party: 'Each state in the colour of the party holding most of its House seats.', faith: 'Each state in the colour of its main church.', unrest: 'Green is quiet; red is restless.' }[V.mode];
     root.append(el('div', { style: { fontSize: '12px', color: '#666', margin: '4px 2px' } }, `${key} The dot is unrest; the number is House seats. ★ is home. Click a state or a realm.`));
+    if (!G._geoAtlas && G.career.s.geo) { G._geoAtlas = {}; import('../game/geopolitics.js').then((m) => { for (const k of Object.keys(G.career.s.geo.n)) if (k !== 'us') G._geoAtlas[k] = m.atlasLines(G, k); if (V.sel) draw(); }).catch(() => {}); }
     if (V.sel) { const c = V.sel.startsWith('realm:') ? realmCard(G, V.sel.slice(6)) : stateCard(G, V.sel); c.dataset.card = '1'; root.append(c); }
     else if ((nat.forms || []).length) { root.append(H('The form of the state')); for (const f of nat.forms.slice(-6).reverse()) root.append(P(`Day ${f.d}.`, f.t)); }
   };
