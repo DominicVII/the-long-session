@@ -64,7 +64,8 @@ function begin(G, g) {
   g.state = 'on'; const pool = guestPool(G, g), r = rng('gat:' + g.id);
   const yes = pool.filter((n) => { const a = g.answers[n.id ?? n.name] ?? comes(G, n, g); g.answers[n.id ?? n.name] = a; return a.yes; }).slice(0, 18);
   const spots = rings(G, g, yes.length);
-  g.live = yes.map((n, i) => ({ n, spot: spots[i], at: g.from + Math.floor(r() * 35), leave: g.to - Math.floor(r() * 50), here: false }));
+  // live guests hold actors (and through them the whole 3D world): kept off the save (not enumerable), rebuilt on load
+  Object.defineProperty(g, 'live', { value: yes.map((n, i) => ({ n, spot: spots[i], at: g.from + Math.floor(r() * 35), leave: g.to - Math.floor(r() * 50), here: false })), writable: true, enumerable: false, configurable: true });
   const pp = G.player?.body?.pos, near = pp && Math.hypot(pp.x - g.x, pp.z - g.z) < 40;
   if (near || g.host === 'you') G.ui?.toast?.(`${g.title} has begun at ${g.where}.`, '', 4200);
 }
@@ -90,6 +91,7 @@ function tick(G) {
     if (g.day !== s.day) continue;
     if (g.state === 'planned' && m >= g.from) begin(G, g);
     if (g.state !== 'on') continue;
+    if (!Array.isArray(g.live) || g.live.some((x) => !x?.n?.pos)) begin(G, g);   // a gathering saved while under way
     if (m >= g.to) { finish(G, g); continue; }
     const pp = G.player?.body?.pos;
     for (const x of g.live) {

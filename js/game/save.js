@@ -66,6 +66,8 @@ function safeStringify(obj) {
   return JSON.stringify(obj, (k, v) => {
     if (typeof v === 'bigint') return Number(v);
     if (v && typeof v === 'object') {
+      // an actor or a live system (it reaches the 3D scene, and serialising that freezes the page for a minute): never saved
+      if (v.scene?.isScene || v.cast?.scene?.isScene) return undefined;
       if (v.isObject3D || v.isMesh || v.isTexture || v.isMaterial || v.isBufferGeometry || (typeof HTMLElement !== 'undefined' && v instanceof HTMLElement)) return undefined;
       if (seen.has(v)) return undefined;
       seen.add(v);
@@ -167,7 +169,8 @@ export class Saver {
   async load() {
     const cands = [];
     try { const raw = localStorage.getItem(LS); if (raw) { const v = JSON.parse(raw); if (valid(v)) cands.push(v); } } catch (e) { /* no storage */ }
-    try { const rawIdb = await timeout(idbGet(LS).then(unpackIdb), 6000); if (rawIdb && valid(rawIdb)) cands.push(rawIdb); } catch (e) { console.warn('save: IndexedDB copy did not read', e); }
+    // a long wait: the world builds while this reads, and a short guard lost the race and started from an older record
+    try { const rawIdb = await timeout(idbGet(LS).then(unpackIdb), 60000); if (rawIdb && valid(rawIdb)) cands.push(rawIdb); } catch (e) { this.holdAuto = !!lsPointer(LS); console.warn('save: IndexedDB copy did not read', e); }
     const hot = window.claude?.hot;
     if (hot) {
       try { const data = await timeout(new Promise((res) => (hot.ready ? hot.ready(res) : res(hot.data ?? {}))), 1500); if (valid(data?.save)) cands.push(data.save); } catch (e) { /* none */ }
@@ -270,6 +273,8 @@ export class Saver {
   }
   async _saveInner(reason = 'auto') {
     const G = this.G;
+    // frozen: a file is being brought in. holdAuto: the stored career did not read, so nothing automatic may write over it
+    if (this.frozen || this.holdAuto && reason !== 'manual') return false;
     if (!G.career || !G.running && reason !== 'manual') return false;
     if ((G.director?.ending && reason !== 'morning' && reason !== 'manual') || G.director?.rolling) return false;
     if (reason === 'manual') await sleep(0);   // let "Saving..." paint before serializing

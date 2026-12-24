@@ -780,6 +780,7 @@ export class Cast {
       for (const n of this.list) {
         if (n.held) continue;
         const g = this.goalFor(n, C.minute);
+        if (!g) continue;   // no post for this hour (a street figure without one): leave them where they are
         if (g.key === 'wander') { if (n.state === 'gone' || n.goal?.type !== 'wander') n.setGoal(this.wanderGoal(n)); continue; }
         if (g.key !== n.goalKey) n.setGoal(g);
       }

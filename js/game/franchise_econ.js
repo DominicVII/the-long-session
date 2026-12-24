@@ -211,7 +211,7 @@ export function recalcAll(G) {
 let saveT = 0;
 function changed(G) {
   recalcAll(G); bus.emit('franchise');
-  clearTimeout(saveT); saveT = setTimeout(() => { try { G.saver?.save('manual'); } catch (e) { console.warn('franchise save', e); } }, 400);
+  clearTimeout(saveT); saveT = setTimeout(() => { try { if (G.running) G.saver?.save('manual'); } catch (e) { console.warn('franchise save', e); } }, 400);
 }
 
 // ---- the owner's edits
