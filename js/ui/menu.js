@@ -43,11 +43,11 @@ export class Menu {
     b.append(el('p', { class: 'note' }, where + ' It saves itself every morning, after anything that counts, and when you leave.'));
     if (this.status) b.append(el('p', { class: 'note', 'aria-live': 'polite' }, this.status));
     if (G.newBuild) b.append(el('div', { class: 'col', style: { margin: '6px 0 12px' } }, el('p', { class: 'note', style: { color: '#f0c96a' } }, `A newer build of the game is out (${G.newBuild}; this is ${G.build}).`),
-      el('button', { class: 'btn', onclick: async () => { await sv.save('manual'); location.reload(); } }, 'Save, and load the new build')));
+      el('button', { class: 'btn', onclick: async (ev) => { const btn = ev.currentTarget; btn.disabled = true; try { await Promise.race([sv.save('manual'), new Promise((r) => setTimeout(r, 4500))]); } catch (e) { /* reload anyway */ } location.reload(); } }, 'Save, and load the new build')));
     const col = el('div', { class: 'col' });
     const msg = el('div', { class: 'note', 'aria-live': 'polite' });
-    col.append(el('button', { class: 'btn', onclick: async () => { msg.textContent = 'Saving…'; const ok = await sv.save('manual'); msg.textContent = ok ? (sv.status === 'account' ? 'Saved.' : 'Saved in this browser.') : 'Not saved: wait for the current scene to end.'; } }, 'Save now'));
-    const dlBtn = el('button', { class: 'btn', onclick: async () => { msg.textContent = 'Preparing the file…'; const r = await sv.exportFile(); msg.textContent = r.ok ? 'Downloaded.' : `Not downloaded: ${r.why}.`; } }, 'Download a copy of this term');
+    col.append(el('button', { class: 'btn', onclick: async (ev) => { const btn = ev.currentTarget; btn.disabled = true; msg.textContent = 'Saving…'; try { const ok = await sv.save('manual'); msg.textContent = ok ? (sv.status === 'account' ? 'Saved.' : 'Saved in this browser.') : 'Not saved: wait for the current scene to end.'; } catch (e) { msg.textContent = `Save error: ${e?.message || e}`; } finally { btn.disabled = false; } } }, 'Save now'));
+    const dlBtn = el('button', { class: 'btn', onclick: async (ev) => { const btn = ev.currentTarget; btn.disabled = true; msg.textContent = 'Preparing the file…'; try { const r = await sv.exportFile(); msg.textContent = r.ok ? 'Downloaded.' : `Not downloaded: ${r.why}.`; } catch (e) { msg.textContent = `Download error: ${e?.message || e}`; } finally { btn.disabled = false; } } }, 'Download a copy of this term');
     col.append(dlBtn);
     // the exporter: a file where the viewer allows downloads, otherwise the save itself as text to copy and keep
     const out = el('div', { class: 'col', style: { display: 'none' } });

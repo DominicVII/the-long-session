@@ -19,6 +19,7 @@ function idbOpen() {
       req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE); };
       req.onsuccess = () => { const db = req.result; db.onversionchange = () => { try { db.close(); } catch (e) { /* */ } _idb = null; }; db.onclose = () => { _idb = null; }; res(db); };
       req.onerror = () => res(null);
+      req.onblocked = () => res(null);
     } catch (e) { res(null); }
   }).then((db) => { if (!db) _idb = null; return db; });
   return _idb;
@@ -42,6 +43,7 @@ async function idbSet(key, val) {
       tx.objectStore(IDB_STORE).put(val, key);
       tx.oncomplete = () => res(true);
       tx.onerror = () => res(false);
+      tx.onabort = () => res(false);
     } catch (e) { _idb = null; res(false); }
   });
 }
@@ -53,6 +55,7 @@ async function idbDel(key) {
       tx.objectStore(IDB_STORE).delete(key);
       tx.oncomplete = () => res(true);
       tx.onerror = () => res(false);
+      tx.onabort = () => res(false);
     } catch (e) { _idb = null; res(false); }
   });
 }
@@ -70,30 +73,23 @@ function safeStringify(obj) {
     return v;
   });
 }
+const SLIM_DROP = new Set(['minds', 'talkLog', 'engMind', 'academy', 'vox', 'psy', 'talkMem', 'concepts', 'ties', 'folk', 'formerList', 'reg']);
 function tryLsSet(key, snap, json) {
-  try { localStorage.setItem(key, json); return true; } catch (e) {
-    try {
-      const slim = JSON.parse(json);
-      if (slim?.career) { delete slim.career.minds; delete slim.career.talkLog; }
-      slim.slim = true;
-      localStorage.setItem(key, JSON.stringify(slim));
-      return true;
-    } catch (e2) {
-      try {
-        const slim2 = JSON.parse(json);
-        if (slim2?.career) {
-          for (const k of ['minds', 'talkLog', 'engMind', 'academy', 'vox', 'psy', 'talkMem', 'concepts', 'ties', 'folk', 'formerList', 'reg']) delete slim2.career[k];
-        }
-        slim2.slim = true;
-        localStorage.setItem(key, JSON.stringify(slim2));
-        return true;
-      } catch (e3) {
-        // take the older copy away, so it can never shadow the newer one in IndexedDB
-        try { localStorage.removeItem(key); } catch (e4) { /* */ }
-        return false;
-      }
-    }
+  // Never attempt a synchronous multi-MB localStorage write that will throw QuotaExceededError and stall the UI.
+  if (json.length <= 3600000) {
+    try { localStorage.setItem(key, json); return true; } catch (e) { /* fall through to single slim pass */ }
   }
+  try {
+    const career = snap?.career ? Object.fromEntries(Object.entries(snap.career).filter(([k]) => !SLIM_DROP.has(k))) : snap?.career;
+    const slimJson = safeStringify({ ...snap, career, slim: true });
+    if (slimJson.length <= 4200000) {
+      localStorage.setItem(key, slimJson);
+      return true;
+    }
+  } catch (e2) { /* fall through */ }
+  // take the older copy away, so it can never shadow the newer one in IndexedDB
+  try { localStorage.removeItem(key); } catch (e4) { /* */ }
+  return false;
 }
 const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 const caps = (name) => (window.claude?.use ? window.claude.use(name) : Promise.resolve(null));
@@ -155,7 +151,7 @@ export class Saver {
   async storeWorld(w) {
     const json = w ? JSON.stringify(w) : null;
     try { if (json) localStorage.setItem(LSW, json); else localStorage.removeItem(LSW); } catch (e) { /* full or off */ }
-    try { if (json) await idbSet(LSW, json); else await idbDel(LSW); } catch (e) { /* */ }
+    try { if (json) await timeout(idbSet(LSW, json), 4000); else await timeout(idbDel(LSW), 4000); } catch (e) { /* */ }
     try {
       const ref = await timeout(this.connect(), 4000); if (!ref) return;
       const doc = this.db.doc('data/users/' + this.uid + '/world');
@@ -219,14 +215,20 @@ export class Saver {
     };
   }
   async save(reason = 'auto') {
+    if (this._saving) return this._saving;
+    this._saving = this._saveInner(reason).finally(() => { this._saving = null; });
+    return this._saving;
+  }
+  async _saveInner(reason = 'auto') {
     const G = this.G;
     if (!G.career || !G.running && reason !== 'manual') return false;
     if ((G.director?.ending && reason !== 'morning' && reason !== 'manual') || G.director?.rolling) return false;
+    if (reason === 'manual') await sleep(0);   // let "Saving..." paint before serializing
     const snap = this.snapshot(); if (!snap) return false;
     let json;
     try { json = safeStringify(snap); } catch (e) { console.warn('save serialize failed', e); return false; }
     const lsOk = tryLsSet(LS, snap, json);
-    const idbOk = await idbSet(LS, json).catch(() => false);
+    const idbOk = await timeout(idbSet(LS, json), 4000).catch(() => false);
     if (!lsOk && !idbOk) { bus.emit('save-status', 'failed', 'Browser storage full'); return false; }
     this.loadedAt = snap.at;
     // the account: only when the career itself changed (not the clock or where you stand), or when asked
@@ -243,7 +245,7 @@ export class Saver {
     if (!this.readDone) { try { const v = await timeout(this.readSlot(), 10000); if (valid(v) && (v.at || 0) > snap.at) { this.late(v); return false; } } catch (e) { return false; } }
     this.writing = true;
     try {
-      const body = JSON.parse(JSON.stringify(snap));
+      const body = JSON.parse(safeStringify(snap));
       delete body.career.minds;   // the nets are large: they stay in this browser's copy, and start again from the record elsewhere
       const { core, heavy } = splitBody(body);
       fitBody(core);
@@ -285,9 +287,11 @@ export class Saver {
 
   // ---- files
   async exportFile() {
+    await sleep(0);
     const snap = this.snapshot(); if (!snap) return { ok: false, why: 'nothing to save' };
     const name = `one-nation-next-day-${snap.day}.json`;
-    const data = JSON.stringify(snap, null, 1);
+    let data;
+    try { data = safeStringify(snap); } catch (e) { return { ok: false, why: e?.message || 'could not serialize save' }; }
     // inside Claude: the platform's own save dialog (ready from load; waited on a while longer if not yet)
     const dl = _dl !== undefined ? _dl : window.claude?.use ? await timeout(dlCap(), 25000).catch(() => null) : null;
     if (dl) {
