@@ -11,6 +11,92 @@ import { rng } from '../util.js';
 import * as PE from './peoples.js';
 import { recentMilestones, pulseLine } from './pulse.js';
 
+// Two lanes to the model. The fast lane answers the Engine, Dominic's Academy and the long conversations with them;
+// the population lane answers everyone else in the world, so background talk never holds up the fast lane.
+export const FAST_CTX = 4096, NPC_CTX = 3072;
+const FAST_WHO = /^(the engine\b|engine\b|dominic's academy|the academy\b)/i;
+const FAST_ROLE = /\b(engine|academy|fellow|advisor|adviser|counsel|counsell?or)\b/i;
+// which lane a call belongs to: said outright (lane), or told by who is speaking
+export function laneOf(lane, speak = null) {
+  if (lane === 'fast' || lane === 'npc') return lane;
+  if (speak && typeof speak === 'object') {
+    if (speak.engine || speak.lane === 'fast') return 'fast';
+    const nm = String(speak.name || speak.p?.name || ''), role = String(speak.role || speak.title || speak.p?.role || '');
+    if (FAST_WHO.test(nm) || FAST_ROLE.test(role) || speak.fellow) return 'fast';
+  }
+  return 'npc';
+}
+// a lane's model and address: its own if set, else the Engine's model (fast lane, the older setting), else the main model
+export function laneConfig(cfg, lane, { base = null, picked = '' } = {}) {
+  const main = cfg.model || picked || '';
+  const model = lane === 'fast' ? (cfg.fastModel || cfg.engineModel || main) : (cfg.npcModel || main);
+  const url = String((lane === 'fast' ? cfg.fastUrl : cfg.npcUrl) || '').trim().replace(/\/$/, '') || base || cfg.url || '';
+  const ctx = Math.max(512, Math.min(32768, Math.round(+(lane === 'fast' ? cfg.numCtxFast : cfg.numCtxNpc) || (lane === 'fast' ? FAST_CTX : NPC_CTX))));
+  return { lane, model, url, numCtx: ctx };
+}
+// an OpenAI-compatible address ends in /v1 (or names the chat completions path); anything else is Ollama
+export const isOpenAI = (url) => /\/v1\/?$/i.test(String(url || '')) || /\/chat\/completions\/?$/i.test(String(url || ''));
+// the request for one answer: Ollama /api/chat (model kept warm for 30 minutes, context sized for the lane), or an
+// OpenAI-compatible /chat/completions. stream: true either way.
+export function buildRequest(lc, messages, { temp = 0.85, max = 260, stream = true } = {}) {
+  const base = String(lc.url || '').replace(/\/$/, '');
+  if (isOpenAI(base)) {
+    const url = /\/chat\/completions\/?$/i.test(base) ? base : base + '/chat/completions';
+    return { kind: 'openai', url, body: { model: lc.model, messages, stream, temperature: temp, max_tokens: max } };
+  }
+  return { kind: 'ollama', url: base + '/api/chat', body: { model: lc.model, messages, stream, think: false, keep_alive: '30m', options: { temperature: temp, num_predict: max, repeat_penalty: 1.18, num_ctx: lc.numCtx } } };
+}
+// keep what does not change from turn to turn at the front (Ollama reuses the cached prefix), and move what changes
+// every turn or every minute to the end
+const DYNAMIC = /^(Right now:|The town this hour:|How you are this minute|Lately \(day |A thought you kept|Today:|Today is |Before the House today:|What the .+ does:|Foreign powers:)/;
+export function stableFirst(lines) {
+  const st = [], dyn = [];
+  for (const l of lines) (DYNAMIC.test(String(l)) ? dyn : st).push(l);
+  return [...st, ...dyn];
+}
+// read a streamed answer of any of the shapes servers send: Ollama NDJSON (/api/chat or /api/generate), OpenAI SSE
+// (data: {...}), or one plain JSON document from a server that does not stream. Calls onPiece(text) for each piece.
+export function makeStreamParser(onPiece, onDone) {
+  let buf = '', all = '', doc = null;
+  const piece = (x) => { if (x) { all += x; onPiece(x); } };
+  const handle = (j) => {
+    if (!j || typeof j !== 'object') return;
+    if (j.error) throw new Error(typeof j.error === 'string' ? j.error : (j.error.message || 'the model answered with an error'));
+    piece(j.message?.content ?? (typeof j.response === 'string' ? j.response : null) ?? j.choices?.[0]?.delta?.content ?? null);
+    if (j.done) onDone(j.done_reason || '');
+    const fr = j.choices?.[0]?.finish_reason; if (fr) onDone(fr);
+  };
+  return {
+    push(chunk) {
+      buf += chunk;
+      if (doc !== null) { doc += buf; buf = ''; return; }             // one JSON document, maybe pretty-printed
+      // a body that opens as a pretty-printed document ("{\n") is gathered whole; NDJSON lines are complete objects
+      if (/^\s*\{\s*\n/.test(buf) && !/^\s*\{.*\}\s*\n/.test(buf)) { doc = buf; buf = ''; return; }
+      let i; while ((i = buf.indexOf('\n')) >= 0) {
+        const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!ln || ln.startsWith('event:') || ln.startsWith(':')) continue;
+        if (ln.startsWith('data:')) { const d = ln.slice(5).trim(); if (!d || d === '[DONE]') continue; try { handle(JSON.parse(d)); } catch (e) { if (!(e instanceof SyntaxError)) throw e; } continue; }
+        try { handle(JSON.parse(ln)); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
+      }
+    },
+    end() {
+      const rest = (doc !== null ? doc : buf).trim(); buf = ''; doc = null;
+      if (rest) {
+        let j = null; try { j = JSON.parse(rest); } catch (e) { j = null; }
+        if (j) {
+          if (j.error) handle(j);
+          const whole = j.message?.content ?? (typeof j.response === 'string' ? j.response : null) ?? j.choices?.[0]?.message?.content ?? (typeof j.choices?.[0]?.text === 'string' ? j.choices[0].text : null);
+          if (whole != null) { if (!all) piece(whole); } else handle(j);
+          if (j.done_reason) onDone(j.done_reason);
+        } else if (rest.startsWith('data:')) { for (const ln of rest.split('\n')) { const d = ln.trim().slice(5).trim(); if (d && d !== '[DONE]') try { handle(JSON.parse(d)); } catch (e) { /* */ } } }
+        else try { handle(JSON.parse(rest)); } catch (e) { /* a partial line */ }
+      }
+      return all;
+    },
+    get text() { return all; },
+  };
+}
+
 const LS = 'onu-next:livetalk';
 const BRIDGE = 'http://127.0.0.1:11435', DIRECT = 'http://127.0.0.1:11434';
 const PREF = ['qwen3:8b', 'qwen3:4b', 'qwen2.5:7b', 'qwen2.5:3b', 'llama3.2:3b', 'llama3.2:latest', 'llama3.2', 'phi3:mini', 'gemma3:4b', 'qwen3:1.7b', 'llama3.2:1b', 'qwen2.5:1.5b'];
@@ -37,18 +123,54 @@ export function voxThread(G, v, { skipLast = true, max = 12 } = {}) {
 }
 
 export class LiveTalk {
+  // LT.busy stays readable and writable for the rest of the game. A caller that sets it from outside holds both lanes'
+  // waiting conversations as before, unless it says which lane it is using.
+  get busy() { return !!this._busy; }
+  set busy(v) { v = !!v; if (v && !this._busy) { this._ext = (this._ext || 0) + 1; this._extLane = this._job === 'npc' ? 'npc' : this._job === 'fast' ? 'fast' : null; } if (!v && this._busy) this._ext = Math.max(0, (this._ext || 0) - 1); this._busy = v; }
   constructor(G) {
     this.G = G; this.up = null; this.why = ''; this.models = []; this.at = 0; this.downUntil = 0; this.refused = 0; this.busy = false; this.base = null;
     let c = {}; try { c = JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch (e) { /* none */ }
-    this.cfg = { on: true, url: '', model: '', ...c };
+    this.cfg = { on: true, url: '', model: '', fastModel: '', fastUrl: '', npcModel: '', npcUrl: '', npcConcurrency: 1, numCtxFast: FAST_CTX, numCtxNpc: NPC_CTX, streamSpeech: true, ...c };
+    this._L = { fast: { active: 0, q: [], jobs: new Set() }, npc: { active: 0, q: [], jobs: new Set() } };
+    this._ctls = new Set(); this._streams = new Set();
   }
   // stop waiting for an answer that is not coming
-  abort() { this._stopped = true; try { this._ctl?.abort(); } catch (e) { /* */ } this.busy = false; }
+  // stop waiting: the answer being written is cut off at the server, and whatever it has already begun to say aloud stops
+  abort() {
+    this._stopped = true; try { this._ctl?.abort(); } catch (e) { /* */ }
+    for (const c of [...this._ctls]) { try { c.abort(); } catch (e) { /* */ } }
+    for (const st of [...this._streams]) { try { st.cancel(); } catch (e) { /* */ } } this._streams.clear();
+    this.busy = false;
+  }
+  // the lane's settings as they stand
+  lane(name) { return laneConfig(this.cfg, name === 'fast' ? 'fast' : 'npc', { base: this.base, picked: this.picked }); }
+  // a slot in the lane: the fast lane runs one answer at a time, the population lane as many as its concurrency allows.
+  // Neither lane waits for the other. A conversation (fg) goes before background talk waiting in the same lane.
+  _acquire(lane, fg) {
+    const L = this._L[lane], cap = lane === 'npc' ? Math.max(1, Math.min(4, Math.round(+this.cfg.npcConcurrency || 1))) : 1;
+    if (L.active < cap) { L.active++; return Promise.resolve(); }
+    return new Promise((res) => { const w = () => { L.active++; res(); }; if (fg) L.q.unshift(w); else L.q.push(w); });
+  }
+  _release(lane) { const L = this._L[lane]; L.active = Math.max(0, L.active - 1); const w = L.q.shift(); if (w) w(); }
+  // background talk on the same server gives way to the fast lane: it is cut off rather than made to wait behind
+  _yieldToFast(lc) {
+    for (const j of [...this._L.npc.jobs]) if (j.bg && j.url === lc.url) { j.preempted = true; try { j.ctl.abort(); } catch (e) { /* */ } }
+  }
+  get laneStatus() { const f = this.lane('fast'), n = this.lane('npc'); return { fast: f, npc: n, shared: f.model === n.model && f.url === n.url }; }
   // a conversation goes first: background talk (the corridor, the panel on the screen) is set aside for it, and it
   // waits for the model to be free rather than giving up
-  async waitFree() {
-    if (this.busy && this._job === 'bg') { try { this._ctl?.abort(); } catch (e) { /* */ } }
-    while (this.busy) await new Promise((r) => setTimeout(r, 120));
+  // lane 'npc' (a conversation with someone in the world): waits only for the population lane, never for the fast lane.
+  // lane 'fast' (the Engine, the Academy): waits only for the fast lane. Left out: waits for both, as before.
+  async waitFree(lane = null) {
+    const L = this._L, ext = () => this._ext > 0;   // callers outside that hold the model themselves (they set LT.busy around their call)
+    let held;
+    if (lane === 'npc') held = () => L.npc.active > 0 || ext();
+    else if (lane === 'fast') held = () => L.fast.active > 0 || (ext() && this._extLane !== 'npc');
+    else held = () => L.npc.active > 0 || L.fast.active > 0 || ext();
+    // background talk gives way: to a conversation in the world, or to the fast lane when they share a server
+    for (const j of [...L.npc.jobs]) if (j.bg && (lane !== 'fast' || j.url === this.lane('fast').url)) { j.preempted = true; try { j.ctl.abort(); } catch (e) { /* */ } }
+    if (this.busy && this._job === 'bg' && lane !== 'fast') { try { this._ctl?.abort(); } catch (e) { /* */ } }
+    while (held()) await new Promise((r) => setTimeout(r, 120));
   }
   save() { try { localStorage.setItem(LS, JSON.stringify(this.cfg)); } catch (e) { /* off */ } }
   set(patch) { Object.assign(this.cfg, patch); this.up = null; this.base = null; this.downUntil = 0; this.refused = 0; this.save(); }
@@ -65,9 +187,10 @@ export class LiveTalk {
     for (const u of urls) {
       try {
         const c = new AbortController(), t = setTimeout(() => c.abort(), 2500);
-        const r = await fetch(u + '/api/tags', { signal: c.signal }); clearTimeout(t);
+        // an OpenAI-compatible address (ending in /v1) lists its models at /models
+        const r = await fetch(isOpenAI(u) ? u.replace(/\/chat\/completions\/?$/i, '').replace(/\/$/, '') + '/models' : u + '/api/tags', { signal: c.signal }); clearTimeout(t);
         if (!r.ok) continue;
-        const j = await r.json(); this.models = (j.models || []).map((x) => x.name).filter((n) => !/embed/i.test(n));
+        const j = await r.json(); this.models = (j.models || j.data || []).map((x) => x.name || x.id).filter((n) => n && !/embed/i.test(n));
         if (!this.models.length) { this.why = 'Ollama is running but has no model. Run: ollama pull qwen3:4b'; continue; }
         const sz = (n) => { const m = /:(\d+(?:\.\d+)?)b/i.exec(n); return m ? +m[1] : 99; };
         this.picked = PREF.find((x) => this.models.includes(x)) || this.models.slice().sort((a, b) => sz(a) - sz(b))[0];
@@ -97,11 +220,25 @@ export class LiveTalk {
   }
   // Streams the answer. If the model stops because it ran out of room rather than because it was done, it is asked to go
   // on from where it stopped, and the pieces are joined: a long answer comes back whole, never cut off mid-thought.
-  async chat(messages, { max = 260, temp = 0.85, onText = null, ms = 45000, model = null, rounds = null } = {}) {
+  // lane: 'fast' (the Engine, the Academy) or 'npc' (everyone else); left out, it is told by who speaks (speak) or by
+  // the model asked for (the Engine's model means the fast lane). speak: the person whose voice says the answer
+  // sentence by sentence as it is written (null: nobody; left out: the lane decides nothing and nothing is spoken early).
+  async chat(messages, { max = 260, temp = 0.85, onText = null, ms = 45000, model = null, rounds = null, lane = null, speak = null, bg = false } = {}) {
     const R = rounds ?? (max >= 400 ? 8 : 2);
+    const ln = (model && (model === this.cfg.engineModel || model === this.cfg.fastModel)) ? 'fast' : laneOf(lane, speak);
+    const lc = this.lane(ln);
+    if (model && model !== this.cfg.engineModel && ((ln === 'fast' && !this.cfg.fastModel) || (ln === 'npc' && !this.cfg.npcModel))) lc.model = model;
+    const fg = !bg;
+    await this._acquire(ln, fg);
+    if (ln === 'fast') this._yieldToFast(lc);
+    let sp = null;
+    if (speak && this.cfg.streamSpeech !== false && this.G?.voices?.stream) { try { sp = this.G.voices.stream(speak); this._streams.add(sp); } catch (e) { sp = null; } }
     let all = '', msgs = messages;
+    try {
     for (let k = 0; k <= R; k++) {
-      const { text, reason } = await this._once(msgs, { max, temp, ms, model, onText: onText ? (t) => onText((all ? all + (/\s$/.test(all) ? '' : ' ') : '') + t) : null });
+      const join = (t) => (all ? all + (/\s$/.test(all) ? '' : ' ') : '') + t;
+      const { text, reason } = await this._once(msgs, { max, temp, ms, model, lc, bg: bg || this._job === 'bg', lane: ln,
+        onText: (onText || sp) ? (t) => { const full = join(t); onText?.(full); sp?.feed(full); } : null });
       all = all ? all + (/^[\s,.;:!?)]/.test(text) || /\s$/.test(all) ? '' : ' ') + text : text;
       if (reason !== 'length' || !text) break;
       msgs = [...messages, { role: 'assistant', content: all }, { role: 'user', content: 'You were cut off. Continue exactly where you stopped, mid-sentence if need be. Do not repeat anything already said and do not announce that you are continuing.' }];
@@ -109,28 +246,39 @@ export class LiveTalk {
     all = all.trim();
     // a short line that still ran out ends at its last whole sentence
     if (all && !/[.!?\u2026"\u201d)]$/.test(all)) { const m = all.match(/^[\s\S]*[.!?\u2026]["\u201d)]?/); if (m && m[0].length > all.length * 0.5) all = m[0]; }
+    if (sp) { this._streams.delete(sp); if (this._stopped && !all) sp.cancel(); else sp.end(all.replace(/^["\u201c]|["\u201d]$/g, '')); }
     return all;
+    } catch (e) { if (sp) { this._streams.delete(sp); sp.cancel(); } throw e; }
+    finally { this._release(ln); }
   }
-  async _once(messages, { max, temp, ms, model, onText }) {
+  async _once(messages, { max, temp, ms, model, onText, lc = null, bg = false, lane = 'npc' }) {
     // ms is how long the model may fall silent, not how long the whole answer may take: a slow answer that is still
     // coming is never cut off. The first word may take longer (a large model loading). ms 0: no limit at all.
-    const c = new AbortController(); let t = null; this._ctl = c;
+    lc = lc || { ...this.lane(lane), url: this.base };
+    const c = new AbortController(); let t = null; this._ctl = c; this._ctls.add(c);
+    const job = { ctl: c, bg, url: lc.url, preempted: false }; this._L[lane]?.jobs.add(job);
     const arm = (w) => { if (!ms) return; clearTimeout(t); t = setTimeout(() => c.abort(), w); };
     arm(Math.max(ms, 120000));
     try {
-      const r = await fetch(this.base + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: c.signal,
-        body: JSON.stringify({ model: model || this.model, messages, stream: true, think: false, options: { temperature: temp, num_predict: max, repeat_penalty: 1.18 } }) });
-      if (!r.ok) { let em = ''; try { em = cut((await r.json()).error, 160); } catch (e) { /* */ } throw new Error('Ollama answered with an error' + (em ? ': ' + em : '')); }
-      const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '', out = '', reason = '';
-      for (;;) {
-        const { done, value } = await rd.read(); if (done) break; arm(ms); buf += dec.decode(value, { stream: true });
-        let i; while ((i = buf.indexOf('\n')) >= 0) {
-          const ln = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!ln) continue;
-          try { const j = JSON.parse(ln); if (j.message?.content) { out += j.message.content; onText?.(out); } if (j.done) reason = j.done_reason || ''; } catch (e) { /* a partial line */ }
-        }
-      }
+      const send = (stream) => { const q = buildRequest(lc, messages, { temp, max, stream }); return fetch(q.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: c.signal, body: JSON.stringify(q.body) }).then((r) => ({ r, kind: q.kind })); };
+      let { r, kind } = await send(true);
+      if (!r.ok && (r.status === 400 || r.status === 422 || r.status === 501)) { try { await r.body?.cancel(); } catch (e) { /* */ } ({ r } = await send(false)); }   // a server that will not stream: ask for the whole answer
+      if (!r.ok) { let em = ''; try { const ej = await r.json(); em = cut(typeof ej.error === 'string' ? ej.error : ej.error?.message, 160); } catch (e) { /* */ } throw new Error((kind === 'openai' ? 'The server' : 'Ollama') + ' answered with an error' + (em ? ': ' + em : ' (' + r.status + ')')); }
+      let out = '', reason = '';
+      const P = makeStreamParser((x) => { out += x; onText?.(out); }, (why) => { reason = why || reason; });
+      if (r.body?.getReader) {
+        const rd = r.body.getReader(), dec = new TextDecoder();
+        for (;;) { const { done, value } = await rd.read(); if (done) break; arm(ms); P.push(dec.decode(value, { stream: true })); }
+        P.push(dec.decode());
+      } else P.push(await r.text());
+      P.end();
+      out = P.text;
+      if (reason === 'max_tokens') reason = 'length'; else if (reason === 'stop') reason = 'stop';
       return { text: out.trim(), reason };
-    } finally { clearTimeout(t); }
+    } catch (e) {
+      if (job.preempted) { const x = new Error('Background talk gave way to the fast lane.'); x.name = 'PreemptedError'; throw x; }
+      throw e;
+    } finally { clearTimeout(t); this._ctls.delete(c); this._L[lane]?.jobs.delete(job); }
   }
 
   // who they are and what they know, from the record and from today
@@ -190,7 +338,7 @@ export class LiveTalk {
     if (opt.vox) { const V = opt.vox, other = V.author || 'someone';
       out.push(`You are writing a short public reply on Vox, the Republic\u2019s public feed, read by everyone. You are one person among thousands on it, with your own views; the others are separate people with theirs. ${V.toYou ? `You are answering ${you} (${title}), who wrote on the thread; you may answer them directly, but this is a public feed: use their title and surname, never "${G.address || 'sir'}", "Your Majesty" or any courtly address, and owe them no deference.` : `You are answering ${other}'s post${V.to ? ' and the reply before yours' : ''}. You are NOT talking to ${you}: do not address ${you}, do not say "${G.address || 'sir'}" or "Your Majesty". Mention ${you} only if the post is about them, and then in the third person.`} Do not repeat or quote the post back, and do not take up someone else\u2019s pet phrase or coined term unless you have a reason of your own. One or two sentences, in your own voice and your own concerns (your town, your work, your family), no hashtags. Do not begin with your own name.`);
     } else out.push(`You are speaking face to face with ${you}, who holds the office of ${title}. Address them as "${G.address || 'sir'}"${title === 'Sovereign' ? ' (the state is an elective monarchy; they are the Sovereign, never "President")' : ''}. You are speaking aloud, face to face. Answer what was just said, then say why, in four to seven sentences. Name the place you answer to, the paper if there is one, and one thing you will not give. Plain spoken. Do not begin with your own name or title. Do not invent numbers that are not above. Never mistake another person's words for the player's.`);
-    return out.join('\n');
+    return stableFirst(out).join('\n');
   }
 
   // a line of their own, unprompted (a greeting, a remark in passing, what is on their mind): live when the model
@@ -215,11 +363,11 @@ export class LiveTalk {
     if (!this.cfg.on) return { live: false, text: fallback };
     if (!pri && (this.busy || this.G.talking)) return { live: false, text: fallback };
     if (!(await this.probe())) return { live: false, text: fallback };
-    if (pri) { await this.waitFree(); ms = 0; } else if (this.busy) return { live: false, text: fallback };
+    if (pri) { await this.waitFree('npc'); ms = 0; } else if (this.busy) return { live: false, text: fallback };
     if (stale?.()) return { live: false, text: fallback };
-    this.busy = true; this._job = pri ? 'fg' : 'bg'; this._stopped = false;
-    try { const t = await this.chat([{ role: 'system', content: this.system(n) }, { role: 'user', content: instruction }], { max, ms, onText }); return t ? { live: true, text: t.replace(/^["\u201c]|["\u201d]$/g, '') } : { live: false, text: fallback }; }
-    catch (e) { return { live: false, text: fallback }; } finally { this.busy = false; }
+    this._job = pri ? 'npc' : 'bg'; this._busy = true; this._stopped = false;
+    try { const t = await this.chat([{ role: 'system', content: this.system(n) }, { role: 'user', content: instruction }], { max, ms, onText, lane: 'npc', speak: pri && this.G.talking ? n : null, bg: !pri }); return t ? { live: true, text: t.replace(/^["\u201c]|["\u201d]$/g, '') } : { live: false, text: fallback }; }
+    catch (e) { return { live: false, text: fallback, preempted: e?.name === 'PreemptedError' }; } finally { this._busy = false; }
   }
   // their answer to what you typed. → {live, text, why}
   async reply(n, text, onText, lastNpcLine) {
@@ -228,18 +376,18 @@ export class LiveTalk {
     s.talkMem = s.talkMem || {}; const mem = s.talkMem[key] = s.talkMem[key] || [];
     const done = (r) => { mem.push({ r: 'u', c: cut(text, 1500), d: s.day }, { r: 'a', c: cut(r.text, 2500), d: s.day }); if (mem.length > 14) mem.splice(0, mem.length - 14); const ks = Object.keys(s.talkMem); if (ks.length > 60) delete s.talkMem[ks[0]]; return r; };
     if (!(await this.probe())) return done({ live: false, text: this.offline(n, text), why: this.why });
-    await this.waitFree();
-    this.busy = true; this._job = 'fg'; this._stopped = false;
+    await this.waitFree('npc');
+    this._job = 'npc'; this._busy = true; this._stopped = false;
     try {
       const msgs = [{ role: 'system', content: this.system(n) }, ...mem.slice(-8).map((m) => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.c })), { role: 'user', content: cut(text, 6000) }];
-      const out = await this.chat(msgs, { onText, ms: 0 });
+      const out = await this.chat(msgs, { onText, ms: 0, lane: 'npc', speak: n });
       if (!out) return done({ live: false, text: this.offline(n, text), why: 'The model returned no words.' });
       return done({ live: true, text: out });
     } catch (e) {
       if (e?.name === 'AbortError' && this._stopped) return done({ live: false, text: this.offline(n, text), why: 'You stopped waiting.' });
       this.up = false; this.at = Date.now(); this.why = e?.name === 'AbortError' ? 'The model went silent and stopped answering.' : cut(e?.message || 'The model did not answer.', 200);
       return done({ live: false, text: this.offline(n, text), why: this.why });
-    } finally { this.busy = false; }
+    } finally { this._busy = false; }
   }
 
   // no model: an answer from what the record says they think, picked by what you asked about

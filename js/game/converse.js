@@ -15,7 +15,8 @@ function keep(G, key, m) { const T = threadOf(G, key); T.push(m); if (T.length >
 // the messages the model is given: who they are, what they know, the rules, the thread (recent turns whole, older ones as a list of what was covered)
 function messages(G, key, sys, q) {
   const T = threadOf(G, key), recent = T.slice(-24), older = T.slice(0, -24).filter((m) => m.r === 'u').map((m) => '\u2014 ' + String(m.t).slice(0, 140));
-  const head = sys + '\n\n' + METHOD + '\n\n' + RULES + (older.length ? `\n\nEarlier in this same conversation they asked about:\n${older.slice(-30).join('\n')}` : '');
+  // the rules that never change come first, so the model's cached prefix is reused from turn to turn; the facts of the day follow
+  const head = RULES + '\n\n' + METHOD + '\n\n' + sys + (older.length ? `\n\nEarlier in this same conversation they asked about:\n${older.slice(-30).join('\n')}` : '');
   return [{ role: 'system', content: head }, ...recent.map((m) => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.t })), { role: 'user', content: q }];
 }
 
@@ -45,14 +46,14 @@ export function chatView(G, body, o) {
     try {
       if (LT && await LT.probe()) {
         const wait = async () => { for (let i = 0; i < 60 && LT.busy; i++) await new Promise((r) => setTimeout(r, 500)); };
-        await (LT.waitFree ? LT.waitFree() : wait());
+        await (LT.waitFree ? LT.waitFree('fast') : wait());
         const msgs = messages(G, o.key, o.system(), q); msgs.splice(-2, 1);   // the question is already in the thread's tail: send it once
-        text = await LT.chat(msgs, { max: 1200, ms: 0, temp: 0.8, onText: (t) => { body0.textContent = t; log.scrollTop = log.scrollHeight; } });
+        text = await LT.chat(msgs, { max: 1200, ms: 0, temp: 0.8, lane: 'fast', speak: o.voice === false ? null : (o.who || { id: o.key, name: o.name, lane: 'fast' }), onText: (t) => { body0.textContent = t; log.scrollTop = log.scrollHeight; } });
         // if it has said this before, ask once more for something new
         const prev = T.filter((m) => m.r === 'a').slice(-6);
         if (text && prev.some((m) => overlap(m.t, text) > 0.72)) {
           body0.textContent = '\u2026';
-          const again = await LT.chat([...msgs, { role: 'assistant', content: text }, { role: 'user', content: 'You have said that before, nearly word for word. Do not repeat it. Take it further: a different angle, a deeper level, a number or a consequence you have not given yet.' }], { max: 900, ms: 0, temp: 0.9, onText: (t) => { body0.textContent = t; } });
+          const again = await LT.chat([...msgs, { role: 'assistant', content: text }, { role: 'user', content: 'You have said that before, nearly word for word. Do not repeat it. Take it further: a different angle, a deeper level, a number or a consequence you have not given yet.' }], { max: 900, ms: 0, temp: 0.9, lane: 'fast', onText: (t) => { body0.textContent = t; } });
           if (again) text = again;
         }
         isLive = !!text;
