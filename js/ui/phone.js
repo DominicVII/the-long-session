@@ -11,7 +11,7 @@ import { economyView } from '../game/economy.js';
 const HOUSE = [
   ['Gallery', '⌂', 'Sit in and watch: the House, the Senate, the High Court, a hearing, the cabinet'],
   ['Docket', '❡', 'The bill before you, clause by clause'], ['Phone', '☎', 'Calls and the whip by telephone'], ['Statutes', '§', 'Every law on the books'],
-  ['Purse', 'ƒ', 'Your own money, the treasury and your books'], ['Ledger', '▤', 'The Capitol Ledger and the other papers: today and back issues'], ['Family', '♡', 'Your family'],
+  ['Purse', 'ƒ', 'Your own money, the treasury, giving to the state and the benefactors of the treasury'], ['Ledger', '▤', 'The Capitol Ledger and the other papers: today and back issues'], ['Family', '♡', 'Your family'],
   ['District Ledger', '▥', 'Your district: every ask from home and what you did'], ['World', '◍', 'The Atlas: states and realms'], ['Offices', '⚖', 'Who holds each office'],
   ['Academy', '✧', 'The Academy'], ['Engine', '⚙', 'The Engine'],
 ];
