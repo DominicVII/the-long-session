@@ -287,7 +287,7 @@ async function boot() {
       if (!r.ok) { msg.textContent = r.why; return; }
       if (r.original) { msg.textContent = `A save from the original game, day ${r.original.day}. Bringing that world in…`; G.importOriginal(r.original); return; }
       if ((r.save.world || saver.worldKey) !== saver.worldKey) { msg.textContent = 'That term was played in a different world. Load the original save it began from first, then this file.'; return; }
-      try { localStorage.setItem('onu-next:save', JSON.stringify({ ...r.save, at: Date.now() })); location.reload(); } catch (e) { msg.textContent = 'This browser would not store the file.'; }
+      { const payload = JSON.stringify({ ...r.save, at: Date.now() }); let ok = false; try { localStorage.setItem('onu-next:save', payload); ok = true; } catch (e) { try { localStorage.removeItem('onu-next:save'); } catch (e2) {} } try { await new Promise((res) => { const rq = indexedDB.open('onu-next-idb', 1); rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains('kv')) rq.result.createObjectStore('kv'); }; rq.onsuccess = () => { const tx = rq.result.transaction('kv', 'readwrite'); tx.objectStore('kv').put(payload, 'onu-next:save'); tx.oncomplete = () => { ok = true; res(); }; tx.onerror = () => res(); }; rq.onerror = () => res(); }); } catch (e) {} if (ok) location.reload(); else msg.textContent = 'This browser would not store the file.'; }
     });
     if (firstVisit) { start.prepend(el('div', { class: 'meta', style: { width: '100%' } }, 'Your career starts on day 1 of the 1st Congress, as a freshman Representative. First, who you are.')); fresh.className = 'btn primary'; }
     const anyone = el('button', { class: 'btn small', onclick: () => G.playAs() }, 'Play as someone already here');
@@ -297,7 +297,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223ds'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223dt'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;

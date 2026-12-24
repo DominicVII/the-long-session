@@ -4,8 +4,69 @@ import { bus, sleep } from '../util.js';
 import { isOriginalSave } from './seed.js';
 
 const LS = 'onu-next:save';
-const LSW = 'onu-next:world';
+const LSW = 'onu-next:world', BUNDLED = 'o|541|Dominic Z. Taylor';
 const VERSION = 1;
+const IDB_NAME = 'onu-next-idb', IDB_STORE = 'kv';
+function idbOpen() {
+  return new Promise((res, rej) => {
+    try {
+      if (typeof indexedDB === 'undefined') return res(null);
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE); };
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+}
+async function idbGet(key) {
+  const db = await idbOpen(); if (!db) return null;
+  return new Promise((res) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(key);
+      req.onsuccess = () => res(req.result ?? null);
+      req.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+}
+async function idbSet(key, val) {
+  const db = await idbOpen(); if (!db) return false;
+  return new Promise((res) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(val, key);
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => res(false);
+    } catch (e) { res(false); }
+  });
+}
+async function idbDel(key) {
+  const db = await idbOpen(); if (!db) return false;
+  return new Promise((res) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(key);
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => res(false);
+    } catch (e) { res(false); }
+  });
+}
+function tryLsSet(key, snap, json) {
+  try { localStorage.setItem(key, json); return true; } catch (e) {
+    // localStorage 5MB quota hit on long careers: store a slimmed fallback (without heavy regenerable nets)
+    try {
+      const slim = JSON.parse(json);
+      if (slim?.career) { delete slim.career.minds; delete slim.career.talkLog; }
+      localStorage.setItem(key, JSON.stringify(slim));
+      return true;
+    } catch (e2) {
+      // Remove stale older copy so it can never shadow the newer IndexedDB save
+      try { localStorage.removeItem(key); } catch (e3) {}
+      return false;
+    }
+  }
+}
+
 const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 const caps = (name) => (window.claude?.use ? window.claude.use(name) : Promise.resolve(null));
 // the download permission is asked for once, at load, so it is ready by the time you press the button
@@ -34,6 +95,7 @@ export class Saver {
   async load() {
     const cands = [];
     try { const raw = localStorage.getItem(LS); if (raw) { const v = JSON.parse(raw); if (valid(v)) cands.push(v); } } catch (e) { /* no storage */ }
+    try { const rawIdb = await timeout(idbGet(LS), 3000); if (rawIdb) { const v = typeof rawIdb === 'string' ? JSON.parse(rawIdb) : rawIdb; if (valid(v)) cands.push(v); } } catch (e) { /* no idb */ }
     const hot = window.claude?.hot;
     if (hot) {
       try { const data = await timeout(new Promise((res) => (hot.ready ? hot.ready(res) : res(hot.data ?? {}))), 1500); if (valid(data?.save)) cands.push(data.save); } catch (e) { /* none */ }
@@ -45,13 +107,14 @@ export class Saver {
     if (valid(fromDb)) cands.push(fromDb);
     cands.sort((a, b) => (b.at || 0) - (a.at || 0));
     // a term belongs to the world it was played in
-    const best = cands.find((v) => (!v.world || !this.worldKey || v.world === this.worldKey)) || null;
+    const best = cands.find((v) => (v.world || BUNDLED) === (this.worldKey || BUNDLED)) || null;
     if (best && fromDb && best === fromDb) this.lastDb = careerKey(fromDb);
     return best;
   }
   // ---- the world itself, when it is not the bundled one: this browser first, then the account
   async loadWorld() {
     try { const raw = localStorage.getItem(LSW); if (raw) { const v = JSON.parse(raw); if (v && v.people && v.you) return v; } } catch (e) { /* none */ }
+    try { const rawIdb = await timeout(idbGet(LSW), 3000); if (rawIdb) { const v = typeof rawIdb === 'string' ? JSON.parse(rawIdb) : rawIdb; if (v && v.people && v.you) return v; } } catch (e) { /* none */ }
     try {
       const ref = await timeout(this.connect(), 4000); if (!ref) return null;
       const snap = await timeout(this.db.doc('data/users/' + this.uid + '/world').get(), 5000);
@@ -63,6 +126,7 @@ export class Saver {
   async storeWorld(w) {
     const json = w ? JSON.stringify(w) : null;
     try { if (json) localStorage.setItem(LSW, json); else localStorage.removeItem(LSW); } catch (e) { /* full or off */ }
+    try { if (json) await idbSet(LSW, json); else await idbDel(LSW); } catch (e) { /* */ }
     try {
       const ref = await timeout(this.connect(), 4000); if (!ref) return;
       const doc = this.db.doc('data/users/' + this.uid + '/world');
@@ -118,7 +182,7 @@ export class Saver {
     trim(s);
     const p = G.inShop?.out || G.player?.body?.pos, car = G.car;   // inside a shop, you are saved at its door
     return {
-      v: VERSION, at: Date.now(), game: 'onu-next', world: this.worldKey || null, day: s.day, minute: G.clock?.minute ?? s.minute,
+      v: VERSION, at: Date.now(), game: 'onu-next', world: this.worldKey || BUNDLED, day: s.day, minute: G.clock?.minute ?? s.minute,
       career: { ...s, minute: G.clock?.minute ?? s.minute },
       player: p ? { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +((G.inShop ? G.inShop.out.yaw : G.player.yaw) || 0).toFixed(3), drive: !!car?.driving } : null,
       car: car ? { x: +car.body.pos.x.toFixed(2), y: +car.body.pos.y.toFixed(2), z: +car.body.pos.z.toFixed(2), yaw: +car.yaw.toFixed(3) } : null,
@@ -132,7 +196,9 @@ export class Saver {
     const snap = this.snapshot(); if (!snap) return false;
     let json;
     try { json = JSON.stringify(snap); } catch (e) { return false; }
-    try { localStorage.setItem(LS, json); } catch (e) { /* full or off */ }
+    const lsOk = tryLsSet(LS, snap, json);
+    const idbOk = await idbSet(LS, json).catch(() => false);
+    if (!lsOk && !idbOk) { bus.emit('save-status', 'failed', 'Browser storage full'); return false; }
     this.loadedAt = snap.at;
     // the account: only when the career itself changed (not the clock or where you stand), or when asked
     const key = careerKey(snap);
@@ -183,6 +249,7 @@ export class Saver {
   }
   async wipe() {
     try { localStorage.removeItem(LS); } catch (e) { /* */ }
+    await idbDel(LS).catch(() => false);
     try { const ref = await timeout(this.connect(), 6000); if (ref) await timeout(ref.delete(), 8000); } catch (e) { /* the account copy stays; the next save replaces it */ }
     this.lastDb = '';
   }
