@@ -10,7 +10,8 @@ export const SPEEDS = { slow: 1.05, walk: 1.85, run: 4.7, sprint: 6.3 };
 export class Player {
   constructor(rig, anim, phys, props) {
     this.rig = rig; this.anim = anim; this.phys = phys; this.props = props; this.mesh = rig.mesh;
-    this.body = { pos: this.mesh.position, vel: new THREE.Vector3(), r: 0.3, h: 1.78 * rig.dims.sc, grounded: true, step: 0.45, landSpeed: 0 };
+    this.body = { pos: this.mesh.position, vel: new THREE.Vector3(), r: 0.3, h: 1.78 * rig.dims.sc, grounded: true, step: 0.58,   // the Ground's stand tiers rise 0.55: you can climb them and come down again, as they were built to be
+    landSpeed: 0 };
     this.yaw = 0; this.state = 'walk'; // walk | seat | kneel | drive | talk | locked
     this.seat = null; this.kneelSpot = null; this.car = null; this.talkTo = null;
     this.stamina = 1; this.sprintHeld = 0; this.coyote = 0; this.jumpBuf = 0;

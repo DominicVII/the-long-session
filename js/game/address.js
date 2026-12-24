@@ -17,7 +17,7 @@ export function score(said) {
 export function reception(G, n, sc, r = Math.random) {
   const C = G.career, s = C.s, you = G.seed.you, p = n.p || {}, mine = p.party && p.party === you.party, rel = (C.rel(p.id ?? -1)[0] || 0) / 100;
   let v = sc.tone * 0.6 + (mine ? 0.25 : p.party ? -0.12 : 0.05) + rel * 0.4 + (s.approval - 50) / 200 + (r() - 0.5) * 0.3;
-  for (let i = 0; i < 4; i++) if (sc.axis[i] && p.pos) v += Math.sign(p.pos[i] || 0) * Math.sign((you.pos?.[i] ?? p.pos[i]) || 0) * 0.08 * sc.axis[i];
+  for (let i = 0; i < 4; i++) if (sc.axis[i] && p.pos) v += Math.sign(p.pos[i] || 0) * Math.sign(you.pos?.[i] ?? 0) * 0.08 * sc.axis[i];
   return v;
 }
 
