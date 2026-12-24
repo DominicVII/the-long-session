@@ -161,7 +161,7 @@ export function host(G, f) {
   const from = f.when === 'saturday' ? 20 * 60 : 19 * 60, to = f.when === 'saturday' ? 24 * 60 - 1 : 22 * 60;
   if (add === 0 && mOf(G) > from - 30) return 'Too late to ask anyone for tonight. Make it tomorrow.';
   const town = f.town ? (G.cast?.list || []).filter((n) => n.wset === 'esopus' && n.p).map((n) => n.id ?? n.name) : [];
-  const invited = [...f.pick, ...town], cost = invited.length * HOST_COST;
+  const invited = [...new Set([...f.pick, ...town])], cost = invited.length * HOST_COST;
   if ((s.cash || 0) < cost) return `Your purse is short: food and drink for that many is about ${cost}.`;
   s.cash -= cost;
   const g = plan(G, { kind: 'party', title: `${G.seed.you?.name || 'Your'}'s party`, where: v.t, x: v.x, y: v.y, z: v.z, day: s.day + add, from, to, host: 'you', invited, public: f.town });
