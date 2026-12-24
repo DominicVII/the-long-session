@@ -489,9 +489,10 @@ export function buildStadium(G) {
     plane(W - 14.0, D - 14.0, new THREE.MeshStandardMaterial({ map: T.turf, roughness: 0.95 }), 0.205, mx0, gm);
     // Tight, coherent pro-arena Lower Bowl hugging the court apron and climbing seamlessly to the Club Deck
     {
-      const LB_IN0 = 6.25;
-      const maxIn = Math.max(LB_IN0 + 4.2, Math.min(hw - 16.4, hd - 10.6));
-      const LB_ROWS = 6;
+      // Guaranteed clearance outside the 32.6m x 20.6m gold court apron (+1.4m walkway buffer on all sides — zero encroachment!)
+      const maxIn = Math.max(3.6, Math.min(hw - 17.7, hd - 11.9));
+      const LB_IN0 = Math.max(2.2, Math.min(6.25, maxIn - 3.0));
+      const LB_ROWS = Math.max(3, Math.min(5, Math.round((maxIn - LB_IN0) / 0.78)));
       const LB_RUN = (maxIn - LB_IN0) / LB_ROWS;
       const LB_RISE = (CLUB - 0.55) / LB_ROWS;
       const lbSeats = new Batch(seatGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }), 20000);
