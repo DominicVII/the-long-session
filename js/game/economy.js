@@ -438,6 +438,7 @@ export function economyView(G, b, redraw) {
       el('button', { class: 'btn small', onclick: () => { E.lever.reserveOpen = !E.lever.reserveOpen; E.why.unshift({ d: s.day, t: E.lever.reserveOpen ? 'The grain reserve is open.' : 'The grain reserve is shut.' }); redraw(); } }, E.lever.reserveOpen ? 'Shut the grain reserve' : 'Open the grain reserve'),
       ...['farm', 'coal', 'ship', 'fish', 'mill'].map((k) => el('button', { class: 'btn small' + (E.lever.subsidy === k ? ' primary' : ''), onclick: () => { E.lever.subsidy = E.lever.subsidy === k ? null : k; E.why.unshift({ d: s.day, t: E.lever.subsidy ? `A subsidy for ${SECTORS[k].word}, sixty a day.` : 'The subsidy is withdrawn.' }); redraw(); } }, (E.lever.subsidy === k ? 'Withdraw: ' : 'Subsidise ') + SECTORS[k].word))));
   }
+  { const jb = el('div', { 'data-jobs-host': '1' }); b.append(jb); import('./jobmerit.js').then((m) => { try { jb.replaceChildren(...m.jobsBlock(G)); } catch (e) { console.warn('jobmerit', e); } }); }
 }
 
 // what a person in the street, at a counter or in the chamber makes of it

@@ -1,4 +1,5 @@
 import { benefactorTalk } from './benefactors.js';
+import { jobTalk } from './jobmerit.js';
 // Everyone has a mind to speak. Each person has things they like to talk about: their work, their post, their town,
 // their faith, what they make of the country this week, and what they saw today. They remember what you talked about
 // last time. People who leave office do not vanish: they keep a life in the capital or back home, and you can find
@@ -134,6 +135,7 @@ export function topicsFor(G, n) {
   if (p.creed || life) T('faith', 'Are you a believer?', opinion(G, n, 'faith'));
   // the treasury's roll: people know who funds the state, and who gives the most
   try { const bt = benefactorTalk(G, n); if (bt) T('benefactors', 'Who gives to the treasury?', bt); } catch (e) { }
+  try { const jt = jobTalk(G, n); if (jt) T('jobs', 'Who is doing well at their work?', jt); } catch (e) { }
   return out;
 }
 function gossip(G, r) {
