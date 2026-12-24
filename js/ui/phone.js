@@ -18,6 +18,11 @@ const HOUSE = [
 import { billDoc, billFold } from '../game/billtext.js';
 import { academyView } from '../game/academy.js';
 
+const spqrSeal = (G) => el('div', { style: { textAlign: 'center', margin: '0 0 10px', padding: '7px 10px', borderRadius: '8px', border: '1px solid rgba(212,175,55,.35)', background: 'linear-gradient(180deg, rgba(122,18,32,.22), rgba(16,20,28,.35))' } },
+  el('div', { style: { fontFamily: 'var(--serif)', fontWeight: '700', fontSize: '13px', letterSpacing: '.34em', color: '#f3e3b0' } }, 'S · P · Q · R'),
+  el('div', { style: { fontSize: '11px', letterSpacing: '.16em', textTransform: 'uppercase', color: 'var(--gold)', marginTop: '2px' } }, G?.seed?.nation?.name || 'The Nation')
+);
+
 const APPS = [
   ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['alma', 'Alma mater', '⚜'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['finance', 'Finance', 'ƒ'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
   ['household', 'Your house', '⌂'], ['classes', 'Classes', '✎'], ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
@@ -160,6 +165,7 @@ export class Phone {
   // ------------------------------------------------------------- the bill before the House, and the acts on the desk, in full
   app_bill(b) {
     const s = this.C.s;
+    b.append(spqrSeal(this.G));
     if (s.bill) { b.append(el('div', { class: 'm', style: { margin: '2px 2px 8px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'Before the House today'));
       // where it stands: the road from introduction to your desk
       const SS = this.BS?.stageSteps(s) || [];
@@ -514,6 +520,7 @@ export class Phone {
   }
   app_record(b) {
     const s = this.C.s, seed = this.G.seed;
+    b.append(spqrSeal(this.G));
     const mine = actsOf(s.statute), all = [...mine, ...(seed.lastActs || []).map(a => ({ title: a.title, day: a.day, fate: a.signed ? 'signed' : 'vetoed' })), ...(seed.statute || [])];
     b.append(el('p', { class: 'note', style: { margin: '0 0 8px' } }, `${(seed.lawCount || 0) + mine.filter(x => x.fate === 'signed').length} laws carry your signature.`));
     for (const a of all.slice(0, 60)) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `Day ${a.day}${a.aye != null ? ` · ${a.aye}–${a.no}` : ''}`), el('div', { class: 'h' }, a.title), el('div', { style: { color: /veto|reject|fail|not/.test(a.fate || '') ? '#f0a08c' : '#8fd19e', fontSize: '13px' } }, a.fate || ''), a.text ? billFold(this.G, { title: a.title, day: a.day, ...a.text }, { small: true, dark: true, label: 'Read it as written' }) : null));
@@ -525,6 +532,7 @@ export class Phone {
 
   app_map(b) {
     const G = this.G;
+    b.append(spqrSeal(G));
     const cv = el('canvas', { width: 700, height: 700, style: { width: '100%', aspectRatio: '1', borderRadius: '14px', background: '#0a0d12', touchAction: 'none', cursor: 'crosshair' }, 'aria-label': 'Map of the capital and Esopus' });
     const view = this.mapView || (this.mapView = { cx: G.player.body.pos.x, cz: G.player.body.pos.z, scale: 0.9 });
     view.cx = G.player.body.pos.x; view.cz = G.player.body.pos.z;
