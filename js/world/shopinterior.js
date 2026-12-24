@@ -100,7 +100,8 @@ function build(G, kind) {
   // a clock, and pictures
   B.instance('si:clock', () => mergeGeometries([cyl(0.32, 0.32, 0.06, 24).rotateX(Math.PI / 2), cyl(0.36, 0.36, 0.04, 24).rotateX(Math.PI / 2).translate(0, 0, -0.02)]), 'giltSoft', O.x - 3, 3.4, z1 - 0.1, 0, 1, 1, 1, false);
   B.instance('si:face', () => cyl(0.3, 0.3, 0.01, 24).rotateX(Math.PI / 2).translate(0, 0, 0.035), 'white', O.x - 3, 3.4, z1 - 0.1, 0, 1, 1, 1, false);
-  for (const z of [O.z + 4, O.z + 9]) { B.instance('frame', F.frame, 'giltSoft', x0 + 0.08, 2.4, z, Math.PI / 2, 0.8, 0.8, 1, false); B.instance('canvas', F.canvas, 'paper', x0 + 0.08, 2.4, z, Math.PI / 2, 0.8, 0.8, 1, false); }
+  for (const z of [O.z + 4, O.z + 9]) { B.instance('frame', F.frame, 'giltSoft', x0 + 0.036, 2.4, z, Math.PI / 2, 0.8, 0.8, 1, false); B.instance('canvas', F.canvas, 'paper', x0 + 0.036, 2.4, z, Math.PI / 2, 0.8, 0.8, 1, false);   // back of the frame (0.045 deep, scaled 0.8) against the wall
+  }
   const browse = [];
   // ---- the trade
   if (kind === 'grocer' || kind === 'general') {
