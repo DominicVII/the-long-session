@@ -251,6 +251,7 @@ const capFirst = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 export function init(G, info) {
   INFO = info; if (!info) return;
   import('./collegeoffice.js').then((m) => m.initCollegeOffice(G, info)).catch((e) => console.warn('college office', e));
+  import('./navaloffice.js').then((m) => m.initNavalOffice(G)).catch((e) => console.warn('naval office', e));
   (G.tickers ||= []).push((dt) => { try { tick(G, dt); } catch (e) { console.warn('college', e); } });
 }
 let _chk = 0;
