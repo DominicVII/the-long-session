@@ -2,7 +2,7 @@
 // Also the House: 181 seats, each leaning on today's bill, and what moves them.
 import { weekendOf, weekendGoals } from './week.js';
 import { fixSeats } from './party.js';
-import { rng, clamp, hashStr, fmtTime, bus } from '../util.js';
+import { rng, clamp, hashStr, fmtTime, bus, freeLast } from '../util.js';
 import { stageBill, advanceBill, toSenate, senateVote, voteToday, stageText } from './billstage.js';
 import { draftBill, argsOf } from './lawbook.js';
 import { registry as corpusRegistry, enlivenWaiting, refresh as corpusRefresh } from './corpus.js';
@@ -229,7 +229,7 @@ export class House {
     let fed = Math.max(0, partyLeft.FED || 0);
     for (const g of generic) if (!g.party && fed > 0) { g.party = 'FED'; fed--; }
     for (const g of generic) if (!g.party) g.party = 'COM';
-    const r = rng('names'), first = seed.namePool?.first || ['Anna'], last = (seed.namePool?.last || ['Smit']).filter(n => !/Taylor/.test(n));
+    const r = rng('names'), first = seed.namePool?.first || ['Anna'], last = freeLast(seed.namePool?.last || ['Smit'], seed);
     for (const g of generic) seats.push({ state: g.state, party: g.party, id: null, name: `${r.pick(first)} ${r.pick(last)}` });
     this.seats = seats;
     fixSeats(career.s, seats);   // who has crossed the floor since (party.js)

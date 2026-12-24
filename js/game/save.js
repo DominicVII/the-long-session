@@ -4,7 +4,7 @@ import { bus, sleep } from '../util.js';
 import { isOriginalSave } from './seed.js';
 
 const LS = 'onu-next:save';
-const LSW = 'onu-next:world', BUNDLED = 'o|541|Dominic Z. Taylor';
+const LSW = 'onu-next:world';
 const VERSION = 1;
 const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 const caps = (name) => (window.claude?.use ? window.claude.use(name) : Promise.resolve(null));
@@ -45,7 +45,7 @@ export class Saver {
     if (valid(fromDb)) cands.push(fromDb);
     cands.sort((a, b) => (b.at || 0) - (a.at || 0));
     // a term belongs to the world it was played in
-    const best = cands.find((v) => (v.world || BUNDLED) === (this.worldKey || BUNDLED)) || null;
+    const best = cands.find((v) => (!v.world || !this.worldKey || v.world === this.worldKey)) || null;
     if (best && fromDb && best === fromDb) this.lastDb = careerKey(fromDb);
     return best;
   }
@@ -118,7 +118,7 @@ export class Saver {
     trim(s);
     const p = G.inShop?.out || G.player?.body?.pos, car = G.car;   // inside a shop, you are saved at its door
     return {
-      v: VERSION, at: Date.now(), game: 'onu-next', world: this.worldKey || BUNDLED, day: s.day, minute: G.clock?.minute ?? s.minute,
+      v: VERSION, at: Date.now(), game: 'onu-next', world: this.worldKey || null, day: s.day, minute: G.clock?.minute ?? s.minute,
       career: { ...s, minute: G.clock?.minute ?? s.minute },
       player: p ? { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +((G.inShop ? G.inShop.out.yaw : G.player.yaw) || 0).toFixed(3), drive: !!car?.driving } : null,
       car: car ? { x: +car.body.pos.x.toFixed(2), y: +car.body.pos.y.toFixed(2), z: +car.body.pos.z.toFixed(2), yaw: +car.yaw.toFixed(3) } : null,
