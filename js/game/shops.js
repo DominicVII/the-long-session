@@ -6,6 +6,7 @@ import { ownerActs, ownsHere } from './business.js';
 import * as CR from './craft.js';
 import * as HH from './household.js';
 import { lendHand, canLend } from './minigames.js';
+import { priceMul } from './shoptrade.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -42,7 +43,7 @@ function supply(G, item) {
 export function priceHere(G, shop, item, base) {
   const s = G.career.s, sup = supply(G, item), lvl = (s.eco?.cpi || 100) / 100, usual = base * lvl;
   const mk = 0.84 + hash(shop + '|' + item + '|' + s.day) * 0.4 * (0.6 + 0.4 * hash(shop));   // 0.84 to about 1.24
-  const p = Math.max(0.5, Math.round(usual * mk * sup.f * (usual < 5 ? 10 : 1)) / (usual < 5 ? 10 : 1)), r = p / usual;
+  const p = Math.max(0.5, Math.round(usual * mk * sup.f * priceMul(G, shop, item) * (usual < 5 ? 10 : 1)) / (usual < 5 ? 10 : 1)), r = p / usual;
   const word = r < 0.93 ? 'cheap' : r > 1.12 ? 'dear' : 'fair';
   return { p, word, usual, why: (r < 0.93 ? `under the usual ${fmt2(usual)}` : r > 1.12 ? `over the usual ${fmt2(usual)}` : `about the usual`) + (sup.why ? `; ${sup.why}` : '') };
 }
