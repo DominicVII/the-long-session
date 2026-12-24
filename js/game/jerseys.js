@@ -155,9 +155,9 @@ export function makeAthlete(team, player, seed = 1) {
   // dress the underlying normal human rig in team colours (jersey base + shorts) so limbs, hands, neck & head look 100% normal
   look[1] = hexNum(kit.base);
   look[2] = hexNum(kit.base);
+  look[1] = hexNum(kit.base); // jersey/torso color
+  look[2] = hexNum(kit.base); // sleeves/shirt color
   look[11] = 5; // shirt_sleeves
-  look[12] = hexNum(kit.base);
-  look[13] = hexNum(kit.second || kit.base);
   look[20] = hexNum(kit.shorts);
   look[22] = 0; // no hat
   look[29] = 0; // civilian athletic body
@@ -166,17 +166,17 @@ export function makeAthlete(team, player, seed = 1) {
 
   // Refitted showcase jersey shell hugged cleanly to the buildCharacter torso (front crest + number, back nameplate + big number)
   const jerseyMat = new THREE.MeshStandardMaterial({ map: jerseyTexture(kit, player?.name, num), roughness: 0.68, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide });
-  const torsoGeo = new THREE.CylinderGeometry(0.172, 0.148, 0.43, 28, 1, true);
+  const torsoGeo = new THREE.CylinderGeometry(0.168, 0.145, 0.35, 28, 1, true);
   torsoGeo.rotateY(-Math.PI / 2);
   const jerseyShell = new THREE.Mesh(torsoGeo, jerseyMat);
-  jerseyShell.position.set(0, 0.24, 0.006);
-  jerseyShell.scale.set(1.06, 1.0, 0.74);
+  jerseyShell.position.set(0, 0.10, 0.006);
+  jerseyShell.scale.set(1.02, 1.0, 0.70);
   jerseyShell.castShadow = true; jerseyShell.receiveShadow = true;
   if (rig.bones?.spine) rig.bones.spine.add(jerseyShell); else g.add(jerseyShell);
 
   // Sport-specific equipment gripped naturally in the player's playing hand
   const b = rig.bones || {};
-  const sport = kit.sport || (kit.isHockey ? 'hockey' : 'pong');
+  const sport = kit.sport === 'hockey' ? 'hockey' : 'pong';
   const gear = new THREE.Group();
   if (sport === 'hockey') {
     const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.028, 1.18, 0.022), new THREE.MeshStandardMaterial({ color: 0x3b2a1a, roughness: 0.5 }));

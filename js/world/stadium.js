@@ -521,7 +521,34 @@ export function buildStadium(G) {
       const gx = cx + 10.0, gz = cz + 6.2;
       box(gx - 1.2, 3.1, gz - 1.0, gx + 1.2, 3.25, gz + 1.0, steel);
       for (const [dx, dz] of [[-1, -0.8], [1, -0.8], [-1, 0.8], [1, 0.8]]) box(gx + dx - 0.06, 0.21, gz + dz - 0.06, gx + dx + 0.06, 3.1, gz + dz + 0.06, steel);
-      for (const dx of [-0.6, 0.6]) { const cam = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.36, 0.32), dark); cam.position.set(gx + dx, 3.6, gz - 0.3); cam.rotation.y = -0.6; grp.add(cam); }
+      const buildBroadcastCam = (px, py, pz, yaw, pitch = -0.22) => {
+        const cg = new THREE.Group(); cg.position.set(px, py, pz); cg.rotation.y = yaw;
+        const matte = new THREE.MeshStandardMaterial({ color: 0x15181f, roughness: 0.42, metalness: 0.55 });
+        const chrome = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 });
+        const lensGlass = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.08, metalness: 0.9, emissive: 0x0b1f3a, emissiveIntensity: 0.35 });
+        const tallyRed = new THREE.MeshBasicMaterial({ color: 0xff2222 });
+        // tripod / hydraulic pedestal
+        const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.65, 10), matte); ped.position.y = -0.34; cg.add(ped);
+        const head = new THREE.Group(); head.rotation.x = pitch; cg.add(head);
+        // studio camera body + top handle
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.54), matte); head.add(body);
+        const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.38), chrome); topBar.position.set(0, 0.19, 0); head.add(topBar);
+        // telephoto zoom lens barrel + hood + glass element
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.08, 0.38, 16), matte); barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.01, 0.44); head.add(barrel);
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.102, 0.102, 0.04, 16), chrome); ring.rotation.x = Math.PI / 2; ring.position.set(0, 0.01, 0.42); head.add(ring);
+        const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.084, 0.02, 16), lensGlass); glass.rotation.x = Math.PI / 2; glass.position.set(0, 0.01, 0.63); head.add(glass);
+        // glowing red LIVE tally light on top front
+        const tally = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.035, 0.04), tallyRed); tally.position.set(0, 0.17, 0.24); head.add(tally);
+        // rear broadcast monitor / viewfinder + pan handle
+        const mon = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.04), new THREE.MeshBasicMaterial({ color: 0x1d4ed8 })); mon.position.set(0, 0.16, -0.30); head.add(mon);
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.46, 8), chrome); arm.rotation.x = Math.PI / 2.4; arm.position.set(0.16, -0.06, -0.44); head.add(arm);
+        grp.add(cg);
+      };
+      // Main TV gantry broadcast cameras + corner bowl cameras showcasing the entire stadium
+      buildBroadcastCam(gx - 0.65, 3.65, gz - 0.3, -0.55, -0.24);
+      buildBroadcastCam(gx + 0.65, 3.65, gz - 0.3, -0.65, -0.20);
+      buildBroadcastCam(cx - 12.4, 2.25, cz - 7.8, 0.85, -0.14);
+      buildBroadcastCam(cx + 12.4, 2.25, cz + 7.8, -2.30, -0.14);
       box(gx - 1.2, 4.2, gz - 1.02, gx + 1.2, 4.25, gz - 0.98, steel);
     }
     {
