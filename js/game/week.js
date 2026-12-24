@@ -92,6 +92,7 @@ export function startWeek(G) {
 export function weekendGoals(s) {
   const w = weekendOf(s.day); if (!w || !OFFICES.has(s.office)) return;
   s.goals = [];
-  s.events = w === 'sat' ? (s.events || []).filter((e) => e.key === 'visit' || e.key === 'esopus') : [];
+  const classic = (e) => String(e?.key || '').startsWith('pongclassic:');
+  s.events = w === 'sat' ? (s.events || []).filter((e) => e.key === 'visit' || e.key === 'esopus' || classic(e)) : (s.events || []).filter(classic);
   s.weekend = w;
 }

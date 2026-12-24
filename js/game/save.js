@@ -209,7 +209,7 @@ export class Saver {
     const G = this.G, C = G.career; if (!C) return null;
     const s = C.s;
     trim(s);
-    const p = G.inShop?.out || G.player?.body?.pos, car = G.car;   // inside a shop, you are saved at its door
+    const p = G.inShop?.out || G.sportsSeatOut || G.player?.body?.pos, car = G.car;   // inside a shop, you are saved at its door
     return {
       v: VERSION, at: Date.now(), game: 'onu-next', world: this.worldKey || this.bundledKey || null, day: s.day, minute: G.clock?.minute ?? s.minute,
       career: { ...s, minute: G.clock?.minute ?? s.minute },
