@@ -788,6 +788,7 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
         );
       { const bb = el('div', { 'data-benef-host': '1' }); b.append(bb); import('./benefactors.js').then((m) => { try { bb.replaceChildren(...m.purseBenefactorsBlock(G, () => redrawPc())); } catch (e) { console.warn('benefactors', e); } }); }
       { const jb = el('div', { 'data-jobs-host': '1' }); b.append(jb); import('./jobmerit.js').then((m) => { try { jb.replaceChildren(...m.jobsBlock(G)); } catch (e) { console.warn('jobmerit', e); } }); }
+      { const ib = el('div', { 'data-inst-host': '1' }); b.append(ib); import('./institutions.js').then((m) => { try { ib.replaceChildren(...m.institutionsBlock(G, () => redrawPc())); } catch (e) { console.warn('institutions', e); } }); }
       b.append(head('The realms'));
       for (const [k, v] of Object.entries(s.realms || {})) b.append(item(null, `${REALMS[k] || k}: ${Number(v).toFixed(0)}`, bar(50 + v / 2, v < 0 ? '#f0a08c' : '#8fd19e')));
       if ((seed.purseLog || []).length) { b.append(head('Your books')); for (const x of seed.purseLog) b.append(item(`Day ${x.d}`, null, `${x.t}${x.a ? ' · ' + (x.a > 0 ? '+' : '') + x.a : ''}`)); }
