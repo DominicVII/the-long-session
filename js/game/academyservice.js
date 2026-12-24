@@ -1,0 +1,491 @@
+// Real service at the two academies: the Military College and the rival Naval Academy down the River Road.
+// - Live rosters of real named students (cadets, midshipmen), each with class year, branch, family lineage and the
+//   ribbons they have earned. Nothing on a uniform is decorative: every ribbon comes from a tracked competition
+//   (marksmanship, assault course, tactics, seamanship, drill and endurance) or a real deployment.
+// - A real daily schedule: morning colours and the evening ceremonial parade (cutlasses drawn, ribbon dress), lectures,
+//   drills on the ranges and courses, mess, and off-duty liberty when students walk out into Esopus like everyone else.
+//   The old perpetual drill loop on the College square is held to the ceremonial hours (see game/college.js).
+// - Competitions are scored weekly from each student's aptitude, lineage and form; ribbons go to the best.
+// - Graduates commission, deploy on the Republic's missions (tied to the wars and tensions in geopolitics.js) and come
+//   home decorated veterans, who may later stand for office, sit in Congress or join the benefactors' roll.
+// - Generational legacy: the child of a decorated combat veteran, a former Commodore or Commandant carries weight in
+//   the ranks. The same rules apply to every student, and to the player if the player has served.
+// - Boot Camp graduations and medal and ribbon pinning ceremonies, attendable at both campuses; whoever holds the
+//   Sovereign's or a command authority may pin the ribbons personally.
+import * as THREE from 'three';
+import { rng, hashStr, dateOf, el, bus } from '../util.js';
+import { uniformLook, navalOf } from './academies.js';
+import { COLLEGE } from '../world/college.js';
+import { NAVAL } from '../world/navalcampus.js';
+
+const FIRST_M = ['Anneke', 'Caleb', 'Dirk', 'Evert', 'Floris', 'Gerrit', 'Hendrik', 'Jacob', 'Karel', 'Lucas', 'Maarten', 'Niels', 'Owen', 'Pieter', 'Rutger', 'Sander', 'Teunis', 'Willem', 'Jonas', 'Bram'];
+const FIRST_F = ['Adriaantje', 'Brecht', 'Catrijn', 'Delia', 'Elsje', 'Femke', 'Geertje', 'Hester', 'Ilse', 'Jannetje', 'Katrijn', 'Lijsbet', 'Marit', 'Neeltje', 'Ruth', 'Sanne', 'Tamsin', 'Willemijn'];
+const LAST = ['Van Alst', 'Brouwer', 'Coffin', 'Delaney', 'Hasbrouck', 'Kuiper', 'Lowell', 'Merritt', 'Ostrander', 'Roosa', 'Schoonmaker', 'Ten Broeck', 'Thayer', 'Winslow', 'Bogardus', 'De Witt', 'Elmendorf', 'Kip', 'Persen', 'Van Gaasbeek', 'Du Bois', 'Krom', 'Slegt', 'Wynkoop'];
+
+export const COMPETITIONS = {
+  marks: { name: 'Marksmanship', ribbon: 'Marksman\u2019s Ribbon', col: 0x2e6b3a },
+  assault: { name: 'Assault Course', ribbon: 'Assault Course Ribbon', col: 0x7a1f2b },
+  tactics: { name: 'Tactics', ribbon: 'Tactics Ribbon', col: 0x3b3f8f },
+  seamanship: { name: 'Seamanship', ribbon: 'Seamanship Ribbon', col: 0x1f4a8a },
+  drill: { name: 'Drill and Endurance', ribbon: 'Drill and Endurance Ribbon', col: 0xb08a3a },
+};
+export const SERVICE_RIBBONS = {
+  deploy: { name: 'Deployment Ribbon', col: 0x5a4a2a },
+  campaign: { name: 'Campaign Ribbon', col: 0x8a2a2a },
+  combat: { name: 'Combat Action Ribbon', col: 0xc9a14a },
+  valor: { name: 'Ribbon for Gallantry', col: 0xd8d8e8 },
+};
+const LEGACY = {
+  veteran: { label: 'child of a decorated combat veteran', w: 0.8 },
+  commodore: { label: 'child of a former Commodore', w: 1.0 },
+  commandant: { label: 'child of a former Commandant', w: 1.0 },
+  officer: { label: 'child of a serving officer', w: 0.45 },
+};
+
+const seedNo = (G) => G.seed?.from?.seedNo ?? 0;
+const pick = (arr, h) => arr[h % arr.length];
+
+// ------------------------------------------------------------------ state and rosters
+export function serviceOf(G) {
+  const s = G.career.s;
+  const A = (s.acadService ||= { v: 1, students: [], veterans: [], comps: [], ceremonies: [], deployments: [], lastWeek: null, lastDay: null, pinned: [], bootClass: 0 });
+  if (!A.students.length) seedRosters(G, A);
+  return A;
+}
+function makeStudent(G, acad, k, year) {
+  const key = acad + ':' + k + ':' + seedNo(G), r = rng('svc:' + key);
+  const fem = r() < 0.3;
+  const name = pick(fem ? FIRST_F : FIRST_M, hashStr('f' + key)) + ' ' + pick(LAST, hashStr('l' + key));
+  const lr = r();
+  let lineage = null;
+  if (lr < 0.08) lineage = acad === 'naval' ? 'commodore' : 'commandant';
+  else if (lr < 0.22) lineage = 'veteran';
+  else if (lr < 0.34) lineage = 'officer';
+  const apt = {};
+  for (const c of Object.keys(COMPETITIONS)) apt[c] = 0.35 + r() * 0.55;
+  const parentSur = pick(LAST, hashStr('p' + key));
+  const parentRank = lineage === 'veteran' ? pick(['Sergeant', 'Lieutenant', 'Captain', 'Colour Sergeant'], hashStr('r' + key)) : lineage === 'officer' ? pick(['Captain', 'Major', 'Lieutenant'], hashStr('r' + key)) : lineage === 'commodore' ? 'Commodore' : 'Commandant';
+  return { id: 'svc:' + acad + ':' + k, acad, k, name, fem, seed: 700000 + (hashStr(key) % 90000), year, branch: acad === 'naval' ? 'Navy' : 'Army',
+    lineage, lineageName: lineage ? 'child of ' + parentRank + ' ' + parentSur + (lineage === 'veteran' ? ', decorated for gallantry' : lineage === 'officer' ? '' : ', retired') : null,
+    apt, ribbons: [], comps: [], deployments: [], status: 'student', commissioned: null, office: null };
+}
+function seedRosters(G, A) {
+  const s = G.career.s;
+  for (const acad of ['college', 'naval']) for (let k = 0; k < 30; k++) A.students.push(makeStudent(G, acad, k, 1 + (k % 3)));
+  const sch = s.college?.scholar; if (sch?.name) { const st = A.students.find((x) => x.acad === 'college' && x.k === 3); if (st) { st.name = sch.name; st.bursary = true; } }
+  const N = (() => { try { return navalOf(G); } catch (e) { return null; } })();
+  if (N?.scholar?.name) { const st = A.students.find((x) => x.acad === 'naval' && x.k === 4); if (st) { st.name = N.scholar.name; st.bursary = true; } }
+  const today = s.day;
+  for (let w = 12; w >= 1; w--) runCompetitions(G, A, today - w * 7, true);
+  for (let d = today - 80; d < today; d += 20) graduateAndDeploy(G, A, d, true);
+  for (let d = today - 80; d < today; d++) returnVeterans(G, A, d, true);
+  // the weeks since the last passing-out: the students still on the roll compete, so ribbons earned by those still here are on the roll
+  for (let d = Math.ceil((today - 19) / 7) * 7; d < today; d += 7) if (d > 0) runCompetitions(G, A, d, true);
+  A.lastDay = today;
+}
+export const rosterOf = (G, acad) => serviceOf(G).students.filter((x) => x.acad === acad && x.status === 'student');
+export const legacyWeight = (st) => (st?.lineage ? LEGACY[st.lineage].w : 0);
+export function ribbonName(id) { return COMPETITIONS[id]?.ribbon || SERVICE_RIBBONS[id]?.name || id; }
+export function ribbonCol(id) { return COMPETITIONS[id]?.col || SERVICE_RIBBONS[id]?.col || 0x888888; }
+
+// ------------------------------------------------------------------ competitions: ribbons are earned, never given
+function runCompetitions(G, A, day, quiet = false) {
+  for (const acad of ['college', 'naval']) {
+    const events = acad === 'naval' ? ['marks', 'seamanship', 'tactics', 'drill', 'assault'] : ['marks', 'assault', 'tactics', 'drill'];
+    const ev = events[Math.floor(day / 7) % events.length];
+    const roll = A.students.filter((x) => x.acad === acad && x.status === 'student');
+    const scored = roll.map((st) => {
+      const r = rng('comp:' + st.id + ':' + day + ':' + ev);
+      const score = st.apt[ev] * 70 + legacyWeight(st) * 12 + r() * 22 + st.year * 1.5;
+      return { st, score: Math.round(score * 10) / 10 };
+    }).sort((a, b) => b.score - a.score);
+    if (!scored.length) continue;
+    A.comps.unshift({ day, acad, ev, winner: scored[0].st.id, top: scored.slice(0, 5).map((x) => ({ id: x.st.id, name: x.st.name, score: x.score })) }); if (A.comps.length > 60) A.comps.length = 60;
+    scored.forEach((x, i) => { x.st.comps.unshift({ day, ev, place: i + 1, score: x.score }); if (x.st.comps.length > 12) x.st.comps.length = 12; });
+    const winners = [scored[0], ...(scored[1] && scored[0].score - scored[1].score < 1 ? [scored[1]] : [])];
+    for (const w of winners) if (!w.st.ribbons.some((rb) => rb.id === ev)) {
+      w.st.ribbons.push({ id: ev, day, why: 'Won the ' + COMPETITIONS[ev].name + ' competition, ' + w.score + ' points', pinned: false });
+      A.ceremonies.push({ kind: 'pin', acad, day: day + 2, ids: [w.st.id], ribbon: ev, done: false });
+    }
+    if (!quiet) G.career.wire?.(scored[0].st.name + ' wins the ' + COMPETITIONS[ev].name + ' at the ' + (acad === 'naval' ? 'Naval Academy' : 'Military College') + ' with ' + scored[0].score, acad === 'naval' ? 'The Naval Academy Gazette' : 'The College Gazette');
+  }
+}
+
+// ------------------------------------------------------------------ graduation, commissioning, deployments, veterans
+function warsNow(G) {
+  const g = G.career.s.geo; if (!g?.war) return [];
+  return g.war.filter((w) => w.a === 'us' || w.b === 'us').map((w) => (w.a === 'us' ? w.b : w.a));
+}
+function nationName(G, k) { return G.career.s.geo?.n?.[k]?.name || k; }
+function graduateAndDeploy(G, A, day, quiet = false) {
+  const wars = warsNow(G);
+  for (const acad of ['college', 'naval']) {
+    const seniors = A.students.filter((x) => x.acad === acad && x.status === 'student' && x.year === 3);
+    seniors.sort((a, b) => merit(b) - merit(a));
+    const out = seniors.slice(0, 3);
+    for (const st of out) {
+      st.commissioned = day; st.rank = acad === 'naval' ? 'Ensign' : 'Lieutenant';
+      const foe = wars.length ? wars[Math.floor(rng('dep:' + st.id + day)() * wars.length)] : null;
+      st.status = 'deployed';
+      const mission = foe ? 'the war with ' + nationName(G, foe) : pick(['river patrol on the Kill', 'the northern frontier posts', 'escort duty with the river fleet', 'the coastal survey'], hashStr('m' + st.id + day));
+      st.deployments.push({ day, mission, foe, back: day + 30, done: false });
+      A.deployments.unshift({ id: st.id, name: st.name, acad, day, mission }); if (A.deployments.length > 40) A.deployments.length = 40;
+      if (!quiet) G.career.log?.(st.rank + ' ' + st.name + ', passed out of the ' + (acad === 'naval' ? 'Naval Academy' : 'Military College') + ', is commissioned and deployed to ' + mission + '.', 'town');
+    }
+    for (const st of A.students.filter((x) => x.acad === acad && x.status === 'student')) if (st.year < 3) st.year++;
+    const ks = A.students.filter((x) => x.acad === acad).map((x) => x.k);
+    const k0 = (ks.length ? Math.max(...ks) : 0) + 1;
+    for (let j = 0; j < out.length; j++) A.students.push(makeStudent(G, acad, k0 + j, 1));
+  }
+  A.bootClass++;
+  A.ceremonies.push({ kind: 'boot', acad: 'naval', day: day + 1, done: false });
+  A.ceremonies.push({ kind: 'boot', acad: 'college', day: day + 1, done: false });
+  if (A.ceremonies.length > 80) A.ceremonies.splice(0, A.ceremonies.length - 80);
+}
+function merit(st) { return st.ribbons.length * 10 + legacyWeight(st) * 5 + Object.values(st.apt).reduce((a, b) => a + b, 0); }
+function returnVeterans(G, A, day, quiet = false) {
+  for (const st of A.students) {
+    if (st.status !== 'deployed') continue;
+    const d = st.deployments[st.deployments.length - 1]; if (!d || d.done || day < d.back) continue;
+    d.done = true; st.status = 'veteran';
+    const r = rng('vet:' + st.id + d.day);
+    const add = (id, why) => { if (!st.ribbons.some((x) => x.id === id)) st.ribbons.push({ id, day, why, pinned: false }); };
+    add('deploy', 'Deployed to ' + d.mission);
+    if (d.foe) { add('campaign', 'Served in ' + d.mission); if (r() < 0.55 + legacyWeight(st) * 0.2) add('combat', 'Under fire in ' + d.mission); if (r() < 0.12 + legacyWeight(st) * 0.15) add('valor', 'Gallantry in ' + d.mission); }
+    const q = r();
+    st.office = q < 0.12 ? 'stood for office' : q < 0.2 ? 'elected to Congress' : q < 0.3 ? 'benefactor of the academies' : null;
+    if (st.office === 'benefactor of the academies') { try { const B = (G.career.s.benefactors ||= { donors: {}, log: [], top: null, day: null, seeded: 0 }); B.donors[st.name] ||= { name: st.name, total: 400, gifts: 1, last: day }; } catch (e) { /* */ } }
+    A.veterans.unshift({ id: st.id, name: st.name, acad: st.acad, day, ribbons: st.ribbons.map((x) => x.id), office: st.office });
+    A.ceremonies.push({ kind: 'pin', acad: st.acad, day: day + 3, ids: [st.id], ribbon: st.ribbons[st.ribbons.length - 1].id, done: false, veterans: true });
+    if (!quiet) G.career.log?.(st.rank + ' ' + st.name + ' returns from ' + d.mission + ' a veteran, with ' + st.ribbons.length + ' ribbon' + (st.ribbons.length > 1 ? 's' : '') + '.', 'town');
+  }
+}
+function advanceDays(G) {
+  const A = serviceOf(G), day = G.career.s.day;
+  if (A.lastDay == null) A.lastDay = day;
+  if (day - A.lastDay > 400) A.lastDay = day - 400;
+  for (let d = A.lastDay + 1; d <= day; d++) {
+    if (d % 7 === 0) runCompetitions(G, A, d);
+    if (d % 60 === 0) graduateAndDeploy(G, A, d);
+    returnVeterans(G, A, d);
+  }
+  A.lastDay = Math.max(A.lastDay, day);
+}
+
+// ------------------------------------------------------------------ the daily schedule
+export function scheduleAt(G, minute = G.clock?.minute ?? G.career.s.minute) {
+  const m = ((minute % 1440) + 1440) % 1440, h = m / 60, dt = dateOf(G.career.s.day), sun = dt.weekday === 'Sunday', sat = dt.weekday === 'Saturday', hol = !!dt.holiday;
+  let k, label;
+  if (h < 6) { k = 'quarters'; label = 'asleep in quarters'; }
+  else if (h < 7) { k = 'mess'; label = 'at breakfast in the mess'; }
+  else if (h < 7.75) { k = 'colours'; label = 'at morning colours: ceremonial march, cutlasses drawn, ribbon dress'; }
+  else if (sun || hol) { k = h < 12 ? 'chapel' : 'liberty'; label = h < 12 ? 'at chapel' : 'on Sunday liberty in town'; }
+  else if (h < 12) { k = 'lecture'; label = 'at lectures'; }
+  else if (h < 13) { k = 'mess'; label = 'at dinner in the mess'; }
+  else if (h < 15.5 && !sat) { k = 'drill'; label = 'at drills on the ranges and courses'; }
+  else if (h < 16.5) { k = 'parade'; label = 'on the evening ceremonial parade: cutlasses drawn, ribbon dress'; }
+  else if (h < 21.5) { k = 'liberty'; label = 'on liberty in Esopus'; }
+  else { k = 'quarters'; label = 'back in quarters'; }
+  return { k, label, h, ceremonial: k === 'colours' || k === 'parade', sun, sat };
+}
+export function ceremonialNow(G) { try { return scheduleAt(G).ceremonial; } catch (e) { return true; } }
+
+// ------------------------------------------------------------------ ceremonies
+// the standing calendar: pinning ceremonies every week (two days after the weekly competitions are judged),
+// Boot Camp graduations the day after each passing-out (every sixty days). Posted ahead, so there is always a next one.
+export function ensureCeremonies(G) {
+  const A = serviceOf(G), day = G.career.s.day;
+  for (const acad of ['college', 'naval']) {
+    let pin = null, boot = null;
+    for (let d = day; d <= day + 70 && !(pin && boot); d++) {
+      if (!pin && (d - 2) % 7 === 0 && d - 2 > 0) pin = d;
+      if (!boot && (d - 1) % 60 === 0 && d - 1 > 0) boot = d;
+    }
+    if (pin && !A.ceremonies.some((c) => c.acad === acad && c.kind === 'pin' && c.day === pin)) A.ceremonies.push({ kind: 'pin', acad, day: pin, ids: [], scheduled: true, done: false });
+    if (boot && !A.ceremonies.some((c) => c.acad === acad && c.kind === 'boot' && c.day === boot)) A.ceremonies.push({ kind: 'boot', acad, day: boot, scheduled: true, done: false });
+  }
+  return A;
+}
+export function nextCeremonies(G, acad, kind = null) {
+  const A = ensureCeremonies(G), day = G.career.s.day;
+  return A.ceremonies.filter((c) => (!acad || c.acad === acad) && (!kind || c.kind === kind) && c.day >= day).sort((a, b) => a.day - b.day).slice(0, 6);
+}
+export function ceremonyToday(G, acad, kind) {
+  const A = ensureCeremonies(G), day = G.career.s.day;
+  return A.ceremonies.find((c) => c.acad === acad && c.kind === kind && c.day === day) || null;
+}
+function ceremonyDate(G, d) { try { const t = dateOf(d); return t.text + ' (day ' + d + ')'; } catch (e) { return 'day ' + d; } }
+function ceremonyPlace(acad, kind) {
+  if (kind === 'boot') return acad === 'naval' ? 'the Boot Camp reviewing stand, east of the parade square at the Naval Academy' : 'the parade ground before the Hall of the Military College';
+  return acad === 'naval' ? 'the saluting base on the portico steps of the Academic Hall, Naval Academy' : 'the saluting base on the steps of the Hall, Military College';
+}
+export function canPin(G) { const s = G.career.s; return s.office === 'sov' || !!G.isHead || !!s.acadService?.playerCommand; }
+export function pinRibbon(G, id) {
+  const A = serviceOf(G), st = A.students.find((x) => x.id === id); if (!st || !canPin(G)) return false;
+  let n = 0; for (const rb of st.ribbons) if (!rb.pinned) { rb.pinned = true; rb.pinnedBy = G.seed?.you?.name || 'you'; rb.pinnedDay = G.career.s.day; n++; }
+  if (n) { A.pinned.push({ id, day: G.career.s.day }); G.career.log?.('You pinned ' + n + ' earned ribbon' + (n > 1 ? 's' : '') + ' on ' + st.name + ' at the ' + (st.acad === 'naval' ? 'Naval Academy' : 'Military College') + '.', 'town'); }
+  return n > 0;
+}
+function ceremonySheet(G, acad, kind) {
+  const A = ensureCeremonies(G), nm = acad === 'naval' ? 'Naval Academy' : 'Military College', day = G.career.s.day;
+  const who = acad === 'naval' ? 'midshipmen' : 'cadets';
+  const label = kind === 'boot' ? 'Boot Camp graduation' : 'pinning ceremony';
+  return G.ui.sheet((doc, done) => {
+    doc.append(el('div', { class: 'kick' }, nm), el('h2', null, kind === 'boot' ? 'Boot Camp Graduation' : 'Medal and Ribbon Pinning Ceremony'));
+    const today = ceremonyToday(G, acad, kind);
+    const next = nextCeremonies(G, acad, kind)[0];
+    const box = el('div', { style: { border: '1px solid #bfb393', padding: '8px 12px', margin: '8px 0' } });
+    if (today) box.append(el('p', null, el('b', null, 'Today: '), 'the ' + label + ' is held today, ' + ceremonyDate(G, day) + ', at ' + ceremonyPlace(acad, kind) + '. The ' + who + ' are drawn up in formation in ribbon dress.'));
+    else if (next) box.append(el('p', null, el('b', null, 'Next ' + label + ': '), ceremonyDate(G, next.day) + ', in ' + (next.day - day) + ' day' + (next.day - day === 1 ? '' : 's') + ', at ' + ceremonyPlace(acad, kind) + '.'));
+    if (kind === 'boot') {
+      const recruits = A.students.filter((x) => x.acad === acad && x.status === 'student' && x.year === 1).slice(0, 10);
+      box.append(el('b', null, 'Passing out in formation'));
+      const ul = el('ul'); for (const r of recruits) ul.append(el('li', null, 'Recruit ' + r.name + (r.lineage ? ' · ' + r.lineageName : ''))); box.append(ul);
+    } else {
+      const pending = A.students.filter((x) => x.acad === acad && x.ribbons.some((rb) => !rb.pinned));
+      box.append(el('b', null, 'To be pinned'));
+      if (!pending.length) box.append(el('p', null, 'Every earned ribbon has been pinned; new ribbons are earned at the weekly competitions and on deployment.'));
+      const ul = el('ul');
+      for (const st of pending.slice(0, 12)) ul.append(el('li', null, (st.status === 'veteran' && st.rank ? st.rank + ' ' : '') + st.name + ' · ' + st.ribbons.filter((x) => !x.pinned).map((x) => ribbonName(x.id)).join(', ')));
+      box.append(ul);
+    }
+    const attend = el('button', { class: 'btn', onclick: () => {
+      const d = today ? day : next?.day;
+      A.attending ||= []; A.attending.push({ acad, kind, day: d, on: day });
+      G.career.log?.('You will attend the ' + label + ' at the ' + nm + ' on ' + ceremonyDate(G, d) + '.', 'town');
+      done('attend'); G.ui.toast?.((today ? 'You are attending the ' + label + ' today' : 'You will attend the ' + label + ' on ' + ceremonyDate(G, d)) + ', at ' + ceremonyPlace(acad, kind) + '.', 6000);
+    } }, today ? 'Attend the ' + label : 'Attend the next ' + label);
+    box.append(el('div', { class: 'acts' }, attend));
+    doc.append(box);
+    if (kind === 'boot') {
+      doc.append(el('p', null, 'The oath is taken before the reviewing stand, the class marches past, and the caps go up.'));
+    } else {
+      const pending = A.students.filter((x) => x.acad === acad && x.ribbons.some((rb) => !rb.pinned));
+      doc.append(el('h3', null, 'Earned ribbons waiting to be pinned'));
+      if (!pending.length) doc.append(el('p', null, 'Every earned ribbon has been pinned.'));
+      for (const st of pending.slice(0, 12)) {
+        const rb = st.ribbons.filter((x) => !x.pinned);
+        const row = el('div', { style: { margin: '6px 0' } }, el('b', null, (st.status === 'veteran' ? st.rank + ' ' : '') + st.name), ' · ' + rb.map((x) => ribbonName(x.id) + ' (' + x.why + ')').join('; '));
+        if (canPin(G)) row.append(el('button', { class: 'btn', style: { marginLeft: '8px' }, onclick: () => { pinRibbon(G, st.id); done('pinned'); ceremonySheet(G, acad, kind); } }, 'Pin it yourself'));
+        doc.append(row);
+      }
+      if (!canPin(G)) doc.append(el('p', null, 'The ' + (acad === 'naval' ? 'Commodore' : 'Commandant') + ' pins the ribbons; you watch from the stand.'));
+    }
+    const later = nextCeremonies(G, acad, kind).slice(1, 4);
+    if (later.length) doc.append(el('p', { style: { opacity: 0.8 } }, 'After that: ' + later.map((c) => ceremonyDate(G, c.day)).join('; ') + '.'));
+    doc.append(el('h3', null, 'Recent competitions'));
+    const ul = el('ul'); for (const c of A.comps.filter((c) => c.acad === acad).slice(0, 5)) ul.append(el('li', null, 'Day ' + c.day + ': ' + COMPETITIONS[c.ev].name + ' · won by ' + c.top[0].name + ' (' + c.top[0].score + ')')); doc.append(ul);
+    doc.append(el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => done(null) }, 'Close')));
+  });
+}
+function rollSheet(G, acad) {
+  const A = serviceOf(G), nm = acad === 'naval' ? 'Naval Academy' : 'Military College', sch = scheduleAt(G);
+  return G.ui.sheet((doc, done) => {
+    doc.append(el('div', { class: 'kick' }, nm), el('h2', null, 'Roll and service records'));
+    doc.append(el('p', null, 'Now: ' + sch.label + '.'));
+    const t = el('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: '14px' } });
+    for (const st of A.students.filter((x) => x.acad === acad).slice(0, 40)) {
+      t.append(el('tr', null, el('td', null, st.name), el('td', null, st.status === 'student' ? 'Year ' + st.year : st.status), el('td', null, st.lineageName || ''), el('td', null, st.ribbons.map((r) => ribbonName(r.id)).join(', ') || '\u2014')));
+    }
+    doc.append(t);
+    const vet = A.veterans.filter((v) => v.acad === acad).slice(0, 6);
+    if (vet.length) { doc.append(el('h3', null, 'Returned veterans')); const ul = el('ul'); for (const v of vet) ul.append(el('li', null, v.name + ' \u00b7 ' + v.ribbons.map(ribbonName).join(', ') + (v.office ? ' \u00b7 ' + v.office : ''))); doc.append(ul); }
+    if (isSovereign(G)) doc.append(el('div', { class: 'acts' }, el('button', { class: 'btn primary', onclick: () => { done(null); sovereignSheet(G, acad); } }, 'Supreme Command (Sovereign)')));
+    doc.append(el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => { done(null); ceremonySheet(G, acad, 'pin'); } }, 'Pinning ceremony'), el('button', { class: 'btn', onclick: () => { done(null); ceremonySheet(G, acad, 'boot'); } }, 'Boot Camp graduation'), el('button', { class: 'btn', onclick: () => done(null) }, 'Close')));
+  });
+}
+export function useSpot(G, sp) {
+  const acad = sp.acad || (String(sp.kind).startsWith('naval') ? 'naval' : 'college');
+  if (sp.kind === 'acadboot' || sp.kind === 'navalgrad') return ceremonySheet(G, acad, 'boot');
+  if (sp.kind === 'acadpin' || sp.kind === 'navalpin') return ceremonySheet(G, acad, 'pin');
+  return rollSheet(G, acad);
+}
+
+// ------------------------------------------------------------------ people: real named students on their schedules
+const LIVE = { college: [], naval: [], key: '' };
+const TOWN = [[905, -14.5], [936, -14.5], [966, 14.5], [990, -14.5], [1010, 14.5], [1024, -60], [944, 14.5], [1060, -14.5]];
+function campusSpots(acad, phase, i) {
+  if (acad === 'college') {
+    const S = COLLEGE.sq;
+    if (phase === 'drill') { const r = i % 3; if (r === 0) return { x: COLLEGE.x0 + 6 + (i % 6) * 3.2, z: -179.5, yaw: Math.PI }; if (r === 1) return { x: 590 + (i % 6) * 10, z: -171.5, yaw: Math.PI }; return { x: 600 + (i % 6) * 6, z: S.z1 - 4, yaw: 0 }; }
+    if (phase === 'lecture') return { x: 584 + (i % 10) * 6.5, z: -166, yaw: 0 };
+    if (phase === 'mess') return { x: i % 2 ? 662.5 : 567.5, z: -90 - (i % 5) * 8, yaw: i % 2 ? -Math.PI / 2 : Math.PI / 2 };
+    if (phase === 'chapel') return { x: 600 + (i % 6) * 6, z: -134.5, yaw: 0 };
+    return { x: S.x0 + 4 + (i % 7) * 10, z: S.z0 + 4 + (i % 3) * 5, yaw: 0 };
+  }
+  const S = NAVAL.sq;
+  if (phase === 'drill') { if (i % 2) return { x: NAVAL.range.x0 + 4 + (i % 8) * 3.4, z: NAVAL.range.z1 - 1.5, yaw: Math.PI }; return { x: NAVAL.seamanship.x0 + 3 + (i % 7) * 4.5, z: NAVAL.seamanship.z1 - 3, yaw: Math.PI }; }
+  if (phase === 'lecture') return { x: NAVAL.hall.x0 + 4 + (i % 10) * 6, z: NAVAL.hall.z1 + 8, yaw: 0 };
+  if (phase === 'mess') return { x: NAVAL.commodore.x1 + 2, z: -146 + (i % 8) * 5, yaw: -Math.PI / 2 };
+  if (phase === 'chapel') return { x: NAVAL.gx - 8 + (i % 6) * 3, z: NAVAL.hall.z1 + 7, yaw: 0 };
+  return { x: S.x0 + 4 + (i % 7) * 8, z: S.z0 + 4 + (i % 3) * 5, yaw: 0 };
+}
+function formation(acad, i) {
+  const rank = Math.floor(i / 6), file = i % 6;
+  if (acad === 'college') return { x: 600 + file * 6, z: -112 + rank * 2.2, yaw: 0 };
+  return { x: NAVAL.gx - 15 + file * 6, z: -134 + rank * 2.2, yaw: 0 };
+}
+function clearLive(G) {
+  for (const a of ['college', 'naval']) { for (const n of LIVE[a]) { undress(n); try { G.cast.remove(n); } catch (e) { /* */ } } LIVE[a] = []; }
+  LIVE.key = '';
+}
+function spawnLive(G, acad, phase) {
+  let roll = rosterOf(G, acad).slice(0, 24);
+  if (phase === 'colours' || phase === 'parade') {
+    const vets = serviceOf(G).students.filter((x) => x.acad === acad && (x.status === 'veteran' || x.status === 'deployed') && x.ribbons.length).slice(0, 6);
+    roll = [...roll.slice(0, 24 - vets.length), ...vets];
+  }
+  roll.forEach((st, i) => {
+    let p;
+    if (phase === 'liberty') { const t = TOWN[(i * 3 + (acad === 'naval' ? 1 : 0)) % TOWN.length]; p = { x: t[0] + ((i % 3) - 1) * 1.1, z: t[1] + (Math.floor(i / 8) - 1) * 0.9, yaw: Math.PI }; }
+    else if (phase === 'colours' || phase === 'parade') p = formation(acad, i);
+    else p = campusSpots(acad, phase, i);
+    const look = uniformLook(acad, st.seed, st.fem, { cap: true });
+    let n;
+    try { n = G.cast.spawn({ id: 'acadsvc:' + st.id, name: st.name, title: (acad === 'naval' ? 'Midshipman, Naval Academy' : 'Cadet, Military College') + ', year ' + st.year, role: 'public', seed: st.seed, look, party: 'IND', x: p.x, y: phase === 'liberty' ? 0.15 : 0.05, z: p.z, tie: 0x1a1a1a }); } catch (e) { console.warn('acad spawn', e); return; }
+    n.acadService = st.id; n.call = (acad === 'naval' ? 'Midshipman ' : 'Cadet ') + st.name.split(' ').slice(-1)[0];
+    n.doing = scheduleAt(G).label; n.script = { type: 'spot', key: 'acadsvc:' + st.id + ':' + phase, x: p.x, y: n.pos.y, z: p.z, yaw: p.yaw }; n.placeAt(n.script);
+    LIVE[acad].push(n);
+  });
+}
+
+// ------------------------------------------------------------------ dress: ribbon dress and ceremonial cutlasses, attached to the body
+const matCache = {};
+const mat = (c, metal = 0.2) => (matCache[c + ':' + metal] ||= new THREE.MeshStandardMaterial({ color: c, roughness: metal > 0.5 ? 0.3 : 0.7, metalness: metal }));
+function cutlass() {
+  const g = new THREE.Group();
+  for (let k = 0; k < 7; k++) { const a = k * 0.07; const seg = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.1, 0.03), mat(0xd8dde2, 0.9)); seg.position.set(0, -0.1 - k * 0.095, Math.sin(a) * k * 0.03); seg.rotation.x = -a; g.add(seg); }
+  const guard = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.008, 6, 12, Math.PI), mat(0xc9a45c, 0.9)); guard.rotation.y = Math.PI / 2; guard.position.y = -0.02; g.add(guard);
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.1, 8), mat(0x2a1d12)); grip.position.y = 0.05; g.add(grip);
+  const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), mat(0xc9a45c, 0.9)); pommel.position.y = 0.11; g.add(pommel);
+  return g;
+}
+function ribbonBar(ids) {
+  const g = new THREE.Group();
+  ids.slice(0, 6).forEach((id, i) => { const r = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.011, 0.006), mat(ribbonCol(id))); r.position.set((i % 3) * 0.032, -Math.floor(i / 3) * 0.013, 0); g.add(r); });
+  return g;
+}
+function undress(n) { if (n._svcDress) { for (const o of n._svcDress.objs) o.parent?.remove(o); n._svcDress = null; } }
+function dress(G, n, ceremonial) {
+  const st = serviceOf(G).students.find((x) => x.id === n.acadService); if (!st) return;
+  const rig = n.rig; if (!rig?.bones) return;
+  const key = ceremonial + ':' + st.ribbons.length + ':' + rig.bones.chest.id;
+  if (n._svcDress?.key === key) return;
+  undress(n);
+  const objs = [];
+  if (st.ribbons.length) { const bar = ribbonBar(st.ribbons.map((r) => r.id)); bar.position.set(0.055, 0.13, 0.135); rig.bones.chest.add(bar); objs.push(bar); }
+  if (ceremonial) {
+    const c = cutlass(); c.position.set(0.0, -0.06, 0.03); c.rotation.x = 0.1; rig.bones.handR.add(c); objs.push(c);
+    const sc = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.7, 0.02), mat(0x141414)); sc.position.set(-0.2, -0.3, -0.02); sc.rotation.z = -0.25; rig.bones.hips.add(sc); objs.push(sc);
+  }
+  n._svcDress = { key, objs };
+}
+
+// ------------------------------------------------------------------ tick
+let _t = -1e9, _started = false;
+
+// ------------------------------------------------------------------ Supreme Command: the Sovereign outranks the Commandant and the Commodore
+export function isSovereign(G) { const s = G.career?.s; return !!s && (s.office === 'sov' || !!G.isHead); }
+const SOV_DRESS = {
+  navy: { name: 'Seven-Star Admiral', dress: 'Navy Dress', coat: 0x101a33 },
+  army: { name: 'Seven-Star General', dress: 'Army Dress', coat: 0x2b3026 },
+};
+function starMesh(r = 0.011) {
+  const sh = new THREE.Shape();
+  for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; const x = Math.cos(a) * rr, y = Math.sin(a) * rr; if (i) sh.lineTo(x, y); else sh.moveTo(x, y); }
+  sh.closePath();
+  return new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshStandardMaterial({ color: 0xf1d27a, metalness: 0.7, roughness: 0.3, side: THREE.DoubleSide }));
+}
+let _sovDress = null;
+function clearSovDress() { if (_sovDress) { for (const o of _sovDress.objs) o.parent?.remove(o); _sovDress = null; } }
+function applySovDress(G) {
+  const A = serviceOf(G), kind = A.sovDress, rig = G.player?.rig;
+  if (!kind || !isSovereign(G) || !rig?.bones) { clearSovDress(); return; }
+  if (_sovDress && _sovDress.kind === kind && _sovDress.rig === rig) return;
+  clearSovDress();
+  const objs = [], gold = mat(0xd4af37), D = SOV_DRESS[kind];
+  // seven-star shoulder plates / epaulettes
+  for (const side of ['L', 'R']) {
+    const cl = rig.bones['clav' + side]; if (!cl) continue;
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.018, 0.075), new THREE.MeshStandardMaterial({ color: D.coat, roughness: 0.6 }));
+    plate.position.set(side === 'L' ? 0.075 : -0.075, 0.035, 0.0); cl.add(plate); objs.push(plate);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.006, 0.066), gold); board.position.set(0, 0.011, 0); plate.add(board);
+    for (let i = 0; i < 7; i++) { const st = starMesh(0.0085); st.rotation.x = -Math.PI / 2; const col = i % 4, row = Math.floor(i / 4); st.position.set(-0.045 + col * 0.03, 0.015, row ? 0.016 : -0.012); plate.add(st); }
+  }
+  // seven gold wrist cuff lines on each sleeve
+  for (const side of ['L', 'R']) {
+    const fa = rig.bones['foreArm' + side]; if (!fa) continue;
+    for (let i = 0; i < 7; i++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.047, 0.0045, 6, 18), gold); ring.rotation.x = Math.PI / 2; ring.position.set(0, -0.15 - i * 0.014, 0); fa.add(ring); objs.push(ring); }
+  }
+  // the VII Supreme Command Ribbon on the chest
+  const ch = rig.bones.chest;
+  if (ch) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.016, 0.006), new THREE.MeshStandardMaterial({ color: 0x4b1d6b, roughness: 0.5 }));
+    rib.position.set(-0.055, 0.13, 0.14); ch.add(rib); objs.push(rib);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.016, 0.007), gold); rib.add(stripe);
+    for (let i = 0; i < 3; i++) { const st = starMesh(0.004); st.position.set(-0.018 + i * 0.018, 0, 0.004); if (i === 1) st.position.x = 0.018; rib.add(st); }
+  }
+  _sovDress = { kind, rig, objs };
+}
+function sovereignSheet(G, acad) {
+  const A = serviceOf(G), nm = acad === 'naval' ? 'Naval Academy' : 'Military College', head = acad === 'naval' ? 'Commodore' : 'Commandant';
+  const who = acad === 'naval' ? 'midshipmen' : 'cadets';
+  return G.ui.sheet((doc, done) => {
+    doc.append(el('div', { class: 'kick' }, nm), el('h2', null, 'Supreme Command'));
+    if (!isSovereign(G)) { doc.append(el('p', null, 'Only the Sovereign holds Supreme Command over both academies.')); doc.append(el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => done(null) }, 'Close'))); return; }
+    A.sovCommand ||= {}; A.sovOrders ||= [];
+    const inCmd = !!A.sovCommand[acad];
+    doc.append(el('p', null, 'As Sovereign you outrank the ' + head + ' of the ' + nm + '. You may enter at any hour and act as ' + head + '.' + (inCmd ? ' You have taken command here.' : '')));
+    const acts = el('div', { class: 'acts', style: { flexWrap: 'wrap' } });
+    const btn = (t, f) => acts.append(el('button', { class: 'btn', onclick: f }, t));
+    btn(inCmd ? 'In command as ' + head : 'Take command as ' + head, () => { A.sovCommand[acad] = G.career.s.day; G.career.log?.('The Sovereign took command of the ' + nm + ' as ' + head + '.', 'town'); done('command'); sovereignSheet(G, acad); });
+    btn('Inspect the ' + who, () => {
+      const live = (LIVE[acad] || []).slice().sort((a, b) => Math.hypot(a.pos.x - G.player.body.pos.x, a.pos.z - G.player.body.pos.z) - Math.hypot(b.pos.x - G.player.body.pos.x, b.pos.z - G.player.body.pos.z)).slice(0, 8);
+      const S = serviceOf(G);
+      A.sovInspect = live.map((n) => { const st = S.students.find((x) => x.id === n.acadService); return n.name + (st ? ' · ' + (st.status === 'student' ? 'Year ' + st.year : st.status) + ' · ' + (st.ribbons.length ? st.ribbons.map((r) => ribbonName(r.id)).join(', ') : 'no ribbons yet') : ''); });
+      if (!A.sovInspect.length) A.sovInspect = S.students.filter((x) => x.acad === acad && x.status === 'student').slice(0, 8).map((st) => st.name + ' · Year ' + st.year + ' · ' + (st.ribbons.length ? st.ribbons.map((r) => ribbonName(r.id)).join(', ') : 'no ribbons yet'));
+      done('inspect'); sovereignSheet(G, acad);
+    });
+    btn('Run the pinning ceremony', () => { A.sovRunning = { acad, kind: 'pin', day: G.career.s.day }; done('run'); ceremonySheet(G, acad, 'pin'); });
+    btn('Run the Boot Camp graduation', () => { A.sovRunning = { acad, kind: 'boot', day: G.career.s.day }; done('run'); ceremonySheet(G, acad, 'boot'); });
+    doc.append(acts);
+    if (A.sovInspect?.length) { doc.append(el('h3', null, 'Inspection')); const ul = el('ul'); for (const l of A.sovInspect) ul.append(el('li', null, l)); doc.append(ul); }
+    doc.append(el('h3', null, 'Academy orders'));
+    const orders = el('div', { class: 'acts', style: { flexWrap: 'wrap' } });
+    for (const o of ['Full dress inspection at colours', 'Extra cutlass drill on the parade square', 'Marksmanship competition this week', 'Liberty in town extended to ten']) orders.append(el('button', { class: 'btn', onclick: () => { A.sovOrders.unshift({ acad, order: o, day: G.career.s.day }); A.sovOrders.length = Math.min(A.sovOrders.length, 20); G.career.log?.('The Sovereign ordered at the ' + nm + ': ' + o + '.', 'town'); done('order'); sovereignSheet(G, acad); } }, o));
+    doc.append(orders);
+    const mine = A.sovOrders.filter((x) => x.acad === acad).slice(0, 5);
+    if (mine.length) { const ul = el('ul'); for (const x of mine) ul.append(el('li', null, 'Day ' + x.day + ': ' + x.order)); doc.append(ul); }
+    doc.append(el('h3', null, 'Sovereign Dress Uniform'));
+    const dr = el('div', { class: 'acts', style: { flexWrap: 'wrap' } });
+    for (const k of ['navy', 'army']) dr.append(el('button', { class: 'btn' + (A.sovDress === k ? ' primary' : ''), onclick: () => { A.sovDress = k; applySovDress(G); done('dress'); sovereignSheet(G, acad); } }, SOV_DRESS[k].name + ' (' + SOV_DRESS[k].dress + ')'));
+    dr.append(el('button', { class: 'btn', onclick: () => { A.sovDress = null; clearSovDress(); done('dress'); sovereignSheet(G, acad); } }, 'Civilian dress'));
+    doc.append(dr);
+    doc.append(el('p', { style: { opacity: 0.8 } }, A.sovDress ? 'Wearing the ' + SOV_DRESS[A.sovDress].dress + ' of a ' + SOV_DRESS[A.sovDress].name + ': seven-star shoulder plates, seven gold cuff lines, and the VII Supreme Command Ribbon.' : 'Seven-Star Admiral in Navy Dress, or Seven-Star General in Army Dress: seven-star shoulder plates, seven gold cuff lines, and the VII Supreme Command Ribbon.'));
+    doc.append(el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => { done(null); rollSheet(G, acad); } }, 'Back to the roll'), el('button', { class: 'btn', onclick: () => done(null) }, 'Close')));
+  });
+}
+
+export function init(G) {
+  if (_started) return; _started = true;
+  try { serviceOf(G); } catch (e) { console.warn('academyservice', e); }
+  G.academyService = { serviceOf: () => serviceOf(G), scheduleAt: (m) => scheduleAt(G, m), rosterOf: (a) => rosterOf(G, a), pinRibbon: (id) => pinRibbon(G, id), live: LIVE, canPin: () => canPin(G), isSovereign: () => isSovereign(G), sovereignSheet: (a) => sovereignSheet(G, a), legacyWeight, nextCeremonies: (a) => nextCeremonies(G, a), useSpot: (sp) => useSpot(G, sp) };
+  (G.tickers ||= []).push((dt) => { try { tick(G, dt); } catch (e) { console.warn('academyservice tick', e, e.stack); } });
+}
+function tick(G, dt) {
+  if (!G.career?.s || !G.cast) return;
+  const now = performance.now(); if (now - _t < 900) return; _t = now;
+ advanceDays(G);
+  const clk = G.city?.navalClock; if (clk) { const m = ((G.clock.minute % 1440) + 1440) % 1440; for (const f of clk) { f.h.rotation.z = -(((m / 60) % 12) / 12) * Math.PI * 2; f.m.rotation.z = -((m % 60) / 60) * Math.PI * 2; } }
+  const sch = scheduleAt(G), p = G.player.body.pos;
+  const near = Math.min(Math.hypot(p.x - COLLEGE.gx, p.z + 100), Math.hypot(p.x - NAVAL.gx, p.z + 120), Math.hypot(p.x - 980, p.z) - 60);
+  const want = sch.k === 'quarters' || near > 420 ? '' : sch.k;
+  if (want !== LIVE.key) { clearLive(G); LIVE.key = want; if (want) for (const a of ['college', 'naval']) spawnLive(G, a, want); }
+  for (const a of ['college', 'naval']) for (const n of LIVE[a]) {
+    if (n.cscript === undefined) n.cscript = n.script;
+    if (n.script !== n.cscript && n.state === 'gone') { n.script = n.cscript; n.placeAt(n.cscript); }
+    dress(G, n, sch.ceremonial);
+  }
+  try { applySovDress(G); } catch (e) { /* */ }
+}
+export const _live = LIVE;
