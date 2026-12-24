@@ -129,14 +129,17 @@ export async function cabinetScene(G, opt = {}) {
   if (opt.again) return sitAtHead(G);
   const staff = cast.list.filter(n => n.role === 'staff' && n.state !== 'gone');
   if (staff.length < 3) { ui.toast('Your staff have gone home.'); return; }
-  await ui.fade(true); ui.bars(true);
+  const seatedHere0 = player.state === 'seat' && player.seat === cap.cabinetHead;
+  if (!seatedHere0) await ui.fade(true);
+  ui.bars(true);
   const chairs = (cap.seats.cabinet || []).filter(x => x.kind === 'cab');
   const order = ['chief', 'polit', 'econ', 'legal', 'foreign', 'press'];
   staff.sort((a, b) => order.indexOf(a.staff?.k) - order.indexOf(b.staff?.k));
   staff.forEach((n, i) => { let seat = chairs[i < 3 ? i * 2 : (i - 3) * 2 + 1] || chairs[i]; if (seat && seat.taken && seat.taken !== n && seat.taken !== 'you') seat = chairs.find((c) => c !== seat && (!c.taken || c.taken === n) && !cast.list.some((o) => o !== n && o.state === 'sit' && o.seat === c)) || null; if (seat) { if (seat.taken === n || !seat.taken) seat.taken = null; if (n.seat && n.seat !== seat && n.seat.taken === n) n.seat.taken = null; const g = { type: 'seat', key: 'cab:' + i, seat }; cast.summon(n, g); n.placeAt(g); } });
-  player.place(cap.cabinetHead.x + 0.6, Y, cap.cabinetHead.z, Math.PI / 2); player.sitOn(cap.cabinetHead);
-  shot(G, V(-48.9, Y + 1.95, 20.6), V(-38.5, Y + 0.85, 18.7), 50, 0.01);
-  await sleep(300); await ui.fade(false);
+  const seatedHere = player.state === 'seat' && player.seat === cap.cabinetHead;
+  if (!seatedHere) { player.place(cap.cabinetHead.x + 0.6, Y, cap.cabinetHead.z, Math.PI / 2); player.sitOn(cap.cabinetHead); }
+  if (!seatedHere) { shot(G, V(-48.9, Y + 1.95, 20.6), V(-38.5, Y + 0.85, 18.7), 50, 0.01); await sleep(300); }
+  await ui.fade(false);
   // as in the gallery: the camera turns to whoever speaks, the mouse looks round the table, and a click on anyone at it
   // catches their eye: they turn to you when the item in hand is done
   const HEAD = { x: -46.9, y: Y + 1.6, z: 19 }, ROOM = { x: -38.5, y: Y + 0.85, z: 19 };
