@@ -219,7 +219,7 @@ export function openDresser(G, shop = 'home') {
       if (atH) {
         const svc = playerService(G), head = isHeadChar(G, 'you'), eggs = head && svc.veteran;
         const g4 = H('div', 'grp'); g4.append(H('b', null, 'Military dress'));
-        const ul = uniformsFor(svc);
+        const ul = G.military ? G.military.wardrobe(uniformsFor(svc)) : uniformsFor(svc);
         if (ul.length) {
           const cur = v[29] || 0;
           g4.append(opts('Uniform', [[0, 'Civilian clothes']].concat(ul.map((u) => [u.k, u.name])), cur, (x) => set(29, x)));
@@ -227,7 +227,7 @@ export function openDresser(G, shop = 'home') {
           if (cur >= 1 && cur <= 4 && v[35]) g4.append(H('p', 'note', 'Barehead: the uniform is worn without its peaked cover. The golden laurel, if worn, rests directly on the head.'));
           const U = UNIFORMS.find((u) => u.k === cur);
           g4.append(H('p', 'note', `${svc.branch === 'army' ? 'Army' : 'Navy'} service on your record. ${U ? U.name + ': ' + U.desc + '.' : 'Your branch dress, with the ribbons you earned, for ceremonies, formal events, balls and parades.'}${eggs ? ` As ${G.headTitle || 'head of state'} who served, your uniform carries the Commander-in-Chief\u2019s gold shoulder boards and the scrambled eggs on the cap\u2019s visor, and pairs with the golden laurel.` : ''}`));
-        } else g4.append(H('p', 'note', 'Dress uniform is for those who served.'));
+        } else g4.append(H('p', 'note', svc.src === 'military' ? 'Your enlisted service dress is drawn from the locker at your command post.' : 'Dress uniform is for those who served.'));
         R.append(g4);
         const al = playerAlumni(G);
         const g5 = H('div', 'grp'); g5.append(H('b', null, 'Alma mater & lapel pins'));
