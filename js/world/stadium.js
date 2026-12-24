@@ -369,6 +369,37 @@ export function buildStadium(G) {
     rb.t.wrapS = THREE.RepeatWrapping; rb.t.repeat.x = Math.max(2, Math.round(rr.total / 26));
     add(strip(rr, -0.06, y - 0.42, -0.06, y + 0.42, true, 1), new THREE.MeshBasicMaterial({ map: rb.t, toneMapped: false }), false);
   }
+  // 4-sided center-hung Jumbotron + Clubhouse / Sovereign's Box & Club Deck monitors so EVERY seat sees the live scoreboard
+  if (screens[0]) {
+    const sharedMat = new THREE.MeshBasicMaterial({ map: screens[0].t, toneMapped: false });
+    const jy = CAN0 - 7.6;
+    box(cx - 4.1, jy - 2.35, cz - 4.1, cx + 4.1, jy + 2.35, cz + 4.1, dark);
+    box(cx - 4.2, jy + 2.35, cz - 4.2, cx + 4.2, jy + 2.55, cz + 4.2, gold);
+    box(cx - 4.2, jy - 2.55, cz - 4.2, cx + 4.2, jy - 2.35, cz + 4.2, gold);
+    for (const [dx, dz] of [[-2.6, -2.6], [2.6, -2.6], [-2.6, 2.6], [2.6, 2.6]]) box(cx + dx - 0.08, jy + 2.55, cz + dz - 0.08, cx + dx + 0.08, CAN0 - 0.8, cz + dz + 0.08, steel);
+    for (const [ox, oz, ry] of [[0, 4.16, 0], [0, -4.16, Math.PI], [4.16, 0, Math.PI / 2], [-4.16, 0, -Math.PI / 2]]) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(7.8, 4.4), sharedMat);
+      m.position.set(cx + ox, jy, cz + oz); m.rotation.y = ry; grp.add(m);
+    }
+    // Sovereign's Box / Clubhouse live wall-mounted scoreboard monitors (both sides of the box)
+    const bx = x0 + 3.6;
+    for (const sz of [-1, 1]) {
+      const tv = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.45), sharedMat);
+      tv.position.set(bx + 0.8, CLUB + 2.55, cz + sz * 3.72);
+      tv.rotation.y = sz > 0 ? Math.PI - 0.25 : 0.25;
+      grp.add(tv);
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(2.64, 1.58, 0.1), dark);
+      fr.position.set(bx + 0.8, CLUB + 2.55, cz + sz * 3.79);
+      fr.rotation.y = tv.rotation.y;
+      grp.add(fr);
+    }
+    // Under-balcony Club Deck scoreboard monitors spaced round the entire Club ring
+    for (const p of ring(2.8, 18)) {
+      const ry = Math.atan2(cx - p[0], cz - p[1]);
+      const tv = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.38), sharedMat);
+      tv.position.set(p[0], CLUB + 2.75, p[1]); tv.rotation.y = ry; grp.add(tv);
+    }
+  }
 
   // ---------------- grass, apron, court, benches, press, cameras
   {
@@ -384,7 +415,13 @@ export function buildStadium(G) {
     ln(cx - 0.04, cz - 5, cx + 0.04, cz + 5);
     for (const sx of [-1, 1]) ln(cx + sx * 4.5 - 0.04, cz - 5, cx + sx * 4.5 + 0.04, cz + 5);
     const cc = new THREE.Mesh(new THREE.RingGeometry(1.75, 1.83, 48), line); cc.rotation.x = -Math.PI / 2; cc.position.set(cx, 0.241, cz); grp.add(cc);
-    const net = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 0.88), new THREE.MeshStandardMaterial({ color: 0x202428, transparent: true, opacity: 0.55, side: THREE.DoubleSide })); net.position.set(cx, 0.68, cz); net.rotation.y = Math.PI / 2; grp.add(net);
+    const netSc = mkScreen(1024, 128);
+    const net = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 0.88), new THREE.MeshBasicMaterial({ map: netSc.t, transparent: true, side: THREE.DoubleSide })); net.position.set(cx, 0.68, cz); net.rotation.y = Math.PI / 2; grp.add(net);
+    const courtNorthSc = mkScreen(1024, 192), courtSouthSc = mkScreen(1024, 192);
+    plane(11.8, 1.9, new THREE.MeshBasicMaterial({ map: courtNorthSc.t, transparent: true }), 0.242, cx, cz - 6.05);
+    const cs = plane(11.8, 1.9, new THREE.MeshBasicMaterial({ map: courtSouthSc.t, transparent: true }), 0.242, cx, cz + 6.05);
+    cs.rotation.z = Math.PI;
+    var adSpots = { net: netSc, courtNorth: courtNorthSc, courtSouth: courtSouthSc };
     box(cx - 0.012, 1.1, cz - 5.2, cx + 0.012, 1.15, cz + 5.2, new THREE.MeshStandardMaterial({ color: 0xeeeae0 }));
     for (const sz of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.0, 8), steel); post.position.set(cx, 0.74, cz + sz * 5.2); grp.add(post); }
     const benchM = new THREE.MeshStandardMaterial({ color: 0x24304a, roughness: 0.6 });
@@ -461,7 +498,7 @@ export function buildStadium(G) {
     { key: 'overhead', label: '4 · Overhead', x: cx, y: OH + 0.05, z: z0 + OCIN - 1.1, yaw: 0 },
   ];
 
-  G.stadium = { group: grp, seats: crowdSpots, screens, ribbons, cones, S, RIM, CAN0, CLUB, UP0, OH, floors };
+  G.stadium = { group: grp, seats: crowdSpots, screens, ribbons, cones, adSpots, S, RIM, CAN0, CLUB, UP0, OH, floors };
   return G.stadium;
 }
 

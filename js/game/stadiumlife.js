@@ -85,6 +85,111 @@ function animateCrowd(t) {
   for (const m of [CROWD.body, CROWD.head, CROWD.hair, CROWD.arms]) m.instanceMatrix.needsUpdate = true;
 }
 
+
+// ---- Competitive Court & Center-Net Advertising Auction (businesses & benefactors bid for prime court & net slots)
+const AD_BIDDERS = [
+  { name: 'ESOPUS POWER & LIGHT', tag: 'BRIGHTENING THE VALLEY', bg: '#142640', fg: '#f4c65d' },
+  { name: 'NIEUW ORANJE MOTORS', tag: 'BUILT FOR THE RIVER ROAD', bg: '#c85a14', fg: '#fff8ec' },
+  { name: 'HUDSON VALLEY TRUST', tag: 'CAPITAL OF THE REPUBLIC', bg: '#19352a', fg: '#e7cf8b' },
+  { name: 'KINGS BEND UNION LOCAL 7', tag: 'SOLIDARITY ON EVERY COURT', bg: '#7a1c22', fg: '#f8e9d2' },
+  { name: 'THE ESOPUS COURIER', tag: 'PRINTED DAILY SINCE YEAR ONE', bg: '#1e1c1a', fg: '#f0e6d2' },
+  { name: 'AURELIS RAIL LINES', tag: 'COAST TO CAPITOL EXPRESS', bg: '#22314a', fg: '#e8721c' },
+  { name: 'RIVERVUE GRAND HOTEL', tag: 'ESOPUS WATERFRONT SUITES', bg: '#47202b', fg: '#e8c474' },
+  { name: 'THE GRAIN EXCHANGE', tag: 'WEIGHTS · WHARVES · CREDIT', bg: '#3b2b18', fg: '#f2d9a0' },
+];
+function ensureStadiumAds() {
+  if (!G0) return null;
+  G0.world ||= {};
+  if (!G0.world.stadiumAds) {
+    G0.world.stadiumAds = {
+      slots: {
+        net: { label: 'Center Net', holder: AD_BIDDERS[0].name, tag: AD_BIDDERS[0].tag, bg: AD_BIDDERS[0].bg, fg: AD_BIDDERS[0].fg, bid: 45000, log: ['Esopus Power & Light opened Center Net at $45,000'] },
+        courtNorth: { label: 'North Court Apron', holder: AD_BIDDERS[1].name, tag: AD_BIDDERS[1].tag, bg: AD_BIDDERS[1].bg, fg: AD_BIDDERS[1].fg, bid: 28000, log: ['Nieuw Oranje Motors took North Apron at $28,000'] },
+        courtSouth: { label: 'South Court Apron', holder: AD_BIDDERS[2].name, tag: AD_BIDDERS[2].tag, bg: AD_BIDDERS[2].bg, fg: AD_BIDDERS[2].fg, bid: 28000, log: ['Hudson Valley Trust took South Apron at $28,000'] },
+      },
+      lastAuctionAt: 0,
+      revenue: 101000,
+    };
+  }
+  return G0.world.stadiumAds;
+}
+function drawStadiumAds() {
+  const ads = ensureStadiumAds();
+  const spots = ST?.adSpots;
+  if (!ads || !spots) return;
+  if (spots.net) {
+    const { x, c, t } = spots.net, W = c.width, H = c.height, s = ads.slots.net;
+    x.clearRect(0, 0, W, H);
+    x.fillStyle = 'rgba(20,24,28,0.48)'; x.fillRect(0, 0, W, H);
+    x.strokeStyle = 'rgba(235,232,222,0.28)'; x.lineWidth = 1;
+    for (let gx = 0; gx < W; gx += 18) { x.beginPath(); x.moveTo(gx, 0); x.lineTo(gx, H); x.stroke(); }
+    for (let gy = 0; gy < H; gy += 16) { x.beginPath(); x.moveTo(0, gy); x.lineTo(W, gy); x.stroke(); }
+    x.fillStyle = s.bg; x.fillRect(150, 22, W - 300, H - 44);
+    x.strokeStyle = s.fg; x.lineWidth = 3; x.strokeRect(152, 24, W - 304, H - 48);
+    x.fillStyle = s.fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = 'bold 38px Georgia, serif'; x.fillText(s.holder, W / 2, H / 2 - 10);
+    x.font = '600 18px system-ui, sans-serif'; x.fillText(s.tag + '  ·  $' + (s.bid || 0).toLocaleString(), W / 2, H / 2 + 24);
+    t.needsUpdate = true;
+  }
+  for (const key of ['courtNorth', 'courtSouth']) {
+    const sp = spots[key], s = ads.slots[key]; if (!sp || !s) continue;
+    const { x, c, t } = sp, W = c.width, H = c.height;
+    x.fillStyle = s.bg; x.fillRect(0, 0, W, H);
+    x.strokeStyle = s.fg; x.lineWidth = 6; x.strokeRect(6, 6, W - 12, H - 12);
+    x.fillStyle = s.fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = 'bold 54px Georgia, serif'; x.fillText(s.holder, W / 2, H / 2 - 18);
+    x.font = '600 24px system-ui, sans-serif'; x.fillText(s.tag + '  ·  SPONSOR BID $' + (s.bid || 0).toLocaleString(), W / 2, H / 2 + 34);
+    t.needsUpdate = true;
+  }
+}
+function tickStadiumAdAuction(now) {
+  const ads = ensureStadiumAds(); if (!ads) return;
+  if (now - (ads.lastAuctionAt || 0) < 42) return;
+  ads.lastAuctionAt = now;
+  const keys = ['net', 'courtNorth', 'courtSouth'];
+  const k = keys[Math.floor(Math.random() * keys.length)];
+  const slot = ads.slots[k];
+  const rival = AD_BIDDERS[Math.floor(Math.random() * AD_BIDDERS.length)];
+  if (rival.name === slot.holder) return;
+  const raise = 2500 + Math.floor(Math.random() * 6) * 1500;
+  slot.bid = Math.min(250000, (slot.bid || 25000) + raise);
+  slot.holder = rival.name; slot.tag = rival.tag; slot.bg = rival.bg; slot.fg = rival.fg;
+  slot.log = (slot.log || []).slice(-5);
+  slot.log.push(rival.name + ' outbid for ' + slot.label + ' ($' + slot.bid.toLocaleString() + ')');
+  ads.revenue = (ads.revenue || 0) + raise;
+  drawStadiumAds();
+}
+function openAdAuctionModal() {
+  const ads = ensureStadiumAds(); if (!ads) return;
+  let m = document.getElementById('stadadmodal'); if (m) { m.remove(); return; }
+  m = document.createElement('div'); m.id = 'stadadmodal';
+  m.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:260;width:min(520px,92vw);background:rgba(12,14,20,.96);color:#f3ead8;border:1px solid rgba(212,175,55,.65);border-radius:10px;padding:16px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 18px 48px rgba(0,0,0,.65);';
+  const youName = (G0?.seed?.you?.name || 'SOVEREIGN HOUSE').toUpperCase();
+  const render = () => {
+    const rows = Object.entries(ads.slots).map(([k, s]) => {
+      const next = (s.bid || 25000) + 5000;
+      return `<div style="padding:10px;margin:8px 0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <div><div style="font-weight:700;color:#f4c65d">${s.label}</div><div>Held by <b>${s.holder}</b> · $${(s.bid || 0).toLocaleString()}</div><div style="font-size:11px;opacity:.7">${(s.log || []).slice(-1)[0] || ''}</div></div>
+        <button data-bid="${k}" style="background:#d46b1a;color:#fff;border:0;border-radius:5px;padding:7px 11px;cursor:pointer;font-weight:700;white-space:nowrap;">Outbid $${next.toLocaleString()}</button>
+      </div>`;
+    }).join('');
+    m.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div style="font:700 15px Georgia,serif;color:#f4c65d">Court & Center-Net Ad Rights</div><button id="stadadclose" style="background:transparent;color:#ccc;border:1px solid rgba(255,255,255,.25);border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></div>
+      <div style="font-size:12px;opacity:.85;margin-bottom:6px">Businesses & benefactors compete live for the Center Net and Court Apron ads. Stadium ad revenue: <b>$${(ads.revenue || 0).toLocaleString()}</b></div>${rows}`;
+    m.querySelector('#stadadclose').onclick = () => m.remove();
+    m.querySelectorAll('[data-bid]').forEach((b) => {
+      b.onclick = () => {
+        const k = b.dataset.bid, s = ads.slots[k], next = (s.bid || 25000) + 5000;
+        s.bid = next; s.holder = youName; s.tag = 'OFFICIAL STADIUM PARTNER'; s.bg = '#b85012'; s.fg = '#fff7e6';
+        s.log = (s.log || []).slice(-5); s.log.push(youName + ' won ' + s.label + ' at $' + next.toLocaleString());
+        ads.revenue = (ads.revenue || 0) + 5000;
+        drawStadiumAds(); render();
+        G0?.note?.(youName + ' claimed ' + s.label + ' ad rights for $' + next.toLocaleString() + '.');
+      };
+    });
+  };
+  render(); document.body.appendChild(m);
+}
+
 // ---- reactions, from the match, the spectator controls, or the exhibition
 export function react(kind, o = {}) {
   const t = performance.now() / 1000;
@@ -183,7 +288,10 @@ function ui() {
   bar.append(doneBtn);
   const xHint = document.createElement('span'); xHint.id = 'stadiumxhint'; xHint.textContent = '[X] Mouse';
   Object.assign(xHint.style, { alignSelf: 'center', font: '600 11px var(--sans,system-ui)', color: '#e8c46a', opacity: '0.88', paddingLeft: '6px', letterSpacing: '.3px' });
-  bar.append(xHint);
+  const adBtn = document.createElement('button'); adBtn.textContent = 'Ad Auction'; adBtn.title = 'Bid on Center Net & Court advertising';
+  adBtn.style.cssText = 'background:rgba(212,175,55,.22);color:#f7dfa0;border:1px solid rgba(212,175,55,.55);border-radius:4px;padding:4px 9px;font-size:11px;cursor:pointer;font-weight:600;';
+  adBtn.onclick = () => openAdAuctionModal();
+  bar.append(adBtn, xHint);
   document.body.append(bar);
   window.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || '';
@@ -294,6 +402,7 @@ export function initStadiumLife(G) {
   try { ST = buildStadium(G); } catch (e) { console.warn('stadium', e); }
   if (!ST) return;
   try { buildCrowd(); } catch (e) { console.warn('stadium crowd', e); }
+  try { drawStadiumAds(); } catch (e) { console.warn('stadium ads', e); }
   CA = new CrowdAudio(G);
   G.stadiumLife = { react, spectator, crowdMode, crowdCount, drawScreens, exhibitionFigs, goFloor, audio: () => CA }; G.stadiumFloor = goFloor;
   let last = 0, uiT = 0, scrT = 0, idle = true;
@@ -304,6 +413,7 @@ export function initStadiumLife(G) {
     ST.group.visible = d < 900;
     if (d > 420) { if (CA?.on) CA.setOn(false); exhibition(false); if (bar) bar.style.display = 'none'; return; }
     animateCrowd(now);
+    tickStadiumAdAuction(now);
     idle = !G._groundMatchOn;
     exhibition(idle && !(G.rallyLive));
     if (EX) EX.figs.forEach((f, i) => f.update(now + i, 'ready'));
