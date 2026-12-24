@@ -558,7 +558,7 @@ export function buildStadium(G) {
         if (key === _lastBenchKey) return;
         _lastBenchKey = key;
         while (benchGrp.children.length) benchGrp.remove(benchGrp.children[0]);
-        const buildSide = (bx0, bz, ry, teamCol, sideTag, rosterList) => {
+        const buildSide = (bx0, bz, ry, teamCol, sideTag, rosterList, coachObj) => {
           const mkBox = (ax0, ay0, az0, ax1, ay1, az1, mat) => {
             const me = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(ax1 - ax0), Math.abs(ay1 - ay0), Math.abs(az1 - az0)), mat);
             me.position.set((ax0 + ax1) / 2, (ay0 + ay1) / 2, (az0 + az1) / 2); benchGrp.add(me);
@@ -571,7 +571,7 @@ export function buildStadium(G) {
           slots.forEach((dx, idx) => {
             const isCoach = idx === 0;
             const pl = !isCoach ? rosterList[idx - 1] : null;
-            const seedStr = isCoach ? (sideTag + '-head-coach') : (pl?.name || (sideTag + '-roster-' + idx));
+            const seedStr = isCoach ? (coachObj?.name || (sideTag + '-head-coach')) : (pl?.name || (sideTag + '-roster-' + idx));
             const lk = randomLook(seedStr, { suit: isCoach ? 0x151922 : teamCol, shirt: 0xf4f2ec });
             lk[11] = isCoach ? 1 : 6; lk[22] = 0; lk[29] = 0;
             const bc = buildCharacter(lk, { detail: 0 });
@@ -591,8 +591,8 @@ export function buildStadium(G) {
             benchGrp.add(bc.mesh);
           });
         };
-        buildSide(cx - 5.2, cz + 7.65, Math.PI, hColHex, homeClub?.name || 'home-kings', hList);
-        buildSide(cx + 5.2, cz + 7.65, Math.PI, aColHex, awayClub?.name || 'away-club', aList);
+        buildSide(cx - 5.2, cz + 7.65, Math.PI, hColHex, homeClub?.name || 'home-kings', hList, homeClub?.coach);
+        buildSide(cx + 5.2, cz + 7.65, Math.PI, aColHex, awayClub?.name || 'away-club', aList, awayClub?.coach);
       };
       refreshBenches({ name: 'Nieuw Oranje Kings', col: '#e07a2e', players: [] }, { name: 'Visiting Club', col: '#232832', players: [] });
 
@@ -1026,7 +1026,7 @@ export function buildHostStadium(G, id, at) {
       const mkB = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.4, 0.6), M.trim);
       mkB.position.set(bx0, base + 0.36, 7.0); townBenchGrp.add(mkB);
       [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].forEach((dx, idx) => {
-        const seedStr = idx === 0 ? (tag + '-coach') : (rList[idx - 1]?.name || (tag + '-' + idx));
+        const seedStr = idx === 0 ? ((bx0 < 0 ? homeClub?.coach?.name : awayClub?.coach?.name) || (tag + '-coach')) : (rList[idx - 1]?.name || (tag + '-' + idx));
         const lk = randomLook(seedStr, { suit: idx === 0 ? 0x151922 : colHex, shirt: 0xf4f2ec });
         lk[11] = idx === 0 ? 1 : 6; lk[22] = 0; lk[29] = 0;
         const bc = buildCharacter(lk, { detail: 0 });

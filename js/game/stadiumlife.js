@@ -683,6 +683,104 @@ function seatedBar() {
 }
 
 // ---- lifecycle
+
+// ---- Live Stadium Organ & Ballpark Sound Producer (Web Audio Hammond/Pipe Organ, Charge! Fanfare, Between-Inning Riff, Rally Chants, Goal Horn & Vendor Calls for EVERY sport)
+let _orgCtx = null;
+function organCtx() {
+  if (!_orgCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) _orgCtx = new AC();
+  }
+  if (_orgCtx && _orgCtx.state === 'suspended') _orgCtx.resume().catch(() => {});
+  return _orgCtx;
+}
+function organNote(ctx, freq, start, dur, vol = 0.08) {
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, start);
+  g.gain.linearRampToValueAtTime(vol, start + 0.018);
+  g.gain.setValueAtTime(vol * 0.85, start + Math.max(0.025, dur - 0.04));
+  g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  g.connect(ctx.destination);
+  // Classic ballpark drawbar organ harmonics (16', 8', 4', 2-2/3')
+  for (const [mult, amp, type] of [[1, 0.55, 'triangle'], [2, 0.32, 'sine'], [3, 0.14, 'sine'], [4, 0.09, 'triangle']]) {
+    const o = ctx.createOscillator(), og = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq * mult, start);
+    og.gain.setValueAtTime(amp, start);
+    o.connect(og); og.connect(g);
+    o.start(start); o.stop(start + dur + 0.02);
+  }
+}
+function clapBurst(ctx, start, vol = 0.06) {
+  const len = Math.floor(ctx.sampleRate * 0.09);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.25));
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const flt = ctx.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = 1350; flt.Q.value = 1.4;
+  const g = ctx.createGain(); g.gain.setValueAtTime(vol, start);
+  src.connect(flt); flt.connect(g); g.connect(ctx.destination);
+  src.start(start);
+}
+export function playStadiumCue(kind = 'between', label = '') {
+  const ctx = organCtx();
+  if (!ctx) return;
+  const t0 = ctx.currentTime + 0.03;
+  if (kind === 'between') {
+    // Classic ballpark between-inning / between-set organ riff ("dun-dun-dun-dun-dun-dun-dun-dun!")
+    const seq = [
+      [261.63, 0.00, 0.13], [329.63, 0.14, 0.13], [392.00, 0.28, 0.13], [440.00, 0.42, 0.13],
+      [493.88, 0.56, 0.13], [440.00, 0.70, 0.13], [392.00, 0.84, 0.13], [329.63, 0.98, 0.13],
+      [349.23, 1.14, 0.15], [440.00, 1.30, 0.15], [523.25, 1.46, 0.15], [440.00, 1.62, 0.15],
+      [392.00, 1.80, 0.16], [493.88, 1.98, 0.16], [587.33, 2.16, 0.18], [523.25, 2.38, 0.42],
+    ];
+    for (const [f, off, d] of seq) organNote(ctx, f, t0 + off, d, 0.075);
+    organNote(ctx, 130.81, t0 + 2.38, 0.45, 0.06);
+    G0?.note?.(label || '🎹 Stadium Organ — Between-inning ballpark riff');
+  } else if (kind === 'charge') {
+    // Classic "CHARGE!" organ fanfare (G4-C5-E5-G5 -- E5-G5!)
+    const seq = [
+      [392.00, 0.00, 0.13], [523.25, 0.14, 0.13], [659.25, 0.28, 0.13], [783.99, 0.42, 0.26],
+      [659.25, 0.72, 0.12], [783.99, 0.86, 0.52],
+    ];
+    for (const [f, off, d] of seq) organNote(ctx, f, t0 + off, d, 0.09);
+    clapBurst(ctx, t0 + 1.42, 0.08); clapBurst(ctx, t0 + 1.54, 0.07);
+    G0?.note?.(label || '🎺 Stadium Organ — "CHARGE!"');
+  } else if (kind === 'rally') {
+    // Stomp-stomp-clap & crowd chant ("DE-FENSE!" / "LET'S GO!")
+    for (let b = 0; b < 3; b++) {
+      const baseT = t0 + b * 0.92;
+      organNote(ctx, 130.81, baseT, 0.14, 0.09);
+      organNote(ctx, 130.81, baseT + 0.20, 0.14, 0.09);
+      clapBurst(ctx, baseT + 0.42, 0.09);
+      organNote(ctx, 261.63, baseT + 0.42, 0.22, 0.06);
+      organNote(ctx, 329.63, baseT + 0.42, 0.22, 0.05);
+    }
+    G0?.note?.(label || '👏 Crowd Chant — "LET\'S GO! DE-FENSE!"');
+  } else if (kind === 'horn') {
+    // Goal Horn / Home Run / Match-Point Arena Horn + Organ Chord
+    for (const f of [116.54, 146.83, 174.61]) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t0);
+      const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 620;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.065, t0 + 0.06);
+      g.gain.setValueAtTime(0.06, t0 + 1.05); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.35);
+      o.connect(flt); flt.connect(g); g.connect(ctx.destination);
+      o.start(t0); o.stop(t0 + 1.4);
+    }
+    for (const f of [261.63, 329.63, 392.00, 523.25]) organNote(ctx, f, t0 + 1.15, 0.55, 0.05);
+    G0?.note?.(label || '🚨 Arena Goal Horn & Organ Stinger!');
+  } else if (kind === 'vendor') {
+    // Soft PA chime + classic ballpark vendor call
+    organNote(ctx, 523.25, t0, 0.14, 0.045); organNote(ctx, 659.25, t0 + 0.15, 0.22, 0.045);
+    const calls = [
+      '🥨 Vendor in the stands: "Hot pretzels! Cold cider! Get your cold cider right here!"',
+      '🥜 Vendor in the aisles: "Roasted peanuts! Official match programs, one dollar!"',
+      '🌭 Ballpark hawker: "Fresh kettle corn! River-front sausages, hot off the grill!"',
+    ];
+    G0?.note?.(label || calls[Math.floor(Math.random() * calls.length)]);
+  }
+}
+
 export function initStadiumLife(G) {
   if (G0 === G) return; G0 = G;
   try { ST = buildStadium(G); } catch (e) { console.warn('stadium', e); }
@@ -700,7 +798,22 @@ export function initStadiumLife(G) {
     if (d > 420) { if (CA?.on) CA.setOn(false); exhibition(false); if (bar) bar.style.display = 'none'; return; }
     animateCrowd(now);
     tickStadiumAdAuction(now);
-    if (ST?.refreshBenches && G.ground?.gm?.M) {
+    // Automatic ballpark organ, Charge! fanfare, rally chant, goal horn & vendor calls tied to live game state
+    if (G._inArena && G.ground?.gm) {
+      const gm = G.ground.gm;
+      const sig = `${gm.sa ?? 0}-${gm.sb ?? 0}:${gm.pa ?? 0}-${gm.pb ?? 0}:${gm.done ? 1 : 0}`;
+      if (_lastScoreSig && sig !== _lastScoreSig) {
+        if (gm.done) playStadiumCue('horn', '🚨 Match Final — Arena Horn & Organ Fanfare!');
+        else if ((gm.pa ?? 0) === 0 && (gm.pb ?? 0) === 0 && ((gm.sa ?? 0) + (gm.sb ?? 0)) > 0) playStadiumCue('between', '🎹 Between-set Stadium Organ Riff!');
+        else if (((gm.pa ?? 0) + (gm.pb ?? 0)) % 6 === 0 && (Date.now() - _lastRallyAt) > 18000) {
+          _lastRallyAt = Date.now();
+          playStadiumCue(((gm.pa ?? 0) + (gm.pb ?? 0)) % 12 === 0 ? 'charge' : 'rally');
+        }
+      }
+      _lastScoreSig = sig;
+      if (Date.now() - _lastVendorAt > 48000) { _lastVendorAt = Date.now(); playStadiumCue('vendor'); }
+    }
+        if (ST?.refreshBenches && G.ground?.gm?.M) {
       const _gm = G.ground.gm, _m = _gm.M, _T = G.career?.s?.league?.teams || [];
       const _tA = (typeof _m.a === 'number' ? _T[_m.a] : null) || _gm.A0 || _T.find((t) => t.name === _m.ha || t.st === _m.ha);
       const _tB = (typeof _m.b === 'number' ? _T[_m.b] : null) || _gm.B0 || _T.find((t) => t.name === _m.hb || t.st === _m.hb);
