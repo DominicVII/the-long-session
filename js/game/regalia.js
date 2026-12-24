@@ -154,7 +154,7 @@ export function dressCrowd(G) {
   const formal = formalOccasion(G);
   let n = 0;
   for (const p of list) {
-    if (!p || !Array.isArray(p.look) || p.mil) continue;   // a watch on duty is already dressed by its record
+    if (!p || !Array.isArray(p.look) || p.mil || p.dressLock) continue;   // a watch on duty or a marcher is already dressed by its record
     const enrolled = G.military?.formalLook(p);   // an enrolled citizen dresses by their own track, never the other
     if (enrolled) {
       if (formal && !p._regCiv) { p._regCiv = p.look; p.look = enrolled; rebuild(p); n++; } else if (!formal && p._regCiv) { p.look = p._regCiv; p._regCiv = null; rebuild(p); }

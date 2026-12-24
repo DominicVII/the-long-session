@@ -9,8 +9,15 @@
 // While a gathering is live it sets G.ceremony / G.formalEvent / G.parade, and regalia.js dresses every veteran there in
 // their branch uniform and every alumnus in their college or academy pin.
 import * as THREE from 'three';
-import { rng, clamp, bus, fmtTime, dateOf } from '../util.js';
+import { rng, clamp, bus, fmtTime, dateOf, hashStr } from '../util.js';
 import { npcService, dressCrowd } from './regalia.js';
+import { militaryOf, titled } from './military.js';
+import { ensureWorldCitizens } from './stadiumlife.js';
+import { dressLook, sew } from '../world/commandpost.js';
+import { UNIFORMS as ACADEMIES } from './academies.js';
+import * as RB from './ribbons.js';
+import { randomLook, fitLook } from '../actors/rig.js';
+import * as PP from './paradeplan.js';
 
 const Y = 3, YP = -1;
 const mOf = (G) => ((G.clock.minute % 1440) + 1440) % 1440;
@@ -29,11 +36,11 @@ const low = (t) => String(t || '').replace(/^The /, 'the ');
 export const VENUE = {
   sotu: { x: 2, y: YP, z: 50.6, at: { x: 2, y: Y, z: 31.4 }, label: 'The House chamber', where: 'the House chamber of the Capitol' },
   ball: { x: 0, y: Y, z: 0, at: { x: 0, y: Y, z: 7.5 }, label: 'The Rotunda', where: 'the Rotunda of the Capitol' },
-  parade: { x: 215, y: 0.15, z: 8.6, at: { x: 216, y: 0.15, z: 9.6 }, label: 'The reviewing stand', where: 'the Capital Avenue' },
+  parade: { x: PP.STAND.cx, y: PP.WALK_Y, z: 6.6, at: { x: PP.STAND.cx, y: PP.WALK_Y, z: 6.4 }, label: 'The reviewing stand', where: 'the Capital Avenue' },
 };
 const ROSTRUM = { x: 2, y: YP + 0.7, z: 57.2, yaw: Math.PI };
 const DOOR = { x: 0, y: Y, z: 27.2 };
-const ROUTE = { x0: 172, x1: 262, y: 0.15 };
+const ROUTE = { ...PP.ROUTE, y: PP.WALK_Y };
 
 // ------------------------------------------------------------------ the calendar
 const KINDS = {
@@ -115,7 +122,8 @@ function spawnExtra(G, L, d, g) {
   try { const n = G.cast.spawn({ ...d, x: g.x, y: g.y, z: g.z }); G.cast.summon(n, g); n.placeAt(g); L.extras.push(n); return n; } catch (e) { return null; }
 }
 function releaseAll(G, L) {
-  for (const n of L.held) { try { if (n.ctx) { n.ctx.clap = 0; n.ctx.wave = 0; } if (n.anim) n.anim.salute = 0; n._cerMarch = 0; G.cast.summon(n, null); } catch (e) { } }
+  L.close?.();
+  for (const n of L.held) { try { if (n.ctx) { n.ctx.clap = 0; n.ctx.wave = 0; } n.cheer = null; if (n.anim) n.anim.salute = 0; n._cerMarch = 0; G.cast.summon(n, null); } catch (e) { } }
   for (const n of L.extras) { try { G.cast.remove(n); } catch (e) { } }
   for (const o of L.props) { try { G.scene.remove(o); o.traverse?.((q) => { q.geometry?.dispose?.(); }); } catch (e) { } }
   L.held = []; L.extras = []; L.props = [];
@@ -132,11 +140,11 @@ function banner(text, color, w = 1.2, h = 1.6) {
   y = 165 - (lines.length - 1) * 22; for (const l of lines) { x.fillText(l, 128, y); y += 44; }
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const g = new THREE.Group();
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 3.1, 8), new THREE.MeshStandardMaterial({ color: 0x6b4a24, roughness: 0.6 }));
-  pole.position.set(0.22, 1.55, 0.2); g.add(pole);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 3.6, 8), new THREE.MeshStandardMaterial({ color: 0x6b4a24, roughness: 0.6 }));
+  pole.position.set(0.22, 1.8, 0.2); g.add(pole);
   const cloth = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.8 }));
-  cloth.position.set(0.22 + w / 2 + 0.02, 2.2, 0.2); g.add(cloth);
-  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshStandardMaterial({ color: 0xd9b657, metalness: 0.9, roughness: 0.3 })); tip.position.set(0.22, 3.14, 0.2); g.add(tip);
+  cloth.position.set(0.22 + w / 2 + 0.02, 2.75, 0.2); g.add(cloth);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshStandardMaterial({ color: 0xd9b657, metalness: 0.9, roughness: 0.3 })); tip.position.set(0.22, 3.64, 0.2); g.add(tip);
   return g;
 }
 
@@ -367,74 +375,120 @@ async function ballMenu(G, e) {
 }
 
 // ================================================================== MILITARY PARADE
+// the reviewing stand: built once for the world, its solids switched on only while a parade lasts
+const stands = new WeakMap();
+function standColliders(G, on) {
+  let cols = stands.get(G.phys);
+  if (!cols) { cols = PP.standBoxes().filter((q) => q.solid).map((q) => G.phys.addBox(q.x0, q.y0, q.z0, q.x1, q.y1, q.z1, q.part === 'deck' || q.part === 'step' ? 'floor' : 'bench')); stands.set(G.phys, cols); }
+  for (const c of cols) c.on = on;
+}
+function standMesh() {
+  const m = (color, roughness = 0.75, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const wood = m(0x6b4528), dark = m(0x3f2a18), red = m(0x8e1f2d, 0.85), gold = m(0xd9b657, 0.3, 0.8), cloth = m(0xefe6cf, 0.9);
+  const mats = { deck: m(0x8a6a48), step: m(0x8a6a48), bench: wood, back: wood, leg: dark, rail: gold, post: dark, bunting: red, trim: gold, wall: red, side: dark, pillar: dark, canopy: cloth };
+  const g = new THREE.Group(); g.name = 'parade-stand';
+  for (const q of PP.standBoxes()) {
+    if (q.part === 'block') continue;   // solid only, not seen
+    const b = new THREE.Mesh(new THREE.BoxGeometry(q.x1 - q.x0, q.y1 - q.y0, q.z1 - q.z0), mats[q.part]);
+    b.position.set((q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2, (q.z0 + q.z1) / 2); b.castShadow = true; b.receiveShadow = true; g.add(b);
+  }
+  return g;
+}
+
+// a named citizen's own face and figure (a copy), the sex their name goes by
+const faceOf = (c) => { const l = Array.isArray(c.look) ? c.look.slice() : randomLook(hashStr('cit:' + c.name) % 100000); fitLook(l, c.name); return l; };
+const roster = (G) => { ensureWorldCitizens(G); return G.seed.npcs || []; };
+const taken = (G) => new Set([youName(G), headNpcName(G), ...(G.cast?.list || []).map((n) => n.name)]);
+
 function stageParade(G, e) {
   const L = newStage(), used = new Set();
-  const vets = (G.cast?.list || []).filter((n) => n.p && !n.deleg && n.role !== 'guard' && npcService(n).veteran).slice(0, 12);
-  const units = [
-    { name: 'The Sovereign\u2019s Colour Guard', bg: 'Navy officer, veteran', n: 4, color: '#1a2744' },
-    { name: 'Navy Veterans', bg: 'Navy veteran, served aboard the fleet', n: 8, color: '#14213d' },
-    { name: 'Army Veterans', bg: 'Army veteran, infantry regiment', n: 8, color: '#2b3148' },
-    { name: 'The Military College Corps of Cadets', bg: 'Military College cadet, army', n: 8, color: '#7a1f2b' },
-    { name: 'The Naval Academy Brigade', bg: 'Naval Academy midshipman', n: 8, color: '#14213d' },
-  ];
-  const guardNames = ['Colour Sergeant Hale', 'Sergeant Okoye', 'Corporal Lindqvist', 'Corporal Adeyemi'];
-  let vi = 0, idx = 0; const cols = [];
-  units.forEach((u, ui_) => {
-    for (let i = 0; i < u.n; i++) {
-      const row = Math.floor(i / 4), col = i % 4;
-      const named = ui_ >= 1 && ui_ <= 2 && vi < vets.length ? vets[vi++] : null;
-      const start = { x: ROUTE.x0 - ui_ * 11 - row * 1.3, y: ROUTE.y, z: -2.25 + col * 1.5 };
-      let n;
-      if (named) { n = named; place(G, L, n, { type: 'spot', key: 'cer:march' + idx, ...start, yaw: Math.PI / 2 }); }
-      else n = spawnExtra(G, L, { id: 'cer:march:' + e.id + ':' + idx, name: ui_ === 0 ? guardNames[i] : u.name.replace(/^The /, '') + ' ' + (i + 1), title: u.name, role: 'marcher', seed: 8100 + idx * 3, p: { bg: u.bg, role: 'veteran' } }, { type: 'spot', key: 'cer:march' + idx, ...start, yaw: Math.PI / 2 });
-      if (n) { n._cerMarch = 1; cols.push({ n, unit: ui_, row, col, off: ui_ * 11 + row * 1.3, z: start.z }); }
-      idx++;
+  const key = 'parade:' + e.id + ':';
+  const npcs = roster(G), M = militaryOf(G), busy = taken(G);
+  // ---- the column
+  const cols = [];
+  PP.column(npcs, M.people, { exclude: busy, key }).forEach((m, i) => {
+    const u = PP.UNITS[m.unit], start = { x: PP.marchX(PP.START, m.off), y: PP.ROAD_Y, z: m.z };
+    let look = faceOf(m.citizen), title;
+    if (m.cadet) {
+      look = PP.cadetFields(look, ACADEMIES[m.cadet]); look[30] = m.cadet === 'college' ? 1 : 2;
+      if (m.cadet === 'college') look = RB.dress(look, 'army', RB.cadetRack(G.career.s.day, hashStr(m.name) % 100000));
+      title = (m.cadet === 'college' ? 'Cadet, the Military College' : 'Midshipman, the Naval Academy');
+    } else {
+      look = dressLook(look, m.rec, m.citizen.age || m.rec.age);
+      title = titled(m.rec) + (m.unit === 0 ? ', Parade Commander' : '');
     }
+    const n = spawnExtra(G, L, { id: 'cer:march:' + e.id + ':' + i, name: m.name, title, role: 'public', seed: hashStr(key + m.name) % 90000 + 1000, look, party: 'IND', tie: 0x1a1a22 }, { type: 'spot', key: 'cer:march' + i, ...start, yaw: Math.PI / 2 });
+    if (!n) return;
+    n._cerMarch = 1; n.dressLock = 1; n.noTalk = true; n.doing = 'marching in the parade, ' + u.name.replace(/^The /, 'the ');
+    n.state = 'drill'; n.drill = (f) => marchStep(L, f);
+    cols.push({ n, ...m });
   });
   L.marchers = cols;
-  units.forEach((u, k) => { const b = banner(u.name.replace(/^The /, ''), u.color); G.scene.add(b); L.props.push(b); const m = cols.find((c) => c.unit === k && c.col === 1 && c.row === 0); if (m) m.holds = b; });
-  const crowd = pool(G, ['town', 'worker', 'tourist', 'public', 'wander'], 26, used);
-  crowd.forEach((n, i) => { const side = i % 2 ? 1 : -1, x = 180 + Math.floor(i / 2) * 6.2 + (i % 3) * 0.6; place(G, L, n, { type: 'spot', key: 'cer:crowd' + i, x, y: ROUTE.y, z: side * 8.3, yaw: side > 0 ? Math.PI : 0 }); if (n.ctx) n.ctx.wave = 1; });
-  for (let i = crowd.length; i < 30; i++) { const side = i % 2 ? 1 : -1, x = 180 + Math.floor(i / 2) * 6.2; const n = spawnExtra(G, L, { id: 'cer:cheer:' + e.id + ':' + i, name: 'a spectator', role: 'town', seed: 9100 + i }, { type: 'spot', key: 'cer:cheer' + i, x, y: ROUTE.y, z: side * (8.4 + (i % 3) * 0.5), yaw: side > 0 ? Math.PI : 0 }); if (n?.ctx) n.ctx.wave = 1; }
+  PP.UNITS.forEach((u, k) => { if (!u.color) return; const m = cols.find((c) => c.unit === k && c.rank === 0 && c.file === 1); if (!m) return; const b = banner(u.name.replace(/^The /, ''), u.color); G.scene.add(b); L.props.push(b); m.holds = b; });
+  // ---- the crowd on the pavements: whoever of the town is at hand, the rest named citizens of the roster
+  const spots = PP.crowdSpots(), crowd = pool(G, ['town', 'worker', 'tourist', 'public', 'wander'], 12, used);
+  crowd.forEach((n, i) => { used.add(n); place(G, L, n, { type: 'spot', key: 'cer:crowd' + i, ...spots[i] }); });
+  const onHand = new Set([...taken(G), ...cols.map((m) => m.name)]);
+  const fill = PP.pickCitizens(npcs, spots.length - crowd.length + 24, { key: key + 'crowd', exclude: onHand });
+  let fi = 0;
+  const citizen = (g, role = 'town') => { const c = fill[fi]; if (!c) return null; const i = fi++; return spawnExtra(G, L, { id: 'cer:cit:' + e.id + ':' + i, name: c.name, title: c.title || c.role || 'Citizen', role, look: faceOf(c), seed: hashStr(key + c.name) % 90000 + 1000 }, g); };
+  for (let i = crowd.length; i < spots.length; i++) { const n = citizen({ type: 'spot', key: 'cer:cheer' + i, ...spots[i] }); if (n) crowd.push(n); }
+  crowd.forEach((n, i) => { n.cheer = i % 3 === 0 ? 'wave' : i % 3 === 1 ? 'clap' : null; });
   L.crowd = crowd;
-  // the reviewing stand on the north sidewalk, dressed with bunting
-  const stand = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.7 });
-  for (let t = 0; t < 3; t++) { const h = 0.35 + t * 0.35; const b = new THREE.Mesh(new THREE.BoxGeometry(12, h, 1.3), wood); b.position.set(0, h / 2, -t * 1.3); b.castShadow = true; b.receiveShadow = true; stand.add(b); }
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(12, 0.9, 0.08), new THREE.MeshStandardMaterial({ color: 0x8e1f2d })); rail.position.set(0, 1.5, 0.7); stand.add(rail);
-  const goldTrim = new THREE.Mesh(new THREE.BoxGeometry(12, 0.08, 0.1), new THREE.MeshStandardMaterial({ color: 0xd9b657, metalness: 0.8, roughness: 0.3 })); goldTrim.position.set(0, 1.1, 0.72); stand.add(goldTrim);
-  for (const sx of [-5.8, 5.8]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 4.2, 8), wood); p.position.set(sx, 2.1, -3.2); stand.add(p); }
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.12, 4.6), new THREE.MeshStandardMaterial({ color: 0xefe6cf })); canopy.position.set(0, 4.2, -1.4); stand.add(canopy);
-  stand.position.set(215, ROUTE.y, 9.2); G.scene.add(stand); L.props.push(stand);
-  const digs = pool(G, ['senator', 'cabinet', 'member'], 6, used);
-  digs.forEach((n, i) => place(G, L, n, { type: 'spot', key: 'cer:dig' + i, x: 210.4 + i * 1.5 + (i >= 3 ? 1.6 : 0), y: ROUTE.y + 1.05, z: 7.9, yaw: Math.PI }));
-  L.head = headFigure(G, L, { x: 215, y: ROUTE.y + 1.05, z: 8.0, yaw: Math.PI }, 'parade' + e.id);
-  L.progress = 46; L.speed = 1.25; L.lastT = 0;   // the leading ranks are just short of the reviewing stand as the parade opens
-  L.playerAt = G.isHead ? { x: 215, y: ROUTE.y + 1.05, z: 7.9, yaw: Math.PI } : { x: 218.5, y: ROUTE.y, z: 8.7, yaw: Math.PI };
+  // ---- the reviewing stand and its benches
+  const stand = standMesh(); G.scene.add(stand); L.props.push(stand);
+  standColliders(G, true);
+  const seats = PP.standSeats();
+  (G.extraSeats ||= []).push(...seats);
+  const digs = pool(G, ['senator', 'cabinet', 'member'], 6, used); digs.forEach((n) => used.add(n));
+  const headHere = !G.isHead, S = PP.seating(seats, { guests: digs.length, public: 36, hasHead: headHere, key });
+  const sit = (s, tag) => ({ type: 'seat', key: 'cer:' + tag + ':' + s.id, seat: s, x: s.x, y: s.foot, z: s.z, yaw: s.yaw });
+  S.vip.forEach((s, i) => place(G, L, digs[i], sit(s, 'vip')));
+  for (const s of S.public) if (!citizen(sit(s, 'pub'))) break;
+  L.head = S.head ? headFigure(G, L, sit(S.head, 'head'), 'parade' + e.id) : null;
+  L.seats = seats; L.yourSeat = S.you;
+  L.progress = PP.START; L.speed = 1.25; L.cheers = 0; L.cheerT = 5;
+  L.playerAt = PP.beforeSeat(S.you);
+  G.traffic && (G.traffic.closed = { x0: PP.ROUTE.x0 - 8, x1: PP.ROUTE.x1 + 8, z0: -7, z1: 7 });
+  L.close = () => {
+    const P = G.player;
+    if (P && seats.includes(P.seat)) P.stand();
+    const p = P?.body?.pos, st = PP.STAND;
+    if (p && p.x > st.x0 - 0.5 && p.x < st.x1 + 0.5 && p.z > st.z0 - 0.5 && p.z < st.z1 + 0.5 && p.y < 2) P.place(st.cx, PP.WALK_Y, st.z0 - 1, P.yaw);
+    for (const n of G.cast?.list || []) if (seats.includes(n.seat)) { n.seat.taken = null; n.seat = null; if (n.state === 'sit') n.state = 'idle'; }
+    G.extraSeats = (G.extraSeats || []).filter((q) => !seats.includes(q));
+    standColliders(G, false);
+    if (G.traffic) G.traffic.closed = null;
+  };
   live.set(e.id, L);
   return L;
 }
 
+// one marcher's frame (npc.js calls it for a figure at drill): in file, in step, eyes right at the stand
+function marchStep(L, n) {
+  const m = L.marchers.find((q) => q.n === n); if (!m) return;
+  const x = PP.marchX(L.progress, m.off);
+  n.pos.set(x, PP.ROAD_Y, m.z); n.yaw = Math.PI / 2;
+  n.vel.set(L.speed, 0, 0);
+  if (n.anim) n.anim.phase = ((L.progress / 1.4) % 1 + 1) % 1;
+  if (n.goal) { n.goal.x = x; n.goal.z = m.z; }
+  const passing = Math.abs(x - PP.STAND.cx) < 8, officer = m.rec?.track === 'off';
+  n.ctx.salute = passing && officer ? 1 : 0;
+  if (passing && !officer && m.file !== 3) n.ctx.look = n.lookV.set(x + 2.5, 1.6, m.z + 4);
+  if (m.holds) { m.holds.position.set(x, PP.ROAD_Y, m.z); m.holds.rotation.y = Math.PI / 2; }
+  if (m.rec?.track === 'enl' && n.rig) sew(n.rig, m.rec);
+}
+
+const CHEERS = ['Hurrah!', 'Here they come!', 'Look at the cadets!', 'God save the Republic!'];
 function marchTick(G, L, dt) {
-  const now = performance.now(); const rd = L.lastT ? Math.min(0.25, (now - L.lastT) / 1000) : 0.016; L.lastT = now;
-  L.progress += L.speed * rd;
-  const span = ROUTE.x1 - ROUTE.x0 + 60;
-  if (L.progress > span) L.progress -= span;   // the columns come round again while the parade lasts
-  const lead = ROUTE.x0 + L.progress;
-  for (const m of L.marchers) {
-    const n = m.n; if (!n) continue;
-    const x = lead - m.off;
-    n.pos.set(x, ROUTE.y, m.z); n.yaw = Math.PI / 2;
-    if (n.rig) n.rig.mesh.rotation.y = n.yaw;
-    n.state = 'walk'; n.vel.set(L.speed, 0, 0);
-    if (n.goal) { n.goal.x = x; n.goal.z = m.z; }
-    if (n.script && n.script !== n.goal) { n.script.x = x; n.script.z = m.z; }
-    const passing = Math.abs(x - 215) < 7;
-    if (n.anim) n.anim.salute = passing && m.col === 3 ? 1 : 0;
-    if (m.holds) { m.holds.position.set(x, ROUTE.y, m.z); m.holds.rotation.y = Math.PI / 2; }
+  if (L.seats) PP.fitSeats(L.seats, G.player);
+  L.progress += L.speed * dt;
+  L.cheerT -= dt;
+  if (L.cheerT <= 0 && L.crowd.length) {
+    const k = hashStr('cheer:' + (G.career.s.day) + ':' + L.cheers++);
+    L.cheerT = 6 + (k % 500) / 100;
+    bus.emit('bark', { name: L.crowd[k % L.crowd.length].name, text: CHEERS[(k >>> 9) % CHEERS.length], why: 'parade' });
   }
-  L.cheerT = (L.cheerT || 0) - dt;
-  if (L.cheerT <= 0) { L.cheerT = 6 + Math.random() * 5; const c = L.crowd[Math.floor(Math.random() * Math.max(1, L.crowd.length))]; if (c) bus.emit('bark', { name: c.name, text: ['Hurrah!', 'Here they come!', 'Look at the cadets!', 'God save the Republic!'][Math.floor(Math.random() * 4)], why: 'parade' }); }
 }
 
 async function paradeSequence(G, e) {
@@ -448,9 +502,10 @@ async function paradeSequence(G, e) {
   if (i === 0 || i === 1) {
     if (head) { try { if (G.player) G.player.saluteT = 6; } catch (er) { } C.nudge('approval', 1.0, 0, 100); C.wire(youName(G) + ' takes the salute at ' + low(e.title) + ' on the Capital Avenue.', 'The Republic Record'); }
     else { C.nudge('mood', 2, -100, 100); if (i === 0) bus.emit('bark', { name: youName(G), text: 'Hurrah!', why: 'parade' }); C.wire(low(e.title) + ' marches down the Capital Avenue before cheering crowds.', 'The Wire'); }
-    for (const n of L.crowd) if (n.ctx) n.ctx.wave = 1;
+    for (const n of L.crowd) n.cheer = 'wave';
     e.reviewed = true;
   }
+  unshot(G);
   e.seq = 2;
 }
 
@@ -500,7 +555,7 @@ function frameView(G, e) {
   try {
     const c = G.camRig; if (!c) return;
     if (e.kind === 'sotu') { shotAt(G, { x: 2, y: YP + 5.2, z: 40.5 }, { x: 2, y: YP + 1.6, z: 57 }, 58); return; }
-    if (e.kind === 'parade') { shotAt(G, { x: 224.5, y: ROUTE.y + 4.6, z: 12.5 }, { x: 207, y: ROUTE.y + 1.2, z: 0.5 }, 60); return; }
+    if (e.kind === 'parade') { if ((e.seq | 0) < 2) shotAt(G, { x: PP.STAND.x1 + 5, y: 3.4, z: -1.5 }, { x: PP.STAND.cx - 2, y: 1.2, z: 6 }, 55); else unshot(G); return; }
     else { c.yaw = 0.35; c.pitch = 0.16; }
     c.pivotInit = false;
   } catch (er) { }
@@ -514,7 +569,7 @@ function flags(G, e) {
   G.parade = e.kind === 'parade' ? { id: e.id, title: e.title } : null;
 }
 
-function begin(G, e) {
+function begin(G, e, restage = false) {
   e.state = 'on'; e.seq = 0; e.auto = 0;
   try { if (e.kind === 'sotu') stageSotu(G, e); else if (e.kind === 'ball') stageBall(G, e); else stageParade(G, e); }
   catch (err) { console.warn('ceremony stage', err); G.errors?.push('ceremony: ' + (err?.stack || err)); if (!live.has(e.id)) live.set(e.id, newStage()); }
@@ -523,8 +578,8 @@ function begin(G, e) {
   repairRigs(G);
   forceFigures(G);
   const v = VENUE[e.kind];
-  bus.emit('notify', { from: 'The ceremonies of state', text: e.title + ' is beginning at ' + v.where + '. ' + roleNote(G, e) });
-  if (e.kind === 'parade') G.career.wire?.(e.title + ' steps off down the Capital Avenue.', 'The Wire');
+  if (!restage) bus.emit('notify', { from: 'The ceremonies of state', text: e.title + ' is beginning at ' + v.where + '. ' + roleNote(G, e) });
+  if (e.kind === 'parade' && !restage) G.career.wire?.(e.title + ' steps off down the Capital Avenue.', 'The Wire');
   invite(G, e);
   syncFeed(G);
 }
@@ -546,6 +601,8 @@ export function attend(G, e) {
   const L = live.get(e.id), at = L?.playerAt || VENUE[e.kind].at;
   try { G.ui?.closeAll?.(); } catch (er) { }
   G.teleport(at.x, at.y, at.z, at.yaw ?? 0);
+  // at the parade you are shown to your place on the bench (move to stand up and walk)
+  if (e.kind === 'parade' && L?.yourSeat && !L.yourSeat.taken) G.player?.sitOn?.(L.yourSeat);
   frameView(G, e);
   e.attended = true;
   if (e.kind === 'ball' && !e.seq) ballSequence(G, e).catch((er) => console.warn(er));
@@ -586,7 +643,7 @@ function venueSceneFor(G, kind) {
     const k = ch[i]?.k;
     if (k === 'sotu') { on.attended = true; sotuSequence(G, on); }
     if (k === 'ball') ballMenu(G, on).catch((er) => console.warn(er));
-    if (k === 'parade') { on.attended = true; if (G.isHead) G.teleport(215, ROUTE.y + 1.05, 7.9, Math.PI); paradeSequence(G, on); }
+    if (k === 'parade') { on.attended = true; if (G.isHead) { const S = live.get(on.id)?.yourSeat; if (S) { const at = PP.beforeSeat(S); G.teleport(at.x, at.y, at.z, at.yaw); G.player?.sitOn?.(S); } } paradeSequence(G, on); }
     if (k === 'call') callFromDesk(G, kind);
     if (k === 'list') listSheet(G);
   };
@@ -645,7 +702,7 @@ export function startCeremonies(G) {
       { kind: 'ceremony', cer: 'sotu', x: 2, y: Y + 0.9, z: 32.6, r: 3.4, label: 'The House chamber: the joint session' },
       { kind: 'ceremony', cer: 'sotu', x: 2, y: YP + 1, z: 50.6, r: 3.0, label: 'The well of the House: the joint session' },
       { kind: 'ceremony', cer: 'ball', x: 0, y: Y + 1, z: 7.5, r: 4.0, label: 'The Rotunda: the State Ball' },
-      { kind: 'ceremony', cer: 'parade', x: 215, y: ROUTE.y + 1, z: 9.6, r: 6.0, label: 'The reviewing stand on the Capital Avenue' },
+      { kind: 'ceremony', cer: 'parade', x: PP.STAND.cx, y: ROUTE.y + 1, z: 6.4, r: 3.0, label: 'The reviewing stand on the Capital Avenue' },
     );
   }
   G.ceremonies = {
@@ -668,6 +725,8 @@ export function startCeremonies(G) {
         if (e.state === 'planned' && m >= e.from && m < e.to && !liveNow(G)) begin(G, e);
         if (e.state === 'planned' && m >= e.to) { e.state = 'done'; continue; }
         if (e.state !== 'on') continue;
+        // a parade saved while under way is put back on the avenue when the save is loaded
+        if (e.kind === 'parade' && !live.has(e.id) && m < e.to) { e.invited = 1; begin(G, e, true); }
         if (e.inviteLater && !e.invited && !G.ui?.busy) { e.inviteLater = 0; invite(G, e); }
         const L = live.get(e.id);
         if (L) {
