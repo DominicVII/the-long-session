@@ -5,7 +5,6 @@ import { fixSeats } from './party.js';
 import { rng, clamp, hashStr, fmtTime, bus } from '../util.js';
 import { stageBill, advanceBill, toSenate, senateVote, voteToday, stageText } from './billstage.js';
 import { draftBill, argsOf } from './lawbook.js';
-import { carry } from './amend.js';
 import { registry as corpusRegistry, enlivenWaiting, refresh as corpusRefresh } from './corpus.js';
 
 export const REALMS = { reach: 'the Reach', marches: 'the Free Marches', horn: 'the Horn League', pale: 'the Pale', rift: 'the Rift', isles: 'the Salt Isles' };
@@ -54,12 +53,12 @@ export class Career {
     this.seed = seed;
     this.byId = new Map(seed.people.map(p => [p.id, p]));
     this.s = saved && saved.v === 1 ? saved : Career.fresh(seed);
+    // Visiting Esopus is always optional — strip any forced daily district-trip event from saved careers
+    if (Array.isArray(this.s.events)) this.s.events = this.s.events.filter((e) => e && e.key !== 'visit' && e.key !== 'esopus' && e.room !== 'district');
     if (!Number.isFinite(this.s.flood)) this.s.flood = 1;
     this.house = new House(this);
     // the living corpus: the registry of every bill so far, and the waiting bills from before it written again
     try { corpusRegistry(this); const rr = rng('corpus:' + this.s.day); enlivenWaiting(this, this.s.bill, rr); for (const h of this.s.hopper || []) enlivenWaiting(this, h, rr); corpusRefresh(this); } catch (e) { console.warn('corpus', e); }
-    // the day's goal names the bill as it now stands (the corpus may have written the opening bill afresh)
-    { const g = this.s.goals?.find((x) => x.key === 'vote' && !x.done), t = this.s.bill?.title; if (g && t && /^Carry the .+ at /.test(g.t) && !g.t.includes(t)) g.t = g.t.replace(/^Carry the .+ at /, `Carry the ${t} at `); }
     // a new career begins on a bill of its own, drawn from the country as it stands, not on the old one
     if (!saved && seed.from?.fresh) {
       const r = rng('first:' + (seed.from.seedNo ?? 0));
@@ -88,7 +87,7 @@ export class Career {
         { key: 'mail', t: 'Clear your inbox', done: false },
         { key: 'vote', t: `Carry the ${seed.bill.title} at ${seed.bill.voteHour > 12 ? seed.bill.voteHour - 12 + ' pm' : seed.bill.voteHour + ' am'}`, room: 'floor', done: false },
       ].filter((g) => g.key !== 'desk' || (seed.clock.day === 541 && seed.bill?.title === 'Public Land Regulation Act')),
-      events: (seed.events || []).map((e, i) => ({ ...e, key: e.room === 'district' ? 'esopus' : e.room === 'exec' ? 'reach' : 'ev' + i, state: 'pending' })),
+      events: (seed.events || []).filter((e) => e && e.room !== 'district').map((e, i) => ({ ...e, key: e.room === 'exec' ? 'reach' : 'ev' + i, state: 'pending' })),
       relics: [], flags: { reachStance: null, families: [] }, log: [], statute: [],
       riteSince: y.riteSince ?? 0, pos: null, car: null,
       flood: 1,   // the river at Esopus: 1 the morning after the storm, draining to 0 over dry days
@@ -160,7 +159,7 @@ export class Career {
         else enact(s, { title: b.title, kind: b.kind, day: s.day - 1, pos: b.pos ? { ...b.pos } : null, text: { id: b.id, domain: b.domain, sponsor: b.sponsor }, aye: res.aye, no: res.no, fate: 'rejected' });
       } else nextBill = advanceBill(this, r) === 'next';
     } else {
-    if (res?.passed && res.senate?.passed) s.desk.push({ id: s.bill.id, title: s.bill.title, party: s.bill.party, sponsor: s.bill.sponsor, house: [res.aye, res.no], senate: [res.senate.aye, res.senate.no], clauses: s.bill.clauses || [], note: s.bill.why || '', ...carry(s.bill) });
+    if (res?.passed && res.senate?.passed) s.desk.push({ id: s.bill.id, title: s.bill.title, party: s.bill.party, sponsor: s.bill.sponsor, house: [res.aye, res.no], senate: [res.senate.aye, res.senate.no], clauses: s.bill.clauses || [], note: s.bill.why || '' });
     enact(s, res ? { title: s.bill.title, day: s.day - 1, pos: s.bill.pos ? { ...s.bill.pos } : null, text: { id: s.bill.id, domain: s.bill.domain, sponsor: s.bill.sponsor, state: s.bill.state, why: s.bill.why, cost: s.bill.cost, clauses: (s.bill.clauses || []).slice(0, 8), house: s.bill.house, senate: s.bill.senate }, aye: res.aye, no: res.no, fate: res.passed ? (res.senate?.passed ? 'carried' : 'failed in the Senate') : 'rejected' } : { title: s.bill.title, day: s.day - 1, fate: 'not called' });
     }
     if (nextBill) s.bill = s.hopper.length ? s.hopper.shift() : this.inventBill(r);
@@ -172,11 +171,9 @@ export class Career {
     this.house = new House(this);
     // the realm that is worst with us sends someone
     const realm = Object.entries(s.realms).sort((a, b) => a[1] - b[1])[0]?.[0] || 'reach';
-    const hh = this.seed.town?.hh || [], h0 = hh.length ? r.pick(hh) : null;
-    s.events = [
-      { key: 'visit', t: `Travel to Esopus: knock on doors in ${h0?.street || 'Elm Street'}`, d: h0 ? `The ${h0.fam} house and their neighbours on ${h0.street} want to talk to you about ${h0.need}. That is a thing they need, not a place: go to Esopus by the River Road, walk up ${h0.street} and knock. So do the cameras want to see you there.` : 'Home wants to see you. Go to Esopus by the River Road and knock on doors.', hour: 13, room: 'district', by: 'The Chief of Staff', state: 'pending' },
-      // (a delegation comes only while talks are open with a realm: diplomacy.js puts it on the day)
-    ];
+    // Visiting Esopus is optional: never force a daily district-trip event
+    // (a delegation comes only while talks are open with a realm: diplomacy.js puts it on the day)
+    s.events = [];
     s.goals = [];
     if (s.desk.length) s.goals.push({ key: 'desk', t: s.desk.length > 1 ? 'Sign or veto the acts on your desk' : 'Sign or veto the act on your desk', room: 'exec', done: false });
     s.goals.push({ key: 'cabinet', t: 'Convene the cabinet', room: 'cabinet', done: false }, { key: 'press', t: 'Take questions in the Press Room', room: 'press', done: false }, { key: 'mail', t: 'Clear your inbox', done: false }, ...(voteToday(s) ? [{ key: 'vote', t: `Carry the ${s.bill.title} at 5 pm`, room: 'floor', done: false }] : []));
