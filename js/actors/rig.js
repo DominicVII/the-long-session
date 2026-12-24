@@ -20,7 +20,7 @@ const UNIFORM_RIG = {
   // the academies' orders of dress (js/game/dressorder.js): 7 the Military College's full dress, a crimson tunic with a
   // blue stand collar and cuffs, brass buttons and a white belt; 8 drill order, a drab blouse and trousers, a field cap
   // and a web belt. (9, PT kit, is a white vest and shorts: no coat at all, so it has no row here.)
-  7: { coat: 0x7a1a24, trou: 0x182132, cap: 0x182132, band: 0x7a1a24, collar: 0x182132, belt: 0xeeebe2 },
+  7: { coat: 0x7a1a24, trou: 0x182132, cap: 0x16151a, band: 0x0e0d10, collar: 0x182132, belt: 0xeeebe2 },
   8: { coat: 0x5d5c3e, trou: 0x5d5c3e, cap: 0x5d5c3e, band: 0x5d5c3e, web: 0x9c9373 },
 };
 // 10, the greatcoat (dressorder.js 'coat'): the service's own greatcoat cloth (look[1]) over the service dress trousers
@@ -955,8 +955,8 @@ export function characterGeometry(lookArr, opts = {}) {
   const ARMY_OFF = (L.armyRank | 0) >= 11;
   if ((L.hat === 1 || UNI) && !L.bare && L.uniform !== 8 && (L.uniform !== 11 || true)) {   // JAP-68: look[35] = No Cover / Barehead; JAP-83: Army fatigues wear the billed service cover too   // JAP-68: look[35] = No Cover / Barehead, so a dress uniform can be worn without its peaked cover
     const NA = R(30, 18, 10), cz = HC[2] - 0.004, rx = 0.09, rz = 0.112, yb0 = HC[1] + 0.052, yb1 = yb0 + 0.044;
-    const armySvcCover = ARMYU && !ARMY_SOV;   // JAP-83: black bill, green cloth crown and band
-    const crown = armySvcCover ? C(0x3f5230) : ARMY_SOV ? C(0x16151a) : C(UNI ? UNI.cap : (L.hatC ?? L.suit)), band = armySvcCover ? C(0x33452a) : ARMY_SOV ? C(0x0e0d10) : C(UNI ? UNI.band : (L.hatBand ?? 0x3b2257)), peak = C(0x0d0d0f), badge = armySvcCover || ARMY_SOV ? (ARMY_OFF || ARMY_SOV ? C(0xdcb54c) : C(0x0c0c0d)) : C(0xc19a45), w = W(['head', 1]);
+    const armySvcCover = L.uniform === 11 && !ARMY_SOV, blackCover = !armySvcCover && (ARMY_SOV || L.uniform === 4 || L.uniform === 7);   // JAP-83: black bill, green cloth crown and band
+    const crown = armySvcCover ? C(0x3f5230) : blackCover ? C(0x16151a) : C(UNI ? UNI.cap : (L.hatC ?? L.suit)), band = armySvcCover ? C(0x33452a) : blackCover ? C(0x0e0d10) : C(UNI ? UNI.band : (L.hatBand ?? 0x3b2257)), peak = C(0x0d0d0f), badge = armySvcCover || ARMY_SOV ? (ARMY_OFF || ARMY_SOV ? C(0xdcb54c) : C(0x0c0c0d)) : C(0xc19a45), w = W(['head', 1]);
     const ring = (rxa, rza, ya, rxb, rzb, yb, col, rough, lift = 0) => {   // a strip between two ellipses, normals outward
       const a0 = m.count;
       for (let i = 0; i <= NA; i++) { const t = i / NA * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t), up = lift * Math.max(0, sn);
