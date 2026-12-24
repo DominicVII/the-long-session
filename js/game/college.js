@@ -234,6 +234,8 @@ function staff(key) {   // the College's officers: seeded by post
   const rank = key === 'cmdt' ? 'Brigadier' : key === 'rsm' ? 'Sergeant Major' : key === 'orders' || key === 'supply' ? 'Major' : 'Captain';
   return { fem, ...nm, rank, call: `${rank} ${nm.sur}`, seed: 60000 + (hashStr('staff' + key) % 9000) };
 }
+// the College's officers by post ('orders' teaches Orders and command), for whoever needs to name one
+export function collegeStaff(key) { return staff(key); }
 // the College's staff in their own service's dress, with the ribbons their years have earned (none on a greatcoat);
 // navigation is taught by an officer seconded from the Air Service
 const STAFF_RANK = { Brigadier: 3, Major: 2, Captain: 1 };
