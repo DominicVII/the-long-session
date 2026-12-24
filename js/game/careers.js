@@ -304,13 +304,14 @@ export async function homeDesk(G) {
       doc.append(kick(`Your desk at home \u00b7 day ${s.day}`), h2('The lamp, the blotter, a fresh sheet of paper.'),
         p(mine.length ? `The last thing you wrote, on day ${mine[0].day}: \u201c${mine[0].t.slice(0, 140)}${mine[0].t.length > 140 ? '\u2026' : ''}\u201d` : 'Nothing in your hand on it yet.'));
       const col = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '14px' } });
-      for (const [t, sub, k] of [['Write in your journal', 'What happened today and what you make of it. It stays in your record.', 'journal'], ['Write a letter', 'To anyone you choose. They will write back.', 'letter'], ['Read the papers', 'Today\u2019s editions.', 'papers'], ['Go over your money', 'Your purse, your holdings, what comes in and goes out.', 'money'], ['Read the bills', 'What is before the House, and what is coming.', 'bills'], ['Stand up', 'Leave the desk.', null]])
+      for (const [t, sub, k] of [['Write in your journal', 'What happened today and what you make of it. It stays in your record.', 'journal'], ['Write a letter', 'To anyone you choose. They will write back.', 'letter'], ['Read the papers', 'Today\u2019s editions.', 'papers'], ['Where you live', 'Your home, its upkeep, and moving up or down.', 'home'], ['Go over your money', 'Your purse, your holdings, what comes in and goes out.', 'money'], ['Read the bills', 'What is before the House, and what is coming.', 'bills'], ['Stand up', 'Leave the desk.', null]])
         col.append(el('button', { class: 'btn', style: { textAlign: 'left' }, onclick: () => done(k) }, t, el('div', { style: { fontSize: '12px', opacity: '.75', marginTop: '2px' } }, sub)));
       doc.append(col);
     });
     if (!pick) return;
     if (pick === 'papers') { const P = await import('../ui/papers.js'); P.openPapers(G); return; }
     if (pick === 'money') { await SC.deskComputer(G, 'money'); continue; }
+    if (pick === 'home') { const HM = await import('./household.js'); await G.ui.sheet((doc) => { const body = el('div'); const redraw = () => { body.replaceChildren(); HM.homeView(G, body, redraw); }; doc.append(body); redraw(); }); continue; }
     if (pick === 'bills') { await SC.deskComputer(G, 'bills'); continue; }
     if (pick === 'journal') {
       const t = await G.ui.sheet((doc, done) => {

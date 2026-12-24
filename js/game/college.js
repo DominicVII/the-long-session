@@ -25,10 +25,11 @@ import { COLLEGE as K } from '../world/college.js';
 import { rng, clamp, el, bus, sleep, dateOf, hashStr } from '../util.js';
 import { V3, headOf, faceTo, paintChalk, runLesson, stopLesson, lessonOn } from './lessonrun.js';
 import * as TM from './terms.js';
+import { UNIFORMS, uniformLook as acadLook, navalOf, classicTeams, seriesLine, rivalryBeat, endowMidshipman, BURSARY } from './academies.js';
 import { REALMS } from './state.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
-const UNIFORM = 0x1f2740, FACING = 0x3b2257, SHIRT = 0xe9e6dc, TIE = 0x2a1840, GREATCOAT = 0x3d4147;
+const { tie: TIE } = UNIFORMS.college;
 const CO = { x: -4900, z: -3000 }, W = 18, D = 22, H = 6.5;          // the lecture theatre, off the map
 const X0 = CO.x - W / 2, X1 = CO.x + W / 2, Z0 = CO.z - D / 2, Z1 = CO.z + D / 2;
 const ROOM = 'college:in', DAIS = 0.3, ROW0 = Z0 + 6.6, ROWD = 2.4, ROWH = 0.38, GAL = 1.9;
@@ -224,15 +225,7 @@ function pickLesson(G, subj) { const all = lessons(G)[subj] || []; return all.le
 const FIRST = { f: ['Anna', 'Johanna', 'Marit', 'Lies', 'Clara', 'Hanna', 'Sofie', 'Femke', 'Eva', 'Ida', 'Roos', 'Mira'], m: ['Pieter', 'Jan', 'Willem', 'Hendrik', 'Joris', 'Maarten', 'Thomas', 'Daniel', 'Kees', 'Ruben', 'Samuel', 'Arend', 'Teun', 'Lucas', 'Bram', 'Elias', 'Frans', 'Gerrit'] };
 const SURN = ['de Wit', 'van Dam', 'Brouwer', 'Hendriks', 'Jansen', 'de Groot', 'Visser', 'Bos', 'Kuiper', 'Hoek', 'Schouten', 'van Rijn', 'Mol', 'Verhoef', 'Dekker', 'Blom', 'Hasbrouck', 'Ten Broeck', 'Roosa', 'Elmendorf', 'DuBois', 'Bevier', 'LeFevre', 'Schoonmaker'];
 function nameOf(seed, fem) { const f = (fem ? FIRST.f : FIRST.m)[hashStr('cf' + seed) % (fem ? FIRST.f : FIRST.m).length], s = SURN[hashStr('cs' + seed) % SURN.length]; return { first: f, sur: s, full: `${f} ${s}` }; }
-function uniformLook(seed, fem, o = {}) {
-  const L0 = randomLook(seed, { fem }), r = rng('uni:' + seed);
-  L0[1] = o.coat ? GREATCOAT : UNIFORM; L0[2] = SHIRT; L0[10] = 0; L0[8] = r() < (o.age ? 0.25 : 0.06) ? 1 : 0;
-  L0[18] = o.age ?? 0.05 + r() * 0.1;
-  L0[4] = fem ? 1.6 + r() * 0.14 : 1.7 + r() * 0.16; L0[5] = 0.92 + r() * 0.12;
-  if (fem) { L0[19] = 2; L0[7] = 2; } else { L0[11] = 1; L0[7] = o.age ? (r() < 0.5 ? 0 : 6) : (r() < 0.8 ? 0 : 5); }
-  L0[22] = o.cap ? 1 : 0; L0[23] = FACING;
-  return L0;
-}
+const uniformLook = (seed, fem, o) => acadLook('college', seed, fem, o);
 function staff(key) {   // the College's officers: seeded by post
   const r = rng('staff:' + key), fem = key === 'nav' || key === 'aid' ? r() < 0.5 : r() < 0.2, nm = nameOf(hashStr(key) % 977 + 31, fem);
   const rank = key === 'cmdt' ? 'Brigadier' : key === 'rsm' ? 'Sergeant Major' : key === 'orders' || key === 'supply' ? 'Major' : 'Captain';
@@ -309,7 +302,7 @@ function syncHours(G) {
   // the Commandant on the steps of the Hall
   if (!OUT.cmdt) {
     const S = staff('cmdt'), b = INFO.base;
-    const cm = G.cast.spawn({ id: 'college:cmdt', name: S.full, title: 'Commandant of the Military College', role: 'public', seed: S.seed, look: uniformLook(S.seed, S.fem, { cap: true, age: 0.62 }), party: 'IND', x: b.x + 3.4, y: b.y, z: b.z + 0.2, tie: TIE });
+    const cm = G.cast.spawn({ id: 'college:cmdt', name: S.full, title: 'Commandant of the Military College', role: 'public', seed: S.seed, look: uniformLook(S.seed, S.fem, { cap: true, officer: true, age: 0.62 }), party: 'IND', x: b.x + 3.4, y: b.y, z: b.z + 0.2, tie: TIE });
     cm.college = 'commandant'; cm.call = S.call; cm.script = { type: 'spot', key: 'college:cmdt', x: b.x + 3.4, y: b.y, z: b.z + 0.2, yaw: 0 }; cm.placeAt(cm.script); cm.onAir = { look: null, talk: 0 };
     OUT.cmdt = cm;
   }
@@ -324,7 +317,7 @@ function syncHours(G) {
     cadets.push(n);
   }
   const R = staff('rsm');
-  const sg = G.cast.spawn({ id: 'college:sgt', name: R.full, title: 'Drill sergeant, the Military College', role: 'public', seed: R.seed, look: uniformLook(R.seed, false, { cap: true, age: 0.42, coat: coats }), party: 'IND', x: K.sq.x0 + 8, y: 0.04, z: K.sq.z0 + 4, tie: TIE });
+  const sg = G.cast.spawn({ id: 'college:sgt', name: R.full, title: 'Drill sergeant, the Military College', role: 'public', seed: R.seed, look: uniformLook(R.seed, false, { cap: true, officer: true, age: 0.42, coat: coats }), party: 'IND', x: K.sq.x0 + 8, y: 0.04, z: K.sq.z0 + 4, tie: TIE });
   sg.college = 'sergeant'; sg.noTalk = true; sg.call = R.call; sg.doing = 'drilling a squad'; sg.script = { type: 'spot', key: 'college:sgt', x: sg.pos.x, y: 0.04, z: sg.pos.z }; sg.placeAt(sg.script);
   sg.state = 'drill'; sg.slot = { sgt: true }; sg.drill = (m, dt) => placeCadet(m, dt); sg.onAir = { look: null, talk: 0 };
   const Q = OUT.squad = { cadets, sgt: sg, s: 0, v: 0, want: 1.45, phase: 'march', t: 0, step: 0, lap: 0, eyes: null, eyesOn: null, review: null, coats };
@@ -438,6 +431,9 @@ async function commandantScene(G, n) {
       if (!c.coats && !c.coatsDue) { ch.push({ t: 'Greatcoats for the first-years \u00b7 ' + fmt(660), d: 'A hundred and ten of them drill soaked', k: 'coats' }); ch.push({ t: 'Put the greatcoats to the War Department', d: 'From stores, if stores have them', k: 'coatswd' }); }
       if (!c.scholar) ch.push({ t: 'A bursary for one cadet \u00b7 ' + fmt(300), d: 'Three years\u2019 keep for someone who could not come otherwise', k: 'bursary' });
       if (hrs.drill && OUT?.squad) ch.push(G.isHead ? { t: 'Take the salute', d: 'The squad marches past the saluting base', k: 'salute' } : { t: 'Watch the drill from the saluting base', d: 'The squad marches past', k: 'salute' });
+      ch.push({ t: 'The Naval Academy, and the Pong Classic', d: seriesLine(G), k: 'navy' });
+      const N = navalOf(G);
+      if (!N.scholar || N.scholar.done) ch.push({ t: 'A midshipman\u2019s bursary at the Naval Academy \u00b7 ' + fmt(BURSARY), d: 'Kept at the river mouth, on your name', k: 'midshipman' });
       ch.push({ t: 'What do the cadets learn here?', k: 'learn' }, { t: 'Thank you, Commandant', k: 'bye' });
       const r = await G.ui.say({ name: n.name, role: n.title, line, choices: ch });
       const k = ch[r]?.k; if (!k || k === 'bye') break;
@@ -462,6 +458,8 @@ async function commandantScene(G, n) {
         bus.emit('sfx', 'coin'); C.log(`A bursary at the Military College: Cadet ${nm.full} of ${st}, kept for three years (${fmt(300)}).`, 'money');
         line = `\u201cThen it is ${nm.full}, from ${st}: passed the examination near the top, and would have gone back to the ${['quarry', 'mill', 'ferry', 'farm'][Math.floor(Math.random() * 4)]} for want of the keep. I shall tell ${fem ? 'her' : 'him'} tonight. ${fem ? 'She' : 'He'} will want to write to you.\u201d`;
       } else if (k === 'salute') { after = 'salute'; break; }
+      else if (k === 'navy') { const N2 = navalOf(G), T = classicTeams(G, s.league?.season || 1); line = `\u201c${N2.superintendent.rank} ${N2.superintendent.name} has ${N2.roll} midshipmen down at the river mouth, in navy and gold, and he thinks they can play. ${seriesLine(G)}. ${rivalryBeat(G, T)}. We meet at the Kings Bend Ground at mid-season and again before the League final.\u201d`; }
+      else if (k === 'midshipman') line = `\u201cFor the Navy? Well, they are still the Republic\u2019s. ${endowMidshipman(G)}\u201d`;
       else line = '\u201cTo lead men without wasting them. In the Hall: maps and the compass, first aid, supply, orders, and the laws of war, every weekday. On the square: drill, which is not for show; it is how a body of men learns to move as one when it is frightened. Behind the Hall, the assault course, against the clock. And character, which nobody can lecture.\u201d';
     }
   } finally { G.ui.endTalk(); } });
