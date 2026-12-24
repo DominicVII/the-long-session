@@ -106,6 +106,25 @@ function build(G, kind) {
   if (kind === 'federal' || kind === 'statehouse') { B.box(O.x - 0.04, 0, z1 - 0.5, O.x + 0.04, 4.6, z1 - 0.42, 'brass', { collide: false }); B.box(O.x + 0.04, 3.3, z1 - 0.46, O.x + 1.5, 4.5, z1 - 0.44, 'fabricRed', { collide: false, cast: false }); }
   B.instance('ci:clock', () => new THREE.CylinderGeometry(0.42, 0.42, 0.06, 24).rotateX(Math.PI / 2), 'white', O.x, 4.2, z0 + 0.02, 0, 1, 1, 1, false);
 
+  // showcase: pilasters and panel mouldings on the walls, a coffered ceiling border, a brass chandelier over the hall,
+  // framed portraits and notices, a writing ledge with inkstands for the public, planters by the door
+  {
+    for (const sx of [x0, x1]) for (let zz = z0 + 1.6; zz < z1 - 1; zz += 2.6) { const a = sx === x0 ? x0 : x1 - 0.16; B.box(a, 1.27, zz - 0.22, a + 0.16, H - 0.3, zz + 0.22, 'white', { collide: false, cast: false }); B.box(a - 0.02, H - 0.55, zz - 0.3, a + 0.18, H - 0.3, zz + 0.3, 'white', { collide: false, cast: false }); B.box(a - 0.02, 1.27, zz - 0.3, a + 0.18, 1.42, zz + 0.3, 'white', { collide: false, cast: false }); }
+    for (const sz of [z0, z1]) { const b = sz === z0 ? z0 : z1 - 0.16; for (let px = x0 + 1.6; px < x1 - 1; px += 2.6) B.box(px - 0.22, 1.27, b, px + 0.22, H - 0.3, b + 0.16, 'white', { collide: false, cast: false }); }
+    for (const [a, b, c, d] of [[x0, z0, x1, z0 + 0.5], [x0, z1 - 0.5, x1, z1], [x0, z0, x0 + 0.5, z1], [x1 - 0.5, z0, x1, z1]]) B.box(a, H - 0.12, b, c, H, d, 'white', { collide: false, cast: false });
+    for (let px = x0 + 1; px < x1 - 0.5; px += 3.0) B.box(px - 0.08, H - 0.1, z0 + 0.5, px + 0.08, H, z1 - 0.5, 'white', { collide: false, cast: false });
+    for (let pz = z0 + 1; pz < z1 - 0.5; pz += 3.0) B.box(x0 + 0.5, H - 0.1, pz - 0.08, x1 - 0.5, H, pz + 0.08, 'white', { collide: false, cast: false });
+    B.instance('ci:chf', F.chandelierFrame, 'brass', O.x, H - 1.9, z0 + 6.2, 0, 0.9, 0.9, 0.9, false); B.instance('ci:chb', F.chandelierBulbs, 'lampGlow', O.x, H - 1.9, z0 + 6.2, 0, 0.9, 0.9, 0.9, false);
+    B.light(O.x, H - 2.0, z0 + 6.2, 0xffd6a0, 22, 12, key);
+    // framed portraits on the side walls between the windows
+    for (const sx of [x0, x1]) for (const zz of [z0 + 6.5, z0 + 11.5]) { const a = sx === x0 ? x0 + 0.06 : x1 - 0.1; B.box(a, 2.0, zz - 0.62, a + 0.04, 3.5, zz + 0.62, 'gold', { collide: false, cast: false }); B.box(sx === x0 ? a + 0.04 : a - 0.01, 2.08, zz - 0.54, sx === x0 ? a + 0.05 : a, 3.42, zz + 0.54, 'paint', { collide: false, cast: false }); }
+    // the public writing ledge along one side, with inkstands and forms
+    B.box(x0 + 0.1, 0.98, z0 + 6.0, x0 + 0.7, 1.04, z0 + 8.2, 'walnut', { collide: true }); for (const zz of [z0 + 6.2, z0 + 8.0]) B.box(x0 + 0.2, 0, zz - 0.04, x0 + 0.28, 0.98, zz + 0.04, 'iron', { collide: false });
+    for (const zz of [z0 + 6.6, z0 + 7.6]) { B.instance('ci:ink', () => new THREE.CylinderGeometry(0.05, 0.06, 0.07, 8), 'brass', x0 + 0.45, 1.04, zz, 0, 1, 1, 1, false); B.box(x0 + 0.25, 1.04, zz + 0.12, x0 + 0.6, 1.045, zz + 0.4, 'paper', { collide: false, cast: false }); }
+    // planters flanking the door
+    for (const px of [O.x - 2.2, O.x + 2.2]) { B.instance('ci:pot', () => new THREE.CylinderGeometry(0.32, 0.24, 0.55, 12), 'marbleWall', px, 0, z0 + 0.7, 0, 1, 1, 1, true); const lf = new THREE.IcosahedronGeometry(0.5, 1); lf.scale(1, 1.2, 1); lf.translate(px, 1.0, z0 + 0.7); B.addGeo(lf, 'leaf'); }
+    B.box(O.x - 1.0, 0.002, z0 + 0.5, O.x + 1.0, 0.014, z0 + 1.8, 'carpetRed', { collide: false, cast: false });
+  }
   B.room(key, K.title, 'Inside', x0 - 0.3, z0 - 0.4, x1 + 0.3, z1 + 0.3, -1, H + 0.5, { indoor: true, reverb: 0.45, surface: /marble|checker/.test(K.floor) ? 'marble' : 'wood', pri: 3 });
   const meshes = B.finish(G.scene);
   // the painted plates over each window, and the notice board on the left wall

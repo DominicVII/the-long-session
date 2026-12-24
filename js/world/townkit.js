@@ -219,6 +219,7 @@ export function buildTown(B, M, o) {
       fc.slab(mid - Math.min(w - 1.2, 7.5) / 2 - 0.06, mid + Math.min(w - 1.2, 7.5) / 2 + 0.06, 3.15, 4.07, 0.18, 0.185, doorK);
       // the door is somewhere to go: a shop spot on the pavement
       const [sx, sz] = fc.at(mid, 1.6); out.spots.push({ kind: 'tshop', key: 'tshop:' + o.name + ':' + ni, name: names[ni], x: sx, y: 1.1, z: sz, r: 2.0, label: titleCase(names[ni]) });
+      { const [gx, gz] = fc.at(mid, 0.2); (B.shopfronts ||= []).push({ name: names[ni], town: o.name, x: gx, y: 3.62, z: gz, ry: fc.ry, w: Math.min(w - 1.2, 7.5), nx: 0, nz: n, street: true }); }
     } else {
       const mid = (x0 + x1) / 2; doors.push(fc.at(mid, 1));
       // two stone steps up to a panelled door in a pedimented case, a brass knob and letter plate, a fanlight over it
