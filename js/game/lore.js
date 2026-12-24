@@ -130,6 +130,13 @@ export function topicsNow(G) {
   for (const a of (s.statute || []).slice(-5)) if (a?.title) out.push({ id: 'law:' + a.title, kind: 'law', about: a.title, label: 'the ' + a.title });
   for (const k of Object.keys(s.realms || {})) out.push({ id: 'nation:' + k, kind: 'nation', key: k, about: k, label: REALM_NAMES[k] || k });
   out.push({ id: 'civic:government', kind: 'civic', about: 'the government', label: 'the government' });
+  const rc0 = G?.world?.refCommission;
+  if (rc0) {
+    const act0 = (rc0.refs || []).filter((r) => r.active);
+    const avg0 = act0.length ? Math.round(act0.reduce((a, r) => a + (r.acc || 90), 0) / act0.length) : 90;
+    if (rc0.lastBlown) out.push({ id: 'ref-audit-blown', label: `officiating after ${rc0.lastBlown.ref}'s blown ${rc0.lastBlown.lineType} call (${rc0.lastBlown.acc}%)`, base: -0.35, why: `Bettors and fans are pressing the Referee Commission after ${rc0.lastBlown.ref} missed a ${rc0.lastBlown.lineDist}m ${rc0.lastBlown.lineType} call.` });
+    else if (avg0 < 90) out.push({ id: 'ref-audit-crew', label: `the ${avg0}% stadium officiating crew`, base: -0.2, why: `Sportsbook bettors are watching the Referee Commission's live ${avg0}% crew audit closely.` });
+  }
   return out;
 }
 
@@ -215,6 +222,12 @@ function spreadToWireAndGossip(G) {
 }
 
 export function mouthLine(G, n) {
+  try {
+    const lb = G?.world?.refCommission?.lastBlown;
+    if (lb && (Date.now() - lb.ts) < 600000 && Math.random() < 0.28) {
+      return `People down by the betting windows are still talking about ${lb.ref} blowing that ${lb.lineType} call by ${lb.lineDist} meters — ${lb.acc}% accuracy doesn't sit right when real money is on the board.`;
+    }
+  } catch (e) { }
   const L = S(G), name = n?.name || n?.p?.name; if (!name) return null;
   const rec = L.citizens[name];
   const heard = L.channels.mouth.find((m) => m.by !== name);
@@ -237,7 +250,16 @@ export function promptText(G) {
     const mem = L.memory.filter((f) => ['champion', 'record', 'honour', 'past-congress', 'law', 'olympic', 'olympian', 'streak'].includes(f.k)).slice(0, 8).map((f) => '- ' + f.t + (f.d ? ' (day ' + f.d + ')' : ''));
     const ops = Object.values(L.opinions).sort((a, b) => Math.abs(b.v) - Math.abs(a.v)).slice(0, 5).map((o) => `- the public is ${word(o.v)} ${o.label}`);
     const mouth = L.channels.mouth.slice(0, 3).map((m) => '- ' + m.t);
-    return ['What the Republic remembers (recorded history of this world):', ...mem, 'What people think:', ...ops, 'What is being said in the street:', ...mouth].join('\n');
+    const refLines = [];
+    const rc = G?.world?.refCommission;
+    if (rc) {
+      const act = (rc.refs || []).filter((r) => r.active);
+      const avg = act.length ? Math.round(act.reduce((a, r) => a + (r.acc || 90), 0) / act.length) : null;
+      if (avg != null) refLines.push(`- Active stadium officiating crew accuracy: ${avg}% (${act.map((r) => `${r.name} ${r.acc}%`).join(', ')}).`);
+      if (rc.lastBlown) refLines.push(`- Recent audited blown call: ${rc.lastBlown.ref} missed a ${rc.lastBlown.lineType} call by ${rc.lastBlown.lineDist}m (now ${rc.lastBlown.acc}%${rc.lastBlown.replayOverturned ? ', Replay overturned' : ''}); bettors and fans are debating it at the windows.`);
+      else if (rc.bettingContext?.spreadNote) refLines.push(`- ${rc.bettingContext.spreadNote}`);
+    }
+    return ['What the Republic remembers (recorded history of this world):', ...mem, 'What people think:', ...ops, ...(refLines.length ? ['Live officiating & sportsbook audit:', ...refLines] : []), 'What is being said in the street:', ...mouth].join('\n');
   } catch (e) { return null; }
 }
 

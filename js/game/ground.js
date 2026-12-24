@@ -414,6 +414,16 @@ export function startGround(G) {
     const gm = R.gm, H = gm.kings === 0 ? gm.A0 : gm.B0, A = gm.kings === 0 ? gm.B0 : gm.A0, mine = n.p?.state === A.st ? A : H, k = mine === gm.A0 ? 0 : 1;
     const us = R.sc[k], them = R.sc[1 - k], P = k ? gm.PB : gm.PA, Q = k ? gm.PA : gm.PB, fnm = (p) => (p?.name || '').split(' ')[0];
     const nm = prev ? (prev.p?.name || prev.name || '').split(' ')[0] : '', pick = (a) => a[Math.floor(r() * a.length)];
+    const lb = G.world?.refCommission?.lastBlown;
+    if (lb && (Date.now() - lb.ts) < 180000 && r() < 0.34) {
+      return pick([
+        `Did you see ${lb.ref} blow that ${lb.lineType} call by ${lb.lineDist} meters? ${lb.acc}% accuracy — and I have real money on this match.`,
+        lb.replayOverturned
+          ? `Thank heaven Instant Replay overturned ${lb.ref} on that ${lb.lineType} shot — my wager would have been cooked.`
+          : `That blown ${lb.lineType} call by ${lb.ref} (${lb.acc}% audited) is going to move the betting window by half a point.`,
+        `The Commission needs to look at ${lb.ref}. ${lb.acc}% accuracy is too low when half the valley has tickets on the line.`,
+      ]);
+    }
     if (!R.started) return pick([`Who do you have tonight? I have had the ${nick(mine)} since I was six.`, `${P?.name} against ${Q?.name}. I would not miss it.`, `They say ${fnm(Q)} has a sore wrist. We will see.`, `First serve at ${fmtM(gm.M.at)}. Shove up${nm ? ', ' + nm : ''}, you are on my coat.`]);
     if (R.over) return pick([us > them ? 'I will have no voice tomorrow, and I do not care.' : 'Well. There is always next week.', us > them ? `${fnm(P)} was everywhere tonight.` : `${fnm(Q)} deserved it. I will not say it twice.`, 'Mind the steps on the way down.', `Same seats next time${nm ? ', ' + nm : ''}?`]);
     const L = [`Come on, ${nick(mine)}!`, `${us}\u2013${them}. ${us > them ? 'Keep it there.' : us < them ? 'Plenty of time yet.' : 'Anybody\u2019s.'}`, `${fnm(P)} is reading it well tonight.`, `Watch ${fnm(Q)} on the far side. Every time.`, 'That was in. I saw it from here.', `Sit down${nm ? ', ' + nm : ''}, I cannot see.`, 'Thirty years I have been coming here and I still cannot watch the close ones.', `${fnm(Q)} is slower than last season. Look at that.`];

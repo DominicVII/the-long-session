@@ -181,11 +181,42 @@ export function auditLiveRefCall(G, info = {}) {
   rc.auditLog ||= [];
   rc.auditLog.push({ ts: Date.now(), ref: ref.name, role: ref.role, lineType, lineDist: +lineDist.toFixed(2), bx: +bx.toFixed(1), by: +by.toFixed(1), blown, replayOverturned: blown && replayOn, acc: ref.acc, text: entry });
   if (rc.auditLog.length > 40) rc.auditLog.splice(0, rc.auditLog.length - 40);
+  const avgAcc = Math.round(active.reduce((a, r) => a + (r.acc || 90), 0) / Math.max(1, active.length));
+  const lowest = [...active].sort((a, b) => a.acc - b.acc)[0];
+  rc.bettingContext = {
+    crewAcc: avgAcc,
+    lowestRef: lowest ? { name: lowest.name, role: lowest.role, acc: lowest.acc, blown: lowest.blown } : null,
+    volatility: avgAcc < 85 ? 'high' : avgAcc < 92 ? 'moderate' : 'steady',
+    spreadNote: avgAcc < 88
+      ? `Bettors hedging lines: active officiating crew averaging ${avgAcc}% (${lowest?.name} at ${lowest?.acc}%).`
+      : `Sportsbook lines steady with active officiating crew at ${avgAcc}%.`,
+  };
   if (blown) {
+    rc.lastBlown = { ts: Date.now(), ref: ref.name, role: ref.role, lineType, lineDist: +lineDist.toFixed(2), bx: +bx.toFixed(1), by: +by.toFixed(1), acc: ref.acc, replayOverturned: replayOn, text: entry };
     rc.log.push('[LIVE] ' + entry);
     if (rc.log.length > 24) rc.log.splice(0, rc.log.length - 24);
+    // Feed real blown call directly into the sequential two-man broadcast booth (never overlapping!)
+    try {
+      const pbp = replayOn
+        ? `Hold everything — ${ref.role} ${ref.name} just missed a ${lineType} call by ${lineDist.toFixed(2)} meters, and Instant Replay overturns it!`
+        : `Controversy on the ${lineType}! ${ref.role} ${ref.name} missed that call by ${lineDist.toFixed(2)} meters — the crowd is letting the crew hear it!`;
+      const col = `That drops ${ref.name}'s audited accuracy to ${ref.acc} percent across ${ref.calls} calls. With real money riding on this match at the betting windows, the Commission is going to hear about this.`;
+      if (typeof queueBoothSpeech === 'function') {
+        queueBoothSpeech('Play-by-Play', pbp);
+        queueBoothSpeech('Color Commentary', col);
+      }
+    } catch (e) { }
   }
-  return { ref, blown, lineDist, lineType, replayOverturned: blown && replayOn, entry };
+  return { ref, blown, lineDist, lineType, replayOverturned: blown && replayOn, entry, bettingContext: rc.bettingContext };
+}
+export function getRefBettingContext(G) {
+  if (G) G0 = G;
+  const rc = ensureRefCommission();
+  if (!rc) return null;
+  const active = (rc.refs || []).filter((r) => r.active);
+  const crewAcc = active.length ? Math.round(active.reduce((a, r) => a + (r.acc || 90), 0) / active.length) : 90;
+  const lowest = [...active].sort((a, b) => a.acc - b.acc)[0] || null;
+  return { crewAcc, lowest, lastBlown: rc.lastBlown || null, totalAudited: (rc.auditLog || []).length, spreadNote: rc.bettingContext?.spreadNote || `Active officiating crew averaging ${crewAcc}%.` };
 }
 function openRefCommissionModal() {
   const rc = ensureRefCommission(); if (!rc) return;
