@@ -65,12 +65,12 @@ export async function travel(G, to) {
 }
 
 // the timetable: from a station's ticket window, or the phone
-export function timetable(G, b, redraw) {
+export function timetable(G, b, redraw, close) {
   const here = whereAmI(G), s = G.career.s, now = ((G.clock.minute % 1440) + 1440) % 1440;
   b.append(el('p', { class: 'note' }, `You are in ${here === homeState ? (G.room?.key === 'district' ? 'Esopus' : 'the capital') : here}. The Republic\u2019s trains run from six in the morning; the last arrives by eleven at night. Purse \u0192${Math.round(s.cash || 0)}.`));
   const row = (to, sub) => { const t = trip(here, to === 'Esopus' || to === 'The Capitol' ? homeState : to), late = now + t.hours * 60 > 23 * 60;
     b.append(el('div', { class: 'item' }, el('div', { class: 'h' }, to), el('div', { class: 'm' }, `${sub} \u00b7 ${t.hours} h \u00b7 \u0192${t.fare}${s.visited?.[to] ? ' \u00b7 last there day ' + s.visited[to] : ''}${s.rep?.[to === 'The Capitol' ? '' : to] != null ? ' \u00b7 you are ' + repWord(rep(G, to)) + ' there' : ''}`),
-      el('div', { class: 'acts' }, el('button', { class: 'btn small' + (late ? '' : ' primary'), onclick: async () => { G.phone?.close?.(); G.ui.closeSheet?.(); await travel(G, to); redraw?.(); } }, late ? 'No train tonight' : 'Take the train')))); };
+      el('div', { class: 'acts' }, el('button', { class: 'btn small' + (late ? '' : ' primary'), onclick: async () => { G.phone?.close?.(); close?.(); await travel(G, to); if (!close) redraw?.(); } }, late ? 'No train tonight' : 'Take the train')))); };
   row('The Capitol', 'Nieuw Oranje VII: the House, the Senate, the Court'); row('Esopus', 'Home: the seventh district, Kings Bend');
   for (const st of cityStates(G)) row(st.n, `${titleCase(st.cult || '')} country \u00b7 ${st.note || ''}`.replace(/^ \u00b7 /, ''));
 }
@@ -78,7 +78,7 @@ export function timetable(G, b, redraw) {
 // ------------------------------------------------------------------ what there is to do in a town
 const pick = (a, r = Math.random) => a[Math.floor(r() * a.length)];
 export async function stationScene(G, sp) {
-  return G.ui.sheet((doc, done) => { const b = el('div'); const draw = () => { b.replaceChildren(); timetable(G, b, () => done(null)); }; doc.append(el('div', { class: 'kick' }, sp.label), el('h2', null, 'The timetable'), b, el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => done(null) }, 'Not today'))); draw(); });
+  return G.ui.sheet((doc, done) => { const b = el('div'); const draw = () => { b.replaceChildren(); timetable(G, b, () => done(null), () => done(null)); }; doc.append(el('div', { class: 'kick' }, sp.label), el('h2', null, 'The timetable'), b, el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => done(null) }, 'Not today'))); draw(); });
 }
 export async function stateHouseScene(G, sp) {
   try {
