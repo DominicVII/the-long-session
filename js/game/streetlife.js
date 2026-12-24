@@ -264,3 +264,39 @@ export function startStreetLife(G) {
   }, 7000));
 }
 export const _debug = { get active() { return active; }, spawn, endEvent };
+
+// ---- Organic free-will citizen flow: townspeople naturally drift toward the liveliest, easiest-to-reach destinations (matches, waterfront, square, shops, plaza) on their own free will
+let _fwLast = 0;
+export function tickFreeWillFlow(G) {
+  const now = performance.now();
+  if (now - _fwLast < 6500) return;
+  _fwLast = now;
+  const list = G.cast?.list; if (!list?.length) return;
+  const mins = ((G.clock?.minute || 600) % 1440 + 1440) % 1440;
+  const evening = mins >= 17 * 60 + 30 && mins <= 22 * 60 + 30;
+  const matchLive = !!(G.ground?.gm && !G.ground.gm.done);
+  const hubs = [];
+  if (G.city?.stadium?.gate) hubs.push({ x: G.city.stadium.gate.x, z: G.city.stadium.gate.z, w: matchLive ? 4.2 : evening ? 2.2 : 0.7 });
+  if (G.city?.wharf) hubs.push({ x: G.city.wharf.x + 12, z: G.city.wharf.z, w: evening ? 1.8 : 1.4 });
+  for (const k of ['square', 'agency:federal', 'agency:county', 'station:esopus']) {
+    const p = G.city?.agencies?.[k];
+    if (p) hubs.push({ x: p.x, z: p.z, w: evening ? 1.1 : 1.8 });
+  }
+  hubs.push({ x: 78, z: 0, w: evening ? 0.9 : 1.6 }); // Capitol East Plaza
+  if (!hubs.length) return;
+  for (const n of list) {
+    if (!n || n.seat || n.talking || n.watching || n.role === 'Guard' || n._fwLock > now) continue;
+    if (Math.random() > 0.14) continue;
+    // Choose easiest high-gravity hub (water-flow weighting: attraction / distance)
+    let best = null, bestScore = -1;
+    for (const h of hubs) {
+      const dist = Math.hypot((h.x - (n.x || 0)), (h.z - (n.z || 0))) + 18;
+      const sc = (h.w * (0.65 + Math.random() * 0.7)) / Math.pow(dist, 0.55);
+      if (sc > bestScore) { bestScore = sc; best = h; }
+    }
+    if (best) {
+      n.goal = { x: best.x + (Math.random() - 0.5) * 14, z: best.z + (Math.random() - 0.5) * 14 };
+      n._fwLock = now + 22000 + Math.random() * 25000;
+    }
+  }
+}

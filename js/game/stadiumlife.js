@@ -540,6 +540,10 @@ function ui() {
       e.preventDefault(); e.stopPropagation(); setArenaMenu(!arenaMenu); return;
     }
     if (arenaMenu && e.key === 'Escape') setArenaMenu(false);
+    if (isInStands() && !G0?.ui?.busy && !G0?.talking && !document.getElementById('phone')?.classList.contains('open')) {
+      const d = Number(e.key);
+      if (d >= 1 && d <= 6 && ST?.floors?.[d - 1]) { e.preventDefault(); goFloor(d - 1); }
+    }
   });
 }
 const starName = () => {
@@ -583,7 +587,7 @@ let arenaMenu = false;
 function isInStands() {
   const G = G0, p = G?.player, S = G?.city?.stadium; if (!S || !p?.body?.pos) return false;
   const px = p.body.pos.x, pz = p.body.pos.z;
-  return !!(p.seat?.ground || p.seat?.ownerBench || (px >= S.x0 - 4 && px <= S.x1 + 4 && pz >= S.z0 - 4 && pz <= S.z1 + 4));
+  return !!(p.seat?.ground || p.seat?.ownerBench || (px >= S.x0 - 18 && px <= S.x1 + 18 && pz >= S.z0 - 18 && pz <= S.z1 + 18));
 }
 export function setArenaMenu(on) {
   arenaMenu = !!on;
@@ -603,31 +607,59 @@ export function setArenaMenu(on) {
     try { const cv = document.querySelector('canvas'); if (cv && !G?.ui?.open && !G?.ui?.busy && !document.getElementById('phone')?.classList.contains('open')) cv.requestPointerLock?.(); } catch (e) { }
   }
 }
-let prevPad = {};
+let prevPad = {}, padFocusIdx = 0;
+function getBarButtons() {
+  if (!bar) return [];
+  return [...bar.querySelectorAll('button')].filter((b) => b.offsetParent !== null && b.style.display !== 'none');
+}
+function paintPadFocus() {
+  const btns = getBarButtons();
+  btns.forEach((b, i) => {
+    b.style.outline = (arenaMenu && i === padFocusIdx) ? '2px solid #f2b749' : 'none';
+    b.style.outlineOffset = '2px';
+  });
+}
 function pollStadiumPad() {
   if (!isInStands()) { if (arenaMenu) setArenaMenu(false); prevPad = {}; return; }
   const G = G0; if (!G || G.ui?.open || document.getElementById('phone')?.classList.contains('open')) return;
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   const gp = pads && [...pads].find((p) => p && p.connected); if (!gp) return;
-  const hit = (b) => { const on = !!gp.buttons?.[b]?.pressed; const edge = on && !prevPad[b]; prevPad[b] = on; return edge; };
-  if (hit(2)) { setArenaMenu(!arenaMenu); return; }
-  if (arenaMenu && hit(1)) { setArenaMenu(false); return; }
+  const hit = (b) => { const on = !!(gp.buttons?.[b]?.pressed || (gp.buttons?.[b]?.value || 0) > 0.5); const edge = on && !prevPad[b]; prevPad[b] = on; return edge; };
+  const axX = gp.axes?.[0] || 0;
+  const stickL = axX < -0.6 && !(prevPad._sL); prevPad._sL = axX < -0.6;
+  const stickR = axX > 0.6 && !(prevPad._sR); prevPad._sR = axX > 0.6;
+  // LB (4) / RB (5) ALWAYS switch stadium seats/sections immediately
+  if (hit(4)) { goFloor(curFloor - 1); return; }
+  if (hit(5)) { goFloor(curFloor + 1); return; }
+  // X (2) toggles full Arena Menu focus mode
+  if (hit(2)) { setArenaMenu(!arenaMenu); padFocusIdx = 0; paintPadFocus(); return; }
+  if (arenaMenu) {
+    const btns = getBarButtons();
+    if (hit(1)) { setArenaMenu(false); paintPadFocus(); return; }
+    if ((hit(14) || stickL) && btns.length) { padFocusIdx = (padFocusIdx - 1 + btns.length) % btns.length; paintPadFocus(); return; }
+    if ((hit(15) || stickR) && btns.length) { padFocusIdx = (padFocusIdx + 1) % btns.length; paintPadFocus(); return; }
+    if (hit(0) && btns[padFocusIdx]) { btns[padFocusIdx].click(); paintPadFocus(); return; }
+    return;
+  }
   if (hit(12)) speakAloud();
   else if (hit(15)) spectator('chant');
   else if (hit(13)) spectator('cheer');
   else if (hit(14)) spectator('clap');
-  else if (hit(4)) goFloor(curFloor - 1);
-  else if (hit(5)) goFloor(curFloor + 1);
 }
 function seatedBar() {
   ui(); if (!bar) return;
   const G = G0, p = G.player, S = G.city?.stadium; if (!S || !p?.body?.pos) { bar.style.display = 'none'; return; }
   const px = p.body.pos.x, pz = p.body.pos.z;
-  const inStands = p.seat?.ground || p.seat?.ownerBench || (px >= S.x0 - 4 && px <= S.x1 + 4 && pz >= S.z0 - 4 && pz <= S.z1 + 4);
+  const inStands = p.seat?.ground || p.seat?.ownerBench || (px >= S.x0 - 18 && px <= S.x1 + 18 && pz >= S.z0 - 18 && pz <= S.z1 + 18);
   const busy = document.getElementById('courton') || document.getElementById('pongtv') || document.getElementById('courtdesk');
   const bb = document.getElementById('ownerbenchbtn');
   if (bb) { const own = !!G.isClubOwner?.(); bb.style.display = own ? 'inline-block' : 'none'; bb.textContent = p.seat?.ownerBench ? 'North Stand' : 'Team Bench (Owner)'; }
-  if (!inStands || busy) { if (arenaMenu) setArenaMenu(false); bar.style.display = 'none'; } else { bar.style.display = arenaMenu ? 'flex' : 'none'; }
+  if (!inStands || busy) { if (arenaMenu) setArenaMenu(false); bar.style.display = 'none'; }
+  else {
+    bar.style.display = 'flex';
+    const xh = document.getElementById('stadiumxhint');
+    if (xh) xh.textContent = arenaMenu ? 'D-Pad ◀▶ · A Select · B Close' : 'LB/RB or 1-5: Pick Seat · X: Arena Menu';
+  }
   if (inStands && !busy && ST?.floors) {
     const py = p.body.pos.y; let best = 0, bd = 1e9;
     ST.floors.forEach((f, idx) => { const d = Math.abs(py - f.y); if (d < bd) { bd = d; best = idx; } });
