@@ -575,6 +575,47 @@ export function buildStadium(G) {
       };
       addTeamBench(cx - 5.2, cz + 7.65, Math.PI, 0xd8681a, 'home-kings');
       addTeamBench(cx + 5.2, cz + 7.65, Math.PI, 0x1c4f8a, 'away-club');
+
+      // Live Stadium Production Crew (all full detail:0 real sculpted-face citizens!)
+      // 1. Live Sound Producer / DJ at illuminated mixer console beside the Press Desk
+      {
+        const spx = cx + 4.2, spz = cz - 7.45;
+        box(spx - 0.9, 0.24, spz - 0.45, spx + 0.9, 1.05, spz + 0.45, new THREE.MeshStandardMaterial({ color: 0x181c24, roughness: 0.5 }));
+        box(spx - 0.85, 1.05, spz - 0.40, spx + 0.85, 1.12, spz + 0.38, new THREE.MeshStandardMaterial({ color: 0x0d121c, emissive: 0xe8721c, emissiveIntensity: 0.7 }));
+        const lk = randomLook('sound-producer', { suit: 0x1c2230, shirt: 0xe8721c }); lk[11] = 1; lk[22] = 0; lk[29] = 0;
+        const spRig = buildCharacter(lk, { detail: 0 });
+        spRig.mesh.position.set(spx, 0.24, spz - 0.62); spRig.mesh.rotation.y = 0;
+        if (spRig.bones?.upperArmL) spRig.bones.upperArmL.rotation.x = -0.65;
+        if (spRig.bones?.upperArmR) spRig.bones.upperArmR.rotation.x = -0.58;
+        grp.add(spRig.mesh);
+      }
+      // 2. Two Court-side Broadcast Camera Operators (West & East baselines)
+      for (const [camX, camZ, camRy, tag] of [[cx - 12.2, cz - 2.2, Math.PI / 2, 'cam-op-west'], [cx + 12.2, cz + 2.2, -Math.PI / 2, 'cam-op-east']]) {
+        const lk = randomLook(tag, { suit: 0x20252e, shirt: 0xf0ede6 }); lk[11] = 6; lk[22] = 0; lk[29] = 0;
+        const op = buildCharacter(lk, { detail: 0 });
+        op.mesh.position.set(camX, 0.24, camZ); op.mesh.rotation.y = camRy;
+        if (op.bones?.upperArmL) op.bones.upperArmL.rotation.x = -0.7;
+        if (op.bones?.upperArmR) op.bones.upperArmR.rotation.x = -0.7;
+        grp.add(op.mesh);
+        // Broadcast camera on tripod right in front of operator
+        const tx = camX + Math.sin(camRy) * 0.65, tz = camZ + Math.cos(camRy) * 0.65;
+        const trip = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.16, 1.35, 8), dark); trip.position.set(tx, 0.92, tz); grp.add(trip);
+        const camB = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.44), dark); camB.position.set(tx, 1.62, tz); camB.rotation.y = camRy; grp.add(camB);
+      }
+      // 3. Two Baseline Ball Crew Attendants in team-trimmed polos
+      for (const [bx, bz, bry, tag] of [[cx - 10.6, cz - 5.4, Math.PI / 4, 'ball-crew-1'], [cx + 10.6, cz + 5.4, -Math.PI * 0.75, 'ball-crew-2']]) {
+        const lk = randomLook(tag, { suit: 0xd8681a, shirt: 0xfaf7f0 }); lk[11] = 6; lk[22] = 0; lk[29] = 0;
+        const bc = buildCharacter(lk, { detail: 0 });
+        bc.mesh.position.set(bx, 0.24, bz); bc.mesh.rotation.y = bry;
+        grp.add(bc.mesh);
+      }
+      // 4. Two Admissions Gate Ushers in navy-and-gold blazers flanking the Grand Entrance
+      for (const [uz, tag] of [[gm - 3.6, 'usher-north'], [gm + 3.6, 'usher-south']]) {
+        const lk = randomLook(tag, { suit: 0x16223c, shirt: 0xf5f2ea }); lk[11] = 1; lk[22] = 0; lk[29] = 0;
+        const ush = buildCharacter(lk, { detail: 0 });
+        ush.mesh.position.set(x1 + 2.2, 0.24, uz); ush.mesh.rotation.y = Math.PI / 2;
+        grp.add(ush.mesh);
+      }
     }
     box(cx - 3, 0.93, cz - 7.45, cx + 3, 1.03, cz - 6.55, new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.5 }));
     box(cx - 3, 0.22, cz - 7.45, cx + 3, 0.94, cz - 7.39, navy);

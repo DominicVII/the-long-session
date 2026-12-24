@@ -189,6 +189,39 @@ export class Sound {
       case 'cheer': for (let i = 0; i < 6; i++) this.burst(1.3 + Math.random() * 0.7, 'bandpass', 650 + i * 210 + Math.random() * 120, 0.8, 0.032, { delay: i * 0.05 + Math.random() * 0.08, verb: 0.55, decay: 1.1 }); this.burst(0.5, 'highpass', 2600, 0.5, 0.02, { delay: 0.05, verb: 0.4 }); break;   // a crowd on its feet
       case 'groan': this.burst(1.1, 'lowpass', 520, 0.7, 0.05, { verb: 0.5, decay: 0.9 }); this.burst(0.8, 'bandpass', 380, 1.2, 0.03, { delay: 0.1, verb: 0.5 }); break;   // the other half of the crowd
       case 'hangup': this.blip(480, 0.12, 0.05); this.tone(480, 0.12, 0.05, { delay: 0.2 }); break;
+      case 'defense_chant': {
+        // Basketball/arena "DE-FENSE! boom-boom" bass drum + organ stabs
+        for (let r = 0; r < 2; r++) {
+          const d = r * 1.15;
+          this.tone(92, 0.22, 0.085, { delay: d, type: 'sine', verb: 0.2 });
+          this.tone(74, 0.24, 0.085, { delay: d + 0.28, type: 'sine', verb: 0.2 });
+          this.tone(220, 0.16, 0.045, { delay: d + 0.56, type: 'sawtooth', verb: 0.25 });
+          this.tone(262, 0.18, 0.045, { delay: d + 0.78, type: 'sawtooth', verb: 0.25 });
+        }
+        break;
+      }
+      case 'buzzer': {
+        // Authentic arena horn / end-of-set buzzer
+        this.tone(118, 0.65, 0.075, { type: 'sawtooth', verb: 0.35 });
+        this.tone(121, 0.65, 0.065, { type: 'square', verb: 0.35 });
+        this.tone(236, 0.62, 0.04, { type: 'sawtooth', verb: 0.35 });
+        break;
+      }
+      case 'swish_fanfare': {
+        // Crisp stadium stinger on big points / aces / match winners
+        [523, 659, 784, 1046].forEach((f, i) => {
+          this.tone(f, 0.22, 0.052, { delay: i * 0.075, type: 'triangle', verb: 0.32 });
+          this.tone(f / 2, 0.24, 0.032, { delay: i * 0.075, type: 'sawtooth', verb: 0.28 });
+        });
+        break;
+      }
+      case 'walkup_riff': {
+        // Upbeat ballpark organ changeover riff
+        [330, 392, 440, 494, 523, 494, 440, 523].forEach((f, i) => {
+          this.tone(f, 0.18, 0.048, { delay: i * 0.11, type: 'sawtooth', verb: 0.3 });
+        });
+        break;
+      }
       case 'organ_charge': for (const [f, t, d] of [[392, 0, 0.14], [523, 0.15, 0.14], [659, 0.30, 0.14], [784, 0.45, 0.28], [659, 0.76, 0.14], [784, 0.92, 0.48]]) { this.tone(f, d, 0.09, { delay: t, type: 'triangle', verb: 0.5 }); this.tone(f * 2, d, 0.035, { delay: t, type: 'sine', verb: 0.45 }); } break;
       case 'stadium_horn': this.brass(261.6, 0.65, 0.12, 0); this.brass(329.6, 0.65, 0.10, 0.04); this.brass(392.0, 0.75, 0.11, 0.08); break;
       case 'rally_beat': this.thump(140, 0.08, 0.14, { verb: 0.35 }); this.burst(0.04, 'bandpass', 1200, 1.2, 0.08, { delay: 0.18, verb: 0.35 }); break;
