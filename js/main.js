@@ -316,7 +316,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223hv'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223hx'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -557,7 +557,12 @@ async function boot() {
     const camRoom = B.roomAt(camera.position.x, camera.position.y, camera.position.z);
     G.camIndoor = camRoom ? camRoom.indoor : false;
     const camIn = insideCapitol(camera.position.x, camera.position.y, camera.position.z);
-    const _st = G.city?.stadium; const _inArena = (_st && Math.hypot(camera.position.x - _st.cx, camera.position.z - _st.cz) < 92) || Math.hypot(camera.position.x - 636, camera.position.z - 30) < 92 || /stadium|arena|ground/i.test(camRoom?.key || room?.key || '');
+    // only the Kings Bend Ground is roofed over (canopy and skylight): seal its own footprint, not the streets round it.
+    // The Collegiate Stadium and the other League grounds are open to the sky.
+    const _st = G.city?.stadium; const _inArena = !!_st && camera.position.x > _st.x0 && camera.position.x < _st.x1 && camera.position.z > _st.z0 && camera.position.z < _st.z1 && camera.position.y < (G.stadium?.CAN0 ?? 17.8) + 0.5;
+    G._rainSealed = _inArena;
+    // the booth, organ and PA cues (stadiumlife.js) read G._inArena: inside the roofed Kings Bend bowl, or at a live field-sport match you are attending
+    G._inArena = _inArena || !!G._sportsFloor;
     if (camIn || _inArena) { G.camIndoor = true; if (_inArena) player.indoor = true; }
     const doorOpen = mainDoor && mainDoor.open > 0.02;
     const nearDoor = (camera.position.x - 34) ** 2 + camera.position.z ** 2 < 90 * 90;
@@ -734,7 +739,7 @@ async function boot() {
     try { return LT?.offline(n, text) || 'I hear you.'; } catch (e) { return 'I hear you. Let us finish this first.'; }
   };
   import('./game/chatter.js').then((m) => m.startChatter(G)).catch((e) => console.warn(e));
-  import('./game/worldsports.js').then((m) => m.startWorldSports(G)).catch((e) => console.warn('worldsports', e)); import('./game/lore.js').then((m) => m.startLore(G)).catch((e) => console.warn('lore', e));   // world sport, the Olympics, the networks, and the living lore
+  import('./game/worldsports.js').then((m) => m.startWorldSports(G)).catch((e) => console.warn('worldsports', e)); import('./game/attendance.js').then((m) => m.initAttendance(G)).catch((e) => console.warn('attendance', e)); import('./game/lore.js').then((m) => m.startLore(G)).catch((e) => console.warn('lore', e));   // world sport, the Olympics, the networks, and the living lore
   import('./game/gossip.js').then((m) => m.startGossip(G)).catch((e) => console.warn('gossip', e));   // ambient NPC-to-NPC talk and organic gossip
   if (city.college) import('./game/college.js').then((m) => m.init(G, { ...city.college, clock: city.collegeClock || [], course: city.collegeCourse })).catch((e) => console.warn(e));
   cast.live = (n, why, fb) => { const LT = G.livetalk; if (!LT?.up || LT.busy) return Promise.resolve(fb); return LT.line(n, `${G.seed.you.name} (${G.address}) is walking past you. Say one short sentence to them, as you would in passing, in your own voice: about what is on your mind, the day, or them.`, fb, null, 8000, 45).then((r) => r.text); };
