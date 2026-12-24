@@ -8,6 +8,7 @@
 import { fiscFor } from './fiscal.js';
 import { clamp } from '../util.js';
 import { REALMS } from './state.js';
+import { enliven } from './corpus.js';
 
 const fmtF = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 const pick = (r, a) => a[Math.floor(r() * a.length)];
@@ -305,6 +306,10 @@ export function draftBill(C, r, opt = {}) {
   if (F) { b.fisc = F; b.fiscFrom = Object.fromEntries(Object.keys(F).map((k) => [k, C.s.eco?.[k] ?? 0])); }
   const gov = { ...(K.gov || {}) }; if (F) for (const k of Object.keys(F)) delete gov[k];
   (C.s.billFx ||= {})[b.title] = { fx: K.fx, gov, does: K.does, fisc: F || null };
+  // the living corpus: a title and sections never written before, tied to the law already made
+  const t0 = b.title, fx0 = C.s.billFx[t0];
+  try { enliven(C, b, r, opt); } catch (e) { console.warn('corpus', e); }
+  if (fx0 && t0 !== b.title) { delete C.s.billFx[t0]; C.s.billFx[b.title] = fx0; }
   return b;
 }
 

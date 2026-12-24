@@ -92,6 +92,12 @@ function committeeBeats(G, people, k) {
   const B = [];
   B.push(['chair', b.oversight ? `${CT} will come to order. This is an oversight hearing on ${SIT.c.field}. The witness${W ? ', ' + wN + ',' : ''} is under oath.` : `${CT} will come to order. We continue the hearing on the ${b.title}. The witness${W ? ', ' + wN + ',' : ''} is still under oath.`]);
   B.push(['witness', `Thank you, Chair. The ${b.title} does ${['nothing', 'one thing', 'two things', 'three things', 'four things', 'five things', 'six things'][cl.length] || cl.length + ' things'}. ${cl[0] ? cap(cl[0]) + '. ' : ''}${cl[1] ? cap(cl[1]) + '. ' : ''}The department\u2019s estimate of the cost is ${b.cost ?? 'in my written statement'}.`]);
+  // the living corpus: members take up the numbered sections, and the earlier act this bill amends, repeals or extends
+  try { const cb = b.oversight ? [] : CORPUS.debateLines(G, b, r); const mem0 = mem[0], mem1 = mem[1] || mem[0];
+    if (cb.length) B.push(['chair', 'The Chair recognizes ' + where(mem0) + ' for five minutes.'], ['m0', cb[0]]);
+    if (cb.length > 1) B.push([mem1 ? 'm1' : 'm0', cb[cb.length - 1]]);
+    if (cb.length > 3) B.push(['m0', cb[2]]);
+  } catch (e) { console.warn('corpus debate', e); }
   // the interests: a witness for the bill and one against it, at the witness table
   const iw = b.oversight ? [] : ['iw0', 'iw1'].filter((x) => people[x]?.[0]?._iw);
   if (iw.length) {
@@ -133,6 +139,7 @@ function debateBeats(G, people, k, house) {
   const mem = people.member || [], parties = G.seed.parties || {};
   const favour = (n) => { const p = n?.p?.party || 'IND', l = fit(p, b.pos || {}) + (p === b.party ? 0.3 : 0) + (rng('fv' + (n?.p?.id ?? 0) + b.id)() - 0.5) * 0.5; return l > 0; };
   const B = [];
+  try { const cb = CORPUS.debateLines(G, b, r).slice(0, 3); cb.forEach((t, j) => { B.push(['chair', chairT + ' recognizes ' + title(mem[j % Math.max(1, mem.length)]) + '.'], ['m' + (j % Math.max(1, mem.length)), t]); }); } catch (e) { console.warn('corpus debate', e); }
   if (k === 0) B.push(['chair', house ? `The House will be in order. The Clerk will report the title of the bill.` : `The Senate will come to order. The clerk will report.`]);
   B.push(['clerk', `${house ? 'A bill' : 'Calendar number ' + (b.id || 1) + ', a bill'} to provide for ${lc(cl[0] || b.domain || 'the matter before us')}, and for other purposes: the ${b.title}.`]);
   for (let i = 0; i < Math.min(4, Math.max(2, mem.length)); i++) {
