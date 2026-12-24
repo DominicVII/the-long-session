@@ -1,6 +1,7 @@
 // The capital around the Capitol, the road out, and Esopus.
 import * as THREE from 'three';
 import { furnishCannon, furnishResidence } from './furnish.js';
+import { buildCannonFloor } from './cannonwing.js';
 import { G, signTexture, partyFlagTexture } from './furniture.js';
 import { girandole } from './palace.js';
 import { weather } from './materials.js';
@@ -395,22 +396,9 @@ export function buildCity(B, M, seed = null) {
     B.spot({ kind: 'elevator', x: 1, y: 1.2, z: 156, r: 2.2, room: 'cannon', label: 'Take the lift to the fourth floor', to: 4 });
     B.light(-10, 4.6, 150, 0xffe6c4, 20, 14, 'cannon');
     B.room('cannon', 'Cannon Building', 'Lobby', X0, Z0, X1, 158, 0, 5.2);
-    // fourth floor: corridor + Office 416
+    // fourth floor: redone as two-room office suites, briefing rooms and a wide marble corridor (cannonwing.js)
     const F = 13.5;
-    B.roomShell(X0 + 0.8, 146, X1 - 0.8, 152, F, 3.6, 'plaster', { s: [D(-2, 1.4, 2.6)] }, { floor: 'carpetGreen', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
-    B.box(-1, F, 151.4, 3.6, F + 3, 151.6, 'brass', { collide: false });
-    B.spot({ kind: 'elevator', x: 1, y: F + 1.2, z: 148, r: 2.2, room: 'cannon4', label: 'Take the lift down to the lobby', to: 0 });
-    const sg = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.3), new THREE.MeshStandardMaterial({ map: signTexture(['416', 'Office of the Member'], { w: 256, h: 128, size: 60 }) }));
-    sg.position.set(-3.4, F + 2.1, 151.5); sg.rotation.y = Math.PI; B.extra.push(sg);
-    B.room('cannon4', 'Cannon Building, fourth floor', 'Corridor', X0, 146, X1, 152, F - 0.5, F + 3.8);
-    B.roomShell(-10, 152, 8, 166, F, 3.6, 'plasterSage', { n: [D(-2, 1.4, 2.6)] }, { floor: 'woodFloor', ceiling: 'ceiling', wainscot: 'panel', cornice: 'white', trim: 'woodDark' });
-    B.box(-7, F + 0.76, 160, -2, F + 0.84, 162, 'woodDark', { collide: false }); P.addBox(-7, F, 160, -2, F + 0.84, 162, 'desk');
-    B.instance('chair', G.chair, 'leather', -4.5, F, 163, Math.PI);
-    B.instance('shelf', G.shelf, 'woodDark', 5, F, 165.4, Math.PI); B.instance('books', G.books, 'fabricBlue', 5, F, 165.4, Math.PI);
-    for (const x of [-6, 0, 6]) B.box(x - 1, F + 1, 165.58, x + 1, F + 3, 165.62, 'window', { collide: false, cast: false });
-    B.spot({ kind: 'pantry', x: 6.5, y: F + 1, z: 154, r: 2, room: 'office', label: 'The pantry shelf' });
-    B.light(-1, F + 3.3, 159, 0xffe0b8, 16, 10, 'office');
-    B.room('office', 'Office 416', 'Cannon Building — your old suite', -10, 152, 8, 166, F - 0.5, F + 3.8, { reverb: 0.15, surface: 'wood' });
+    try { out.cannonFloor = buildCannonFloor(B, F); } catch (e) { console.warn('cannon floor', e); }
     try { furnishCannon(B, F, signTexture); } catch (e) { console.warn('furnish cannon', e); }
     out.cannon = { lobby: { x: 1, y: 0.15, z: 154.5 }, floor4: { x: 1, y: F, z: 149 } };
     B.node('canD', -10, 0.15, 140); B.node('canL', -10, 0.15, 150); B.link('canD', 'canL');
@@ -494,18 +482,6 @@ export function buildCity(B, M, seed = null) {
       } else if (kind === 'market' || kind === 'grocer' || kind === 'wharf' || kind === 'chandlery' || kind === 'iron') {
         counter(2.2); shelves(); for (let u = ix0 + 1; u < ix1 - 2; u += 3.4) crates(u, 6 + ((u | 0) % 2) * 3, 3 + ((u | 0) % 2));
         if (kind === 'wharf' || kind === 'market' || kind === 'grocer') { sacks(ix1 - 2.2, 4, 6); sacks(ix1 - 2.2, 9, 4); }
-        // the Grain Exchange: a sample table down the middle with its bowls of grain, the weighbridge plate and its beam by
-        // the back, and the day's prices chalked on the back wall (the board is hung and painted by the game each morning)
-        if (kind === 'wharf') {
-          const tz = Math.min(dp - 3.4, 7.2), [za, zb] = [Z(tz - 0.5), Z(tz + 0.5)].sort((q, r2) => q - r2), t0 = mid - 2.6, t1 = mid + 1.2;
-          B.box(t0, 0.95, za, t1, 1.0, zb, 'woodDark'); for (const [u, q] of [[t0 + 0.1, za + 0.1], [t1 - 0.1, za + 0.1], [t0 + 0.1, zb - 0.1], [t1 - 0.1, zb - 0.1]]) B.box(u - 0.04, 0.15, q - 0.04, u + 0.04, 0.95, q + 0.04, 'woodDark', { collide: false });
-          P.addBox(t0, 0.15, za, t1, 1.0, zb, 'desk');
-          for (let k = 0; k < 6; k++) { const g = new THREE.CylinderGeometry(0.15, 0.1, 0.08, 14); g.translate(t0 + 0.45 + (k % 3) * 1.2, 1.04, (za + zb) / 2 + (k < 3 ? -0.22 : 0.22)); B.addGeo(g, 'woodDark');
-            const h = new THREE.SphereGeometry(0.13, 12, 5, 0, Math.PI * 2, 0, 1.2); h.scale(1, 0.34, 1); h.translate(t0 + 0.45 + (k % 3) * 1.2, 1.065, (za + zb) / 2 + (k < 3 ? -0.22 : 0.22)); B.addGeo(h, 'burlap'); }
-          const [wa, wb] = [Z(dp - 2.6), Z(dp - 1.0)].sort((q, r2) => q - r2); B.box(ix0 + 0.8, 0.15, wa, ix0 + 2.6, 0.22, wb, 'iron', { collide: false });
-          { const g = new THREE.BoxGeometry(0.1, 1.5, 0.1); g.translate(ix0 + 0.55, 0.9, (wa + wb) / 2); B.addGeo(g, 'brass'); const b2 = new THREE.BoxGeometry(1.1, 0.05, 0.05); b2.translate(ix0 + 1.0, 1.63, (wa + wb) / 2); B.addGeo(b2, 'brass'); }
-          (B.places ||= { shops: [], homes: [] }).boards = [...(B.places.boards || []), { x: mid + (w > 12 ? 1.5 : 0.8), y: 3.4, z: Z(dp - 0.08), ry: dir > 0 ? Math.PI : 0, w: Math.min(3.2, w * 0.36), key: 'shop:' + key }];
-        }
         if (kind === 'chandlery') for (let i = 0; i < 5; i++) { const g = new THREE.CylinderGeometry(0.3, 0.3, 0.25, 14); g.translate(ix1 - 1.2, 0.3 + i * 0.26, Z(5)); B.addGeo(g, 'burlap'); }
       } else if (kind === 'cafe' || kind === 'bakery' || kind === 'hotel') {
         counter(dp - 4, ix0 + 0.6, ix1 - 0.6); tables(kind === 'hotel' ? 0 : 6); frame(mid);
@@ -745,22 +721,6 @@ export function buildCity(B, M, seed = null) {
     out.parking.push({ x: 935, z: 3.2, yaw: Math.PI / 2 }, { x: 1040, z: -3.2, yaw: -Math.PI / 2 });
   }
 
-  // posted limits where the law changes: leaving the Capitol gates (80 on the avenue), coming back to them (30), and
-  // either side of the Esopus town line (50 in the town, 80 out of it). A white disc in a red ring on a grey post,
-  // facing the drivers it is meant for (traffic keeps right)
-  { const disc = {}, plate = (n) => disc[n] ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
-      x.fillStyle = '#c8241c'; x.beginPath(); x.arc(128, 128, 124, 0, 7); x.fill(); x.fillStyle = '#f6f3ea'; x.beginPath(); x.arc(128, 128, 96, 0, 7); x.fill();
-      x.fillStyle = '#141414'; x.font = '700 112px Arial, Helvetica, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(n), 128, 136);
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, transparent: true, alphaTest: 0.5 }); })();
-    const post = (x, z, n, ry) => {
-      const pg = new THREE.CylinderGeometry(0.05, 0.05, 2.6, 8); pg.translate(x, 1.3, z); B.addGeo(pg, 'iron'); P.addCyl?.(x, z, 0.08, 0, 2.6, 'post');
-      const d = new THREE.Mesh(new THREE.CircleGeometry(0.42, 28), plate(n)); d.position.set(x, 2.35, z); d.rotation.y = ry; d.userData.zone = 'out'; B.extra.push(d);
-      const bk = new THREE.Mesh(new THREE.CircleGeometry(0.43, 28), M.iron); bk.position.set(x - Math.sin(ry) * 0.01, 2.35, z - Math.cos(ry) * 0.01); bk.rotation.y = ry + Math.PI; bk.userData.zone = 'out'; B.extra.push(bk);
-    };
-    post(RX1 + 8, 8.6, 80, -Math.PI / 2); post(RX1 + 18, -8.6, 30, Math.PI / 2);
-    post(884, 8.6, 50, -Math.PI / 2); post(872, -8.6, 80, Math.PI / 2);
-    for (const [x, z, ry] of [[RX0 + 20, RZ1 - 13.5, 0], [RX1 - 20, RZ0 + 13.5, Math.PI], [RX0 + 13.5, RZ0 + 20, -Math.PI / 2], [RX1 - 13.5, RZ1 - 20, Math.PI / 2]]) post(x, z, 30, ry);
-  }
   // street lights along the avenue
   for (let x = 176; x < 330; x += 24) { lamp(x, -8.5); lamp(x + 12, 8.5); }
   for (let x = RX0 + 10; x < RX1 - 10; x += 26) { lamp(x, RZ0 + 14); lamp(x, RZ1 - 14); }

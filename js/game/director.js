@@ -188,6 +188,8 @@ export class Director {
       case 'bed': return SC.bedScene(G);
       case 'wardrobe': return import('../ui/dresser.js').then((m) => m.openDresser(G, 'home')).then((r) => { if (r) G.ui.toast(r); });
       case 'elevator': return SC.liftScene(G, sp);
+      case 'sovstair': return import('./officestaff.js').then((m) => m.stairScene(G, sp));
+      case 'sovdesk': return import('./officestaff.js').then((m) => m.studyDeskScene(G));
       case 'passer': return import('./streetlife.js').then((m) => m.passerScene(G, sp));
       case 'event': return import('./streetlife.js').then((m) => m.eventScene(G, sp));
       case 'tshop': return import('../world/shopinterior.js').then((m) => m.enterShop(G, sp));
