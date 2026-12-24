@@ -17,6 +17,25 @@ const PREF = ['qwen3:8b', 'qwen3:4b', 'qwen2.5:7b', 'qwen2.5:3b', 'llama3.2:3b',
 const relWord = (a) => (a >= 60 ? 'warm, an ally' : a >= 20 ? 'friendly' : a > -20 ? 'neutral' : a > -60 ? 'cool' : 'hostile');
 const cut = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) : s; };
 
+// The Vox thread as it stands, for a live reply: the post itself, word for word, then every reply before this one in
+// order, each with who wrote it and whom it answered. The reply being written (the last one pushed) is left out.
+export function voxThread(G, v, { skipLast = true, max = 12 } = {}) {
+  const you = G.seed?.you?.name || 'You';
+  const nameOf = (id) => (id === 0 || id == null ? null : G.career?.person?.(id)?.name || 'Someone');
+  const author = v.mine ? you : (G.minds?.postBy?.(v)?.name || nameOf(v.by) || 'Someone');
+  const lines = [{ who: author, t: String(v.t || ''), post: true, mine: !!v.mine }];
+  const reps = (v.replies || []).slice(0, skipLast && v.replies?.length ? -1 : undefined);
+  for (const q of reps) {
+    const who = q.mine || q.by === 0 ? you : nameOf(q.by) || 'Someone';
+    const to = q.to != null ? (q.to === 0 ? you : nameOf(q.to)) : null;
+    lines.push({ who, t: String(q.t || ''), mine: !!(q.mine || q.by === 0), to });
+  }
+  const kept = [lines[0], ...lines.slice(1).slice(-max)];
+  const text = kept.map((x, i) => `${i === 0 ? 'POST by ' : ''}${x.who}${x.to ? ` (answering ${x.to})` : ''}: ${x.t}`).join('\n');
+  const last = kept[kept.length - 1], lastYours = [...kept].reverse().find((x) => x.mine) || null;
+  return { lines: kept, text, author, last, lastYours };
+}
+
 export class LiveTalk {
   constructor(G) {
     this.G = G; this.up = null; this.why = ''; this.models = []; this.at = 0; this.downUntil = 0; this.refused = 0; this.busy = false; this.base = null;

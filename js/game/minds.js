@@ -3,6 +3,7 @@
 // their own hour and their own life, and on you only when you speak to them. On top of the net each person
 // keeps thoughts and experiences, invents concepts that can spread and become real, works the building for
 // their own ends, and says so on Vox. Nobody speaks as a hive.
+import { voxThread } from './livetalk.js';
 import { clamp, rng, hashStr, lastName, bus } from '../util.js';
 import { fit } from './state.js';
 
@@ -194,8 +195,8 @@ export class Minds {
     const LT = this.G.livetalk;
     if (LT?.up && !LT.busy) {   // live talk through Vox: whenever the model is there and free, the answer is written live
       try {
-        const thread = [v.mine ? `${this.G.seed.you.name}: ${v.t}` : `${this.postBy(v)?.name || 'Someone'}: ${v.t}`, ...v.replies.slice(-5, -1).map((q) => `${q.by === 0 ? this.G.seed.you.name : this.G.career.person(q.by)?.name || 'Someone'}: ${q.t}`)].join('\n');
-        LT.busy = true; const t = await LT.chat([{ role: 'system', content: LT.system({ p, id: p.id, name: p.name, role: p.role }, { vox: { to: toYou ? null : (v.replies.length > 1 ? v.replies[v.replies.length - 2] : null), author: v.mine ? null : this.postBy(v)?.name, toYou } }) }, { role: 'user', content: `The thread so far:\n${thread}\nWrite your reply.` }], { max: 70, ms: 25000 });
+        const TH = voxThread(this.G, v), thread = TH.text;   // the post and every earlier reply, word for word
+        LT.busy = true; const t = await LT.chat([{ role: 'system', content: LT.system({ p, id: p.id, name: p.name, role: p.role }, { vox: { to: toYou ? null : (v.replies.length > 1 ? v.replies[v.replies.length - 2] : null), author: v.mine ? null : this.postBy(v)?.name, toYou } }) }, { role: 'user', content: `The thread so far, exactly as written:\n${thread}\n\nWrite your reply to ${TH.lastYours && (toYou || TH.last?.mine) ? `${this.G.seed.you.name}, whose last words here were: "${TH.lastYours.t}"` : `${TH.last?.who || 'the last speaker'}, who wrote: "${TH.last?.t || v.t}"`}. Answer what was actually said there; do not change the subject.` }], { max: 70, ms: 25000 });
         if (t) { r.t = t.replace(/^["\u201c]|["\u201d]$/g, '').slice(0, 280); r.live = true; bus.emit('vox', v); }
       } catch (e) { /* the template stands */ } finally { LT.busy = false; }
     }
