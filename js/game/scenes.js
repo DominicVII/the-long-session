@@ -82,7 +82,7 @@ export async function deskScene(G) {
   player.stand(); unshot(G);
 }
 
-function actSheet(G, a) {
+export function actSheet(G, a) {
   const { career: C } = G, s = C.s, you = G.seed.you;
   const need = Math.ceil((a.house[0] + a.house[1]) * 2 / 3);
   return G.ui.sheet((doc, done) => {

@@ -54,22 +54,42 @@ const DEFAULT_OPTS = { cable: ['Acknowledge it', 'Pass it to the Foreign advisor
 
 export class Phone {
   constructor(G) {
-    this.G = G; this.el = $('#phone'); import('../game/billstage.js').then((m) => { this.BS = m; }); import('../game/letters.js').then((m) => { this.L = m; bus.on('newday', () => setTimeout(() => { try { m.deliver(G); } catch (e) { } }, 50)); try { m.deliver(G); } catch (e) { } }); this.isOpen = false; this.notes = []; this.app = null; this.stack = []; this._lgT = 0; bus.on('league', () => { if (!this.isOpen || (this.app !== 'league' && this.app !== 'bets')) return; const now = performance.now(); if (now - this._lgT < 800) return; this._lgT = now; this.render(); });
+    this.G = G; this.el = $('#phone'); import('../game/billstage.js').then((m) => { this.BS = m; }); import('../game/letters.js').then((m) => { this.L = m; bus.on('newday', () => setTimeout(() => { try { m.deliver(G); } catch (e) { } }, 50)); try { m.deliver(G); } catch (e) { } }); this.isOpen = false; this.notes = []; this.app = null; this.stack = []; this._lgT = 0; bus.on('league', () => { if (!this.isOpen || (this.app !== 'league' && this.app !== 'bets')) return; const now = performance.now(); if (now - this._lgT < 800) return; this._lgT = now; if (this._busyControl()) { this._deferredRender = true; return; } this.render(); });
     window.addEventListener('keydown', (e) => {
       if (!this.isOpen) return;
-      const a = document.activeElement; if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) return;
+      const a = document.activeElement; if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) return;
       if (e.code === 'Tab' || e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); e.stopPropagation(); this.close(); }
       else if (e.code === 'Backspace' && this.app) { e.preventDefault(); this.back(); }
     }, true);
-    bus.on('wire', () => { if (this.isOpen && this.app === 'wire') this.render(); });
-    bus.on('vox', () => { if (!this.isOpen || this.app !== 'vox' || ['TEXTAREA', 'INPUT'].includes(document.activeElement?.tagName) || this._voxPend) return; this._voxPend = setTimeout(() => { this._voxPend = null; if (this.isOpen && this.app === 'vox' && !['TEXTAREA', 'INPUT'].includes(document.activeElement?.tagName)) { const sc = this.el.querySelector('.body')?.scrollTop || 0; this.render(); const bd = this.el.querySelector('.body'); if (bd) bd.scrollTop = sc; } }, 1500); });
+    bus.on('wire', () => { if (this.isOpen && this.app === 'wire') { if (this._busyControl()) { this._deferredRender = true; return; } this.render(); } });
+    bus.on('vox', () => { if (!this.isOpen || this.app !== 'vox' || ['TEXTAREA', 'INPUT', 'SELECT'].includes(document.activeElement?.tagName) || this._selOpen || this._voxPend) return; this._voxPend = setTimeout(() => { this._voxPend = null; if (this.isOpen && this.app === 'vox' && this._busyControl()) { this._deferredRender = true; return; } if (this.isOpen && this.app === 'vox' && !['TEXTAREA', 'INPUT', 'SELECT'].includes(document.activeElement?.tagName)) { const sc = this.el.querySelector('.body')?.scrollTop || 0; this.render(); const bd = this.el.querySelector('.body'); if (bd) bd.scrollTop = sc; } }, 1500); });
+    // JAP-58: keep open <select> dropdowns ("drop bars") open: background refreshes wait until the control is done
+    this._selOpen = false; this._deferredRender = false;
+    const onSel = (e) => { const t = e.target; if (t && t.closest && t.closest('select')) { this._selOpen = true; clearTimeout(this._selT); this._selT = setTimeout(() => { this._selOpen = false; this._flushDeferred(); }, 15000); } e.stopPropagation(); };
+    this.el.addEventListener('pointerdown', onSel);
+    this.el.addEventListener('mousedown', onSel);
+    this.el.addEventListener('click', (e) => e.stopPropagation());
+    const done = (e) => { if (e.target && e.target.tagName === 'SELECT') { clearTimeout(this._selT); setTimeout(() => { this._selOpen = false; this._flushDeferred(); }, 50); } };
+    this.el.addEventListener('change', done, true);
+    this.el.addEventListener('blur', done, true);
+  }
+  // true while a dropdown, text field or text area in the phone is in use
+  _busyControl() {
+    if (this._selOpen) return true;
+    const a = document.activeElement;
+    return !!a && ['SELECT', 'INPUT', 'TEXTAREA'].includes(a.tagName) && !!this.el && this.el.contains(a);
+  }
+  _flushDeferred() {
+    if (!this._deferredRender || this._busyControl()) return;
+    this._deferredRender = false;
+    if (this.isOpen) { const sc = this.el.querySelector('.body')?.scrollTop || 0; try { this.render(); } catch (e) { console.warn('phone deferred render', e); } const bd = this.el.querySelector('.body'); if (bd) bd.scrollTop = sc; }
   }
   get C() { return this.G.career; }
   push(n) {
     const m = ((this.G.clock.minute % 1440) + 1440) % 1440;
     this.notes.unshift({ from: n.from || '', text: n.text || '', at: fmtTime(m), day: this.G.clock.day });
     if (this.notes.length > 40) this.notes.length = 40;
-    if (this.isOpen && !this.app) this.render();
+    if (this.isOpen && !this.app) { if (this._busyControl()) { this._deferredRender = true; } else this.render(); }
   }
   open(app = null) {
     const ui = this.G.ui;
@@ -450,7 +470,8 @@ export class Phone {
     hdr.querySelector('button').onclick = () => paint();
     paint();
     this._lgTimer = setInterval(() => {
-      if (!document.body.contains(host) || !this.open || this.app !== 'league') { clearInterval(this._lgTimer); this._lgTimer = null; return; }
+      if (!document.body.contains(host) || !this.isOpen || this.app !== 'league') { clearInterval(this._lgTimer); this._lgTimer = null; return; }
+      if (this._busyControl()) { this._deferredRender = true; return; }
       paint();
     }, 2000);
   }
@@ -578,10 +599,10 @@ export class Phone {
       ['Ride home to the Residence', 'the Residence', { x: 229, y: 0.15, z: -12.5, yaw: Math.PI }, G.city.carHome],
       ['Ride to the Cannon Building', 'the Cannon Building', { x: 1, y: 0.15, z: 137.5, yaw: 0 }, { x: 14, y: 0.2, z: 130.5, yaw: Math.PI / 2 }],
       ['Ride to the Military Academy', 'the Military College gate', { x: 615, y: 0.15, z: -51.5, yaw: Math.PI }, { x: 618.2, y: 0.2, z: -44.0, yaw: Math.PI }],
-      ['Ride straight to the Commander-in-Chief\u2019s Office', 'the Commander-in-Chief\u2019s Office (Military College)', { x: 652.6, y: 0.15, z: -151, yaw: Math.PI }, { x: 618.2, y: 0.2, z: -44.0, yaw: Math.PI }, 'co:officeDoor'],
+      ['Ride straight to the Commander-in-Chief\u2019s Office', 'the Commander-in-Chief\u2019s Office (Military College)', { x: G.city.collegeOfficeEntry?.x ?? 672.4, y: 0.15, z: G.city.collegeOfficeEntry?.z ?? -146.6, yaw: Math.PI }, { x: 674.8, y: 0.2, z: -138.6, yaw: Math.PI }],
       ...(G.city?.naval?.gate ? [
         ['Ride to the Naval Academy', 'the Naval Academy gate', { x: G.city.naval.gate.x, y: 0.15, z: G.city.naval.gate.z + 6, yaw: Math.PI }, { x: G.city.naval.gate.x + 3.2, y: 0.2, z: G.city.naval.gate.z + 12, yaw: Math.PI }],
-        ['Ride straight to the Supreme Admiral\u2019s Office', 'the Supreme Admiral\u2019s Office (Naval Academy)', { x: G.city.navalOfficeDoor?.x ?? G.city.naval.gate.x, y: 0.15, z: G.city.navalOfficeDoor?.z ?? (G.city.naval.gate.z - 60), yaw: Math.PI }, { x: G.city.naval.gate.x + 3.2, y: 0.2, z: G.city.naval.gate.z + 12, yaw: Math.PI }, 'no:door'],
+        ['Ride straight to the Supreme Admiral\u2019s Office', 'the Supreme Admiral\u2019s Office (Naval Academy)', { x: G.city.navalOfficeDoor?.x ?? 780.0, y: 0.15, z: G.city.navalOfficeDoor?.z ?? -158.6, yaw: Math.PI }, { x: G.city.naval.gate.x + 3.2, y: 0.2, z: G.city.naval.gate.z + 12, yaw: Math.PI }],
       ] : []),
       ...(G.city?.stadium?.gate ? [['Ride to the Pong Stadium', 'Kings Bend Ground (Pong Stadium)', { x: G.city.stadium.gate.x + 1.5, y: 0.15, z: G.city.stadium.gate.z, yaw: Math.PI / 2 }, { x: G.city.stadium.gate.x + 4.5, y: 0.2, z: G.city.stadium.gate.z, yaw: Math.PI / 2 }]] : []),
     ];

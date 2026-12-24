@@ -2,7 +2,7 @@
 // Collegiate Stadium of the Military College. Started from game/college.js init.
 import * as THREE from 'three';
 import { Builder } from '../world/kit.js';
-import { SUITE, OFFICE, HALLS, STAD, buildSuite } from '../world/collegeoffice.js';
+import { SUITE, OFFICE, HALLS, STAD, buildSuite, CMD, CMD_HALLS, paintCommandNation } from '../world/collegeoffice.js';
 import { uniformLook, seriesLine } from './academies.js';
 import { rng, hashStr, sleep, dateOf, bus } from '../util.js';
 
@@ -91,8 +91,8 @@ function paintAll(G) { for (const b of boardsOf(G)) paintScore(b.T, G, b.key); }
 
 async function useSpot(G, sp) {
   switch (sp.kind) {
-    case 'co:officeDoor': return enterSuite(G, 'office');
-    case 'co:hallsDoor': return enterSuite(G, 'halls');
+    // JAP-58: the Command Building is a real walk-in building; these only place you at its open front doors (no fade, no off-map suite)
+    case 'co:officeDoor': case 'co:hallsDoor': return enterSuite(G, 'office');
     case 'co:exit': return exitSuite(G);
     case 'co:desk': return deskScene(G);
     case 'co:war': return warScene(G);
@@ -104,23 +104,15 @@ async function useSpot(G, sp) {
 const suite = (G) => (SU ||= buildSuite(G, Builder));
 
 async function enterSuite(G, which) {
-  const S = suite(G);
-  await G.ui.fade(true, 380);
-  VISIT = { out: which === 'office' ? { x: 652.6, y: 0.1, z: -151 } : { x: 577.4, y: 0.1, z: -151 }, which };
-  coOf(G).visits++;
-  const to = which === 'office' ? S.entry : S.hallsEntry;
+  // JAP-58: no teleport into an off-map suite and no fade: stand just inside the Command Building's open front doors
+  const to = CMD.entry;
   G.teleport(to.x, to.y, to.z, to.yaw);
   spawnSuitePeople(G);
   paintHallBoards(G);
-  await sleep(250); await G.ui.fade(false, 450);
-  G.ui.toast(which === 'office' ? "The Commander-in-Chief's Office at the Military College. The imperial desk stands at the far end; the School Halls are through the vestibule." : "The School Halls of the Military College. Strategy Hall and Engineering & Artillery Hall to the left, Constitutional & History Hall and the senior Strategy class to the right. The Commander-in-Chief's Office is at the end of the corridor.", 7000);
+  G.ui.toast("The Command Building of the Military College. The School Halls line the corridor; the Commander-in-Chief's Office is through the vestibule at the north end. Walk out through any of the signed EXIT doors.", 7000);
 }
 async function exitSuite(G) {
-  await G.ui.fade(true, 350);
-  const o = VISIT?.out || { x: 652.6, y: 0.1, z: -151 }; VISIT = null;
-  despawnSuitePeople(G);
-  G.teleport(o.x, o.y, o.z, o.x > 615 ? Math.PI / 2 : -Math.PI / 2);
-  await sleep(200); await G.ui.fade(false, 400);
+  G.teleport(CMD.front.x, 0.1, CMD.front.z, 0);
 }
 
 // ------------------------------------------------------------------ Sovereign duties at the imperial desk: the Capitol desk's own business, no penalty
@@ -138,8 +130,12 @@ async function deskScene(G) {
       const col = el('div'); col.style.cssText = 'display:flex;flex-direction:column;gap:8px;margin-top:14px';
       const row = (t, sub, k, primary) => { const b = el('button', 'btn' + (primary ? ' primary' : ''), t); b.type = 'button'; b.style.textAlign = 'left'; b.append(el('div', 'note', sub)); b.onclick = () => done(k); col.append(b); };
       if (s.desk.length) row('Read and sign or veto: ' + s.desk[0].title, 'The text, the votes it passed by, and what each choice does.', 'sign', true);
+      // JAP-58: bill signing at the Commander-in-Chief's Desk, the same signing desk as the Capitol Executive Wing
+      row('Sign pending bills · Review & sign legislation', s.desk.length ? (s.desk.length + (s.desk.length > 1 ? ' acts' : ' act') + ' passed by the chambers wait for your signature or veto: ' + s.desk.map((a) => a.title).slice(0, 3).join('; ')) : 'Nothing waits on your signature right now. Open the signing desk to see the bills before the chambers.', 'signbills', false);
       row('The business of the office', 'Your cabinet and its nominations, the High Court, clemency, a treaty, a call to a foreign capital, your party called in.', 'exec', !s.desk.length);
       row('Decrees, orders and war', 'Executive orders, a request for war, the report on the state of the Union.', 'orders');
+      row('Convene a Cabinet Meeting', 'Gather your cabinet, the same meeting as in the Capitol Cabinet Room.', 'cabinetmeet');
+      row('Hold a Press Briefing', 'Take questions from the press corps.', 'pressbrief');
       row('Cabinet cables', 'The direct lines to the cabinet and the realms.', 'cables');
       row('War-room orders', 'The situation table: the realms, and what can be ordered.', 'war');
       row('The ceremonies of state', 'The State of the Union, the State Balls and the Military Parades.', 'ceremonies');
@@ -151,9 +147,12 @@ async function deskScene(G) {
     });
     if (!pick || pick === 'stand') return;
     try {
-      if (pick === 'sign') { const SC = await import('./scenes.js'); while (s.desk.length) { const r = await SC.actSheet(G, s.desk[0]); if (!r) break; } if (!s.desk.length) G.career.done?.('desk'); }
+      if (pick === 'signbills') { const SC = await import('./scenes.js'); if (s.desk.length) { while (s.desk.length) { const r = await SC.actSheet(G, s.desk[0]); if (!r) break; } if (!s.desk.length) G.career.done?.('desk'); } else { G.ui.toast('No act waits for your signature. The bills before the chambers are on the desk computer.', 4500); await SC.deskComputer(G, 'bills'); } }
+      else if (pick === 'sign') { const SC = await import('./scenes.js'); while (s.desk.length) { const r = await SC.actSheet(G, s.desk[0]); if (!r) break; } if (!s.desk.length) G.career.done?.('desk'); }
       else if (pick === 'exec') { const m = await import('./executive.js'); await m.execDesk(G); }
       else if (pick === 'orders') { const m = await import('./offices.js'); await m.officesSheet(G, 'mine'); }
+      else if (pick === 'cabinetmeet') { const SC = await import('./scenes.js'); await SC.cabinetScene(G, G.career.goal?.('cabinet')?.done ? { again: true } : {}); }
+      else if (pick === 'pressbrief') { const SC = await import('./scenes.js'); await SC.presserScene(G); }
       else if (pick === 'cables') { const m = await import('./sitroom.js'); await m.directLines(G); }
       else if (pick === 'war') { const m = await import('./sitroom.js'); await m.situationTable(G); }
       else if (pick === 'ceremonies') { const m = await import('./ceremonies.js'); await m.deskCeremonies(G); }
@@ -165,7 +164,8 @@ async function deskScene(G) {
 }
 async function warScene(G) {
   if (!isSovereign(G)) { G.ui.toast('The war-map table of the Commander-in-Chief. The duty officer: "Orders from this table are the ' + headT(G) + '\'s to give."', 5000); return; }
-  const m = await import('./sitroom.js'); await m.situationTable(G);
+  // the Strategy Hall war table opens the real-time Army War Table
+  const m = await import('../ui/warboard.js'); await m.openWarBoard(G, 'army');
 }
 async function boardScene(G, key) {
   const R = records(G);
@@ -184,8 +184,8 @@ function hourNow(G) { return (((G.clock.minute % 1440) + 1440) % 1440) / 60; }
 function inClass(G, key) { const dt = dateOf(G.career.s.day); if (dt.weekday === 'Sunday' || dt.holiday) return false; const h = Math.floor(hourNow(G)); if (h < 9 || h >= 16 || h === 12) return false; return dt.weekday !== 'Saturday' || h < 12; }
 
 function paintHallBoards(G) {
-  if (!SU) return; const dt = dateOf(G.career.s.day);
-  for (const Hh of HALLS) { const BD = SU.boards[Hh.key]; if (!BD) continue; const x = BD.cx;
+  const boards = SU?.boards || G.city?.collegeHallBoards; if (!boards) return; const dt = dateOf(G.career.s.day);
+  for (const Hh of CMD_HALLS) { const BD = boards[Hh.key]; if (!BD) continue; const x = BD.cx;
     x.fillStyle = '#1f2d26'; x.fillRect(0, 0, BD.w, BD.h); x.strokeStyle = '#6b4a2a'; x.lineWidth = 18; x.strokeRect(9, 9, BD.w - 18, BD.h - 18);
     x.fillStyle = '#f1efe4'; x.textAlign = 'left';
     HALL_LESSON[Hh.key].forEach((t, i) => { x.font = i ? '34px Georgia, serif' : '700 44px Georgia, serif'; x.fillText(t, 50, 80 + i * 76); });
@@ -195,8 +195,8 @@ function paintHallBoards(G) {
 function spawnSuitePeople(G) {
   despawnSuitePeople(G);
   const day = G.career.s.day;
-  HALLS.forEach((Hh, hi) => {
-    if (!inClass(G, Hh.key)) return;
+  CMD_HALLS.forEach((Hh, hi) => {
+    if (!Hh.seats || !inClass(G, Hh.key)) return;
     const tseed = 81000 + hi * 7, tfem = hi === 1, tn = nameOf(tseed, tfem);
     const f = Hh.front, t = G.cast.spawn({ id: 'co:instr' + hi, name: tn, title: 'Instructor, ' + Hh.name + ', the Military College', role: 'public', seed: tseed, look: uniformLook('college', tseed, tfem, { age: 0.4, officer: true }), party: 'IND', x: f.x, y: 0.25, z: f.z });
     t.college = 'instructor'; t.call = 'Major ' + tn.split(' ').slice(-1)[0]; t.doing = 'teaching'; t.script = { type: 'spot', key: 'co:instr' + hi, x: f.x, y: 0.25, z: f.z, yaw: f.yaw }; t.placeAt(t.script); PEOPLE.push(t);
@@ -205,7 +205,7 @@ function spawnSuitePeople(G) {
       const k = G.cast.spawn({ id: 'co:cadet' + hi + '_' + i, name: nm, title: 'A cadet of the Military College, in the ' + Hh.name, role: 'public', seed, look: uniformLook('college', seed, fem, {}), party: 'IND', x: seat.x, y: 0, z: seat.z });
       k.college = 'cadet'; k.call = 'Cadet ' + nm.split(' ').slice(-1)[0]; k.doing = 'in class'; k.script = { type: 'seat', key: k.id, seat }; k.placeAt(k.script); PEOPLE.push(k); });
   });
-  { const seed = 80555, nm = nameOf(seed, false), x = SUITE.x + 3.2, z = OFFICE.z1 - 3;
+  { const seed = 80555, nm = nameOf(seed, false), x = CMD.cx + 3.2, z = CMD.office.z1 - 3;
     const n = G.cast.spawn({ id: 'co:duty', name: nm, title: "Duty officer, the Commander-in-Chief's Office", role: 'public', seed, look: uniformLook('college', seed, false, { age: 0.35, officer: true }), party: 'IND', x, y: 0, z });
     n.college = 'duty'; n.call = 'Captain ' + nm.split(' ').slice(-1)[0]; n.doing = 'on duty'; n.script = { type: 'spot', key: 'co:duty', x, y: 0, z, yaw: -Math.PI / 2 }; n.placeAt(n.script); PEOPLE.push(n); }
 }
@@ -289,7 +289,12 @@ function tick(G, dt) {
     const d = Math.hypot(p.x - 615, p.z + 200);
     if (d < 300 && !OUTP) spawnOutside(G); else if (d > 360 && OUTP) despawnOutside(G);
     if (OUTP && !OUTP.match && Math.hypot(p.x - STAD.cx, p.z - STAD.cz) < 220) spawnMatch(G);
-    if (VISIT && Math.hypot(p.x - SUITE.x, p.z - SUITE.z) > 90) { VISIT = null; despawnSuitePeople(G); }
+    // JAP-58: the aides, instructors and cadets live in the real on-campus Command Building; they are there whenever you come near
+    const nearCmd = p.x > 630 && p.x < 712 && p.z > -222 && p.z < -124;
+    if (nearCmd && !VISIT) { VISIT = { out: CMD.front, which: 'campus' }; try { spawnSuitePeople(G); paintHallBoards(G); paintCommandNation(G.city, G.seed?.nation?.name || ''); } catch (e) { console.warn('command building people', e); } }
+    else if (!nearCmd && VISIT) { VISIT = null; despawnSuitePeople(G); }
+    // an old save left inside the former off-map suite is brought to the Command Building
+    if (Math.hypot(p.x - SUITE.x, p.z - SUITE.z) < 80) G.teleport(CMD.entry.x, 0.1, CMD.entry.z, CMD.entry.yaw);
     holdPeople([...PEOPLE, ...(OUTP ? OUTP.people : []), ...(OUTP?.match ? [...OUTP.match.people, ...OUTP.match.crowd] : [])]);
     if (--_boardT <= 0) { _boardT = 10; paintAll(G); if (!OUTP?.match) { const SB = stadBoardOf(G); if (SB) paintStad(SB, G, { sg: 0, sa: 0, setg: 0, seta: 0, gen: [], adm: [], line: 'Next fixture: Generals v Admirals' }); } }
   }

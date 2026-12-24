@@ -2,7 +2,7 @@
 // Whoever holds the Sovereign's office (the head of state) exercises Supreme Admiral authority here and outranks the
 // Commodore by default. No person is hardcoded: the office is checked, never a name.
 import { Builder } from '../world/kit.js';
-import { SUITE, VEST, DOOR, CHAIR, buildNavalSuite } from '../world/navaloffice.js';
+import { SUITE, VEST, DOOR, CHAIR, buildNavalSuite, ADM, paintAdmiraltyNation } from '../world/navaloffice.js';
 import { uniformLook, navalOf } from './academies.js';
 import { sleep, hashStr } from '../util.js';
 
@@ -35,27 +35,19 @@ const suite = (G) => (SU ||= buildNavalSuite(G, Builder));
 const OUT = () => ({ x: DOOR.porch - 2.2, y: 0.1, z: DOOR.z });
 
 async function enterOffice(G) {
-  const S = suite(G);
-  await G.ui.fade(true, 380);
-  VISIT = { out: OUT() };
-  noOf(G).visits++;
-  G.teleport(S.entry.x, S.entry.y, S.entry.z, S.entry.yaw);
+  // JAP-58: the Admiralty Building is a real walk-in building: just stand inside its open front doors (no fade, no off-map suite)
+  G.teleport(ADM.entry.x, ADM.entry.y, ADM.entry.z, ADM.entry.yaw);
   spawnPeople(G);
-  await sleep(250); await G.ui.fade(false, 450);
-  G.ui.toast("The Sovereign Supreme Admiral's Office at the Naval Academy. The Admiral's desk stands at the far end beneath the VII crest; the chart table is to the left.", 6000);
+  G.ui.toast("The Admiralty Building of the Naval Academy: the Sovereign Supreme Admiral's Office. The desk stands at the far end beneath the VII crest. Walk out through any of the signed EXIT doors.", 6000);
 }
 async function exitOffice(G) {
-  await G.ui.fade(true, 350);
-  const o = VISIT?.out || OUT(); VISIT = null;
-  despawnPeople(G);
   if (G.player.state === 'seat') G.player.stand();
-  G.teleport(o.x, o.y, o.z, -Math.PI / 2);
-  await sleep(200); await G.ui.fade(false, 400);
+  G.teleport(ADM.front.x, ADM.front.y, ADM.front.z, ADM.front.yaw);
 }
 
 function spawnPeople(G) {
   despawnPeople(G);
-  const seed = 91555, fem = hashStr('noflag') % 3 === 0, x = SUITE.x + 3.4, zz = VEST.z0 - 2.6;
+  const seed = 91555, fem = hashStr('noflag') % 3 === 0, x = ADM.cx + 3.4, zz = ADM.office.z1 - 2.6;
   try {
     const n = G.cast.spawn({ id: 'no:flag', name: flagName(seed, fem), title: "Flag lieutenant, the Supreme Admiral's Office, the Naval Academy", role: 'public', seed, look: uniformLook('naval', seed, fem, { age: 0.3, officer: true }), party: 'IND', x, y: 0, z: zz });
     n.college = 'naval'; n.call = 'Lieutenant ' + n.name.split(' ').slice(-1)[0]; n.doing = 'on duty'; n.script = { type: 'spot', key: 'no:flag', x, y: 0, z: zz, yaw: -Math.PI / 2 }; n.placeAt(n.script); PEOPLE.push(n);
@@ -69,13 +61,17 @@ function tick(G, dt) {
   if (!G.career?.s || !G.player) return;
   _chk -= dt; if (_chk > 0) return; _chk = 1.5;
   const p = G.player.body.pos;
-  if (VISIT && Math.hypot(p.x - SUITE.x, p.z - SUITE.z) > 90) { VISIT = null; despawnPeople(G); }
+  const nearAdm = p.x > 752 && p.x < 806 && p.z > -206 && p.z < -136;
+    if (nearAdm && !VISIT) { VISIT = { out: ADM.front }; try { spawnPeople(G); paintAdmiraltyNation(G.city, G.seed?.nation?.name || ''); } catch (e) { console.warn('admiralty people', e); } }
+    else if (!nearAdm && VISIT) { VISIT = null; despawnPeople(G); }
+    if (Math.hypot(p.x - SUITE.x, p.z - SUITE.z) < 80) G.teleport(ADM.entry.x, 0.1, ADM.entry.z, ADM.entry.yaw);
   for (const n of PEOPLE) { if (!n.cscript) n.cscript = n.script; if (n.cscript && (n.script !== n.cscript || n.state === 'gone')) { n.script = n.cscript; try { n.placeAt(n.cscript); } catch (e) { /* */ } } }
 }
 
 // ------------------------------------------------------------------ the Admiral's desk
+const seatNow = (G) => G.city?.admiralty?.chair || CHAIR;
 function sitAtDesk(G) {
-  try { if (!(G.player.state === 'seat' && G.player.seat === CHAIR)) { G.teleport(CHAIR.x, CHAIR.foot, CHAIR.z, CHAIR.yaw); G.player.sitOn(CHAIR); } } catch (e) { console.warn('naval office seat', e); }
+  try { if (!(G.player.state === 'seat' && G.player.seat === seatNow(G))) { const C = seatNow(G); G.teleport(C.x, C.foot, C.z, C.yaw); G.player.sitOn(C); } } catch (e) { console.warn('naval office seat', e); }
 }
 async function refuse(G, what) {
   const s = G.career.s;
@@ -106,27 +102,34 @@ async function deskScene(G) {
     const pick = await menu(G, "The Supreme Admiral's Desk \u00b7 the Naval Academy", 'The desk of the Sovereign Supreme Admiral, ' + HT + '.',
       'As ' + HT + ' you outrank ' + commodore(G) + ', Commodore of the Naval Academy, by right of office. Fleet orders, inspection and the business of the realm can all be done from this desk.',
       [
+        // JAP-58: bill signing at the Supreme Admiral's Desk, the same signing desk as the Capitol Executive Wing
+        ['Sign pending bills · Review & sign legislation', s.desk.length ? (s.desk.length + (s.desk.length > 1 ? ' acts' : ' act') + ' passed by the chambers wait for your signature or veto: ' + s.desk.map((a) => a.title).slice(0, 3).join('; ')) : 'Nothing waits on your signature right now. Open the signing desk to see the bills before the chambers.', 'signbills', !!s.desk.length],
         ['Fleet review and inspection orders', 'Order a fleet review on the basin, an inspection of the midshipmen, or a parade of the squadron.', 'fleet', true],
         ['The Commodore\u2019s briefing', 'The state of the Naval Academy and its roll, from ' + commodore(G) + '.', 'brief'],
         ['The Seven-Star Admiral dress uniform', 'Change at the regalia stand: Navy Dress with seven-star shoulder plates and the VII ribbon.', 'dress'],
         ['The business of the office', 'Your cabinet and its nominations, the High Court, clemency, treaties and your party.', 'exec'],
         ['Decrees, orders and war', 'Executive orders, a request for war, the report on the state of the Union.', 'orders'],
+        ['Convene a Cabinet Meeting', 'Gather your cabinet, the same meeting as in the Capitol Cabinet Room.', 'cabinetmeet'],
+        ['Hold a Press Briefing', 'Take questions from the press corps.', 'pressbrief'],
         ['Cabinet cables', 'The direct lines to the cabinet and the realms.', 'cables'],
         ['War-room orders', 'The situation table: the realms, and what can be ordered.', 'war'],
         ['Stand up', 'Back to the office.', 'stand'],
       ]);
     if (!pick || pick === 'stand') break;
     try {
-      if (pick === 'fleet') await chartScene(G, true);
+      if (pick === 'signbills') { const SC = await import('./scenes.js'); if (s.desk.length) { while (s.desk.length) { const r = await SC.actSheet(G, s.desk[0]); if (!r) break; } if (!s.desk.length) G.career.done?.('desk'); } else { G.ui.toast('No act waits for your signature. The bills before the chambers are on the desk computer.', 4500); await SC.deskComputer(G, 'bills'); } }
+      else if (pick === 'fleet') await chartScene(G, true);
       else if (pick === 'brief') await briefing(G);
       else if (pick === 'dress') await regaliaScene(G);
       else if (pick === 'exec') { const m = await import('./executive.js'); await m.execDesk(G); }
       else if (pick === 'orders') { const m = await import('./offices.js'); await m.officesSheet(G, 'mine'); }
+      else if (pick === 'cabinetmeet') { const SC = await import('./scenes.js'); await SC.cabinetScene(G, G.career.goal?.('cabinet')?.done ? { again: true } : {}); }
+      else if (pick === 'pressbrief') { const SC = await import('./scenes.js'); await SC.presserScene(G); }
       else if (pick === 'cables') { const m = await import('./sitroom.js'); await m.directLines(G); }
       else if (pick === 'war') { const m = await import('./sitroom.js'); await m.situationTable(G); }
     } catch (e) { console.warn('naval office desk', e); }
   }
-  if (G.player.state === 'seat' && G.player.seat === CHAIR) G.player.stand();
+  if (G.player.state === 'seat' && G.player.seat === seatNow(G)) G.player.stand();
 }
 
 const FLEET_ORDERS = [
@@ -143,8 +146,9 @@ async function chartScene(G, fromDesk = false) {
     const recent = c.orders.slice(0, 4).map((o) => 'Day ' + o.day + ': ' + o.order).join(' \u00b7 ');
     const pick = await menu(G, 'The nautical chart table \u00b7 the Naval Academy', 'Fleet review and inspection orders',
       'Sea routes are marked in red and blue, with the squadron\u2019s models on the chart. ' + (recent ? 'Recent orders: ' + recent : 'No orders have been given from this table yet.'),
-      [...FLEET_ORDERS.map(([t, sub, k]) => [t, sub, k]), ['Close', fromDesk ? 'Back to the desk.' : 'Back to the office.', 'close']]);
+      [['The Naval War Games Chart', 'Real-time fleet engagements: ships, gunnery, torpedoes, wind and sea, watched down to the sailors on deck.', 'warchart'], ...FLEET_ORDERS.map(([t, sub, k]) => [t, sub, k]), ['Close', fromDesk ? 'Back to the desk.' : 'Back to the office.', 'close']]);
     if (!pick || pick === 'close') return;
+    if (pick === 'warchart') { const m = await import('../ui/warboard.js'); await m.openWarBoard(G, 'naval'); continue; }
     const o = FLEET_ORDERS.find((f) => f[2] === pick); if (!o) return;
     c.orders.unshift({ order: o[0], day: G.career.s.day }); c.orders.length = Math.min(c.orders.length, 20);
     if (pick === 'review') c.reviews++; if (pick === 'inspect') c.inspections++;
