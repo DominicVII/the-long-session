@@ -5,7 +5,8 @@ import { buildCharacter, randomLook, realify } from '../actors/rig.js';
 import { whenHuman } from '../actors/human.js';
 import { Animator } from '../actors/anim.js';
 import { kitFor } from '../game/jerseys.js';
-import { FIELD, HOOP, NET, DIAMOND, SIDE } from '../game/leaguesim.js';
+import { FIELD, HOOP, NET, DIAMOND, SIDE, GOAL_X } from '../game/leaguesim.js';
+import { uniformLook } from '../game/academies.js';
 
 const num = (c) => parseInt(String(c).replace('#', ''), 16);
 const W = FIELD.x * 2 + 1, H = FIELD.z * 2 + 1, PX = 36;   // the surface, and canvas pixels to a metre
@@ -28,39 +29,43 @@ function surface(sport, teams) {
     speckle(26000, ['rgba(20,45,12,.35)', 'rgba(150,185,90,.22)', 'rgba(255,255,220,.08)'], 2);
   }
   if (sport === 'football') {
-    for (const [k, s] of [[0, -1], [1, 1]]) { rect(s < 0 ? -13 : 10, -8, s < 0 ? -10 : 13, 8, teams[k].cols[0]); word(teams[k].nick.toUpperCase(), s * 11.5, 0, s * Math.PI / 2, 1.5, '#f6f1e2'); }
-    for (let m = -10; m <= 10; m += 2) { line(m, -8, m, 8, '#f4f2ea', m === 0 ? 0.14 : 0.07); if (Math.abs(m) < 10) { const n = 50 - Math.abs(m) * 5; word(String(n), m, -5.6, 0, 0.8, 'rgba(244,242,234,.85)'); word(String(n), m, 5.6, Math.PI, 0.8, 'rgba(244,242,234,.85)'); } }
-    for (let m = -10; m <= 10; m += 0.4) for (const z of [-2.6, 2.6]) line(m, z - 0.18, m, z + 0.18, '#f4f2ea', 0.05);
-    line(-13, -8, 13, -8, '#f4f2ea', 0.14); line(-13, 8, 13, 8, '#f4f2ea', 0.14); line(-13, -8, -13, 8, '#f4f2ea', 0.14); line(13, -8, 13, 8, '#f4f2ea', 0.14);
+    const G = GOAL_X, E = FIELD.x, Z9 = 9;
+    for (const [k, s] of [[0, -1], [1, 1]]) { rect(s < 0 ? -E : G, -Z9, s < 0 ? -G : E, Z9, teams[k].cols[0]); word(teams[k].nick.toUpperCase(), s * (G + E) / 2, 0, s * Math.PI / 2, 1.8, '#f6f1e2'); }
+    for (let i = -10; i <= 10; i++) { const m = i * G / 10; line(m, -Z9, m, Z9, '#f4f2ea', i === 0 || Math.abs(i) === 10 ? 0.16 : i % 2 ? 0.045 : 0.08); if (i % 2 === 0 && Math.abs(i) < 10) { const n = 50 - Math.abs(i) * 5; word(String(n), m, -6.4, 0, 0.95, 'rgba(244,242,234,.9)'); word(String(n), m, 6.4, Math.PI, 0.95, 'rgba(244,242,234,.9)'); } }
+    for (let m = -G; m <= G; m += 0.48) for (const z of [-3, 3]) line(m, z - 0.18, m, z + 0.18, '#f4f2ea', 0.05);
+    line(-E, -Z9, E, -Z9, '#f4f2ea', 0.18); line(-E, Z9, E, Z9, '#f4f2ea', 0.18); line(-E, -Z9, -E, Z9, '#f4f2ea', 0.18); line(E, -Z9, E, Z9, '#f4f2ea', 0.18);
   } else if (sport === 'baseball') {
     const D = DIAMOND, poly = (pts, f) => { x.fillStyle = f; x.beginPath(); pts.forEach((p, i) => (i ? x.lineTo(X(p[0]), Z(p[1])) : x.moveTo(X(p[0]), Z(p[1])))); x.closePath(); x.fill(); };
     const disc = (a, b, r, f) => { x.fillStyle = f; x.beginPath(); x.arc(X(a), Z(b), r * PX, 0, Math.PI * 2); x.fill(); };
-    poly([[-11.6, 0], [-4.5, -7.8], [3.4, 0], [-4.5, 7.8]], '#a5683c'); poly([[-9.4, 0], [-4.5, -4.9], [0.4, 0], [-4.5, 4.9]], '#457835');
-    disc(D.home[0], 0, 1.5, '#a5683c'); disc(D.mound[0], 0, 0.9, '#a5683c');
+    const h = D.home[0], mx = D.first[0];
+    poly([[h - 1.2, 0], [mx, -8.6], [D.second[0] + 2, 0], [mx, 8.6]], '#a5683c'); poly([[h + 1.6, 0], [mx, -5.2], [D.second[0] - 1.4, 0], [mx, 5.2]], '#457835');
+    disc(h, 0, 1.6, '#a5683c'); disc(D.mound[0], 0, 1.0, '#a5683c');
     speckle(5000, ['rgba(70,35,15,.25)', 'rgba(230,180,130,.18)'], 2);
-    line(D.home[0], 0, -2.5, -8.4); line(D.home[0], 0, -2.5, 8.4); line(-2.5, -8.4, 13.4, -8.4); line(-2.5, 8.4, 13.4, 8.4);
-    for (const b of [D.first, D.second, D.third]) { x.save(); x.translate(X(b[0]), Z(b[1])); x.rotate(Math.PI / 4); x.fillStyle = '#f7f5ee'; x.fillRect(-0.24 * PX, -0.24 * PX, 0.48 * PX, 0.48 * PX); x.restore(); }
-    poly([[D.home[0] - 0.28, 0], [D.home[0], -0.26], [D.home[0] + 0.24, -0.26], [D.home[0] + 0.24, 0.26], [D.home[0], 0.26]], '#f7f5ee');
-    rect(D.mound[0] - 0.06, -0.3, D.mound[0] + 0.06, 0.3, '#f7f5ee');
-    for (const s of [-1, 1]) { x.strokeStyle = '#f4f2ea'; x.lineWidth = 2; x.strokeRect(X(D.home[0] - 0.55), Z(s * 0.45 - (s < 0 ? 0.75 : 0)), 1.1 * PX, 0.75 * PX); }
+    line(h, 0, h + 9.3, -9.3); line(h, 0, h + 9.3, 9.3); line(h + 9.3, -9.3, 15.3, -9.3); line(h + 9.3, 9.3, 15.3, 9.3);
+    for (const b of [D.first, D.second, D.third]) { x.save(); x.translate(X(b[0]), Z(b[1])); x.rotate(Math.PI / 4); x.fillStyle = '#f7f5ee'; x.fillRect(-0.28 * PX, -0.28 * PX, 0.56 * PX, 0.56 * PX); x.restore(); }
+    poly([[h - 0.3, 0], [h, -0.3], [h + 0.26, -0.3], [h + 0.26, 0.3], [h, 0.3]], '#f7f5ee');
+    rect(D.mound[0] - 0.07, -0.34, D.mound[0] + 0.07, 0.34, '#f7f5ee');
+    for (const s of [-1, 1]) { x.strokeStyle = '#f4f2ea'; x.lineWidth = 2; x.strokeRect(X(h - 0.6), Z(s < 0 ? -1.3 : 0.5), 1.2 * PX, 0.8 * PX); }
   } else if (sport === 'basketball') {
+    const E = 15.2, V = 9;
     rect(-W / 2, -H / 2, W / 2, H / 2, '#1f2733');
-    for (let b = -8, i = 0; b < 8; b += 0.25, i++) for (let a = -14 - (i % 3) * 0.7; a < 14; a += 2.1) rect(Math.max(-14, a), b, Math.min(14, a + 2.08), Math.min(8, b + 0.24), ['#c08a4f', '#b98148', '#c8955a', '#b47c44'][Math.floor(rnd() * 4)]);
+    for (let b = -V, i = 0; b < V; b += 0.25, i++) for (let a = -E - (i % 3) * 0.7; a < E; a += 2.1) rect(Math.max(-E, a), b, Math.min(E, a + 2.08), Math.min(V, b + 0.24), ['#c08a4f', '#b98148', '#c8955a', '#b47c44'][Math.floor(rnd() * 4)]);
     speckle(9000, ['rgba(90,50,20,.18)', 'rgba(255,230,190,.12)'], 3);
     for (const s of [-1, 1]) {
-      rect(s < 0 ? -14 : 8.2, -2.5, s < 0 ? -8.2 : 14, 2.5, teams[s < 0 ? 0 : 1].cols[0]);
-      line(s * 8.2, -2.5, s * 8.2, 2.5); line(s * 8.2, -2.5, s * 14, -2.5); line(s * 8.2, 2.5, s * 14, 2.5);
-      arc(s * 8.2, 0, 1.8, 0, Math.PI * 2); arc(s * HOOP, 0, 6.6, s < 0 ? -Math.PI / 2 : Math.PI / 2, s < 0 ? Math.PI / 2 : Math.PI * 1.5);
+      const ft = HOOP - 4.6;
+      rect(s < 0 ? -E : ft, -2.6, s < 0 ? -ft : E, 2.6, teams[s < 0 ? 0 : 1].cols[0]);
+      line(s * ft, -2.6, s * ft, 2.6); line(s * ft, -2.6, s * E, -2.6); line(s * ft, 2.6, s * E, 2.6);
+      arc(s * ft, 0, 1.8, 0, Math.PI * 2); arc(s * HOOP, 0, 6.6, s < 0 ? -Math.PI / 2 : Math.PI / 2, s < 0 ? Math.PI / 2 : Math.PI * 1.5);
     }
-    line(-14, -8, 14, -8); line(-14, 8, 14, 8); line(-14, -8, -14, 8); line(14, -8, 14, 8); line(0, -8, 0, 8); arc(0, 0, 1.9, 0, Math.PI * 2);
-    word(teams[0].nick.toUpperCase(), 0, 0, 0, 0.75, teams[0].cols[0]);
+    line(-E, -V, E, -V); line(-E, V, E, V); line(-E, -V, -E, V); line(E, -V, E, V); line(0, -V, 0, V); arc(0, 0, 2.2, 0, Math.PI * 2);
+    word(teams[0].nick.toUpperCase(), 0, 0, 0, 0.9, teams[0].cols[0]);
   } else {
     rect(-W / 2, -H / 2, W / 2, H / 2, '#e8f0f4');
     speckle(7000, ['rgba(130,170,195,.20)', 'rgba(255,255,255,.55)'], 2);
-    for (let i = 0; i < 260; i++) { const a = rnd() * 28 - 14, b = rnd() * 17 - 8.5; line(a, b, a + rnd() * 2 - 1, b + rnd() * 1 - 0.5, 'rgba(140,175,200,.25)', 0.02); }
-    line(0, -8.2, 0, 8.2, '#c2282f', 0.3); for (const s of [-1, 1]) { line(s * 4.4, -8.2, s * 4.4, 8.2, '#2456a8', 0.3); line(s * NET, -7.2, s * NET, 7.2, '#c2282f', 0.07); }
-    arc(0, 0, 2, 0, Math.PI * 2, '#2456a8'); for (const s of [-1, 1]) for (const t of [-1, 1]) { arc(s * 8, t * 4.2, 1.8, 0, Math.PI * 2, '#c2282f'); arc(s * 8, t * 4.2, 0.12, 0, Math.PI * 2, '#c2282f', 0.2); }
-    for (const s of [-1, 1]) { x.fillStyle = 'rgba(70,140,210,.35)'; x.beginPath(); x.arc(X(s * NET), Z(0), 1.3 * PX, s < 0 ? -Math.PI / 2 : Math.PI / 2, s < 0 ? Math.PI / 2 : Math.PI * 1.5); x.fill(); }
+    for (let i = 0; i < 300; i++) { const a = rnd() * 31 - 15.5, b = rnd() * 19 - 9.5; line(a, b, a + rnd() * 2 - 1, b + rnd() * 1 - 0.5, 'rgba(140,175,200,.25)', 0.02); }
+    line(0, -9.3, 0, 9.3, '#c2282f', 0.3); for (const s of [-1, 1]) { line(s * 5, -9.3, s * 5, 9.3, '#2456a8', 0.3); line(s * NET, -8, s * NET, 8, '#c2282f', 0.07); }
+    arc(0, 0, 2.2, 0, Math.PI * 2, '#2456a8'); for (const s of [-1, 1]) for (const t of [-1, 1]) { arc(s * 9, t * 4.6, 2, 0, Math.PI * 2, '#c2282f'); arc(s * 9, t * 4.6, 0.12, 0, Math.PI * 2, '#c2282f', 0.2); }
+    for (const s of [-1, 1]) { x.fillStyle = 'rgba(70,140,210,.35)'; x.beginPath(); x.arc(X(s * NET), Z(0), 1.4 * PX, s < 0 ? -Math.PI / 2 : Math.PI / 2, s < 0 ? Math.PI / 2 : Math.PI * 1.5); x.fill(); }
   }
   T.t.needsUpdate = true;
   return T.t;
@@ -77,14 +82,14 @@ function props(sport, teams, g) {
   const netMat = new THREE.MeshBasicMaterial({ map: netTex.t, transparent: true, side: THREE.DoubleSide, depthWrite: false });
   const gold = std(0xe2b53a, { m: 0.6, r: 0.35 }), white = std(0xf2f2ee), red = std(0xc22730), dark = std(0x23272f, { m: 0.5 });
   if (sport === 'football') {
-    for (const s of [-1, 1]) { const x = s * 13.4; tube([x, 0, 0], [x, 1.9, 0], 0.09, gold); tube([x, 1.9, -1.7], [x, 1.9, 1.7], 0.07, gold); for (const z of [-1.7, 1.7]) tube([x, 1.9, z], [x, 4.6, z], 0.055, gold);
-      for (const z of [-8, 8]) add(new THREE.BoxGeometry(0.14, 0.45, 0.14), std(0xe8721c), s * 13, 0.22, z); }
+    for (const s of [-1, 1]) { const x = s * 15.4; tube([x, 0, 0], [x, 1.9, 0], 0.09, gold); tube([x, 1.9, -1.7], [x, 1.9, 1.7], 0.07, gold); for (const z of [-1.7, 1.7]) tube([x, 1.9, z], [x, 4.6, z], 0.055, gold);
+      for (const z of [-9, 9]) for (const px of [GOAL_X, FIELD.x]) add(new THREE.BoxGeometry(0.14, 0.45, 0.14), std(0xe8721c), s * px, 0.22, z); }
   } else if (sport === 'basketball') {
     const glass = new THREE.MeshStandardMaterial({ color: 0xcfe6f0, transparent: true, opacity: 0.32, roughness: 0.08, metalness: 0.2, side: THREE.DoubleSide });
     for (const s of [-1, 1]) {
       const bx = s * (HOOP + 0.45);
-      tube([s * 13.9, 0, 0], [s * 13.9, 2.7, 0], 0.11, dark); tube([s * 13.9, 2.7, 0], [bx + s * 0.05, 3.3, 0], 0.07, dark);
-      add(new THREE.BoxGeometry(0.45, 1.3, 0.7), std(teams[s < 0 ? 0 : 1].col, { r: 0.8 }), s * 13.9, 0.65, 0);
+      tube([s * 15.3, 0, 0], [s * 15.3, 2.7, 0], 0.11, dark); tube([s * 15.3, 2.7, 0], [bx + s * 0.05, 3.3, 0], 0.07, dark);
+      add(new THREE.BoxGeometry(0.45, 1.3, 0.7), std(teams[s < 0 ? 0 : 1].col, { r: 0.8 }), s * 15.3, 0.65, 0);
       add(new THREE.BoxGeometry(0.05, 1.05, 1.8), glass, bx, 3.45, 0);
       for (const [y, z, h, w] of [[3.96, 0, 0.05, 1.8], [2.94, 0, 0.05, 1.8], [3.45, -0.9, 1.05, 0.05], [3.45, 0.9, 1.05, 0.05], [3.5, -0.3, 0.45, 0.04], [3.5, 0.3, 0.45, 0.04], [3.72, 0, 0.04, 0.6]]) add(new THREE.BoxGeometry(0.06, h, w), white, bx, y, z);
       const rim = add(new THREE.TorusGeometry(0.27, 0.022, 8, 24), std(0xe05a12), s * HOOP, 3.05, 0); rim.rotation.x = Math.PI / 2;
@@ -108,10 +113,10 @@ function props(sport, teams, g) {
       add(new THREE.PlaneGeometry(len, 0.75), glass, mx, 1.16, mz).rotation.y = ry;
     }
   } else {   // the backstop behind the plate and the outfield wall
-    add(new THREE.PlaneGeometry(6.5, 2.6), netMat, -12.9, 1.3, 0).rotation.y = Math.PI / 2;
-    for (const z of [-3.25, 0, 3.25]) tube([-12.9, 0, z], [-12.9, 2.7, z], 0.06, dark);
-    add(new THREE.BoxGeometry(0.25, 1.0, H - 0.6), std(0x1f4a2e, { r: 0.85 }), 14.2, 0.5, 0); add(new THREE.BoxGeometry(0.3, 0.08, H - 0.6), gold, 14.2, 1.04, 0);
-    for (const z of [-8.4, 8.4]) tube([13.9, 0, z], [13.9, 4.5, z], 0.06, gold);
+    add(new THREE.PlaneGeometry(6.5, 2.6), netMat, -14.8, 1.3, 0).rotation.y = Math.PI / 2;
+    for (const z of [-3.25, 0, 3.25]) tube([-14.8, 0, z], [-14.8, 2.7, z], 0.06, dark);
+    add(new THREE.BoxGeometry(0.25, 1.0, H - 0.6), std(0x1f4a2e, { r: 0.85 }), 15.7, 0.5, 0); add(new THREE.BoxGeometry(0.3, 0.08, H - 0.6), gold, 15.7, 1.04, 0);
+    for (const z of [-9.3, 9.3]) tube([15.4, 0, z], [15.4, 4.5, z], 0.06, gold);
     const rubber = add(new THREE.SphereGeometry(0.9, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), std(0x9a6038, { r: 0.95 }), DIAMOND.mound[0], -0.03, 0); rubber.scale.y = 0.2;
   }
 }
@@ -122,67 +127,199 @@ function human(look, opts) {
   if (opts.real && !rig.real) whenHuman(() => realify(rig, look, opts));
   return rig;
 }
-function athlete(sport, team, k, i, name, key) {
-  const kit = kitFor(team.kit), numb = String(2 + ((i * 7 + k * 3) % 58));
-  const look = randomLook(key + ':' + name, { fem: false });
-  look[1] = look[2] = num(kit.base); look[11] = 6; look[20] = num(kit.shorts); look[22] = 0; look[29] = 0;
-  const rig = human(look, { detail: 0, real: true, kit: { kit, name, num: numb } });
-  const b = rig.bones || {};
-  const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.4, metalness: o.m ?? 0.15 });
-  const mesh = (geo, m, x = 0, y = 0, z = 0) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = true; return me; };
-  const goalie = sport === 'hockey' && i === 0;
-  if (b.head && (sport === 'football' || sport === 'hockey')) {   // a helmet, open at the face
-    const shell = mesh(new THREE.SphereGeometry(0.152, 20, 14, Math.PI * 0.82, Math.PI * 1.36, 0, Math.PI * 0.7), std(num(sport === 'football' ? kit.shorts : kit.base), { r: 0.25, m: 0.35 }), 0, 0.12, 0);
-    const top = mesh(new THREE.SphereGeometry(0.153, 20, 8, 0, Math.PI * 2, 0, Math.PI * 0.3), shell.material, 0, 0.12, 0);
-    shell.material.side = THREE.DoubleSide; b.head.add(shell, top);
-    if (sport === 'football') for (const y of [0.07, 0.025]) { const bar = mesh(new THREE.TorusGeometry(0.145, 0.008, 6, 14, Math.PI * 0.8), std(0xc9ced6, { m: 0.7 }), 0, y, 0); bar.rotation.x = Math.PI / 2; bar.rotation.z = Math.PI * 0.1; b.head.add(bar); }
-  } else if (b.head && sport === 'baseball') {
-    const m = std(num(kit.base), { r: 0.8 });
-    b.head.add(mesh(new THREE.SphereGeometry(0.128, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), m, 0, 0.145, 0), mesh(new THREE.BoxGeometry(0.13, 0.012, 0.11), m, 0, 0.19, 0.14));
-  }
-  let gear = null;
-  const hand = b.handR || b.foreArmR;
-  if (sport === 'hockey' && hand) {
-    gear = new THREE.Group(); const wood = std(0xb98a52, { r: 0.6 });
-    gear.add(mesh(new THREE.BoxGeometry(0.035, 1.35, 0.025), wood, 0, -0.5, 0), mesh(new THREE.BoxGeometry(0.05, 0.08, goalie ? 0.55 : 0.34), std(0x15171c), 0, -1.17, goalie ? 0.2 : 0.14));
-    gear.position.set(0, b.handR ? -0.04 : -0.27, 0.02); gear.rotation.x = -0.62; hand.add(gear);
-    if (goalie) for (const s of [b.shinL, b.shinR]) s?.add(mesh(new THREE.BoxGeometry(0.22, 0.56, 0.09), std(0xf1efe8, { r: 0.7 }), 0, -0.2, 0.09));
-  }
-  return { rig, anim: new Animator(rig, { gait: 0.4 + (i % 5) * 0.12, seed: 31 * k + i * 7 + 3 }), gear, hand, goalie, name, num: numb, vel: new THREE.Vector3(), yaw: k ? -Math.PI / 2 : Math.PI / 2, placed: false, phase: i * 1.7 + k };
+
+const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.4, metalness: o.m ?? 0.15, ...(o.x || {}) });
+const mesh = (geo, m, x = 0, y = 0, z = 0) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = true; return me; };
+const tubeThrough = (pts, rad, m) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), 24, rad, 6, false), m);
+// a group on a bone, measured in the reference body and scaled to this person's height
+function mount(rig, bone) { const b = rig.bones?.[bone]; if (!b) return null; const g = new THREE.Group(); g.scale.setScalar(rig.dims?.sc ?? 1); b.add(g); return g; }
+
+// ---------------------------------------------------------------- headgear (head joint at the origin: eyes y .11, crown y .217, nose z .10)
+function footballHelmet(rig, col, trim) {
+  const h = mount(rig, 'head'); if (!h) return;
+  const shell = std(col, { r: 0.18, m: 0.45, x: { side: THREE.DoubleSide } }), bar = std(0x2b3038, { r: 0.32, m: 0.85 }), stripe = std(trim, { r: 0.25, m: 0.3 }), strap = std(0xf2f0ea, { r: 0.7 });
+  const R = [0.113, 0.132, 0.136], C = [0, 0.112, -0.006], gap = Math.PI * 0.29;
+  const dome = mesh(new THREE.SphereGeometry(1, 28, 10, 0, Math.PI * 2, 0, Math.PI * 0.36), shell, ...C); dome.scale.set(...R);
+  const sides = mesh(new THREE.SphereGeometry(1, 28, 12, Math.PI / 2 + gap, Math.PI * 2 - gap * 2, Math.PI * 0.36, Math.PI * 0.42), shell, ...C); sides.scale.set(...R);
+  h.add(dome, sides);
+  const arc = (dx) => { const pts = []; for (let i = 0; i <= 14; i++) { const t = Math.PI * 0.36 - i / 14 * Math.PI * 1.08; pts.push([dx, C[1] + (R[1] + 0.003) * Math.cos(t), C[2] + (R[2] + 0.003) * Math.sin(t)]); } return pts; };
+  for (const dx of [-0.011, 0, 0.011]) h.add(tubeThrough(arc(dx), 0.0052, stripe));
+  for (const s of [-1, 1]) h.add(mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.012, 12), bar, s * 0.11, 0.072, 0.012).rotateZ(Math.PI / 2));
+  for (const [y, zf, w] of [[0.07, 0.146, 0.094], [0.036, 0.15, 0.09], [0.004, 0.136, 0.078]]) h.add(tubeThrough([[-w, y + 0.006, 0.066], [-w * 0.68, y, zf - 0.02], [0, y - 0.003, zf], [w * 0.68, y, zf - 0.02], [w, y + 0.006, 0.066]], 0.0052, bar));
+  for (const x of [-0.042, 0.042]) h.add(tubeThrough([[x, 0.072, 0.14], [x, 0.036, 0.146], [x, 0.004, 0.132]], 0.0048, bar));
+  h.add(tubeThrough([[-0.093, 0.055, 0.045], [-0.055, 0.008, 0.085], [0, -0.008, 0.1], [0.055, 0.008, 0.085], [0.093, 0.055, 0.045]], 0.0065, strap));
 }
+function hockeyHelmet(rig, col, trim) {
+  const h = mount(rig, 'head'); if (!h) return;
+  const shell = std(col, { r: 0.22, m: 0.35, x: { side: THREE.DoubleSide } });
+  const R = [0.104, 0.118, 0.128], C = [0, 0.122, -0.01];
+  const dome = mesh(new THREE.SphereGeometry(1, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.4), shell, ...C); dome.scale.set(...R);
+  const back = mesh(new THREE.SphereGeometry(1, 24, 8, Math.PI * 0.86, Math.PI * 1.28, Math.PI * 0.4, Math.PI * 0.26), shell, ...C); back.scale.set(...R);
+  h.add(dome, back, tubeThrough([[0, 0.2, 0.09], [0, 0.243, -0.01], [0, 0.2, -0.115]], 0.008, std(trim)));
+  const visor = mesh(new THREE.CylinderGeometry(0.108, 0.108, 0.058, 20, 1, true, -Math.PI * 0.33, Math.PI * 0.66), new THREE.MeshStandardMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.3, roughness: 0.05, metalness: 0.4, side: THREE.DoubleSide, depthWrite: false }), 0, 0.122, 0.018);
+  h.add(visor);
+}
+function ballCap(rig, col, helmet = false) {
+  const h = mount(rig, 'head'); if (!h) return;
+  const m = std(col, { r: helmet ? 0.2 : 0.85, m: helmet ? 0.4 : 0, x: { side: THREE.DoubleSide } });
+  const crown = mesh(new THREE.SphereGeometry(1, 22, 8, 0, Math.PI * 2, 0, Math.PI * (helmet ? 0.47 : 0.44)), m, 0, helmet ? 0.14 : 0.152, -0.006); crown.scale.set(helmet ? 0.108 : 0.097, helmet ? 0.105 : 0.088, helmet ? 0.128 : 0.118);
+  const brim = mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.011, 18, 1, false, -Math.PI / 2, Math.PI), m, 0, helmet ? 0.158 : 0.164, 0.07); brim.scale.z = 1.05; brim.rotation.x = 0.1;
+  h.add(crown, brim);
+  if (helmet) { const flap = mesh(new THREE.SphereGeometry(1, 14, 8), m, -0.098, 0.096, -0.005); flap.scale.set(0.014, 0.055, 0.05); h.add(flap); }
+  else h.add(mesh(new THREE.SphereGeometry(0.008, 8, 6), m, 0, 0.241, -0.006));
+}
+// shoulder pads over the jersey, football pants with a side stripe, and gloves
+function pads(rig, col, trim, size = 1) {
+  const c = mount(rig, 'chest'); if (!c) return;
+  const m = std(col, { r: 0.55 }), t = std(trim, { r: 0.55 });
+  for (const s of [-1, 1]) {
+    const cap = mesh(new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), m, s * 0.19, 0.165, -0.008); cap.scale.set(0.11 * size, 0.082 * size, 0.125 * size); cap.rotation.z = -s * 0.32;
+    const band = mesh(new THREE.TorusGeometry(0.098 * size, 0.008, 6, 20), t, s * 0.2, 0.152, -0.008); band.rotation.x = Math.PI / 2; band.scale.y = 1.12; band.rotation.y = -s * 0.32;
+    c.add(cap, band);
+  }
+  const yoke = mesh(new THREE.TorusGeometry(0.098, 0.036 * size, 8, 22), m, 0, 0.19, -0.008); yoke.rotation.x = Math.PI / 2; yoke.scale.set(1.25, 1, 1); c.add(yoke);
+}
+// every uniform on a field is a man's athletic build: tall, broad, hair cut short
+function athleticLook(seed) { const look = randomLook(seed, { fem: false }); look[6] = 0; look[7] = [0, 2, 0][Math.round(look[4] * 1000) % 3]; look[4] = 1.79 + (look[4] - 1.68) * 0.6; look[5] = 1.06 + (look[5] - 0.9) * 0.4; look[11] = 1; look[13] = Math.max(1.02, look[13] || 1); return look; }
+// below the knee, always one to each leg: trousers or socks, knee pads, and the boot, cleat or high-top
+function shins(rig, sock, shoe, { pad = null, high = false, blade = false } = {}) {
+  for (const bone of ['shinL', 'shinR']) {
+    const g = mount(rig, bone); if (!g) continue;
+    g.add(mesh(new THREE.CylinderGeometry(0.066, 0.046, 0.36, 12), std(sock, { r: 0.75 }), 0, -0.21, 0));
+    if (pad !== null) { const k = mesh(new THREE.SphereGeometry(0.052, 12, 8), std(pad, { r: 0.5 }), 0, -0.02, 0.048); k.scale.set(1, 1.1, 0.6); g.add(k); }
+    g.add(mesh(new THREE.CylinderGeometry(0.052, 0.058, high ? 0.15 : 0.08, 12), std(shoe, { r: 0.5 }), 0, high ? -0.37 : -0.405, 0.004));
+    if (blade) g.add(mesh(new THREE.BoxGeometry(0.012, 0.03, 0.27), std(0xd5dbe2, { r: 0.2, m: 0.9 }), 0, -0.47, 0.035));
+  }
+}
+function legs(rig, pants, stripe) {
+  const p = std(pants, { r: 0.6 }), st = std(stripe, { r: 0.6 });
+  for (const [bone, s] of [['thighL', 1], ['thighR', -1]]) { const g = mount(rig, bone); if (!g) continue; g.add(mesh(new THREE.CylinderGeometry(0.094, 0.064, 0.45, 14), p, 0, -0.215, 0.002), mesh(new THREE.BoxGeometry(0.008, 0.42, 0.038), st, s * 0.084, -0.21, 0.002)); }
+  const hips = mount(rig, 'hips'); if (hips) { const seat = mesh(new THREE.SphereGeometry(1, 18, 10), p, 0, -0.035, 0); seat.scale.set(0.165, 0.11, 0.128); hips.add(seat); }
+}
+function mitts(rig, col, r = 0.052) { const m = std(col, { r: 0.75 }); for (const bone of ['handL', 'handR']) { const g = mount(rig, bone); if (g) { const x = mesh(new THREE.SphereGeometry(r, 10, 8), m, 0, -0.055, 0.005); x.scale.set(0.85, 1.25, 1); g.add(x); } } }
+
+// ---------------------------------------------------------------- the players
+function athlete(sport, team, k, i, name, key) {
+  const kit = kitFor(team.kit), numb = String(2 + ((i * 7 + k * 31) % 88)), main = num(team.cols[0]), trim = num(team.cols[2] || team.cols[1]), second = num(team.cols[1]);
+  const look = athleticLook(key + ':' + name);
+  look[1] = look[2] = num(kit.base); look[11] = 6; look[20] = sport === 'baseball' ? 0xe9e7e0 : num(kit.shorts); look[22] = 0; look[29] = 0;
+  if (sport === 'football' || sport === 'hockey') { look[7] = 0; look[5] = Math.max(look[5], 1.02); }
+  const rig = human(look, { detail: 0, real: true, kit: { kit, name: name.split(' ').pop(), num: numb } });
+  const b = rig.bones || {}, goalie = sport === 'hockey' && i === 0, catcher = sport === 'baseball' && i === 1;
+  let gear = null;
+  if (sport === 'football') { footballHelmet(rig, main, second); pads(rig, main, second); legs(rig, k ? 0xe9e7e0 : 0xd8c48a, main); shins(rig, main, 0x14151a, { pad: k ? 0xe9e7e0 : 0xd8c48a }); if (i >= 6) mitts(rig, 0x1a1c20); }
+  else if (sport === 'hockey') {
+    hockeyHelmet(rig, main, second); pads(rig, main, second, 0.9); legs(rig, 0x15171d, main); shins(rig, main, 0x101216, { high: true, blade: true }); mitts(rig, 0x15171c, goalie ? 0.085 : 0.066);
+    const hand = b.handR || b.foreArmR;
+    if (hand) {
+      gear = new THREE.Group(); const wood = std(0xb98a52, { r: 0.6 });
+      gear.add(mesh(new THREE.BoxGeometry(0.035, 1.35, 0.025), wood, 0, -0.5, 0), mesh(new THREE.BoxGeometry(0.05, 0.08, goalie ? 0.55 : 0.34), std(0x15171c), 0, -1.17, goalie ? 0.2 : 0.14));
+      gear.position.set(0, b.handR ? -0.04 : -0.27, 0.02); gear.rotation.x = -0.62; hand.add(gear);
+    }
+    if (goalie) for (const bone of ['shinL', 'shinR']) { const g = mount(rig, bone); g?.add(mesh(new THREE.BoxGeometry(0.22, 0.56, 0.09), std(0xf1efe8, { r: 0.7 }), 0, -0.2, 0.09)); }
+  } else if (sport === 'baseball') {
+    ballCap(rig, main);
+    legs(rig, 0xe9e7e0, main); shins(rig, 0xe9e7e0, 0x17181d);
+    if (b.handL) { const g = mount(rig, 'handL'); const glove = mesh(new THREE.SphereGeometry(0.085, 14, 10), std(0x7a4a24, { r: 0.8 }), 0, -0.08, 0.02); glove.scale.set(0.6, 1.2, 1); g.add(glove); }
+    if (catcher) { const c = mount(rig, 'chest'); c?.add(mesh(new THREE.BoxGeometry(0.3, 0.38, 0.05), std(0x23272f, { r: 0.7 }), 0, 0.02, 0.14)); }
+  } else if (sport === 'basketball') {
+    // men's game shorts to the knee, one leg each, over crew socks and high-tops
+    for (const [bone, s] of [['thighL', 1], ['thighR', -1]]) { const g = mount(rig, bone); if (g) g.add(mesh(new THREE.CylinderGeometry(0.093, 0.084, 0.36, 14), std(second, { r: 0.7 }), 0, -0.17, 0), mesh(new THREE.BoxGeometry(0.008, 0.34, 0.04), std(main), s * 0.091, -0.17, 0)); }
+    shins(rig, 0xf1f0ec, k ? 0x1a1c22 : 0xf1f0ec, { high: true });
+  }
+  return { rig, anim: new Animator(rig, { gait: 0.4 + (i % 5) * 0.12, seed: 31 * k + i * 7 + 3 }), gear, goalie, catcher, name, num: numb, team: k, vel: new THREE.Vector3(), yaw: k ? -Math.PI / 2 : Math.PI / 2, placed: false, phase: i * 1.7 + k, lie: 0 };
+}
+// the batter trades his cap for a flapped helmet
+function batterHelmet(A, col) { if (A.helmeted) return; A.helmeted = true; ballCap(A.rig, col, true); }
 // a bat in the hands of whoever is at the plate
 function makeBat() {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.018, 0.9, 10), new THREE.MeshStandardMaterial({ color: 0xc79a62, roughness: 0.5 }));
   m.geometry.translate(0, 0.4, 0); m.castShadow = true; return m;
 }
+// a name over a coach or an official
+function tag(text, col) {
+  const T = canvasTex(384, 64), x = T.x;
+  x.fillStyle = 'rgba(10,12,18,.82)'; x.fillRect(0, 0, 384, 64); x.fillStyle = col; x.fillRect(0, 0, 10, 64);
+  x.fillStyle = '#f7f1e3'; x.font = '600 30px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 196, 33, 360);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.t, toneMapped: false, depthWrite: false })); sp.scale.set(1.05, 0.175, 1); sp.position.y = 2.12; return sp;
+}
+function headset(rig) {
+  const h = mount(rig, 'head'); if (!h) return;
+  const m = std(0x14161b, { r: 0.4, m: 0.6 });
+  h.add(tubeThrough([[-0.096, 0.11, 0], [-0.07, 0.215, 0], [0, 0.238, 0], [0.07, 0.215, 0], [0.096, 0.11, 0]], 0.008, m));
+  for (const s of [-1, 1]) { const cup = mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.03, 14), m, s * 0.094, 0.105, 0.004); cup.rotation.z = Math.PI / 2; h.add(cup); }
+  h.add(tubeThrough([[0.098, 0.095, 0.02], [0.092, 0.06, 0.09], [0.04, 0.048, 0.128]], 0.0045, m), mesh(new THREE.SphereGeometry(0.014, 8, 6), m, 0.036, 0.048, 0.128));
+}
+function sideliner(kind, team, k, name, key, role) {
+  const look = athleticLook(key + ':' + role + ':' + name);
+  const coach = kind === 'coach', kit = kitFor(team.kit);
+  let rig;
+  if (coach) { look[1] = num(team.cols[0]); look[11] = 6; look[20] = 0x2b2e36; look[22] = 0; look[29] = 0; look[18] = 0.45 + (name.length % 4) * 0.1; rig = human(look, { detail: 0, real: true }); headset(rig); ballCap(rig, num(team.cols[0]));
+    const g = mount(rig, 'handL'); if (g) { g.add(mesh(new THREE.BoxGeometry(0.02, 0.3, 0.22), std(0x8a6136, { r: 0.8 }), -0.025, -0.11, 0.06), mesh(new THREE.BoxGeometry(0.022, 0.25, 0.18), std(0xf6f4ec, { r: 0.9 }), -0.028, -0.115, 0.06)); }
+  } else { look[1] = look[2] = num(kit.base); look[11] = 6; look[20] = num(kit.shorts); look[22] = 0; look[29] = 0; rig = human(look, { detail: 0, real: true, kit: { kit, name: name.split(' ').pop(), num: String(40 + name.length % 50) } }); }
+  if (coach) rig.mesh.add(tag(role + ' \u00b7 ' + name.replace(/^(Cdt\.|Mid\.) /, ''), team.cols[0]));
+  return { rig, anim: new Animator(rig, { gait: 0.4, seed: 7 + name.length }), team: k, kind, role, name, vel: new THREE.Vector3(), phase: name.length + k * 3, fist: 0, sad: 0, jump: 0 };
+}
+function official(name, key, role) {
+  const look = athleticLook('ref:' + key + name); look[1] = look[2] = 0xf4f4f0; look[11] = 6; look[20] = 0x121419; look[22] = 0; look[29] = 0;
+  const rig = human(look, { detail: 0, real: true, kit: { kit: { key: 'official-stripes', base: '#f4f4f0', second: '#121419', trim: '#121419', shorts: '#121419', socks: '#121419', pattern: 'stripes' }, name: '', num: '', ref: true } });
+  ballCap(rig, 0x14161c); legs(rig, 0x14161c, 0xf4f4f0);
+  rig.mesh.add(tag(role + ' \u00b7 ' + name, '#f4f4f0'));
+  return { rig, anim: new Animator(rig, { gait: 0.5, seed: 11 + name.length }), vel: new THREE.Vector3(), yaw: 0, placed: false, name, role };
+}
+export const OFFICIALS = { football: ['Referee', 'Line Judge', 'Umpire'], baseball: ['Plate Umpire', '1st Base Ump', '3rd Base Ump'], basketball: ['Referee', 'Umpire'], hockey: ['Referee', 'Linesman', 'Linesman'] };
 
 // ---------------------------------------------------------------- one match, built
-export function buildMatch(G, M, frame, teams, squadNames) {
+export function buildMatch(G, M, frame, teams, squadNames, staff) {
   const g = new THREE.Group(); g.name = 'attend:' + M.sport; g.position.set(frame.cx, frame.y, frame.cz); g.rotation.y = frame.rot || 0; G.scene.add(g);
+  // an apron under the playing surface: it covers whatever court the ground had laid here, out to the benches
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(FIELD.x * 2 + 3.6, 23), new THREE.MeshStandardMaterial({ color: M.sport === 'hockey' || M.sport === 'basketball' ? 0x222833 : 0x35592b, roughness: 0.92 }));
+  apron.rotation.x = -Math.PI / 2; apron.position.y = -0.006; apron.receiveShadow = true; g.add(apron);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ map: surface(M.sport, teams), roughness: M.sport === 'hockey' ? 0.14 : M.sport === 'basketball' ? 0.3 : 0.95, metalness: M.sport === 'hockey' ? 0.1 : 0 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; g.add(floor);
   props(M.sport, teams, g);
   const n = SIDE[M.sport], list = [];
   for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const A = athlete(M.sport, teams[k], k, i, squadNames[k][i % squadNames[k].length], M.key); g.add(A.rig.mesh); list.push(A); }
-  // an official in the stripes
-  const rl = randomLook('ref:' + M.key, { fem: false }); rl[1] = rl[2] = 0xf4f4f0; rl[11] = 6; rl[20] = 0x121419; rl[22] = 0; rl[29] = 0;
-  const rr = human(rl, { detail: 0, real: true, kit: { kit: { key: 'official', base: '#f4f4f0', second: '#121419', trim: '#121419', shorts: '#121419', socks: '#121419' }, name: '', num: '', ref: true } });
-  g.add(rr.mesh);
-  const ref = { rig: rr, anim: new Animator(rr, { gait: 0.5, seed: 11 }), vel: new THREE.Vector3(), yaw: 0, placed: false };
+  // the officials in their stripes
+  const refs = OFFICIALS[M.sport].map((role, i) => { const R = official(staff.officials[i], M.key, role); g.add(R.rig.mesh); return R; });
+  // the sidelines: home on the -z side, visitors on the +z side; a head coach, two assistants and the bench
+  const side = [];
+  for (let k = 0; k < 2; k++) {
+    const sd = k ? 1 : -1, face = k ? Math.PI : 0;
+    staff.coaches[k].forEach((name, i) => { const C = sideliner('coach', teams[k], k, name, M.key, ['Head Coach', 'Asst. Coach', 'Asst. Coach'][i]); C.home = [[-3.2, sd * 10.3], [3.4, sd * 10.45], [7.4, sd * 10.45]][i]; C.face = face; g.add(C.rig.mesh); side.push(C); });
+    if (M.sport !== 'baseball') {
+      const bench = mesh(new THREE.BoxGeometry(4.6, 0.09, 0.42), std(0xc9ced6, { m: 0.7, r: 0.35 }), -8.4, 0.46, sd * 11.15); g.add(bench);
+      staff.bench[k].forEach((name, i) => { const B = sideliner('bench', teams[k], k, name, M.key, 'Bench'); B.home = [-10.2 + i * 1.2, sd * 11.1]; B.face = face; g.add(B.rig.mesh); side.push(B); });
+    }
+    const banner = canvasTex(512, 72); banner.x.fillStyle = teams[k].cols[0]; banner.x.fillRect(0, 0, 512, 72); banner.x.fillStyle = teams[k].cols[1]; banner.x.font = '700 40px Georgia, serif'; banner.x.textAlign = 'center'; banner.x.textBaseline = 'middle'; banner.x.fillText(teams[k].nick.toUpperCase() + (k ? ' \u00b7 AWAY' : ' \u00b7 HOME'), 256, 38, 490);
+    const flag = mesh(new THREE.PlaneGeometry(4.6, 0.65), new THREE.MeshBasicMaterial({ map: banner.t, side: THREE.DoubleSide, toneMapped: false }), 0, 0.36, sd * 11.45); flag.rotation.y = face; g.add(flag);
+  }
+  // hockey: the two penalty boxes behind the boards
+  if (M.sport === 'hockey') for (const s of [-1, 1]) {
+    const rail = std(0xe4b51f, { m: 0.4 });
+    for (const dx of [-0.8, 0.8]) g.add(mesh(new THREE.BoxGeometry(0.07, 1.15, 0.9), rail, s * 2.2 + dx, 0.57, -9.45));
+    g.add(mesh(new THREE.BoxGeometry(1.7, 0.07, 0.07), rail, s * 2.2, 1.15, -9.0));
+    const t = tag('PENALTY BOX', teams[s < 0 ? 0 : 1].cols[0]); t.position.set(s * 2.2, 2.3, -9.45); g.add(t);
+  }
+  // the officials' yellow flag
+  const flag = new THREE.Group(); flag.name = 'penalty-flag'; { const y = new THREE.MeshStandardMaterial({ color: 0xffd400, emissive: 0x8a6d00, roughness: 0.7, side: THREE.DoubleSide });
+    const cloth = new THREE.PlaneGeometry(0.75, 0.62, 5, 5), p = cloth.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 11) * 0.05 + Math.cos(p.getY(i) * 9) * 0.04); cloth.computeVertexNormals();
+    const c = mesh(cloth, y, 0, 0.07, 0); c.rotation.x = -Math.PI / 2; flag.add(c, mesh(new THREE.SphereGeometry(0.09, 10, 8), y, 0.2, 0.13, 0.12)); } flag.visible = false; g.add(flag);
+  let thrown = 0;
   const bm = new THREE.MeshStandardMaterial({ roughness: 0.55 });
   let ball;
   if (M.sport === 'football') { ball = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12), bm); ball.scale.set(1.65, 1, 1); bm.color.set(0x7a3f1d); const lace = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.02, 0.03), new THREE.MeshStandardMaterial({ color: 0xf4f2ea })); lace.position.y = 0.14; ball.add(lace); }
   else if (M.sport === 'basketball') { ball = new THREE.Mesh(new THREE.SphereGeometry(0.135, 20, 14), bm); bm.color.set(0xd9661c); for (const ry of [0, Math.PI / 2]) { const s = new THREE.Mesh(new THREE.TorusGeometry(0.136, 0.005, 4, 32), new THREE.MeshBasicMaterial({ color: 0x20130a })); s.rotation.y = ry; ball.add(s); } }
-  else if (M.sport === 'baseball') { ball = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 10), bm); bm.color.set(0xf6f4ec); bm.emissive.set(0x333028); }
+  else if (M.sport === 'baseball') { ball = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), bm); bm.color.set(0xf6f4ec); bm.emissive.set(0x333028); }
   else { ball = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 18), bm); bm.color.set(0x101114); }
   ball.castShadow = true; g.add(ball);
   const bat = M.sport === 'baseball' ? makeBat() : null; if (bat) g.add(bat);
 
-  const P = new THREE.Vector3(), from = new THREE.Vector3(), to = new THREE.Vector3();
+  const P = new THREE.Vector3(), from = new THREE.Vector3(), to = new THREE.Vector3(), still = new THREE.Vector3();
   const look = new THREE.Vector3();
-  const lim = M.sport === 'hockey' ? 6.2 : M.sport === 'baseball' ? 5.0 : 5.6;
+  const lim = M.sport === 'hockey' ? 6.8 : M.sport === 'baseball' ? 6.0 : 6.2;
   // where a ball end is: a fixed point, or in the hands (or on the stick) of a player
-  const end = (e, out, t) => {
+  const end = (e, out) => {
     if (e?.p === undefined) return out.set(e?.[0] ?? 0, Math.max(0.07, e?.[1] ?? 0.15), e?.[2] ?? 0);
     const A = list[e.p], p = A.rig.mesh.position, fx = Math.sin(A.yaw), fz = Math.cos(A.yaw);
     const ahead = M.sport === 'hockey' ? 0.85 : 0.34;
@@ -190,59 +327,113 @@ export function buildMatch(G, M, frame, teams, squadNames) {
     return out.set(p.x + fx * ahead, y, p.z + fz * ahead);
   };
   const turn = (a, want, k) => a + Math.atan2(Math.sin(want - a), Math.cos(want - a)) * Math.min(1, k);
-  function move(A, tx, tz, dt, t) {
+  function move(A, tx, tz, dt, top = lim) {
     const p = A.rig.mesh.position;
     if (!A.placed) { p.set(tx, 0, tz); A.placed = true; }
-    const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz), sp = d < 0.06 ? 0 : Math.min(lim, d * 2.6 + 0.4);
+    const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz), sp = d < 0.06 ? 0 : Math.min(top, d * 2.6 + 0.4);
     const step = Math.min(d, sp * dt);
     if (step > 0) { p.x += dx / d * step; p.z += dz / d * step; }
     A.vel.set(sp && d ? dx / d * sp : 0, 0, sp && d ? dz / d * sp : 0);
     return d;
   }
+  const crouch = (A, c) => {
+    const b = A.rig.bones; if (!b.thighL) return;
+    b.thighL.rotation.set(-c, 0, 0.1); b.thighR.rotation.set(-c, 0, -0.1); b.shinL.rotation.x = b.shinR.rotation.x = c * 1.75;
+    if (b.footL) b.footL.rotation.x = -c * 0.7; if (b.footR) b.footR.rotation.x = -c * 0.7;
+    if (b.hips) b.hips.position.y = (A.rig.dims?.hipY ?? 0.92) * (1 - c * (c > 1 ? 0.3 : 0.19));
+  };
+  const arms = (b, upper, fore, spread = 0.2) => { if (!b.upperArmL) return; b.upperArmL.rotation.set(upper, 0, spread); b.upperArmR.rotation.set(upper, 0, -spread); b.foreArmL.rotation.x = b.foreArmR.rotation.x = fore; };
+  let clock = 0;
   const api = {
-    group: g, list, ball,
+    group: g, list, ball, refs, side, flag,
     // world position of a point of the field
     world(x, y, z, out = new THREE.Vector3()) { return g.localToWorld(out.set(x, y, z)); },
+    // the sidelines answer a big play: the side it favours celebrates, the other throws up its hands
+    react(sd, big) { for (const S of side) { if (sd === undefined) continue; if (S.team === sd) { S.fist = big ? 3.2 : 1.4; if (big && S.kind === 'bench') S.jump = 3.2; } else if (big) S.sad = 2.6; } },
     update(dt, t, seg, u) {
+      clock += dt;
+      const preSnap = M.sport === 'football' && seg.a?.p === undefined && !seg.down && !seg.add && seg.line && seg.h === undefined;
       for (let i = 0; i < list.length; i++) {
-        const A = list[i], q = seg.pos?.[i]; if (q) move(A, q[0], q[1], dt, t);
-        const sp = Math.hypot(A.vel.x, A.vel.z);
-        const want = seg.swingAt === i || seg.swing === i ? Math.PI * 0.08 : sp > 0.7 ? Math.atan2(A.vel.x, A.vel.z) : Math.atan2(ball.position.x - A.rig.mesh.position.x, ball.position.z - A.rig.mesh.position.z);
-        A.yaw = turn(A.yaw, want, dt * 9); A.rig.mesh.rotation.y = A.yaw; A.rig.mesh.updateMatrixWorld();
+        const A = list[i], q = seg.pos?.[i]; if (q) move(A, q[0], q[1], dt);
+        const sp = Math.hypot(A.vel.x, A.vel.z), mp = A.rig.mesh.position;
+        const want = seg.swingAt === i || seg.swing === i ? Math.PI * 0.08 : sp > 0.7 ? Math.atan2(A.vel.x, A.vel.z) : preSnap ? Math.atan2((seg.a[0] - mp.x) || (A.team ? -1 : 1), 0) : Math.atan2(ball.position.x - mp.x, ball.position.z - mp.z);
+        A.yaw = turn(A.yaw, want, dt * 9); A.rig.mesh.rotation.order = 'YXZ'; A.rig.mesh.rotation.y = A.yaw;
         const skate = M.sport === 'hockey';
         A.anim.ik = false;
-        A.anim.update(dt, { vel: skate ? from.set(0, 0, 0) : A.vel, grounded: true, ground: () => 0 });
+        A.anim.update(dt, { vel: skate ? still : A.vel, grounded: true, ground: () => 0 });
         const b = A.rig.bones;
-        if (skate && b.thighL) {   // the skating crouch: knees bent, one leg driving out then the other
-          const s = Math.min(1, sp / 3), w = Math.sin(t * 5.2 + A.phase) * s, crouch = A.goalie ? 0.75 : 0.45;
-          b.thighL.rotation.set(-crouch - Math.max(0, w) * 0.1, 0, 0.08 + Math.max(0, w) * 0.42); b.thighR.rotation.set(-crouch - Math.max(0, -w) * 0.1, 0, -0.08 - Math.max(0, -w) * 0.42);
-          b.shinL.rotation.x = crouch * 1.7 - Math.max(0, w) * 0.4; b.shinR.rotation.x = crouch * 1.7 - Math.max(0, -w) * 0.4;
-          if (b.footL) b.footL.rotation.x = -crouch * 0.7; if (b.footR) b.footR.rotation.x = -crouch * 0.7;
-          if (b.hips) b.hips.position.y = (A.rig.dims?.hipY ?? 0.92) * (1 - crouch * 0.17);
+        // a tackled or checked player goes down, and gets up for the next play
+        const downNow = seg.down?.includes(i) && sp < 2.5 && u > 0.15;
+        A.lie += ((downNow ? 1 : 0) - A.lie) * Math.min(1, dt * 7);
+        A.rig.mesh.rotation.x = A.lie * 1.35 * (i < n ? 1 : -1); mp.y = A.lie * 0.16;
+        if (skate && b.thighL) {
+          const s = Math.min(1, sp / 3), w = Math.sin(t * 5.2 + A.phase) * s, c = A.goalie ? 0.75 : 0.45;
+          b.thighL.rotation.set(-c - Math.max(0, w) * 0.1, 0, 0.08 + Math.max(0, w) * 0.42); b.thighR.rotation.set(-c - Math.max(0, -w) * 0.1, 0, -0.08 - Math.max(0, -w) * 0.42);
+          b.shinL.rotation.x = c * 1.7 - Math.max(0, w) * 0.4; b.shinR.rotation.x = c * 1.7 - Math.max(0, -w) * 0.4;
+          if (b.footL) b.footL.rotation.x = -c * 0.7; if (b.footR) b.footR.rotation.x = -c * 0.7;
+          if (b.hips) b.hips.position.y = (A.rig.dims?.hipY ?? 0.92) * (1 - c * 0.17);
           if (b.spine) b.spine.rotation.x = 0.35;
           if (b.upperArmR) { b.upperArmR.rotation.set(-0.55, 0, -0.18); b.foreArmR.rotation.set(-0.5, 0, 0); }
           if (b.upperArmL) { b.upperArmL.rotation.set(-0.75, 0, -0.12); b.foreArmL.rotation.set(-0.7, 0, 0); }
+        } else if (sp < 0.5 && A.lie < 0.1) {
+          if (preSnap) { const pi = i % n; if (pi >= 5) { crouch(A, pi >= 6 ? 0.95 : 0.6); if (b.spine) b.spine.rotation.x = 0.55; arms(b, -0.7, -0.4, 0.1); } else if (pi >= 1) { crouch(A, 0.3); if (b.spine) b.spine.rotation.x = 0.2; } }
+          else if (A.catcher && seg.a !== undefined && !seg.swing) { crouch(A, 1.35); if (b.spine) b.spine.rotation.x = 0.2; arms(b, -0.9, -0.8, 0.1); }
+          else if (M.sport === 'basketball') { crouch(A, 0.28); }
         }
         if (seg.shoot === i && b.upperArmR) { const k = Math.min(1, u * 3); for (const s of ['L', 'R']) { b['upperArm' + s].rotation.x = -2.5 * (M.sport === 'basketball' ? k : 0.3); b['foreArm' + s].rotation.x = -0.4; } }
-        if (seg.cheer === Math.floor(i / n) && seg.cheer !== undefined && sp < 0.7 && b.upperArmR && (i % 2 || seg.cue === 'final')) { const w = Math.sin(t * 7 + i) * 0.25; b.upperArmL.rotation.set(-2.7 + w, 0, 0.25); b.upperArmR.rotation.set(-2.7 - w, 0, -0.25); b.foreArmL.rotation.x = b.foreArmR.rotation.x = -0.3; }
+        if (seg.cheer === Math.floor(i / n) && seg.cheer !== undefined && sp < 0.7 && A.lie < 0.1 && b.upperArmR && (i % 2 || seg.cue === 'final')) { const w = Math.sin(t * 7 + i) * 0.25; b.upperArmL.rotation.set(-2.7 + w, 0, 0.25); b.upperArmR.rotation.set(-2.7 - w, 0, -0.25); b.foreArmL.rotation.x = b.foreArmR.rotation.x = -0.3; mp.y = Math.max(0, Math.sin(t * 9 + i)) * 0.18; }
+        if (A.team !== undefined && seg.swingAt === i) batterHelmet(A, num(teams[A.team].cols[0]));
+        A.rig.mesh.updateMatrixWorld();
       }
-      // the official keeps pace a few yards off the play
-      move(ref, Math.max(-12, Math.min(12, ball.position.x - 1.5)), Math.max(-7.6, Math.min(7.6, ball.position.z > 0 ? ball.position.z - 4 : ball.position.z + 4)), dt, t);
-      const rs = Math.hypot(ref.vel.x, ref.vel.z);
-      ref.yaw = turn(ref.yaw, rs > 0.7 ? Math.atan2(ref.vel.x, ref.vel.z) : Math.atan2(ball.position.x - rr.mesh.position.x, ball.position.z - rr.mesh.position.z), dt * 6); rr.mesh.rotation.y = ref.yaw; rr.mesh.updateMatrixWorld();
-      ref.anim.ik = false; ref.anim.update(dt, { vel: ref.vel, grounded: true, ground: () => 0 });
+      // coaches pace and gesture; the bench sits until something happens
+      for (const S of side) {
+        const m = S.rig.mesh, coach = S.kind === 'coach';
+        if (coach) move(S, S.home[0] + Math.sin(clock * 0.22 + S.phase) * (S.role === 'Head Coach' ? 1.7 : 0.6), S.home[1], dt, 1.3); else m.position.set(S.home[0], 0, S.home[1]);
+        const sp = Math.hypot(S.vel.x, S.vel.z);
+        m.rotation.y = coach && sp > 0.55 ? Math.atan2(S.vel.x, S.vel.z) : S.face;
+        S.anim.ik = false; S.anim.update(dt, { vel: coach ? S.vel : still, grounded: true, ground: () => 0 });
+        const b = S.rig.bones;
+        S.fist = Math.max(0, S.fist - dt); S.sad = Math.max(0, S.sad - dt); S.jump = Math.max(0, S.jump - dt);
+        if (!coach && !S.jump && b.thighL) { b.hips.position.y = (S.rig.dims?.hipY ?? 0.92) - 0.42; b.thighL.rotation.x = b.thighR.rotation.x = -1.45; b.shinL.rotation.x = b.shinR.rotation.x = 1.42; arms(b, -0.15, -0.8, 0.05); }
+        if (!coach && S.jump) { m.position.y = Math.max(0, Math.sin(clock * 10 + S.phase)) * 0.28; arms(b, -2.7, -0.3, 0.3); }
+        else if (coach && S.fist && b.upperArmR) { b.upperArmR.rotation.set(-2.1 + Math.sin(clock * 13) * 0.45, 0, -0.15); b.foreArmR.rotation.x = -1.3; }
+        else if (S.sad && b.upperArmL) { arms(b, -2.55, -1.85, 0.55); if (b.spine) b.spine.rotation.x = -0.08; }
+        else if (coach && sp < 0.3 && b.upperArmL) { b.upperArmL.rotation.set(-0.5, 0, 0.05); b.foreArmL.rotation.x = -1.25; if (Math.sin(clock * 0.7 + S.phase) > 0.6) { b.upperArmR.rotation.set(-1.4, 0, -0.1); b.foreArmR.rotation.x = -0.35; } }
+        m.updateMatrixWorld();
+      }
+      // the officials keep pace a few yards off the play
+      const bx = ball.position.x, bz = ball.position.z;
+      refs.forEach((R, i) => {
+        let tx, tz;
+        if (M.sport === 'baseball') [tx, tz] = [[-14.1, -0.7], [-3.6, -8.6], [-3.6, 8.6]][i];
+        else if (i === 0) { tx = Math.max(-13.5, Math.min(13.5, bx - 2.4)); tz = bz > 0 ? bz - 4.2 : bz + 4.2; }
+        else { tx = Math.max(-14, Math.min(14, bx + (i === 1 ? 0.5 : 3))); tz = i === 1 ? -8.9 : 8.9; }
+        move(R, tx, Math.max(-9, Math.min(9, tz)), dt);
+        const rs = Math.hypot(R.vel.x, R.vel.z), rp = R.rig.mesh.position;
+        R.yaw = turn(R.yaw, rs > 0.7 ? Math.atan2(R.vel.x, R.vel.z) : Math.atan2(bx - rp.x, bz - rp.z), dt * 6); R.rig.mesh.rotation.y = R.yaw;
+        R.anim.ik = false; R.anim.update(dt, { vel: R.vel, grounded: true, ground: () => 0 });
+        if (i === 0 && seg.flag && thrown < 0.8 && R.rig.bones.upperArmR) { R.rig.bones.upperArmR.rotation.set(-2.6, 0, -0.2); R.rig.bones.foreArmR.rotation.x = -0.2; }
+        R.rig.mesh.updateMatrixWorld();
+      });
+      // the flag: out of the official's hand and onto the turf where the foul was
+      if (seg.flag) {
+        thrown += dt; const k = Math.min(1, thrown / 0.75), from0 = refs[0].rig.mesh.position;
+        flag.visible = true; flag.position.set(from0.x + (seg.flag[0] - from0.x) * k, (1 - k) * 2 + 4 * 1.3 * k * (1 - k), from0.z + (seg.flag[1] - from0.z) * k); flag.rotation.set(0, k * 9, 0);
+      } else { flag.visible = false; thrown = 0; }
       // the ball
-      end(seg.a, from, t); end(seg.b, to, t);
+      end(seg.a, from); end(seg.b, to);
       P.lerpVectors(from, to, u); P.y += (seg.h || 0) * 4 * u * (1 - u);
       const carrier = seg.a?.p !== undefined && seg.a.p === seg.b?.p ? list[seg.a.p] : null;
       if (carrier && M.sport === 'basketball' && seg.dribble) P.y = 0.14 + Math.abs(Math.sin(t * 7.5)) * 0.85;
+      if (carrier && M.sport === 'football' && carrier.lie > 0.3) P.y = 0.25;
       ball.position.copy(P);
-      if (M.sport !== 'hockey') { ball.rotation.x += dt * 6 * (seg.h ? 1 : 0.2); ball.rotation.z = M.sport === 'football' && seg.h ? 0.25 : 0; }
+      if (M.sport !== 'hockey') { ball.rotation.x += dt * 6 * (seg.h ? 1 : 0.2); }
       if (M.sport === 'football') ball.rotation.set(0, 0, seg.h ? (0.5 - u) * 0.9 : 0);
       if (bat) {
-        const bi = seg.swingAt ?? seg.swing, A = bi !== undefined ? list[bi] : null;
+        const bi = seg.swingAt ?? seg.swing ?? seg.at, A = bi !== undefined ? list[bi] : null;
         bat.visible = !!A;
         if (A) {
+          batterHelmet(A, num(teams[A.team].cols[0]));
           const p = A.rig.mesh.position, sw = seg.swing !== undefined ? Math.min(1, u * 4) : seg.swingAt !== undefined && u > 0.8 ? (u - 0.8) * 3 : 0;
           bat.position.set(p.x + Math.sin(A.yaw) * 0.3, 1.1, p.z + Math.cos(A.yaw) * 0.3);
           bat.rotation.set(0, -sw * 3.4, 0.5 + sw * 1.07, 'YXZ');
@@ -266,34 +457,59 @@ export function dropGroup(G, g) {
 }
 
 // ---------------------------------------------------------------- the people in the seats
-export function buildSpectators(G, seats, teams, key) {
+export function buildSpectators(G, seats, teams, key, opts = {}) {
   const g = new THREE.Group(); g.name = 'attend:crowd'; G.scene.add(g); const rigs = [];
   seats.forEach((s, i) => {
-    const look = randomLook(key + ':fan:' + i, { fem: i % 2 === 1 });
-    if (i % 3 === 0) look[1] = num(teams[(i / 3) % 5 < 3 ? 0 : 1].cols[0]);
+    const sd = s.side ?? (i % 4 === 0 ? 1 : 0);
+    let look;
+    if (opts.college) {
+      // Generals' cadets on the home side, Admirals' midshipmen across the field, and every one of them covered
+      look = uniformLook(sd ? 'naval' : 'college', key + ':fan:' + i, i % 3 === 0, { cap: true });
+      look[22] = 1; look[29] = sd ? (i % 4 === 1 ? 2 : 1) : 7; look[35] = 0;
+    } else {
+      look = randomLook(key + ':fan:' + i, { fem: i % 2 === 1 });
+      if (i % 3 !== 2) look[1] = num(teams[sd].cols[0]);
+    }
     const rig = buildCharacter(look, { detail: s.near ? 0 : 1 });
     rig.mesh.position.set(s.x, s.y, s.z); rig.mesh.rotation.y = s.yaw + ((i * 37) % 10 - 5) * 0.03;
-    const b = rig.bones || {};
-    if (b.hips) b.hips.position.y = (rig.dims?.hipY ?? 0.92) - 0.42;
-    if (b.thighL) b.thighL.rotation.x = -1.45; if (b.thighR) b.thighR.rotation.x = -1.45;
-    if (b.shinL) b.shinL.rotation.x = 1.42; if (b.shinR) b.shinR.rotation.x = 1.42;
-    if (b.foreArmL) b.foreArmL.rotation.x = -0.8; if (b.foreArmR) b.foreArmR.rotation.x = -0.8;
-    g.add(rig.mesh); rigs.push({ rig, phase: i * 2.1 });
+    rig.mesh.userData.fan = { side: sd, college: !!opts.college };
+    g.add(rig.mesh); rigs.push({ rig, phase: i * 2.1, side: sd, y: s.y });
   });
-  let until = 0, was = false;
-  return {
-    cheer(sec) { until = Math.max(until, performance.now() / 1000 + sec); },
+  // signs along the front rail of each college's stand
+  for (const sign of opts.signs || []) {
+    const T = canvasTex(768, 80), x = T.x, t = teams[sign.side];
+    x.fillStyle = t.cols[0]; x.fillRect(0, 0, 768, 80); x.fillStyle = sign.side ? '#f4f1e6' : '#d4af37'; x.fillRect(0, 0, 768, 6); x.fillRect(0, 74, 768, 6);
+    x.font = '700 40px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = sign.side ? '#f4f1e6' : '#f3e3b0'; x.fillText(sign.text, 384, 42, 740);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(9, 0.62), new THREE.MeshBasicMaterial({ map: T.t, toneMapped: false, side: THREE.DoubleSide }));
+    m.position.set(sign.x, sign.y, sign.z); m.rotation.y = sign.yaw; g.add(m);
+  }
+  const until = [0, 0], groan = [0, 0]; let settled = false;
+  const sit = (r, up) => {
+    const b = r.rig.bones; if (!b?.hips) return;
+    b.hips.position.y = (r.rig.dims?.hipY ?? 0.92) - (up ? 0.04 : 0.42);
+    b.thighL.rotation.x = b.thighR.rotation.x = up ? -0.06 : -1.45; b.shinL.rotation.x = b.shinR.rotation.x = up ? 0.08 : 1.42;
+  };
+  const api = {
+    group: g, rigs,
+    // the side that scored leaps up and waves; the other slumps
+    cheer(sec, sd) { const now = performance.now() / 1000; for (const k of sd === undefined ? [0, 1] : [sd]) { until[k] = Math.max(until[k], now + sec); groan[k] = 0; } if (sd !== undefined && sec > 2.5) { groan[1 - sd] = now + 2.4; until[1 - sd] = 0; } settled = false; },
+    cheering: () => [until[0] > performance.now() / 1000, until[1] > performance.now() / 1000],
     update(t) {
-      const on = t < until; if (!on && !was) return; was = on;
-      for (const { rig, phase } of rigs) {
-        const b = rig.bones; if (!b?.upperArmL) continue;
-        const up = on && Math.sin(phase * 3.3) > -0.3, w = Math.sin(t * 9 + phase) * 0.22;
-        b.upperArmL.rotation.x = up ? -2.5 + w : 0; b.upperArmR.rotation.x = up ? -2.5 - w : 0;
-        b.foreArmL.rotation.x = b.foreArmR.rotation.x = up ? -0.45 : -0.8;
+      const now = performance.now() / 1000, any = now < Math.max(until[0], until[1], groan[0], groan[1]);
+      if (!any && settled) return; settled = !any;
+      for (const r of rigs) {
+        const b = r.rig.bones; if (!b?.upperArmL) continue;
+        const up = now < until[r.side] && Math.sin(r.phase * 3.3) > -0.55, sad = now < groan[r.side], w = Math.sin(t * 9 + r.phase) * 0.3;
+        sit(r, up);
+        r.rig.mesh.position.y = r.y + (up ? Math.max(0, Math.sin(t * 8 + r.phase)) * 0.14 : 0);
+        b.upperArmL.rotation.set(up ? -2.55 + w : sad ? -2.3 : 0, 0, up ? 0.3 : sad ? 0.5 : 0); b.upperArmR.rotation.set(up ? -2.55 - w : sad ? -2.3 : 0, 0, up ? -0.3 : sad ? -0.5 : 0);
+        b.foreArmL.rotation.x = b.foreArmR.rotation.x = up ? -0.4 : sad ? -2 : -0.8;
       }
     },
     dispose() { dropGroup(G, g); },
   };
+  for (const r of rigs) { sit(r, false); const b = r.rig.bones; if (b?.foreArmL) b.foreArmL.rotation.x = b.foreArmR.rotation.x = -0.8; }
+  return api;
 }
 
 // ---------------------------------------------------------------- the board on the wall
