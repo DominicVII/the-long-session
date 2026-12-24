@@ -1,1 +1,1 @@
-{"build":"20261223dp","at":"2026-12-23T22:12:00-05:00","note":"Remove mandatory daily Esopus travel event; visiting Esopus is now optional"}
+{"v":"20261223dq","note":"Role-agnostic world refactor (JAP-24): no hardcoded protagonist, universal seat/office/election rules, dynamic staff & street address"}
