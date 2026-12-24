@@ -170,7 +170,7 @@ export async function ballotView(G, b, redraw) {
   b.append(el('h3', null, `The ${E}th Congress: the ballot`), el('p', { style: { opacity: 0.8, fontSize: '13px' } },
     `Election day is day ${s.election?.day}${left ? `, in ${left} day${left === 1 ? '' : 's'}` : ', today'}. On the ballot: every House seat, ${up.filter((k) => kind(k) === 'senate').length} Senate seats, ${up.filter((k) => kind(k) === 'gov').length} governorships${up.includes('pres') ? ', and the chair itself' : ''}. Seats whose term runs on are not listed.`));
   // you: standing, or not on the ballot
-  const runKey = run?.key || (run?.office ? CA.seatFor(G, run.office, run.state || home) : (s.office === 'sov' && !s._steppedDown && up.includes('pres') ? 'pres' : null));
+  const runKey = run?.key || (run?.office ? CA.seatFor(G, run.office, run.state || home) : (CA.incumbentUp(G) && up.includes(s.seatKey) ? s.seatKey : null));
   if (runKey) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, 'Your race'), el('div', { style: { fontWeight: 600 } }, `${YN} stands for ${R[runKey]?.title || runKey}`)));
   else b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, 'Your race'), el('div', null, s.office !== 'none' && s.seatKey && !CA.isUp(G, s.seatKey) ? 'You are not on the ballot: your term runs on through this election.' : 'You are not standing at this election.')));
   const card = (c, label) => {

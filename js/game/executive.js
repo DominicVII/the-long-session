@@ -2,7 +2,7 @@
 // interview, the Senate's vote), fill a seat on the High Court when one falls vacant, clemency for three people with
 // towns, a treaty for the Senate's advice and consent, a call to a foreign capital, and your party called in.
 // Each comes back as the day's business, and each moves something you can see: the room, the wire, the realms.
-import { rng, bus, clamp } from '../util.js';
+import { rng, bus, clamp, freeFirst, freeLast } from '../util.js';
 import { REALMS } from './state.js';
 import { randomLook } from '../actors/rig.js';
 import { appoint } from './offices.js';
@@ -31,7 +31,7 @@ export const holder = (G, post) => { const a = (G.career.s.appointed || []).filt
 // someone who put their name forward: a whole person, with a town, a past and a view
 function candidate(G, post, i, salt) {
   const s = G.career.s, E = execOf(G), r = rng('cand:' + post + ':' + salt + ':' + i), NP = G.seed.namePool || {};
-  const fN = (NP.first || ['Anna']).filter((n) => n !== 'Dominic'), lN = (NP.last || ['Vos']).filter((n) => !/Taylor/.test(n));
+  const fN = freeFirst(NP.first || ['Anna'], G.seed), lN = freeLast(NP.last || ['Vos'], G.seed);
   const states = (G.seed.states || []).map((x) => x.n), ax = AX[post] ?? 0;
   const pos = [0, 1, 2, 3].map(() => Math.round((r() - 0.5) * 60)); pos[ax] = i === 0 ? 45 + Math.round(r() * 20) : i === 1 ? -45 - Math.round(r() * 20) : Math.round((r() - 0.5) * 16);
   const party = pick(r, ['FED', 'COM', 'OWN', 'IND']), id = 91000 + (E.seq = (E.seq || 0) + 1) * 3 + i;
@@ -132,7 +132,7 @@ export function benchSheet(G) {
 // ---- clemency: three names a week, each with a town
 export function mercySheet(G) {
   const C = G.career, s = C.s, E = execOf(G), wk = Math.floor(s.day / 7), r = rng('mercy:' + wk), NP = G.seed.namePool || {};
-  const fN = (NP.first || ['Anna']).filter((n) => n !== 'Dominic'), lN = (NP.last || ['Vos']).filter((n) => !/Taylor/.test(n)), towns = (G.seed.states || []).map((x) => x.n);
+  const fN = freeFirst(NP.first || ['Anna'], G.seed), lN = freeLast(NP.last || ['Vos'], G.seed), towns = (G.seed.states || []).map((x) => x.n);
   const CASES = [['served eleven years of fifteen for a warehouse theft; the family of the watchman is split', 1], ['a protest conviction from the spring; the papers have already taken sides', -1], ['a tax case the Attorney General calls sloppy and the county calls theft', 0], ['took two sacks from a ration depot to feed six children', 1], ['struck a foreman who had not paid the shift in a month', 0], ['wrote a pamphlet the court called sedition', -1]];
   const cases = [0, 1, 2].map((i) => { const c = CASES[(wk * 3 + i) % CASES.length]; return { id: wk + ':' + i, name: `${pick(r, fN)} ${pick(r, lN)}`, town: pick(r, towns.length ? towns : ['the capital']), t: c[0], pop: c[1] }; });
   const ag = holder(G, 'Attorney General');
@@ -149,59 +149,25 @@ export function mercySheet(G) {
   });
 }
 
-// ---- a treaty: the realm's terms, who backs it, who objects, and the Senate's two thirds (treaties.js counts the votes
-// by name, holds the vote two days later, and follows what the treaty does once it is in force)
-export function weekTreaty(G) {
-  const C = G.career, s = C.s, E = execOf(G), keys = Object.keys(REALMS), wk = Math.floor(s.day / 7);
-  if (E.treaty && E.treaty.wk === wk) return E.treaty;
-  // the realm whose turn it is, unless it is at war with us: then the next one round
-  let k = keys[wk % keys.length]; for (let i = 0; i < keys.length; i++) { const c = keys[(wk + i) % keys.length]; if (!(s.dip?.realms?.[c]?.war)) { k = c; break; } }
-  const ASK = { reach: ['grain at the old price', 'the river forts left unmanned', 'a seat at the tariff table'], marches: ['open passes for their herds', 'their courts trusted for their own people', 'no garrison past the fords'], horn: ['a lower duty on their cloth', 'free harbour for their ships', 'their merchants heard in our courts'], pale: ['the border survey redone', 'coal on credit', 'no soldiers within a day\u2019s ride'], rift: ['the refugees counted and fed', 'their envoy given a house', 'their dead brought home'], isles: ['the fishing banks shared', 'salt duty lifted', 'a lighthouse on the south reef'] };
-  const GIVE = ['grain sold to us in a bad winter', 'their ports open to our ships', 'an end to raids on the border farms', 'their vote with us in the councils', 'coal and timber at the treaty price'];
-  // last week's, if nobody decided it, lapses on the desk
-  if (E.treaty && !E.treaty.done && !E.treaty.lapsed) { E.treaty.lapsed = true; s.realms[E.treaty.k] = clamp((s.realms[E.treaty.k] || 0) - 3, -100, 100); C.log(`The treaty with ${REALMS[E.treaty.k]} lapsed on your desk, undecided.`, 'exec'); }
-  const A = ASK[k] || ASK.reach;
-  return (E.treaty = { wk, k, ask: A[wk % A.length], give: GIVE[wk % GIVE.length], done: null });
-}
+// ---- a treaty: the realm's terms, who backs it, who objects, and the Senate's two thirds
 export function treatySheet(G) {
-  const C = G.career, s = C.s, E = execOf(G), T = weekTreaty(G), k = T.k, rn = REALMS[k], Rn = rn[0].toUpperCase() + rn.slice(1);
-  return import('./treaties.js').then((TR) => G.ui.sheet((doc, done) => {
-    const rel = Math.round(s.realms?.[k] || 0), A1 = TR.ART[T.ask] || {}, A2 = TR.ART[T.give] || {};
-    const name = TR.treatyName(k, T.ask), title = name[0].toUpperCase() + name.slice(1);
-    doc.append(el('div', 'kick', 'Treaties and foreign business'), el('h2', null, title), el('p', 'note', `${Rn} stands at ${rel} toward the Union. Advice and consent: two thirds of the Senate. The vote is two days after you send it.`));
-    doc.append(el('p', null, `Article I. What they ask: ${T.ask}. ${A1.fx ? 'In force: ' + A1.fx + '.' : ''}`), el('p', null, `Article II. What they give: ${T.give}. ${A2.fx ? 'In force: ' + A2.fx + '.' : ''}`), el('p', null, 'Article III. Three years, renewable, with an exit on ninety days\u2019 notice.'));
-    const cost = [A1.week ? `\u0192${Math.abs(A1.week)} thousand a week from the treasury` : '', A1.cash ? `\u0192${Math.abs(A1.cash)} thousand at signing` : ''].filter(Boolean);
-    if (cost.length) doc.append(el('p', 'note', `What it costs: ${cost.join(', and ')}.`));
-    // the whips' count, and the loudest voices on each side, by name and state
-    const show = (res) => {
-      const W = TR.whip(G, T, res), by = W.rows.slice().sort((a, b) => a.v - b.v);
-      const box = el('div', 'note'); box.style.margin = '6px 0';
-      box.append(el('div', null, `${res ? 'With a reservation on Article I' : 'As written'}: the whips count ${W.aye} for, ${W.nay} against${W.doubt ? `, ${W.doubt} of them unsure` : ''}. ${W.need} are needed. ${W.aye >= W.need ? (W.aye - W.need < 3 ? 'It would pass, narrowly.' : 'It would pass.') : `It is ${W.need - W.aye} short.`}`));
-      if (!res) {
-        const ag = by.filter((r) => !r.aye && r.why.some((x) => x[0] < 0)).slice(0, 3), fo = by.reverse().filter((r) => r.aye && r.why.some((x) => x[0] > 0)).slice(0, 3);
-        for (const r of ag) box.append(el('div', null, `Against: Senator ${r.name} (${r.party}, ${r.st}): ${r.why.find((x) => x[0] < 0)[1]}.`));
-        for (const r of fo) box.append(el('div', null, `For: Senator ${r.name} (${r.party}, ${r.st}): ${r.why.find((x) => x[0] > 0)[1]}.`));
-      }
-      return box;
-    };
-    const out = el('p', 'note', T.done || (T.held ? `You are holding it. ${Rn} will say you are stalling.` : '')); 
-    const V = s.exec?.vote, past = (s.exec?.past || []).find((x) => x.wk === T.wk);
-    if (V && V.wk === T.wk) out.textContent = `With the Senate. The vote is on day ${V.day}, in the evening.`;
-    else if (past?.voted) out.textContent = past.voted.ok ? `Ratified, ${past.voted.aye} to ${past.voted.nay}. It is in force: the Diplomacy page follows what it does.` : `It fell short in the Senate, ${past.voted.aye} to ${past.voted.nay}; ${past.voted.need} were needed.`;
-    if (!T.done) doc.append(show(false), show(true));
-    doc.append(out);
-    if (past?.voted?.roll) {
-      const roll = el('details'); roll.append(el('summary', null, 'The roll call'));
-      roll.append(el('div', 'note', past.voted.roll.map(([n, st, a]) => `${n} (${st}): ${a ? 'aye' : 'no'}`).join(' \u00b7 '))); doc.append(roll);
-    }
-    if (!T.done) doc.append(acts(...[['Send it to the Senate', false], ['Send it with a reservation', true], ['Hold it', null], ['Refuse it', -1]].map(([t, b]) => btn(t, () => {
-      if (b === null) { if (!T.held) { s.realms[k] = clamp(rel - 2, -100, 100); T.held = s.day; C.log(`You hold the treaty with ${rn}.`, 'exec'); } out.textContent = `You hold it for now. ${Rn} will say you are stalling. It lapses at the end of the week if nothing is decided.`; return; }
-      if (b === -1) { s.realms[k] = clamp(rel - 8, -100, 100); C.nudge('standing', 1, 0, 100); T.done = `You refuse it. Their envoy asks for a meeting.`; C.wire(`The Republic refuses the treaty ${rn} offered`, 'The Republic Record'); C.done('treaty'); }
-      else TR.send(G, T, b);
+  const C = G.career, s = C.s, E = execOf(G), keys = Object.keys(REALMS), wk = Math.floor(s.day / 7), k = keys[wk % keys.length], rn = REALMS[k];
+  const ASK = { reach: ['grain at the old price', 'the river forts left unmanned', 'a seat at the tariff table'], marches: ['open passes for their herds', 'their courts trusted for their own people', 'no garrison past the fords'], horn: ['a lower duty on their cloth', 'free harbour for their ships', 'their merchants heard in our courts'], pale: ['the border survey redone', 'coal on credit', 'no soldiers within a day\u2019s ride'], rift: ['the refugees counted and fed', 'their envoy given a house', 'their dead brought home'], isles: ['the fishing banks shared', 'salt duty lifted', 'a lighthouse on the south reef'] }[k] || ['goodwill', 'trade', 'peace'];
+  const GIVE = ['grain sold to us in a bad winter', 'their ports open to our ships', 'an end to raids on the border farms', 'their vote with us in the councils', 'coal and timber at the treaty price'];
+  const T = E.treaty && E.treaty.wk === wk ? E.treaty : (E.treaty = { wk, k, ask: ASK[wk % ASK.length], give: GIVE[wk % GIVE.length], done: null });
+  return G.ui.sheet((doc, done) => {
+    const rel = Math.round(s.realms?.[k] || 0);
+    doc.append(el('div', 'kick', 'Treaties and foreign business'), el('h2', null, `A treaty with ${rn}`), el('p', 'note', `${rn[0].toUpperCase() + rn.slice(1)} stands at ${rel} toward the Union. Advice and consent: two thirds of the Senate.`));
+    doc.append(el('p', null, `Article I. What they ask: ${T.ask}.`), el('p', null, `Article II. What they give: ${T.give}.`), el('p', null, 'Article III. Six years, renewable, with an exit on ninety days\u2019 notice.'));
+    const out = el('p', 'note', T.done || ''); doc.append(out);
+    if (!T.done) doc.append(acts(...[['Send it to the Senate', 0], ['Send it with a reservation', 0.15], ['Hold it', null], ['Refuse it', -1]].map(([t, b]) => btn(t, () => {
+      if (b === null) { s.realms[k] = clamp(rel - 2, -100, 100); T.done = `You hold it. ${rn} will say you are stalling.`; }
+      else if (b < 0) { s.realms[k] = clamp(rel - 8, -100, 100); C.nudge('standing', 1, 0, 100); T.done = `You refuse it. Their envoy asks for a meeting.`; }
+      else { const ok = rng('treaty:' + wk)() < clamp(0.5 + (s.standing - 50) / 200 + rel / 300 + b, 0.1, 0.95); s.realms[k] = clamp(rel + (ok ? (b ? 8 : 15) : -6), -100, 100); C.nudge('standing', ok ? 2 : -2, 0, 100); T.done = ok ? `The Senate ratifies the treaty with ${rn}${b ? ', with your reservation' : ''}.` : `The treaty with ${rn} falls short of two thirds in the Senate.`; C.wire(T.done, 'The Republic Record'); }
       C.log(T.done, 'exec'); out.textContent = T.done; doc.querySelectorAll('.acts')[0]?.remove();
-    }, b === false ? 'btn small primary' : 'btn small'))));
+    }, b === 0 ? 'btn small primary' : 'btn small'))));
     doc.append(acts(btn('Close', () => done(null))));
-  }));
+  });
 }
 
 // ---- a call to a foreign capital: their words, then yours
@@ -270,7 +236,7 @@ export async function execDesk(G) {
     row('Your cabinet', `${POSTS.length - empty} of ${POSTS.length} posts filled. Appoint or replace a secretary: three names, the Senate confirms.`, () => cabinetSheet(G));
     row('The High Court', E.vac ? (E.vac.nom ? 'Your nominee is before the Senate.' : `A seat is open: ${E.vac.was} ${E.vac.how}. Nominate.`) : 'The bench is full.', () => benchSheet(G));
     row('Clemency', 'Three lives this week.', () => mercySheet(G));
-    row('A treaty for the Senate', E.treaty?.done && E.treaty.wk === Math.floor(s.day / 7) ? E.treaty.done : s.exec?.vote ? `With the Senate: the vote is on day ${s.exec.vote.day}.` : 'Advice and consent: this week\u2019s terms.', () => treatySheet(G));
+    row('A treaty for the Senate', E.treaty?.done && E.treaty.wk === Math.floor(s.day / 7) ? E.treaty.done : 'Advice and consent: this week\u2019s terms.', () => treatySheet(G));
     row('Call a foreign capital', 'Their words, then yours.', () => callSheet(G));
     row('Call your party in', 'They are not one voice.', () => partySheet(G));
     row('Orders, war, the address', 'Executive orders, a request for war, the report on the state of the Union.', () => import('./offices.js').then((m) => m.officesSheet(G, 'mine')));
@@ -292,7 +258,7 @@ export function startExecutive(G) {
         if (E.vac && !E.vac.nom) s.goals.push({ key: 'bench', t: `Nominate a justice to the High Court (${E.vac.was}\u2019s seat)`, room: 'exec', done: false });
         const empty = POSTS.filter((p) => !holder(G, p) && !(s.noms || []).some((n) => !n.done && n.seat === p));
         if (empty.length) s.goals.push({ key: 'cab', t: `Fill the cabinet: ${empty.length} posts empty (${empty[0]}${empty.length > 1 ? '\u2026' : ''})`, room: 'exec', done: false });
-        { const T = weekTreaty(G); if (!T.done) s.goals.push({ key: 'treaty', t: `A treaty with ${REALMS[T.k]} waits for your decision`, room: 'exec', done: false }); }
+        if (s.day % 7 === 1) s.goals.push({ key: 'treaty', t: 'A treaty waits for your decision', room: 'exec', done: false });
       }
     } catch (e) { console.warn('exec day', e); }
   });
