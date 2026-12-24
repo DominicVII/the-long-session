@@ -19,10 +19,18 @@ const UNIFORM_RIG = {
 };
 // institution lapel pins, by look[30]: the Military College, the Naval Academy, the University
 const INST_PIN = { 1: [0x7a1f2b, 0xc9a14a], 2: [0x14213d, 0xc9a14a], 3: [0x1f4a3a, 0xe8e2d0] };
+// JAP-68: ceremonial judicial robes ride in look[29]: 5 the Chief Justice, 6 an Associate Justice (look[34] = seniority
+// on the bench, 1..3). Whoever holds the seat wears them, the player included.
+export function judicialRobeLook(look, chief, sen = 1) {
+  if (!Array.isArray(look)) return look;
+  const k = chief ? 5 : 6, sn = chief ? 0 : Math.max(1, Math.min(3, sen | 0));
+  if (look[29] === k && (look[34] | 0) === sn) return look;
+  const l = look.slice(); l[29] = k; l[34] = sn; if (l[22] === 1) l[22] = 0; return l;
+}
 export function unpackLook(a) {
   if (!a) a = [];
 // women wear women's dress (blouse and skirt), men wear men's (a suit); never mixed
-  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: (a[29] >= 1 && a[29] <= 4) ? 'suit_tie' : a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null, uniform: a[29] || 0, instPin: a[30] || 0, eggs: !!a[31], ribbons: Array.isArray(a[32]) && a[32].length ? a[32] : null, svc: a[33] | 0 };
+  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: (a[29] >= 1 && a[29] <= 4) ? 'suit_tie' : a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null, uniform: a[29] || 0, instPin: a[30] || 0, eggs: !!a[31], ribbons: Array.isArray(a[32]) && a[32].length ? a[32] : null, svc: a[33] | 0, robeSen: a[34] | 0, bare: !!a[35] };
 }
 
 // A name and a body that agree. The world's first names, by whom they usually belong to; a name in neither list
@@ -188,6 +196,8 @@ export function characterGeometry(lookArr, opts = {}) {
   // colours
   const casual = L.wear === 'shirt_sleeves' || L.wear === 'jumper';
   const UNI = UNIFORM_RIG[L.uniform] || null;   // a military dress uniform (see js/game/regalia.js)
+  const ROBE = L.uniform === 5 || L.uniform === 6;
+  if (ROBE) { L.suit = 0x121214; L.trou = 0x121214; L.shirt = 0x121214; }
   if (UNI) { L.suit = UNI.coat; L.trou = UNI.trou; L.shirt = L.uniform === 3 ? 0x141d38 : 0xf4f3ee; }
   const skin = C(L.skin), suit = C(L.wear === 'shirt_vest' || L.wear === 'shirt_sleeves' ? L.shirt : L.suit), shirt = C(L.shirt), trou = C(casual || L.wear === 'blouse_skirt' ? (L.trou ?? L.suit) : L.suit);
   let hair = C(L.hair); hair = mixC(hair, C(0xb9b6b0), smooth(0.5, 0.95, L.age) * 0.85);
@@ -850,7 +860,7 @@ export function characterGeometry(lookArr, opts = {}) {
   // a little higher at the front, a glossy black peak that follows the band and slopes down over the eyes, and a
   // brass badge on the band. Coloured as the tunic, the band in the facing colour.
   tag('hat');
-  if (L.hat === 1 || UNI) {
+  if ((L.hat === 1 || UNI) && !L.bare) {   // JAP-68: look[35] = No Cover / Barehead, so a dress uniform can be worn without its peaked cover
     const NA = R(30, 18, 10), cz = HC[2] - 0.004, rx = 0.09, rz = 0.112, yb0 = HC[1] + 0.052, yb1 = yb0 + 0.044;
     const crown = C(UNI ? UNI.cap : (L.hatC ?? L.suit)), band = C(UNI ? UNI.band : (L.hatBand ?? 0x3b2257)), peak = C(0x0d0d0f), badge = C(0xc19a45), w = W(['head', 1]);
     const ring = (rxa, rza, ya, rxb, rzb, yb, col, rough, lift = 0) => {   // a strip between two ellipses, normals outward
@@ -985,7 +995,7 @@ export function characterGeometry(lookArr, opts = {}) {
           m.vert((rb + br) * c, yb0 + 0.002 + curl - dn, cz + (rzb + br * 1.1) * sn, under ? shade(col, 0.3) : mixC(col, C(0xffffff), 0.05), w, 0.6); }
         for (let i = 0; i < NA; i++) { const a = a0 + i * 2; if (under) m.I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); else m.I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } };
       brim(false); brim(true);
-    } else if (L.hat === 9) {   // gilt laurel: two branches from the nape round to the brow, the leaves in pairs, open at the front
+    } else if (L.hat === 9) { tag('wreath');   // gilt laurel: two branches from the nape round to the brow, the leaves in pairs, open at the front
       const gold = col, deep = band, rw = rx + 0.006, rzw = rz + 0.004, yw = yb0 - 0.004, NL = R(15, 9, 5), gap = 0.3;
       const V3 = THREE.Vector3, n = new V3(), tg = new V3(), ax = new V3(), wd = new V3(), p = new V3(), UPV = new V3(0, 1, 0);
       m.cls = 0;
@@ -1016,7 +1026,7 @@ export function characterGeometry(lookArr, opts = {}) {
           leaf(at(Math.min(1, u + 0.5 / NL)), side, -1, len * 0.94, len * 0.36, 1 - k);
         }
       }
-    } else if (L.hat === 10) {   // a crown: a gold circlet set with stones, eight points (tall with pearls, short, by turns), a velvet cap, two arches, an orb and a cross
+    } tag('hat'); if (L.hat === 10) {   // a crown: a gold circlet set with stones, eight points (tall with pearls, short, by turns), a velvet cap, two arches, an orb and a cross
       const gold = col, dk = shade(col, 0.45), rb = rx + 0.012, rzb = rz + 0.012, y0 = yb0 - 0.004, hb = 0.032, y1 = y0 + hb, NC = R(72, 40, 20);
       const gilt = (t, y) => mixC(gold, C(0xfff0b8), 0.2 * Math.pow(Math.max(0, Math.cos(t * 3 + y * 40)), 4));
       m.cls = 0;

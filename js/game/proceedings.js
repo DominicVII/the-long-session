@@ -7,7 +7,7 @@ import * as CM from './committees.js';
 import * as IN from './interests.js';
 import { rng, bus, dateOf, lastName, fmtTime, freeFirst, freeLast } from '../util.js';
 import { fit, REALMS } from './state.js';
-import { randomLook } from '../actors/rig.js';
+import { randomLook, judicialRobeLook } from '../actors/rig.js';
 import { firstFor } from './names.js';
 import * as THREE from 'three';
 import * as DK from './docket.js';
@@ -366,6 +366,7 @@ function fill(G, room) {
     const id = `fill:${room}:${i++}`; if (cast.list.some((n) => n.id === id)) return null;
     const seed = 23000 + Math.floor(r() * 30000), fem = r() < 0.4, who = nm || name(fem);
     const n = cast.spawn({ id, name: who, title, role: 'worker', seed, party: party || 'IND', x: seat.x, y: Y, z: seat.z, look: randomLook(seed, { fem }), tie: party === 'FED' ? 0x8a1c1c : party === 'COM' ? 0x1c2a6a : 0x2a2d33 });
+    if (/Justice/.test(title) && Array.isArray(n.look)) { n.look = judicialRobeLook(n.look, /Chief/.test(title), 1 + (i % 3)); try { n.setLevel?.(n.lvl ?? 2); if (n.rig) { for (let q = 0; q < (n.geos || []).length; q++) { if (n.geos[q] && n.geos[q] !== n.rig.mesh.geometry) n.geos[q].dispose?.(); n.geos[q] = null; } n.lvl = -1; n.setLevel?.(2); } } catch (e) { console.warn('robe', e); } }   // JAP-68: justices sitting on the bench wear the ceremonial robes
     if (n.p) { n.p.name = who; n.p.role = title; n.p.party = party || 'IND'; n.p.lines = n.p.lines || {}; n.p.lines.bio = `${who}, ${lc(title)}.`; }
     n.work = work; n.workRoom = room;
     const g = { type: 'seat', key: id, seat }; cast.summon(n, g); try { n.placeAt(g); } catch (e) { }

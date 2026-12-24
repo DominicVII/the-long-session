@@ -423,6 +423,9 @@ function tuckUnder(cyl, pos, n, sc) {
 }
 
 // ------------------------------------------------------------------ what each look wears
+// JAP-68: look[29] 5 = Chief Justice ceremonial robe, 6 = Associate Justice robe (look[34] = seniority 1..3 on the bench)
+export const isRobe = (u) => u === 5 || u === 6;
+const ROBE_BLACK = 0x121214;
 const UNI = { 1: { coat: 0xf5f4ee, trou: 0xf5f4ee }, 2: { coat: 0x111a33, trou: 0x111a33 }, 3: { coat: 0x141d38, trou: 0x141d38 }, 4: { coat: 0x2b3148, trou: 0x6f7a92 } };
 function outfit(L, opts, r) {
   const fem = !!L.fem, out = [], col = (h) => new THREE.Color().setHex(h);
@@ -437,7 +440,10 @@ function outfit(L, opts, r) {
     return { parts: out, top, socks: col(hx(k.socks ?? k.base)) };
   }
   const U = UNI[L.uniform];
-  if (U) {
+  if (isRobe(L.uniform)) {
+    // JAP-68: a judicial robe is worn over a closed dark suit; the robe itself is built over it (judicialRobe)
+    out.push({ key: fem ? 'fsuit' : 'suit', cols: { 0: col(ROBE_BLACK), 1: col(ROBE_BLACK), 2: col(ROBE_BLACK), 3: col(ROBE_BLACK) } });
+  } else if (U) {
     // JAP-64: the realistic suit's shirt front and tie show in its open lapels; a dress uniform is a closed tunic, so
     // they take the coat's own cloth (the enlisted jumper keeps its dark flap)
     const front = L.uniform === 3 ? 0x141d38 : U.coat;
@@ -565,7 +571,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
       B.BD[nv * 2] = bx; B.BD[nv * 2 + 1] = by; B.MX[nv] = mx;
       // JAP-64: white dress gloves on the realistic hands of every uniform (as the sculpted figure has), from the
       // fingertips up into the sleeve cuff, drawn as cloth over the skin
-      if (L.uniform && !opts.kit) {
+      if (L.uniform && L.uniform <= 4 && !opts.kit) {
         let hw = 0;
         for (let k = 0; k < 4; k++) { const b = WI[v * 4 + k]; if (b === BI.handL || b === BI.handR || b === BI.foreArmL || b === BI.foreArmR) hw += WW[v * 4 + k] / 255; }
         const hy = bodyPos[o + 1] / sc;
@@ -625,7 +631,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   // ---- the sculpted figure's own pieces: hats, glasses, uniform dress, pins, sashes, chains
   if (acc) {
     const st = ni;
-    ({ nv, ni } = moveAccessories(proc, acc, B, nv, ni, J, sc, { hair: isHairV, sleeve: isSleeveV, uniform: !!L.uniform }));
+    ({ nv, ni } = moveAccessories(proc, acc, B, nv, ni, J, sc, { hair: isHairV, sleeve: isSleeveV, uniform: !!L.uniform, robe: isRobe(L.uniform), hat: L.hat, bare: !!L.bare, cover: ((L.uniform >= 1 && L.uniform <= 4) || L.hat === 1) && !L.bare }));
     addGroup(env.characterMaterial(), st);
   }
   // ---- the geometry
@@ -688,6 +694,9 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
     }
   }
   if (SKIRT_UNI[L.uniform] && !opts.kit) { try { dressCoatSkirt(g, L, sc); } catch (e) { console.warn('skirt', e); } }
+  if (SKIRT_UNI[L.uniform] && !opts.kit) { try { solidDressWool(g); } catch (e) { console.warn('wool', e); } }
+  if (isRobe(L.uniform) && !opts.kit) { try { judicialRobe(g, L, sc, J); } catch (e) { console.warn('robe', e); } }
+  try { coverHair(g, L, sc, J); } catch (e) { console.warn('cover', e); }
   g.userData.ms = performance.now() - t0;
   return g;
 }
@@ -726,12 +735,18 @@ function dressCoatSkirt(g, L, sc) {
     if (!empty) break; }
   if (R.some((r) => r < 0)) return;
   // a structured drape: the envelope over a wide window of angles bridges the seat's centre dip, then smoothed
-  const env = new Float32Array(NA), sm = new Float32Array(NA), W = 7;
-  for (let i = 0; i < NA; i++) { let m = 0; for (let k = -W; k <= W; k++) m = Math.max(m, R[(i + k + NA) % NA]); env[i] = m; }
-  for (let i = 0; i < NA; i++) { let s = 0, n = 0; for (let k = -3; k <= 3; k++) { s += env[(i + k + NA) % NA]; n++; } sm[i] = s / n; }
+  // JAP-68: follow the coat's own hip silhouette (a light smoothing only). The old wide max-envelope bridged every
+  // hollow and pushed the skirt out into a stiff drum standing off the waist.
+  const sm = new Float32Array(NA);
+  for (let i = 0; i < NA; i++) { let s = 0, n = 0; for (let k = -2; k <= 2; k++) { s += R[(i + k + NA) % NA]; n++; } sm[i] = s / n; }
   const rad = (a) => { const f = (a + Math.PI) / (2 * Math.PI) * NA, i = Math.floor(f), t = f - i; return sm[((i % NA) + NA) % NA] * (1 - t) + sm[(((i + 1) % NA) + NA) % NA] * t; };
 
-  const yTop = 1.062, yBot = 0.752, gap = 0.007, thick = 0.0045, NY = 12, NS = 96;
+  const yTop = 1.062, yBot = 0.752, gap = 0.0018, thick = 0.003, NY = 12, NS = 96;
+  // radius of the coat cloth at the skirt's top, per angle, so the skirt starts flush with the coat (no shelf)
+  const RT = new Float32Array(NA).fill(-1);
+  for (const v of suitV) { const x = P[v*3] / sc, y = P[v*3+1] / sc, z = P[v*3+2] / sc; if (y < yTop - 0.025 || y > yTop + 0.025 || armW(v) > 0.25 || Math.abs(x) > 0.2) continue; const a = Math.atan2(x, -z), r = Math.hypot(x, z); const ia = ((Math.round((a + Math.PI) / (2 * Math.PI) * NA) % NA) + NA) % NA; if (r > RT[ia]) RT[ia] = r; }
+  for (let pass = 0; pass < 8; pass++) { const Q = RT.slice(); let e = 0; for (let i = 0; i < NA; i++) if (Q[i] < 0) { const l = Q[(i + NA - 1) % NA], r = Q[(i + 1) % NA]; if (l >= 0 || r >= 0) RT[i] = l >= 0 && r >= 0 ? (l + r) / 2 : Math.max(l, r); else e++; } if (!e) break; }
+  const radTop = (a) => { if (RT.some((r) => r < 0)) return rad(a); const f = (a + Math.PI) / (2 * Math.PI) * NA, i = Math.floor(f), t = f - i; return RT[((i % NA) + NA) % NA] * (1 - t) + RT[(((i + 1) % NA) + NA) % NA] * t; };
   const out = [], tris = [];
   const gold = new THREE.Color().setHex(0xd4af45);
   const angDist = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -739,10 +754,11 @@ function dressCoatSkirt(g, L, sc) {
   const O = [];
   for (let j = 0; j <= NY; j++) {
     const t = j / NY, y = yTop - (yTop - yBot) * t, row = [];
-    const flare = 1 + 0.035 * t * t;
     for (let i = 0; i <= NS; i++) {
       const a = -Math.PI + (i / NS) * 2 * Math.PI, cb = Math.cos(a);   // cb = 1 at centre back
-      let r = (rad(a) + gap) * flare;
+      // flush at the waist, easing out to the hip silhouette, then falling straight with the coat tail (no flare)
+      const hip = rad(a) + gap, top = Math.min(hip, radTop(a) + gap * 0.6);
+      let r = top + (hip - top) * smooth(0, 0.45, t) - 0.004 * smooth(0.55, 1, t);
       const vent = Math.exp(-(angDist(a, 0) ** 2) / (2 * 0.018 ** 2));
       r -= 0.0009 * vent;
       const x = Math.sin(a) * r, z = -Math.cos(a) * r;
@@ -759,7 +775,7 @@ function dressCoatSkirt(g, L, sc) {
   // hem rim and inner lining, so the skirt reads as cloth with thickness from below and at the sides
   const rimO = [], rimI = [], IN = [];
   for (let i = 0; i <= NS; i++) {
-    const a = -Math.PI + (i / NS) * 2 * Math.PI, r = (rad(a) + gap) * 1.035, rTop = rad(a) + gap;
+    const a = -Math.PI + (i / NS) * 2 * Math.PI, r = rad(a) + gap - 0.004, rTop = Math.min(rad(a) + gap, radTop(a) + gap * 0.6);
     const x = Math.sin(a) * r, z = -Math.cos(a) * r, xi = Math.sin(a) * (r - thick), zi = -Math.cos(a) * (r - thick);
     const xt = Math.sin(a) * (rTop - thick), zt = -Math.cos(a) * (rTop - thick);   // JAP-67: lining stays inside the unflared top
     rimO.push(vert(x, yBot, z, [0, -1, 0], coat.map((c) => c * 0.8)));
@@ -816,6 +832,21 @@ function dressCoatSkirt(g, L, sc) {
   Idx.set(idx); for (let t = 0; t < addI; t++) Idx[ni0 + t] = nv0 + tris[t];
   g.setIndex(new THREE.BufferAttribute(Idx, 1));
   g.addGroup(ni0, addI, suitMi);
+}
+// JAP-68: the Seven-Star dress coats (1 Admiral Whites, 4 General Dress) and their trousers are one solid dress wool.
+// The realistic suit's cloth sheet carries a fine pinstripe/check, which made the coat and trousers read differently
+// from the plain coat-tail skirt. For these two uniforms the suit is drawn with the same cloth shader on a plain sheet,
+// so coat, coat tail and trousers share exactly the same fabric, roughness and tone.
+let WOOL_TEX = null;
+function solidDressWool(g) {
+  const mats = g.userData.mats;
+  for (let i = 1; i < mats.length; i++) {
+    const m = mats[i]; if (!m || m.name !== 'people:cloth:suit.webp') continue;
+    if (!WOOL_TEX) { WOOL_TEX = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); WOOL_TEX.colorSpace = THREE.NoColorSpace; WOOL_TEX.needsUpdate = true; }
+    const w = m.clone(); w.map = WOOL_TEX; w.onBeforeCompile = m.onBeforeCompile; w.customProgramCacheKey = m.customProgramCacheKey;
+    w.roughness = m.roughness; w.name = 'people:cloth:suit.webp:dresswool';
+    mats[i] = w;
+  }
 }
 let WWB = null;
 function wwBase() { if (WWB) return WWB; WWB = new Float32Array(CORE.WW.length); for (let i = 0; i < WWB.length; i++) WWB[i] = CORE.WW[i] / 255; return WWB; }
@@ -923,7 +954,7 @@ function moveAccessories(proc, acc, B, nv, ni, J, sc, info = {}) {
     for (let v = R.v0; v < R.v1; v++, nv++) {
       let x = PP[v * 3], y = PP[v * 3 + 1], z = PP[v * 3 + 2];
       let collarV = false;
-      if (R.k === 'hat') {
+      if (R.k === 'hat' || R.k === 'wreath') {
         const ey = J.eyeL[1], [hm, hp] = heads();
         x = hm.cx + (x - hp.cx) * (hm.hw / hp.hw || 1);
         z = hm.cz + (z - hp.cz) * (hm.hd / hp.hd || 1);
@@ -934,6 +965,15 @@ function moveAccessories(proc, acc, B, nv, ni, J, sc, info = {}) {
         // with it; the realistic head is drawn at true size, so the cover is carried by the same joint unscaled and
         // then sized to the realistic skull. Without this the cover floated above the brow, swollen by the hair.
         if (R.k === 'hat') y -= 0.012;   // JAP-64: settle the cover down onto the realistic brow
+        if (R.k === 'wreath' && info.cover) {
+          // JAP-68: the golden laurel worn with a peaked cover sits centred on the cover's band, scaled out around it
+          const [hm2] = heads(); const cx = hm2.cx, cz = hm2.cz;
+          x = cx + (x - cx) * 1.2; z = cz + (z - cz) * 1.17; y += 0.034;
+        } else if (R.k === 'wreath') {
+          // bare head: the laurel rests on the hair/scalp round the brow, a touch wider so it never cuts into the hair
+          const [hm2] = heads(); const cx = hm2.cx, cz = hm2.cz;
+          x = cx + (x - cx) * 1.07; z = cz + (z - cz) * 1.06;
+        }
       } else if (R.k === 'glasses') {
         const [hm, hp] = heads();
         z += hm.bridge > -9 && hp.bridge > -9 ? hm.bridge - hp.bridge : 0;
@@ -969,4 +1009,341 @@ function moveAccessories(proc, acc, B, nv, ni, J, sc, info = {}) {
     for (let t = R.i0; t < R.i1; t++) { const v = idx[t]; B.I[ni++] = v >= R.v0 && v < R.v1 ? first + (v - R.v0) : first; }
   }
   return { nv, ni };
+}
+
+// JAP-68: formal ceremonial judicial robes for the Supreme Court (the High Court). look[29] 5 = the Chief Justice,
+// 6 = an Associate Justice (look[34] = seniority on the bench, 1..3). A full-length black gown hung from the
+// shoulders to the ankles, standing clear of the body and the seat with soft pleats and no centre-back crease, wide
+// bell sleeves, a white pleated jabot at the throat, and the rank marks:
+//   Chief Justice: a gold-trimmed crimson velvet shoulder yoke, four gold cuff stripes, the gilt chain of office and medallion
+//   Associate Justice: a burgundy velvet collar facing edged in silver, 1-3 silver sleeve bars by seniority, a small silver bench medallion
+function robeClothGroups(g) {
+  const out = [];
+  g.userData.mats.forEach((m, i) => { if (i > 0 && /^people:cloth:(suit|fsuit|shirt|blouse|ftrouser|pants|sweater)\.webp$/.test(m.name || '')) { const q = g.groups.find((x) => x.materialIndex === i); if (q) out.push(q); } });
+  return out;
+}
+function judicialRobe(g, L, sc, J) {
+  const chief = L.uniform === 5, sen = Math.max(1, Math.min(3, (L.robeSen | 0) || 1));
+  const grps = robeClothGroups(g); if (!grps.length) return;
+  const gA = g.attributes, P = gA.position.array, SI = gA.skinIndex.array, SW = gA.skinWeight.array, idx = g.index.array;
+  const ARM = new Set([BI.upperArmL, BI.foreArmL, BI.handL, BI.upperArmR, BI.foreArmR, BI.handR]);
+  const armW = (v) => { let w = 0; for (let k = 0; k < 4; k++) if (ARM.has(SI[v * 4 + k])) w += SW[v * 4 + k]; return w; };
+  const clothV = new Set(); for (const q of grps) for (let t = q.start; t < q.start + q.count; t++) clothV.add(idx[t]);
+  // radius envelope of the clothed body (arms left out) in a height band, by angle (0 = centre back)
+  const NA = 72;
+  const envelope = (y0, y1, arms = false) => {
+    const R = new Float32Array(NA).fill(-1);
+    for (const v of clothV) {
+      const x = P[v*3] / sc, y = P[v*3+1] / sc, z = P[v*3+2] / sc;
+      if (y < y0 || y > y1 || (!arms && armW(v) > 0.25) || Math.abs(x) > 0.24) continue;
+      const a = Math.atan2(x, -z), r = Math.hypot(x, z);
+      const ia = ((Math.round((a + Math.PI) / (2 * Math.PI) * NA) % NA) + NA) % NA;
+      if (r > R[ia]) R[ia] = r;
+    }
+    for (let pass = 0; pass < 10; pass++) { let empty = 0; const Q = R.slice();
+      for (let i = 0; i < NA; i++) if (Q[i] < 0) { const l = Q[(i + NA - 1) % NA], r = Q[(i + 1) % NA]; if (l >= 0 || r >= 0) R[i] = l >= 0 && r >= 0 ? (l + r) / 2 : Math.max(l, r); else empty++; }
+      if (!empty) break; }
+    if (R.some((r) => r < 0)) return null;
+    const env = new Float32Array(NA), sm = new Float32Array(NA), W = 8;
+    for (let i = 0; i < NA; i++) { let m = 0; for (let k = -W; k <= W; k++) m = Math.max(m, R[(i + k + NA) % NA]); env[i] = m; }
+    for (let i = 0; i < NA; i++) { let s = 0, n = 0; for (let k = -3; k <= 3; k++) { s += env[(i + k + NA) % NA]; n++; } sm[i] = s / n; }
+    return (a) => { const f = (a + Math.PI) / (2 * Math.PI) * NA, i = Math.floor(f), t = f - i; return sm[((i % NA) + NA) % NA] * (1 - t) + sm[(((i + 1) % NA) + NA) % NA] * t; };
+  };
+  const hipR = envelope(0.78, 1.04), chestR = envelope(1.2, 1.36), shR = envelope(1.36, 1.45, true);
+  if (!hipR || !chestR || !shR) return;
+  console.warn('ROBE', sc, JSON.stringify(J.upperArmL), JSON.stringify([0,1.57,3.14].map(a=>[hipR(a),chestR(a),shR(a)])), clothV.size);
+  // ---- buffers of new robe geometry
+  const out = [], tris = [];
+  const C3 = (h) => { const c = new THREE.Color().setHex(h); return [c.r, c.g, c.b]; };
+  const BLACK = C3(0x101012), GOLD = C3(0xd9b24c), SILVER = C3(0xc9ccd3), CRIMSON = C3(0x6e1220), BURG = C3(0x4e1422), WHITE = C3(0xf3f1ea), BRONZE = C3(0x9c7a45);
+  const HIPB = [BI.hips, 0, 0, 0], vert = (x, y, z, n, col, rough, skin) => { out.push([x * sc, y * sc, z * sc, n[0], n[1], n[2], col, rough, skin]); return out.length - 1; };
+  const bodySkin = (y) => { // hips low, spine at the waist, chest at the shoulders
+    if (y < 0.9) return [HIPB, [1, 0, 0, 0]];
+    if (y < 1.12) { const t = (y - 0.9) / 0.22; return [[BI.hips, BI.spine, 0, 0], [1 - t, t, 0, 0]]; }
+    const t = Math.min(1, (y - 1.12) / 0.2); return [[BI.spine, BI.chest, 0, 0], [1 - t, t, 0, 0]];
+  };
+  const lerp3 = (a, b, t) => a.map((v, i) => v * (1 - t) + b[i] * t);
+  const wind = (from) => { for (let t = from; t < tris.length; t += 3) {
+    const a = out[tris[t]], b = out[tris[t+1]], c = out[tris[t+2]];
+    const e1 = [b[0]-a[0], b[1]-a[1], b[2]-a[2]], e2 = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+    const n = [e1[1]*e2[2]-e1[2]*e2[1], e1[2]*e2[0]-e1[0]*e2[2], e1[0]*e2[1]-e1[1]*e2[0]];
+    if (n[0]*a[3] + n[1]*a[4] + n[2]*a[5] < 0) { const q = tris[t+1]; tris[t+1] = tris[t+2]; tris[t+2] = q; } } };
+
+  // ---- the gown: shoulders to ankles
+  const yTop = 1.452, yHem = 0.075, NY = 40, NS = 144, NP = 24;
+  const base = (y, a) => {
+    if (y >= 1.06) { const t = smooth(1.06, 1.40, y); return lerp1(hipR(a), lerp1(chestR(a), shR(a), smooth(1.3, 1.42, y)), t); }
+    return hipR(a);
+  };
+  const lerp1 = (a, b, t) => a * (1 - t) + b * t;
+  const frontDrop = (a) => 0.05 * Math.pow(Math.max(0, -Math.cos(a)), 1.5);   // a = +-pi at centre front
+  const gownR = (y, a) => {
+    const drop = Math.max(0, 1.0 - y);            // below the hips the gown falls straight and flares
+    let r = base(Math.min(y, 1.40), a) + 0.012 + drop * 0.11;
+    if (y > 1.34) r = Math.max(r, shR(a) * 0.98 + 0.008);
+    const pl = Math.cos(a * NP), depth = 0.004 + 0.014 * smooth(1.1, 0.5, y);
+    r += depth * Math.sign(pl) * Math.pow(Math.abs(pl), 0.6) * smooth(1.36, 1.2, y);
+    return r;
+  };
+  const rows = [];
+  for (let j = 0; j <= NY; j++) {
+    const yb = yTop - (yTop - yHem) * (j / NY), row = [];
+    for (let i = 0; i <= NS; i++) {
+      const a = -Math.PI + (i / NS) * 2 * Math.PI, r = gownR(yb, a);
+      const pl = Math.cos(a * NP), shade = 1 - 0.24 * (0.5 - 0.5 * pl) * smooth(1.36, 1.2, yb) - 0.1 * smooth(0.16, 0.075, yb);
+      const n = [Math.sin(a), 0.08, -Math.cos(a)]; const nl = Math.hypot(...n);
+      row.push(vert(Math.sin(a) * r, yb - frontDrop(a) * smooth(1.15, yTop, yb), -Math.cos(a) * r, n.map((q) => q / nl), BLACK.map((c) => c * shade), 0.86, bodySkin(yb)));
+    }
+    rows.push(row);
+  }
+  let t0 = tris.length;
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NS; i++) { const a = rows[j][i], b = rows[j][i+1], c = rows[j+1][i], d = rows[j+1][i+1]; tris.push(a, c, b, b, c, d); }
+  wind(t0);
+  // hem rim and inner lining
+  const rimO = [], rimI = [], IN = [];
+  for (let i = 0; i <= NS; i++) {
+    const a = -Math.PI + (i / NS) * 2 * Math.PI, r = gownR(yHem, a), rt = gownR(yTop, a);
+    rimO.push(vert(Math.sin(a) * r, yHem, -Math.cos(a) * r, [0, -1, 0], BLACK.map((c) => c * 0.8), 0.86, bodySkin(yHem)));
+    rimI.push(vert(Math.sin(a) * (r - 0.006), yHem, -Math.cos(a) * (r - 0.006), [0, -1, 0], BLACK.map((c) => c * 0.65), 0.9, bodySkin(yHem)));
+    IN.push(vert(Math.sin(a) * (rt - 0.006), yTop - 0.004, -Math.cos(a) * (rt - 0.006), [-Math.sin(a), 0, Math.cos(a)], BLACK.map((c) => c * 0.5), 0.9, bodySkin(yTop)));
+  }
+  t0 = tris.length;
+  for (let i = 0; i < NS; i++) { tris.push(rimO[i], rimI[i], rimO[i+1], rimO[i+1], rimI[i], rimI[i+1]); tris.push(rimI[i], IN[i], rimI[i+1], rimI[i+1], IN[i], IN[i+1]); }
+  wind(t0);
+  // shoulder cap: close the top of the gown over the shoulders toward the neck
+  const neckR = 0.07, capRows = [];
+  for (const [k, f] of [[0, 0], [1, 0.34], [2, 0.66], [3, 0.9]]) {
+    const row = [];
+    for (let i = 0; i <= NS; i++) { const a = -Math.PI + (i / NS) * 2 * Math.PI, r0 = gownR(yTop, a), r = r0 + (neckR + 0.004 - r0) * f;
+      const y = yTop - 0.004 + 0.014 * f;
+      row.push(vert(Math.sin(a) * r, y, -Math.cos(a) * r, [Math.sin(a) * 0.3, 1, -Math.cos(a) * 0.3], BLACK, 0.86, [[BI.chest, 0, 0, 0], [1, 0, 0, 0]])); }
+    capRows.push(row);
+  }
+  t0 = tris.length;
+  for (let j = 0; j < 3; j++) for (let i = 0; i < NS; i++) { const a = capRows[j][i], b = capRows[j][i+1], c = capRows[j+1][i], d = capRows[j+1][i+1]; tris.push(a, c, b, b, c, d); }
+  wind(t0);
+
+  // ---- helpers for bands / discs on a surface
+  const appendAll = () => {};
+  // store pieces and append at end
+  judicialRobe.finish = null;
+  // ---- sleeves: wide bells from the shoulder down over the forearm, following the arm bones
+  for (const sd of ['L', 'R']) {
+    const S = J['upperArm' + sd], E = J['foreArm' + sd], Hh = J['hand' + sd]; if (!S || !E || !Hh) continue;
+    const bU = BI['upperArm' + sd], bF = BI['foreArm' + sd];
+    const pts = [S, E, Hh];
+    // centreline samples: t from 0 (shoulder) to 1 (wrist)
+    const at = (t) => { // t in [0,1] shoulder->wrist, elbow at ~0.52
+      if (t < 0.52) { const u = t / 0.52; return [lerp3(S, E, u), lerp3(norm3(sub3(E, S)), norm3(sub3(Hh, E)), smooth(0.3, 0.52, t) * 0.5)]; }
+      const u = (t - 0.52) / 0.48; return [lerp3(E, Hh, u), lerp3(norm3(sub3(E, S)), norm3(sub3(Hh, E)), 0.5 + 0.5 * smooth(0.52, 0.75, t))];
+    };
+    const NT = 16, NSEG = 28, srows = [], tEnd = 1.0;
+    for (let j = 0; j <= NT; j++) {
+      const t = -0.04 + (tEnd + 0.04) * (j / NT), [c, d] = at(Math.max(0, Math.min(1, t)));
+      const cc = t < 0 ? [c[0] + d[0] * t * len3(sub3(E, S)), c[1] + d[1] * t * len3(sub3(E, S)), c[2] + d[2] * t * len3(sub3(E, S))] : c;
+      // frame perpendicular to d
+      const up = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+      let u1 = norm3(cross3(d, up)), u2 = norm3(cross3(d, u1));
+      const rad = 0.07 + 0.052 * Math.pow(Math.max(0, t), 1.5) - 0.006 * smooth(0.9, 1.0, t);
+      const row = [];
+      const wF = smooth(0.42, 0.62, t);
+      for (let i = 0; i <= NSEG; i++) {
+        const ph = i / NSEG * Math.PI * 2, fold = 1 + 0.035 * Math.cos(ph * 8) * smooth(0.2, 0.9, t);
+        const rr = rad * fold, ox = u1[0] * Math.cos(ph) + u2[0] * Math.sin(ph), oy = u1[1] * Math.cos(ph) + u2[1] * Math.sin(ph), oz = u1[2] * Math.cos(ph) + u2[2] * Math.sin(ph);
+        const shade = 1 - 0.1 * (0.5 - 0.5 * Math.cos(ph * 8)) * smooth(0.2, 0.9, t);
+        row.push({ p: [cc[0] + ox * rr, cc[1] + oy * rr, cc[2] + oz * rr], n: [ox, oy, oz], shade, skin: [[bU, bF, 0, 0], [1 - wF, wF, 0, 0]], c: cc, d, rr, u1, u2, ph });
+      }
+      srows.push(row);
+    }
+    const ids = srows.map((row) => row.map((q) => vert(q.p[0], q.p[1], q.p[2], q.n, BLACK.map((c) => c * q.shade), 0.86, q.skin)));
+    t0 = tris.length;
+    for (let j = 0; j < NT; j++) for (let i = 0; i < NSEG; i++) { const a = ids[j][i], b = ids[j][i+1], c = ids[j+1][i], d = ids[j+1][i+1]; tris.push(a, c, b, b, c, d); }
+    wind(t0);
+    // cuff lining
+    const last = srows[NT], lin = last.map((q) => vert(q.c[0] + (q.p[0] - q.c[0]) * 0.8, q.c[1] + (q.p[1] - q.c[1]) * 0.8, q.c[2] + (q.p[2] - q.c[2]) * 0.8, [-q.n[0], -q.n[1], -q.n[2]], BLACK.map((c) => c * 0.5), 0.9, q.skin));
+    t0 = tris.length;
+    for (let i = 0; i < NSEG; i++) { tris.push(ids[NT][i], lin[i], ids[NT][i+1], ids[NT][i+1], lin[i], lin[i+1]); }
+    wind(t0);
+    // rank stripes round the cuff: Chief = four gold stripes; Associate = 1..3 silver bars by seniority
+    const nStr = chief ? 4 : sen, col = chief ? GOLD : SILVER, wdt = chief ? 0.012 : 0.016, gapS = chief ? 0.012 : 0.014;
+    for (let k = 0; k < nStr; k++) {
+      const tA = 0.86 - k * (wdt + gapS) / 0.27 * 0.27, tt0 = 0.885 - k * 0.075 / 1 - (chief ? 0 : 0), tHi = 0.885 - k * ((wdt + gapS) / 0.27), tLo = tHi - wdt / 0.27;
+      const ring = [];
+      for (const t of [tHi, tLo]) {
+        const j = (t + 0.04) / (tEnd + 0.04) * NT, j0 = Math.floor(j), f = j - j0, row = [];
+        for (let i = 0; i <= NSEG; i++) { const A = srows[Math.min(NT, j0)][i], Bq = srows[Math.min(NT, j0 + 1)][i];
+          const p = lerp3(A.p, Bq.p, f), n = A.n; row.push(vert(p[0] + n[0] * 0.0025, p[1] + n[1] * 0.0025, p[2] + n[2] * 0.0025, n, col, 0.3, A.skin)); }
+        ring.push(row);
+      }
+      t0 = tris.length;
+      for (let i = 0; i < NSEG; i++) { const a = ring[0][i], b = ring[0][i+1], c = ring[1][i], d = ring[1][i+1]; tris.push(a, c, b, b, c, d); }
+      wind(t0);
+    }
+  }
+
+  // ---- collar: the stand band round the neck, and the white pleated jabot falling on the chest
+  const chestSkin = [[BI.chest, 0, 0, 0], [1, 0, 0, 0]];
+  const facing = chief ? CRIMSON : BURG, trim = chief ? GOLD : SILVER;
+  const neckY0 = 1.43, neckY1 = 1.49, nR = 0.066;
+  const band = [];
+  for (const y of [neckY1, neckY0]) { const row = []; for (let i = 0; i <= 48; i++) { const a = i / 48 * Math.PI * 2; row.push(vert(Math.sin(a) * nR, y, Math.cos(a) * nR * 1.05 - 0.004, [Math.sin(a), 0, Math.cos(a)], facing, 0.9, chestSkin)); } band.push(row); }
+  t0 = tris.length; for (let i = 0; i < 48; i++) { const a = band[0][i], b = band[0][i+1], c = band[1][i], d = band[1][i+1]; tris.push(a, c, b, b, c, d); } wind(t0);
+  // trim line at the band's lower edge (gold for the Chief, silver for associates)
+  const tr = [];
+  for (const y of [neckY0 + 0.006, neckY0 - 0.004]) { const row = []; for (let i = 0; i <= 48; i++) { const a = i / 48 * Math.PI * 2; row.push(vert(Math.sin(a) * (nR + 0.002), y, Math.cos(a) * (nR + 0.002) * 1.05 - 0.004, [Math.sin(a), 0, Math.cos(a)], trim, 0.3, chestSkin)); } tr.push(row); }
+  t0 = tris.length; for (let i = 0; i < 48; i++) { const a = tr[0][i], b = tr[0][i+1], c = tr[1][i], d = tr[1][i+1]; tris.push(a, c, b, b, c, d); } wind(t0);
+
+  // surface of the gown front at the chest, for things laid on it
+  const frontZ = (y, x) => { // march from the front
+    for (let a = Math.PI - 1.2; a <= Math.PI + 1.2; a += 0.005) { const r = gownR(y, a); const xx = Math.sin(a) * r; if (Math.abs(xx - x) < 0.004 && Math.cos(a) < 0) return -Math.cos(a) * r; }
+    return 0.14;
+  };
+  // jabot: two white pleated falls from the throat down the chest
+  for (const s of [1, -1]) {
+    const jrows = [];
+    for (let j = 0; j <= 8; j++) { const t = j / 8, y = 1.435 - 0.2 * t, row = [];
+      for (let i = 0; i <= 12; i++) { const u = i / 12, x = s * (0.004 + u * (0.03 + 0.012 * t)), pleat = Math.cos(u * Math.PI * 6);
+        const z = frontZ(y, x) + 0.006 + 0.0025 * pleat;
+        row.push(vert(x, y, z, [0, 0.1, 1], WHITE.map((c) => c * (0.9 + 0.1 * pleat)), 0.7, chestSkin)); }
+      jrows.push(row); }
+    t0 = tris.length; for (let j = 0; j < 8; j++) for (let i = 0; i < 12; i++) { const a = jrows[j][i], b = jrows[j][i+1], c = jrows[j+1][i], d = jrows[j+1][i+1]; tris.push(a, c, b, b, c, d); } wind(t0);
+  }
+
+  // ---- shoulder mantles: rounded covers over each shoulder, so the suit's shoulders never rise through the gown top
+  for (const sd of ['L', 'R']) {
+    const S = J['upperArm' + sd]; if (!S) continue;
+    const cx = S[0] * 0.78, cz = S[2], rx = 0.13, rz = 0.135, NU = 10, NV = 28;
+    const yBase = yTop - 0.03, hgt = 0.112;
+    const rings = [];
+    for (let j = 0; j <= NU; j++) {
+      const ph = (j / NU) * Math.PI / 2, row = [];
+      const rr = Math.cos(ph), yy = yBase + hgt * Math.sin(ph);
+      for (let i = 0; i <= NV; i++) {
+        const t = i / NV * Math.PI * 2, nx = Math.cos(t), nz = Math.sin(t);
+        const n = norm3([nx * Math.cos(ph) / rx, Math.sin(ph) / hgt + 0.001, nz * Math.cos(ph) / rz]);
+        row.push(vert(cx + nx * rx * rr, yy, cz + nz * rz * rr, n, (chief ? CRIMSON : BURG), 0.9, [[BI.chest, 0, 0, 0], [1, 0, 0, 0]]));
+      }
+      rings.push(row);
+    }
+    const t0 = tris.length;
+    for (let j = 0; j < NU; j++) for (let i = 0; i < NV; i++) { const a = rings[j][i], b = rings[j][i+1], c = rings[j+1][i], d = rings[j+1][i+1]; tris.push(a, c, b, b, c, d); }
+    wind(t0);
+  }
+
+  // ---- yoke / collar facing over the shoulders
+  // Chief: gold-trimmed crimson velvet shoulder yoke; Associate: burgundy velvet collar facing from the neck over the shoulders
+  {
+    const yk = [];
+    const K = chief ? 3 : 2;
+    for (let k = 0; k <= K; k++) { const f = k / K, row = [];
+      for (let i = 0; i <= NS; i++) { const a = -Math.PI + (i / NS) * 2 * Math.PI;
+        const rIn = neckR + 0.008, rOut = gownR(yTop, a) + 0.003, fOut = chief ? 1 : 0.62;
+        const ff = f * fOut, r = rOut + (rIn - rOut) * ff, y = yTop - 0.004 + 0.014 * (1 - ff) + 0.004;
+        const edge = k === K;
+        row.push(vert(Math.sin(a) * r, y, -Math.cos(a) * r, [Math.sin(a) * 0.4, 1, -Math.cos(a) * 0.4], edge ? GOLD : facing, edge ? 0.3 : 0.92, chestSkin)); }
+      yk.push(row); }
+    t0 = tris.length; for (let j = 0; j < K; j++) for (let i = 0; i < NS; i++) { const a = yk[j][i], b = yk[j][i+1], c = yk[j+1][i], d = yk[j+1][i+1]; tris.push(a, c, b, b, c, d); } wind(t0);
+  }
+
+  // ---- medallions on the chest, hung from chains
+  const disc = (cx, cy, rad, col, rim, skin, thick = 0.006) => {
+    const z = frontZ(cy, cx) + 0.012, NB = 28;
+    const c0 = vert(cx, cy, z + thick, [0, 0, 1], col, 0.25, skin);
+    const ring = [], ringB = [];
+    for (let q = 0; q < NB; q++) { const u = q / NB * Math.PI * 2; ring.push(vert(cx + Math.cos(u) * rad, cy + Math.sin(u) * rad, z + thick * 0.6, [0, 0, 1], rim, 0.25, skin)); ringB.push(vert(cx + Math.cos(u) * rad, cy + Math.sin(u) * rad, z - 0.002, [Math.cos(u), Math.sin(u), 0], rim, 0.3, skin)); }
+    let t0 = tris.length; for (let q = 0; q < NB; q++) tris.push(c0, ring[q], ring[(q + 1) % NB]);
+    for (let q = 0; q < NB; q++) { const q1 = (q + 1) % NB; tris.push(ring[q], ringB[q], ring[q1], ring[q1], ringB[q], ringB[q1]); }
+    wind(t0);
+    // inner boss
+    const b0 = vert(cx, cy, z + thick + 0.002, [0, 0, 1], rim, 0.22, skin), br = [];
+    for (let q = 0; q < NB; q++) { const u = q / NB * Math.PI * 2; br.push(vert(cx + Math.cos(u) * rad * 0.55, cy + Math.sin(u) * rad * 0.55, z + thick + 0.0005, [0, 0, 1], col, 0.25, skin)); }
+    t0 = tris.length; for (let q = 0; q < NB; q++) tris.push(b0, br[q], br[(q + 1) % NB]); wind(t0);
+  };
+  const chain = (col, yMed, wide) => {
+    // links from the collar sides down to the medallion
+    const NL = 22;
+    for (let k = 0; k <= NL; k++) { const t = k / NL, x = (t - 0.5) * 2 * wide, y = 1.43 - (1.43 - yMed) * (1 - Math.pow(Math.abs(t - 0.5) * 2, 1.6)) - 0.0;
+      const yy = (yMed + 0.012) + (yTop - 0.004 - yMed - 0.012) * Math.pow(Math.abs(t - 0.5) * 2, 1.5);
+      const z = frontZ(yy, x) + 0.01, rr = 0.0065;
+      const c0 = vert(x, yy, z + 0.004, [0, 0, 1], col, 0.25, chestSkin), ring = [];
+      for (let q = 0; q < 8; q++) { const u = q / 8 * Math.PI * 2; ring.push(vert(x + Math.cos(u) * rr, yy + Math.sin(u) * rr * 0.8, z + 0.002, [0, 0, 1], k % 2 ? col : col.map((c) => c * 0.8), 0.25, chestSkin)); }
+      const t0 = tris.length; for (let q = 0; q < 8; q++) tris.push(c0, ring[q], ring[(q + 1) % 8]); wind(t0);
+    }
+  };
+  if (chief) { chain(GOLD, 1.19, 0.085); disc(0, 1.17, 0.034, GOLD, C3(0xf1d27a), chestSkin, 0.008); }
+  else { chain(SILVER, 1.31, 0.06); disc(0, 1.295, 0.02, SILVER, C3(0xe6e8ee), chestSkin, 0.005); }
+
+  // ---- append to the figure, in the suit's cloth group material
+  const mi = g.userData.mats.findIndex((m, i) => i > 0 && /^people:cloth:(suit|fsuit)\.webp$/.test(m.name || ''));
+  if (mi < 0) return;
+  const nv0 = P.length / 3, add = out.length, addI = tris.length;
+  const grow = (arr, k, fill) => { const n = new arr.constructor(arr.length + add * k); n.set(arr); if (fill) for (let i = 0; i < add; i++) fill(n, nv0 + i, out[i]); return n; };
+  const put = (name, k) => grow(gA[name].array, 3, (n, i, v) => { n[i*3] = v[k]; n[i*3+1] = v[k+1]; n[i*3+2] = v[k+2]; });
+  const newAttr = {};
+  newAttr.position = put('position', 0);
+  newAttr.normal = put('normal', 3);
+  if (gA.uv) newAttr.uv = grow(gA.uv.array, 2);
+  newAttr.color = grow(gA.color.array, 3, (n, i, v) => { for (let k = 0; k < 3; k++) n[i*3+k] = v[6][k]; });
+  newAttr.skinIndex = grow(gA.skinIndex.array, 4, (n, i, v) => { for (let k = 0; k < 4; k++) n[i*4+k] = v[8][0][k]; });
+  newAttr.skinWeight = grow(gA.skinWeight.array, 4, (n, i, v) => { for (let k = 0; k < 4; k++) n[i*4+k] = v[8][1][k]; });
+  if (gA.aTint2) newAttr.aTint2 = grow(gA.aTint2.array, 3, (n, i, v) => { for (let k = 0; k < 3; k++) n[i*3+k] = v[6][k] * 0.92; });
+  for (const k of ['aBeard', 'aMix']) if (gA[k]) newAttr[k] = grow(gA[k].array, gA[k].itemSize);
+  if (gA.aRough) newAttr.aRough = grow(gA.aRough.array, 1, (n, i, v) => { n[i] = v[7]; });
+  if (gA.aStr) newAttr.aStr = grow(gA.aStr.array, 1, (n, i) => { n[i] = 2; });
+  for (const [k, arr] of Object.entries(newAttr)) g.setAttribute(k, new THREE.BufferAttribute(arr, gA[k].itemSize));
+  const ni0 = idx.length;
+  const Idx = ni0 + addI > 65535 && !(idx instanceof Uint32Array) ? new Uint32Array(ni0 + addI) : new idx.constructor(ni0 + addI);
+  Idx.set(idx); for (let t = 0; t < addI; t++) Idx[ni0 + t] = nv0 + tris[t];
+  g.setIndex(new THREE.BufferAttribute(Idx, 1));
+  g.addGroup(ni0, addI, mi);
+  { const PP = g.attributes.position.array; let mx=-9, mn=9; for (let i=nv0;i<nv0+add;i++){ mx=Math.max(mx,PP[i*3+1]); mn=Math.min(mn,PP[i*3+1]); } let sm=-9; for (const v of clothV) sm=Math.max(sm,P[v*3+1]); console.warn('ROBEY', mn, mx, 'suitTop', sm, 'chest', J.chest, 'groups', JSON.stringify(g.groups.map(q=>[q.start,q.count,q.materialIndex]))); }
+  g.userData.robe = { chief, sen };
+}
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const len3 = (a) => Math.hypot(a[0], a[1], a[2]);
+const norm3 = (a) => { const l = len3(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const cross3 = (a, b) => [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]];
+
+// JAP-68: hair must never poke through the top of a peaked cap / naval or military cover. The cover is fitted to the
+// realistic head, but a full haircut can rise through its flat crown (a brown patch in the middle of the white naval
+// cover). Any hair above the cover's crown is pressed down just under it, and hair inside the crown is kept inside it.
+function coverHair(g, L, sc, J) {
+  const cover = ((L.uniform >= 1 && L.uniform <= 4) || L.hat === 1) && !L.bare;
+  if (!cover || !J.eyeL) return;
+  const mats = g.userData.mats, idx = g.index.array, P = g.attributes.position.array, SI = g.attributes.skinIndex.array, SW = g.attributes.skinWeight.array;
+  const hairV = new Set(), accV = new Set();
+  g.groups.forEach((q) => {
+    const nm = mats[q.materialIndex]?.name || '';
+    // hair, and the scalp skin under it (a close crop shows the scalp itself through the crown)
+    if (nm.startsWith('people:hair:') || (nm.startsWith('people:skin:') && q.materialIndex === 0)) { for (let t = q.start; t < q.start + q.count; t++) hairV.add(idx[t]); }
+    else if (q.materialIndex > 0 && !nm.startsWith('people:')) { for (let t = q.start; t < q.start + q.count; t++) accV.add(idx[t]); }
+  });
+  if (!hairV.size || !accV.size) return;
+  const eyeY = J.eyeL[1] * sc;
+  // the cover: accessory vertices on the head above the brow band
+  const capV = [];
+  for (const v of accV) {
+    let hw = 0; for (let k = 0; k < 4; k++) if (SI[v*4+k] === BI.head) hw += SW[v*4+k];
+    if (hw > 0.5 && P[v*3+1] > eyeY + 0.03 * sc) capV.push(v);
+  }
+  if (capV.length < 20) return;
+  let capTop = -9, cx = 0, cz = 0;
+  for (const v of capV) { capTop = Math.max(capTop, P[v*3+1]); cx += P[v*3]; cz += P[v*3+2]; }
+  cx /= capV.length; cz /= capV.length;
+  // crown underside: the cap top centre is the lowest point of the flat crown top; use the top's lower rim
+  const topBand = capV.filter((v) => P[v*3+1] > capTop - 0.03 * sc);
+  let rimLo = capTop; for (const v of topBand) rimLo = Math.min(rimLo, P[v*3+1]);
+  const limit = rimLo - 0.004 * sc;
+  // crown radius by angle near the top, to keep hair inside the crown walls
+  const NA = 36, CR = new Float32Array(NA).fill(9);
+  for (const v of topBand) { const x = P[v*3] - cx, z = P[v*3+2] - cz, a = Math.atan2(x, z), r = Math.hypot(x, z); const i = ((Math.round((a + Math.PI) / (2 * Math.PI) * NA) % NA) + NA) % NA; CR[i] = Math.min(CR[i], r); }
+  let moved = 0;
+  for (const v of hairV) {
+    const y = P[v*3+1];
+    if (y <= limit) continue;
+    P[v*3+1] = limit - (y - limit) * 0.05;   // squash the poking dome flat just under the crown
+    moved++;
+  }
+  g.attributes.position.needsUpdate = true;
+  g.userData.coverHair = { moved, limit }; console.warn('COVER', moved, limit, rimLo, capTop, capV.length);
 }
