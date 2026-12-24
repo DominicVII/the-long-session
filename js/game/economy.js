@@ -22,6 +22,7 @@ import * as GEO from './geopolitics.js';
 import { SCHOOLS_BASE, HEALTH_BASE, mountFinance } from './school_finance.js';
 import * as ORD from './ordnance.js';
 import { timberDay, buildIndex, mountTimber, SEV_BASE } from './timber.js';
+import { musicDay, mountMusic } from './music.js';
 const TOWN = {}; import('./town.js').then((m) => { TOWN.view = m.townView; }).catch(() => { });
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
@@ -204,6 +205,8 @@ function settle(G, E, r, first) {
   E.revBy = { tax: income * E.tax * comply, tariff: S.dock.out * 900 * E.tariff * clamp(1 - E.tariff * 1.5, 0.4, 1), excise: spend * priceLevel * 1.12 * (E.excise || 0) * 0.6, duties: value * 0.02 };
   // the timber trade works its day: severance and stumpage come out of the camps' reserves into the treasury
   if (!first) try { const tb = timberDay(G); E.revBy.timber = tb.tax; if (tb.cause) cause.push(tb.cause); } catch (e) { console.warn('timber day', e); }
+  // the music trade works its day: amusement duty on records, radio and tickets is owed to the treasury
+  if (!first) try { const mu = musicDay(G); E.revBy.music = mu.tax; } catch (e) { console.warn('music day', e); }
   E.rev = Object.values(E.revBy).reduce((a, b) => a + b, 0);
   // the bond houses: they lend at a rate that climbs with the debt against a year's output, with prices, with doubt
   const yearOut = Math.max(1, E.gdp * 365), ratio = (E.debt || 0) / yearOut, H0 = E.hist[Math.max(0, E.hist.length - 30)];
@@ -322,7 +325,7 @@ export const LEVERS = {
 
 // The Treasury's forecast: the same economy run forward four weeks in a sandbox, once as it stands and once with
 // the draft budget, under ordinary weather, so the difference is the budget's doing and nothing else's.
-const FC_KEYS = ['timber', 'cash', 'eco', 'bread', 'realms', 'money', 'mood', 'approval', 'flood', 'day', 'weather', 'bill', 'whip'];
+const FC_KEYS = ['music', 'timber', 'cash', 'eco', 'bread', 'realms', 'money', 'mood', 'approval', 'flood', 'day', 'weather', 'bill', 'whip'];
 export function forecast(G, patch = null, days = 28) {
   const s0 = G.career.s; const pick = {}; for (const k of FC_KEYS) if (s0[k] !== undefined) pick[k] = s0[k];
   const s = structuredClone(pick);
@@ -461,6 +464,7 @@ export function economyView(G, b, redraw) {
   { const sf = el('div', { 'data-schoolfin-host': '1' }); b.append(sf); mountFinance(G, sf); }
   { const tb = el('div', { 'data-timber-host': '1' }); b.append(tb); try { mountTimber(G, tb, redraw); } catch (e) { console.warn('timber', e); } }
   { const hb = el('div', { 'data-health-host': '1' }); b.append(hb); if (G.hospitals) import('../ui/hospitalsui.js').then((m) => m.mountHealth(G, hb)).catch((e) => console.warn('hospitals', e)); }
+  { const mu = el('div', { 'data-music-host': '1' }); b.append(mu); try { mountMusic(G, mu, redraw); } catch (e) { console.warn('music', e); } }
   { const ib = el('div', { 'data-inst-host': '1' }); b.append(ib); import('./institutions.js').then((m) => { try { ib.replaceChildren(...m.institutionsBlock(G, () => redraw())); } catch (e) { console.warn('institutions', e); } }); }
 }
 

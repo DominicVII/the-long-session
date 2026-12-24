@@ -674,6 +674,7 @@ export function financeView(G, b, redraw) {
   b.append(el('b', null, 'Recommendations'));
   for (const r of A.recommendations) b.append(item(r.t, el('div', { class: 'm' }, r.why)));
 
+  { const mu = el('div', { 'data-musicfin-host': '1' }); b.append(mu); import('./music.js').then((m) => m.mountMusicFinance(G, mu, redraw)).catch((e) => console.warn('music finance', e)); }
   b.append(head('The market ledger'));
   for (const l of marketLog(G, 25)) b.append(item(`Day ${l.d} \u00b7 ${l.who} ${l.act}`, el('div', { class: 'm' }, l.why)));
 }
