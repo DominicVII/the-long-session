@@ -12,6 +12,16 @@ import { el, bus, clamp, fmtTime, rng } from '../util.js';
 import { rep, repWord } from './streetlife.js';
 
 const BUILT = new Map();
+export const builtCities = () => BUILT;
+// the state's own League ground, on the open land south of its capital, built in that city's architecture
+function hostGround(G, n, b) {
+  const cx = (b.x0 + b.x1) / 2, cz = b.z1 + 64;
+  Promise.all([import('../world/stadium.js'), import('./leagueid.js')]).then(([S, I]) => {
+    const out = S.buildHostStadium(G, I.teamIdentity(n), { cx, cz }); const C = BUILT.get(n); if (C) C.stadiumBuilt = out;
+    G.director?.spots.push({ kind: 'hostground', key: 'ground:' + n, label: I.teamIdentity(n).ground, x: cx, y: 1.1, z: cz + 31, r: 4.5, room: 'city:' + n, state: n });
+  }).catch((e) => console.warn('host ground', e));
+  return { cx, cz };
+}
 export const homeState = 'Nieuw Oranje';
 export const cityStates = (G) => (G.seed.states || STATE_DEF).filter((s) => s.n !== homeState);
 const defOf = (n) => STATE_DEF.find((s) => s.n === n) || { col: 3, row: 1 };
@@ -42,6 +52,7 @@ export function buildCity(G, n) {
   const tr = new Traffic(G.scene, T.traffic, clamp(Math.round(6 + (st.pop || 2) * 2), 8, 16)); G.zones?.zoneOut.push(...tr.list.map((c) => c.m));
   const b = T.bounds; G.tickers?.push((dt, blocks, minute) => { const p = G.player.body.pos; if (p.x > b.x0 - 200 && p.x < b.x1 + 200 && p.z > b.z0 - 200 && p.z < b.z1 + 200) tr.update(dt, blocks, minute); });
   const C = { n, st, O, T, station: T.pois['station:' + n], statehouse: T.pois['statehouse:' + n], square: T.pois.square };
+  try { C.stadium = hostGround(G, n, T.bounds); } catch (e) { console.warn('host ground', e); }
   BUILT.set(n, C); return C;
 }
 

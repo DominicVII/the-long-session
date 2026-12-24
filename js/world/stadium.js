@@ -7,6 +7,7 @@
 // and crane. Everything repeated is instanced, and the only shaders are the stock Three.js ones.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { drawCrest } from '../game/leagueid.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 let TEX = null;
@@ -448,4 +449,218 @@ export function buildStadium(G) {
 
   G.stadium = { group: grp, seats: crowdSpots, screens, ribbons, cones, S, RIM, CAN0, CLUB, UP0, OH, floors };
   return G.stadium;
+}
+
+// ---------------- the home grounds of the other League cities ----------------
+// Every other Pong League host city has its own physical ground on the edge of its capital, built in that city's own
+// architecture (js/game/leagueid.js STYLES): Dutch stepped gables, harbour sheds and cranes, mill brick and a clock
+// tower, iron trusses and furnace stacks, timber grandstands, prairie barn roofs, riverfront pilings, alpine chalets
+// or a cedar coastal lodge. Each carries its club's colours, crest, name and banners. The bowl is the same size in
+// every city: four stands round a grass pitch with the court laid in the middle, open at the south gate.
+function hostTextures(id) {
+  const key = id.st; hostTextures.cache ||= new Map(); if (hostTextures.cache.has(key)) return hostTextures.cache.get(key);
+  const [p, s, tr] = id.cols, out = {};
+  const mk = (w, h, draw, rep) => { const c = canvas(w, h), x = c.getContext('2d'); draw(x, w, h); return tex(c, rep); };
+  out.brick = mk(256, 256, (x, w, h) => { x.fillStyle = '#6e6a64'; x.fillRect(0, 0, w, h); for (let r = 0; r < 16; r++) for (let k = -1; k < 9; k++) { const v = Math.random(); x.fillStyle = 'rgb(' + Math.round(120 + v * 40) + ',' + Math.round(55 + v * 25) + ',' + Math.round(42 + v * 18) + ')'; x.fillRect(k * 32 + (r % 2) * 16 + 1, r * 16 + 1, 30, 14); } }, true);
+  out.darkbrick = mk(256, 256, (x, w, h) => { x.fillStyle = '#3a302c'; x.fillRect(0, 0, w, h); for (let r = 0; r < 16; r++) for (let k = -1; k < 9; k++) { const v = Math.random(); x.fillStyle = 'rgb(' + Math.round(80 + v * 30) + ',' + Math.round(42 + v * 18) + ',' + Math.round(34 + v * 14) + ')'; x.fillRect(k * 32 + (r % 2) * 16 + 1, r * 16 + 1, 30, 14); } }, true);
+  out.timber = mk(256, 256, (x, w, h) => { for (let k = 0; k < 16; k++) { const v = Math.random(); x.fillStyle = 'rgb(' + Math.round(110 + v * 40) + ',' + Math.round(78 + v * 28) + ',' + Math.round(46 + v * 20) + ')'; x.fillRect(k * 16, 0, 15, h); for (let i = 0; i < 30; i++) { x.fillStyle = 'rgba(40,25,10,.18)'; x.fillRect(k * 16 + Math.random() * 14, Math.random() * h, 1, 20 + Math.random() * 60); } } }, true);
+  out.corr = mk(128, 128, (x, w, h) => { for (let k = 0; k < 16; k++) { const g = x.createLinearGradient(k * 8, 0, k * 8 + 8, 0); g.addColorStop(0, '#6d757c'); g.addColorStop(0.5, '#a7aeb4'); g.addColorStop(1, '#5c646a'); x.fillStyle = g; x.fillRect(k * 8, 0, 8, h); } }, true);
+  out.shingle = mk(128, 128, (x, w, h) => { x.fillStyle = '#5a4636'; x.fillRect(0, 0, w, h); for (let r = 0; r < 8; r++) for (let k = -1; k < 6; k++) { const v = Math.random(); x.fillStyle = 'rgb(' + Math.round(120 + v * 30) + ',' + Math.round(98 + v * 24) + ',' + Math.round(72 + v * 20) + ')'; x.fillRect(k * 24 + (r % 2) * 12 + 1, r * 16 + 1, 22, 14); } }, true);
+  out.stone = mk(256, 256, (x, w, h) => { x.fillStyle = '#8d8880'; x.fillRect(0, 0, w, h); for (let r = 0; r < 8; r++) for (let k = -1; k < 5; k++) { const v = 130 + Math.random() * 30; x.fillStyle = 'rgb(' + v + ',' + (v - 4) + ',' + (v - 12) + ')'; x.fillRect(k * 64 + (r % 2) * 32 + 2, r * 32 + 2, 60, 28); } }, true);
+  // the gate board: crest, ground name, club
+  out.sign = mk(1024, 320, (x, w, h) => {
+    x.fillStyle = p; x.fillRect(0, 0, w, h); x.strokeStyle = tr; x.lineWidth = 14; x.strokeRect(10, 10, w - 20, h - 20);
+    drawCrest(x, 150, 160, 120, id, { field: p });
+    x.textAlign = 'center'; x.fillStyle = tr; x.font = '700 78px Georgia, serif';
+    let fs = 78; while (x.measureText(id.ground.toUpperCase()).width > 700 && fs > 30) { fs -= 3; x.font = '700 ' + fs + 'px Georgia, serif'; }
+    x.fillText(id.ground.toUpperCase(), 610, 135);
+    x.fillStyle = s; x.font = '600 46px Georgia, serif'; x.fillText('Home of the ' + id.st + ' ' + id.nick, 610, 215);
+    x.fillStyle = tr; x.font = 'italic 32px Georgia, serif'; x.fillText('\u201c' + id.motto + '\u201d', 610, 272);
+  });
+  out.banner = mk(128, 320, (x, w, h) => {
+    x.fillStyle = p; x.fillRect(0, 0, w, h); x.fillStyle = s; x.fillRect(0, 0, w, 22); x.fillRect(0, h - 40, w, 40);
+    x.strokeStyle = tr; x.lineWidth = 6; x.strokeRect(6, 6, w - 12, h - 12);
+    drawCrest(x, 64, 120, 50, id, { field: p });
+    x.textAlign = 'center'; x.fillStyle = tr; x.font = '700 24px Georgia, serif'; x.fillText(id.nick.toUpperCase(), 64, 225);
+    x.fillStyle = p; x.font = '700 16px Georgia, serif'; x.fillText(id.st.toUpperCase(), 64, h - 15);
+  });
+  // the scoreboard over the north stand
+  out.board = mk(1024, 512, (x, w, h) => {
+    x.fillStyle = '#0d1014'; x.fillRect(0, 0, w, h); x.fillStyle = p; x.fillRect(0, 0, w, 70); x.fillStyle = tr; x.fillRect(0, h - 18, w, 18);
+    drawCrest(x, 90, 35, 30, id, { field: p }); x.fillStyle = tr; x.font = '700 44px Georgia, serif'; x.textAlign = 'left'; x.fillText(id.ground.toUpperCase(), 140, 52);
+    x.textAlign = 'center'; x.fillStyle = '#f0e6d2'; x.font = '700 52px Georgia, serif'; x.fillText(id.st + ' ' + id.nick, w / 2, 190);
+    x.fillStyle = tr; x.font = 'italic 36px Georgia, serif'; x.fillText('\u201c' + id.motto + '\u201d', w / 2, 260);
+    x.fillStyle = '#cfd6dd'; x.font = '400 30px Georgia, serif'; x.fillText('Pong League \u00b7 first to eleven \u00b7 matches from six', w / 2, 340);
+    x.fillStyle = s; x.font = '600 30px Georgia, serif'; x.fillText('Live on the League channel', w / 2, 420);
+  });
+  hostTextures.cache.set(key, out); return out;
+}
+
+// a triangular prism roof / gable piece: length along x, width along z, ridge along x
+function prism(len, wid, hgt) {
+  const g = new THREE.BufferGeometry(), l = len / 2, w = wid / 2;
+  const v = [-l, 0, -w, l, 0, -w, l, 0, w, -l, 0, w, -l, hgt, 0, l, hgt, 0];
+  const idx = [0, 1, 5, 0, 5, 4, 3, 4, 5, 3, 5, 2, 0, 4, 3, 1, 2, 5, 0, 3, 2, 0, 2, 1];
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+
+export function buildHostStadium(G, id, at) {
+  if (typeof document === 'undefined' || !G.scene) return null;
+  const T = hostTextures(id), st = id.style, [pc, sc2, trc] = id.cols.map((c) => parseInt(c.slice(1), 16));
+  const grp = new THREE.Group(); grp.name = 'host-stadium:' + id.st; grp.position.set(at.cx, 0, at.cz); G.scene.add(grp);
+  const M = {
+    brick: new THREE.MeshStandardMaterial({ map: T.brick, roughness: 0.9 }),
+    darkbrick: new THREE.MeshStandardMaterial({ map: T.darkbrick, roughness: 0.9 }),
+    timber: new THREE.MeshStandardMaterial({ map: T.timber, roughness: 0.85 }),
+    corr: new THREE.MeshStandardMaterial({ map: T.corr, roughness: 0.55, metalness: 0.5 }),
+    shingle: new THREE.MeshStandardMaterial({ map: T.shingle, roughness: 0.9 }),
+    stone: new THREE.MeshStandardMaterial({ map: T.stone, roughness: 0.9 }),
+    white: new THREE.MeshStandardMaterial({ color: 0xe9e4d6, roughness: 0.8 }),
+    iron: new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.5, metalness: 0.6 }),
+    steel: new THREE.MeshStandardMaterial({ color: 0x8d949b, roughness: 0.4, metalness: 0.7 }),
+    primary: new THREE.MeshStandardMaterial({ color: pc, roughness: 0.7 }),
+    second: new THREE.MeshStandardMaterial({ color: sc2, roughness: 0.7 }),
+    trim: new THREE.MeshStandardMaterial({ color: trc, roughness: 0.45, metalness: 0.4 }),
+    slate: new THREE.MeshStandardMaterial({ color: 0x3b3f46, roughness: 0.8 }),
+    redtile: new THREE.MeshStandardMaterial({ color: 0x8e3b2a, roughness: 0.8 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x9fc3d6, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.55 }),
+    glow: new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffd890, emissiveIntensity: 1.4 }),
+    pine: new THREE.MeshStandardMaterial({ color: 0x244a2c, roughness: 0.9 }),
+  };
+  const box = (x0, y0, z0, x1, y1, z1, m) => { const me = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)), m); me.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); me.castShadow = me.receiveShadow = true; grp.add(me); return me; };
+  const cyl = (x, y, z, r0, r1, h, m, seg = 12) => { const me = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, seg), m); me.position.set(x, y, z); me.castShadow = true; grp.add(me); return me; };
+  const col = (x0, y0, z0, x1, y1, z1) => G.phys?.addBox?.(at.cx + Math.min(x0, x1), Math.min(y0, y1), at.cz + Math.min(z0, z1), at.cx + Math.max(x0, x1), Math.max(y0, y1), at.cz + Math.max(z0, z1), 'building');
+  const wall = st === 'gabled' ? M.brick : st === 'port' ? M.corr : st === 'brick' ? M.darkbrick : st === 'industrial' ? M.darkbrick : st === 'alpine' ? M.stone : st === 'coastal' ? M.shingle : M.timber;
+  const roof = st === 'gabled' ? M.redtile : st === 'port' ? M.corr : st === 'industrial' ? M.iron : st === 'coastal' ? M.shingle : st === 'alpine' ? M.slate : M.slate;
+  const HW = 36, HD = 28;           // outer footprint half sizes
+  const GW = 3.2;                   // half width of the south gate opening
+  // ground, pitch, court
+  box(-HW - 6, -0.05, -HD - 6, HW + 6, 0.02, HD + 12, new THREE.MeshStandardMaterial({ color: 0x8f8a7e, roughness: 0.95 }));
+  box(-HW, 0, -HD, HW, 0.15, HD, new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.95 }));
+  const plane = (w, d, m, y) => { const me = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); me.rotation.x = -Math.PI / 2; me.position.set(0, y, 0); me.receiveShadow = true; grp.add(me); };
+  plane(46, 34, new THREE.MeshStandardMaterial({ map: textures().turf, roughness: 0.95 }), 0.16);
+  plane(24.6, 15.6, M.trim, 0.165);
+  plane(18, 10, new THREE.MeshStandardMaterial({ map: textures().court, roughness: 0.3 }), 0.17);
+  const line = new THREE.MeshStandardMaterial({ color: 0xfbf8f0 });
+  box(-9, 0.172, -5, 9, 0.18, -4.88, line); box(-9, 0.172, 4.88, 9, 0.18, 5, line); box(-9, 0.172, -5, -8.88, 0.18, 5, line); box(8.88, 0.172, -5, 9, 0.18, 5, line); box(-0.04, 0.172, -5, 0.04, 0.18, 5, line);
+  const net = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 0.88), new THREE.MeshStandardMaterial({ color: 0x202428, transparent: true, opacity: 0.55, side: THREE.DoubleSide })); net.position.set(0, 0.62, 0); net.rotation.y = Math.PI / 2; grp.add(net);
+  // riverfront grounds stand on pilings above the flood line
+  const base = st === 'river' ? 1.2 : 0;
+  if (base) { box(-HW, 0, -HD, HW, base, HD, M.timber); for (let x = -HW + 1; x <= HW - 1; x += 3.5) for (const z of [-HD + 0.6, HD - 0.6]) cyl(x, base / 2, z, 0.28, 0.28, base + 0.2, M.timber, 8); }
+  // stands: four tiers on each side, seats in the club colours
+  const seatA = pc, seatB = sc2;
+  const seats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.5, 0.45), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), 3000); let sn = 0;
+  const mm = new THREE.Matrix4(), cc = new THREE.Color();
+  const put = (x, y, z, c) => { if (sn >= 3000) return; mm.makeTranslation(x, y, z); seats.setMatrixAt(sn, mm); seats.setColorAt(sn, cc.set(c)); sn++; };
+  for (let t = 0; t < 5; t++) {
+    const y0 = base + 0.15 + t * 0.7, y1 = y0 + 0.7, o = t * 1.5;
+    const nz0 = -HD + 2 + o, sz1 = HD - 2 - o;
+    box(-HW + 2, y0, nz0, HW - 2, y1, nz0 + 1.5, M.white);                           // north
+    box(-HW + 2, y0, sz1 - 1.5, -GW - 1.5, y1, sz1, M.white); box(GW + 1.5, y0, sz1 - 1.5, HW - 2, y1, sz1, M.white);   // south, split by the aisle
+    box(-HW + 2 + o, y0, -HD + 9, -HW + 3.5 + o, y1, HD - 9, M.white);              // west
+    box(HW - 3.5 - o, y0, -HD + 9, HW - 2 - o, y1, HD - 9, M.white);                // east
+    for (let x = -HW + 3; x < HW - 2; x += 0.75) { if (t % 1 === 0) { put(x, y1 + 0.25, nz0 + 0.75, (Math.floor(x / 3) % 2) ? seatA : seatB); if (Math.abs(x) > GW + 1.5) put(x, y1 + 0.25, sz1 - 0.75, (Math.floor(x / 3) % 2) ? seatB : seatA); } }
+    for (let z = -HD + 9.5; z < HD - 9; z += 0.75) { put(-HW + 2.75 + o, y1 + 0.25, z, (Math.floor(z / 3) % 2) ? seatA : seatB); put(HW - 2.75 - o, y1 + 0.25, z, (Math.floor(z / 3) % 2) ? seatB : seatA); }
+  }
+  seats.count = sn; seats.instanceMatrix.needsUpdate = true; if (seats.instanceColor) seats.instanceColor.needsUpdate = true; seats.castShadow = true; grp.add(seats);
+  // stand collision: the stand blocks are solid, the aisle from the south gate stays open
+  col(-HW + 2, 0, -HD + 2, HW - 2, base + 3.6, -HD + 9.5); col(-HW + 2, 0, HD - 9.5, -GW - 1.5, base + 3.6, HD - 2); col(GW + 1.5, 0, HD - 9.5, HW - 2, base + 3.6, HD - 2);
+  col(-HW + 2, 0, -HD + 9.5, -HW + 9.5, base + 3.6, HD - 9.5); col(HW - 9.5, 0, -HD + 9.5, HW - 2, base + 3.6, HD - 9.5);
+  // outer walls, with the gate gap on the south
+  const WH = base + (st === 'alpine' ? 5.5 : st === 'port' ? 11 : 9.5), wt = 0.8;
+  box(-HW, 0, -HD, HW, WH, -HD + wt, wall); col(-HW, 0, -HD, HW, WH, -HD + wt);
+  box(-HW, 0, -HD, -HW + wt, WH, HD, wall); col(-HW, 0, -HD, -HW + wt, WH, HD);
+  box(HW - wt, 0, -HD, HW, WH, HD, wall); col(HW - wt, 0, -HD, HW, WH, HD);
+  box(-HW, 0, HD - wt, -GW, WH, HD, wall); col(-HW, 0, HD - wt, -GW, WH, HD);
+  box(GW, 0, HD - wt, HW, WH, HD, wall); col(GW, 0, HD - wt, HW, WH, HD);
+  // club-colour band round the outside
+  for (const [a, b, c, d] of [[-HW - 0.05, -HD - 0.05, HW + 0.05, -HD], [-HW - 0.05, HD, -GW, HD + 0.05], [GW, HD, HW + 0.05, HD + 0.05]]) box(a, WH - 2.2, b, c, WH - 1.2, d, M.primary);
+  box(-HW - 0.05, WH - 2.2, -HD, -HW, WH - 1.2, HD, M.primary); box(HW, WH - 2.2, -HD, HW + 0.05, WH - 1.2, HD, M.primary);
+  // the gate: posts, lintel, the board above it
+  for (const sx of [-1, 1]) box(sx * GW - 0.4, 0, HD - 1.0, sx * GW + 0.4, base + 5.2, HD + 0.3, st === 'gabled' ? M.white : M.trim);
+  box(-GW - 0.4, base + 4.6, HD - 1.0, GW + 0.4, base + 5.4, HD + 0.3, st === 'gabled' ? M.white : M.trim);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(12, 3.75), new THREE.MeshStandardMaterial({ map: T.sign, roughness: 0.6 }));
+  sign.position.set(0, Math.min(WH - 1.9, base + 7.4), HD + 0.08); grp.add(sign);
+  // banners of the club on the outer walls
+  const ban = new THREE.MeshStandardMaterial({ map: T.banner, roughness: 0.8 });
+  for (const bx of [-HW * 0.62, -HW * 0.3, HW * 0.3, HW * 0.62]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 4), ban); b.position.set(bx, WH - 5, HD + 0.06); grp.add(b); const b2 = b.clone(); b2.position.set(bx, WH - 5, -HD - 0.06); b2.rotation.y = Math.PI; grp.add(b2); }
+  for (const sx of [-1, 1]) for (const bz of [-HD * 0.5, 0, HD * 0.5]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 4), ban); b.position.set(sx * (HW + 0.06), WH - 5, bz); b.rotation.y = sx * Math.PI / 2; grp.add(b); }
+  // roofs over the stands, by style
+  const roofY = base + 7.2;
+  const pitched = (len, wid, hgt, x, z, ry, m = roof) => { const me = new THREE.Mesh(prism(len, wid, hgt), m); me.position.set(x, roofY, z); me.rotation.y = ry; me.castShadow = true; grp.add(me); return me; };
+  const canopy = (x0, z0, x1, z1, m, y = roofY + 1.2, th = 0.35) => box(x0, y, z0, x1, y + th, z1, m);
+  if (st === 'gabled') {
+    pitched(HW * 2, 11, 3.2, 0, -HD + 5.5, 0); pitched(HW * 2, 11, 3.2, 0, HD - 5.5, 0); pitched(HD * 2, 11, 3.2, -HW + 5.5, 0, Math.PI / 2); pitched(HD * 2, 11, 3.2, HW - 5.5, 0, Math.PI / 2);
+    // stepped gables rising above the walls
+    for (const gx of [-HW + 1, -HW / 2, 0, HW / 2, HW - 1]) for (const sz of [-1, 1]) { const zf = sz < 0 ? -HD : HD; for (let k = 0; k < 4; k++) box(gx - 2.2 + k * 0.55, WH + k * 0.9, zf - 0.4, gx + 2.2 - k * 0.55, WH + (k + 1) * 0.9, zf + 0.4, M.brick); }
+    for (let x = -HW + 4; x < HW; x += 8) { box(x - 0.2, 1, HD + 0.01, x + 0.2, WH - 2.4, HD + 0.1, M.white); }
+  } else if (st === 'port') {
+    canopy(-HW, -HD, HW, -HD + 11, M.corr, roofY + 1.6, 0.3); canopy(-HW, HD - 11, HW, HD, M.corr, roofY + 1.6, 0.3); canopy(-HW, -HD, -HW + 11, HD, M.corr, roofY + 1.6, 0.3); canopy(HW - 11, -HD, HW, HD, M.corr, roofY + 1.6, 0.3);
+    for (let x = -HW + 2; x < HW; x += 4) for (const z of [-HD + 10.6, HD - 10.6]) box(x - 0.12, roofY - 1.2, z - 0.12, x + 0.12, roofY + 1.6, z + 0.12, M.iron);
+    // harbour cranes at the corners
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const x = sx * (HW + 3), z = sz * (HD + 3);
+      for (const [dx, dz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) box(x + dx - 0.12, 0, z + dz - 0.12, x + dx + 0.12, 20, z + dz + 0.12, M.primary);
+      box(x - 1.2, 20, z - 1.2, x + 1.2, 22, z + 1.2, M.primary);
+      const jib = box(x - sx * 2, 21, z - 0.5, x - sx * 20, 22, z + 0.5, M.primary); void jib;
+      box(x + sx * 1, 21, z - 0.5, x + sx * 6, 22.6, z + 0.5, M.iron);
+      box(x - sx * 15 - 0.05, 12, z - 0.05, x - sx * 15 + 0.05, 21, z + 0.05, M.steel);
+      col(x - 1, 0, z - 1, x + 1, 20, z + 1);
+    }
+  } else if (st === 'brick') {
+    canopy(-HW, -HD, HW, -HD + 11, M.slate); canopy(-HW, HD - 11, HW, HD, M.slate); canopy(-HW, -HD, -HW + 11, HD, M.slate); canopy(HW - 11, -HD, HW, HD, M.slate);
+    // tall arched windows round the brick walls
+    for (let x = -HW + 4; x < HW; x += 5) for (const sz of [-1, 1]) { const zf = sz < 0 ? -HD - 0.05 : HD + 0.05; if (sz > 0 && Math.abs(x) < GW + 2) continue; box(x - 1, 2.2, zf - 0.04, x + 1, 6.6, zf + 0.04, M.glass); const a = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.08, 16, 1, false, 0, Math.PI), M.glass); a.rotation.x = Math.PI / 2; a.rotation.z = sz < 0 ? Math.PI : 0; a.position.set(x, 6.6, zf); grp.add(a); }
+    // the clock tower beside the gate
+    const tx = GW + 5.5;
+    box(tx - 2, 0, HD - 0.5, tx + 2, WH + 9, HD + 3.5, M.darkbrick); col(tx - 2, 0, HD - 0.5, tx + 2, WH + 9, HD + 3.5);
+    const face = new THREE.Mesh(new THREE.CircleGeometry(1.4, 24), M.white); face.position.set(tx, WH + 6, HD + 3.55); grp.add(face);
+    const pyr = new THREE.Mesh(new THREE.ConeGeometry(3.2, 4, 4), M.slate); pyr.position.set(tx, WH + 11, HD + 1.5); pyr.rotation.y = Math.PI / 4; grp.add(pyr);
+  } else if (st === 'industrial') {
+    // sawtooth roof on iron trusses
+    for (const z of [-HD + 5.5, HD - 5.5]) for (let x = -HW; x < HW - 0.1; x += 6) { const me = new THREE.Mesh(prism(11, 6, 2.6), M.iron); me.rotation.y = Math.PI / 2; me.position.set(x + 3, roofY, z); grp.add(me); box(x + 5.6, roofY, z - 5.5, x + 6, roofY + 2.6, z + 5.5, M.glass); }
+    for (const x of [-HW + 5.5, HW - 5.5]) for (let z = -HD; z < HD - 0.1; z += 6) { const me = new THREE.Mesh(prism(11, 6, 2.6), M.iron); me.position.set(x, roofY, z + 3); grp.add(me); }
+    for (let x = -HW + 1; x < HW; x += 6) for (const sz of [-1, 1]) box(x - 0.45, 0, sz * HD - sz * 0.1 - 0.35, x + 0.45, WH, sz * HD - sz * 0.1 + 0.35, M.brick);
+    // furnace stacks at the corners
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = sx * (HW + 2.5), z = sz * (HD + 2.5); cyl(x, 13, z, 1.8, 1.3, 26, M.darkbrick, 14); cyl(x, 24.5, z, 1.45, 1.45, 1.2, M.primary, 14); col(x - 1.8, 0, z - 1.8, x + 1.8, 26, z + 1.8); }
+  } else if (st === 'timber' || st === 'prairie' || st === 'river') {
+    const h = st === 'prairie' ? 1.8 : 3.0;
+    pitched(HW * 2 + 1, 12, h, 0, -HD + 5.5, 0); pitched(HW * 2 + 1, 12, h, 0, HD - 5.5, 0); pitched(HD * 2 + 1, 12, h, -HW + 5.5, 0, Math.PI / 2); pitched(HD * 2 + 1, 12, h, HW - 5.5, 0, Math.PI / 2);
+    for (let x = -HW + 2; x <= HW - 2; x += 4) for (const z of [-HD + 10.8, HD - 10.8]) box(x - 0.15, base, z - 0.15, x + 0.15, roofY, z + 0.15, M.timber);
+    if (st === 'prairie') {   // a water tower behind the north stand
+      const x = -HW + 6, z = -HD - 6; for (const [dx, dz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) box(x + dx - 0.15, 0, z + dz - 0.15, x + dx + 0.15, 12, z + dz + 0.15, M.timber);
+      cyl(x, 15, z, 3.2, 3.2, 6, M.timber, 16); const cn = new THREE.Mesh(new THREE.ConeGeometry(3.6, 2.4, 16), M.primary); cn.position.set(x, 19.2, z); grp.add(cn); col(x - 3.2, 0, z - 3.2, x + 3.2, 12, z + 3.2);
+    } else if (st === 'river') {   // a paddle-steamer wheel over the gate
+      const wh = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.18, 8, 24), M.primary); wh.position.set(0, base + 10.6, HD + 0.6); grp.add(wh);
+      for (let i = 0; i < 8; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.14, 0.5), M.white); b.position.copy(wh.position); b.rotation.z = i * Math.PI / 8; grp.add(b); }
+    } else {   // a grain elevator beside the gate
+      const x = HW - 7, z = HD + 6; for (const dx of [-2.2, 2.2]) { cyl(x + dx, 9, z, 2.1, 2.1, 18, M.white, 16); const cn = new THREE.Mesh(new THREE.ConeGeometry(2.3, 2, 16), M.primary); cn.position.set(x + dx, 19, z); grp.add(cn); col(x + dx - 2.1, 0, z - 2.1, x + dx + 2.1, 18, z + 2.1); }
+    }
+  } else if (st === 'alpine') {
+    pitched(HW * 2 + 3, 14, 5.2, 0, -HD + 5.5, 0); pitched(HW * 2 + 3, 14, 5.2, 0, HD - 5.5, 0); pitched(HD * 2 + 3, 14, 5.2, -HW + 5.5, 0, Math.PI / 2); pitched(HD * 2 + 3, 14, 5.2, HW - 5.5, 0, Math.PI / 2);
+    // timber balconies over the stone base, and pines round the ground
+    for (const sz of [-1, 1]) box(-HW - 1.2, WH - 3.2, sz * HD + (sz < 0 ? -1.4 : 0), HW + 1.2, WH - 2.9, sz * HD + (sz < 0 ? 0 : 1.4), M.timber);
+    for (let x = -HW + 2; x < HW; x += 3) for (const sz of [-1, 1]) box(x - 0.08, WH - 4.4, sz * (HD + 1.3) - 0.08, x + 0.08, WH - 2.9, sz * (HD + 1.3) + 0.08, M.timber);
+    for (const [px, pz] of [[-HW - 7, -HD - 5], [-HW - 9, 4], [HW + 7, -HD - 4], [HW + 9, 6], [-HW - 5, HD + 9], [HW + 5, HD + 10], [-14, -HD - 8], [14, -HD - 8]]) {
+      cyl(px, 1.5, pz, 0.35, 0.3, 3, M.timber, 8); for (let k = 0; k < 3; k++) { const cn = new THREE.Mesh(new THREE.ConeGeometry(3 - k * 0.7, 4, 10), M.pine); cn.position.set(px, 4 + k * 2.4, pz); cn.castShadow = true; grp.add(cn); } col(px - 0.4, 0, pz - 0.4, px + 0.4, 3, pz + 0.4);
+    }
+  } else if (st === 'coastal') {
+    canopy(-HW - 3, -HD - 1, HW + 3, -HD + 12, M.shingle, roofY + 1.4, 0.5); canopy(-HW - 3, HD - 12, HW + 3, HD + 3, M.shingle, roofY + 1.4, 0.5); canopy(-HW - 3, -HD, -HW + 12, HD, M.shingle, roofY + 1.4, 0.5); canopy(HW - 12, -HD, HW + 3, HD, M.shingle, roofY + 1.4, 0.5);
+    for (let x = -HW + 3; x < HW; x += 6) for (const sz of [-1, 1]) { if (sz > 0 && Math.abs(x) < GW + 3) continue; box(x - 2.2, WH - 5.5, sz * HD + (sz < 0 ? -0.06 : 0.01), x + 2.2, WH - 1.0, sz * HD + (sz < 0 ? -0.01 : 0.06), M.glass); }
+    for (let x = -HW + 2; x <= HW - 2; x += 6) for (const z of [-HD + 11, HD - 11]) cyl(x, roofY / 2, z, 0.22, 0.22, roofY + 1.4, M.white, 8);
+  }
+  // floodlight masts at the corners
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const x = sx * (HW - 1.2), z = sz * (HD - 1.2);
+    box(x - 0.25, 0, z - 0.25, x + 0.25, 21, z + 0.25, st === 'timber' || st === 'prairie' || st === 'river' ? M.timber : M.steel);
+    box(x - 1.8, 20.4, z - 0.4, x + 1.8, 22.6, z + 0.4, M.iron);
+    for (let i = -1; i <= 1; i++) box(x + i * 1.1 - 0.4, 20.7, z - 0.45, x + i * 1.1 + 0.4, 22.3, z - 0.3, M.glow);
+  }
+  // the scoreboard over the north stand, facing the south gate
+  const bd = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), new THREE.MeshBasicMaterial({ map: T.board, toneMapped: false }));
+  bd.position.set(0, base + 12.5, -HD + 10.2); grp.add(bd);
+  box(-6.3, base + 9.3, -HD + 9.6, 6.3, base + 15.7, -HD + 10.1, M.iron);
+  for (const bx of [-4.5, 4.5]) box(bx - 0.2, base + 3, -HD + 9.7, bx + 0.2, base + 9.3, -HD + 10.0, M.steel);
+  grp.userData = { st: id.st, style: st, ground: id.ground };
+  return { group: grp, id, at, style: st, gate: { x: at.cx, z: at.cz + HD + 2.5 }, meshes: grp.children.length };
 }
