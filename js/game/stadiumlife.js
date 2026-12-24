@@ -247,7 +247,7 @@ const AD_BIDDERS = [
   { name: 'THE ESOPUS COURIER', tag: 'PRINTED DAILY SINCE YEAR ONE', bg: '#1e1c1a', fg: '#f0e6d2' },
   { name: 'AURELIS RAIL LINES', tag: 'COAST TO CAPITOL EXPRESS', bg: '#22314a', fg: '#e8721c' },
   { name: 'RIVERVUE GRAND HOTEL', tag: 'ESOPUS WATERFRONT SUITES', bg: '#47202b', fg: '#e8c474' },
-  { name: 'THE GRAIN EXCHANGE', tag: 'WEIGHTS · WHARVES · CREDIT', bg: '#3b2b18', fg: '#f2d9a0' },
+  { name: 'VAN DER BILT SHIPPING', tag: 'HUDSON CARGO & PACKET LINE', bg: '#203244', fg: '#e9c878' },
 ];
 function ensureStadiumAds() {
   if (!G0) return null;
