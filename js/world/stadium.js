@@ -427,19 +427,28 @@ export function buildStadium(G) {
     // Full expanded stadium interior concourse floor slab (prevents any street or outside grass bleed inside the expanded bowl)
     plane(W - 1.2, D - 1.2, new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.88 }), 0.198, mx0, gm);
     plane(W - 14.0, D - 14.0, new THREE.MeshStandardMaterial({ map: T.turf, roughness: 0.95 }), 0.205, mx0, gm);
-    // Expanded lower-bowl stepped seating tiers properly fitted to the enlarged stadium bowl
+    // Tight, coherent pro-arena Lower Bowl hugging the court apron and climbing seamlessly to the Club Deck
     {
-      const LB_ROWS = 9, LB_RISE = 0.52, LB_RUN = 1.15, LB_IN0 = 6.2;
-      const lbSeats = new Batch(seatGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }), 16000);
+      const LB_IN0 = 6.25;
+      const maxIn = Math.max(LB_IN0 + 8.5, Math.min(hw - 17.4, hd - 11.4));
+      const LB_ROWS = 10;
+      const LB_RUN = (maxIn - LB_IN0) / LB_ROWS;
+      const LB_RISE = (CLUB - 0.55) / LB_ROWS;
+      const lbSeats = new Batch(seatGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }), 20000);
+      // Sleek courtside front dasher wall with gold coping framing row 0 right beside the court apron
+      const rFront = ring(maxIn);
+      add(strip(rFront, 0, 0.20, 0, 0.95, false), new THREE.MeshStandardMaterial({ color: 0x182236, roughness: 0.55 }), false);
+      add(strip(rFront, -0.02, 0.90, -0.02, 1.00, false), gold, false);
       for (let r = 0; r < LB_ROWS; r++) {
-        const ins = LB_IN0 + (LB_ROWS - 1 - r) * LB_RUN, y = 0.45 + r * LB_RISE;
+        const ins = maxIn - (r + 1) * LB_RUN;
+        const y = 0.42 + r * LB_RISE;
         add(annulus(ring(ins + LB_RUN), ring(ins), y), concrete, false);
-        add(strip(ring(ins + LB_RUN), 0, y - LB_RISE, 0, y, false), stoneDark, false);
-        for (const p of ring(ins + LB_RUN * 0.5, 0.95)) {
+        add(strip(ring(ins + LB_RUN), 0, Math.max(0.20, y - LB_RISE), 0, y, false), stoneDark, false);
+        for (const p of ring(ins + LB_RUN * 0.48, 0.72)) {
           if (aisleAt(p) || (p[0] > x1 - 5.5 && Math.abs(p[1] - gm) < 4.5)) continue;
-          const ry = Math.atan2(-p[2], -p[3]);
-          lbSeats.add(p[0], y + 0.22, p[1], 0.52, 0.36, 0.44, ry, 0, 0, r % 2 ? 0xd8681a : 0x1a2234);
-          crowdSpots.push({ x: p[0], y, z: p[1], yaw: Math.atan2(cx - p[0], cz - p[1]), tier: 0, row: r });
+          const yaw = Math.atan2(cx - p[0], cz - p[1]);
+          lbSeats.add(p[0], y, p[1], 1, 1, 1, yaw, 0, 0, r % 2 ? 0xd8681a : 0x1a2234);
+          crowdSpots.push({ x: p[0], y, z: p[1], yaw, tier: 0, row: r });
         }
       }
       lbSeats.done(grp);
@@ -558,7 +567,7 @@ export function buildStadium(G) {
         if (key === _lastBenchKey) return;
         _lastBenchKey = key;
         while (benchGrp.children.length) benchGrp.remove(benchGrp.children[0]);
-        const buildSide = (bx0, bz, ry, teamCol, sideTag, rosterList) => {
+        const buildSide = (bx0, bz, ry, teamCol, sideTag, rosterList, coachObj) => {
           const mkBox = (ax0, ay0, az0, ax1, ay1, az1, mat) => {
             const me = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(ax1 - ax0), Math.abs(ay1 - ay0), Math.abs(az1 - az0)), mat);
             me.position.set((ax0 + ax1) / 2, (ay0 + ay1) / 2, (az0 + az1) / 2); benchGrp.add(me);
@@ -571,7 +580,7 @@ export function buildStadium(G) {
           slots.forEach((dx, idx) => {
             const isCoach = idx === 0;
             const pl = !isCoach ? rosterList[idx - 1] : null;
-            const seedStr = isCoach ? (sideTag + '-head-coach') : (pl?.name || (sideTag + '-roster-' + idx));
+            const seedStr = isCoach ? (coachObj?.name || (sideTag + '-head-coach')) : (pl?.name || (sideTag + '-roster-' + idx));
             const lk = randomLook(seedStr, { suit: isCoach ? 0x151922 : teamCol, shirt: 0xf4f2ec });
             lk[11] = isCoach ? 1 : 6; lk[22] = 0; lk[29] = 0;
             const bc = buildCharacter(lk, { detail: 0 });
@@ -591,8 +600,8 @@ export function buildStadium(G) {
             benchGrp.add(bc.mesh);
           });
         };
-        buildSide(cx - 5.2, cz + 7.65, Math.PI, hColHex, homeClub?.name || 'home-kings', hList);
-        buildSide(cx + 5.2, cz + 7.65, Math.PI, aColHex, awayClub?.name || 'away-club', aList);
+        buildSide(cx - 5.2, cz + 7.65, Math.PI, hColHex, homeClub?.name || 'home-kings', hList, homeClub?.coach);
+        buildSide(cx + 5.2, cz + 7.65, Math.PI, aColHex, awayClub?.name || 'away-club', aList, awayClub?.coach);
       };
       refreshBenches({ name: 'Nieuw Oranje Kings', col: '#e07a2e', players: [] }, { name: 'Visiting Club', col: '#232832', players: [] });
 
@@ -1026,7 +1035,7 @@ export function buildHostStadium(G, id, at) {
       const mkB = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.4, 0.6), M.trim);
       mkB.position.set(bx0, base + 0.36, 7.0); townBenchGrp.add(mkB);
       [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].forEach((dx, idx) => {
-        const seedStr = idx === 0 ? (tag + '-coach') : (rList[idx - 1]?.name || (tag + '-' + idx));
+        const seedStr = idx === 0 ? ((bx0 < 0 ? homeClub?.coach?.name : awayClub?.coach?.name) || (tag + '-coach')) : (rList[idx - 1]?.name || (tag + '-' + idx));
         const lk = randomLook(seedStr, { suit: idx === 0 ? 0x151922 : colHex, shirt: 0xf4f2ec });
         lk[11] = idx === 0 ? 1 : 6; lk[22] = 0; lk[29] = 0;
         const bc = buildCharacter(lk, { detail: 0 });

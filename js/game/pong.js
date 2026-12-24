@@ -29,6 +29,11 @@ const NICK_OF = { 'Nieuw Oranje': 'Kings' };
 function roster(G, t) {
   if (!G) return t.players || [];
   t.players ||= [];
+  if (!t.coach || !t.coach.name) {
+    const stC = (G.seed.states || []).find((x) => x.n === t.st), NC = NAMES[stC?.cult] || NAMES.midlands, rc = rng('coach:' + t.st + ':' + (t.name || ''));
+    const cf = NC[0][Math.floor(rc() * NC[0].length)], cl = NC[1][Math.floor(rc() * NC[1].length)];
+    t.coach = { name: `${cf} ${cl}`, age: 36 + Math.floor(rc() * 24), role: 'Head Coach', st: t.st, club: t.name || t.st, w: 0, l: 0 };
+  }
   if (t.players.length >= 6) return t.players;
   const st = (G.seed.states || []).find((x) => x.n === t.st), N = NAMES[st?.cult] || NAMES.midlands, r = rng('roster6:' + t.st), used = new Set();
   for (const p of t.players) { const pts = String(p?.name || '').split(' '); if (pts[0]) used.add(pts[0]); if (pts[1]) used.add(pts[1]); }

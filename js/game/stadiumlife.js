@@ -36,27 +36,59 @@ function crowdGeometry() {
   return { body: mergeGeometries(parts), arms, skinG, hairG };
 }
 
+function ensureWorldCitizens(G, minCount = 320) {
+  G.seed ||= {}; G.seed.npcs ||= [];
+  const existing = G.seed.npcs;
+  const seen = new Set(existing.map((c) => c?.name).filter(Boolean));
+  if (existing.length < minCount) {
+    const firsts = ['Arthur','Clara','Henry','Eleanor','Marcus','Beatrice','Samuel','Lydia','Theodore','Hannah','Walter','Nora','Edward','Margaret','George','Ruth','Charles','Evelyn','Thomas','Alice','Joseph','Cora','Albert','Florence','Frederick','Mabel','William','Edith','James','Helen','Robert','Agnes','Frank','Rose','Louis','Grace','Peter','Martha','John','Emma','Daniel','Sarah','David','Julia','Paul','Ada','Philip','Lucy','Victor','Hazel'];
+    const lasts = ['Van Tassel','De Peyster','Kip','Schuyler','Bleecker','Ten Eyck','Rensselaer','Cortlandt','Beekman','Stuyvesant','Livingston','DeWitt','Hasbrouck','Hardenbergh','Verplanck','Kowalski','Okafor','Delacroix','Sterling','Pendelton','Morrow','Whitaker','Alder','Hollis','Larkin','Sorrell','Dalton','Kincaid','Reyes','Hale','Tanaka','Ferreira','Mercer','Caldwell','Bramwell','Pemberton','Redmond','Sinclair','Thornton','Vance'];
+    const jobs = ['Merchant','Dockworker','Clerk','Carpenter','Teacher','Baker','Tailor','Machinist','Printer','Journalist','Farmer','Mason','Shipwright','Bookkeeper','Lawyer','Nurse','Blacksmith','Conductor','Millwright','Shopkeeper'];
+    const states = (G.seed.states || []).map((s) => s.n);
+    const r = rng('world-citizens-registry');
+    let seq = existing.length;
+    while (existing.length < minCount) {
+      const f = firsts[Math.floor(r() * firsts.length)], l = lasts[Math.floor(r() * lasts.length)];
+      const nm = seen.has(`${f} ${l}`) ? `${f} ${String.fromCharCode(65 + (seq % 26))}. ${l}` : `${f} ${l}`;
+      seen.add(nm);
+      const st = states.length ? states[seq % states.length] : 'Nieuw Oranje';
+      const job = jobs[seq % jobs.length];
+      existing.push({
+        id: 'cit_' + (seq + 1), name: nm, age: 19 + (seq * 7) % 52, st, role: job,
+        cash: 120 + Math.floor(r() * 2400), look: randomLook('cit:' + nm, { fem: seq % 2 === 1 }),
+        citizen: true, realRoster: true,
+      });
+      seq++;
+    }
+  }
+  return existing;
+}
 function buildCrowd() {
   const seats = ST.seats || [], r = rng('stadium-crowd');
   const grp = new THREE.Group(); grp.name = 'stadium-crowd'; G0.scene.add(grp); CROWD.grp = grp;
   CROWD.who = []; CROWD.rigs = [];
-  // Zero faceless background NPCs: seat 180 real named Republic citizens (from G.seed.npcs & G.cast.list) across Lower Bowl, Club Deck, and Upper Grandstand with real sculpted faces & seated posture
-  const pool = [...(G0?.seed?.npcs || []), ...(G0?.cast?.list || []), ...(G0?.people || [])].filter((c) => c && c.name);
+  // Use existing world citizens first, and expand G.seed.npcs with real named citizens so EVERY spectator & bettor is an actual unique person in the world roster (zero duplicates, zero fake counts)
+  const worldCits = ensureWorldCitizens(G0, 320);
+  const castCits = (G0?.cast?.list || []).filter((c) => c && c.name);
+  const uniqueMap = new Map();
+  for (const c of [...castCits, ...worldCits]) if (c?.name && !uniqueMap.has(c.name)) uniqueMap.set(c.name, c);
+  const pool = [...uniqueMap.values()];
   const lower = seats.filter((s) => s.tier === 0);
   const club = seats.filter((s) => s.tier === 1);
   const upper = seats.filter((s) => s.tier >= 2);
-  const pickRows = (arr, cap) => {
+  const pickSpread = (arr, cap) => {
     if (!arr.length || cap <= 0) return [];
-    const stp = Math.max(1, Math.floor(arr.length / cap)), out = [];
-    for (let i = 0; i < arr.length && out.length < cap; i += stp) out.push(arr[i]);
+    const stp = Math.max(1, arr.length / cap), out = [];
+    for (let i = 0; out.length < cap && Math.floor(i) < arr.length; i += stp) out.push(arr[Math.floor(i)]);
     return out;
   };
-  const chosen = [...pickRows(lower, 96), ...pickRows(club, 36), ...pickRows(upper, 48)];
+  const chosen = [...pickSpread(lower, 180), ...pickSpread(club, 56), ...pickSpread(upper, 84)];
   let idx = 0;
   for (const s of chosen) {
-    const cit = pool.length ? pool[(idx * 5) % pool.length] : null;
-    const look = cit?.look ? [...cit.look] : randomLook(cit?.name || ('stad-citizen-' + idx), { fem: idx % 2 === 1 });
-    const det = s.tier <= 1 ? 0 : 1;
+    const cit = pool[idx];
+    if (!cit) break;
+    const look = cit.look ? [...cit.look] : randomLook('cit:' + cit.name, { fem: idx % 2 === 1 });
+    const det = s.tier === 0 ? 0 : 1;
     const rig = buildCharacter(look, { detail: det });
     rig.mesh.position.set(s.x, s.y, s.z);
     rig.mesh.rotation.y = s.yaw;
@@ -67,7 +99,7 @@ function buildCrowd() {
     if (b.shinL) b.shinL.rotation.x = 1.38;
     if (b.shinR) b.shinR.rotation.x = 1.38;
     grp.add(rig.mesh);
-    CROWD.rigs.push({ rig, s, phase: r() * Math.PI * 2, name: cit?.name || ('Citizen #' + (idx + 1)) });
+    CROWD.rigs.push({ rig, s, phase: r() * Math.PI * 2, name: cit.name, citizenId: cit.id || null });
     idx++;
   }
   CROWD.n = idx;
@@ -685,6 +717,205 @@ function seatedBar() {
 }
 
 // ---- lifecycle
+
+// ---- Live Stadium Organ & Ballpark Sound Producer (Web Audio Hammond/Pipe Organ, Charge! Fanfare, Between-Inning Riff, Rally Chants, Goal Horn & Vendor Calls for EVERY sport)
+let _orgCtx = null;
+function organCtx() {
+  if (!_orgCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) _orgCtx = new AC();
+  }
+  if (_orgCtx && _orgCtx.state === 'suspended') _orgCtx.resume().catch(() => {});
+  return _orgCtx;
+}
+function organNote(ctx, freq, start, dur, vol = 0.08) {
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, start);
+  g.gain.linearRampToValueAtTime(vol, start + 0.018);
+  g.gain.setValueAtTime(vol * 0.85, start + Math.max(0.025, dur - 0.04));
+  g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  g.connect(ctx.destination);
+  // Classic ballpark drawbar organ harmonics (16', 8', 4', 2-2/3')
+  for (const [mult, amp, type] of [[1, 0.55, 'triangle'], [2, 0.32, 'sine'], [3, 0.14, 'sine'], [4, 0.09, 'triangle']]) {
+    const o = ctx.createOscillator(), og = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq * mult, start);
+    og.gain.setValueAtTime(amp, start);
+    o.connect(og); og.connect(g);
+    o.start(start); o.stop(start + dur + 0.02);
+  }
+}
+function clapBurst(ctx, start, vol = 0.06) {
+  const len = Math.floor(ctx.sampleRate * 0.09);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.25));
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const flt = ctx.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = 1350; flt.Q.value = 1.4;
+  const g = ctx.createGain(); g.gain.setValueAtTime(vol, start);
+  src.connect(flt); flt.connect(g); g.connect(ctx.destination);
+  src.start(start);
+}
+export function playStadiumCue(kind = 'between', label = '') {
+  const ctx = organCtx();
+  if (!ctx) return;
+  const t0 = ctx.currentTime + 0.03;
+  if (kind === 'between') {
+    // Classic ballpark between-inning / between-set organ riff ("dun-dun-dun-dun-dun-dun-dun-dun!")
+    const seq = [
+      [261.63, 0.00, 0.13], [329.63, 0.14, 0.13], [392.00, 0.28, 0.13], [440.00, 0.42, 0.13],
+      [493.88, 0.56, 0.13], [440.00, 0.70, 0.13], [392.00, 0.84, 0.13], [329.63, 0.98, 0.13],
+      [349.23, 1.14, 0.15], [440.00, 1.30, 0.15], [523.25, 1.46, 0.15], [440.00, 1.62, 0.15],
+      [392.00, 1.80, 0.16], [493.88, 1.98, 0.16], [587.33, 2.16, 0.18], [523.25, 2.38, 0.42],
+    ];
+    for (const [f, off, d] of seq) organNote(ctx, f, t0 + off, d, 0.075);
+    organNote(ctx, 130.81, t0 + 2.38, 0.45, 0.06);
+    G0?.note?.(label || '🎹 Stadium Organ — Between-inning ballpark riff');
+  } else if (kind === 'charge') {
+    // Classic "CHARGE!" organ fanfare (G4-C5-E5-G5 -- E5-G5!)
+    const seq = [
+      [392.00, 0.00, 0.13], [523.25, 0.14, 0.13], [659.25, 0.28, 0.13], [783.99, 0.42, 0.26],
+      [659.25, 0.72, 0.12], [783.99, 0.86, 0.52],
+    ];
+    for (const [f, off, d] of seq) organNote(ctx, f, t0 + off, d, 0.09);
+    clapBurst(ctx, t0 + 1.42, 0.08); clapBurst(ctx, t0 + 1.54, 0.07);
+    G0?.note?.(label || '🎺 Stadium Organ — "CHARGE!"');
+  } else if (kind === 'rally') {
+    // Stomp-stomp-clap & crowd chant ("DE-FENSE!" / "LET'S GO!")
+    for (let b = 0; b < 3; b++) {
+      const baseT = t0 + b * 0.92;
+      organNote(ctx, 130.81, baseT, 0.14, 0.09);
+      organNote(ctx, 130.81, baseT + 0.20, 0.14, 0.09);
+      clapBurst(ctx, baseT + 0.42, 0.09);
+      organNote(ctx, 261.63, baseT + 0.42, 0.22, 0.06);
+      organNote(ctx, 329.63, baseT + 0.42, 0.22, 0.05);
+    }
+    G0?.note?.(label || '👏 Crowd Chant — "LET\'S GO! DE-FENSE!"');
+  } else if (kind === 'horn') {
+    // Goal Horn / Home Run / Match-Point Arena Horn + Organ Chord
+    for (const f of [116.54, 146.83, 174.61]) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t0);
+      const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 620;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.065, t0 + 0.06);
+      g.gain.setValueAtTime(0.06, t0 + 1.05); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.35);
+      o.connect(flt); flt.connect(g); g.connect(ctx.destination);
+      o.start(t0); o.stop(t0 + 1.4);
+    }
+    for (const f of [261.63, 329.63, 392.00, 523.25]) organNote(ctx, f, t0 + 1.15, 0.55, 0.05);
+    G0?.note?.(label || '🚨 Arena Goal Horn & Organ Stinger!');
+  } else if (kind === 'vendor') {
+    // Soft PA chime + classic ballpark vendor call
+    organNote(ctx, 523.25, t0, 0.14, 0.045); organNote(ctx, 659.25, t0 + 0.15, 0.22, 0.045);
+    const calls = [
+      '🥨 Vendor in the stands: "Hot pretzels! Cold cider! Get your cold cider right here!"',
+      '🥜 Vendor in the aisles: "Roasted peanuts! Official match programs, names and numbers!"',
+      '🌭 Ballpark hawker: "Fresh kettle corn! River-front sausages, hot off the grill!"',
+    ];
+    G0?.note?.(label || calls[Math.floor(Math.random() * calls.length)]);
+  }
+}
+
+
+// ---- Live Two-Man Stadium Broadcast Booth (Play-by-Play + Color Commentary with Analysis, Standings Context, Coach Callouts & Opinions)
+let _boothOn = true, _boothLastAt = 0, _boothColorIdx = 0, _boothBar = null;
+let _lastScoreSig = '', _lastRallyAt = 0, _lastVendorAt = 0;   // the organ's clocks (read below; never declared before)
+function showBoothBanner(who, role, text) {
+  if (typeof document === 'undefined') return;
+  if (!_boothBar) {
+    _boothBar = document.createElement('div'); _boothBar.id = 'booth-commentary-bar';
+    Object.assign(_boothBar.style, {
+      position: 'fixed', left: '50%', top: '62px', transform: 'translateX(-50%)', zIndex: 37,
+      maxWidth: '680px', padding: '8px 16px', borderRadius: '10px',
+      border: '1px solid rgba(212,175,55,.8)', background: 'rgba(14,18,28,.88)',
+      color: '#f6efe0', font: '500 13px/1.4 var(--sans,system-ui)', textAlign: 'center',
+      boxShadow: '0 6px 22px rgba(0,0,0,.45)', pointerEvents: 'none', transition: 'opacity .35s', opacity: '0',
+    });
+    document.body.appendChild(_boothBar);
+  }
+  _boothBar.innerHTML = `<span style="color:#e8a838;font-weight:700;letter-spacing:.4px;">🎙️ ${who}</span> <span style="color:#9fb0c8;font-size:11px;text-transform:uppercase;">(${role})</span> — ${text}`;
+  _boothBar.style.opacity = '1';
+  clearTimeout(_boothBar._t);
+  _boothBar._t = setTimeout(() => { if (_boothBar) _boothBar.style.opacity = '0'; }, 7500);
+}
+const _boothQueue = [];
+let _boothSpeaking = false;
+function pumpBoothQueue() {
+  if (_boothSpeaking || !_boothQueue.length || !_boothOn) return;
+  const item = _boothQueue.shift();
+  _boothSpeaking = true;
+  showBoothBanner(item.who, item.role, item.text);
+  const done = () => { _boothSpeaking = false; setTimeout(pumpBoothQueue, 420); };
+  try {
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      const u = new SpeechSynthesisUtterance(item.text);
+      const vs = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const en = vs.filter((v) => /en/i.test(v.lang));
+      if (en.length >= 2) u.voice = item.role === 'Color' ? en[1] : en[0];
+      else if (en.length === 1) u.voice = en[0];
+      u.pitch = item.role === 'Color' ? 0.88 : 1.06;
+      u.rate = item.role === 'Color' ? 0.98 : 1.05;
+      u.volume = 0.95;
+      u.onend = done;
+      u.onerror = done;
+      window.speechSynthesis.speak(u);
+      return;
+    }
+  } catch (e) { }
+  try { G0?.voices?.say?.({ id: 'booth:' + item.who, name: item.who }, item.text, { interrupt: false }); } catch (e) { }
+  setTimeout(done, 4200);
+}
+function speakBoothLine(role, who, text) {
+  if (!_boothOn || !text) return;
+  if (_boothQueue.length >= 3) return; // keep booth crisp & current, never backlog stale plays
+  _boothQueue.push({ role, who, text });
+  pumpBoothQueue();
+}
+function liveBoothCommentary(G, gm, reason = 'play') {
+  if (!_boothOn || !G?._inArena || !gm) return;
+  const now = Date.now();
+  if (reason !== 'final' && now - _boothLastAt < 8500) return;
+  _boothLastAt = now;
+  const L = G.career?.s?.league;
+  const ta = (L?.teams || [])[gm.M?.a] || gm.A0 || { name: 'Home Club', w: 0, l: 0 };
+  const tb = (L?.teams || [])[gm.M?.b] || gm.B0 || { name: 'Visiting Club', w: 0, l: 0 };
+  const pA = gm.PA?.name || ta.players?.[0]?.name || ta.name;
+  const pB = gm.PB?.name || tb.players?.[0]?.name || tb.name;
+  const cA = ta.coach?.name ? ('Coach ' + ta.coach.name) : (ta.name + ' staff');
+  const cB = tb.coach?.name ? ('Coach ' + tb.coach.name) : (tb.name + ' staff');
+  const pa = gm.pa ?? 0, pb = gm.pb ?? 0, sa = gm.sa ?? 0, sb = gm.sb ?? 0;
+  const booth = G.pong?.leagueBooth ? G.pong.leagueBooth(G) : [{ name: 'Arthur Vance' }, { name: 'Marcus Sterling' }];
+  const pbpName = booth[0]?.name || 'Arthur Vance', colName = booth[1]?.name || 'Marcus Sterling';
+  const recStr = (ta.w != null && tb.w != null) ? `${ta.name} at ${ta.w} and ${ta.l} against ${tb.name} at ${tb.w} and ${tb.l}` : `${ta.name} versus ${tb.name}`;
+  if (reason === 'final') {
+    const winT = sa >= sb ? ta : tb, loseT = sa >= sb ? tb : ta;
+    speakBoothLine('Play-by-Play', pbpName, `Match over! ${winT.name} take it ${Math.max(sa, sb)} sets to ${Math.min(sa, sb)} over ${loseT.name}!`);
+    speakBoothLine('Color', colName, `And you have to tip your cap to ${winT.coach?.name ? 'Coach ' + winT.coach.name : winT.name}. They controlled the tempo when it mattered most, and this win is going to echo across the standings.`);
+    return;
+  }
+  if (reason === 'set') {
+    speakBoothLine('Color', colName, `Between sets here at the Grand Stadium, ${sa} to ${sb} in sets. Look at the bench: ${cA} and ${cB} are both making tactical adjustments — whoever wins the first three points of this next set takes the crowd right with them.`);
+    return;
+  }
+  const leadT = pa >= pb ? ta : tb, trailT = pa >= pb ? tb : ta;
+  const leadP = pa >= pb ? pA : pB, trailP = pa >= pb ? pB : pA;
+  const leadC = pa >= pb ? cA : cB, trailC = pa >= pb ? cB : cA;
+  const colorLines = [
+    `Look at how ${leadP} is dictating the baseline right now — ${leadC} has clearly told them to push the pace and force ${trailP} to hit off the back foot.`,
+    `When you zoom out on the season, ${recStr}, every single set here has real table consequences. You can feel how much this crowd wants a statement night.`,
+    `I really like the composure from ${leadP} at ${pa} to ${pb}. That is veteran discipline — not chasing the flashy shot, just taking the high-percentage angle.`,
+    `If I am ${trailC} on that sideline right now, I am telling ${trailP} to slow down between serves and take the rhythm away from ${leadT.name}.`,
+    `Listen to the energy inside the bowl tonight. ${leadT.name} are feeding straight off the fans, and ${trailT.name} have to weather this storm if they want to steal one on the road.`,
+    `What stands out to me is the conditioning and footwork. ${leadP} is getting to balls that would have been outright winners two seasons ago.`,
+  ];
+  const line = colorLines[_boothColorIdx++ % colorLines.length];
+  if (_boothColorIdx % 2 === 1) {
+    speakBoothLine('Play-by-Play', pbpName, `${pa} to ${pb} in the set — ${ta.name} and ${tb.name} trading heavy shots!`);
+    speakBoothLine('Color', colName, line);
+  } else {
+    speakBoothLine('Color', colName, line);
+  }
+}
+
 export function initStadiumLife(G) {
   if (G0 === G) return; G0 = G;
   try { ST = buildStadium(G); } catch (e) { console.warn('stadium', e); }
@@ -704,7 +935,25 @@ export function initStadiumLife(G) {
     if (d > 420) { if (CA?.on) CA.setOn(false); exhibition(false); if (bar) bar.style.display = 'none'; return; }
     animateCrowd(now);
     tickStadiumAdAuction(now);
-    if (ST?.refreshBenches && G.ground?.gm?.M) {
+    // Automatic ballpark organ, Charge! fanfare, rally chant, goal horn & vendor calls tied to live game state
+    if (G._inArena && G.ground?.gm) {
+      const gm = G.ground.gm;
+      const sig = `${gm.sa ?? 0}-${gm.sb ?? 0}:${gm.pa ?? 0}-${gm.pb ?? 0}:${gm.done ? 1 : 0}`;
+      if (_lastScoreSig && sig !== _lastScoreSig) {
+        if (gm.done) { playStadiumCue('horn', '🚨 Match Final — Arena Horn & Organ Fanfare!'); liveBoothCommentary(G, gm, 'final'); }
+        else if ((gm.pa ?? 0) === 0 && (gm.pb ?? 0) === 0 && ((gm.sa ?? 0) + (gm.sb ?? 0)) > 0) { playStadiumCue('between', '🎹 Between-set Stadium Organ Riff!'); liveBoothCommentary(G, gm, 'set'); }
+        else if (((gm.pa ?? 0) + (gm.pb ?? 0)) % 6 === 0 && (Date.now() - _lastRallyAt) > 18000) {
+          _lastRallyAt = Date.now();
+          playStadiumCue(((gm.pa ?? 0) + (gm.pb ?? 0)) % 12 === 0 ? 'charge' : 'rally');
+        }
+        if (((gm.pa ?? 0) + (gm.pb ?? 0)) % 3 === 1) liveBoothCommentary(G, gm, 'play');
+        if (false) {
+        }
+      }
+      _lastScoreSig = sig;
+      if (Date.now() - _lastVendorAt > 48000) { _lastVendorAt = Date.now(); playStadiumCue('vendor'); }
+    }
+        if (ST?.refreshBenches && G.ground?.gm?.M) {
       const _gm = G.ground.gm, _m = _gm.M, _T = G.career?.s?.league?.teams || [];
       const _tA = (typeof _m.a === 'number' ? _T[_m.a] : null) || _gm.A0 || _T.find((t) => t.name === _m.ha || t.st === _m.ha);
       const _tB = (typeof _m.b === 'number' ? _T[_m.b] : null) || _gm.B0 || _T.find((t) => t.name === _m.hb || t.st === _m.hb);
