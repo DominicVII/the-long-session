@@ -303,7 +303,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223hl'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223hm'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -401,7 +401,7 @@ async function boot() {
   // the barber and the tailor change you: build the new figure where the old one stands and hand it the controls
   G.restyle = (look) => {
     const old = player.rig, nr = buildCharacter(G.dressNow(look), rigOpts());
-    nr.mesh.position.copy(old.mesh.position); nr.mesh.quaternion.copy(old.mesh.quaternion); nr.mesh.visible = old.mesh.visible;
+    nr.mesh.position.copy(old.mesh.position); nr.mesh.rotation.set(0, player.yaw, 0); nr.mesh.visible = old.mesh.visible;
     scene.add(nr.mesh); scene.remove(old.mesh);
     player.rig = nr; player.mesh = nr.mesh; player.body.pos = nr.mesh.position;
     // the new figure carries on the old one's stride, so putting on the crown (or a hat, a suit) does not break the gait mid-step

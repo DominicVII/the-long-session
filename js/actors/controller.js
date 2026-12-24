@@ -22,7 +22,7 @@ export class Player {
     this.head = new THREE.Vector3();
   }
 
-  place(x, y, z, yaw = this.yaw) { this.body.pos.set(x, y, z); this.body.vel.set(0, 0, 0); this.yaw = yaw; this.mesh.rotation.y = yaw; this.body.grounded = true; }
+  place(x, y, z, yaw = this.yaw) { this.body.pos.set(x, y, z); this.body.vel.set(0, 0, 0); this.yaw = yaw; this.mesh.rotation.set(0, yaw, 0); this.body.grounded = true; }
 
   sitOn(seat) { this.state = 'seat'; this.seat = seat; seat.taken = 'you'; this.body.vel.set(0, 0, 0); this._seatFrom = this.body.pos.clone(); }
   stand() {
@@ -114,7 +114,7 @@ export class Player {
       this.props?.pushFrom(b.pos, b.vel, b.r, 1);
       ctx.vel.copy(b.vel); ctx.grounded = b.grounded;
     }
-    this.mesh.rotation.y = this.yaw;
+    this.mesh.rotation.set(0, this.yaw, 0);
 
     // look target: what the player is looking at (camera aim) or the conversation partner
     if (this.hasLook) ctx.look = this.lookTarget; else ctx.look = null;
