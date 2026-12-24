@@ -25,6 +25,14 @@ function plane(B, tex, w, h, x, y, z, ry = 0, o = {}) {
 }
 export function canvasTex(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return { c, cx: c.getContext('2d'), tex: t, w, h }; }
 
+function nationMonogram(name) {
+  const raw = String(name || 'The Republic').trim();
+  const cleaned = raw.replace(/^(the\s+)?(republic|kingdom|empire|commonwealth|dominion|federation|principality|duchy|grand duchy|free state|state)\s+of\s+/i, '').trim() || raw;
+  const words = cleaned.split(/[\s\-']+/).filter((w) => w && !/^(of|the|and|de|la|du|des)$/i.test(w));
+  if (words.length >= 2) return words.slice(0, 4).map((w) => w[0].toUpperCase()).join(' · ');
+  const w = (words[0] || raw).replace(/[^A-Za-z]/g, '').toUpperCase();
+  return (w.length >= 3 ? w.slice(0, 3) : w || 'R').split('').join(' · ');
+}
 function bannerTex(kind, nation = '') {
   const T = canvasTex(256, 640), x = T.cx;
   const bg = kind === 'crimson' ? '#7a1220' : '#e8721c';
@@ -37,7 +45,7 @@ function bannerTex(kind, nation = '') {
   x.beginPath(); x.moveTo(160, 230); x.quadraticCurveTo(226, 170, 234, 250); x.quadraticCurveTo(196, 240, 156, 290); x.fill();
   x.beginPath(); x.arc(140, 180, 18, 0, 7); x.fill();
   x.fillStyle = '#f3e3b0'; x.font = '700 44px Georgia, serif'; x.textAlign = 'center';
-  x.fillText('S · P · Q · R', 128, 384);
+  x.fillText(nationMonogram(nation), 128, 384);
   const nn = String(nation || 'THE NATION').toUpperCase().slice(0, 22);
   x.fillStyle = '#e8cf96'; x.font = '700 18px Georgia, serif';
   x.fillText(nn, 128, 422);
@@ -90,6 +98,7 @@ export function buildSuite(G, Builder) {
     plane(B, i % 2 ? bc : bo, 1.8, 4.6, O.x1 - 0.1, 5.2, z, -Math.PI / 2, { zone: 'in' });
     for (const xx of [O.x0 + 0.12, O.x1 - 0.12]) B.box(xx - 0.04, 7.5, z - 1.1, xx + 0.04, 7.56, z + 1.1, gilt, ncn); }
   for (const sx of [-1, 1]) plane(B, sx < 0 ? bc : bo, 2.2, 5.4, S.x + sx * 9.5, 5.0, O.z0 + 0.1, 0, { zone: 'in' });
+  plane(B, signTexture([nationMonogram(nn), (nn || 'THE REPUBLIC').toUpperCase()], { w: 1024, h: 220, bg: '#2a1618', fg: '#f3e3b0', size: 64 }), 5.4, 1.15, S.x, 7.0, O.z0 + 0.12, 0, { zone: 'in' });
   // bronze eagle standards
   for (const sx of [-1, 1]) { const x = S.x + sx * 6.2, z = O.z0 + 4.2;
     B.box(x - 0.45, 0, z - 0.45, x + 0.45, 0.3, z + 0.45, 'marbleWall', nc);
@@ -233,7 +242,7 @@ function paintPortrait(cx, w, h) {
   cx.fillStyle = '#d8b08a'; cx.beginPath(); cx.ellipse(w / 2, h * 0.4, w * 0.13, h * 0.13, 0, 0, 7); cx.fill();
   cx.fillStyle = '#3a2a1a'; cx.beginPath(); cx.ellipse(w / 2, h * 0.31, w * 0.14, h * 0.06, 0, Math.PI, 0); cx.fill();
   cx.strokeStyle = '#d4af37'; cx.lineWidth = 7; cx.beginPath(); cx.ellipse(w / 2, h * 0.29, w * 0.16, h * 0.035, 0, 0, 7); cx.stroke();
-  cx.fillStyle = '#e8cf96'; cx.font = '600 26px Georgia, serif'; cx.textAlign = 'center'; cx.fillText('THE COMMANDERS-IN-CHIEF', w / 2, h * 0.95);
+  cx.fillStyle = '#e8cf96'; cx.font = '600 26px Georgia, serif'; cx.textAlign = 'center'; cx.fillText('COMMANDERS-IN-CHIEF', w / 2, h * 0.95);
 }
 
 // ------------------------------------------------------------------ outdoors

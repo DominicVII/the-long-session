@@ -30,6 +30,14 @@ function star(x, cx, cy, r, fill) {
   x.closePath(); x.fill();
 }
 // the Seven-Star Admiral banner: navy field, gold border, seven gold stars (never five), the Roman VII crest
+function nationMonogram(name) {
+  const raw = String(name || 'The Republic').trim();
+  const cleaned = raw.replace(/^(the\s+)?(republic|kingdom|empire|commonwealth|dominion|federation|principality|duchy|grand duchy|free state|state)\s+of\s+/i, '').trim() || raw;
+  const words = cleaned.split(/[\s\-']+/).filter((w) => w && !/^(of|the|and|de|la|du|des)$/i.test(w));
+  if (words.length >= 2) return words.slice(0, 4).map((w) => w[0].toUpperCase()).join(' · ');
+  const w = (words[0] || raw).replace(/[^A-Za-z]/g, '').toUpperCase();
+  return (w.length >= 3 ? w.slice(0, 3) : w || 'R').split('').join(' · ');
+}
 function bannerTex(nation = '') {
   const T = canvasTex(256, 640), x = T.cx;
   x.fillStyle = '#101a33'; x.fillRect(0, 0, 256, 640);
@@ -46,7 +54,7 @@ function bannerTex(nation = '') {
   x.beginPath(); x.arc(128, 208, 11, 0, 7); x.stroke();
   x.fillStyle = '#f3e3b0'; x.font = '700 64px Georgia, serif'; x.textAlign = 'center';
   x.fillText('VII', 128, 410); x.font = '600 25px Georgia, serif';
-  x.fillStyle = '#f3e3b0'; x.font = '700 28px Georgia, serif'; x.fillText('S · P · Q · R', 128, 412);
+  x.fillStyle = '#f3e3b0'; x.font = '700 28px Georgia, serif'; x.fillText(nationMonogram(nation), 128, 412);
   x.fillStyle = '#e8cf96'; x.font = '700 15px Georgia, serif'; x.fillText(String(nation || 'THE NATION').toUpperCase().slice(0, 22), 128, 438);
   x.fillStyle = '#f3e3b0'; x.font = '600 24px Georgia, serif'; x.fillText('SUPREME', 128, 474); x.fillText('ADMIRAL', 128, 504);
   return T.tex;
