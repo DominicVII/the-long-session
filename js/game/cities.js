@@ -37,6 +37,7 @@ export function buildCity(G, n) {
   const mid = Math.floor(cols / 2), hj = rows / 2;
   const civic = [
     { block: `${mid},${hj - 1}`, kind: 'statehouse', key: 'statehouse:' + n, label: `The State House of ${n}`, sign: `STATE HOUSE \u00b7 ${n.toUpperCase()}`, face: 1, sub: 'The governor, the legislature, the state\u2019s own business' },
+    { block: `0,${hj - 1}`, kind: 'hospital', key: 'hospital:seat:' + n, label: `${n} General Hospital`, sign: `${n.toUpperCase()} GENERAL HOSPITAL`, face: 1, sub: 'Wards, surgery and the dispensary' },
     { block: `${mid},${hj}`, kind: 'square', label: `${n} Square` },
     { block: `0,${hj}`, kind: 'station', key: 'station:' + n, label: `${n} Station`, sign: `${n.toUpperCase()} STATION`, face: -1, sub: 'Trains to Esopus and every capital' },
     { block: `${cols - 1},${hj}`, kind: 'school', key: 'school:' + n, label: `The ${n} Common School`, sign: `${n.toUpperCase()} COMMON SCHOOL`, face: -1, sub: 'Classes nine till three, Monday to Friday' },

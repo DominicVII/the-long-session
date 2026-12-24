@@ -8,6 +8,9 @@
 // Nothing is kept in the save but the appropriation itself; all else is worked out, and cached until an input changes.
 import { el, clamp } from '../util.js';
 
+export const HEALTH_BASE = 30;            // the standing public health appropriation, a day (hospitals.js), likewise
+// the teaching hospitals' residency places at the standing health appropriation, and a resident's stipend a year
+const TEACHING_PLACES = 30, STIPEND = 1400;
 export const SCHOOLS_BASE = 40;            // the standing appropriation, a day, carried until now inside "the offices of state"
 const BREAD_BASE = 2.3;
 const fmt = (n) => (n < 0 ? '\u2212' : '') + '\u0192' + Math.round(Math.abs(n)).toLocaleString('en-US');
@@ -67,7 +70,7 @@ function sign(G) {
   if (s.schools) for (const k in s.schools) { right += s.schools[k].right || 0; asked += s.schools[k].asked || 0; }
   now[11] = asked >= 4 ? right / asked : 0.5;
   const purse = (s.cash || 0) + (s.savings || 0); now[12] = purse < 600 ? 0 : purse < 5000 ? 1 : 2;
-  now[13] = isVet(G) ? 1 : 0; now[14] = s.office && s.office !== 'none' ? 1 : 0; now[15] = 0;
+  now[13] = isVet(G) ? 1 : 0; now[14] = s.office && s.office !== 'none' ? 1 : 0; now[15] = E?.health ?? HEALTH_BASE;
   const I = s.institutions?.inst;
   for (let i = 0; i < PROGRAMS.length; i++) { const p = PROGRAMS[i], x = I?.[p.inst], o = 16 + i * 3; now[o] = x?.roll ?? p.roll; now[o + 1] = x?.endowment ?? p.roll * 35; now[o + 2] = prestigeOf(x); }
 }
@@ -77,7 +80,7 @@ function conditions() {
   const price = clamp(0.7 * now[2] / 100 + 0.3 * now[3] / BREAD_BASE, 0.5, 4);
   const appro = now[1], ratio = appro / SCHOOLS_BASE, real = ratio / price;
   return {
-    day: now[0], appropriation: appro, ratio, price, wage: now[4], conf: now[7], unemp: now[8],
+    day: now[0], health: now[15], appropriation: appro, ratio, price, wage: now[4], conf: now[7], unemp: now[8],
     publicFactor: clamp(1 - 0.4 * (real - 1), 0.7, 1.5),                       // what the Republic does not pay, the student does
     eligibility: clamp(ratio, 0.25, 1.5) * ((now[10] & 1) !== 0 ? 1.2 : 1),   // a scholarship act widens who gets what                                      // how generous the statutory awards are
     drawRate: clamp(0.045 + (now[5] - 0.035) * 0.3 - Math.max(0, now[6]) * 0.2, 0.03, 0.06),
@@ -130,14 +133,21 @@ function books(i, C) {
   const k = Math.min(1, (revenue - aid) / Math.max(1, cost));
   const faculty = Math.round(want.faculty * k), facilities = Math.round(want.facilities * k), clinical = Math.round(want.clinical * k);
   const reserve = revenue - aid - faculty - facilities - clinical;
+  // a medical school places its graduates in the teaching hospitals: the health vote pays their stipends through it
+  let teaching = null;
+  if (p.tier === 'medicine' || p.tier === 'medicinePriv') {
+    const places = Math.round(TEACHING_PLACES * clamp(C.health / HEALTH_BASE, 0, 2.5)), stipend = Math.round(STIPEND * C.wage);
+    teaching = { places, stipend, total: places * stipend };
+  }
+  const stip = teaching?.total || 0;
   return {
     id: p.id, inst: p.inst, name: p.name, level: p.level, tier: p.tier, control: p.tier === 'private' || p.tier === 'medicinePriv' ? 'private' : 'public',
     roll, prestige, tuition: st.tuition, fees: st.fees, feeTotal: st.fee, sticker: st.sticker,
     averageAid: Math.round(aid / Math.max(1, roll)), averageNet: Math.round(studentNet / Math.max(1, roll)), aidFunded: funded,
     endowment: { principal, drawRate: C.drawRate, draw, toScholarships: Math.round(draw * 0.5), toFaculty: Math.round(draw * 0.3), toUpkeep: draw - Math.round(draw * 0.5) - Math.round(draw * 0.3), gifts, giftsToAid: giftsAid, giftsToPrincipal: giftsPrincipal },
     appropriation: { total: appropriation, operating, aid: aidVote, veterans: vetA, publicService: svcA },
-    revenue: { studentNet, grantsAndScholarships: aid, endowmentDraw: draw, appropriation, gifts: giftsAid, total: revenue },
-    outlays: { faculty, facilities, clinical, aid, reserve, total: faculty + facilities + clinical + aid + reserve },
+    revenue: { studentNet, grantsAndScholarships: aid, endowmentDraw: draw, appropriation, gifts: giftsAid, teachingStipend: stip, total: revenue + stip },
+    outlays: { faculty, facilities, clinical, aid, reserve, residents: stip, total: faculty + facilities + clinical + aid + reserve + stip }, teaching,
     aid: { need: needG, merit: meritG, veterans: vetA, publicService: svcA, total: aid },
     balance: reserve, costsMet: k,
   };
@@ -213,8 +223,8 @@ export function financeBlock(G) {
       mine.veteran ? row('Your veteran\u2019s benefit', fmt(-mine.veteran)) : null, mine.publicService ? row('Your public service award', fmt(-mine.publicService)) : null,
       row('What you would pay', fmt(mine.net)),
       head('Endowment'), row('Principal', fmt(p.endowment.principal)), row(`Draw at ${(p.endowment.drawRate * 100).toFixed(1)}%`, fmt(p.endowment.draw)), row('Gifts: to scholarships / to principal', fmt(p.endowment.giftsToAid) + ' / ' + fmt(p.endowment.giftsToPrincipal)),
-      head('Money in, a year'), row('Tuition and fees paid by students', fmt(p.revenue.studentNet)), row('Grants and scholarships', fmt(p.revenue.grantsAndScholarships)), row('Endowment draw', fmt(p.revenue.endowmentDraw)), row('Legislative appropriation', fmt(p.revenue.appropriation)), row('Gifts for scholarships', fmt(p.revenue.gifts)), row('Total', fmt(p.revenue.total)),
-      head('Money out, a year'), row('Faculty and research', fmt(p.outlays.faculty)), row('Buildings and upkeep', fmt(p.outlays.facilities)), p.outlays.clinical ? row('Clinical and laboratory', fmt(p.outlays.clinical)) : null, row('Student aid', fmt(p.outlays.aid)), row('Carried to reserve', fmt(p.outlays.reserve)), row('Total', fmt(p.outlays.total)),
+      head('Money in, a year'), row('Tuition and fees paid by students', fmt(p.revenue.studentNet)), row('Grants and scholarships', fmt(p.revenue.grantsAndScholarships)), row('Endowment draw', fmt(p.revenue.endowmentDraw)), row('Legislative appropriation', fmt(p.revenue.appropriation)), row('Gifts for scholarships', fmt(p.revenue.gifts)), p.teaching ? row('Teaching-hospital stipends', fmt(p.revenue.teachingStipend)) : null, row('Total', fmt(p.revenue.total)),
+      head('Money out, a year'), row('Faculty and research', fmt(p.outlays.faculty)), row('Buildings and upkeep', fmt(p.outlays.facilities)), p.outlays.clinical ? row('Clinical and laboratory', fmt(p.outlays.clinical)) : null, row('Student aid', fmt(p.outlays.aid)), p.teaching ? row('Residents\u2019 stipends', fmt(p.outlays.residents)) : null, row('Carried to reserve', fmt(p.outlays.reserve)), row('Total', fmt(p.outlays.total)),
       row('Institutional balance', p.costsMet < 1 ? `short: ${Math.round(p.costsMet * 100)}% of costs met` : fmt(p.balance) + ' to the good'));
     d.open = open.has(p.id); d.addEventListener('toggle', () => (d.open ? open.add(p.id) : open.delete(p.id)));
     return d;
