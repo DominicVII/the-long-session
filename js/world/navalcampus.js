@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { G as FURN, signTexture } from './furniture.js';
 import { COLLEGE } from './college.js';
+import { buildNavalOfficeDoor, navalOfficeClear } from './navaloffice.js';
 
 export const NAVAL = {
   x0: 772, x1: 872, z0: -236, z1: -62,
@@ -25,7 +26,7 @@ export const NAVAL = {
   range: { x0: 776, x1: 812, z0: -228, z1: -190 },
   seamanship: { x0: 816, x1: 852, z0: -228, z1: -190 },
 };
-export const navalClear = (x, z) => (x > NAVAL.x0 - 5 && x < NAVAL.x1 + 5 && z > NAVAL.z0 - 5 && z < NAVAL.z1 + 5) || (x > NAVAL.gx - 10 && x < NAVAL.gx + 10 && z > -66 && z < -6);
+export const navalClear = (x, z) => navalOfficeClear(x, z) || (x > NAVAL.x0 - 5 && x < NAVAL.x1 + 5 && z > NAVAL.z0 - 5 && z < NAVAL.z1 + 5) || (x > NAVAL.gx - 10 && x < NAVAL.gx + 10 && z > -66 && z < -6);
 
 const nc = { collide: false }, ncn = { collide: false, cast: false };
 
@@ -347,5 +348,6 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
   B.spot({ kind: 'navalboard', key: 'naval:board', x: gx + 5.6, y: 1.1, z: -66, r: 2.2, room: 'naval', label: 'The Naval Academy: roll, service records and ceremonies' });
   B.spot({ kind: 'navalgrad', key: 'naval:stand', x: (N.stand.x0 + N.stand.x1) / 2, y: 1.1, z: N.stand.z0 - 1.2, r: 2.4, room: 'naval', label: 'The reviewing stand: Boot Camp graduation' });
   B.spot({ kind: 'navalpin', key: 'naval:pin', x: gx, y: 2.0, z: N.hall.z1 + 5.4, r: 2.6, room: 'naval', label: 'The saluting base: medal and ribbon pinning ceremony' });
+  try { buildNavalOfficeDoor(B, out); } catch (e) { console.warn('naval office door', e); }
   out.naval = { gate: { x: gx, z: -60 }, sq: N.sq, base: { x: gx, y: 1.2, z: N.hall.z1 + 4.6 }, stand: N.stand, hall: N.hall, range: N.range, seamanship: N.seamanship, wharf: { x: N.basin.x0 + 2, z: -176 } };
 }
