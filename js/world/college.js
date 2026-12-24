@@ -6,6 +6,7 @@
 // (Built here, with the city; what happens in it is game/college.js.)
 import * as THREE from 'three';
 import { G as FURN, signTexture } from './furniture.js';
+import { buildCollegeAnnex, collegeAnnexClear } from './collegeoffice.js';
 import { dressCollege } from './navalcampus.js';
 
 export const COLLEGE = {
@@ -18,7 +19,7 @@ export const COLLEGE = {
   course: { x0: 565, x1: 665, z0: -228, z1: -172 },
 };
 // what to keep clear of trees and hay when the fields are sown (with a margin), and the drive down to the road
-export const collegeClear = (x, z) => (x > COLLEGE.x0 - 5 && x < COLLEGE.x1 + 5 && z > COLLEGE.z0 - 5 && z < COLLEGE.z1 + 5) || (x > 603 && x < 627 && z > -64 && z < -6);
+export const collegeClear = (x, z) => collegeAnnexClear(x, z) || (x > COLLEGE.x0 - 5 && x < COLLEGE.x1 + 5 && z > COLLEGE.z0 - 5 && z < COLLEGE.z1 + 5) || (x > 603 && x < 627 && z > -64 && z < -6);
 
 export function buildCollege(B, out, { tree, lamp }) {
   const P = B.phys, K = COLLEGE, gx = K.gx;
@@ -247,6 +248,7 @@ export function buildCollege(B, out, { tree, lamp }) {
   // ---------------- the ground as a place, and the way in
   B.room('college', 'The Military College', 'On the River Road', K.x0, K.z0, K.x1, -58, -1, 45, { indoor: false, reverb: 0.05, surface: 'grass', pri: 0 });
   B.spot({ kind: 'college', key: 'college:hall', x: gx, y: K.landing.y + 1.1, z: K.tower.z1 + 1.1, r: 2.2, room: 'college', label: 'The Hall of the Military College' });
+  try { buildCollegeAnnex(B, out, K); } catch (e) { console.warn('college annex', e); }
   try { dressCollege(B, out, { tree, lamp }); } catch (e) { console.warn('college showcase', e); }
   out.college = { gate: { x: gx, z: -57.2 }, sentries: [{ x: gx - 12, z: -56.1, yaw: 0 }, { x: gx + 12, z: -56.1, yaw: 0 }], base: { x: gx, y: K.landing.y, z: -135.6 }, sq: K.sq };
 }
