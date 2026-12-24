@@ -15,12 +15,14 @@ import { startAgiWorks } from './world/agiworks.js';
 import { startProceedings } from './game/proceedings.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Renderer } from './render/renderer.js';
+import { startPortraits } from './render/portraitstudio.js';
 import { buildMaterials, weather } from './world/materials.js';
 import { Sky } from './world/sky.js';
 import { Physics, Props } from './physics.js';
 import { Builder, STREAM } from './world/kit.js';
 import { buildCapitol, insideCapitol } from './world/capitol.js';
 import { buildCity, inWater } from './world/city.js';
+import { placeFirstConsulStatues } from './world/consulstatue.js';   // JAP-85
 import { buildFestive, buildTrees, buildFlags, updateFlags, updateDoors, buildBronze, buildNicheStatues, LightPool } from './world/dressing.js';
 import { buildCharacter, pinFor, CHAR_LIGHT, sexOfName, realifyPending, judicialRobeLook } from './actors/rig.js';
 import { Animator } from './actors/anim.js';
@@ -35,7 +37,7 @@ import { CameraRig } from './camera.js';
 import { Input } from './input.js';
 import { Car, Traffic, carMesh } from './vehicle.js';
 import { Career } from './game/state.js';
-import { startRegalia, playerService } from './game/regalia.js';
+import { startRegalia, playerService, playerArmyRank } from './game/regalia.js';
 import { Director } from './game/director.js';
 import { startCabinetGaze } from './game/cabinetgaze.js';
 import { startOrigins } from './game/origins.js';
@@ -170,6 +172,13 @@ async function boot() {
   try { G.festive = buildFestive(scene, M, city.lamps || [], cap.bronze, seed.nation.form); } catch (e) { console.warn('festive', e); }
   await step(0.78, 'Casting the bronze…');
   G.bronze = buildBronze(scene, seed.founder?.look || seed.you.look, cap.bronze);
+  // JAP-85: the First Consul, in the Army dress uniform under the golden laurel: the Capitol statue (in place of the
+  // bronze) and one in the middle of every military school courtyard
+  try {
+    const fcs = placeFirstConsulStatues(G, { scene, cap, phys });
+    G.bronze.mesh.visible = false; G.bronze.mesh.traverse?.((o) => { o.visible = false; });
+    G.firstConsulCapitol = fcs[0];
+  } catch (e) { console.warn('first consul statue', e); }
   G.niche = buildNicheStatues(scene, cap.statues || [], M);
   G.rebuildNiche = (i, look, name) => import('./world/dressing.js').then((D) => { const r = D.recarveNiche(scene, G.niche, cap.statues || [], i, look, [...String(name)].reduce((a, c) => a + c.charCodeAt(0), 0)); if (r && G.zones && G.niche[i]) { const zi = G.zones.zoneIn; zi.push(r.mesh); } });
   G.lights = new LightPool(scene, B.lights, R.q.lights);
@@ -180,7 +189,9 @@ async function boot() {
   for (const m of staticMeshes) if (m.userData.zone !== 'both') (m.userData.zone === 'in' ? zoneIn : zoneOut).push(m);
   if (G.trees) zoneOut.push(...G.trees.meshes);
   for (const f of G.flags) (f.outdoor ? zoneOut : zoneIn).push(f.cloth.mesh);
-  zoneIn.push(G.bronze.mesh, ...G.niche.map(n => n.mesh));
+  zoneIn.push(...(G.firstConsulCapitol ? [] : [G.bronze.mesh]), ...G.niche.map(n => n.mesh));   // JAP-85: the old bronze is replaced and stays hidden
+  if (G.firstConsulCapitol) { G.firstConsulCapitol.zoneList = zoneIn; zoneIn.push(G.firstConsulCapitol.group, G.firstConsulCapitol.rig.mesh); }   // JAP-85
+  for (const s of G.firstConsulStatues || []) if (s !== G.firstConsulCapitol) zoneOut.push(s.group);
   zoneOut.push(...city.parked);
   // crates the storm knocked about on the Esopus wharf: kick them, drive into them
   if (city.flood) {
@@ -215,14 +226,17 @@ async function boot() {
   // whatever office you hold decides what you are called and what your day asks of you
   G.wireCareer = () => { const s0 = careerOf(G); G.career.officeGoals = (st) => { headSigns(G, st); officeGoals(G, st); }; if (!s0._officeInit) { s0._officeInit = 1; if (s0.office !== 'sov') officeGoals(G, s0); } applyTitle(G); };
   G.wireCareer();
+  try { G.refreshFirstConsulStatues?.(); } catch (e) { console.warn('first consul statue', e); }   // JAP-85
   saver.loadedAt = saved?.at || 0;
   G.minds = new Minds(G); G.voices = new Voices(G); G.radio = new Radio(G); G.livetalk = new LiveTalk(G); G.housePanels = (t) => housePanels(G, t); G.livetalk.probe().catch(() => {});
   city.flood?.set(G.career.s.flood);
   // a decreed uniform is worn by everyone in public life, you included; your own clothes wait in the wardrobe
   const uniformOn = () => { const u = G.career?.s?.uniform; return u && u.by && !u.revoked ? u : null; };
   // the laurel and the crown go with the head of state's office: out of it, they stay in the chest
-  const regaliaNow = (look) => { if (!look) return look; const uni = look[29] >= 1 && look[29] <= 4; let eggs = 0; if (uni && G.isHead) { try { eggs = playerService(G).veteran ? 1 : 0; } catch (e) { eggs = 0; } } if ((look[31] ? 1 : 0) === eggs) return look; const l = look.slice(); l[31] = eggs; return l; };
-  G.dressNow = (look) => { look = regaliaNow(look); try { const sk = String(G.career?.s?.seatKey || ''), rl = String(G.seed?.you?.role || ''); if (look && (/^bench:/.test(sk) || /Justice/.test(rl))) look = judicialRobeLook(look, sk === 'bench:0' || /Chief/.test(rl), 1 + ((+sk.split(':')[1] || 1) % 3)); } catch (e) { } if (look && !G.isHead && (look[22] === 9 || look[22] === 10)) { look = look.slice(); look[22] = 0; } const u = uniformOn(); if (!u || !look || (look[29] >= 1 && look[29] <= 4)) return look; const l = look.slice(); l[1] = u.suit; l[2] = u.shirt; if (l[6]) l[19] = 2; else if (l[11] === 4 || l[11] === 0 || l[11] == null) l[11] = 1; return l; };
+  const armyRankNow = (look) => { if (!look || !((look[29] | 0) === 4 || (look[29] | 0) === 11)) return look; let code = 1; try { code = playerArmyRank(G); } catch (e) { code = 1; } if ((look[37] | 0) === code) return look; const l = look.slice(); l[37] = code; return l; };   // JAP-83: the player's Army uniform is dressed by the earned rank / the office held
+  const regaliaNow0 = (look) => { if (!look) return look; const uni = look[29] >= 1 && look[29] <= 4; let eggs = 0; if (uni && G.isHead) { try { eggs = playerService(G).veteran ? 1 : 0; } catch (e) { eggs = 0; } } if ((look[31] ? 1 : 0) === eggs) return look; const l = look.slice(); l[31] = eggs; return l; };
+  const regaliaNow = (look) => armyRankNow(regaliaNow0(look));
+  G.dressNow = (look) => { look = regaliaNow(look); try { const sk = String(G.career?.s?.seatKey || ''), rl = String(G.seed?.you?.role || ''); if (look && (/^bench:/.test(sk) || /Justice/.test(rl))) look = judicialRobeLook(look, sk === 'bench:0' || /Chief/.test(rl), 1 + ((+sk.split(':')[1] || 1) % 3)); } catch (e) { } if (look && !G.isHead && (look[22] === 9 || look[22] === 10)) { look = look.slice(); look[22] = 0; } const u = uniformOn(); if (!u || !look || (look[29] >= 1 && look[29] <= 4) || (look[29] | 0) === 11) return look; const l = look.slice(); l[1] = u.suit; l[2] = u.shirt; if (l[6]) l[19] = 2; else if (l[11] === 4 || l[11] === 0 || l[11] == null) l[11] = 1; return l; };
   G.dressTie = () => { const u = uniformOn(); return u ? u.tie : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0); };
   const rigOpts = () => ({ seed: 0, real: true, tie: G.dressTie ? G.dressTie() : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0), pin: /house|senate/.test(G.career?.s?.office || '') ? pinFor(G.career.s.officeState || seed.you.state, G.career.s.office === 'house' ? (seed.youDist || 1) : 0) : null });
   const rig = buildCharacter(G.dressNow(G.career.s.look?.length ? G.career.s.look : seed.you.look), rigOpts());
@@ -320,7 +334,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261224il-1'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261224f'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -417,6 +431,7 @@ async function boot() {
   const carT = { pos: car.body.pos, yaw: 0, speed: 0, cabin: car.cabin?.g, eye: car.eye };
   // the barber and the tailor change you: build the new figure where the old one stands and hand it the controls
   G.restyle = (look) => {
+    try { G.refreshFirstConsulStatues?.(); } catch (e) { console.warn('first consul statue', e); }   // JAP-85
     const old = player.rig, nr = buildCharacter(G.dressNow(look), rigOpts());
     nr.mesh.position.copy(old.mesh.position); nr.mesh.rotation.set(0, player.yaw, 0); nr.mesh.visible = old.mesh.visible;
     scene.add(nr.mesh); scene.remove(old.mesh);
@@ -612,6 +627,7 @@ async function boot() {
     sound.update(dt);
     hud(dt);
     minimap.update(dt);
+    if (G.running) { try { (G.portraits || startPortraits(G))?.update(dt); } catch (e) { if (!G._portraitErr) { G._portraitErr = true; console.warn('portraits', e); } } }   // JAP-84
     R.render(dt, t);
     G.cabinetGaze?.update?.();
     input.endFrame();
@@ -676,6 +692,7 @@ async function boot() {
       if (n.deleg) { await delegationScene(G, n); return; }
       if (n.shopKeeper && !G.inShop) { const m = await import('./world/shopinterior.js'); return m.counterScene(G); }
       if (n.child || n.id === 'school:teacher') { const m = await import('./game/schools.js'); return n.child ? m.childScene(G, n) : m.headScene(G); }
+      if (n.acadService || n.academyLifeId) { try { const m = await import('./game/academylife.js'); const id = m.talkTargetId(G, n); if (id && await m.studentScene(G, n, id)) return; } catch (e) { console.warn('academylife talk', e); } }
       if (n.college) { import('./game/academyservice.js').then((a) => a.init?.(G)).catch((e) => console.warn('academyservice', e)); const m = await import('./game/college.js'); return m.talk(G, n); }
       if (n.lobby) { const m = await import('./game/interests.js'); return m.talk(G, n); }
       return talkTo(G, n);
@@ -774,6 +791,7 @@ async function boot() {
   try { startCabinetGaze(G); } catch (e) { console.warn('cabinet gaze', e); }
   try { startOrigins(G); } catch (e) { console.warn('origins', e); }
   try { startRegalia(G); } catch (e) { console.warn('regalia', e); }
+  import('./game/academylife.js').then((m) => m.initAcademyLife(G)).catch((e) => console.warn('academylife', e));   // academy registration, grades, campus residence, curriculum calendar and Graduation Day
   import('./game/pocketai.js').then((m) => m.startPocket(G)).catch((e) => console.warn('pocket', e));
   try { startProceedings(G); } catch (e) { console.warn('proceedings', e); }
   import('./game/docket.js').then((m) => m.startDocket(G)).catch((e) => console.warn('docket', e));
@@ -908,6 +926,7 @@ async function boot() {
     const wx = sv?.wx || seed.wx?.k || 'storm'; sky.setWeather(wx, true); cast.wet = wx === 'rain' || wx === 'storm';
     city.flood?.set(G.career.s.flood); props.tidy();
     for (const n of cast.list.slice()) if (n.deleg) cast.remove(n);
+    try { G.refreshFirstConsulStatues?.(); } catch (e) { console.warn('first consul statue', e); }   // JAP-85
     cast.resetDay(clock.minute); lastMin = -1; goalKey = ''; statKey = ''; G.waypoint = null;
     const at = sv?.player; if (at && Number.isFinite(at.x)) G.teleport(at.x, at.y, at.z, at.yaw ?? 0); else G.teleport(START.x, START.y, START.z, START.yaw);
     const cp = sv?.car && Number.isFinite(sv.car.x) ? sv.car : city.carSpawn; car.place(cp.x, cp.y ?? 0.2, cp.z, cp.yaw ?? 0);
