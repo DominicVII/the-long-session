@@ -136,3 +136,5 @@ export const lc1 = (t) => (t ? t.charAt(0).toLowerCase() + t.slice(1) : '');
 const FOE = { reach: 'the Reach', marches: 'the Marches', horn: 'the Horn', pale: 'the Pale', rift: 'the Rift', isles: 'the Isles' };
 export const foeName = (W) => FOE[W?.foe] || (W?.foe ? 'the ' + String(W.foe).charAt(0).toUpperCase() + String(W.foe).slice(1) : 'the Reach');
 export const warName = (W) => `the war with ${foeName(W)}`;
+// last names free for the world's people: never the First Consul's, nor the surname of whoever is playing
+export const freeLast = (list, seed) => { const L = Array.isArray(list) ? list : [], mine = lastName(seed?.you?.name || ''); const out = L.filter((l) => !/Taylor/.test(l) && (!mine || l !== mine)); return out.length ? out : L; };

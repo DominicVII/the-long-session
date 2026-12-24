@@ -20,7 +20,7 @@ import { Builder, STREAM } from './world/kit.js';
 import { buildCapitol, insideCapitol } from './world/capitol.js';
 import { buildCity, inWater } from './world/city.js';
 import { buildFestive, buildTrees, buildFlags, updateFlags, updateDoors, buildBronze, buildNicheStatues, LightPool } from './world/dressing.js';
-import { buildCharacter, pinFor, CHAR_LIGHT } from './actors/rig.js';
+import { buildCharacter, pinFor, CHAR_LIGHT, sexOfName } from './actors/rig.js';
 import { Animator } from './actors/anim.js';
 import { Player } from './actors/controller.js';
 import { Cast, Nav } from './actors/npc.js';
@@ -110,7 +110,8 @@ async function boot() {
   // the swearing-in: the figure in front of you, your name, your seat, your faith, six questions, a ticket
   G.makeYou = (done) => Promise.all([import('./ui/dresser.js'), import('./game/topics.js')]).then(([D, T]) => {
     const P = base.namePool || { first: ['Anna'], last: ['Vos'] }, first = (P.first || []).filter((n) => n !== 'Dominic'), last = (P.last || []).filter((n) => !/Taylor/.test(n));
-    const nameFor = () => first[Math.floor(Math.random() * first.length)] + ' ' + last[Math.floor(Math.random() * last.length)];
+    // a name drawn for the figure in front of you: a woman's name for a feminine frame, a man's for a masculine one
+    const nameFor = (st, fem) => { const fit = fem == null ? first : first.filter((n) => { const x = sexOfName(n); return x == null || x === (fem ? 1 : 0); }), F = fit.length ? fit : first; return F[Math.floor(Math.random() * F.length)] + ' ' + last[Math.floor(Math.random() * last.length)]; };
     D.openCreator(G, { states: base.states || [], creeds: T.CREEDS || {}, nameFor, done });
   });
   // the saved career, if there is one (local copy first, the account copy when it answers)
@@ -297,7 +298,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223do-1'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223dp-1'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -579,7 +580,7 @@ async function boot() {
     const s = G.career.s, ev = s.events;
     const trip = ev.find(e => (e.key === 'esopus' || e.key === 'visit') && (e.state === 'pending' || e.state === 'active'));
     const dl = ev.find(e => e.key === 'reach' && (e.state === 'pending' || e.state === 'active'));
-    return { voteHour: s.bill.voteHour, bill: shortBill(s.bill), voted: !!s.whip.result, trip: trip ? { t: trip.t, hour: trip.hour } : null, deleg: dl ? { t: dl.t, hour: dl.hour, realm: dl.realm } : null, desk: s.desk[0]?.title || null, sponsor: s.bill.sponsor };
+    return { voteHour: s.bill.voteHour, bill: shortBill(s.bill), voted: !!s.whip.result, trip: trip ? { t: trip.t, hour: trip.hour } : null, deleg: dl ? { t: dl.t, hour: dl.hour, realm: dl.realm } : null, desk: s.desk[0]?.title || null, sponsor: s.bill.sponsor, address: G.address || null };
   }
 
   // ---- focus: the person, the place or the car in front of you

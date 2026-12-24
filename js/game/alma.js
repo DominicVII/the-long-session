@@ -10,7 +10,7 @@
 import { el, rng, hashStr } from '../util.js';
 
 export const SCHOOLS = [
-  { k: 'college', t: 'the Military College', where: 'on the River Road', label: 'The Military College', note: 'Four years of drill, engineering, mapping and the law of war; a commission at the end of it, and the Pong Classic against the Naval Academy every year.' },
+  { k: 'college', t: 'the Military College', where: 'on the River Road', label: 'The Military College', note: 'Three years of maps, navigation, field first aid, supply and orders, with drill on the square; a commission at the end of it, and the Pong Classic against the Naval Academy every year.' },
   { k: 'naval', t: 'the Naval Academy', where: 'at the river mouth', label: 'The Naval Academy', note: 'Seamanship, navigation and gunnery, a summer cruise every year, and dress whites for the Classic against the College.' },
   { k: 'grantham', t: 'the University at Grantham', where: 'in the university towns of Grantham', label: 'The University at Grantham', note: 'Letters, law, medicine and the natural sciences, among the orchards.' },
   { k: 'provincial', t: 'a provincial college', where: 'in your home state', label: 'A provincial college', note: 'A college in your own state: law, letters, or a trade learned properly, close to home.' },
