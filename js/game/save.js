@@ -192,7 +192,7 @@ export class Saver {
   async save(reason = 'auto') {
     const G = this.G;
     if (!G.career || !G.running && reason !== 'manual') return false;
-    if (G.director?.ending || G.director?.rolling) return false;
+    if ((G.director?.ending && reason !== 'morning' && reason !== 'manual') || G.director?.rolling) return false;
     const snap = this.snapshot(); if (!snap) return false;
     let json;
     try { json = JSON.stringify(snap); } catch (e) { return false; }
@@ -203,7 +203,7 @@ export class Saver {
     // the account: only when the career itself changed (not the clock or where you stand), or when asked
     const key = careerKey(snap);
     const toDb = reason === 'manual' || reason === 'morning' || ((reason === 'event' || reason === 'hidden') && key !== this.lastDb);
-    if (toDb) { this.reasonNow = reason; return this.write(snap, key); }
+    if (toDb) { this.reasonNow = reason; const dbOk = await this.write(snap, key); return this.ref ? dbOk : (lsOk || idbOk); }
     return true;
   }
   async write(snap, key) {
