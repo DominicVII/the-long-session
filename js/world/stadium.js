@@ -426,7 +426,7 @@ export function buildStadium(G) {
     {
       const fc = canvas(128, 128), fx = fc.getContext('2d');
       fx.clearRect(0, 0, 128, 128);
-      fx.strokeStyle = 'rgba(218,226,236,0.72)'; fx.lineWidth = 2.2;
+      fx.strokeStyle = 'rgba(235,242,250,0.92)'; fx.lineWidth = 3.2;
       for (let k = -128; k < 256; k += 16) {
         fx.beginPath(); fx.moveTo(k, 0); fx.lineTo(k + 128, 128); fx.stroke();
         fx.beginPath(); fx.moveTo(k + 128, 0); fx.lineTo(k, 128); fx.stroke();
@@ -448,7 +448,7 @@ export function buildStadium(G) {
         const steps = Math.max(2, Math.round(len / 3.2));
         for (let i = 0; i <= steps; i++) {
           const t = i / steps;
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, fh + 0.1, 8), steel);
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, fh + 0.14, 8), new THREE.MeshStandardMaterial({ color: 0x262c36, roughness: 0.45, metalness: 0.7 }));
           post.position.set(xA + (xB - xA) * t, fy0 + fh / 2, zA + (zB - zA) * t); grp.add(post);
         }
       };

@@ -36,109 +36,39 @@ function crowdGeometry() {
 }
 
 function buildCrowd() {
-  const seats = ST.seats, r = rng('stadium-crowd'), n = seats.length;
-  const geo = crowdGeometry(), grp = ST.group;
-  const mk = (g) => { const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, vertexColors: true }), n); m.frustumCulled = false; m.castShadow = false; grp.add(m); return m; };
-  // paint a clean procedural human face texture onto the instanced crowd heads (tinted per-person by skin instanceColor)
-  const fc = document.createElement('canvas'); fc.width = 256; fc.height = 128; const fx = fc.getContext('2d');
-  fx.fillStyle = '#ffffff'; fx.fillRect(0, 0, 256, 128);
-  // SphereGeometry UV: +z front of face sits at u = 0.25 (x = 64), equator at v = 0.5 (y = 64)
-  const drawFaceAt = (cx) => {
-    // soft cheek & brow shading
-    fx.fillStyle = 'rgba(180,95,85,0.22)';
-    fx.beginPath(); fx.ellipse(cx - 18, 72, 10, 6, 0, 0, Math.PI * 2); fx.fill();
-    fx.beginPath(); fx.ellipse(cx + 18, 72, 10, 6, 0, 0, Math.PI * 2); fx.fill();
-    // eyebrows
-    fx.strokeStyle = '#2a1d14'; fx.lineWidth = 3.2; fx.lineCap = 'round';
-    fx.beginPath(); fx.moveTo(cx - 22, 48); fx.quadraticCurveTo(cx - 14, 44, cx - 6, 48); fx.stroke();
-    fx.beginPath(); fx.moveTo(cx + 6, 48); fx.quadraticCurveTo(cx + 14, 44, cx + 22, 48); fx.stroke();
-    // eyes (white sclera + dark iris + bright catchlight)
-    for (const dx of [-14, 14]) {
-      fx.fillStyle = '#f8f6f2'; fx.beginPath(); fx.ellipse(cx + dx, 58, 6.5, 4.2, 0, 0, Math.PI * 2); fx.fill();
-      fx.fillStyle = '#263445'; fx.beginPath(); fx.arc(cx + dx, 58, 3.2, 0, Math.PI * 2); fx.fill();
-      fx.fillStyle = '#090b10'; fx.beginPath(); fx.arc(cx + dx, 58, 1.7, 0, Math.PI * 2); fx.fill();
-      fx.fillStyle = '#ffffff'; fx.beginPath(); fx.arc(cx + dx - 1.1, 56.8, 0.9, 0, Math.PI * 2); fx.fill();
-    }
-    // nose bridge & tip
-    fx.strokeStyle = 'rgba(90,55,40,0.45)'; fx.lineWidth = 2.2;
-    fx.beginPath(); fx.moveTo(cx, 56); fx.lineTo(cx - 2, 70); fx.lineTo(cx + 3, 71); fx.stroke();
-    // mouth / lips
-    fx.strokeStyle = '#8b4540'; fx.lineWidth = 3;
-    fx.beginPath(); fx.moveTo(cx - 10, 82); fx.quadraticCurveTo(cx, 86, cx + 10, 82); fx.stroke();
-  };
-  drawFaceAt(64);
-  const faceTex = new THREE.CanvasTexture(fc); faceTex.colorSpace = THREE.SRGBColorSpace;
-  CROWD.body = mk(geo.body);
-  {
-    const hm = new THREE.InstancedMesh(geo.skinG, new THREE.MeshStandardMaterial({ color: 0xffffff, map: faceTex, roughness: 0.72 }), n);
-    hm.frustumCulled = false; hm.castShadow = false; grp.add(hm); CROWD.head = hm;
+  const seats = ST.seats, r = rng('stadium-crowd');
+  const grp = new THREE.Group(); grp.name = 'stadium-crowd'; G0.scene.add(grp); CROWD.grp = grp;
+  CROWD.who = []; CROWD.rigs = [];
+  // Zero faceless background NPCs: seat real buildCharacter Republic citizens with real sculpted faces, clothes, and citizen identities across every tier
+  const citizens = (G0?.people || G0?.career?.s?.people || []);
+  const step = Math.max(1, Math.floor(seats.length / 72));
+  let idx = 0;
+  for (let si = 0; si < seats.length && idx < 72; si += step) {
+    const s = seats[si];
+    const cit = citizens.length ? citizens[(idx * 7) % citizens.length] : null;
+    const look = cit?.look ? [...cit.look] : randomLook('stad-cit:' + idx, { fem: idx % 2 === 1 });
+    const det = s.tier <= 1 ? 1 : 2;
+    const rig = buildCharacter(look, { detail: det });
+    rig.mesh.position.set(s.x, s.y, s.z);
+    rig.mesh.rotation.y = s.yaw;
+    grp.add(rig.mesh);
+    CROWD.rigs.push({ rig, s, phase: r() * Math.PI * 2, name: cit?.name || ('Citizen #' + (idx + 1)) });
+    idx++;
   }
-  CROWD.hair = mk(geo.hairG);
-  const am = new THREE.InstancedMesh(geo.arms, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 }), n); am.frustumCulled = false; grp.add(am); CROWD.arms = am;
-  const coats = [0xe8721c, 0xe8721c, 0xd8681a, 0xf08a34, 0x1b1e26, 0x2a2d33, 0x3a3f47, 0x4a3b2e, 0x2e3a4a, 0x5a5e66, 0xd4af37, 0x7a6a55, 0x8a8f96, 0x31402f, 0xf1ece0, 0x6a1f2b];
-  const skins = [0xecc9b0, 0xe2b694, 0xd29c74, 0xbb845c, 0x9c6644, 0x7a4d32, 0x583624, 0xe8c0a2], hairs = [0x1a1410, 0x3a2a20, 0x5b3d26, 0x8a6a45, 0x6e6e6e, 0xa8a8a8, 0x2b1d14, 0xb9925e];
-  const c = new THREE.Color(); let i = 0;
-  for (const s of seats) {
-    if (r() > 0.94) continue;
-    const coat = coats[Math.floor(r() * coats.length)];
-    CROWD.who.push({ i, s, coat, phase: r() * Math.PI * 2, scarf: r() < 0.3 });
-    CROWD.body.setColorAt(i, c.set(coat)); CROWD.arms.setColorAt(i, c.set(coat));
-    CROWD.head.setColorAt(i, c.set(skins[Math.floor(r() * skins.length)])); CROWD.hair.setColorAt(i, c.set(hairs[Math.floor(r() * hairs.length)]));
-    i++;
-  }
-  for (const m of [CROWD.body, CROWD.head, CROWD.hair, CROWD.arms]) { m.count = i; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
-  CROWD.n = i;
-  // Place 16 real everyday street-character spectators (buildCharacter) along the front Club Deck & Sovereign's Box rows
-  try {
-    const vipSpots = [
-      [636 - 4.5, 6.22, 30 - 20.5, 0], [636 - 2.2, 6.22, 30 - 20.5, 0], [636 + 2.2, 6.22, 30 - 20.5, 0], [636 + 4.5, 6.22, 30 - 20.5, 0],
-      [636 - 7.5, 6.22, 30 - 19.6, 0.15], [636 + 7.5, 6.22, 30 - 19.6, -0.15],
-      [636 - 11.5, 6.22, 30 - 17.8, 0.35], [636 + 11.5, 6.22, 30 - 17.8, -0.35],
-      [636 - 18.2, 6.22, 30 - 4.5, Math.PI / 2], [636 - 18.2, 6.22, 30 + 4.5, Math.PI / 2],
-      [636 + 18.2, 6.22, 30 - 4.5, -Math.PI / 2], [636 + 18.2, 6.22, 30 + 4.5, -Math.PI / 2],
-      [636 - 5.5, 6.22, 30 + 20.2, Math.PI], [636 - 1.8, 6.22, 30 + 20.2, Math.PI], [636 + 1.8, 6.22, 30 + 20.2, Math.PI], [636 + 5.5, 6.22, 30 + 20.2, Math.PI],
-    ];
-    vipSpots.forEach(([vx, vy, vz, yaw], idx) => {
-      const rig = buildCharacter(randomLook('stad-vip:' + idx, { fem: idx % 2 === 1 }), { detail: 1 });
-      rig.mesh.position.set(vx, vy, vz);
-      rig.mesh.rotation.y = yaw;
-      grp.add(rig.mesh);
-    });
-  } catch (e) { console.warn('vip spectators', e); }
+  CROWD.n = idx;
 }
-
 const MX = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), SC = new THREE.Vector3(1, 1, 1), QA = new THREE.Quaternion();
 function animateCrowd(t) {
-  if (!CROWD.who.length) return;
-  if (CROWD.mode !== 'idle' && CROWD.mode !== 'hush' && t > CROWD.modeUntil) { CROWD.mode = CROWD.hush ? 'hush' : 'idle'; emit('mode', CROWD.mode); }
-  const mode = CROWD.mode;
-  for (const w of CROWD.who) {
-    const s = w.s, ph = w.phase; let dy = 0, lean = 0, armUp = 0, sway = 0, stand = 0;
-    if (mode === 'roar') { const u = Math.max(0, Math.sin(t * 9 + ph)); dy = u * 0.32; armUp = 2.75 + Math.sin(t * 11 + ph) * 0.15; }
-    else if (mode === 'cheer') { dy = Math.max(0, Math.sin(t * 6 + ph)) * 0.12; armUp = 1.2 + Math.max(0, Math.sin(t * 12 + ph)) * 1.4; }
-    else if (mode === 'clap') { armUp = 0.95; lean = Math.sin(t * 10 + ph * 0.2) * 0.04; }
-    else if (mode === 'chant') { sway = Math.sin(t * 3.4) * 0.09; armUp = 1.9 + Math.sin(t * 3.4 + 0.3) * 0.25; dy = Math.max(0, Math.sin(t * 3.4)) * 0.05; }
-    else if (mode === 'gasp') { lean = -0.12; armUp = 0.6; }
-    else if (mode === 'hush') { lean = 0.16; armUp = 0.25; }
-    else { sway = Math.sin(t * 0.9 + ph) * 0.025; armUp = 0.35 + Math.sin(t * 1.3 + ph) * 0.08; if (((t * 0.35 + ph) % 23) < 0.9) { armUp = 2.4; dy = 0.08; } }   // idle: now and then someone waves
-    void stand;
-    E.set(lean, s.yaw, sway, 'YXZ'); Q.setFromEuler(E);
-    const seatY = s.y + 0.44;
-    P.set(s.x, seatY + dy, s.z); MX.compose(P, Q, SC);
-    CROWD.body.setMatrixAt(w.i, MX); CROWD.head.setMatrixAt(w.i, MX); CROWD.hair.setMatrixAt(w.i, MX);
-    // clamp raised arms beneath overhead decks so hands never poke through the Club or Upper deck floor
-    const clubY = ST?.CLUB ?? 4.8, upY = ST?.UP0 ?? 8.9;
-    if ((seatY < clubY && seatY + 1.25 > clubY) || (seatY < upY && seatY + 1.25 > upY)) { armUp = Math.min(armUp, 0.7); dy = Math.min(dy, 0.04); }
-    // arms: hang from shoulder (-0.26); rotating by -armUp raises them UP cleanly into the air, never through the floor
-    E.set(-armUp + lean, s.yaw, sway, 'YXZ'); QA.setFromEuler(E);
-    P.set(s.x, seatY + dy + 0.5, s.z); MX.compose(P, QA, SC);
-    CROWD.arms.setMatrixAt(w.i, MX);
+  if (!CROWD.rigs?.length) return;
+  const cheer = CROWD.mode === 'cheer' || CROWD.mode === 'roar';
+  for (const w of CROWD.rigs) {
+    const b = w.rig.bones || {};
+    const ph = t * (cheer ? 6.2 : 1.7) + w.phase;
+    if (b.head) b.head.rotation.y = Math.sin(ph * 0.45) * 0.16;
+    if (b.upperArmR) b.upperArmR.rotation.x = cheer ? (-1.85 + Math.sin(ph) * 0.35) : (-0.2 + Math.sin(ph * 0.5) * 0.08);
+    if (b.upperArmL) b.upperArmL.rotation.x = cheer ? (-1.65 + Math.cos(ph) * 0.3) : (-0.15 + Math.cos(ph * 0.5) * 0.06);
   }
-  for (const m of [CROWD.body, CROWD.head, CROWD.hair, CROWD.arms]) m.instanceMatrix.needsUpdate = true;
 }
-
-
-
 // ---- Republic Referee Commission: multiple named officials, real officiating accuracy %, and Committee dismissal/replacement
 const REF_POOL = [
   { id: 'r1', name: 'Arthur Pendelton', role: 'Head Referee', acc: 96, calls: 412, blown: 16, active: true },
