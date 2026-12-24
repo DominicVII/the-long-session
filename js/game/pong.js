@@ -34,7 +34,7 @@ function roster(G, t) {
     const cf = NC[0][Math.floor(rc() * NC[0].length)], cl = NC[1][Math.floor(rc() * NC[1].length)];
     t.coach = { name: `${cf} ${cl}`, age: 36 + Math.floor(rc() * 24), role: 'Head Coach', st: t.st, club: t.name || t.st, w: 0, l: 0 };
   }
-  if (t.players.length >= 6) return t.players;
+  if (t.players.length >= Math.min(6, t.slots ?? 6)) return t.players;   // t.slots: an owner cut the squad (franchise_econ)
   const st = (G.seed.states || []).find((x) => x.n === t.st), N = NAMES[st?.cult] || NAMES.midlands, r = rng('roster6:' + t.st), used = new Set();
   for (const p of t.players) { const pts = String(p?.name || '').split(' '); if (pts[0]) used.add(pts[0]); if (pts[1]) used.add(pts[1]); }
   while (t.players.length < 6) { let f, l, nm, guard = 0; do { f = N[0][Math.floor(r() * N[0].length)]; l = N[1][Math.floor(r() * N[1].length)]; nm = `${f} ${l}`; guard++; } while ((used.has(f) || used.has(l)) && guard < 40); used.add(f); used.add(l);
@@ -398,13 +398,14 @@ const pl = (t, nm) => roster(null, t).find((p) => p.name === nm) || roster(null,
 export function finishMatch(G, N, M) {
   const L = lg(G), s = G.career.s, C = G.career, T = L.teams;
     const { a, b, key } = M, PA = pl(T[a], M.pa), PB = pl(T[b], M.pb), A = T[a], B = T[b], res = M.played || result(key, side(A, PA, M.fa || 0), side(B, PB, M.fb || 0));   // a match played on court keeps its own score
+    try { G.adAuction?.settle(M, A, B); } catch (e) { console.warn('ad settle', e); }   // the home club banks its boards at the price shown, before the result moves it
     (res.sc[0] > res.sc[1] ? PA : PB).w++; (res.sc[0] > res.sc[1] ? PB : PA).l++;
     const win = res.sc[0] > res.sc[1] ? A : B, lose = win === A ? B : A;
     formMark(PA, win === A); formMark(PB, win === B); formMark(win, true); formMark(lose, false);
     try { M.dev = [developPlayer(PA, PB, win === A), developPlayer(PB, PA, win === B)]; } catch (e) { console.warn('develop', e); }
     if (L.phase === 'season') { win.w++; lose.l++; A.pf += res.sc[0]; A.pa += res.sc[1]; B.pf += res.sc[1]; B.pa += res.sc[0]; }
     // the gate and the broadcast: the home side keeps the gate, the League takes a share of everything
-    const gate = Math.round(A.fans * (0.6 + Math.random() * 0.5) * 1.5 * (L.phase === 'season' ? 1 : 2.5)), tv = L.phase === 'final' ? 30000 : L.phase === 'semi' ? 12000 : 4000;
+    const gate = G.franchiseEcon?.bookGate(A, L, key) ?? Math.round(A.fans * 0.85 * 1.5 * (L.phase === 'season' ? 1 : 2.5)), tv = L.phase === 'final' ? 30000 : L.phase === 'semi' ? 12000 : 4000;
     L.money += Math.round((gate + tv) * 0.2); A.purse += Math.round(gate * 0.8 + tv * 0.4); B.purse += Math.round(tv * 0.4);
     win.value = Math.round(win.value * 1.006); lose.value = Math.round(lose.value * 0.997);
     // a share you hold pays its part of what the side took tonight
@@ -480,14 +481,35 @@ function seasonAwards(G, L, champ) {
 // ---- the Pong Classic: the Military College against the Naval Academy, once at mid-season and again the afternoon
 // before the final, played on the Kings Bend Ground before the League takes it
 const CLASSIC_AT = 16 * 60;
+const CLASSIC_MORNING = 7 * 60;
+const classicKey = (C) => 'pongclassic:' + C.key;
+// the Classic on today's list (the phone's Schedule, the diary and the ticker read career.s.events)
+function classicDiary(G, C, m) {
+  const s = G.career.s; if (!Array.isArray(s.events)) s.events = [];
+  const key = classicKey(C); let ev = s.events.find((e) => e.key === key);
+  if (C.d !== s.day) { if (ev) s.events = s.events.filter((e) => e.key !== key); return; }
+  const state = C.done || m >= C.end ? 'done' : m >= C.at ? 'active' : 'pending';
+  const d = (state === 'done' ? 'Played' : state === 'active' ? 'Under way now' : 'First serve ' + fmtM(C.at)) + ' at the Kings Bend Ground. The Military College in crimson against the Naval Academy in navy and gold.';
+  if (!ev) s.events.push({ key, t: 'The Pong Classic: Military College v Naval Academy', d, hour: C.at / 60, room: 'stadium', by: 'The Sporting Courier', state });
+  else { ev.state = state; ev.d = d; ev.hour = C.at / 60; }
+}
 function classicTick(G, L, m) {
   const s = G.career.s, C = L.classic;
+  if (C && C.d === s.day) {
+    try { classicDiary(G, C, m); } catch (e) { console.warn('classic diary', e); }
+    if (!C.done) {
+      // a morning notice, a reminder half an hour before first serve, and the call at first serve
+      if (!C.noticed && m >= CLASSIC_MORNING && m < C.at - 30) { C.noticed = true; G.ui?.toast?.(`Today at the Kings Bend Ground: the Pong Classic, Military College v Naval Academy, first serve ${fmtM(C.at)}.`, 'gold', 7000); }
+      if (!C.reminded && m >= C.at - 30 && m < C.at) { C.reminded = true; G.ui?.toast?.(`In ${Math.max(1, Math.ceil(C.at - m))} minutes at the Kings Bend Ground: the Pong Classic, Military College v Naval Academy, first serve ${fmtM(C.at)}.`, 'gold', 7000); }
+      if (!C.called && m >= C.at && m < C.end) { C.called = true; G.ui?.toast?.('The Pong Classic is under way at the Kings Bend Ground: Military College v Naval Academy. First serve!', 'gold', 7000); }
+    }
+  } else if (C && Array.isArray(s.events) && s.events.some((e) => e.key === classicKey(C))) s.events = s.events.filter((e) => e.key !== classicKey(C));
   if (C && !C.done) {
     if ((s.day !== C.d || m >= C.end) && G._courtHold !== C.key) finishClassic(G, L);
-    else if (!C.called && m >= C.at) { C.called = true; G.ui?.toast?.('The Pong Classic is under way at the Kings Bend Ground: Cadets v Midshipmen.', '', 5200); }
     return;
   }
-  if (m < 12 * 60 || m >= 21 * 60 || C?.d === s.day) return;
+  // scheduled from the morning, so the day ahead is known before noon
+  if (m < CLASSIC_MORNING || m >= 21 * 60 || C?.d === s.day) return;
   const today = L.tonight?.d === s.day ? L.tonight : s.leagueDay === s.day ? null : L; if (!today) return;
   const tag = today.phase === 'season' && today.round === Math.floor(L.fixtures.length / 2) ? 'mid' : today.phase === 'final' ? 'final' : null;
   if (!tag) return;
@@ -497,6 +519,9 @@ function classicTick(G, L, m) {
   const secs = result(key, side(T.college, pa), side(T.naval, pb)).secs, at = Math.max(CLASSIC_AT, Math.ceil(m) + 2);
   L.classic = { d: s.day, season: L.season, round: today.round, tag, phase: 'classic', classic: true, key, a: 'college', b: 'naval', pa: pa.name, pb: pb.name, secs, at, end: at + MATCH_MINS, done: false };
   G.career.wire(`Today at the Kings Bend Ground, the Pong Classic: the Military College in crimson against the Naval Academy in navy and gold, first serve ${fmtM(at)}. ${rivalryBeat(G, T)}.`, 'The Sporting Courier');
+  try { classicDiary(G, L.classic, m); } catch (e) { console.warn('classic diary', e); }
+  if (m >= at - 30 && m < at) { L.classic.reminded = true; G.ui?.toast?.(`In ${Math.max(1, Math.ceil(at - m))} minutes at the Kings Bend Ground: the Pong Classic, Military College v Naval Academy, first serve ${fmtM(at)}.`, 'gold', 7000); }
+  else if (m < at - 30) { L.classic.noticed = true; G.ui?.toast?.(`Today at the Kings Bend Ground: the Pong Classic, Military College v Naval Academy, first serve ${fmtM(at)}.`, 'gold', 7000); }
   bus.emit('league');
 }
 export function finishClassic(G, L) {
@@ -771,12 +796,12 @@ export function leagueView(G, b, redraw) {
         el('button', { class: 'btn small primary', onclick: () => { const [tj, pk] = s2.value.split(':').map(Number); G.ui.toast(proposeTrade(G, i, +s1.value, tj, pk), '', 4200); redraw(); } }, 'Offer the trade')));
     }
   }
-  b.append(head('Owners and shares'), el('p', { class: 'note' }, 'A tenth of a side is sold at a tenth of its value, to whoever has the money. A share pays its part of what the side takes at the gate and from the broadcast.'));
+  b.append(head('Owners and shares'), el('p', { class: 'note' }, 'A tenth of a side is sold at a tenth of its value, to whoever has the money. A share pays its part of what the side takes at the gate, from the broadcast and from its advertising boards.'), el('button', { class: 'btn small', onclick: () => G.adAuction?.open() }, 'Advertising auction'));
   for (const t of T) {
-    const mine = t.shares[you] || 0, price = Math.round(t.value / 10), owners = Object.entries(t.shares).sort((p, q) => q[1] - p[1]).slice(0, 2).map(([n, v]) => `${n} ${v}%`).join(', ');
+    const mine = t.shares[you] || 0, worth = G.adAuction?.value(t) ?? t.value, price = Math.round(worth / 10), owners = Object.entries(t.shares).sort((p, q) => q[1] - p[1]).slice(0, 2).map(([n, v]) => `${n} ${v}%`).join(', ');
     const seller = Object.entries(t.shares).filter(([n, v]) => n !== you && v >= 10).sort((p, q) => q[1] - p[1])[0];
     b.append(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,.05)', fontSize: '12.5px' } },
-      el('span', null, `${t.name} \u00b7 worth ${fmt(t.value)} \u00b7 ${owners}${mine ? ` \u00b7 yours: ${mine}%` : ''}`),
+      el('span', null, `${t.name} \u00b7 worth ${fmt(worth)} \u00b7 ${owners}${mine ? ` \u00b7 yours: ${mine}%` : ''}`),
       el('span', { style: { display: 'flex', gap: '4px' } },
         seller ? el('button', { class: 'btn small', disabled: (s.cash || 0) < price, title: (s.cash || 0) < price ? 'Your purse is short' : '', onclick: () => { if ((s.cash || 0) < price) return; s.cash -= price; t.shares[seller[0]] -= 10; if (t.shares[seller[0]] <= 0) delete t.shares[seller[0]]; t.shares[you] = mine + 10; G.career.log(`You bought a tenth of the ${t.name} from ${seller[0]} for ${fmt(price)}.`, 'money'); G.career.wire(`${you} buys a share in the ${t.name}.`, 'The Sporting Courier'); redraw?.(); } }, `Buy 10% \u00b7 ${fmt(price)}`) : null,
         mine ? el('button', { class: 'btn small', onclick: () => { s.cash = (s.cash || 0) + Math.round(price * 0.97); t.shares[you] = mine - 10; if (!t.shares[you]) delete t.shares[you]; const buyer = t.owner || 'the supporters\u2019 trust'; t.shares[buyer] = (t.shares[buyer] || 0) + 10; G.career.log(`You sold a tenth of the ${t.name} for ${fmt(price * 0.97)}.`, 'money'); redraw?.(); } }, 'Sell 10%') : null)));
@@ -821,7 +846,9 @@ export function groundMatch(G) {
 export function startLeague(G) {
   import('./courtplay.js').then((m) => { setCourtBlock(m.courtBlock); m.startCourt(G); }).catch((e) => console.warn('court', e));
   import('./ground.js').then((m) => m.startGround(G)).catch((e) => console.warn('ground', e));
+  import('./adauction.js').then((m) => m.startAds(G)).catch((e) => console.warn('ad auction', e));
   lg(G);
+  import('./franchise_econ.js').then((m) => m.startFranchiseEcon(G)).catch((e) => console.warn('franchise', e));
   let lastDay = -1;
   (G.tickers ||= []).push(() => {
     const s = G.career.s, m = ((G.clock.minute % 1440) + 1440) % 1440;
