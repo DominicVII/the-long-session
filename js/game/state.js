@@ -264,7 +264,7 @@ export class House {
     const off = BAND + 0.001 - pivot;
     this.lean = base.map((l, i) => l + off + (W.d[i] || 0) + (s.approval - 60) / 900);
   }
-  vote(i) { const l = this.lean[i] + (this.bias?.[i] || 0) + this.pull(i); return l > BAND ? 'y' : l < -BAND ? 'n' : 'u'; }   // bias: what each member's own mind says (see minds.js)
+  vote(i) { const l = this.lean[i] + (this.bias?.[i] || 0) + (this.pocket?.[i] || 0) + this.pull(i); return l > BAND ? 'y' : l < -BAND ? 'n' : 'u'; }   // bias: what each member's own mind says (see minds.js)
   // what the money spent in a seat's state does to it (interests.js keeps the account): half as much on a named member
   pull(i) { const L = this.c.s.lobby, st = this.seats[i]; if (!L?.press || L.bill !== this.bill?.id || !st) return 0; const m = L.press[st.state] || 0; return st.id != null ? m / 2 : m; }
   count() { let y = 0, n = 0, u = 0; for (let i = 0; i < this.seats.length; i++) { const v = this.vote(i); if (v === 'y') y++; else if (v === 'n') n++; else u++; } return { aye: y, no: n, und: u, need: Math.floor(this.seats.length / 2) + 1, total: this.seats.length }; }

@@ -34,6 +34,7 @@ export function mood(G, n) {
   const res = s.whip?.result, b = s.bill;
   if (res && b && p.party) { const mine = p.party === b.party; v += (res.passed === mine ? 0.14 : -0.14); a += 0.08; }
   if (st.shock) { const d = (s.day - st.shock.day) + (h / 24); v += st.shock.v * Math.exp(-d / 1.5); }
+  { const pk = s.pocket?.ppl?.[keyOf(n)]; if (pk?.mood) v += pk.mood; }   // what they privately worked through with their pocket AI (pocketai.js)
   const M = G.minds; if (M && p.id != null && n.p) try { const f = M.feel(p); v += f.warm * 0.12; a += f.heat * 0.25; } catch (e) { }
   v = clamp(v, -1, 1); a = clamp(a, 0, 1);
   const word = tired && v < 0 ? 'tired' : hungry ? 'hungry and short of patience' : v > 0.3 ? (a > 0.55 ? 'in high spirits' : 'in a good mood') : v < -0.25 ? (a > 0.55 ? 'on edge' : 'low') : a > 0.6 ? 'restless' : 'even';

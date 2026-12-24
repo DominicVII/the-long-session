@@ -480,7 +480,7 @@ const WATCH = {
   floor: { name: 'The House Floor', at: [2, 3, 31.4, 0], cam: [[2, 7.6, 30.5], [2, 5.4, 56]], seat: 'The public gallery' },
   senate: { name: 'The Senate', at: [9, 3, -34.5, Math.PI], cam: [[9, 6.2, -33.2], [9, 4.0, -50]], seat: 'The Senate gallery' },
   court: { name: 'The High Court', at: [-22, 3, -37.5, Math.PI], cam: [[-22, 6.2, -41.5], [-22, 4.5, -53.6]], seat: 'The public benches' },
-  committee: { name: 'The hearing room', at: [23, 3, -8, Math.PI], cam: [[23, 6.0, -7.4], [23, 4.6, -20.2]], seat: 'The public rows', dais: [[30.8, 4.8, -20.0], [23, 4.0, -12]] },
+  committee: { name: 'The hearing room', at: [23, 3, -8, Math.PI], cam: [[23, 6.0, -7.4], [23, 4.6, -20.2]], seat: 'The public rows', dais: [[23, 4.95, -20.2], [23, 4.1, -11.5]] },
   cabinet: { name: 'The Cabinet Room', at: [-30, 3, 19, -Math.PI / 2], cam: [[-29.2, 5.2, 19], [-42, 3.9, 19]], seat: 'Against the wall', head: true },
 };
 const fmtH = (h) => fmtTime(Math.round(h * 60));
@@ -508,6 +508,7 @@ function ownSeat(G, room) {
   const cap = G.cap, s = G.career.s; if (!cap) return null;
   if (G.isHead && room === 'floor' && cap.headSeatHouse) { const h = cap.headSeatHouse; return { pos: [h.x, h.y + 1.42, h.z - 0.25], look: [2, 0.9, 40], label: `Your chair on the rostrum` }; }
   if (G.isHead && room === 'senate' && cap.headSeatSenate) { const h = cap.headSeatSenate; return { pos: [h.x, h.y + 1.25, h.z + 0.1], look: [9, 3.9, -42], label: `Your chair on the dais` }; }
+  if (G.isHead && room === 'committee') return { pos: [23, 4.95, -20.2], look: [23, 4.1, -11.5], label: 'Your seat on the dais', fov: 60 };
   const desks = room === 'floor' && s.office === 'house' ? cap.seats.house : room === 'senate' && s.office === 'senate' ? cap.seats.senate : null;
   if (desks?.length) { const k = Math.abs([...(G.seed.you?.name || 'x')].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)) % desks.length, d = desks[k];
     return { pos: [d.x, d.y + 0.85, d.z], look: room === 'floor' ? [2, 1.2, 59.5] : [9, 4.6, -54.5], label: room === 'floor' ? 'Your desk on the floor' : 'Your desk in the Senate' }; }
@@ -527,7 +528,8 @@ export async function watch(G, room, opt = {}) {
   const own = !opt.public && ownSeat(G, room);
   const [pos, look] = own ? [own.pos, own.look] : member ? W.dais : W.cam;
   S.watching = room; S.member = member; S.camPos = { x: pos[0], y: pos[1], z: pos[2] }; S.camLook = { x: look[0], y: look[1], z: look[2] }; S.follow = !(own && G.isHead);
-  G.camRig._resume = G.camRig._resume || 'third'; G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov: 46 }, 0.01);
+  const baseFov = own?.fov || (room === 'committee' && member ? 58 : 46);
+  G.camRig._resume = G.camRig._resume || 'third'; G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov: baseFov }, 0.01);
   await G.ui.fade?.(false);
   // the panel at the foot of the screen: what is said, and what you can do
   if (!document.getElementById('watchCss')) { const st = document.createElement('style'); st.id = 'watchCss'; st.textContent = 'body.watching #subtitle{display:none!important}#watch{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;width:min(760px,94vw);z-index:20;background:rgba(12,10,8,.82);color:#f1e7cf;border:1px solid rgba(232,207,150,.35);border-radius:10px;padding:10px 14px;font:14px/1.45 var(--serif,Georgia,serif)}#watch .t{font:600 11px system-ui;letter-spacing:.14em;text-transform:uppercase;color:#e8cf96;margin-bottom:4px}#watch .ln{opacity:.6;margin:2px 0}#watch .ln:last-child{opacity:1}#watch .ln b{color:#e8cf96;font-weight:600}#watch .a{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#watch button{font:600 12px system-ui;color:#f1e7cf;background:rgba(60,48,26,.8);border:1px solid #e8cf96;border-radius:6px;padding:6px 10px;cursor:pointer}'; document.head.append(st); }
@@ -581,7 +583,7 @@ export async function watch(G, room, opt = {}) {
   const move = (e) => { if (G.ui.busy || G.talking) { tip.style.display = 'none'; return; } const b = hit(e); cv.style.cursor = b ? 'pointer' : ''; if (!b) { tip.style.display = 'none'; return; }
     const n = b.n; tip.textContent = `${n.p?.name || n.name}${n.title || n.p?.role ? ' \u00b7 ' + (n.title || n.p.role) : ''} \u2014 click to speak`; tip.style.left = b.x + 'px'; tip.style.top = (b.y - 20) + 'px'; tip.style.display = ''; };
   // and look where you like: drag to turn your head from your seat, the wheel to look closer or wider
-  let drag = null, dragged = false, fov = 46;
+  let drag = null, dragged = false, fov = baseFov;
   const dir0 = () => { const dx = S.camLook.x - S.camPos.x, dy = S.camLook.y - S.camPos.y, dz = S.camLook.z - S.camPos.z; return { yaw: Math.atan2(dx, dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) }; };
   const aim = () => { const d = S.view; S.camLook = { x: S.camPos.x + Math.sin(d.yaw) * Math.cos(d.pitch) * 10, y: S.camPos.y + Math.sin(d.pitch) * 10, z: S.camPos.z + Math.cos(d.yaw) * Math.cos(d.pitch) * 10 }; G.camRig.setShot({ pos: S.camPos, look: S.camLook, fov }, 0.01); };
   const down = (e) => { if (G.ui.busy || G.talking) return; drag = { x: e.clientX, y: e.clientY }; dragged = false; if (!S.view) S.view = dir0(); };
