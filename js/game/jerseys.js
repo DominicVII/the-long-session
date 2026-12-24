@@ -162,37 +162,42 @@ export function makeAthlete(team, player, seed = 1) {
   const rig = buildCharacter(look, { detail: 0 });
   g.add(rig.mesh);
 
-  // Transparent front chest crest/number & back nameplate/number printed flush onto the sculpted buildCharacter shirt (ZERO cylinder/tube clipping!)
+  // Bold athletic jersey front & back panels positioned cleanly outside the sculpted chest (z = ±0.152) + shoulder stripes
   const makePatchTex = (k, isBack) => {
     const c = document.createElement('canvas'); c.width = 256; c.height = 256; const x = c.getContext('2d');
-    x.clearRect(0, 0, 256, 256);
     const ink = lum(k.base) > 0.62 ? '#14181f' : '#fbf8f0';
     const trim = k.trim || '#d4af37';
+    x.fillStyle = hexs(k.base); x.fillRect(0, 0, 256, 256);
+    // classic athletic chest/waist trim stripes
+    x.fillStyle = trim; x.fillRect(0, 0, 256, 16); x.fillRect(0, 236, 256, 20);
     x.textAlign = 'center'; x.textBaseline = 'middle';
     if (!isBack) {
-      x.fillStyle = trim; x.font = '800 32px Georgia, serif';
+      x.fillStyle = trim; x.font = '900 34px Georgia, serif';
       x.fillText((k.short || 'CLUB').slice(0, 9), 128, 56);
-      x.strokeStyle = trim; x.lineWidth = 6; x.font = '900 112px Arial, sans-serif';
-      x.strokeText(String(num), 128, 162);
-      x.fillStyle = ink; x.fillText(String(num), 128, 162);
+      x.strokeStyle = trim; x.lineWidth = 8; x.font = '900 116px Arial, sans-serif';
+      x.strokeText(String(num), 128, 158);
+      x.fillStyle = ink; x.fillText(String(num), 128, 158);
     } else {
       const last = String(player?.name || 'PLAYER').trim().split(/\s+/).pop().toUpperCase().slice(0, 12);
-      x.fillStyle = ink; x.font = '800 30px Arial, sans-serif';
-      x.fillText(last, 128, 48);
-      x.strokeStyle = trim; x.lineWidth = 7; x.font = '900 132px Arial, sans-serif';
+      x.fillStyle = ink; x.font = '900 32px Arial, sans-serif';
+      x.fillText(last, 128, 50);
+      x.strokeStyle = trim; x.lineWidth = 8; x.font = '900 132px Arial, sans-serif';
       x.strokeText(String(num), 128, 156);
       x.fillStyle = ink; x.fillText(String(num), 128, 156);
     }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   };
-  const frontMat = new THREE.MeshBasicMaterial({ map: makePatchTex(kit, false), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
-  const backMat = new THREE.MeshBasicMaterial({ map: makePatchTex(kit, true), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
-  const frontPatch = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.21), frontMat);
-  frontPatch.position.set(0, -0.02, 0.118);
-  const backPatch = new THREE.Mesh(new THREE.PlaneGeometry(0.20, 0.24), backMat);
-  backPatch.position.set(0, -0.01, -0.112); backPatch.rotation.y = Math.PI;
-  if (rig.bones?.chest) rig.bones.chest.add(frontPatch, backPatch);
-  const jerseyMat = frontMat; // kept for refreshKit compatibility
+  const frontMat = new THREE.MeshStandardMaterial({ map: makePatchTex(kit, false), roughness: 0.65, polygonOffset: true, polygonOffsetFactor: -4 });
+  const backMat = new THREE.MeshStandardMaterial({ map: makePatchTex(kit, true), roughness: 0.65, polygonOffset: true, polygonOffsetFactor: -4 });
+  const frontPatch = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.28), frontMat);
+  frontPatch.position.set(0, 0.02, 0.152);
+  const backPatch = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.30), backMat);
+  backPatch.position.set(0, 0.02, -0.148); backPatch.rotation.y = Math.PI;
+  const trimMat = new THREE.MeshStandardMaterial({ color: hexNum(kit.trim || '#d4af37'), roughness: 0.55 });
+  const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.16), trimMat); stripeL.position.set(-0.15, 0.14, 0);
+  const stripeR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.16), trimMat); stripeR.position.set(0.15, 0.14, 0);
+  if (rig.bones?.chest) rig.bones.chest.add(frontPatch, backPatch, stripeL, stripeR);
+  const jerseyMat = frontMat;
 
   // Sport-specific equipment gripped naturally in the player's playing hand
   const b = rig.bones || {};

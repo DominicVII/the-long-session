@@ -294,17 +294,25 @@ function drawStadiumAds() {
   const ri = ads.rotateIdx || 0;
   const pick = (offset, fallback) => pool.length ? pool[(ri + offset) % pool.length] : fallback;
   if (spots.net) {
-    const { x, c, t } = spots.net, W = c.width, H = c.height, s = pick(0, ads.slots.net);
+    const { x, c, t } = spots.net, W = c.width, H = c.height;
+    const live = G0?.broadcast?.onAir?.()?.live?.[0];
+    const homeTeam = live?.a || G0?.league?.teams?.[0] || { name: 'NIEUW ORANJE KINGS', id: 'kings' };
+    const hk = kitFor(homeTeam);
+    const homeBg = hk?.base || '#c85a14';
+    const homeTrim = hk?.trim || '#d4af37';
     x.clearRect(0, 0, W, H);
-    x.fillStyle = 'rgba(20,24,28,0.48)'; x.fillRect(0, 0, W, H);
-    x.strokeStyle = 'rgba(235,232,222,0.28)'; x.lineWidth = 1;
+    x.fillStyle = 'rgba(20,24,28,0.44)'; x.fillRect(0, 0, W, H);
+    x.strokeStyle = 'rgba(235,232,222,0.32)'; x.lineWidth = 1;
     for (let gx = 0; gx < W; gx += 18) { x.beginPath(); x.moveTo(gx, 0); x.lineTo(gx, H); x.stroke(); }
     for (let gy = 0; gy < H; gy += 16) { x.beginPath(); x.moveTo(0, gy); x.lineTo(W, gy); x.stroke(); }
-    x.fillStyle = s.bg; x.fillRect(150, 22, W - 300, H - 44);
-    x.strokeStyle = s.fg; x.lineWidth = 3; x.strokeRect(152, 24, W - 304, H - 48);
-    x.fillStyle = s.fg; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.font = 'bold 38px Georgia, serif'; x.fillText(s.holder, W / 2, H / 2 - 10);
-    x.font = '600 18px system-ui, sans-serif'; x.fillText(s.tag + '  ·  $' + (s.bid || 0).toLocaleString(), W / 2, H / 2 + 24);
+    // Center net is devoted 100% to the Home Team's official colors, crest & identity
+    x.fillStyle = homeBg; x.fillRect(110, 18, W - 220, H - 36);
+    x.strokeStyle = homeTrim; x.lineWidth = 5; x.strokeRect(114, 22, W - 228, H - 44);
+    x.fillStyle = homeTrim; x.fillRect(114, 22, W - 228, 8); x.fillRect(114, H - 30, W - 228, 8);
+    x.fillStyle = '#fff9ee'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = 'bold 40px Georgia, serif'; x.fillText(String(homeTeam.name || 'HOME CLUB').toUpperCase(), W / 2, H / 2 - 8);
+    x.fillStyle = homeTrim; x.font = '700 18px system-ui, sans-serif';
+    x.fillText('OFFICIAL HOME COURT  ·  ' + (hk?.short || 'HOME').toUpperCase(), W / 2, H / 2 + 26);
     t.needsUpdate = true;
   }
   ['courtNorth', 'courtSouth'].forEach((key, ki) => {
@@ -332,7 +340,7 @@ function tickStadiumAdAuction(now) {
   if (G0?.broadcast?.onAir?.()?.live?.length) return;
   if (now - (ads.lastAuctionAt || 0) < 42) return;
   ads.lastAuctionAt = now;
-  const keys = ['net', 'courtNorth', 'courtSouth'];
+  const keys = ['courtNorth', 'courtSouth'];
   const k = keys[Math.floor(Math.random() * keys.length)];
   const slot = ads.slots[k];
   if (slot.fullGameLocked) return;
@@ -363,14 +371,14 @@ function openAdAuctionModal() {
   m.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:260;width:min(520px,92vw);background:rgba(12,14,20,.96);color:#f3ead8;border:1px solid rgba(212,175,55,.65);border-radius:10px;padding:16px;font:13px/1.45 system-ui,sans-serif;box-shadow:0 18px 48px rgba(0,0,0,.65);';
   const youName = (G0?.seed?.you?.name || 'SOVEREIGN HOUSE').toUpperCase();
   const render = () => {
-    const rows = Object.entries(ads.slots).map(([k, s]) => {
+    const rows = Object.entries(ads.slots).filter(([k]) => k !== 'net').map(([k, s]) => {
       const next = (s.bid || 25000) + 5000;
       return `<div style="padding:10px;margin:8px 0;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
         <div><div style="font-weight:700;color:#f4c65d">${s.label}</div><div>Held by <b>${s.holder}</b> · $${(s.bid || 0).toLocaleString()}</div><div style="font-size:11px;opacity:.7">${(s.log || []).slice(-1)[0] || ''}</div></div>
         <button data-bid="${k}" style="background:#d46b1a;color:#fff;border:0;border-radius:5px;padding:7px 11px;cursor:pointer;font-weight:700;white-space:nowrap;">Outbid $${next.toLocaleString()}</button>
       </div>`;
     }).join('');
-    m.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div style="font:700 15px Georgia,serif;color:#f4c65d">Court & Center-Net Ad Rights</div><button id="stadadclose" style="background:transparent;color:#ccc;border:1px solid rgba(255,255,255,.25);border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></div>
+    m.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div style="font:700 15px Georgia,serif;color:#f4c65d">Surrounding Court Ad Rights (Center Net = Home Club)</div><button id="stadadclose" style="background:transparent;color:#ccc;border:1px solid rgba(255,255,255,.25);border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></div>
       <div style="font-size:12px;opacity:.85;margin-bottom:6px">Every ad buyout covers the <b>entire game</b> and continuously cycles across the Center Net & Court Aprons, directly lifting <b>franchise values & owner revenue</b>. Total stadium ad revenue: <b>$${(ads.revenue || 0).toLocaleString()}</b> · Active rotation: <b>${(ads.fullGameSponsors || []).length} sponsors</b></div>
       <div style="font-size:11px;color:#86efac;margin-bottom:8px">${(G0?.league?.teams || []).slice(0, 4).map(tm => `${tm.name}: <b>$${((G0.world?.teamValuations?.[tm.id || tm.name] ?? tm.value ?? 1850000)).toLocaleString()}</b>`).join(' · ')}</div>${rows}`;
     m.querySelector('#stadadclose').onclick = () => m.remove();

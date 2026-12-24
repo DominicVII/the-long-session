@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawCrest } from '../game/leagueid.js';
+import { buildCharacter, randomLook } from '../actors/rig.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 let TEX = null;
@@ -475,32 +476,33 @@ export function buildStadium(G) {
     {
       const rc = canvas(128, 128), rx = rc.getContext('2d');
       for (let i = 0; i < 8; i++) { rx.fillStyle = i % 2 ? '#111318' : '#f7f5f0'; rx.fillRect(i * 16, 0, 16, 128); }
-      const refShirt = new THREE.MeshStandardMaterial({ map: tex(rc), roughness: 0.75 });
-      const refPants = new THREE.MeshStandardMaterial({ color: 0x121419, roughness: 0.85 });
-      const refSkin = new THREE.MeshStandardMaterial({ color: 0xdba984, roughness: 0.6 });
-      const refHair = new THREE.MeshStandardMaterial({ color: 0x26201a, roughness: 0.85 });
-      const addOfficial = (ox, oz, ry, raised = false) => {
+      const refShirt = new THREE.MeshStandardMaterial({ map: tex(rc), roughness: 0.72, polygonOffset: true, polygonOffsetFactor: -4 });
+      const addOfficial = (ox, oz, ry, raised = false, seed = 'ref1') => {
         const rg = new THREE.Group(); rg.position.set(ox, 0.24, oz); rg.rotation.y = ry;
         if (raised) {
-          // elevated referee chair beside center net
           const st = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.75, 0.7), steel); st.position.y = 0.375; rg.add(st);
           const pl = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.08, 0.76), gold); pl.position.y = 0.78; rg.add(pl);
         }
         const by = raised ? 0.82 : 0;
-        for (const sx of [-1, 1]) {
-          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.82, 10), refPants); leg.position.set(sx * 0.1, by + 0.41, 0); rg.add(leg);
-          const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.54, 10), refShirt); arm.position.set(sx * 0.24, by + 1.12, 0.06); arm.rotation.x = -0.35; rg.add(arm);
+        const look = randomLook(seed, { fem: seed === 'ref3' });
+        look[1] = 0xf4f4f0; look[2] = 0xf4f4f0; look[11] = 5; look[20] = 0x121419; look[22] = 0; look[29] = 0;
+        const rig = buildCharacter(look, { detail: 0 });
+        rig.mesh.position.y = by;
+        // striped referee jersey front & back panels + silver whistle on chest
+        if (rig.bones?.chest) {
+          const rf = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.29), refShirt); rf.position.set(0, 0.02, 0.148);
+          const rb = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.30), refShirt); rb.position.set(0, 0.02, -0.144); rb.rotation.y = Math.PI;
+          const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.06, 8), steel); wh.position.set(0, 0.11, 0.165); wh.rotation.z = Math.PI / 2;
+          rig.bones.chest.add(rf, rb, wh);
         }
-        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.62, 16), refShirt); torso.position.y = by + 1.12; torso.scale.z = 0.68; rg.add(torso);
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), refSkin); head.position.y = by + 1.56; head.scale.set(0.92, 1.08, 1); rg.add(head);
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.116, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), refHair); cap.position.set(0, by + 1.58, -0.01); rg.add(cap);
-        // silver whistle on black lanyard
-        const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.06, 8), steel); wh.position.set(0, by + 1.28, 0.14); wh.rotation.z = Math.PI / 2; rg.add(wh);
+        if (rig.bones?.upperArmL) rig.bones.upperArmL.rotation.x = -0.25;
+        if (rig.bones?.upperArmR) rig.bones.upperArmR.rotation.x = -0.35;
+        rg.add(rig.mesh);
         grp.add(rg);
       };
-      addOfficial(cx, cz - 5.75, 0, true);           // Head Referee at center net
-      addOfficial(cx - 9.6, cz + 5.5, Math.PI, false); // West Baseline Line Judge
-      addOfficial(cx + 9.6, cz + 5.5, Math.PI, false); // East Baseline Line Judge
+      addOfficial(cx, cz - 5.75, 0, true, 'ref1');           // Head Referee at center net
+      addOfficial(cx - 9.6, cz + 5.5, Math.PI, false, 'ref2'); // West Baseline Line Judge
+      addOfficial(cx + 9.6, cz + 5.5, Math.PI, false, 'ref3'); // East Baseline Line Judge
     }
     const benchM = new THREE.MeshStandardMaterial({ color: 0x24304a, roughness: 0.6 });
     for (const sz of [-1, 1]) for (const sx of [-1, 1]) {
@@ -516,6 +518,47 @@ export function buildStadium(G) {
     for (let i = -2; i <= 2; i++) {
       const mic = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.35, 6), dark); mic.position.set(cx + i * 1.1, 1.2, cz - 7.1); grp.add(mic);
       box(cx + i * 1.1 - 0.25, 1.03, cz - 6.78, cx + i * 1.1 + 0.25, 1.35, cz - 6.74, new THREE.MeshStandardMaterial({ color: 0x0a0c10, emissive: 0x2a4a7a, emissiveIntensity: 0.8 }));
+    }
+    // Three real buildCharacter broadcast announcers seated behind the press desk microphones calling the game
+    {
+      const chairM = new THREE.MeshStandardMaterial({ color: 0x181c24, roughness: 0.65 });
+      const hsM = new THREE.MeshStandardMaterial({ color: 0x101318, roughness: 0.4, metalness: 0.5 });
+      const names = [
+        { i: -1.1, seed: 'announcer-pxp', fem: false, suit: 0x1a2740 },
+        { i: 0.0,  seed: 'announcer-color', fem: true, suit: 0x5c1d28 },
+        { i: 1.1,  seed: 'announcer-analyst', fem: false, suit: 0x22262e },
+      ];
+      for (const a of names) {
+        const ax = cx + a.i, az = cz - 7.72;
+        // broadcast chair
+        box(ax - 0.26, 0.22, az - 0.24, ax + 0.26, 0.64, az + 0.22, chairM);
+        box(ax - 0.26, 0.64, az - 0.26, ax + 0.26, 1.24, az - 0.18, chairM);
+        const look = randomLook(a.seed, { fem: a.fem, suit: a.suit });
+        look[22] = 0; look[29] = 0;
+        const rig = buildCharacter(look, { detail: 0 });
+        rig.mesh.position.set(ax, 0.24, az + 0.04);
+        rig.mesh.rotation.y = 0; // face +z toward the court
+        const b = rig.bones || {};
+        if (b.hips) b.hips.position.y = (rig.dims?.hipY ?? 0.92) - 0.28;
+        if (b.thighL) b.thighL.rotation.x = -1.42;
+        if (b.thighR) b.thighR.rotation.x = -1.42;
+        if (b.shinL) b.shinL.rotation.x = 1.38;
+        if (b.shinR) b.shinR.rotation.x = 1.38;
+        if (b.upperArmL) { b.upperArmL.rotation.x = -0.68; b.upperArmL.rotation.z = 0.12; }
+        if (b.upperArmR) { b.upperArmR.rotation.x = -0.72; b.upperArmR.rotation.z = -0.12; }
+        if (b.foreArmL) b.foreArmL.rotation.x = -0.45;
+        if (b.foreArmR) b.foreArmR.rotation.x = -0.52;
+        // broadcast headset + boom microphone on head
+        if (b.head) {
+          const band = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.012, 8, 18, Math.PI), hsM);
+          band.position.set(0, 0.10, 0);
+          const earL = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.025, 10), hsM); earL.rotation.z = Math.PI / 2; earL.position.set(-0.11, 0.07, 0);
+          const earR = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.025, 10), hsM); earR.rotation.z = Math.PI / 2; earR.position.set(0.11, 0.07, 0);
+          const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.12, 6), hsM); boom.rotation.x = Math.PI / 2; boom.position.set(0.07, 0.03, 0.08);
+          b.head.add(band, earL, earR, boom);
+        }
+        grp.add(rig.mesh);
+      }
     }
     {
       const gx = cx + 10.0, gz = cz + 6.2;
