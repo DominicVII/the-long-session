@@ -7,6 +7,8 @@ import { voxThread } from './livetalk.js';
 import { clamp, rng, hashStr, lastName, bus } from '../util.js';
 import { fit } from './state.js';
 import { focalHour } from './focal.js';
+import { shift as shiftTie } from './ties.js';
+const firstNameOf = (p) => String(p?.name || 'them').split(' ')[0];
 
 const NET_IN = 14, NET_H = 11, NET_OUT = 6;
 export const NET_NAMES = ['agree', 'warmth', 'heat', 'attend', 'vote', 'speak'];
@@ -99,6 +101,118 @@ export class Minds {
     brain.self[2] = clamp(brain.self[2] - 0.08, 0, 1);   // being spoken to pulls them out of themselves a little
     return y;
   }
+  // ---------------------------------------------------------------- peer hearing: what one person says to another
+  // carries weight. Every listener (citizen, legislator, witness, the same rules for all) weighs the speaker's
+  // argument by who the speaker is to them (their tie, party, workplace, neighbourhood, standing), by their own
+  // conviction, loyalty and openness, and learns from it: their net moves, they remember it, and the tie moves.
+  // Deterministic, no allocation beyond the net's own forward pass, bounded per-day budgets.
+  peerPerson(x) {
+    if (!x) return null;
+    if (x.p && x.p.id != null && (x.p.kind || x.p.traits || x.p.party)) return x.p;
+    if (x.id != null && (x.kind || x.traits)) return x;
+    // anyone else with an id (townspeople, staff) gets a steady mind of their own, made once and saved with the rest
+    const id = x.p?.id ?? x.id; if (id == null) return null;
+    const k = 'c:' + id, P = (this._castP ||= new Map()); let q = P.get(k); if (q) return q;
+    const s = this.s, m = s.minds[k], name = x.p?.name || x.name || String(id);
+    const h = (salt) => (hashStr(salt + ':' + id) % 1000) / 1000;
+    q = { id: k, name, kind: 'cast', party: x.p?.party || x.party || null, state: x.p?.state || null, pos: x.p?.pos || null, job: x.job || null, wset: x.wset || null,
+      traits: x.p?.traits || { conviction: m?._tr?.[0] ?? Math.round(30 + h('conv') * 50), loyalty: m?._tr?.[1] ?? Math.round(30 + h('loy') * 50), temper: Math.round(25 + h('tmp') * 55) } };
+    if (!m) s.minds[k] = { brain: null, thoughts: [], experiences: [], concepts: [], goalAt: 0, _tr: [q.traits.conviction, q.traits.loyalty] };
+    P.set(k, q); return q;
+  }
+  // a tie for a pair nobody has one for yet: from what they share, the same way ties.js starts one (steady, no dice)
+  peerTieW(ln, sn, lp, sp) {
+    const T = (this.s.ties ||= {}), a = String(ln.id ?? ln.name ?? lp.id), b = String(sn.id ?? sn.name ?? sp.id), k = a < b ? a + '|' + b : b + '|' + a;
+    let t = T[k];
+    if (!t) {
+      const w = (ln.job?.hmI != null && ln.job.hmI === sn.job?.hmI ? 22 : 0) + (ln.job?.place && ln.job.place === sn.job?.place ? 14 : 0) + (lp.party && lp.party === sp.party ? 6 : 0) + (lp.state && lp.state === sp.state ? 5 : 0) + Math.round(((hashStr('tie:' + k) % 1000) / 1000 - 0.5) * 30);
+      t = T[k] = { w: clamp(w, -60, 70), mem: [], since: this.s.day };
+    }
+    return [t, k];
+  }
+  // how the words lean on the matter at hand: -1 against .. +1 for (a bill, a vote, the speaker's point)
+  peerArg(text, u, ctx) {
+    if (typeof ctx.stance === 'number') return clamp(ctx.stance, -1, 1);
+    const t = text.toLowerCase();
+    let a = 0;
+    if (/\b(for it|support|aye|vote for|pass it|about time|honest bill|good bill|should pass|in favou?r|first honest|i liked it|well done|right thing)\b/.test(t)) a += 0.6;
+    if (/\b(against|oppose|nay|vote against|kill it|bad bill|should fail|favour to somebody|do not trust|don't trust|i did not like|stays? in committee|not agreed|fails)\b/.test(t)) a -= 0.6;
+    if (u.intent === 'agree' || u.intent === 'praise') a += 0.45; else if (u.intent === 'disagree') a -= 0.45; else if (u.intent === 'insult' || u.intent === 'threat') a -= 0.3;
+    if (!a && ctx.prev != null) a = ctx.prev;          // an opener with no clear lean carries the speaker's own lean
+    return clamp(a, -1, 1);
+  }
+  peerHear(listener, speaker, utterance, context = {}) {
+    const G = this.G; if (!listener || !speaker || listener === speaker || !G.career?.s) return null;
+    const ln = listener, sn = speaker, lp = this.peerPerson(ln), sp = this.peerPerson(sn);
+    if (!lp || !sp || lp === sp || lp.id === sp.id) return null;
+    const text = typeof utterance === 'string' ? utterance : String(utterance?.t ?? utterance?.text ?? '');
+    if (!text) return null;
+    const u = typeof utterance === 'object' && utterance?.intent ? utterance : this.intentOf(text);
+    const surf = context.surface || 'talk';
+    // budgets: a mind takes in so much in a day, and hears any one voice so many times
+    const day = this.s.day, bud = (this._peerBud ||= new Map()); if (this._peerDay !== day) { bud.clear(); this._peerDay = day; }
+    const nb = bud.get(lp.id) || 0; if (nb >= 36) return null;
+    const pk = lp.id + '>' + sp.id + ':' + surf, pb = bud.get(pk) || 0; if (pb >= 6) return null;
+    bud.set(lp.id, nb + 1); bud.set(pk, pb + 1);
+
+    const m = this.of(lp), brain = m.brain, tr = lp.traits || {};
+    const [tie] = this.peerTieW(ln, sn, lp, sp), tw = tie.w / 100;
+    // credibility of the speaker, as this listener weighs them
+    const sameParty = !!(lp.party && sp.party && lp.party === sp.party && lp.party !== 'IND');
+    const sameWork = !!((ln.job?.place && ln.job.place === sn.job?.place) || (lp.cmte && lp.cmte === sp.cmte));
+    const sameHood = !!((ln.job?.hmI != null && ln.job.hmI === sn.job?.hmI) || (ln.wset && ln.wset === sn.wset && ln.wset === 'esopus') || (lp.state && lp.state === sp.state));
+    const rep = clamp(((sp.standing ?? sp.reputation ?? 50) - 50) / 100 + (sp.kind === 'member' ? 0.08 : 0), -0.5, 0.5);
+    let cred = 0.45 + tw * 0.35 + (sameParty ? 0.15 : lp.party && sp.party ? -0.08 : 0) + (sameWork ? 0.1 : 0) + (sameHood ? 0.06 : 0) + rep * 0.2;
+    if (surf === 'floor' || surf === 'committee') cred += 0.08;          // said on the record, in the room
+    if (surf === 'vox') cred -= 0.05;                                     // read at a distance
+    cred = clamp(cred, 0.05, 1);
+    // the listener: conviction holds them, loyalty to their own side holds them against outsiders, openness lets it in
+    const conv = clamp((tr.conviction ?? 50) / 100, 0, 1), loy = clamp((tr.loyalty ?? 50) / 100, 0, 1);
+    const stub = clamp(brain.self[3] ?? 0, -1, 1), open = clamp(1 - conv * 0.55 - Math.max(0, stub) * 0.3 - (loy > 0.6 && lp.party && sp.party && !sameParty ? 0.15 : 0), 0.12, 1);
+
+    const bill = context.bill ?? !!(this.s.bill && !this.s.whip?.result && (surf === 'floor' || surf === 'committee' || context.subj === 'bill' || context.subj === 'vote' || /\bbill\b/i.test(text)));
+    const arg = this.peerArg(text, u, context);
+    const hostile = u.intent === 'insult' || u.intent === 'threat';
+    // what the listener thinks now, and where the speaker's words would pull them
+    const x = this.features(lp, null);
+    x[6] = clamp((hostile ? -0.8 : arg) * open, -1, 1);                    // what they just heard, if they are open to it
+    const before = this.forward(brain, x).y;
+    const own = bill ? before[4] : before[0];
+    const gap = arg - own;                                                 // how far the argument is from where they stand
+    const pull = clamp(arg * cred * open * (0.55 + 0.45 * Math.min(1, Math.abs(gap))), -1, 1);
+    const w = cred * open;
+    const t0 = before;
+    const T = this._peerT ||= new Array(NET_OUT);
+    T[0] = clamp(t0[0] * (1 - 0.45 * w) + pull * 0.7, -1, 1);                                  // agree
+    T[1] = clamp(t0[1] + (hostile ? -0.6 : (Math.sign(gap) === Math.sign(own) || Math.abs(gap) < 0.5 ? 0.35 : -0.1)) * w * 0.5, -1, 1);   // warmth
+    T[2] = clamp(t0[2] + ((u.heat ? 0.35 : 0) + (hostile ? 0.4 : 0) - (Math.abs(gap) < 0.3 ? 0.15 : 0)) * w, -1, 1);  // heat
+    T[3] = clamp(t0[3] + 0.2 * w, -1, 1);                                                      // attend
+    T[4] = bill ? clamp(t0[4] * (1 - 0.5 * w) + pull * 0.75, -1, 1) : t0[4];                    // vote lean
+    T[5] = clamp(t0[5] + (Math.abs(gap) > 0.6 ? 0.2 : 0.05) * w, -1, 1);
+    const lr = 0.11 * w * (1 - Math.max(0, stub) * 0.5);
+    this.step(brain, x, T, lr); const after = this.forward(brain, x).y;   // step() returns the outputs from before the update
+    brain.self[2] = clamp(brain.self[2] - 0.02 * w, 0, 1);
+    const dVote = after[4] - before[4], dAgree = after[0] - before[0];
+    const moved = Math.abs(bill ? dVote : dAgree);
+    const aligned = Math.abs(gap) < 0.35, persuaded = !hostile && moved > 0.004 && Math.sign(bill ? dVote : dAgree) === Math.sign(arg || 1);
+    // a seated member's lean on the bill follows what their mind now says, a little
+    if (bill && lp.kind === 'member' && this.s.bill && !this.s.whip?.result) { const H = G.career.house, i = H?.seatOf?.(lp.id) ?? -1; if (i >= 0 && H.push) { const d = clamp(dVote * 0.25, -0.03, 0.03); if (Math.abs(d) > 0.0005) { H.lean[i] += d; (H.c.s.whip && (H.c.s.whip.d[i] = (H.c.s.whip.d[i] || 0) + d)); } } }
+    // the tie: agreement and persuasion warm it, hostility and a trusted voice pushing hard against them cool it
+    let d = 0, why;
+    const sN = lastName(sp.name || ''), where = surf === 'floor' ? 'on the floor' : surf === 'committee' ? 'in committee' : surf === 'vox' ? 'on Vox' : surf === 'gossip' ? 'in passing' : 'in conversation';
+    if (hostile) { d = -2.5 * (0.5 + conv * 0.5); why = `${sN} was harsh ${where}`; }
+    else if (aligned) { d = 0.8 * cred + 0.3; why = `${sN} said what ${firstNameOf(lp)} already thought ${where}`; }
+    else if (persuaded) { d = 0.6 * cred; why = `${sN}'s argument ${where} carried some weight`; }
+    else { d = -0.5 * conv; why = `${sN} argued ${where} and did not move ${firstNameOf(lp)}`; }
+    d = clamp(d, -3, 2);
+    if (Math.abs(d) >= 0.05) shiftTie(G, ln, sn, d, why);
+    // memory: what was said, by whom, and whether it moved them
+    const q = text.length > 110 ? text.slice(0, 108).replace(/\s+\S*$/, '') + '\u2026' : text;
+    const verdict = hostile ? 'It offended me.' : persuaded && !aligned ? 'It moved me.' : aligned ? 'I agreed already.' : 'It did not move me.';
+    this.remember(lp, 'experience', `${sp.name || 'Someone'} said ${where}: \u201c${q}\u201d ${verdict}`);
+    const P = (this.peerStats ||= { heard: 0, moved: 0, ties: 0, bySurface: {} }); P.heard++; if (persuaded) P.moved++; P.ties++; P.bySurface[surf] = (P.bySurface[surf] || 0) + 1;
+    return { cred, open, arg, dVote, dAgree, tie: d, persuaded, aligned, hostile };
+  }
   // at night they turn it over: their own line, not yours
   ruminate(p) {
     const m = this.of(p), brain = m.brain, r = Math.random(), late = ((this.G.clock.minute % 1440) > 18 * 60) ? 0.05 : -0.015;
@@ -180,7 +294,8 @@ export class Minds {
     return pick(toYou ? ans : x > 0 ? yes : no).trim();
   }
   react(p, v) {
-    if (!v.who) v.who = {}; if (v.who[p.id] || v.by === p.id) return;
+    if (!v.who) v.who = {};if (v.who[p.id] || v.by === p.id) return;
+    if (!v.mine && v.by) { const au0 = this.postBy(v); if (au0 && au0 !== p) { try { this.peerHear(p, au0, v.t, { surface: 'vox', bill: v.k === 'bill' }); } catch (e) { console.warn('peer vox', e); } } }
     const x = this.stance(p, v);
     if (x > 0.35) { v.likes++; v.who[p.id] = 'l'; if (x > 0.9 && Math.random() < 0.25) { v.reposts++; v.who[p.id] = 'r'; this.post(p, v.t, 'repost', { repostOf: v.id, repostBy: v.mine ? 0 : v.by }); } }
     else if (x < -0.35) { v.dislikes++; v.who[p.id] = 'd'; }
@@ -193,6 +308,7 @@ export class Minds {
     const r = { by: p.id, t: this.replyLine(p, v, x, toYou), day: this.s.day, at: this.G.career.time(), min: this.absMin(), likes: 0, dislikes: 0, who: {}, you: {} };
     v.replies.push(r); if (v.replies.length > 40) v.replies.shift();
     this.remember(p, 'experience', `I answered on Vox: \u201c${r.t.slice(0, 100)}\u201d`); bus.emit('vox', v);
+    try { const au1 = this.postBy(v); if (au1 && au1.id !== p.id) this.peerHear(au1, p, r.t, { surface: 'vox', bill: v.k === 'bill' }); for (const q of v.replies.slice(-4, -1)) { const o = q.by && !q.mine ? this.G.career.person(q.by) : null; if (o && o.id !== p.id && o !== au1) this.peerHear(o, p, r.t, { surface: 'vox' }); } } catch (e) { console.warn('peer vox reply', e); }
     const LT = this.G.livetalk;
     if (LT?.up && !LT.busy) {   // live talk through Vox: whenever the model is there and free, the answer is written live
       try {
@@ -237,7 +353,7 @@ export class Minds {
     for (const d of (s.voxDue || []).filter((x) => x.at <= now)) { const v = s.vox.find((x) => x.id === d.post), p = this.G.career.person(d.who); if (v && p) { const mine = v.replies.filter((q) => q.mine).slice(-1)[0], x = mine ? this.stance(p, { ...v, t: mine.t, mine: true }) : 0; this.reply(p, v, x, true); } }
     s.voxDue = (s.voxDue || []).filter((x) => x.at > now);
     // replies get liked too
-    for (const v of feed.slice(0, 8)) for (const q of v.replies.slice(-6)) if (Math.random() < 0.15) { const p = pick(readers); if (!q.who[p.id] && q.by !== p.id) { const x = this.stance(p, { ...v, t: q.t, mine: !!q.mine, by: q.by }); if (x > 0.3) q.likes++; else if (x < -0.3) q.dislikes++; q.who[p.id] = 1; if (q.mine) bus.emit('vox', v); } }
+    for (const v of feed.slice(0, 8)) for (const q of v.replies.slice(-6)) if (Math.random() < 0.15) { const p = pick(readers); if (!q.who[p.id] && q.by !== p.id) { const x = this.stance(p, { ...v, t: q.t, mine: !!q.mine, by: q.by }); if (x > 0.3) q.likes++; else if (x < -0.3) q.dislikes++; q.who[p.id] = 1; if (q.mine) bus.emit('vox', v); else if (q.by) { const qa = this.G.career.person(q.by); if (qa && qa !== p) { try { this.peerHear(p, qa, q.t, { surface: 'vox' }); } catch (e) { } } } } }
   }
   // how much a bill matters to someone: their own bill, their state's, their committee's
   stake(p, b) { return (b.sponsorId === p.id ? 3 : 0) + (b.state && b.state === p.state ? 2 : 0) + (b.domain && p.cmte && String(b.domain).toLowerCase().includes(String(p.cmte).toLowerCase().slice(0, 4)) ? 1 : 0) + (Math.abs(this.voteLean(p)) > 0.6 ? 1 : 0); }
