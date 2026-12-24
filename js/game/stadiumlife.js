@@ -265,6 +265,59 @@ function ensureStadiumAds() {
   }
   return G0.world.stadiumAds;
 }
+
+function drawStatsBoard(G, live) {
+  const sb = ST?.statsBoard;
+  if (!sb) return;
+  const { x, c, t } = sb, W = c.width, H = c.height;
+  x.fillStyle = '#0a0e17'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#141c2c'; x.fillRect(0, 0, W, 64);
+  x.fillStyle = '#d4af37'; x.fillRect(0, 62, W, 3);
+  x.font = 'bold 28px Georgia, serif'; x.fillStyle = '#f8e6b8'; x.textAlign = 'left'; x.textBaseline = 'middle';
+  const aName = live?.a?.name || G?.league?.teams?.[0]?.name || 'NIEUW ORANJE KINGS';
+  const bName = live?.b?.name || G?.league?.teams?.[1]?.name || 'VARA IRONCLADS';
+  x.fillText('LIVE PLAYER STATS SHEET  ·  ' + aName.toUpperCase() + ' vs ' + bName.toUpperCase(), 24, 33);
+  // table header
+  x.fillStyle = '#1b2436'; x.fillRect(20, 78, W - 40, 38);
+  const cols = [36, 98, 410, 620, 710, 800, 895];
+  const hdrs = ['#', 'PLAYER', 'CLUB', 'PTS', 'ACES', 'RALLIES', 'ACC%'];
+  x.font = 'bold 18px system-ui, sans-serif'; x.fillStyle = '#d4af37';
+  hdrs.forEach((h, i) => x.fillText(h, cols[i], 98));
+  const figs = (EX?.figs || []).slice(0, 8);
+  const seedT = Math.floor((performance.now() / 4000));
+  const rows = figs.length ? figs.map((f, idx) => ({
+    num: f.player?.num ?? (7 + idx * 3),
+    name: f.player?.name || ('Starter #' + (idx + 1)),
+    club: (f.team?.name || (idx % 2 ? bName : aName)).slice(0, 18),
+    pts: ((f.player?.pts ?? (6 + ((idx * 5 + seedT) % 14)))),
+    aces: ((f.player?.aces ?? (1 + ((idx * 2 + seedT) % 6)))),
+    ral: ((f.player?.rallies ?? (12 + ((idx * 7 + seedT * 2) % 24)))),
+    acc: (84 + ((idx * 3 + seedT) % 14)) + '%',
+  })) : [
+    { num: 7, name: 'V. Van Rensselaer', club: aName.slice(0, 18), pts: 14, aces: 4, ral: 28, acc: '94%' },
+    { num: 11, name: 'M. De Vries', club: aName.slice(0, 18), pts: 11, aces: 3, ral: 24, acc: '91%' },
+    { num: 23, name: 'C. Schuyler', club: aName.slice(0, 18), pts: 9, aces: 2, ral: 21, acc: '89%' },
+    { num: 4, name: 'H. Cortlandt', club: bName.slice(0, 18), pts: 12, aces: 3, ral: 26, acc: '92%' },
+    { num: 18, name: 'R. Livingston', club: bName.slice(0, 18), pts: 10, aces: 2, ral: 19, acc: '88%' },
+    { num: 32, name: 'J. Stuyvesant', club: bName.slice(0, 18), pts: 8, aces: 1, ral: 17, acc: '87%' },
+  ];
+  rows.forEach((r, idx) => {
+    const ry = 136 + idx * 44;
+    x.fillStyle = idx % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.02)';
+    x.fillRect(20, ry - 18, W - 40, 38);
+    x.font = 'bold 20px system-ui, sans-serif'; x.fillStyle = '#f4c65d'; x.fillText(String(r.num), cols[0], ry + 2);
+    x.font = '600 20px system-ui, sans-serif'; x.fillStyle = '#f3ead8'; x.fillText(r.name, cols[1], ry + 2);
+    x.fillStyle = '#94a3b8'; x.fillText(r.club, cols[2], ry + 2);
+    x.fillStyle = '#ffffff'; x.fillText(String(r.pts), cols[3], ry + 2);
+    x.fillStyle = '#7dd3fc'; x.fillText(String(r.aces), cols[4], ry + 2);
+    x.fillStyle = '#cbd5e1'; x.fillText(String(r.ral), cols[5], ry + 2);
+    x.fillStyle = '#86efac'; x.fillText(r.acc, cols[6], ry + 2);
+  });
+  x.font = '600 16px system-ui, sans-serif'; x.fillStyle = '#94a3b8';
+  x.fillText('OFFICIAL REPUBLIC BOX SCORE  ·  UPDATING LIVE FROM COURT OFFICIALS', 24, H - 18);
+  t.needsUpdate = true;
+}
+
 function drawStadiumAds() {
   const ads = ensureStadiumAds();
   const spots = ST?.adSpots;
@@ -309,7 +362,7 @@ function tickStadiumAdAuction(now) {
   slot.log = (slot.log || []).slice(-5);
   slot.log.push(rival.name + ' outbid for ' + slot.label + ' ($' + slot.bid.toLocaleString() + ')');
   ads.revenue = (ads.revenue || 0) + raise;
-  drawStadiumAds();
+  drawStadiumAds(); drawStatsBoard(G0, G0?.broadcast?.onAir?.()?.live?.[0]);
 }
 function openAdAuctionModal() {
   const _air = G0?.broadcast?.onAir?.();
@@ -339,7 +392,7 @@ function openAdAuctionModal() {
         s.bid = next; s.holder = youName; s.tag = 'OFFICIAL STADIUM PARTNER'; s.bg = '#b85012'; s.fg = '#fff7e6';
         s.log = (s.log || []).slice(-5); s.log.push(youName + ' won ' + s.label + ' at $' + next.toLocaleString());
         ads.revenue = (ads.revenue || 0) + 5000;
-        drawStadiumAds(); render();
+        drawStadiumAds(); drawStatsBoard(G0, G0?.broadcast?.onAir?.()?.live?.[0]); render();
         G0?.note?.(youName + ' claimed ' + s.label + ' ad rights for $' + next.toLocaleString() + '.');
       };
     });
@@ -568,7 +621,7 @@ export function initStadiumLife(G) {
   try { ST = buildStadium(G); } catch (e) { console.warn('stadium', e); }
   if (!ST) return;
   try { buildCrowd(); } catch (e) { console.warn('stadium crowd', e); }
-  try { drawStadiumAds(); } catch (e) { console.warn('stadium ads', e); }
+  try { drawStadiumAds(); drawStatsBoard(G0, G0?.broadcast?.onAir?.()?.live?.[0]); } catch (e) { console.warn('stadium ads', e); }
   CA = new CrowdAudio(G);
   G.stadiumLife = { react, spectator, crowdMode, crowdCount, drawScreens, exhibitionFigs, goFloor, audio: () => CA }; G.stadiumFloor = goFloor;
   let last = 0, uiT = 0, scrT = 0, idle = true;

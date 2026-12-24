@@ -422,6 +422,53 @@ export function buildStadium(G) {
     const cs = plane(11.8, 1.9, new THREE.MeshBasicMaterial({ map: courtSouthSc.t, transparent: true }), 0.242, cx, cz + 6.05);
     cs.rotation.z = Math.PI;
     var adSpots = { net: netSc, courtNorth: courtNorthSc, courtSouth: courtSouthSc };
+    // Fenced court rebound perimeter (steel posts, top/bottom rails, and diamond chain-link wire mesh around the court)
+    {
+      const fc = canvas(128, 128), fx = fc.getContext('2d');
+      fx.clearRect(0, 0, 128, 128);
+      fx.strokeStyle = 'rgba(218,226,236,0.72)'; fx.lineWidth = 2.2;
+      for (let k = -128; k < 256; k += 16) {
+        fx.beginPath(); fx.moveTo(k, 0); fx.lineTo(k + 128, 128); fx.stroke();
+        fx.beginPath(); fx.moveTo(k + 128, 0); fx.lineTo(k, 128); fx.stroke();
+      }
+      const meshTex = tex(fc, true);
+      meshTex.repeat.set(16, 2.5);
+      const meshMat = new THREE.MeshStandardMaterial({ map: meshTex, transparent: true, side: THREE.DoubleSide, roughness: 0.45, metalness: 0.55 });
+      const fxW = 9.8, fzD = 5.65, fh = 2.35, fy0 = 0.24;
+      const addFenceRun = (xA, zA, xB, zB) => {
+        const len = Math.hypot(xB - xA, zB - zA), mx = (xA + xB) / 2, mz = (zA + zB) / 2, ang = Math.atan2(xB - xA, zB - zA);
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, fh), meshMat);
+        panel.position.set(mx, fy0 + fh / 2, mz); panel.rotation.y = ang + Math.PI / 2; grp.add(panel);
+        // top & bottom steel rails
+        for (const ry of [fy0 + 0.08, fy0 + fh]) {
+          const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, len, 8), steel);
+          rail.position.set(mx, ry, mz); rail.rotation.z = Math.PI / 2; rail.rotation.y = ang + Math.PI / 2; grp.add(rail);
+        }
+        // vertical fence posts every ~3.2m
+        const steps = Math.max(2, Math.round(len / 3.2));
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, fh + 0.1, 8), steel);
+          post.position.set(xA + (xB - xA) * t, fy0 + fh / 2, zA + (zB - zA) * t); grp.add(post);
+        }
+      };
+      // North & South rebound walls (with clean 2.2m center gate openings for officials/players)
+      addFenceRun(cx - fxW, cz - fzD, cx - 1.1, cz - fzD);
+      addFenceRun(cx + 1.1, cz - fzD, cx + fxW, cz - fzD);
+      addFenceRun(cx - fxW, cz + fzD, cx - 1.1, cz + fzD);
+      addFenceRun(cx + 1.1, cz + fzD, cx + fxW, cz + fzD);
+      // West & East end-wall rebound fences
+      addFenceRun(cx - fxW, cz - fzD, cx - fxW, cz + fzD);
+      addFenceRun(cx + fxW, cz - fzD, cx + fxW, cz + fzD);
+    }
+    // Dedicated LED Live Player Stats Sheet Scoreboard mounted on the East Arena Wall facing the court & Sovereign's Box
+    var statsBoard = mkScreen(1024, 512);
+    {
+      const sbFrame = new THREE.Mesh(new THREE.BoxGeometry(0.45, 6.2, 13.4), new THREE.MeshStandardMaterial({ color: 0x101319, roughness: 0.5, metalness: 0.4 }));
+      sbFrame.position.set(x1 - 2.4, CLUB + 4.4, cz); grp.add(sbFrame);
+      const sbFace = new THREE.Mesh(new THREE.PlaneGeometry(12.8, 5.7), new THREE.MeshBasicMaterial({ map: statsBoard.t, toneMapped: false }));
+      sbFace.position.set(x1 - 2.66, CLUB + 4.4, cz); sbFace.rotation.y = -Math.PI / 2; grp.add(sbFace);
+    }
     box(cx - 0.012, 1.1, cz - 5.2, cx + 0.012, 1.15, cz + 5.2, new THREE.MeshStandardMaterial({ color: 0xeeeae0 }));
     for (const sz of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.0, 8), steel); post.position.set(cx, 0.74, cz + sz * 5.2); grp.add(post); }
     // 3D Head Referee at center-net + 2 Baseline Line Judges in black-and-white striped officiating shirts
@@ -530,7 +577,7 @@ export function buildStadium(G) {
     { key: 'overhead', label: '4 · Overhead', x: cx, y: OH + 0.05, z: z0 + OCIN - 1.1, yaw: 0 },
   ];
 
-  G.stadium = { group: grp, seats: crowdSpots, screens, ribbons, cones, adSpots, S, RIM, CAN0, CLUB, UP0, OH, floors };
+  G.stadium = { group: grp, seats: crowdSpots, screens, ribbons, cones, adSpots, statsBoard, S, RIM, CAN0, CLUB, UP0, OH, floors };
   return G.stadium;
 }
 
