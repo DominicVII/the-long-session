@@ -65,20 +65,48 @@ export function jerseyTexture(kit, name, num) {
     x.restore();
   };
   pat(0); pat(W / 2);
+  // rich athletic fabric sheen & tailored shoulder yoke + piping seams
+  const sheen = x.createLinearGradient(0, 0, 0, H);
+  sheen.addColorStop(0, 'rgba(255,255,255,.16)'); sheen.addColorStop(0.35, 'rgba(255,255,255,.02)'); sheen.addColorStop(1, 'rgba(0,0,0,.22)');
+  x.fillStyle = sheen; x.fillRect(0, 0, W, H);
   weave(x, W, H);
-  // hem band
-  x.fillStyle = kit.trim; x.fillRect(0, H - 22, W, 8);
+  // shoulder yoke + double trim collar & waist piping on front and back
+  x.fillStyle = kit.second; x.fillRect(0, 0, W, 30);
+  x.fillStyle = kit.trim; x.fillRect(0, 28, W, 7); x.fillRect(0, 39, W, 3);
+  x.fillStyle = kit.second; x.fillRect(0, H - 38, W, 38);
+  x.fillStyle = kit.trim; x.fillRect(0, H - 42, W, 8); x.fillRect(0, H - 14, W, 5);
+  // ribbed V-neck collar on front center
+  x.fillStyle = kit.second; x.beginPath(); x.moveTo(212, 0); x.lineTo(300, 0); x.lineTo(256, 56); x.closePath(); x.fill();
+  x.strokeStyle = kit.trim; x.lineWidth = 6; x.beginPath(); x.moveTo(208, 0); x.lineTo(256, 60); x.lineTo(304, 0); x.stroke();
   const ink = lum(kit.base) > 0.6 && kit.pattern !== 'stripes' ? '#14181f' : '#fbf8f0';
-  // front: crest on the wearer's left chest (viewer's right of the front half), league mark, small number
-  crest(x, 512 - 150, 150, 2.6, kit);
-  x.fillStyle = ink; x.font = '700 30px Georgia, serif'; x.textAlign = 'center'; x.fillText(kit.pattern && kit.key.startsWith('acad') ? 'PONG CLASSIC' : 'PONG LEAGUE', 150, 150);
-  x.font = '600 20px Georgia, serif'; x.fillText(kit.short, 150, 178);
-  x.font = '800 70px Arial, sans-serif'; x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,.45)'; x.strokeText(String(num), 256, 400); x.fillText(String(num), 256, 400);
-  // back: last name across the shoulders, big number
+  // front: metallic embossed chest crest + captain patch + bold pro club wordmark + bordered front number
+  x.save(); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 10; crest(x, 256, 165, 3.2, kit); x.restore();
+  if (num <= 3) {
+    // Captain 'C' or Alternate 'A' chest badge
+    x.fillStyle = kit.trim; x.fillRect(108, 92, 42, 42);
+    x.fillStyle = '#0e1118'; x.fillRect(113, 97, 32, 32);
+    x.fillStyle = kit.trim; x.font = '900 26px Georgia, serif'; x.textAlign = 'center'; x.fillText(num === 1 ? 'C' : 'A', 129, 122);
+  }
+  x.textAlign = 'center';
+  x.font = '900 44px Georgia, serif'; x.lineWidth = 8; x.strokeStyle = 'rgba(0,0,0,.72)';
+  x.strokeText(kit.short, 256, 268); x.fillStyle = kit.trim; x.fillText(kit.short, 256, 268);
+  x.font = '700 17px system-ui, sans-serif'; x.fillStyle = ink;
+  x.fillText(kit.key.startsWith('acad') ? 'REPUBLIC COLLEGIATE ATHLETICS' : 'NIEUW ORANJE PRO LEAGUE', 256, 294);
+  // double-outlined front jersey number
+  x.font = '900 106px Arial, sans-serif';
+  x.lineWidth = 14; x.strokeStyle = 'rgba(0,0,0,.75)'; x.strokeText(String(num), 256, 405);
+  x.lineWidth = 7; x.strokeStyle = kit.trim; x.strokeText(String(num), 256, 405);
+  x.fillStyle = ink; x.fillText(String(num), 256, 405);
+  // back: stitched pro nameplate + giant double-outlined jersey number
   const last = String(name || '').trim().split(/\s+/).pop().toUpperCase();
-  let fs = 64; x.font = '800 ' + fs + 'px Arial, sans-serif'; while (x.measureText(last).width > 420 && fs > 24) { fs -= 3; x.font = '800 ' + fs + 'px Arial, sans-serif'; }
-  x.lineWidth = 7; x.strokeStyle = 'rgba(0,0,0,.5)'; x.strokeText(last, 768, 120); x.fillStyle = ink; x.fillText(last, 768, 120);
-  x.font = '900 270px Arial, sans-serif'; x.lineWidth = 14; x.strokeText(String(num), 768, 400); x.fillText(String(num), 768, 400);
+  x.fillStyle = 'rgba(0,0,0,.28)'; x.fillRect(560, 62, 416, 68);
+  x.strokeStyle = kit.trim; x.lineWidth = 3; x.strokeRect(560, 62, 416, 68);
+  let fs = 54; x.font = '900 ' + fs + 'px Arial, sans-serif'; while (x.measureText(last).width > 392 && fs > 24) { fs -= 3; x.font = '900 ' + fs + 'px Arial, sans-serif'; }
+  x.lineWidth = 7; x.strokeStyle = 'rgba(0,0,0,.65)'; x.strokeText(last, 768, 114); x.fillStyle = ink; x.fillText(last, 768, 114);
+  x.font = '900 264px Arial, sans-serif';
+  x.lineWidth = 22; x.strokeStyle = 'rgba(0,0,0,.72)'; x.strokeText(String(num), 768, 396);
+  x.lineWidth = 11; x.strokeStyle = kit.trim; x.strokeText(String(num), 768, 396);
+  x.fillStyle = ink; x.fillText(String(num), 768, 396);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   KIT_CACHE.set(key, t); return t;
 }

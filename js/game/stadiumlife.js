@@ -428,7 +428,10 @@ function ui() {
   const refBtn = document.createElement('button'); refBtn.textContent = 'Ref Commission'; refBtn.title = 'Review referee accuracy % and dismiss crooked officials';
   refBtn.style.cssText = 'background:rgba(255,255,255,.12);color:#f3ead8;border:1px solid rgba(255,255,255,.32);border-radius:4px;padding:4px 9px;font-size:11px;cursor:pointer;font-weight:600;';
   refBtn.onclick = () => openRefCommissionModal();
-  bar.append(adBtn, refBtn, xHint);
+  const showBtn = document.createElement('button'); showBtn.textContent = '⭐ Players'; showBtn.title = 'Official Jersey & Player Showcase';
+  showBtn.style.cssText = 'background:rgba(251,191,36,.24);color:#fde68a;border:1px solid rgba(251,191,36,.6);border-radius:4px;padding:4px 9px;font-size:11px;cursor:pointer;font-weight:700;';
+  showBtn.onclick = () => openPlayerShowcase(G);
+  bar.append(adBtn, refBtn, showBtn, xHint);
   document.body.append(bar);
   window.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || '';
@@ -562,3 +565,47 @@ export function initStadiumLife(G) {
   });
 }
 export const stadiumBuilt = () => !!ST;
+
+
+function openPlayerShowcase(G) {
+  let modal = document.getElementById('playershowcase-modal');
+  if (modal) { modal.remove(); return; }
+  modal = document.createElement('div'); modal.id = 'playershowcase-modal';
+  modal.style.cssText = 'position:fixed;inset:0;z-index:72;background:rgba(6,8,14,.84);display:flex;align-items:center;justify-content:center;padding:16px;font:13px system-ui,sans-serif;color:#f3ebd8;';
+  const card = document.createElement('div');
+  card.style.cssText = 'width:min(780px,95vw);max-height:86vh;overflow-y:auto;background:linear-gradient(180deg,#121724,#0a0d16);border:1px solid rgba(232,196,106,.5);border-radius:14px;padding:18px 20px;box-shadow:0 24px 64px rgba(0,0,0,.78);';
+  const L = G.career?.s?.league, T = L?.teams || [];
+  const clubs = [
+    ...T.slice(0, 8),
+    { acad: 'naval', name: 'Naval Academy Admirals', st: 'River Road', players: [{ name: 'Midshipman Sterling', reach: 94, speed: 91, nerve: 96 }] },
+    { acad: 'college', name: 'Military College Generals', st: 'Esopus', players: [{ name: 'Cadet Captain Vance', reach: 93, speed: 92, nerve: 95 }] },
+    { acad: 'airforce', name: 'Air Force Academy Bombers', st: 'Highlands', players: [{ name: 'Cadet Major Hayes', reach: 92, speed: 94, nerve: 93 }] },
+  ];
+  import('./jerseys.js').then((J) => {
+    card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(232,196,106,.28);padding-bottom:10px;margin-bottom:14px">
+      <div><div style="font-size:11px;letter-spacing:.14em;color:#e8c46a;font-weight:800">REPUBLIC ATHLETICS · OFFICIAL JERSEY & PLAYER SHOWCASE</div>
+      <div style="font-size:19px;font-weight:800;font-family:Georgia,serif">Featured Players & Pro / Collegiate Kits</div></div>
+      <button id="ps-close" style="background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);color:#fff;border-radius:6px;padding:5px 11px;cursor:pointer">✕</button></div>
+      <div id="ps-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:12px"></div>`;
+    modal.append(card); document.body.append(modal);
+    card.querySelector('#ps-close').onclick = () => modal.remove();
+    const grid = card.querySelector('#ps-grid');
+    for (const tm of clubs) {
+      const kit = J.kitFor(tm), p = (tm.players && tm.players[0]) || { name: 'Captain ' + (tm.st || 'Republic'), reach: 88, speed: 86, nerve: 90 };
+      const num = J.squadNumber(tm, p), tex = J.jerseyTexture(kit, p.name, num);
+      const url = tex?.image?.toDataURL ? tex.image.toDataURL() : '';
+      const tile = document.createElement('div');
+      tile.style.cssText = 'background:rgba(255,255,255,.04);border:1px solid rgba(232,196,106,.28);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;';
+      tile.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:10px;letter-spacing:.1em;font-weight:800;color:${kit.trim}">${kit.short}</span>
+        <span style="font-size:11px;font-weight:800;background:${kit.base};color:#fff;border:1px solid ${kit.trim};border-radius:4px;padding:1px 6px">#${num}</span></div>
+        ${url ? `<img src="${url}" alt="${kit.name}" style="width:100%;height:96px;object-fit:cover;border-radius:6px;border:1px solid rgba(255,255,255,.15)" />` : ''}
+        <div style="font-weight:800;font-size:14px">${p.name}</div>
+        <div style="font-size:11px;color:#cbd5e1">${tm.name || kit.name}</div>
+        <div style="font-size:11px;color:#e8c46a;display:flex;justify-content:space-between">
+          <span>W–L: ${tm.w ?? 0}–${tm.l ?? 0}</span>
+          <span>OVR ${Math.round(((p.reach || 85) + (p.speed || 85) + (p.nerve || 85)) / 3)}</span></div>`;
+      grid.append(tile);
+    }
+  });
+}
