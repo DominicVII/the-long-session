@@ -19,6 +19,7 @@ function idbOpen() {
       req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE); };
       req.onsuccess = () => { const db = req.result; db.onversionchange = () => { try { db.close(); } catch (e) { /* */ } _idb = null; }; db.onclose = () => { _idb = null; }; res(db); };
       req.onerror = () => res(null);
+      req.onblocked = () => res(null);
     } catch (e) { res(null); }
   }).then((db) => { if (!db) _idb = null; return db; });
   return _idb;
@@ -42,6 +43,7 @@ async function idbSet(key, val) {
       tx.objectStore(IDB_STORE).put(val, key);
       tx.oncomplete = () => res(true);
       tx.onerror = () => res(false);
+      tx.onabort = () => res(false);
     } catch (e) { _idb = null; res(false); }
   });
 }
@@ -53,6 +55,7 @@ async function idbDel(key) {
       tx.objectStore(IDB_STORE).delete(key);
       tx.oncomplete = () => res(true);
       tx.onerror = () => res(false);
+      tx.onabort = () => res(false);
     } catch (e) { _idb = null; res(false); }
   });
 }
@@ -70,31 +73,72 @@ function safeStringify(obj) {
     return v;
   });
 }
+const SLIM_DROP = new Set(['minds', 'talkLog', 'engMind', 'academy', 'vox', 'psy', 'talkMem', 'concepts', 'ties', 'folk', 'formerList', 'reg']);
 function tryLsSet(key, snap, json) {
-  try { localStorage.setItem(key, json); return true; } catch (e) {
-    try {
-      const slim = JSON.parse(json);
-      if (slim?.career) { delete slim.career.minds; delete slim.career.talkLog; }
-      slim.slim = true;
-      localStorage.setItem(key, JSON.stringify(slim));
-      return true;
-    } catch (e2) {
-      try {
-        const slim2 = JSON.parse(json);
-        if (slim2?.career) {
-          for (const k of ['minds', 'talkLog', 'engMind', 'academy', 'vox', 'psy', 'talkMem', 'concepts', 'ties', 'folk', 'formerList', 'reg']) delete slim2.career[k];
-        }
-        slim2.slim = true;
-        localStorage.setItem(key, JSON.stringify(slim2));
-        return true;
-      } catch (e3) {
-        // take the older copy away, so it can never shadow the newer one in IndexedDB
-        try { localStorage.removeItem(key); } catch (e4) { /* */ }
-        return false;
-      }
-    }
+  // Never attempt a synchronous multi-MB localStorage write that will throw QuotaExceededError and stall the UI.
+  if (json.length <= 3600000) {
+    try { localStorage.setItem(key, json); return true; } catch (e) { /* fall through to single slim pass */ }
   }
+  try {
+    const career = snap?.career ? Object.fromEntries(Object.entries(snap.career).filter(([k]) => !SLIM_DROP.has(k))) : snap?.career;
+    const slimJson = safeStringify({ ...snap, career, slim: true });
+    if (slimJson.length <= 4200000) {
+      localStorage.setItem(key, slimJson);
+      return true;
+    }
+  } catch (e2) { /* fall through */ }
+  // take the older copy away, so it can never shadow the newer one in IndexedDB
+  try { localStorage.removeItem(key); } catch (e4) { /* */ }
+  return false;
 }
+
+// ---- JAP-81: unlimited saves. IndexedDB is the one store for the career; saves go in gzip-compressed
+// ({ __gz: 1, bytes }) with the browser's own CompressionStream, and come back out through DecompressionStream.
+// Anything written before (a plain JSON string, or a plain object) still loads. localStorage keeps only a
+// tiny pointer (when, which day, which build), never the save itself, so its 5 MB cap can never freeze play.
+const canGz = () => typeof CompressionStream === 'function' && typeof DecompressionStream === 'function' && typeof Response === 'function' && typeof Blob === 'function';
+async function gzCompress(str) {
+  const buf = await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  return new Uint8Array(buf);
+}
+async function gzDecompress(bytes) {
+  const b = bytes instanceof Blob ? bytes : new Blob([bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes.buffer || bytes)]);
+  return await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
+async function packForIdb(json) {
+  if (!canGz()) return json;
+  try { const bytes = await gzCompress(json); return { __gz: 1, bytes, len: json.length, at: Date.now() }; } catch (e) { return json; }
+}
+// whatever IndexedDB holds -> the save object (gzip record, legacy JSON string, or legacy plain object)
+async function unpackIdb(raw) {
+  if (raw == null) return null;
+  if (typeof raw === 'string') return JSON.parse(raw);
+  if (raw.__gz) {
+    if (typeof DecompressionStream !== 'function') return null;
+    return JSON.parse(await gzDecompress(raw.bytes));
+  }
+  if (typeof Blob === 'function' && raw instanceof Blob) { const t = await raw.text(); return t.charCodeAt(0) === 0x1f ? JSON.parse(await gzDecompress(raw)) : JSON.parse(t); }
+  if (raw instanceof Uint8Array || raw instanceof ArrayBuffer) { const u = raw instanceof Uint8Array ? raw : new Uint8Array(raw); return u[0] === 0x1f ? JSON.parse(await gzDecompress(u)) : JSON.parse(new TextDecoder().decode(u)); }
+  return raw;
+}
+let _persistAsked = false;
+export function requestPersistentStorage() {
+  if (_persistAsked) return; _persistAsked = true;
+  try { const p = globalThis.navigator?.storage?.persist?.(); if (p && p.catch) p.catch(() => { }); } catch (e) { /* not offered here */ }
+}
+try { setTimeout(requestPersistentStorage, 0); } catch (e) { /* */ }
+// the tiny pointer in localStorage: under 4 KB, and skipped silently if even that will not fit
+const LS_META_MAX = 4000;
+function lsMeta(key, snap, jsonLen, gz) {
+  try {
+    const c = snap?.career || {};
+    const meta = { ptr: 1, idb: 1, at: snap?.at || Date.now(), day: snap?.day ?? c.day ?? null, build: (typeof window !== 'undefined' && window.__onu?.build) || null, gz: !!gz, bytes: jsonLen, world: snap?.world || null,
+      summary: ('Day ' + (snap?.day ?? c.day ?? '?') + (c.name ? ' · ' + String(c.name).slice(0, 60) : '')).slice(0, 120) };
+    const s = JSON.stringify(meta);
+    if (s.length <= LS_META_MAX) localStorage.setItem(key, s);
+  } catch (e) { /* full or off: the pointer is optional, IndexedDB has the save */ }
+}
+function lsPointer(key) { try { const raw = localStorage.getItem(key); if (!raw) return null; const v = JSON.parse(raw); return v && v.ptr ? v : null; } catch (e) { return null; } }
 const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 const caps = (name) => (window.claude?.use ? window.claude.use(name) : Promise.resolve(null));
 // the download permission is asked for once, at load, so it is ready by the time you press the button
@@ -123,7 +167,7 @@ export class Saver {
   async load() {
     const cands = [];
     try { const raw = localStorage.getItem(LS); if (raw) { const v = JSON.parse(raw); if (valid(v)) cands.push(v); } } catch (e) { /* no storage */ }
-    try { const rawIdb = await timeout(idbGet(LS), 3000); if (rawIdb) { const v = typeof rawIdb === 'string' ? JSON.parse(rawIdb) : rawIdb; if (valid(v)) cands.push(v); } } catch (e) { /* no idb */ }
+    try { const rawIdb = await timeout(idbGet(LS).then(unpackIdb), 6000); if (rawIdb && valid(rawIdb)) cands.push(rawIdb); } catch (e) { console.warn('save: IndexedDB copy did not read', e); }
     const hot = window.claude?.hot;
     if (hot) {
       try { const data = await timeout(new Promise((res) => (hot.ready ? hot.ready(res) : res(hot.data ?? {}))), 1500); if (valid(data?.save)) cands.push(data.save); } catch (e) { /* none */ }
@@ -143,19 +187,20 @@ export class Saver {
   // ---- the world itself, when it is not the bundled one: this browser first, then the account
   async loadWorld() {
     try { const raw = localStorage.getItem(LSW); if (raw) { const v = JSON.parse(raw); if (v && v.people && v.you) return v; } } catch (e) { /* none */ }
-    try { const rawIdb = await timeout(idbGet(LSW), 3000); if (rawIdb) { const v = typeof rawIdb === 'string' ? JSON.parse(rawIdb) : rawIdb; if (v && v.people && v.you) return v; } } catch (e) { /* none */ }
+    try { const v = await timeout(idbGet(LSW).then(unpackIdb), 6000); if (v && v.people && v.you) return v; } catch (e) { /* none */ }
     try {
       const ref = await timeout(this.connect(), 4000); if (!ref) return null;
       const snap = await timeout(this.db.doc('data/users/' + this.uid + '/world').get(), 5000);
       const v = snap.exists ? snap.data() : null;
-      if (v && v.json) { const w = JSON.parse(v.json); try { localStorage.setItem(LSW, v.json); } catch (e) { /* full */ } return w; }
+      if (v && v.json) { const w = JSON.parse(v.json); try { await timeout(packForIdb(v.json).then((x) => idbSet(LSW, x)), 4000); } catch (e) { /* */ } return w; }
     } catch (e) { /* carry on with the bundled record */ }
     return null;
   }
   async storeWorld(w) {
     const json = w ? JSON.stringify(w) : null;
-    try { if (json) localStorage.setItem(LSW, json); else localStorage.removeItem(LSW); } catch (e) { /* full or off */ }
-    try { if (json) await idbSet(LSW, json); else await idbDel(LSW); } catch (e) { /* */ }
+    // the world lives in IndexedDB (compressed); localStorage only ever held a copy, and a big one could stall, so it is cleared
+    try { localStorage.removeItem(LSW); } catch (e) { /* */ }
+    try { if (json) await timeout(packForIdb(json).then((v) => idbSet(LSW, v)), 4000); else await timeout(idbDel(LSW), 4000); } catch (e) { /* */ }
     try {
       const ref = await timeout(this.connect(), 4000); if (!ref) return;
       const doc = this.db.doc('data/users/' + this.uid + '/world');
@@ -219,14 +264,32 @@ export class Saver {
     };
   }
   async save(reason = 'auto') {
+    if (this._saving) return this._saving;
+    this._saving = this._saveInner(reason).finally(() => { this._saving = null; });
+    return this._saving;
+  }
+  async _saveInner(reason = 'auto') {
     const G = this.G;
     if (!G.career || !G.running && reason !== 'manual') return false;
     if ((G.director?.ending && reason !== 'morning' && reason !== 'manual') || G.director?.rolling) return false;
+    if (reason === 'manual') await sleep(0);   // let "Saving..." paint before serializing
     const snap = this.snapshot(); if (!snap) return false;
     let json;
     try { json = safeStringify(snap); } catch (e) { console.warn('save serialize failed', e); return false; }
-    const lsOk = tryLsSet(LS, snap, json);
-    const idbOk = await idbSet(LS, json).catch(() => false);
+    requestPersistentStorage();
+    // IndexedDB first, compressed, off the main thread's critical path; the 4 s guard stays
+    let packed = json; try { packed = await packForIdb(json); } catch (e) { packed = json; }
+    const idbOk = await timeout(idbSet(LS, packed), 4000).catch(() => false);
+    let lsOk = false;
+    if (idbOk) {
+      // the old full localStorage copy (if any) is no longer needed and is what used to hit the 5 MB wall
+      lsMeta(LS, snap, json.length, packed !== json);
+      try { const cur = localStorage.getItem(LS); if (cur && cur.length > LS_META_MAX) localStorage.removeItem(LS); } catch (e) { /* */ }
+      lsOk = true;
+    } else {
+      // IndexedDB refused: only then fall back to localStorage, and only through the guarded slim path
+      lsOk = tryLsSet(LS, snap, json);
+    }
     if (!lsOk && !idbOk) { bus.emit('save-status', 'failed', 'Browser storage full'); return false; }
     this.loadedAt = snap.at;
     // the account: only when the career itself changed (not the clock or where you stand), or when asked
@@ -243,7 +306,7 @@ export class Saver {
     if (!this.readDone) { try { const v = await timeout(this.readSlot(), 10000); if (valid(v) && (v.at || 0) > snap.at) { this.late(v); return false; } } catch (e) { return false; } }
     this.writing = true;
     try {
-      const body = JSON.parse(JSON.stringify(snap));
+      const body = JSON.parse(safeStringify(snap));
       delete body.career.minds;   // the nets are large: they stay in this browser's copy, and start again from the record elsewhere
       const { core, heavy } = splitBody(body);
       fitBody(core);
@@ -285,9 +348,11 @@ export class Saver {
 
   // ---- files
   async exportFile() {
+    await sleep(0);
     const snap = this.snapshot(); if (!snap) return { ok: false, why: 'nothing to save' };
     const name = `one-nation-next-day-${snap.day}.json`;
-    const data = JSON.stringify(snap, null, 1);
+    let data;
+    try { data = safeStringify(snap); } catch (e) { return { ok: false, why: e?.message || 'could not serialize save' }; }
     // inside Claude: the platform's own save dialog (ready from load; waited on a while longer if not yet)
     const dl = _dl !== undefined ? _dl : window.claude?.use ? await timeout(dlCap(), 25000).catch(() => null) : null;
     if (dl) {

@@ -38,14 +38,14 @@ const APPS = [
   ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['alma', 'Alma mater', '⚜'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['finance', 'Finance', 'ƒ'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
   ['household', 'Your house', '⌂'], ['classes', 'Classes', '✎'], ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['service', 'Service & Watch', '⚓'],
-  ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['worldsport', 'World Sport', '◍'], ['bets', 'The Book', '⛃'], ['taxi', "King's Taxi", '☛'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['craft', 'Craft book', '❖'], ['settings', 'Settings', '⚙'],
+  ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['stadium', 'Stadium', '🏟'], ['worldsport', 'World Sport', '◍'], ['bets', 'The Book', '⛃'], ['taxi', "King's Taxi", '☛'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['craft', 'Craft book', '❖'], ['settings', 'Settings', '⚙'],
 ];
 // the home screen: the car, the house and the bill first; then the day's own row; then folders
 const TOP = ['car', 'house', 'bill'], ROW2 = ['diplomacy', 'mail', 'calls', 'schedule'];
 const FOLDERS = [
   ['gov', 'Government', '⚖', ['advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor', 'service']],
   ['money', 'Markets', '≋', ['finance', 'market', 'forbes', 'economy', 'wire', 'orgs', 'papers']],
-  ['life', 'Life & town', '⌂', ['work', 'craft', 'household', 'gatherings', 'faith', 'alma', 'law', 'library', 'travel', 'map', 'league', 'worldsport', 'bets', 'taxi', 'vox', 'journal']],
+  ['life', 'Life & town', '⌂', ['work', 'craft', 'household', 'gatherings', 'faith', 'alma', 'law', 'library', 'travel', 'map', 'league', 'stadium', 'worldsport', 'bets', 'taxi', 'vox', 'journal']],
   ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
   ['mind', 'Learning', '✧', ['classes', 'alma', 'academy', 'lore', 'craft']],
 ];
@@ -59,6 +59,8 @@ export class Phone {
     window.addEventListener('keydown', (e) => {
       if (!this.isOpen) return;
       const a = document.activeElement; if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) return;
+      // JAP-81: in the Stadium app, Esc / B-as-Backspace go back one step (to the phone home), as the B button does
+      if (this.app === 'stadium' && e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); if (this._stadBack) this._stadBack(); else this.back(); return; }
       if (e.code === 'Tab' || e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); e.stopPropagation(); this.close(); }
       else if (e.code === 'Backspace' && this.app) { e.preventDefault(); this.back(); }
     }, true);
@@ -463,6 +465,35 @@ export class Phone {
   app_ballot(b) { import('../game/folk.js').then((m) => m.ballotView(this.G, b, () => this.render())); }
   app_bets(b) { import('../game/betting.js').then((m) => m.bettingView(this.G, b, () => this.render())); }
   app_taxi(b) { import('../game/taxi.js').then((m) => m.taxiView(this.G, b, () => this.render())); }
+  // JAP-81: the Stadium app (Speak Aloud, Chant, Cheer, Clap, live box feed, seats, Ad Auction, Ref Commission, Players, Jerseys, Open Court Pickup, Close)
+  app_stadium(b) {
+    import('../game/stadiumlife.js').then((m) => { if (this.app === 'stadium' && b.isConnected) { m.stadiumPanel(this.G, b, this); this._stadNav?.(true); } }).catch((e) => console.warn('stadium app', e));
+  }
+  // keyboard navigation inside the Stadium app: arrows move the golden ring, Enter presses
+  _stadNav(reset) {
+    const items = () => [...this.el.querySelectorAll('[data-stadnav]')].filter((e) => e.offsetParent !== null);
+    if (reset) { this._stadIdx = 0; }
+    const paint = () => { const L = items(); L.forEach((e, i) => e.classList.toggle('stadfocus', i === this._stadIdx)); const c = L[this._stadIdx]; if (c) { try { c.focus({ preventScroll: true }); } catch (x) {} c.scrollIntoView({ block: 'nearest' }); } };
+    if (!this._stadKeys) {
+      this._stadKeys = (e) => {
+        if (!this.isOpen || this.app !== 'stadium') return;
+        const a = document.activeElement, typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');
+        const L = items(); if (!L.length) return;
+        if (typing && e.key !== 'Escape') return;
+        const k = e.key;
+        if (k === 'ArrowDown' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowLeft') {
+          e.preventDefault(); e.stopPropagation();
+          const d = (k === 'ArrowDown' || k === 'ArrowRight') ? 1 : -1;
+          this._stadIdx = ((this._stadIdx | 0) + d + L.length) % L.length; paint();
+        } else if (k === 'Enter' && !typing) {
+          e.preventDefault(); e.stopPropagation(); (L[this._stadIdx | 0] || L[0]).click();
+        }
+      };
+      window.addEventListener('keydown', this._stadKeys, true);
+      this._stadBack = () => { if (this.stack.length) this.back(); else { this.app = null; this.render(); } };
+    }
+    setTimeout(paint, 0);
+  }
   app_league(b) {
     if (this._lgTimer) { clearInterval(this._lgTimer); this._lgTimer = null; }
     const hdr = document.createElement('div');

@@ -42,7 +42,7 @@ export class Input {
   }
 
   requestLock() {
-    if (this.touchOn || this.locked) return;
+    if (this.touchOn || this.locked || this.holdCursor) return;   // held free for the stadium broadcast bar
     try { const p = this.canvas.requestPointerLock?.({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => { try { const q = this.canvas.requestPointerLock(); if (q && q.catch) q.catch(() => { /* not allowed here: drag-look remains */ }); } catch (e) { /* not allowed here */ } }); } catch (e) { /* drag-look remains */ }
   }
   releaseLock() { if (document.pointerLockElement) document.exitPointerLock?.(); }
@@ -50,7 +50,7 @@ export class Input {
   is(action) { const ks = this.keys[action] || []; for (const k of ks) if (this.down.has(k)) return true; return this._pad(action, false); }
   hit(action) { const ks = this.keys[action] || []; for (const k of ks) if (this.edge.has(k)) return true; if (action === 'interact' && this._tapE) { this._tapE = false; return true; } return this._pad(action, true) || this._touchHit(action); }
 
-  _touchHit(a) { if (this.touchEdge && this.touchEdge.has(a)) { this.touchEdge.delete(a); return true; } return false; }
+  _touchHit(a) { return !!(this.touchEdge && this.touchEdge.has(a)); }
 
   // gamepad mapping (standard)
   _pad(action, edge) {
@@ -83,12 +83,13 @@ export class Input {
   }
   consumeLook() { const l = { x: this.look.x, y: this.look.y }; this.look.x = this.look.y = 0; return l; }
   consumeWheel() { const w = this.wheel; this.wheel = 0; return w; }
-  endFrame() { this.edge.clear(); }
+  endFrame() { this.edge.clear(); if (this.touchEdge) this.touchEdge.clear(); }
 
   // ---------- touch controls ----------
   setupTouch(root, buttons) {
     this.touchOn = true; root.classList.remove('hide');
     this.touchEdge = new Set();
+    this.touchDown = new Set();
     const stick = root.querySelector('#t-stick'), knob = stick.querySelector('i'), lookPad = root.querySelector('#t-look');
     let sid = null, sx = 0, sy = 0;
     stick.addEventListener('pointerdown', (e) => { sid = e.pointerId; const r = stick.getBoundingClientRect(); sx = r.left + r.width / 2; sy = r.top + r.height / 2; stick.setPointerCapture(e.pointerId); move(e); });
@@ -106,10 +107,15 @@ export class Input {
     for (const [a, label, css] of (buttons || place)) {
       const b = document.createElement('button'); b.className = 'tb tb-' + a; b.textContent = label; if (css) b.style.cssText = css;
       b.setAttribute('aria-label', a === 'pause' ? 'Pause' : label);
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.touchEdge.add(a); if (a === 'sprint') { this._touchSprint = !this._touchSprint; b.classList.toggle('on', this._touchSprint); } });
+      b.style.zIndex = '2';
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.touchEdge.add(a); this.touchDown.add(a); if (a === 'sprint') { this._touchSprint = !this._touchSprint; b.classList.toggle('on', this._touchSprint); } });
+      const rel = () => { this.touchDown.delete(a); };
+      b.addEventListener('pointerup', rel);
+      b.addEventListener('pointercancel', rel);
+      b.addEventListener('pointerleave', rel);
       root.appendChild(b);
     }
     const isOrig = this.is.bind(this);
-    this.is = (a) => (a === 'sprint' && this._touchSprint) || isOrig(a);
+    this.is = (a) => (a === 'sprint' && this._touchSprint) || (this.touchDown && this.touchDown.has(a)) || isOrig(a);
   }
 }

@@ -53,6 +53,7 @@ import { startPadNav } from './ui/padnav.js';
 import { careerOf, applyTitle, officeGoals, headSigns } from './game/careers.js';
 import { liveTalkPanel } from './ui/ltpanel.js';
 import { Phone } from './ui/phone.js';
+import { initGamepad } from './game/gamepad.js';
 import { Menu } from './ui/menu.js';
 import { Minimap } from './ui/minimap.js';
 import { keepScroll } from './ui/keepscroll.js';
@@ -257,6 +258,7 @@ async function boot() {
   import('./game/casework.js').then((m) => { m.startCasework(G); m.casesOf(G); }).catch((e) => console.warn(e)); import('./game/economy.js').then((e) => e.startEconomy(G)).then(() => import('./game/town.js')).then((t) => t.startTown(G)).then(() => import('./game/diplomacy.js')).then((d) => d.startDiplomacy(G)).then(() => import('./game/treaties.js')).then((t) => t.startTreaties(G)).then(() => import('./world/shopinterior.js')).then((m) => m.startBoards(G)).catch((e) => console.warn(e)).then(() => import('./game/whoever.js')).then((w) => w.startCallings(G)).then(() => import('./game/streetlife.js')).then((m) => m.startStreetLife(G)).then(() => import('./game/business.js')).then((m) => m.startBusiness(G)).then(() => import('./game/shoptrade.js')).then((m) => m.startShopTrade(G)).then(() => import('./game/branding.js')).then((m) => { G._brandMod = m; m.startBranding(G); }).then(() => import('./game/storefronts.js')).then((m) => m.startStorefronts(G)).catch((e) => console.warn(e)); import('./game/executive.js').then((m) => m.startExecutive(G)).catch((e) => console.warn(e)); import('./game/sitroom.js').then((m) => m.startSitroom(G)).catch((e) => console.warn(e));
   const sound = G.sound = new Sound(G);
   const phone = G.phone = new Phone(G);
+  try { initGamepad(G); } catch (e) { console.warn('gamepad', e); }
   const menu = G.menu = new Menu(G);
   const minimap = G.minimap = new Minimap(G, $('#minimap'));
 
@@ -479,9 +481,9 @@ async function boot() {
       if (G._seatFlip && !phone.isOpen && !ui.layers.has('menu') && !ui.layers.has('sheet') && !ui.typing?.() && input.hit('view')) G._seatFlip();
       if (live) {
         // V: a tap switches the view; held down, you speak aloud to whoever is in front of you
-        if (input.hit('view') && car.driving && (camRig.mode === 'car' || camRig.mode === 'carIn')) { const m = camRig.mode === 'car' ? 'carIn' : 'car'; camRig.pitch = m === 'carIn' ? 0.06 : 0.18; camRig.setMode(m, 0.35); G.store.set('carView', m); }
+        if (car.driving && (camRig.mode === 'car' || camRig.mode === 'carIn') && input.hit('view')) { const m = camRig.mode === 'car' ? 'carIn' : 'car'; camRig.pitch = m === 'carIn' ? 0.06 : 0.18; camRig.setMode(m, 0.35); G.store.set('carView', m); }
         // in a chair too: sit down and look about through your own eyes without getting up
-        if (input.hit('view') && !car.driving && !G._seatFlip && (player.state === 'walk' || player.state === 'seat' || player.state === 'kneel') && (camRig.mode === 'first' || camRig.mode === 'third')) { G._vDown = performance.now(); G._vHeard = false; }
+        if (!car.driving && !G._seatFlip && (player.state === 'walk' || player.state === 'seat' || player.state === 'kneel') && (camRig.mode === 'first' || camRig.mode === 'third') && input.hit('view')) { G._vDown = performance.now(); G._vHeard = false; }
         if (G._vDown && !input.is('view')) { if (!G._vHeard && (camRig.mode === 'first' || camRig.mode === 'third')) { const m = camRig.mode === 'first' ? 'third' : 'first'; if (m === 'first' && player.state === 'seat' && player.seat) { camRig.yaw = player.seat.yaw; camRig.pitch = 0.06; } camRig.setMode(m, 0.35); } else if (G._vHeard) G._sr?.stop(); G._vDown = 0; }
         if (G._vDown && !G._vHeard && performance.now() - G._vDown > 320) { G._vHeard = true; speakAloud(); }
         if (input.hit('speed')) { const i = (SPEEDS.indexOf(clock.speed) + 1) % SPEEDS.length; clock.speed = SPEEDS[i]; ui.toast(clock.speed === 1 ? 'Time at its own pace' : `Time ×${clock.speed}`); }
@@ -499,7 +501,7 @@ async function boot() {
           if (down && !G._aDown) { G._aDown = performance.now(); G._aHeard = false; }
           if (G._aDown && down && !G._aHeard && performance.now() - G._aDown > 350) { G._aHeard = true; speakAloud(); }
           if (G._aDown && !down) { if (!G._aHeard) { if (focus) act(focus); } else G._sr?.stop(); G._aDown = 0; } }
-        if (input.hit('car')) { if (car.driving) exitCar(false); else if (focus?.kind === 'car') enterCar(); }
+        if (input.hit('car')) { if (car.driving) exitCar(false); else if (focus?.kind === 'car' || (car.body?.pos && player.body?.pos && Math.hypot(car.body.pos.x - player.body.pos.x, car.body.pos.z - player.body.pos.z) < 8.5)) enterCar(); else import('./game/taxi.js').then((mod) => mod.taxiSheet(G)).catch(() => ui.toast('Walk closer to your car to enter', '', 2600)); }
         // K: hail the King's Taxi, from anywhere on or beside a road
         if (input.down.has('KeyK') && !input._kHeld && !ui.busy && !G.talking) { input._kHeld = true; import('./game/taxi.js').then((m) => m.taxiSheet(G)).catch((e) => console.warn('taxi', e)); }
         if (!input.down.has('KeyK')) input._kHeld = false;
@@ -744,6 +746,7 @@ async function boot() {
   };
   import('./game/chatter.js').then((m) => m.startChatter(G)).catch((e) => console.warn(e));
   import('./game/worldsports.js').then((m) => m.startWorldSports(G)).catch((e) => console.warn('worldsports', e)); import('./game/attendance.js').then((m) => m.initAttendance(G)).catch((e) => console.warn('attendance', e)); import('./game/lore.js').then((m) => m.startLore(G)).catch((e) => console.warn('lore', e));   // world sport, the Olympics, the networks, and the living lore
+  import('./game/tronf1.js').then((mod) => mod.initTronF1(G)).catch((e) => console.warn('tronf1', e));
   import('./game/gossip.js').then((m) => m.startGossip(G)).catch((e) => console.warn('gossip', e));   // ambient NPC-to-NPC talk and organic gossip
   if (city.college) import('./game/college.js').then((m) => m.init(G, { ...city.college, clock: city.collegeClock || [], course: city.collegeCourse })).catch((e) => console.warn(e));
   cast.live = (n, why, fb) => { const LT = G.livetalk; if (!LT?.up || LT.busy) return Promise.resolve(fb); return LT.line(n, `${G.seed.you.name} (${G.address}) is walking past you. Say one short sentence to them, as you would in passing, in your own voice: about what is on your mind, the day, or them.`, fb, null, 8000, 45).then((r) => r.text); };
