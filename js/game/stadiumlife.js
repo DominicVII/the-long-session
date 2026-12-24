@@ -1,0 +1,224 @@
+// Life in the grand Kings Bend Ground: the dense instanced crowd across the club deck and upper grandstand and its
+// reactions (idle sway, tense hush, standing roar, rhythmic chant), the idle jumbo screens and LED ribbons, the
+// exhibition athletes in soccer kits on days with no match, and the seated spectator's Speak Aloud / Chant / Cheer /
+// Clap controls. Driven from ground.js, which owns the match itself.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildStadium } from '../world/stadium.js';
+import { makeAthlete } from './jerseys.js';
+import { CrowdAudio } from './crowdaudio.js';
+import { rng } from '../util.js';
+
+let G0 = null, ST = null, CA = null;
+const CROWD = { body: null, head: null, hair: null, arms: null, who: [], mode: 'idle', modeUntil: 0, energy: 0.35, hush: false };
+let EX = null;   // exhibition athletes
+const listeners = new Set();
+
+export function onCrowd(fn) { listeners.add(fn); }
+function emit(kind, data) { for (const fn of listeners) { try { fn(kind, data); } catch (e) { console.warn('crowd listener', e); } } }
+
+function crowdGeometry() {
+  const tone = (g, v) => { g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(v), 3)); return g; };
+  const cyl = (rt, rb, h, seg = 6) => new THREE.CylinderGeometry(rt, rb, h, seg);
+  const parts = [tone(cyl(0.15, 0.18, 0.5, 8).scale(1, 1, 0.72).rotateX(0.1).translate(0, 0.29, -0.05), 1)];
+  for (const sx of [-1, 1]) parts.push(
+    tone(cyl(0.075, 0.068, 0.42).rotateX(Math.PI / 2).translate(sx * 0.1, 0.04, 0.15), 0.5),
+    tone(cyl(0.06, 0.055, 0.44).translate(sx * 0.1, -0.2, 0.38), 0.5),
+    tone(new THREE.BoxGeometry(0.09, 0.06, 0.2).translate(sx * 0.1, -0.43, 0.43), 0.12));
+  // arms: shoulders at y 0.5, hanging; raised by rotating the instance about x
+  const armParts = [];
+  for (const sx of [-1, 1]) armParts.push(tone(cyl(0.05, 0.042, 0.52, 6).translate(sx * 0.21, 0.26, 0), 1));
+  const arms = mergeGeometries(armParts); arms.translate(0, 0, 0);
+  const skinG = mergeGeometries([new THREE.SphereGeometry(0.1, 8, 6).scale(0.92, 1.1, 1).translate(0, 0.73, -0.03), cyl(0.048, 0.055, 0.1).translate(0, 0.61, -0.04)]);
+  const hairG = new THREE.SphereGeometry(0.106, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(0.95, 1.05, 1.03).translate(0, 0.75, -0.045);
+  return { body: mergeGeometries(parts), arms, skinG, hairG };
+}
+
+function buildCrowd() {
+  const seats = ST.seats, r = rng('stadium-crowd'), n = seats.length;
+  const geo = crowdGeometry(), grp = ST.group;
+  const mk = (g) => { const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, vertexColors: true }), n); m.frustumCulled = false; m.castShadow = false; grp.add(m); return m; };
+  CROWD.body = mk(geo.body); CROWD.head = mk(geo.skinG); CROWD.hair = mk(geo.hairG);
+  const am = new THREE.InstancedMesh(geo.arms, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 }), n); am.frustumCulled = false; grp.add(am); CROWD.arms = am;
+  const coats = [0xe8721c, 0xe8721c, 0xd8681a, 0xf08a34, 0x1b1e26, 0x2a2d33, 0x3a3f47, 0x4a3b2e, 0x2e3a4a, 0x5a5e66, 0xd4af37, 0x7a6a55, 0x8a8f96, 0x31402f, 0xf1ece0, 0x6a1f2b];
+  const skins = [0xecc9b0, 0xe2b694, 0xd29c74, 0xbb845c, 0x9c6644, 0x7a4d32, 0x583624, 0xe8c0a2], hairs = [0x1a1410, 0x3a2a20, 0x5b3d26, 0x8a6a45, 0x6e6e6e, 0xa8a8a8, 0x2b1d14, 0xb9925e];
+  const c = new THREE.Color(); let i = 0;
+  for (const s of seats) {
+    if (r() > 0.9) continue;
+    const coat = coats[Math.floor(r() * coats.length)];
+    CROWD.who.push({ i, s, coat, phase: r() * Math.PI * 2, scarf: r() < 0.3 });
+    CROWD.body.setColorAt(i, c.set(coat)); CROWD.arms.setColorAt(i, c.set(coat));
+    CROWD.head.setColorAt(i, c.set(skins[Math.floor(r() * skins.length)])); CROWD.hair.setColorAt(i, c.set(hairs[Math.floor(r() * hairs.length)]));
+    i++;
+  }
+  for (const m of [CROWD.body, CROWD.head, CROWD.hair, CROWD.arms]) { m.count = i; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  CROWD.n = i;
+}
+
+const MX = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), SC = new THREE.Vector3(1, 1, 1), QA = new THREE.Quaternion();
+function animateCrowd(t) {
+  if (!CROWD.who.length) return;
+  if (CROWD.mode !== 'idle' && CROWD.mode !== 'hush' && t > CROWD.modeUntil) { CROWD.mode = CROWD.hush ? 'hush' : 'idle'; emit('mode', CROWD.mode); }
+  const mode = CROWD.mode;
+  for (const w of CROWD.who) {
+    const s = w.s, ph = w.phase; let dy = 0, lean = 0, armUp = 0, sway = 0, stand = 0;
+    if (mode === 'roar') { const u = Math.max(0, Math.sin(t * 9 + ph)); dy = u * 0.32; armUp = 2.75 + Math.sin(t * 11 + ph) * 0.15; }
+    else if (mode === 'cheer') { dy = Math.max(0, Math.sin(t * 6 + ph)) * 0.12; armUp = 1.2 + Math.max(0, Math.sin(t * 12 + ph)) * 1.4; }
+    else if (mode === 'clap') { armUp = 0.95; lean = Math.sin(t * 10 + ph * 0.2) * 0.04; }
+    else if (mode === 'chant') { sway = Math.sin(t * 3.4) * 0.09; armUp = 1.9 + Math.sin(t * 3.4 + 0.3) * 0.25; dy = Math.max(0, Math.sin(t * 3.4)) * 0.05; }
+    else if (mode === 'gasp') { lean = -0.12; armUp = 0.6; }
+    else if (mode === 'hush') { lean = 0.16; armUp = 0.25; }
+    else { sway = Math.sin(t * 0.9 + ph) * 0.025; armUp = 0.35 + Math.sin(t * 1.3 + ph) * 0.08; if (((t * 0.35 + ph) % 23) < 0.9) { armUp = 2.4; dy = 0.08; } }   // idle: now and then someone waves
+    void stand;
+    E.set(lean, s.yaw, sway, 'YXZ'); Q.setFromEuler(E);
+    P.set(s.x + Math.sin(s.yaw) * lean * 0.0, s.y + dy, s.z); MX.compose(P, Q, SC);
+    CROWD.body.setMatrixAt(w.i, MX); CROWD.head.setMatrixAt(w.i, MX); CROWD.hair.setMatrixAt(w.i, MX);
+    // arms: pivot at the shoulder
+    E.set(-armUp + lean, s.yaw, sway, 'YXZ'); QA.setFromEuler(E);
+    const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
+    P.set(s.x - sy * 0.0, s.y + dy + 0.5, s.z - cy * 0.0); MX.compose(P, QA, SC);
+    CROWD.arms.setMatrixAt(w.i, MX);
+  }
+  for (const m of [CROWD.body, CROWD.head, CROWD.hair, CROWD.arms]) m.instanceMatrix.needsUpdate = true;
+}
+
+// ---- reactions, from the match, the spectator controls, or the exhibition
+export function react(kind, o = {}) {
+  const t = performance.now() / 1000;
+  if (!CA && G0) CA = new CrowdAudio(G0);
+  if (kind === 'roar') { CROWD.mode = 'roar'; CROWD.modeUntil = t + (o.dur || 3.2); CA?.roar(o.k ?? 1); }
+  else if (kind === 'cheer') { CROWD.mode = 'cheer'; CROWD.modeUntil = t + (o.dur || 2.4); CA?.roar(0.7); }
+  else if (kind === 'clap') { CROWD.mode = 'clap'; CROWD.modeUntil = t + (o.dur || 2.6); CA?.applause(2.6, 1); }
+  else if (kind === 'gasp') { CROWD.mode = 'gasp'; CROWD.modeUntil = t + 1.4; CA?.gasp(o.k ?? 1); }
+  else if (kind === 'chant') { CROWD.mode = 'chant'; CROWD.modeUntil = t + (o.dur || 5.5); CA?.chant(o.name || 'Kings', o.reps || 4); callout(o.name || 'Kings'); }
+  else if (kind === 'hush') { CROWD.hush = true; if (CROWD.mode === 'idle') CROWD.mode = 'hush'; }
+  else if (kind === 'unhush') { CROWD.hush = false; if (CROWD.mode === 'hush') CROWD.mode = 'idle'; }
+  if (o.energy != null) CROWD.energy = o.energy;
+  emit(kind, o);
+}
+export const crowdMode = () => CROWD.mode;
+export const crowdCount = () => CROWD.n || 0;
+
+// ---- chant callout overlay
+let callEl = null, callT = 0;
+function callout(name) {
+  if (typeof document === 'undefined') return;
+  if (!callEl) { callEl = document.createElement('div'); callEl.id = 'stadiumchant'; Object.assign(callEl.style, { position: 'fixed', top: '16%', left: '50%', transform: 'translateX(-50%)', zIndex: 37, padding: '10px 26px', borderRadius: '12px', border: '2px solid #d4af37', background: 'rgba(20,22,28,.86)', color: '#f2a24a', font: '800 34px Georgia, serif', letterSpacing: '3px', pointerEvents: 'none', textShadow: '0 2px 0 #14161c', display: 'none' }); document.body.append(callEl); }
+  const nm = String(name).toUpperCase(); callEl.textContent = nm + '!  ' + nm + '!  ' + nm + '!'; callEl.style.display = '';
+  clearTimeout(callT); callT = setTimeout(() => { if (callEl) callEl.style.display = 'none'; }, 5200);
+}
+
+// ---- screens and ribbons when no match is on
+function drawIdle(t) {
+  if (!ST) return;
+  const scroll = (t * 90) % 4096;
+  for (const rb of ST.ribbons) {
+    const x = rb.x, W = rb.c.width, H = rb.c.height;
+    x.fillStyle = '#14161c'; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#e8721c'; x.fillRect(0, 0, W, 10); x.fillRect(0, H - 10, W, 10);
+    x.font = '800 104px Georgia, serif'; x.textBaseline = 'middle';
+    const msg = '   \u265b  NIEUW ORANJE KINGS   \u265b   KINGS BEND GROUND   \u265b   THE NATIONAL GROUND   \u265b   PONG LEAGUE   ';
+    const mw = x.measureText(msg).width;
+    for (let k = -1; k < 3; k++) { const px = k * mw - (scroll % mw); x.fillStyle = '#f0cc5a'; x.fillText(msg, px, H / 2 + 4); }
+    rb.t.needsUpdate = true;
+  }
+  for (const sc of ST.screens) {
+    const x = sc.x, W = sc.c.width, H = sc.c.height;
+    const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1b1e26'); g.addColorStop(1, '#0d0e12'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#e8721c'; x.fillRect(0, 0, W, 26); x.fillRect(0, H - 26, W, 26);
+    x.strokeStyle = '#d4af37'; x.lineWidth = 8; x.strokeRect(20, 44, W - 40, H - 88);
+    // crown
+    x.fillStyle = '#f0cc5a'; x.beginPath(); const cx = W / 2, cy = H * 0.36, s = H / 600; x.moveTo(cx - 120 * s, cy + 50 * s); x.lineTo(cx - 130 * s, cy - 70 * s); x.lineTo(cx - 60 * s, cy - 10 * s); x.lineTo(cx, cy - 100 * s); x.lineTo(cx + 60 * s, cy - 10 * s); x.lineTo(cx + 130 * s, cy - 70 * s); x.lineTo(cx + 120 * s, cy + 50 * s); x.closePath(); x.fill();
+    x.textAlign = 'center'; x.fillStyle = '#f6efe0'; x.font = '800 ' + Math.round(H * 0.15) + 'px Georgia, serif'; x.fillText('KINGS BEND GROUND', W / 2, H * 0.66);
+    x.fillStyle = '#f0cc5a'; x.font = '700 ' + Math.round(H * 0.075) + 'px Georgia, serif'; x.fillText('HOME OF THE NIEUW ORANJE KINGS', W / 2, H * 0.79);
+    sc.t.needsUpdate = true;
+  }
+}
+export function drawScreens(draw) { if (!ST) return; for (const sc of ST.screens) { draw(sc.x, sc.c.width, sc.c.height, sc); sc.t.needsUpdate = true; } }
+
+// ---- exhibition athletes on the court when no match is being played there
+function exhibition(on) {
+  const S = G0.city?.stadium; if (!S) return;
+  if (on && !EX) {
+    const L = G0.career?.s?.league, T = L?.teams || [];
+    const kings = T.find((t) => t.st === 'Nieuw Oranje') || { st: 'Nieuw Oranje', name: 'Nieuw Oranje Kings', id: 0 };
+    const opp = T.find((t) => t.st !== 'Nieuw Oranje') || { id: 2, name: 'Vlissingen Dykemen', col: '#c8302a' };
+    const pick = (t, k) => { const R = t.players || []; return R[k % Math.max(1, R.length)] || { name: k ? 'Pim Bakker' : 'Joost de Vries' }; };
+    EX = { figs: [] };
+    [[kings, 0, -1], [opp, 1, 1]].forEach(([team, k, sd]) => {
+      const pl = pick(team, k ? 2 : 1), fig = makeAthlete(team, pl, 3 + k * 5);
+      fig.group.position.set(S.cx + sd * 5.2, 0.24, S.cz + (k ? 0.6 : -0.6)); fig.group.rotation.y = sd > 0 ? -Math.PI / 2 : Math.PI / 2;
+      fig.player = pl; fig.team = team; G0.scene.add(fig.group); EX.figs.push(fig);
+    });
+  } else if (!on && EX) { for (const f of EX.figs) G0.scene.remove(f.group); EX = null; }
+}
+export const exhibitionFigs = () => EX?.figs || [];
+
+// ---- seated spectator controls
+let bar = null;
+function ui() {
+  if (bar || typeof document === 'undefined') return;
+  bar = document.createElement('div'); bar.id = 'standcrowd';
+  Object.assign(bar.style, { position: 'fixed', left: '50%', bottom: '22px', transform: 'translateX(-50%)', zIndex: 38, display: 'none', gap: '8px', padding: '8px 10px', borderRadius: '12px', border: '1px solid rgba(212,175,55,.75)', background: 'rgba(20,22,28,.88)' });
+  const mk = (label, fn, title) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title || label; Object.assign(b.style, { padding: '8px 12px', borderRadius: '9px', border: '1px solid rgba(232,114,28,.8)', background: 'rgba(232,114,28,.18)', color: '#f6efe0', font: '600 13px var(--sans,system-ui)', cursor: 'pointer' }); b.onclick = (e) => { e.stopPropagation(); fn(); }; bar.append(b); };
+  mk('\ud83c\udf99 Speak Aloud', speakAloud, 'Say something aloud to the stand');
+  mk('Chant', () => spectator('chant'), 'Start a chant: the crowd takes it up');
+  mk('Cheer', () => spectator('cheer'), 'Cheer: the crowd roars with you');
+  mk('Clap', () => spectator('clap'), 'Clap: the stand applauds');
+  document.body.append(bar);
+}
+const starName = () => { const L = G0?.career?.s?.league, k = L?.teams?.find((t) => t.st === 'Nieuw Oranje'); const p = k?.players?.find((q) => q.name === k.lineup) || k?.players?.[0]; return (p?.name || 'Kings').split(' ').pop(); };
+export function spectator(kind, text) {
+  const G = G0; if (!G) return;
+  try { G.sound?.start?.(); } catch (e) { }
+  if (kind === 'chant') { const nm = text || starName(); react('chant', { name: nm }); say(G, 'You start the chant: ' + nm.toUpperCase() + '! ' + nm.toUpperCase() + '! The stand takes it up, stamping and clapping.'); }
+  else if (kind === 'cheer') { react('cheer'); say(G, 'You cheer, and the stand roars with you.'); }
+  else if (kind === 'clap') { react('clap'); say(G, 'You clap, and the applause runs along the stand.'); }
+  else if (kind === 'speak') {
+    const t = String(text || '').trim(); if (!t) return;
+    const chant = /chant|kings|come on|let'?s go/i.test(t);
+    react(chant ? 'chant' : /boo|rubbish|foul/i.test(t) ? 'gasp' : 'cheer', { name: starName() });
+    say(G, 'You call out: \u201c' + t + '\u201d ' + (chant ? 'The chant spreads through the stand.' : 'Heads turn; the people near you answer.'));
+  }
+  for (const n of G.cast?.list || []) if (n.watching && n.seat?.ground) n.clapT = 2.5;
+}
+function say(G, t) { G.ui?.toast?.(t, '', 4200); }
+function speakAloud() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { const t = window.prompt ? window.prompt('What you say aloud to the stand:') : ''; if (t) spectator('speak', t); return; }
+  try { const rec = new SR(); rec.lang = 'en-US'; rec.interimResults = false; rec.onresult = (e) => { const t = e.results?.[0]?.[0]?.transcript; if (t) spectator('speak', t); }; rec.onerror = () => { }; rec.start(); G0.ui?.toast?.('Listening\u2026 say it to the stand.', '', 2500); } catch (e) { }
+}
+function seatedBar() {
+  ui(); if (!bar) return;
+  const G = G0, p = G.player, S = G.city?.stadium; if (!S || !p?.body?.pos) { bar.style.display = 'none'; return; }
+  const inStands = p.seat?.ground || (Math.hypot(p.body.pos.x - S.cx, p.body.pos.z - S.cz) < 26 && p.body.pos.y > 0.6);
+  const busy = document.getElementById('courton') || document.getElementById('pongtv') || document.getElementById('courtdesk');
+  bar.style.display = inStands && !busy ? 'flex' : 'none';
+}
+
+// ---- lifecycle
+export function initStadiumLife(G) {
+  if (G0 === G) return; G0 = G;
+  try { ST = buildStadium(G); } catch (e) { console.warn('stadium', e); }
+  if (!ST) return;
+  try { buildCrowd(); } catch (e) { console.warn('stadium crowd', e); }
+  CA = new CrowdAudio(G);
+  G.stadiumLife = { react, spectator, crowdMode, crowdCount, drawScreens, exhibitionFigs, audio: () => CA };
+  let last = 0, uiT = 0, scrT = 0, idle = true;
+  (G.tickers ||= []).push(() => {
+    const now = performance.now() / 1000, dt = Math.min(0.1, now - (last || now)); last = now;
+    const p = G.player?.body?.pos, S = G.city?.stadium; if (!p || !S) return;
+    const d = Math.hypot(p.x - S.cx, p.z - S.cz);
+    ST.group.visible = d < 900;
+    if (d > 420) { if (CA?.on) CA.setOn(false); exhibition(false); if (bar) bar.style.display = 'none'; return; }
+    animateCrowd(now);
+    idle = !G._groundMatchOn;
+    exhibition(idle && !(G.rallyLive));
+    if (EX) EX.figs.forEach((f, i) => f.update(now + i, 'ready'));
+    if (now - scrT > 0.12 && idle) { scrT = now; drawIdle(now); }
+    if (CA) { if (!CA.on) CA.setOn(true); CA.setEnergy(CROWD.energy * (1 - Math.min(1, Math.max(0, d - 30) / 200)), CROWD.mode === 'hush'); }
+    if (now - uiT > 0.4) { uiT = now; seatedBar(); }
+    void dt;
+  });
+}
+export const stadiumBuilt = () => !!ST;
