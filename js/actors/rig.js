@@ -168,7 +168,8 @@ export function characterGeometry(lookArr, opts = {}) {
   const D = clamp(opts.detail ?? 0, 0, 2) | 0, R = (...v) => v[D], od = (n) => Math.max(1, Math.round(n / [1, 2, 4][D]));
   // the people nearest the camera: a realistic body, face, clothes and hair on the same skeleton (see human.js). It takes
   // its joints, and the pieces worn over the body (hats, glasses, uniform dress, pins), from a mid-detail sculpted figure.
-  if (opts.real && D === 0 && HUMAN.ready && !L.child) {
+  const wantReal = opts.real ?? !opts.material;
+  if (wantReal && D === 0 && HUMAN.ready && !L.child) {
     const base = characterGeometry(lookArr, { ...opts, detail: 1, real: false, tagAcc: true });
     try {
       const hg = humanGeometry(base.L, base.J, base.sc, opts, { geo: base.geo, tags: base.tags }, { CHAR_LIGHT, characterMaterial });
@@ -1551,12 +1552,30 @@ export function buildCharacter(lookArr, opts = {}) {
   mesh.castShadow = true; mesh.receiveShadow = true;
   mesh.frustumCulled = true;
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9 * sc, 0), 1.35 * sc);
-  return { mesh, bones, skel, dims, look: L, detail: opts.detail ?? 0, real: !!geo.userData.real };
+  const out = { mesh, bones, skel, dims, look: L, detail: opts.detail ?? 0, real: !!geo.userData.real };
+  if (!out.real && !HUMAN.ready && !L.child && (opts.detail ?? 0) === 0 && (opts.real ?? !opts.material)) {
+    _pendingReal.push({ rig: out, lookArr: Array.isArray(lookArr) ? lookArr.slice() : lookArr, opts: { ...opts, real: true, detail: 0 } });
+  }
+  return out;
 }
 
 let SHARED = null;
 // a soft key from above and to one side of the viewer, as a portrait painter lights a sitter: it gives faces their
 // planes (brow, cheekbone, the side of the nose) under the flat light of big rooms. Main sets its strength.
+const _pendingReal = [];
+export function realifyPending() {
+  if (!HUMAN.ready || !_pendingReal.length) return 0;
+  let n = 0;
+  const todo = _pendingReal.splice(0, _pendingReal.length);
+  for (const item of todo) {
+    try {
+      if (item.rig && !item.rig.real && item.rig.mesh?.geometry) {
+        if (realify(item.rig, item.lookArr, item.opts)) n++;
+      }
+    } catch (e) { console.warn('people pending', e); }
+  }
+  return n;
+}
 export function realify(rig, lookArr, opts = {}) {
   if (!rig || rig.real) return false;
   const res = characterGeometry(lookArr, { ...opts, detail: 0, real: true });

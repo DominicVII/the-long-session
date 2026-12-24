@@ -714,13 +714,17 @@ export class Cast {
   // rest take them when they come close
   realReady() {
     for (const n of this.list) {
-      const g0 = n.geos?.[0]; if (!g0 || g0.userData.real) continue;
-      if (n.lvl === 0 && n.rig) { n.geos[0] = null; n.lvl = -1; this.builds = 0; n.setLevel(0); if (n.geos[0]) g0.dispose(); else { n.geos[0] = g0; n.rig.mesh.geometry = g0; n.lvl = 0; } }
-      else { g0.dispose(); n.geos[0] = null; }
+      const g0 = n.geos?.[0];
+      if (g0 && !g0.userData.real) {
+        if (n.lvl === 0 && n.rig) { n.geos[0] = null; n.lvl = -1; this.builds = 0; n.setLevel(0); if (n.geos[0]) g0.dispose(); else { n.geos[0] = g0; n.rig.mesh.geometry = g0; n.lvl = 0; } }
+        else { g0.dispose(); n.geos[0] = null; }
+      } else if (!g0 && n.rig && n.shown && n.dist < 28 && n.lvl !== 0) {
+        this.builds = 0; n.setLevel(0);
+      }
     }
   }
   built(n, l) {
-    const L = l === 0 ? this.lvl0 : this.lvl1, max = l === 0 ? 64 : 36;
+    const L = l === 0 ? this.lvl0 : this.lvl1, max = l === 0 ? 84 : 40;
     L.push(n);
     if (L.length > max) { L.sort((a, b) => (a.lvl === l) - (b.lvl === l) || b.dist - a.dist); for (let i = 0; i < L.length && L.length > max; i++) { const o = L[i]; if (o.lvl !== l) { o.dropLevel(l); L.splice(i, 1); i--; } } }
   }
@@ -807,8 +811,8 @@ export class Cast {
       // level of geometry and of animation
       // JAP-64: every NPC near or at mid range wears the same realistic figure and face as the player (detail 0); only the
       // far crowd keeps the simplified sculpted levels
-      const want = n.dist < 19 || (n.focus && n.held && n.dist < 6) ? 0 : n.dist < 34 ? 1 : 2;   // the close-up face is built when a conversation starts, under the camera's move
-      if (want !== n.lvl) { if (want < n.lvl || n.dist > (n.lvl === 1 ? 21 : 8)) n.setLevel(want); }
+      const want = n.dist < 28 || (n.focus && n.held && n.dist < 6) ? 0 : n.dist < 44 ? 1 : 2;   // the close-up face is built when a conversation starts, under the camera's move
+      if (want !== n.lvl) { if (want < n.lvl || n.dist > (n.lvl === 1 ? 30 : 10)) n.setLevel(want); }
       if (n.onScreen || n.dist < 4) {
         n.anim.lod = n.dist < 11 ? 0 : n.dist < 28 ? 1 : 2;
         n.anim.ik = n.state === 'walk' && n.dist < 11;

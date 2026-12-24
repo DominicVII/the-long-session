@@ -20,7 +20,7 @@ import { Builder, STREAM } from './world/kit.js';
 import { buildCapitol, insideCapitol } from './world/capitol.js';
 import { buildCity, inWater } from './world/city.js';
 import { buildFestive, buildTrees, buildFlags, updateFlags, updateDoors, buildBronze, buildNicheStatues, LightPool } from './world/dressing.js';
-import { buildCharacter, pinFor, CHAR_LIGHT, sexOfName } from './actors/rig.js';
+import { buildCharacter, pinFor, CHAR_LIGHT, sexOfName, realifyPending } from './actors/rig.js';
 import { Animator } from './actors/anim.js';
 import { Player } from './actors/controller.js';
 import { Cast, Nav } from './actors/npc.js';
@@ -303,7 +303,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223hq'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223hr'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -418,10 +418,11 @@ async function boot() {
   // the realistic people (assets/people, see js/actors/human.js) arrive after the world is up: then the player and
   // whoever is near are rebuilt with them; everyone else takes them on as they come close. A device already on the Low
   // tier keeps the sculpted figures and skips the download.
-  if (R.qualityName !== 'low') import('./actors/human.js').then((h) => h.loadHuman('assets/people/', G.build || '')).then((ok) => {
+  import('./actors/human.js').then((h) => h.loadHuman('assets/people/', G.build || '')).then((ok) => {
     if (!ok) return;
     try { G.restyle(G.career?.s?.look?.length ? G.career.s.look : seed.you.look); } catch (e) { console.warn('people', e); }
     try { cast.realReady(); } catch (e) { console.warn('people', e); }
+    try { realifyPending(); } catch (e) { console.warn('people', e); }
   }).catch((e) => console.warn('people', e));
   const camTarget = { pos: player.body.pos, eyeY: rig.dims.eyeY, vel: player.body.vel, sprint: false, head: player.head, facing: 0, indoor: false, autoCenter: false, car: null };
   const blocks = [car.body.pos, player.body.pos];
