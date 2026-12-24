@@ -19,6 +19,7 @@ import { statOf, powerOver } from './fiscal.js';
 import { el, clamp, rng, bus } from '../util.js';
 import { graph } from './market.js';
 import * as GEO from './geopolitics.js';
+import { SCHOOLS_BASE, mountFinance } from './school_finance.js';
 const TOWN = {}; import('./town.js').then((m) => { TOWN.view = m.townView; }).catch(() => { });
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
@@ -74,6 +75,8 @@ export function ecoOf(G) {
 }
 // the fiscal side, added to every economy (old careers included) the first time it is read
 function fiscalDefaults(E, s) {
+  // the schools' standing appropriation was carried inside the offices of state; it now has its own line and lever
+  E.schools ??= SCHOOLS_BASE; if (E.stat) E.stat.schools ??= SCHOOLS_BASE;
   if (E.fisc) return;
   E.fisc = 1; E.excise = E.excise ?? 0; E.dole = E.dole ?? 0; E.cover = E.cover || 'bonds';
   E.debt = E.debt || 0; E.yield = E.yield || 0.035; E.interest = 0; E.mintGap = 0;
@@ -203,7 +206,7 @@ function settle(G, E, r, first) {
   E.yield = first ? yT : E.yield + (yT - E.yield) * 0.12; E.ratio = ratio;
   E.interest = (E.debt || 0) * E.yield / 365;
   E.shut = ratio > 0.9 || E.yield > 0.14;   // no one will lend: what cannot be borrowed is minted
-  E.spendBy = { offices: 120, works: E.works, relief: E.relief, dole, army: E.army, aid: E.breadAid * 600, subsidy: E.lever.subsidy ? 60 : 0, interest: E.interest };
+  E.spendBy = { offices: 120 - SCHOOLS_BASE, schools: E.schools ?? SCHOOLS_BASE, works: E.works, relief: E.relief, dole, army: E.army, aid: E.breadAid * 600, subsidy: E.lever.subsidy ? 60 : 0, interest: E.interest };
   E.spend = Object.values(E.spendBy).reduce((a, b) => a + b, 0);
   if (!first) {
     s.money = s.money || {}; let cash = (s.money.treasury || 0) + E.rev - E.spend;
@@ -302,6 +305,7 @@ export const LEVERS = {
   army: { t: 'The army, a day', lo: 20, hi: 400, step: 20, show: fmt, what: 'Keeps the frontier. Feeds the ordnance works. Every guilder of it is a guilder not spent at home.' },
   excise: { t: 'Excise on goods (spirits, sugar, tobacco)', lo: 0, hi: 0.2, step: 0.02, show: (v) => Math.round(v * 100) + '%', what: 'Raised from what Main Street buys. Dearer goods within a fortnight, and fewer of them sold; it weighs most where wages are low.' },
   dole: { t: 'Out-of-work pay, a day per thousand idle', lo: 0, hi: 1.5, step: 0.25, show: (v) => '\u0192' + v.toFixed(2), what: 'Paid to whoever has lost their work, so it grows by itself in a slump and shrinks when work returns. It holds up Main Street when the trades let people go.' },
+  schools: { t: 'Schools and universities, a day', lo: 10, hi: 120, step: 5, show: fmt, what: 'The common schools, the colleges, the medical college and the academies. More lowers public tuition and widens grants; less raises what students and families pay.' },
   breadAid: { t: 'Bread held at the ration price', lo: 0, hi: 0.5, step: 0.05, show: (v) => Math.round(v * 100) + '% off', what: 'Cheaper bread at once; it costs the treasury six hundred a day for every hundred percent.' },
 };
 
@@ -345,7 +349,7 @@ export function economyView(G, b, redraw) {
     row('Prices, over the last month', ((E.inflM || 0) >= 0 ? '+' : '') + ((E.inflM || 0) * 100).toFixed(1) + '%', null),
     row('A deficit is met by', E.cover === 'mint' ? 'the mint (no debt; prices rise)' : 'bonds (debt and interest)', null));
   b.append(head('In, a day'), row('Income tax' + (E.tax > 0.18 ? ` (${Math.round((1 - (1 - Math.max(0, E.tax - 0.18) * 1.6)) * 100)}% hidden from the collector)` : ''), fmt(RB.tax || 0), null), row('Tariffs at the docks', fmt(RB.tariff || 0), null), row('Excise', fmt(RB.excise || 0), null), row('Trade duties', fmt(RB.duties || 0), null), row('All in', fmt(E.rev), null));
-  b.append(head('Out, a day'), row('The offices of state', fmt(SB.offices || 0), null), row('Public works', fmt(SB.works || 0), null), row('Relief', fmt(SB.relief || 0), null), row(`Out-of-work pay (${Math.round(E.unemp * LABOUR)}k idle)`, fmt(SB.dole || 0), null), row('The army', fmt(SB.army || 0), null), row('Bread aid', fmt(SB.aid || 0), null), row('Subsidy', fmt(SB.subsidy || 0), null), row('Interest on the bonds', fmt(SB.interest || 0), null), row('All out', fmt(E.spend), null),
+  b.append(head('Out, a day'), row('The offices of state', fmt(SB.offices || 0), null), SB.schools != null ? row('Schools and universities', fmt(SB.schools), null) : '', row('Public works', fmt(SB.works || 0), null), row('Relief', fmt(SB.relief || 0), null), row(`Out-of-work pay (${Math.round(E.unemp * LABOUR)}k idle)`, fmt(SB.dole || 0), null), row('The army', fmt(SB.army || 0), null), row('Bread aid', fmt(SB.aid || 0), null), row('Subsidy', fmt(SB.subsidy || 0), null), row('Interest on the bonds', fmt(SB.interest || 0), null), row('All out', fmt(E.spend), null),
     row('Each day', fmt(E.rev - E.spend), E.rev - E.spend));
   if (H.length > 2) { const gbox = el('div', { style: { margin: '8px 0' } }); b.append(head('The last weeks, day by day'), gbox);
     const d0 = H[0].d, d1 = H[H.length - 1].d, G4 = (v) => (v < 0 ? '\u2212\u0192' : '\u0192') + Math.abs(Math.round(v)).toLocaleString('en-US');
@@ -441,6 +445,7 @@ export function economyView(G, b, redraw) {
       ...['farm', 'coal', 'ship', 'fish', 'mill'].map((k) => el('button', { class: 'btn small' + (E.lever.subsidy === k ? ' primary' : ''), onclick: () => { E.lever.subsidy = E.lever.subsidy === k ? null : k; E.why.unshift({ d: s.day, t: E.lever.subsidy ? `A subsidy for ${SECTORS[k].word}, sixty a day.` : 'The subsidy is withdrawn.' }); redraw(); } }, (E.lever.subsidy === k ? 'Withdraw: ' : 'Subsidise ') + SECTORS[k].word))));
   }
   { const jb = el('div', { 'data-jobs-host': '1' }); b.append(jb); import('./jobmerit.js').then((m) => { try { jb.replaceChildren(...m.jobsBlock(G)); } catch (e) { console.warn('jobmerit', e); } }); }
+  { const sf = el('div', { 'data-schoolfin-host': '1' }); b.append(sf); mountFinance(G, sf); }
   { const ib = el('div', { 'data-inst-host': '1' }); b.append(ib); import('./institutions.js').then((m) => { try { ib.replaceChildren(...m.institutionsBlock(G, () => redraw())); } catch (e) { console.warn('institutions', e); } }); }
 }
 
