@@ -38,7 +38,7 @@ export function judicialRobeLook(look, chief, sen = 1) {
 export function unpackLook(a) {
   if (!a) a = [];
 // women wear women's dress (blouse and skirt), men wear men's (a suit); never mixed
-  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: ((a[29] >= 1 && a[29] <= 4) || a[29] === 7 || a[29] === 8 || a[29] === 10) ? 'suit_tie' : a[29] === 9 ? 'shirt_sleeves' : a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null, uniform: a[29] || 0, instPin: a[30] || 0, eggs: !!a[31], ribbons: Array.isArray(a[32]) && a[32].length ? a[32] : null, svc: a[33] | 0, robeSen: a[34] | 0, bare: !!a[35], record: !!a[36] };
+  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: false /* JAP-74: everyone is clean-shaven */, wear: ((a[29] >= 1 && a[29] <= 4) || a[29] === 7 || a[29] === 8 || a[29] === 10) ? 'suit_tie' : a[29] === 9 ? 'shirt_sleeves' : a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null, uniform: a[29] || 0, instPin: a[30] || 0, eggs: !!a[31], ribbons: Array.isArray(a[32]) && a[32].length ? a[32] : null, svc: a[33] | 0, robeSen: a[34] | 0, bare: !!a[35], record: !!a[36] };
 }
 
 // A name and a body that agree. The world's first names, by whom they usually belong to; a name in neither list
@@ -61,7 +61,7 @@ export function randomLook(seed, opts = {}) {
   const suits = [0x1d2330, 0x2a2d33, 0x3a3f47, 0x21262e, 0x4a3b2e, 0x2e3a4a, 0x17191d, 0x5a5e66, 0x6b5a48, 0x2f2a3a];
   const hairs = [0x1a1410, 0x3a2a20, 0x5b3d26, 0x8a6a45, 0xb9925e, 0x2b1d14, 0x6e6e6e, 0xa8a8a8, 0x7a3b1e];
   const fem = opts.fem ?? r() < 0.45;
-  return [r.pick(skins), opts.suit ?? r.pick(suits), r.pick([0xf2f2ee, 0xe8eef6, 0xf4efe3, 0xdfe7ef]), r.pick(hairs), fem ? 1.58 + r() * 0.16 : 1.68 + r() * 0.2, 0.9 + r() * 0.22, fem ? 1 : 0, r.int(0, 6), r() < 0.25 ? 1 : 0, r.pick([0x4a3a2a, 0x3d5a7a, 0x5a6a3a, 0x2a1a10]), !fem && r() < 0.25 ? 1 : 0, fem ? 3 : r.int(0, 2), 0.94 + r() * 0.12, 0.92 + r() * 0.14, 0.95 + r() * 0.1, 0.92 + r() * 0.16, 0.92 + r() * 0.16, 0.95 + r() * 0.1, r()];
+  return [r.pick(skins), opts.suit ?? r.pick(suits), r.pick([0xf2f2ee, 0xe8eef6, 0xf4efe3, 0xdfe7ef]), r.pick(hairs), fem ? 1.58 + r() * 0.16 : 1.68 + r() * 0.2, 0.9 + r() * 0.22, fem ? 1 : 0, r.int(0, 6), r() < 0.25 ? 1 : 0, r.pick([0x4a3a2a, 0x3d5a7a, 0x5a6a3a, 0x2a1a10]), 0 /* JAP-74 */, fem ? 3 : r.int(0, 2), 0.94 + r() * 0.12, 0.92 + r() * 0.14, 0.95 + r() * 0.1, 0.92 + r() * 0.16, 0.92 + r() * 0.16, 0.95 + r() * 0.1, r()];
 }
 
 class Mesher {
@@ -669,7 +669,8 @@ export function characterGeometry(lookArr, opts = {}) {
         if (dz > 0.2) {
           const bl = gs(ax - 0.045, 0.02) * gs(y - (yE - 0.03), 0.018) * 0.7 + gs(ax, 0.008) * gs(y - (yE - 0.04), 0.008) * 0.5;
           if (bl > 0.02) col = mixC(col, blush, Math.min(1, bl));
-          if (male && !L.beard && L.age > 0.12) { const st = smooth(yM + 0.012, yM - 0.012, y) * smooth(0.9, 0.3, Math.abs(dx)) + gs(y - (yM + 0.012), 0.006) * smooth(0.022, 0.01, ax) * 0.25; if (st > 0.05) col = mixC(col, stub, Math.min(1, st) * 0.4); }
+          // JAP-74: no stubble shadow on clean-shaven men
+          if (false) { const st = smooth(yM + 0.012, yM - 0.012, y) * smooth(0.9, 0.3, Math.abs(dx)) + gs(y - (yM + 0.012), 0.006) * smooth(0.022, 0.01, ax) * 0.25; if (st > 0.05) col = mixC(col, stub, Math.min(1, st) * 0.4); }
           const lipU = gs(y - (yM + 0.0045), 0.0042) * smooth(0.021, 0.014, ax), lipD = gs(y - (yM - 0.0058), 0.005) * smooth(0.019, 0.012, ax);
           if (lipU + lipD > 0.05) col = mixC(col, lip, Math.min(1, (lipU + lipD) * 1.2));
           if (mouthRow && ax < 0.02) col = mixC(col, mouth, smooth(0.02, 0.011, ax) * 0.88);

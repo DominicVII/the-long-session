@@ -308,12 +308,9 @@ function skinMat(name) {
     const m = baseMat({ map: tex(name), roughness: 0.52 }, 'skin', `
 vec3 rt = texture2D(map, vMapUv).rgb; rt = rt * rt * 2.0;
 vec3 col = vColor * rt;
-// beard: strands drawn fine across the mask, in the colour of the hair; every grown man has a faint shadow there
-float bm = texture2D(uBeard, vMapUv).r;
-float h1 = fract(sin(dot(floor(vMapUv * vec2(1800.0, 640.0)), vec2(12.9898, 78.233))) * 43758.5453);
-col *= mix(vec3(1.0), vec3(0.84, 0.83, 0.87), bm * vBeard.y * (1.0 - vMix));
-float cover = bm * vBeard.x * (0.55 + 0.45 * h1);
-col = mix(col, vTint2 * (0.7 + 0.5 * h1), clamp(cover, 0.0, 1.0));
+// JAP-74: beards and the faint beard shadow are off for everyone: the harsh blocky noise (floor(vMapUv * 1800 x 640))
+// and the grey-blue shadow it drew on the jaw are no longer applied, so every face keeps its clean skin tone.
+float bm = texture2D(uBeard, vMapUv).r * 0.0 + vBeard.x * 0.0 + vBeard.y * 0.0;
 // socks: knitted cloth in the second colour (the legs carry no beard)
 float wv = 0.9 + 0.1 * fract(sin(dot(floor(vMapUv * vec2(700.0, 1800.0)), vec2(31.7, 17.3))) * 917.1);
 col = mix(col, vTint2 * wv * mix(1.0, rt.g, 0.5), vMix);
@@ -577,7 +574,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   const skinName = MAN.skins[`${people}_${par.sex}_${age}`] || MAN.skins[`caucasian_${par.sex}_${age}`] || MAN.skins[`caucasian_${par.sex}_middleage`];
   {
     const st = ni, base = nv, bUV = CORE.bodyUV, WI = CORE.WI, WW = CORE.WW;
-    const bx = L.beard ? 1 : 0, by = !L.fem && !L.child ? 1 : 0, sock = dress.socks, sockTop = dress.sockTop ?? 0.405;
+    const bx = 0, by = 0 /* JAP-74: clean-shaven, no beard and no shadow on anyone */, sock = dress.socks, sockTop = dress.sockTop ?? 0.405;
     for (let i = 0; i < bV.length; i++, nv++) {
       const v = bV[i], o = v * 3, q = nv * 3, q4 = nv * 4;
       B.P[q] = bodyPos[o]; B.P[q + 1] = bodyPos[o + 1]; B.P[q + 2] = bodyPos[o + 2];
