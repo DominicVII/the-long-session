@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { buildCharacter, randomLook } from '../actors/rig.js';
 import { Animator } from '../actors/anim.js';
 import { clamp } from '../util.js';
-import { UNIFORMS, PINS, playerService, playerAlumni, uniformsFor, isHeadChar } from '../game/regalia.js';
+import { UNIFORMS, PINS, playerService, playerAlumni, setPlayerAlmaMater, uniformsFor, isHeadChar } from '../game/regalia.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 export const SKINS = [0xf3d9c5, 0xe9c3a3, 0xd9a47c, 0xc08a62, 0xa06a46, 0x7b4f33, 0x5a3825, 0xf0cdb0];
@@ -219,11 +219,16 @@ export function openDresser(G, shop = 'home') {
         } else g4.append(H('p', 'note', 'Dress uniform is for those who served.'));
         R.append(g4);
         const al = playerAlumni(G);
-        const g5 = H('div', 'grp'); g5.append(H('b', null, 'Lapel pins'));
-        if (al.length) {
-          g5.append(opts('Pin', [[0, 'No pin']].concat(PINS.filter((q) => al.includes(q.k)).map((q) => [q.k, q.name])), v[30] || 0, (x) => set(30, x)));
-          g5.append(H('p', 'note', 'A gilt-rimmed enamel pin of your institution, on the left lapel.'));
-        } else g5.append(H('p', 'note', 'An institution\u2019s pin is for its graduates.'));
+        const g5 = H('div', 'grp'); g5.append(H('b', null, 'Alma mater & lapel pins'));
+        const curAlma = s.almaMater || al[0] || 2;
+        g5.append(opts('Alma mater', [[2, 'Naval Academy'], [1, 'Military College'], [3, 'Esopus University']], curAlma, (x) => {
+          s.almaChosen = true;
+          setPlayerAlmaMater(G, x);
+          set(30, x);
+        }));
+        const alNow = playerAlumni(G);
+        g5.append(opts('Pin', [[0, 'No pin']].concat(PINS.filter((q) => alNow.includes(q.k)).map((q) => [q.k, q.name])), v[30] || 0, (x) => { s.almaChosen = true; set(30, x); }));
+        g5.append(H('p', 'note', 'Choose the college or academy you graduated from; its gilt-rimmed enamel pin sits on your left lapel.'));
         R.append(g5);
       }
       R.append(H('div', 'bill', it.length ? it.map((x) => `${x[0]}: ${fmt(x[1])}`).join(' \u00b7 ') + ` \u00b7 Total ${fmt(tot)}` : 'Nothing to pay.'));

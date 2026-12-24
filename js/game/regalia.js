@@ -68,20 +68,33 @@ export function npcService(n) {
 // the institutions a character graduated from: pins they may wear
 export function playerAlumni(G) {
   const s = G?.career?.s; if (!s) return [];
-  if (Array.isArray(s.alumni) && s.alumni.length) return s.alumni.slice();
-  const out = new Set();
+  const svc = playerService(G);
+  const out = new Set(Array.isArray(s.alumni) ? s.alumni : []);
+  if (s.almaMater) out.add(s.almaMater);
   const c = s.college;
-  // time spent in the Military College's lecture theatre, its course, its bursary scholars: the College counts you among its own
   if (c && (c.sat || c.lessons?.length || c.course?.runs || c.scholar)) out.add(1);
   const N = c?.naval || s.naval;
   if (N && (N.sat || N.scholar || N.lessons?.length)) out.add(2);
+  if (svc.veteran && svc.branch === 'navy') out.add(2);
+  if (svc.veteran && svc.branch === 'army') out.add(1);
   const text = [G.seed?.you?.bg, s.bio].filter(Boolean).join(' ');
   if (/naval academy/i.test(text)) out.add(2);
   if (/military college/i.test(text)) out.add(1);
   if (/universit|college of|law school/i.test(text)) out.add(3);
   if (!out.size) out.add(3);
+  if (!s.almaMater) {
+    s.almaMater = (svc.veteran && svc.branch === 'navy') ? 2 : (out.has(2) ? 2 : out.has(1) ? 1 : 3);
+  }
   s.alumni = [...out];
   return s.alumni;
+}
+export function setPlayerAlmaMater(G, k) {
+  const s = G?.career?.s; if (!s || ![1, 2, 3].includes(k)) return;
+  s.almaMater = k;
+  const al = new Set(playerAlumni(G));
+  al.add(k);
+  s.alumni = [...al];
+  return k;
 }
 export function npcAlumni(n) {
   const p = n?.p || {}, t = [p.bg, p.role, n?.title, n?.id].filter(Boolean).join(' ');
@@ -162,7 +175,8 @@ function rebuild(p) {
 // start the module: the player's record, and the crowd's ceremonial dress checked as the day goes on
 export function startRegalia(G) {
   try { playerService(G); playerAlumni(G); } catch (e) { console.warn('regalia', e); }
-  G.regalia = { service: () => playerService(G), alumni: () => playerAlumni(G), uniforms: UNIFORMS, pins: PINS, dressCrowd: () => dressCrowd(G), formal: () => formalOccasion(G) };
+  { const s = G?.career?.s; const svc = playerService(G); playerAlumni(G); if (s && svc.veteran && svc.branch === 'navy' && !s.almaChosen && Array.isArray(s.look) && (!s.look[30] || s.look[30] === 1)) { s.almaMater = 2; s.look[30] = 2; } }
+  G.regalia = { service: () => playerService(G), alumni: () => playerAlumni(G), setAlmaMater: (k) => setPlayerAlmaMater(G, k), uniforms: UNIFORMS, pins: PINS, dressCrowd: () => dressCrowd(G), formal: () => formalOccasion(G) };
   let last = 0;
   const tick = () => { const now = performance.now(); if (now - last > 4000) { last = now; try { dressCrowd(G); } catch (e) { } } requestAnimationFrame(tick); };
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(tick);
