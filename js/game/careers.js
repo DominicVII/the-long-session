@@ -274,7 +274,7 @@ export async function hearing(G) {
   await say(chair, `The committee will come to order. We take testimony on the ${b.title}. ${wit.name}, you are recognised.`);
   await say(wit, `${b.why || 'Thank you, members.'} ${(b.clauses || [])[0] ? 'The first clause, ' + b.clauses[0] + ', is the heart of it.' : ''}`);
   const Q = [
-    ['What does it cost, and who pays?', () => `About ${b.cost ?? 'what the department says'}. ${b.stakes === 'landmark' ? 'It is not small. The counties pay first.' : 'The treasury can bear it.'}`, 0.02, 0.5],
+    ['What does it cost, and who pays?', () => `About ${typeof b.cost === 'number' ? '\u0192' + Math.abs(Math.round(b.cost)).toLocaleString('en-US') + (b.cost < 0 ? ' a year raised' : '') : (b.cost ?? 'what the department says')}. ${b.stakes === 'landmark' ? 'It is not small. The counties pay first.' : 'The treasury can bear it.'}`, 0.02, 0.5],
     ['What does it do for my district?', () => `For ${s.officeState}? ${fit(seed.you.party, b.pos || {}) > 0 ? 'More than most.' : 'Less than you would like, honestly.'}`, 0.0, 1],
     ['Isn\u2019t the third clause a giveaway?', () => `${(b.clauses || [])[2] ? 'The third clause, ' + b.clauses[2] + ', ' : 'That clause '}was written by people who wanted it, yes. Not by me.`, -0.03, 1.2],
     ['Who asked for this bill?', () => `${b.sponsor || 'Its sponsor'} did, member. ${b.town ? 'For ' + b.town + '.' : ''}`, 0.01, 0.3],

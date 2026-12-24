@@ -12,6 +12,7 @@ import { marketView, graph } from './market.js';
 import { campaignBlock } from './careers.js';
 import { buildStand } from './stance.js';
 import { billFold } from './billtext.js';
+import * as AMD from './amend.js';
 import * as PS from './psyche.js';
 
 const Y = 3;
@@ -82,7 +83,8 @@ function actSheet(G, a) {
   return G.ui.sheet((doc, done) => {
     doc.append(kick('Enrolled act · for the signature of the President'), h2(a.title));
     doc.append(p(`Passed the House ${a.house[0]} to ${a.house[1]}, the Senate ${a.senate[0]} to ${a.senate[1]}.${a.sponsor ? ' Carried by ' + a.sponsor + '.' : ''}`));
-    const ol = el('ol'); for (const c of a.clauses || []) ol.append(el('li', null, c)); doc.append(ol);
+    doc.append(AMD.changeBlock(a, { title: 'What changed on its way to you', you: you.name }));
+    const ol = el('ol'); for (const c of a.clauses || []) ol.append(el('li', AMD.isAmendClause(c) ? { style: { fontStyle: 'italic' } } : null, AMD.isAmendClause(c) ? AMD.clauseText(c) + ' (added by amendment)' : c)); doc.append(ol);
     doc.append(billFold(G, a, { label: 'Read the enrolled act in full, as written' }));
     if (a.note) doc.append(p(a.note, { fontSize: '14px', fontStyle: 'italic', opacity: '0.8' }));
     if (G.seed.exec?.note) doc.append(p(`In your own hand, in the margin of the last one: “${G.seed.exec.note}.”`, { fontSize: '14px', opacity: '0.75' }));
@@ -673,8 +675,8 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
     floor(b) {
       const cnt = C.house.count(), H = C.house;
       b.append(head('Before the House'), el('p', { class: 'note' }, `The ${s.bill.title} is ${stageText(s)}.`), billBlock(s.bill, true));
-      if (s.senateBill) b.append(head('In the Senate'), el('p', { class: 'note' }, `The ${s.senateBill.title} passed the House ${s.senateBill.house[0]} to ${s.senateBill.house[1]}. The Senate votes on day ${s.senateBill.voteDay}.`));
-      if ((s.bill.amended || []).length) { b.append(head('Amendments you have filed')); for (const a of s.bill.amended) b.append(item(`Day ${a.d} · ${a.at}`, null, a.t)); }
+      if (s.senateBill) b.append(head('In the Senate'), el('p', { class: 'note' }, `The ${s.senateBill.title} passed the House ${s.senateBill.house[0]} to ${s.senateBill.house[1]}. The Senate votes on day ${s.senateBill.voteDay}. ${AMD.changedNote(s.senateBill)}`));
+      if ((s.bill.amended || []).length || (s.bill.clauses || []).some(AMD.isAmendClause)) { b.append(head('Amendments')); b.append(AMD.changeBlock(s.bill, { title: 'What has changed since it was introduced', you: seed.you.name })); }
       b.append(head(`What you can do · influence ${Math.round(s.influence)} · standing ${Math.round(s.standing)}`));
       if (G._pcMsg) { b.append(el('p', { class: 'note', 'aria-live': 'polite', style: { color: 'var(--gold2)' } }, G._pcMsg)); G._pcMsg = ''; }
       { const box = el('div', { class: 'item', style: { border: '1px solid rgba(214,178,94,.35)', borderRadius: '10px', padding: '10px' } }); b.append(head('Where you stand')); b.append(box);
@@ -695,7 +697,9 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
             H.seats.forEach((st, i) => { const d = (fit(st.party, np) - fit(st.party, s.bill.pos)) * 0.8; if (d) H.push(i, d); });
             s.influence -= 9; C.nudge('standing', -3, 0, 100); spendT(55);
             const after = H.count(), line = `Filed at the clerk\u2019s table: on ${AXIS[k][0]}, ${AXIS[k][dir]}. The count went from ${before.aye}\u2013${before.no} to ${after.aye}\u2013${after.no}, ${after.und} undecided.`;
-            (s.bill.amended = s.bill.amended || []).push({ d: s.day, at: C.time(), t: line }); C.note(`Filed a floor amendment on the ${s.bill.title}.`); C.log(line, 'vote'); bus.emit('whip');
+            AMD.enter(C, s.bill, { t: `${AXIS[k][dir]}, from ${cur} to ${np[k]}`, by: seed.you.name, party: seed.you.party, mine: true, axis: k, from: cur, to: np[k], stage: 'floor', note: line });
+            s.bill.pos = np;   // the bill itself moves: the next amendment starts from where this one left it
+            C.note(`Filed a floor amendment on the ${s.bill.title}.`); C.log(line, 'vote'); bus.emit('whip');
             return line;
           });
         });
@@ -763,8 +767,9 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
     },
     bills(b) {
       b.append(head('Before the House'), el('p', { class: 'note' }, `The ${s.bill.title} is ${stageText(s)}.`), billBlock(s.bill, true));
-      if (s.senateBill) b.append(head('In the Senate'), el('p', { class: 'note' }, `The ${s.senateBill.title} passed the House ${s.senateBill.house[0]} to ${s.senateBill.house[1]}. The Senate votes on day ${s.senateBill.voteDay}.`));
-      if (s.desk.length) { b.append(head('On your desk, passed by both chambers')); for (const a of s.desk) b.append(item(a.house ? `House ${a.house[0]}–${a.house[1]}${a.senate ? ' · Senate ' + a.senate[0] + '–' + a.senate[1] : ''}` : null, a.title, a.clauses?.length ? el('ol', { style: { margin: '6px 0', paddingLeft: '20px' } }, ...a.clauses.map((c) => el('li', null, c))) : null, a.note || null)); }
+      if ((s.bill.amended || []).length || (s.bill.clauses || []).some(AMD.isAmendClause)) b.append(AMD.changeBlock(s.bill, { title: 'What has changed since it was introduced', you: seed.you.name }));
+      if (s.senateBill) b.append(head('In the Senate'), el('p', { class: 'note' }, `The ${s.senateBill.title} passed the House ${s.senateBill.house[0]} to ${s.senateBill.house[1]}. The Senate votes on day ${s.senateBill.voteDay}. ${AMD.changedNote(s.senateBill)}`));
+      if (s.desk.length) { b.append(head('On your desk, passed by both chambers')); for (const a of s.desk) b.append(item(a.house ? `House ${a.house[0]}–${a.house[1]}${a.senate ? ' · Senate ' + a.senate[0] + '–' + a.senate[1] : ''}` : null, a.title, a.clauses?.length ? el('ol', { style: { margin: '6px 0', paddingLeft: '20px' } }, ...a.clauses.map((c) => el('li', null, AMD.isAmendClause(c) ? AMD.clauseText(c) + ' (added by amendment)' : c))) : null, [AMD.changedNote(a), a.note].filter(Boolean).join(' '))); }
       if (s.hopper.length) { b.append(head('Coming to the floor')); s.hopper.forEach((h, i) => { const x = billBlock(h, false); x.prepend(el('div', { class: 'm' }, i === 0 ? 'Next, when the House is done with this one' : `After that (${i + 1})`)); b.append(x); }); }
     },
     polls(b) {

@@ -12,6 +12,7 @@ import * as SC from './scenes.js';
 import * as CA from './careers.js';
 import { engineRoom } from './engine.js';
 import * as HH from './household.js';
+import * as AMD from './amend.js';
 
 const Y = 3;
 // the day's weather is fixed by the day: the barometer in the hall can read tomorrow's
@@ -257,7 +258,7 @@ export class Director {
     }
     if (r && r.passed && r.senate?.passed && r.sDone && !r.desked && m >= (r.at ?? vt) + 90) {
       r.desked = 1;
-      s.desk.push({ id: s.bill.id, title: s.bill.title, party: s.bill.party, sponsor: s.bill.sponsor, house: [r.aye, r.no], senate: [r.senate.aye, r.senate.no], clauses: s.bill.clauses || [], note: s.bill.why || '' });
+      s.desk.push({ id: s.bill.id, title: s.bill.title, party: s.bill.party, sponsor: s.bill.sponsor, house: [r.aye, r.no], senate: [r.senate.aye, r.senate.no], clauses: s.bill.clauses || [], note: s.bill.why || '', ...AMD.carry(s.bill) });
       const g = C.goal('desk'); if (g) { g.done = false; g.t = 'Sign or veto the acts on your desk'; } else s.goals.unshift({ key: 'desk', t: `Sign or veto the ${s.bill.title}`, room: 'exec', done: false });
       ui.toast(`The ${s.bill.title} is on your desk.`, 'gold'); bus.emit('goal');
     }
@@ -321,7 +322,7 @@ export class Director {
       else { C.nudge('approval', -2, 0, 100); if (sp != null) C.bumpRel(sp, -4); const g = C.goal('vote'); if (g) g.failed = true; }
       C.log(`The House ${res.passed ? 'passed' : 'rejected'} the ${s.bill.title}, ${res.aye} to ${res.no}.`, 'vote');
       C.note(`Roll call on the ${s.bill.title}: ${res.aye} aye, ${res.no} no. ${res.passed ? 'Carried.' : 'Lost.'}`);
-      C.wire(res.passed ? `The House carries the ${s.bill.title}, ${res.aye} to ${res.no}` : `The ${s.bill.title} falls in the House, ${res.aye} to ${res.no}`, 'The Republic Record');
+      C.wire(res.passed ? `The House carries the ${s.bill.title}${AMD.takenCount(s.bill) ? ', as amended' : ''}, ${res.aye} to ${res.no}` : `The ${s.bill.title} falls in the House, ${res.aye} to ${res.no}`, 'The Republic Record');
       this.rolling = null; this.drawBoard(); bus.emit('goal');
     };
     if (!watch) {

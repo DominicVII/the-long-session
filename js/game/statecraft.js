@@ -8,6 +8,7 @@
 import { bus, rng, clamp, lastName, fmtTime } from '../util.js';
 import { fit } from './state.js';
 import { argsOf, caseFor } from './lawbook.js';
+import * as AMD from './amend.js';
 
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 const sideOf = (pos, party) => fit(party || 'IND', pos || {}) >= 0 ? 'y' : 'n';
@@ -78,7 +79,7 @@ function plan(G, S, h, force) {
   // the Speaker settles the Senate's calendar with the Majority Leader
   if (free(G, O.speaker) && free(G, O.majL) && (s.senateBill && !s.senateBill.done || open && b.stage !== 'committee')) add(2, () => conferenceErrand(G, O.speaker, O.majL, b));
   // the minority comes to the Speaker with an amendment
-  if (open && free(G, O.minL) && free(G, O.speaker) && b.args?.ask?.length && !(b.amended || []).includes(s.day)) add(1.8 + (Math.abs(c.aye - c.need) < 5 ? 2 : 0), () => amendErrand(G, O.minL, O.speaker, b));
+  if (open && free(G, O.minL) && free(G, O.speaker) && AMD.untried(s.bill, b.args?.ask).length && !AMD.takenUpOn(s.bill, s.day)) add(1.8 + (Math.abs(c.aye - c.need) < 5 ? 2 : 0), () => amendErrand(G, O.minL, O.speaker, b));
   // lobbyists find members whose states have a stake
   if (open) for (const L of O.lobby.filter((n) => free(G, n))) {
     const ok = ORG_OF.find(([re]) => re.test(L.p.role || '')); if (!ok) continue;
@@ -213,22 +214,27 @@ function conferenceErrand(G, Sp, M, b) {
     } };
 }
 function amendErrand(G, ML, Sp, b) {
-  const C = G.career, H = C.house, s = C.s, r = Math.random, ask = pick(r, b.args.ask), c = H.count(), tight = c.aye < c.need + 3;
+  const C = G.career, H = C.house, s = C.s, r = Math.random, fresh = AMD.untried(s.bill, b.args.ask), ask = pick(r, fresh.length ? fresh : b.args.ask), c = H.count(), tight = c.aye < c.need + 3;
   const minParty = ML.p.party;
   return { k: 'amend', a: ML, b: Sp, now: `The Minority Leader, ${ML.p.name}, is going to the Speaker with an amendment to the ${b.title}.`,
     lines: [['a', `Speaker ${lastName(Sp.p.name)}. My side will offer an amendment to the ${b.title}: ${ask}. Take it, and some of us can vote for the thing.`],
       ['b', tight ? `You know the count as well as I do.` : `I have the votes. Why would I take anything?`],
       ['a', tight ? `Because I know the count as well as you do.` : `Because you will need us on the next one, and I have a long memory.`], ['b', '…']],
     outcome() {
-      const take = tight ? r() < 0.75 : r() < 0.25; const bill = s.bill;
+      // the bill it was offered on: if the House has moved on to another, the offer lapses
+      const bill = s.bill && (s.bill === b || (b.id != null && s.bill.id === b.id)) ? s.bill : null;
+      if (!bill) { this.lines[3][1] = 'That bill is gone from the floor. Bring it to me on the next one.'; return `The minority's amendment to the ${b.title} came too late: the House had moved on.`; }
+      const take = tight ? r() < 0.75 : r() < 0.25;
+      // entered in the bill's own record: the words, the mover, the Speaker who took or refused it, the day
+      const rec = { t: ask, by: ML.p.name, party: minParty, via: `Speaker ${lastName(Sp.p.name)}`, clause: `as amended: ${ask}` };
       if (take) {
-        bill.clauses = [...(bill.clauses || []), `as amended: ${ask}`]; (bill.amended ||= []).push(s.day);
+        AMD.enter(C, bill, { ...rec, status: 'adopted' });
         const moved = H.swing(3, { party: minParty, d: 0.14 });
         this.lines[3][1] = `Then put it in. In writing, by four o'clock, and if your people do not vote aye I will strip it out again.`;
         C.wire(`Speaker accepts minority amendment to the ${bill.title}: ${ask}`, 'The Republic Record');
         return `The Speaker accepted the minority's amendment to the ${bill.title} (${ask}); ${moved} of their members came over.`;
       }
-      (bill.amended ||= []).push(s.day);
+      AMD.enter(C, bill, { ...rec, status: 'refused' });
       H.seats.forEach((st, i) => { if (st.party === minParty && H.vote(i) === 'u') H.push(i, -0.04); });
       this.lines[3][1] = 'No. Offer it on the floor if you like, and lose it on the floor.';
       return `The Speaker refused the minority's amendment to the ${bill.title}; their undecided hardened against it.`;
