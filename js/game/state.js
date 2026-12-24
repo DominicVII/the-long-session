@@ -5,6 +5,7 @@ import { fixSeats } from './party.js';
 import { rng, clamp, hashStr, fmtTime, bus } from '../util.js';
 import { stageBill, advanceBill, toSenate, senateVote, voteToday, stageText } from './billstage.js';
 import { draftBill, argsOf } from './lawbook.js';
+import { registry as corpusRegistry, enlivenWaiting, refresh as corpusRefresh } from './corpus.js';
 
 export const REALMS = { reach: 'the Reach', marches: 'the Free Marches', horn: 'the Horn League', pale: 'the Pale', rift: 'the Rift', isles: 'the Salt Isles' };
 export const IDEO = { FED: { econ: 35, lib: -20, def: 40, wel: -25 }, COM: { econ: -30, lib: 30, def: -20, wel: 45 }, OWN: { econ: 15, lib: 0, def: 10, wel: 15 }, IND: { econ: 0, lib: 0, def: 0, wel: 0 } };
@@ -54,6 +55,8 @@ export class Career {
     this.s = saved && saved.v === 1 ? saved : Career.fresh(seed);
     if (!Number.isFinite(this.s.flood)) this.s.flood = 1;
     this.house = new House(this);
+    // the living corpus: the registry of every bill so far, and the waiting bills from before it written again
+    try { corpusRegistry(this); const rr = rng('corpus:' + this.s.day); enlivenWaiting(this, this.s.bill, rr); for (const h of this.s.hopper || []) enlivenWaiting(this, h, rr); corpusRefresh(this); } catch (e) { console.warn('corpus', e); }
     // a new career begins on a bill of its own, drawn from the country as it stands, not on the old one
     if (!saved && seed.from?.fresh) {
       const r = rng('first:' + (seed.from.seedNo ?? 0));
@@ -158,6 +161,8 @@ export class Career {
     enact(s, res ? { title: s.bill.title, day: s.day - 1, pos: s.bill.pos ? { ...s.bill.pos } : null, text: { id: s.bill.id, domain: s.bill.domain, sponsor: s.bill.sponsor, state: s.bill.state, why: s.bill.why, cost: s.bill.cost, clauses: (s.bill.clauses || []).slice(0, 8), house: s.bill.house, senate: s.bill.senate }, aye: res.aye, no: res.no, fate: res.passed ? (res.senate?.passed ? 'carried' : 'failed in the Senate') : 'rejected' } : { title: s.bill.title, day: s.day - 1, fate: 'not called' });
     }
     if (nextBill) s.bill = s.hopper.length ? s.hopper.shift() : this.inventBill(r);
+    // a bill waiting from before the living corpus (the old formula bills) is written again when its turn comes
+    try { corpusRegistry(this); if (nextBill) enlivenWaiting(this, s.bill, r); for (const h of s.hopper || []) enlivenWaiting(this, h, r); corpusRefresh(this); } catch (e) { console.warn('corpus', e); }
     stageBill(s.bill, s, r);
     if (s.hopper.length < 3) { const nb = this.inventBill(r); nb.id = 5000 + s.day; s.hopper.push(nb); }
     s.bill.voteHour = 17; s.whip = wkend && s.whip ? s.whip : nextBill || !s.whip ? { d: {}, n: {}, result: null } : { ...s.whip, result: null };   // the count you built on a bill carries over its weeks
