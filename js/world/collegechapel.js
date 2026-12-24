@@ -21,10 +21,10 @@ CHAPEL.ridge = CHAPEL.eav + (CHAPEL.x1 - CHAPEL.x0) / 2;   // a pitch of forty-f
 export const chapelClear = (x, z) => x > 548.4 && x < 565.6 && z > -173.6 && z < -137.6;
 
 // ------------------------------------------------------------------ shapes
-const SQ3 = Math.sqrt(3) / 2;
+export const SQ3 = Math.sqrt(3) / 2;
 // an equilateral pointed arch: up the jambs from the sill to the springing, then two arcs, each struck from the
 // opposite springing point, meeting at the apex (u across the opening, v up)
-function lancet(p, cu, w, sill, spring) {
+export function lancet(p, cu, w, sill, spring) {
   const h = w / 2;
   p.moveTo(cu - h, sill); p.lineTo(cu + h, sill); p.lineTo(cu + h, spring);
   p.absarc(cu - h, spring, w, 0, Math.PI / 3, false);
@@ -32,10 +32,10 @@ function lancet(p, cu, w, sill, spring) {
   p.lineTo(cu - h, sill);
   return p;
 }
-const apexOf = (w, spring) => spring + w * SQ3;
+export const apexOf = (w, spring) => spring + w * SQ3;
 // a band of stone round a pointed opening of span w, from i0 to i1 outside its edge (its arcs struck from the
 // opening's own centres), open at the sill
-function band(p, cu, w, i0, i1, sill, spring) {
+export function band(p, cu, w, i0, i1, sill, spring) {
   const a = w / 2, R0 = w + i0, R1 = w + i1, t0 = Math.acos(a / R0), t1 = Math.acos(a / R1);
   p.moveTo(cu - a - i1, sill); p.lineTo(cu - a - i1, spring);
   p.absarc(cu + a, spring, R1, Math.PI, Math.PI - t1, true);
@@ -46,14 +46,14 @@ function band(p, cu, w, i0, i1, sill, spring) {
   p.lineTo(cu - a - i0, sill); p.lineTo(cu - a - i1, sill);
   return p;
 }
-const bandApex = (w, i, spring) => spring + (w + i) * Math.sin(Math.acos(w / 2 / (w + i)));
-const shape = (pts) => new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v)));
+export const bandApex = (w, i, spring) => spring + (w + i) * Math.sin(Math.acos(w / 2 / (w + i)));
+export const shape = (pts) => new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v)));
 
 // texture coordinates in metres from where each face lies in the world, as the kit's boxes have them (so brick and
 // stone run on from a box to a wall without a seam, and courses stay level in a window's reveals); with `slope`, a
 // sloping face is measured along its slope, so the slates lie in courses along the ridge
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _n = new THREE.Vector3();
-function uvWorld(g, s, slope = false) {
+export function uvWorld(g, s, slope = false) {
   if (g.index) g = g.toNonIndexed();
   const P = g.attributes.position, n = P.count, U = new Float32Array(n * 2);
   const per = s * 256, ox = Math.round(P.getX(0) / per) * per, oz = Math.round(P.getZ(0) / per) * per;
@@ -74,10 +74,10 @@ function uvWorld(g, s, slope = false) {
   g.setAttribute('uv', new THREE.BufferAttribute(U, 2));
   return g;
 }
-const tile = (B, mk) => B.m[mk]?.userData?.uv || 1;
+export const tile = (B, mk) => B.m[mk]?.userData?.uv || 1;
 // a shape in a vertical plane, extruded through depth d. axis 'x': the shape's u is x, and it runs from z = at to
 // at + d. axis 'z': its u is -z, and it runs from x = at to at + d.
-function extrude(B, mk, axis, at, d, sh, { cast = true, slope = false } = {}) {
+export function extrude(B, mk, axis, at, d, sh, { cast = true, slope = false } = {}) {
   let g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 10 });
   if (axis === 'z') g.rotateY(Math.PI / 2);
   g.translate(axis === 'z' ? at : 0, 0, axis === 'x' ? at : 0);
@@ -86,37 +86,37 @@ function extrude(B, mk, axis, at, d, sh, { cast = true, slope = false } = {}) {
   return g;
 }
 // a wall drawn as its elevation (an outline, and the openings cut through it)
-function wall(B, mk, axis, at, d, outline, holes = [], opts) {
+export function wall(B, mk, axis, at, d, outline, holes = [], opts) {
   const sh = shape(outline);
   for (const h of holes) { const p = new THREE.Path(); h(p); sh.holes.push(p); }
   return extrude(B, mk, axis, at, d, sh, opts);
 }
 // a box turned about z (then y), centred at (x, y, z)
-function rbox(B, mk, sx, sy, sz, rz, ry, x, y, z, cast = true) {
+export function rbox(B, mk, sx, sy, sz, rz, ry, x, y, z, cast = true) {
   let g = new THREE.BoxGeometry(sx, sy, sz);
   if (rz) g.rotateZ(rz); if (ry) g.rotateY(ry);
   g.translate(x, y, z); g = uvWorld(g, tile(B, mk));
   B.addGeo(g, mk, cast); return g;
 }
 // a round or many-sided piece, faceted where it has few sides
-function lathe(B, mk, g, cast = false, flat = false) {
+export function lathe(B, mk, g, cast = false, flat = false) {
   if (flat) { if (g.index) g = g.toNonIndexed(); g.computeVertexNormals(); }
   B.addGeo(g, mk, cast); return g;
 }
-function canvasTex(w, h, paint) {
+export function canvasTex(w, h, paint) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   paint(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 // a flat panel facing `face` ('+x', '-x', '+z' or '-z'), its centre at (x, y, z)
-function panel(tex, w, h, x, y, z, face, opts = {}) {
+export function panel(tex, w, h, x, y, z, face, opts = {}) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: opts.rough ?? 0.55, metalness: opts.metal ?? 0 }));
   m.position.set(x, y, z); m.rotation.y = { '+z': 0, '-z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 }[face];
   m.castShadow = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); m.userData.zone = 'out';
   return m;
 }
 // several geometries in one (positions, normals and texture coordinates), for one draw
-function mergeGeos(list) {
+export function mergeGeos(list) {
   if (!list.length) return null;
   const parts = list.map((g) => (g.index ? g.toNonIndexed() : g));
   let n = 0; for (const g of parts) n += g.attributes.position.count;
@@ -133,21 +133,21 @@ function mergeGeos(list) {
 }
 // (outdoors: these meshes sit at the origin, their geometry in world coordinates, and the kit would otherwise take
 // them for part of the Capitol and hide them everywhere else)
-const still = (m, cast = false) => { m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); m.userData.zone = 'out'; return m; };
+export const still = (m, cast = false) => { m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); m.userData.zone = 'out'; return m; };
 // stone lining the reveals of a pointed opening through a wall, `d` deep from `at`: a sleeve a few centimetres thick
 // just inside the opening's edge, open at the sill (see band)
-const reveal = (B, mk, axis, at, d, cu, w, sill, spring) => extrude(B, mk, axis, at, d, band(new THREE.Shape(), cu, w, -0.03, 0.002, sill, spring), { cast: false });
+export const reveal = (B, mk, axis, at, d, cu, w, sill, spring) => extrude(B, mk, axis, at, d, band(new THREE.Shape(), cu, w, -0.03, 0.002, sill, spring), { cast: false });
 
 // ------------------------------------------------------------------ stained glass
 // Leaded quarries of pale glass inside a border of ruby and cobalt, a medallion in the middle of each light and a
 // roundel in its head. Painted in metres on the light's own outline (u across from its left jamb, v up from its sill).
-const LEAD = '#1a1815', RUBY = '#8f1526', COBALT = '#1d3a8f', GOLD = '#d9a536', GREEN = '#2f6b3a', PALE = ['#cdd7bf', '#e1d8ad', '#c9d6d2', '#ddd2b6', '#d3dcc2', '#e6dfc4'];
-function lancetOutline(x, w, Hs, inset) {
+export const LEAD = '#1a1815', RUBY = '#8f1526', COBALT = '#1d3a8f', GOLD = '#d9a536', GREEN = '#2f6b3a', PALE = ['#cdd7bf', '#e1d8ad', '#c9d6d2', '#ddd2b6', '#d3dcc2', '#e6dfc4'];
+export function lancetOutline(x, w, Hs, inset) {
   const r = w - inset, th = Math.acos(Math.min(1, (w / 2) / r));
   x.beginPath(); x.moveTo(inset, inset); x.lineTo(w - inset, inset); x.lineTo(w - inset, Hs);
   x.arc(0, Hs, r, 0, th, false); x.arc(w, Hs, r, Math.PI - th, Math.PI, false); x.lineTo(inset, inset); x.closePath();
 }
-function emblem(x, k, cx, cy, R) {
+export function emblem(x, k, cx, cy, R) {
   x.save(); x.translate(cx, cy);
   x.fillStyle = k % 2 ? RUBY : COBALT; x.beginPath(); x.arc(0, 0, R, 0, Math.PI * 2); x.fill();
   x.lineWidth = R * 0.12; x.strokeStyle = GOLD; x.stroke(); x.lineWidth = R * 0.05; x.strokeStyle = LEAD; x.beginPath(); x.arc(0, 0, R * 1.04, 0, Math.PI * 2); x.stroke();
@@ -212,7 +212,7 @@ function paintGreat(x, cw, ch, W, H, Hs, lights, rose) {
   x.restore();
 }
 // from inside, daylight through the glass (dim after dark); from outside, dark glass with a sheen, lit from within at night
-function glassMats(tex) {
+export function glassMats(tex) {
   const inner = new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(1.55, 1.48, 1.36) });
   inner.onBeforeCompile = (sh) => { sh.uniforms.uNight = weather.uNight; sh.fragmentShader = 'uniform float uNight;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= mix(1.0, 0.14, uNight);'); };
   const outer = new THREE.MeshStandardMaterial({ map: tex, color: 0x5c5c5c, roughness: 0.14, metalness: 0.35, emissive: 0xffe2b0, emissiveMap: tex, emissiveIntensity: 0.75 });
@@ -220,14 +220,14 @@ function glassMats(tex) {
   return { inner, outer };
 }
 // a light's glass as a flat lancet, its texture coordinates set to the cell of the atlas it is painted in
-function glassGeo(cu, w, sill, spring, cell) {
+export function glassGeo(cu, w, sill, spring, cell) {
   const g = new THREE.ShapeGeometry(lancet(new THREE.Shape(), cu, w, sill, spring), 10), P = g.attributes.position, uv = g.attributes.uv, H = apexOf(w, spring) - sill;
   for (let i = 0; i < P.count; i++) uv.setXY(i, cell.u0 + ((P.getX(i) - (cu - w / 2)) / w) * cell.du, cell.v0 + ((P.getY(i) - sill) / H) * cell.dv);
   return g;
 }
 // set in a wall, looking `face` (+1 or -1 along the wall's normal axis). axis 'z' (a wall along z): facing +x its
 // u runs to -z, so pass cu = -z; facing -x, cu = z. axis 'x': facing +z, cu = x; facing -z, cu = -x.
-function placeGlass(g, axis, at, face) {
+export function placeGlass(g, axis, at, face) {
   if (axis === 'z') g.rotateY(face > 0 ? Math.PI / 2 : -Math.PI / 2);
   else if (face < 0) g.rotateY(Math.PI);
   g.translate(axis === 'z' ? at : 0, 0, axis === 'x' ? at : 0);
@@ -235,7 +235,7 @@ function placeGlass(g, axis, at, face) {
 }
 
 // ------------------------------------------------------------------ the colours, the tablets
-function colourTex(kind) {
+export function colourTex(kind) {
   return canvasTex(512, 448, (x, w, h) => {
     const r = rng('chapel:colour:' + kind);
     x.fillStyle = kind === 'college' ? '#7a1a24' : '#1d2a4a'; x.fillRect(0, 0, w, h);
@@ -257,7 +257,7 @@ function colourTex(kind) {
     x.globalCompositeOperation = 'source-over';
   });
 }
-function tabletTex(lines, kind = 'marble', w = 512, h = 384) {
+export function tabletTex(lines, kind = 'marble', w = 512, h = 384) {
   return canvasTex(w, h, (x) => {
     const brass = kind === 'brass', wood = kind === 'wood', stone = kind === 'stone';
     x.fillStyle = brass ? '#a9873f' : wood ? '#2e1d12' : stone ? '#cbbfa4' : '#e6e0d2'; x.fillRect(0, 0, w, h);

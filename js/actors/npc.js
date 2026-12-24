@@ -624,7 +624,8 @@ export class Cast {
     if (g && g.watch) { n.watching = g.watch; if (g.doing) n.doing = g.doing; return g; }   // sent somewhere to watch something (the Ground)
     // what everyone with a fixed post is doing, said plainly
     const R = { member: () => g === n.voteGoal ? 'in the chamber for the vote' : g === n.afterGoal ? 'done for the day, in the cloakroom' : 'at work: the House and their committee', senator: () => 'at work in the Senate', justice: () => 'at work: the Court is sitting', marshal: () => 'at work: keeping the Court', speaker: () => 'at work: in the chair', press: () => g === n.voteGoal ? 'in the gallery for the vote' : 'at work: filing for the late edition', cabinet: () => 'at work in the Executive Wing', civ: () => 'at work at their post', envoy: () => 'here on their government\u2019s business', staff: () => 'at work: your staff, at their desk', public: () => 'waiting to see their member' };
-    if (R[n.role]) n.doing = g?.type === 'gone' ? (h < 12 ? 'not in yet' : 'gone home for the day') : R[n.role]();
+    // (a person placed by a service that says what they are doing itself, such as the academies' cadets and staff, keeps its words)
+    if (R[n.role] && !n.keepDoing) n.doing = g?.type === 'gone' ? (h < 12 ? 'not in yet' : 'gone home for the day') : R[n.role]();
     // a League match on in the evening: whoever is off duty may choose to watch it (their own side, more likely)
     n.watching = null;
     const LV = this.leagueLive;

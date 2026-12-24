@@ -9,6 +9,7 @@ import { G as FURN, signTexture } from './furniture.js';
 import { buildCollegeAnnex, collegeAnnexClear } from './collegeoffice.js';
 import { dressCollege } from './navalcampus.js';
 import { buildCollegeChapel } from './collegechapel.js';
+import { buildCollegeHalls } from './collegehalls.js';
 
 export const COLLEGE = {
   x0: 538, x1: 692, z0: -238, z1: -60,                   // inside the wall
@@ -278,6 +279,7 @@ export function buildCollege(B, out, { tree, lamp }) {
   B.spot({ kind: 'college', key: 'college:hall', x: gx, y: K.landing.y + 1.1, z: K.tower.z1 + 1.1, r: 2.2, room: 'college', label: 'The Hall of the Military College' });
   try { buildCollegeAnnex(B, out, K); } catch (e) { console.warn('college annex', e); }
   try { buildCollegeChapel(B, out, { lamp }); } catch (e) { console.warn('college chapel', e); }
+  try { buildCollegeHalls(B, out, { lamp }); } catch (e) { console.warn('college halls', e); }
   try { dressCollege(B, out, { tree, lamp }); } catch (e) { console.warn('college showcase', e); }
   out.college = { gate: { x: gx, z: -57.2 }, sentries: [{ x: gx - 12, z: -56.1, yaw: 0 }, { x: gx + 12, z: -56.1, yaw: 0 }], base: { x: gx, y: K.landing.y, z: -135.6 }, sq: K.sq };
 }

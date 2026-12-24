@@ -1,8 +1,9 @@
-// JAP-57: the Sovereign Supreme Admiral's Office at the Naval Academy: a walk-in naval imperial suite
-// (vestibule + main office) built off the map, entered by a brass-and-mahogany doorway on the west end wall of the
-// Naval Academy's academic hall. Built in the style of the Military College's Commander-in-Chief's Office.
+// JAP-57: the Sovereign Supreme Admiral's Office at the Naval Academy, in the Admiralty Building on the west lawn beside the
+// academic hall. buildNavalSuite is the earlier suite built off the map; it is kept only so that a career saved inside it
+// comes back out.
 import * as THREE from 'three';
-import { signTexture } from './furniture.js';
+import { signTexture, G as FURN } from './furniture.js';
+import { hangDoors, sash, fitSign } from './collegeoffice.js';
 
 export const SUITE = { x: -5300, z: -3400 };
 export const OFFICE = { x0: -5318, x1: -5282, z0: -3426, z1: -3404, h: 8.5 };
@@ -10,7 +11,7 @@ export const VEST = { x0: -5304.5, x1: -5295.5, z0: -3404, z1: -3397.5, h: 5 };
 // the doorway on the grounds: the west end wall of the academic hall (hall x0 = 790, z -184..-160)
 export const DOOR = { x: 790, z: -172, porch: 784.2 };
 // JAP-58: the old porch clearance plus the standalone Admiralty Building and its steps on the west lawn
-export const navalOfficeClear = (x, z) => (x > DOOR.porch - 4 && x < DOOR.x + 1 && z > DOOR.z - 4.5 && z < DOOR.z + 4.5) || (x > 771.6 && x < 788.2 && z > -186.2 && z < -152.4);
+export const navalOfficeClear = (x, z) => (x > DOOR.porch - 4 && x < DOOR.x + 1 && z > DOOR.z - 4.5 && z < DOOR.z + 4.5) || (x > 771.6 && x < 788.2 && z > -186.2 && z < -150.4);
 // furniture anchors (read by game/navaloffice.js)
 export const DESK = { x: SUITE.x, z: OFFICE.z0 + 4.8 };
 export const CHAIR = { x: SUITE.x, y: 0.82, z: OFFICE.z0 + 3.2, yaw: Math.PI, foot: 0.32, kind: 'desk', taken: null };
@@ -331,22 +332,22 @@ export function buildNavalOfficeDoor(B, out) {
   try { buildAdmiraltyBuilding(B, out); } catch (e) { console.warn('admiralty building', e); if (!out.navalOfficeDoor) out.navalOfficeDoor = { x: ADM.entry.x, z: ADM.entry.z }; }
 }
 
-// ================================================================== JAP-58: the standalone Admiralty Building on the Naval Academy campus
-// A TRUE walk-in building on the west lawn of the Naval Academy, beside the academic hall. The Supreme Admiral's Office and its
-// vestibule are real rooms inside it, with real doorway cut-outs and Capitol-style swinging double doors: walk up the front steps,
-// straight in, and straight back out. No off-map teleport, no fade, no prompt.
+// ================================================================== The Admiralty Building on the Naval Academy campus
+// A walk-in building on the west lawn of the Naval Academy, beside the academic hall. Its floor stands on a granite plinth
+// 0.45 m above the lawn and is reached by the steps of the portico. The front doors open on the Hall of the Fleet, which runs
+// the building's whole width; the door in the Hall's north wall opens on the Supreme Admiral's Office, laid out on the
+// building's centre line: the door, the runner, the dais, the desk and the chair. Every doorway hangs a pair of leaves.
 export const ADM = {
-  x0: 773.2, x1: 786.6, z0: -184.6, z1: -156.0, h: 8.2, t: 0.4,
+  x0: 773.2, x1: 786.6, z0: -184.6, z1: -156.0, h: 8.2, t: 0.4, fy: 0.45,
   office: { x0: 773.6, x1: 786.2, z0: -184.2, z1: -164.0 },
-  vest: { x0: 777.4, x1: 782.6, z0: -164.0, z1: -156.4 },
+  vest: { x0: 773.6, x1: 786.2, z0: -163.7, z1: -156.4 },   // the Hall of the Fleet
   cx: 780.0,
-  entry: { x: 780.0, y: 0.1, z: -158.6, yaw: Math.PI },
-  front: { x: 780.0, y: 0.1, z: -152.4, yaw: 0 },
+  entry: { x: 780.0, y: 0.55, z: -158.6, yaw: Math.PI },
+  front: { x: 780.0, y: 0.1, z: -150.6, yaw: 0 },
 };
 
 
-// JAP-60: every academy doorway is an open, walk-through archway: no door leaves, no square inlay, no collider in the opening.
-// Imperial framing: stepped mahog and ashlar architraves, slender side pilasters with plinth bases and capitals,
+// Imperial framing for a doorway (the leaves are hung in it by hangDoors): stepped mahog and ashlar architraves, slender side pilasters with plinth bases and capitals,
 // a cornice entablature with gilt molding, and a flush brass threshold.
 function imperialFrame(B, cx, cz, w, h, axis, y0 = 0) {
   const hw = w / 2, nc2 = { collide: false, cast: false }, wood = 'walnut', stone = 'ashlar';
@@ -376,7 +377,6 @@ function imperialFrame(B, cx, cz, w, h, axis, y0 = 0) {
   // flush brass threshold
   piece(-hw, hw, 0.0, 0.012, -0.3, 0.3, 'brass');
 }
-function navalDoors(B, cx, cz, w, h, axis, mat, y0 = 0) { imperialFrame(B, cx, cz, w, h, axis, y0); return null; }
 function nframed(B, tex, w, h, x, y, z, face, frame = 'brass') {
   const t = 0.05, f = 0.1;
   if (face === 'n' || face === 's') { const o = face === 'n' ? 1 : -1;
@@ -387,7 +387,7 @@ function nframed(B, tex, w, h, x, y, z, face, frame = 'brass') {
     if (tex) plane(B, tex, w, h, x + o * (t + 0.01), y, z, face === 'e' ? Math.PI / 2 : -Math.PI / 2, { zone: 'out' });
   }
 }
-function nexitTex() { return signTexture(['EXIT', 'TO NAVAL ACADEMY CAMPUS'], { w: 1024, h: 300, bg: '#0f6b2e', fg: '#ffffff', size: 96 }); }
+function nexitTex(line2 = 'TO NAVAL ACADEMY CAMPUS') { return signTexture(['EXIT', line2], { w: 1024, h: 300, bg: '#0f6b2e', fg: '#ffffff', size: 96 }); }
 function nplaque(T, nation) {
   const x = T.cx, w = T.w, h = T.h;
   x.fillStyle = '#101a33'; x.fillRect(0, 0, w, h); x.strokeStyle = '#d4af37'; x.lineWidth = 10; x.strokeRect(8, 8, w - 16, h - 16);
@@ -405,122 +405,158 @@ function nhonors(title, rows) {
 }
 
 export function buildAdmiraltyBuilding(B, out) {
-  const M = B.m, A = ADM, O = A.office, V = A.vest, cx = A.cx, T = A.t;
+  const M = B.m, A = ADM, O = A.office, V = A.vest, cx = A.cx, T = A.t, FY = A.fy, DY = FY + 0.3;
+  const HC = FY + 7.8, WH = HC + 1.35, PZ = -153.4, PW = 6.2, MID = -163.85;   // the ceiling, the parapet's top, the portico's front edge and half-width, the wall between the Hall and the office
   const navy = mat(M, 'no:navy', { color: 0x101a33, roughness: 0.85 });
-  const mahog = 'walnut', brass = 'brass', gilt = 'gold';
+  const mahog = 'walnut', brass = 'brass', gilt = 'gold', dress = 'marbleWall';
   const BTC = bannerCanvas(''); const BT = BTC.tex; out.admiraltyBanner = BTC;
   out.admiraltyPlaques = [];
   const PT = canvasTex(1536, 360); nplaque(PT, ''); out.admiraltyPlaques.push(PT);
 
-  // floors, ceiling, roof
-  B.box(A.x0, -0.4, A.z0, A.x1, 0, A.z1, 'woodFloor', { tag: 'floor', cast: false });
-  B.box(A.x0, A.h, A.z0, A.x1, A.h + 0.3, A.z1, 'ceiling', { cast: false });
-  B.box(A.x0 - 0.4, A.h + 0.3, A.z0 - 0.4, A.x1 + 0.4, A.h + 0.9, A.z1 + 0.4, 'roofSlate', ncn);
-  // granite plinth band and front steps
-  B.box(A.x0 - 0.25, 0, A.z0 - 0.25, A.x1 + 0.25, 0.9, A.z0, 'granite', ncn);
-  for (let i = 0; i < 3; i++) B.box(cx - 3.2 - i * 0.4, -0.3, A.z1 + i * 1.0, cx + 3.2 + i * 0.4, 0.02, A.z1 + (i + 1) * 1.0, 'granite', { tag: 'floor', cast: false });
+  // ---------------- one floor level, 0.45 m above the lawn: a granite base course round the walls, the floors inside them
+  const plinth = (x0, z0, x1, z1) => B.box(x0, -0.4, z0, x1, FY + 0.25, z1, 'granite', { tag: 'wall' });
+  plinth(A.x0 - 0.15, A.z1, cx - PW, A.z1 + 0.15); plinth(cx + PW, A.z1, A.x1 + 0.15, A.z1 + 0.15);
+  plinth(A.x0 - 0.15, A.z0 - 0.15, A.x0, A.z1 + 0.15); plinth(A.x1, A.z0 - 0.15, A.x1 + 0.15, A.z1 + 0.15);
+  plinth(A.x0, A.z0 - 0.15, A.x1, A.z0);
+  B.box(A.x0, -0.4, A.z0, A.x1, FY, MID, 'woodFloor', { tag: 'floor', cast: false });
+  B.box(A.x0, -0.4, MID, A.x1, FY, A.z1, 'marble', { tag: 'floor', cast: false });
+  // the portico: a platform at the floor's level, three steps down to the lawn between two cheek blocks
+  B.box(cx - PW, -0.4, A.z1, cx + PW, FY, PZ, 'granite', { tag: 'floor' });
+  B.stairs('z', PZ + 1.2, PZ, cx - 5.3, cx + 5.3, 0, FY, 'granite', 3);
+  for (const sx of [-1, 1]) B.box(cx + sx * 5.3, -0.4, PZ, cx + sx * PW, FY + 0.25, PZ + 1.2, 'granite', { tag: 'wall' });
+  // the ceiling, and the flat roof behind the parapet
+  B.box(A.x0 + T, HC, A.z0 + T, A.x1 - T, HC + 0.25, A.z1 - T, 'ceiling', { cast: false });
+  B.box(A.x0 + T, HC + 0.25, A.z0 + T, A.x1 - T, HC + 0.45, A.z1 - T, 'roofSlate', nc);
 
-  // walls with real doorway cut-outs
-  const H = A.h + 0.9;
-  B.wallX(A.x0, A.x1, A.z1 - T / 2, 0, H, T, 'ashlar', [{ at: cx, w: 3.2, h: 4.2 }]);            // front, south: grand double doors
-  B.wallX(A.x0, A.x1, A.z0 + T / 2, 0, H, T, 'ashlar', [{ at: cx, w: 2.4, h: 3.4 }]);            // rear, north: private exit
-  B.wallZ(A.z0, A.z1, A.x0 + T / 2, 0, H, T, 'ashlar');
-  B.wallZ(A.z0, A.z1, A.x1 - T / 2, 0, H, T, 'ashlar', [{ at: -160.2, w: 2.2, h: 3.3 }]);       // side exit from the vestibule, east
-  // vestibule: partition from the office, and vestibule side walls
-  B.wallX(A.x0 + T, V.x0, O.z1 + 0.15, 0, A.h, 0.3, mahog);
-  B.wallX(V.x1, A.x1 - T, O.z1 + 0.15, 0, A.h, 0.3, mahog);
-  B.wallX(V.x0, V.x1, O.z1 + 0.15, 0, A.h, 0.3, mahog, [{ at: cx, w: 3.0, h: 4.0 }]);
-  B.wallZ(V.z0, A.z1 - T, V.x0 - 0.15, 0, A.h, 0.3, mahog);
-  B.wallZ(V.z0, A.z1 - T, V.x1 + 0.15, 0, A.h, 0.3, mahog, [{ at: -160.2, w: 2.2, h: 3.3 }]);
-  navalDoors(B, cx, A.z1 - T / 2, 3.1, 4.1, 'x');
-  navalDoors(B, cx, A.z0 + T / 2, 2.3, 3.3, 'x');
-  navalDoors(B, A.x1 - T / 2, -160.2, 2.1, 3.2, 'z');
-  navalDoors(B, cx, O.z1 + 0.15, 2.9, 3.9, 'x');
+  // ---------------- the walls: an opening only where a door hangs
+  B.wallX(A.x0, A.x1, A.z1 - T / 2, 0, WH, T, 'ashlar', [{ at: cx, w: 3.2, h: FY + 3.6 }]);   // the front
+  B.wallX(A.x0, A.x1, A.z0 + T / 2, 0, WH, T, 'ashlar');                                     // the north end, behind the desk
+  B.wallZ(A.z0, A.z1, A.x0 + T / 2, 0, WH, T, 'ashlar');
+  B.wallZ(A.z0, A.z1, A.x1 - T / 2, 0, WH, T, 'ashlar');
+  B.wallX(A.x0 + T, A.x1 - T, MID, 0, HC, 0.3, 'ashlar', [{ at: cx, w: 3.0, h: FY + 3.6 }]);   // the Hall's north wall: the office door
+  for (const [z, w] of [[A.z1 - T / 2, 3.1], [MID, 2.9]]) { imperialFrame(B, cx, z, w, 3.5, 'x', FY); hangDoors(B, cx, z, w, 3.5, 'x', FY, mahog); }
 
-  // portico: columns, entablature, pediment with anchor and VII crest
-  for (const sx of [-1, 1]) { B.column(cx + sx * 2.8, A.z1 + 1.5, 0, 6.0, 0.4, 'ashlar'); B.column(cx + sx * 5.0, A.z1 + 1.5, 0, 6.0, 0.4, 'ashlar'); }
-  B.box(cx - 6.0, 6.0, A.z1 - 0.1, cx + 6.0, 6.8, A.z1 + 2.4, 'ashlar', ncn);
-  B.box(cx - 6.0, 6.75, A.z1 + 2.3, cx + 6.0, 6.95, A.z1 + 2.45, brass, ncn);
-  { const sh = new THREE.Shape([new THREE.Vector2(-6.2, 0), new THREE.Vector2(6.2, 0), new THREE.Vector2(0, 2.2)]); const g = new THREE.ExtrudeGeometry(sh, { depth: 2.5, bevelEnabled: false }); g.translate(cx, 6.8, A.z1 - 0.1); B.addGeo(g, 'ashlar', true); }
-  { const an = new THREE.TorusGeometry(0.42, 0.07, 8, 20, Math.PI); an.rotateZ(Math.PI); an.translate(cx, 7.45, A.z1 + 2.44); B.addGeo(an, gilt, false);
-    const st = new THREE.CylinderGeometry(0.06, 0.06, 1.1, 8); st.translate(cx, 7.7, A.z1 + 2.44); B.addGeo(st, gilt, false);
-    const cr = new THREE.CylinderGeometry(0.05, 0.05, 0.8, 8); cr.rotateZ(Math.PI / 2); cr.translate(cx, 8.0, A.z1 + 2.44); B.addGeo(cr, gilt, false); }
-  nframed(B, PT.tex, 5.4, 1.25, cx, 5.1, A.z1 + 0.02, 's', brass);
-  plane(B, nexitTex(), 3.4, 1.0, cx, 4.75, A.z1 + 0.03, 0, { glow: true });
-  for (const sx of [-1, 1]) { const p = new THREE.CylinderGeometry(0.09, 0.11, 10, 8); p.translate(cx + sx * 6.0, 5.0, A.z1 + 2.0); B.addGeo(p, 'white', true);
-    plane(B, BT, 1.1, 2.8, cx + sx * 6.0 + 0.6, 8.2, A.z1 + 2.0, 0); }
-  // tall mullioned windows, navy bands, cornice
-  const win = (x, z, face) => { const w = 1.4; const o = face === 'e' ? 1 : face === 'w' ? -1 : face === 's' ? 1 : -1;
-    if (face === 'e' || face === 'w') { B.box(x, 1.8, z - w / 2, x + o * 0.04, 6.2, z + w / 2, 'window', ncn); B.box(x, 1.8, z - 0.03, x + o * 0.06, 6.2, z + 0.03, brass, ncn); }
-    else { B.box(x - w / 2, 1.8, z, x + w / 2, 6.2, z + o * 0.04, 'window', ncn); } };
-  for (const z of [-181, -176, -171, -166]) { win(A.x0, z, 'w'); if (z > -163 || true) win(A.x1, z, 'e'); }
-  for (const x of [775.6, 784.4]) { win(x, A.z1, 's'); }
-  for (const x of [776.0, 784.0]) win(x, A.z0, 'n');
-  B.box(A.x0 - 0.12, H - 0.5, A.z0 - 0.12, A.x1 + 0.12, H - 0.15, A.z1 + 0.12, navy, ncn);
-  plane(B, nexitTex(), 2.6, 0.76, A.x1 + 0.03, 3.9, -160.2, Math.PI / 2, { glow: true });
-  plane(B, nexitTex(), 2.6, 0.76, cx, 3.9, A.z0 - 0.03, Math.PI, { glow: true });
+  // ---------------- the windows, glazed inside and out, in white stone surrounds
+  const ws = { stone: dress };
+  for (const z of [-181, -176, -171, -166, -160.2]) { sash(B, 'z', z, A.x0 + T / 2, -1, T, FY + 1.6, FY + 6.2, 1.4, ws); sash(B, 'z', z, A.x1 - T / 2, 1, T, FY + 1.6, FY + 6.2, 1.4, ws); }
+  for (const x of [775.9, 784.1]) sash(B, 'x', x, A.z1 - T / 2, 1, T, FY + 1.4, FY + 4.6, 1.4, ws);
 
-  // ---------------- interior: mahogany paneling, brass trim, dressed walls
-  for (const [a, b, c, d] of [[O.x0, O.z0, O.x1, O.z0 + 0.05], [O.x0, O.z0, O.x0 + 0.05, O.z1], [O.x1 - 0.05, O.z0, O.x1, O.z1]]) { B.box(a, 0, b, c, 0.22, d, brass, ncn); B.box(a, 1.25, b, c, 1.33, d, brass, ncn); }
-  B.box(O.x0, 0, O.z1 - 0.05, cx - 1.5, 1.25, O.z1, mahog, ncn); B.box(cx + 1.5, 0, O.z1 - 0.05, O.x1, 1.25, O.z1, mahog, ncn);
-  for (const [a, b, c, d] of [[O.x0, O.z0, O.x1, O.z0 + 0.1], [O.x0, O.z0, O.x0 + 0.1, O.z1], [O.x1 - 0.1, O.z0, O.x1, O.z1], [O.x0, O.z1 - 0.1, O.x1, O.z1]]) B.box(a, A.h - 0.55, b, c, A.h - 0.3, d, brass, ncn);
-  for (let z = O.z0 + 2.6; z < O.z1; z += 2.6) B.box(O.x0, A.h - 0.28, z - 0.12, O.x1, A.h, z + 0.12, brass, ncn);
-  for (let i = 0; i < 3; i++) { const z = O.z0 + 4 + i * 5.2;
-    plane(B, BT, 1.5, 3.8, O.x0 + 0.1, 4.6, z, Math.PI / 2); if (i !== 2) plane(B, BT, 1.5, 3.8, O.x1 - 0.1, 4.6, z, -Math.PI / 2); }
+  // ---------------- the outer faces: white pilasters at the corners and between the bays, a navy frieze, a cornice, a coping
+  const PY = HC + 0.3;
+  const pil = (axis, a, face, o) => {
+    const P = (h, yb, yt, d) => axis === 'x' ? B.box(a - h, yb, face, a + h, yt, face + o * d, dress, ncn) : B.box(face, yb, a - h, face + o * d, yt, a + h, dress, ncn);
+    P(0.35, FY + 0.25, PY, 0.14); P(0.41, FY + 0.25, FY + 0.55, 0.19); P(0.45, PY - 0.32, PY, 0.22);
+  };
+  for (const x of [773.55, 786.25]) { pil('x', x, A.z1, 1); pil('x', x, A.z0, -1); }
+  for (const x of [776.4, 780.0, 783.6]) pil('x', x, A.z0, -1);
+  for (const z of [-184.25, -178.5, -173.5, -168.5, MID, -156.35]) { pil('z', z, A.x0, -1); pil('z', z, A.x1, 1); }
+  const ring = (y0, y1, d, m) => { B.box(A.x0 - d, y0, A.z1, A.x1 + d, y1, A.z1 + d, m, ncn); B.box(A.x0 - d, y0, A.z0 - d, A.x1 + d, y1, A.z0, m, ncn); B.box(A.x0 - d, y0, A.z0, A.x0, y1, A.z1, m, ncn); B.box(A.x1, y0, A.z0, A.x1 + d, y1, A.z1, m, ncn); };
+  ring(HC + 0.02, HC + 0.3, 0.12, navy); ring(HC + 0.3, HC + 0.6, 0.22, dress);
+  { const cp = (x0, z0, x1, z1) => B.box(x0 - 0.06, WH, z0 - 0.06, x1 + 0.06, WH + 0.12, z1 + 0.06, dress, ncn);
+    cp(A.x0, A.z1 - T, A.x1, A.z1); cp(A.x0, A.z0, A.x1, A.z0 + T); cp(A.x0, A.z0, A.x0 + T, A.z1); cp(A.x1 - T, A.z0, A.x1, A.z1); }
+
+  // ---------------- the portico: four white columns, the entablature with its inscription, the pediment with the anchor, flags
+  for (const sx of [-1, 1]) for (const dx of [2.6, 5.6]) B.column(cx + sx * dx, -154.6, FY, 5.95, 0.4, dress);
+  B.box(cx - PW, 6.4, A.z1, cx + PW, 6.7, -154.0, dress, ncn);
+  B.box(cx - PW, 6.7, A.z1, cx + PW, 7.05, -154.0, dress, ncn);
+  B.box(cx - PW - 0.15, 7.05, A.z1, cx + PW + 0.15, 7.3, -153.85, dress, ncn);
+  plane(B, fitSign(['THE ADMIRALTY  \u00b7  THE NAVAL ACADEMY'], { w: 2048, h: 64, bg: '#d9d3c4', fg: '#1b2a4a', edge: '#a39a86', size: 40 }), 10.56, 0.33, cx, 6.875, -153.985, 0);
+  { const sh = new THREE.Shape([new THREE.Vector2(-PW - 0.15, 0), new THREE.Vector2(PW + 0.15, 0), new THREE.Vector2(0, 2.3)]); const g = new THREE.ExtrudeGeometry(sh, { depth: 2.15, bevelEnabled: false }); g.translate(cx, 7.3, A.z1); B.addGeo(g, dress, true); }
+  { const z = -153.83, an = new THREE.TorusGeometry(0.42, 0.07, 8, 20, Math.PI); an.rotateZ(Math.PI); an.translate(cx, 7.95, z); B.addGeo(an, gilt, false);
+    const st = new THREE.CylinderGeometry(0.06, 0.06, 1.1, 8); st.translate(cx, 8.2, z); B.addGeo(st, gilt, false);
+    const cr = new THREE.CylinderGeometry(0.05, 0.05, 0.8, 8); cr.rotateZ(Math.PI / 2); cr.translate(cx, 8.5, z); B.addGeo(cr, gilt, false); }
+  nframed(B, PT.tex, 4.0, 0.94, cx, FY + 5.05, A.z1, 'n', brass);
+  for (const sx of [-1, 1]) { const x = cx + sx * 7.0, z = -153.2; const p = new THREE.CylinderGeometry(0.08, 0.11, 10.5, 10); p.translate(x, 5.25, z); B.addGeo(p, 'white', true); B.phys.addCyl(x, z, 0.14, 0, 10.5, 'prop'); out.flags?.push({ x, z, h: 10.5, w: 2.8, kind: 'nation' }); }
+
+  // ---------------- inside: a mahogany dado with a brass rail, a brass cornice, round both rooms
+  const dado = (x0, z0, x1, z1) => { B.box(x0, FY, z0, x1, FY + 1.3, z1, mahog, ncn); B.box(x0, FY + 1.3, z0, x1, FY + 1.36, z1, brass, ncn); };
+  const cornice = (R) => { for (const [a, b, c, d] of [[R.x0, R.z0, R.x1, R.z0 + 0.1], [R.x0, R.z0, R.x0 + 0.1, R.z1], [R.x1 - 0.1, R.z0, R.x1, R.z1], [R.x0, R.z1 - 0.1, R.x1, R.z1]]) B.box(a, HC - 0.55, b, c, HC - 0.3, d, brass, ncn); };
+  dado(O.x0, O.z0, O.x1, O.z0 + 0.05); dado(O.x0, O.z0, O.x0 + 0.05, O.z1); dado(O.x1 - 0.05, O.z0, O.x1, O.z1);
+  dado(O.x0, O.z1 - 0.05, cx - 2.05, O.z1); dado(cx + 2.05, O.z1 - 0.05, O.x1, O.z1);
+  dado(V.x0, V.z0, V.x0 + 0.05, V.z1); dado(V.x1 - 0.05, V.z0, V.x1, V.z1);
+  dado(V.x0, V.z0, cx - 2.05, V.z0 + 0.05); dado(cx + 2.05, V.z0, V.x1, V.z0 + 0.05);
+  dado(V.x0, V.z1 - 0.05, cx - 2.15, V.z1); dado(cx + 2.15, V.z1 - 0.05, V.x1, V.z1);
+  cornice(O); cornice(V);
+
+  // ---------------- the Supreme Admiral's Office
+  const DZ = -179.6, CZ = DZ - 1.6;
+  // the dais against the north wall, carpeted in navy, with a brass nosing
+  B.box(cx - 3.2, FY - 0.05, O.z0, cx + 3.2, DY, -177.6, mahog, { tag: 'floor' });
+  B.box(cx - 3.0, DY, O.z0, cx + 3.0, DY + 0.012, -177.78, navy, ncn);
+  B.box(cx - 3.22, DY - 0.03, -177.62, cx + 3.22, DY + 0.004, -177.56, brass, ncn);
+  // the VII crest over the desk between two framed charts
   { const CT = crestTex(); const m = new THREE.Mesh(new THREE.CircleGeometry(1.5, 48), new THREE.MeshStandardMaterial({ map: CT, transparent: true, roughness: 0.35, metalness: 0.6, side: THREE.DoubleSide }));
-    m.position.set(cx, 5.4, O.z0 + 0.08); m.userData.zone = 'out'; B.extra.push(m); }
-  nframed(B, chartTex(), 3.2, 2.0, cx - 3.6, 4.2, O.z0 + 0.08, 's', brass);
-  nframed(B, chartTex(), 3.2, 2.0, cx + 3.6, 4.2, O.z0 + 0.08, 's', brass);
-  // desk and armchair at the north end, facing south
-  const DZ = O.z0 + 4.6;
-  B.box(cx - 3.2, 0, DZ - 2.8, cx + 3.2, 0.32, DZ + 2.0, mahog, { tag: 'floor' });
-  B.box(cx - 1.8, 0.32, DZ - 0.7, cx + 1.8, 1.04, DZ + 0.6, mahog, nc);
-  B.box(cx - 1.95, 1.04, DZ - 0.82, cx + 1.95, 1.14, DZ + 0.72, 'ebony', nc);
-  B.phys.addBox(cx - 1.95, 0.32, DZ - 0.82, cx + 1.95, 1.14, DZ + 0.72, 'desk');
-  const CH = { x: cx, y: 0.82, z: DZ - 1.6, yaw: Math.PI, foot: 0.32, kind: 'desk', taken: null };
-  B.box(CH.x - 0.4, 0.32, CH.z - 0.38, CH.x + 0.4, 0.8, CH.z + 0.38, navy, nc);
-  B.box(CH.x - 0.42, 0.32, CH.z - 0.44, CH.x + 0.42, 2.05, CH.z - 0.32, mahog, nc);
-  for (const sx of [-1, 1]) { const x = cx + sx * 2.6, z = DZ + 3.2; B.box(x - 0.3, 0, z - 0.3, x + 0.3, 0.46, z + 0.3, navy, nc); B.box(x - 0.3, 0.46, z + 0.24, x + 0.3, 1.1, z + 0.3, mahog, nc); }
-  // chart table along the west side
-  const WX = O.x0 + 1.9, WZ = O.z0 + 12.0;
-  B.box(WX - 1.1, 0.6, WZ - 2.0, WX + 1.1, 0.86, WZ + 2.0, mahog, nc);
+    m.position.set(cx, FY + 5.1, O.z0 + 0.06); m.userData.zone = 'out'; B.extra.push(m); }
+  for (const sx of [-1, 1]) nframed(B, chartTex(), 3.0, 1.9, cx + sx * 3.7, FY + 3.6, O.z0, 'n', brass);
+  // the desk, facing down the room to the door, and the chair behind it, facing the desk
+  B.box(cx - 1.8, DY, DZ - 0.7, cx + 1.8, DY + 0.72, DZ + 0.6, mahog, nc);
+  B.box(cx - 1.95, DY + 0.72, DZ - 0.82, cx + 1.95, DY + 0.82, DZ + 0.72, 'ebony', nc);
+  B.box(cx - 0.55, DY + 0.82, DZ - 0.45, cx + 0.55, DY + 0.83, DZ + 0.2, navy, ncn);
+  B.box(cx - 0.42, DY + 0.83, DZ - 0.32, cx + 0.3, DY + 0.84, DZ + 0.1, 'paper', ncn);
+  B.phys.addBox(cx - 1.95, DY, DZ - 0.82, cx + 1.95, DY + 0.82, DZ + 0.72, 'desk');
+  const CH = { x: cx, y: DY + 0.5, z: CZ, yaw: 0, foot: DY, kind: 'desk', taken: null };
+  B.box(CH.x - 0.4, DY, CH.z - 0.38, CH.x + 0.4, DY + 0.48, CH.z + 0.38, navy, nc);
+  B.box(CH.x - 0.42, DY, CH.z - 0.44, CH.x + 0.42, DY + 1.73, CH.z - 0.32, mahog, nc);
+  B.box(CH.x - 0.46, DY + 1.73, CH.z - 0.47, CH.x + 0.46, DY + 1.85, CH.z - 0.29, gilt, nc);
+  for (const sx of [-1, 1]) B.box(CH.x + sx * 0.44 - 0.05, DY + 0.48, CH.z - 0.38, CH.x + sx * 0.44 + 0.05, DY + 0.74, CH.z + 0.32, mahog, nc);
+  for (const sx of [-1, 1]) B.instance('armchair', FURN.armchair, 'velvetBlue', cx + sx * 1.4, FY, -176.0, Math.PI);   // for those called before the desk
+  // the runner from the door to the dais
+  B.box(cx - 1.4, FY, -177.5, cx + 1.4, FY + 0.018, O.z1 - 0.35, navy, ncn);
+  for (const sx of [-1, 1]) B.box(cx + sx * 1.4 - 0.06, FY, -177.5, cx + sx * 1.4 + 0.06, FY + 0.018, O.z1 - 0.35, brass, ncn);
+  // the side walls: banners between the windows, sconces, the fleet's honours board
+  for (const [fx, ry, o] of [[O.x0, Math.PI / 2, 1], [O.x1, -Math.PI / 2, -1]]) for (const z of [-178.5, -168.5]) plane(B, BT, 1.4, 3.6, fx + o * 0.03, FY + 4.3, z, ry);
+  for (const z of [-183.0, -173.5]) sconce(B, O.x0 + 0.02, FY + 2.9, z, Math.PI / 2);
+  nframed(B, nhonors('FLEET HONORS', ['The Fleet', 'The Academy', 'The Republic']), 1.6, 2.0, O.x1, FY + 3.2, -173.5, 'w', brass);
+  // the nautical chart table, on its legs, by the west windows
+  const WX = 775.7, WZ = -172.0;
+  for (const [lx, lz] of [[-0.95, -1.85], [0.95, -1.85], [-0.95, 1.85], [0.95, 1.85]]) B.box(WX + lx - 0.07, FY, WZ + lz - 0.07, WX + lx + 0.07, FY + 0.8, WZ + lz + 0.07, mahog, nc);
+  B.box(WX - 1.0, FY + 0.66, WZ - 1.9, WX + 1.0, FY + 0.8, WZ + 1.9, mahog, nc);
+  B.box(WX - 1.1, FY + 0.8, WZ - 2.0, WX + 1.1, FY + 0.9, WZ + 2.0, 'woodDark', nc);
   { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 3.8), new THREE.MeshStandardMaterial({ map: chartTex(), roughness: 0.8, emissive: 0xffffff, emissiveIntensity: 0.45 }));
-    m.material.emissiveMap = m.material.map; m.rotation.x = -Math.PI / 2; m.position.set(WX, 0.865, WZ); B.extra.push(m); }
-  B.phys.addBox(WX - 1.1, 0, WZ - 2.0, WX + 1.1, 0.86, WZ + 2.0, 'table');
-  shipModel(B, WX, 0.88, WZ - 0.6, 0.5, 1.0); shipModel(B, WX + 0.2, 0.88, WZ + 0.9, 1.1, 0.9);
-  // regalia stand on the east side
-  const RX = O.x1 - 1.2, RZ = O.z0 + 15.6;
-  B.box(RX - 0.55, 0, RZ - 0.4, RX + 0.55, 0.18, RZ + 0.4, mahog, nc);
-  const post = new THREE.CylinderGeometry(0.05, 0.06, 1.55, 10); post.translate(RX, 0.95, RZ); B.addGeo(post, 'woodDark', true);
-  B.box(RX - 0.34, 0.75, RZ - 0.16, RX + 0.34, 1.75, RZ + 0.16, navy, ncn);
-  for (const sx of [-1, 1]) B.box(RX + sx * 0.4 - 0.12, 1.75, RZ - 0.14, RX + sx * 0.4 + 0.12, 1.8, RZ + 0.14, gilt, ncn);
-  B.phys.addBox(RX - 0.55, 0, RZ - 0.4, RX + 0.55, 2.0, RZ + 0.4, 'prop');
-  // south wall of the office, dressed, and honors boards
-  nframed(B, nhonors('ROLL OF HONOR', ['Supreme Admirals', 'of the Naval Academy', '', 'Seven-Star Admirals', 'VII', '', 'Lost at Sea', 'Remembered always']), 2.0, 2.5, cx - 3.8, 3.6, O.z1 - 0.06, 'n', brass);
-  nframed(B, oceanTex(), 2.6, 2.2, cx + 3.8, 3.6, O.z1 - 0.06, 'n', brass);
-  nframed(B, nhonors('FLEET HONORS', ['The Fleet', 'The Academy', 'The Republic']), 1.6, 2.0, O.x1 - 0.06, 3.6, O.z0 + 9.6, 'w', brass);
-  for (const z of [O.z0 + 6.5, O.z0 + 12, O.z0 + 17]) { sconce(B, O.x0 + 0.02, 3.3, z, Math.PI / 2); sconce(B, O.x1 - 0.02, 3.3, z, -Math.PI / 2); }
-  for (const z of [O.z0 + 6, O.z0 + 14]) B.light(cx, A.h - 1.6, z, 0xffd9a0, 36, 20, 'no:office');
-  plane(B, nexitTex(), 2.6, 0.76, cx, 3.9, A.z0 + T + 0.03, 0, { glow: true });
-  B.room('no:office', "The Supreme Admiral's Office", 'The Naval Academy \u00b7 the Admiralty Building', O.x0, O.z0, O.x1, O.z1, -1, A.h + 0.5, { indoor: true, reverb: 0.55, surface: 'wood', pri: 4 });
+    m.material.emissiveMap = m.material.map; m.rotation.x = -Math.PI / 2; m.position.set(WX, FY + 0.905, WZ); m.userData.zone = 'out'; B.extra.push(m); }
+  B.phys.addBox(WX - 1.1, FY, WZ - 2.0, WX + 1.1, FY + 0.9, WZ + 2.0, 'table');
+  shipModel(B, WX, FY + 0.92, WZ - 0.6, 0.5, 1.0); shipModel(B, WX + 0.2, FY + 0.92, WZ + 0.9, 1.1, 0.9);
+  // the uniform and regalia stand in the north-east corner, facing the room
+  const RX = 785.2, RZ = -183.0;
+  B.box(RX - 0.4, FY, RZ - 0.55, RX + 0.4, FY + 0.18, RZ + 0.55, mahog, nc);
+  { const post = new THREE.CylinderGeometry(0.05, 0.06, 1.55, 10); post.translate(RX, FY + 0.95, RZ); B.addGeo(post, 'woodDark', true); }
+  B.box(RX - 0.16, FY + 0.75, RZ - 0.34, RX + 0.16, FY + 1.75, RZ + 0.34, navy, ncn);
+  for (const sz of [-1, 1]) B.box(RX - 0.14, FY + 1.75, RZ + sz * 0.4 - 0.12, RX + 0.14, FY + 1.8, RZ + sz * 0.4 + 0.12, gilt, ncn);
+  B.phys.addBox(RX - 0.4, FY, RZ - 0.55, RX + 0.4, FY + 2.0, RZ + 0.55, 'prop');
+  // the south wall, either side of the door: the roll of honour and the ocean; the way out over the door
+  nframed(B, nhonors('ROLL OF HONOR', ['Supreme Admirals', 'of the Naval Academy', '', 'Seven-Star Admirals', 'VII', '', 'Lost at Sea', 'Remembered always']), 2.0, 2.5, cx - 3.8, FY + 3.2, O.z1, 's', brass);
+  nframed(B, oceanTex(), 2.6, 2.2, cx + 3.8, FY + 3.2, O.z1, 's', brass);
+  plane(B, nexitTex('TO THE HALL OF THE FLEET'), 1.6, 0.47, cx, FY + 4.75, O.z1 - 0.03, Math.PI, { glow: true });
+  for (const d of [-5.6, 5.6]) sconce(B, cx + d, FY + 2.9, O.z1 - 0.02, Math.PI);
+  // the ceiling: dark beams across the room, two chandeliers
+  for (const z of [-181.6, -179.0, -176.4, -173.8, -171.2, -168.6, -166.0]) B.box(O.x0, HC - 0.28, z - 0.12, O.x1, HC, z + 0.12, 'woodDark', ncn);
+  for (const z of [-177.7, -169.9]) {
+    B.instance('chFrame', FURN.chandelierFrame, 'brass', cx, HC - 1.4 * 1.1, z, 0, 1.1, 1.1, 1.1, false);
+    B.instance('chBulbs', FURN.chandelierBulbs, 'lampGlow', cx, HC - 1.4 * 1.1, z, 0, 1.1, 1.1, 1.1, false);
+    B.light(cx, HC - 2.1, z, 0xffd9a0, 36, 20, 'no:office'); }
+  B.room('no:office', "The Supreme Admiral's Office", 'The Naval Academy \u00b7 the Admiralty Building', O.x0, O.z0, O.x1, O.z1, -1, HC + 0.5, { indoor: true, reverb: 0.55, surface: 'wood', pri: 4 });
 
-  // vestibule dressing: exit doors brightly signed, banner, sconces
-  plane(B, BT, 1.0, 2.6, V.x0 + 0.02, 2.9, -160.2 - 2.2, Math.PI / 2);
-  plane(B, nexitTex(), 3.2, 0.94, cx, 4.6, A.z1 - T - 0.04, Math.PI, { glow: true });
-  plane(B, nexitTex(), 2.4, 0.7, V.x1 - 0.02, 3.8, -160.2, -Math.PI / 2, { glow: true });
-  nframed(B, PT.tex, 3.0, 0.7, cx, 4.55, O.z1 + 0.32, 's', brass);
-  for (const xx of [V.x0 + 0.02, V.x1 - 0.02]) { B.box(xx - 0.03, 1.25, V.z0, xx + 0.03, 1.33, A.z1 - T, brass, ncn); }
-  sconce(B, V.x0 + 0.02, 3.2, -158.0, Math.PI / 2);
-  B.light(cx, A.h - 0.8 > 4.4 ? 4.4 : 4.4, -160.2, 0xffd9a0, 14, 10, 'no:vest');
-  B.room('no:vest', "The Supreme Admiral's Office", 'The vestibule \u00b7 the Admiralty Building', V.x0, V.z0, A.x1, A.z1, -1, A.h, { indoor: true, reverb: 0.4, surface: 'wood', pri: 4 });
+  // ---------------- the Hall of the Fleet: a navy runner from the front doors to the office door, benches under the windows
+  B.box(cx - 1.4, FY, V.z0 + 0.3, cx + 1.4, FY + 0.018, V.z1 - 0.3, navy, ncn);
+  for (const sx of [-1, 1]) B.box(cx + sx * 1.4 - 0.06, FY, V.z0 + 0.3, cx + sx * 1.4 + 0.06, FY + 0.018, V.z1 - 0.3, brass, ncn);
+  B.instance('bench', FURN.bench, mahog, V.x0 + 0.5, FY, -160.2, Math.PI / 2);
+  B.instance('bench', FURN.bench, mahog, V.x1 - 0.5, FY, -160.2, -Math.PI / 2);
+  for (const [fx, ry, o] of [[V.x0, Math.PI / 2, 1], [V.x1, -Math.PI / 2, -1]]) for (const z of [-162.6, -157.8]) plane(B, BT, 1.0, 2.6, fx + o * 0.03, FY + 3.6, z, ry);
+  nframed(B, PT.tex, 3.0, 0.7, cx, FY + 4.82, V.z0, 'n', brass);   // over the office door
+  for (const sx of [-1, 1]) { nframed(B, chartTex(), 2.0, 1.3, cx + sx * 4.6, FY + 2.9, V.z0, 'n', brass); sconce(B, cx + sx * 2.7, FY + 2.6, V.z0 + 0.02, 0); sconce(B, cx + sx * 2.7, FY + 2.6, V.z1 - 0.02, Math.PI); }
+  plane(B, nexitTex('TO THE NAVAL ACADEMY GROUNDS'), 1.6, 0.47, cx, FY + 4.75, V.z1 - 0.03, Math.PI, { glow: true });
+  B.instance('chFrame', FURN.chandelierFrame, 'brass', cx, HC - 1.4 * 0.9, (V.z0 + V.z1) / 2, 0, 0.9, 0.9, 0.9, false);
+  B.instance('chBulbs', FURN.chandelierBulbs, 'lampGlow', cx, HC - 1.4 * 0.9, (V.z0 + V.z1) / 2, 0, 0.9, 0.9, 0.9, false);
+  B.light(cx, HC - 1.7, (V.z0 + V.z1) / 2, 0xffd9a0, 22, 14, 'no:vest');
+  B.room('no:vest', 'The Hall of the Fleet', "The Admiralty Building \u00b7 the Supreme Admiral's Office", V.x0, V.z0, V.x1, V.z1, -1, HC + 0.5, { indoor: true, reverb: 0.45, surface: 'marble', pri: 4 });
 
-  B.spot({ kind: 'no:desk', x: cx, y: 1.3, z: DZ + 1.6, r: 2.4, label: "Sit at the Supreme Admiral's Desk" });
-  B.spot({ kind: 'no:desk2', x: CH.x, y: 1.1, z: CH.z - 0.9, r: 1.2, label: "Sit at the Supreme Admiral's Desk" });
-  B.spot({ kind: 'no:chart', x: WX + 1.8, y: 1.1, z: WZ, r: 2.2, label: 'The nautical chart table: fleet review and inspection orders' });
-  B.spot({ kind: 'no:regalia', x: RX - 1.0, y: 1.1, z: RZ, r: 1.8, label: 'The uniform and regalia stand' });
-  B.spot({ kind: 'no:door', x: cx, y: 1.1, z: A.z1 + 1.8, r: 2.4, room: 'naval', label: "The Admiralty Building: the Supreme Admiral's Office" });
-  out.navalOfficeDoor = { x: A.entry.x, z: A.entry.z };
-  out.admiralty = { entry: { ...A.entry }, front: { ...A.front }, chair: CH, desk: { x: cx, z: DZ } };
+  B.spot({ kind: 'no:desk', x: cx, y: DY + 1.0, z: DZ + 1.6, r: 2.4, label: "Sit at the Supreme Admiral's Desk" });
+  B.spot({ kind: 'no:desk2', x: CH.x, y: DY + 0.8, z: CH.z - 0.9, r: 1.2, label: "Sit at the Supreme Admiral's Desk" });
+  B.spot({ kind: 'no:chart', x: WX + 1.8, y: FY + 1.1, z: WZ, r: 2.2, label: 'The nautical chart table: fleet review and inspection orders' });
+  B.spot({ kind: 'no:regalia', x: RX - 1.0, y: FY + 1.1, z: RZ, r: 1.8, label: 'The uniform and regalia stand' });
+  B.spot({ kind: 'no:door', x: cx, y: FY + 1.1, z: A.z1 + 1.8, r: 2.4, room: 'naval', label: "The Admiralty Building: the Supreme Admiral's Office" });
+  out.navalOfficeDoor = { x: A.entry.x, y: A.entry.y, z: A.entry.z };
+  out.admiralty = { entry: { ...A.entry }, front: { ...A.front }, chair: CH, desk: { x: cx, z: DZ }, fy: FY };
   return { chair: CH };
 }
 export function paintAdmiraltyNation(out, nation) {

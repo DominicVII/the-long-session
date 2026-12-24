@@ -104,15 +104,15 @@ async function useSpot(G, sp) {
 const suite = (G) => (SU ||= buildSuite(G, Builder));
 
 async function enterSuite(G, which) {
-  // JAP-58: no teleport into an off-map suite and no fade: stand just inside the Command Building's open front doors
+  // stand just inside the Command Building's front doors, on its floor
   const to = CMD.entry;
   G.teleport(to.x, to.y, to.z, to.yaw);
   spawnSuitePeople(G);
   paintHallBoards(G);
-  G.ui.toast("The Command Building of the Military College. The School Halls line the corridor; the Commander-in-Chief's Office is through the vestibule at the north end. Walk out through any of the signed EXIT doors.", 7000);
+  G.ui.toast("The Command Building of the Military College: the School Halls corridor, two halls on each side. At its north end are the Adjutant's office on the left and, on the right, the Anteroom, where the duty officer keeps the door of the Commander-in-Chief's Office. The doors open as you come to them.", 7000);
 }
 async function exitSuite(G) {
-  G.teleport(CMD.front.x, 0.1, CMD.front.z, 0);
+  G.teleport(CMD.front.x, CMD.front.y, CMD.front.z, CMD.front.yaw);
 }
 
 // ------------------------------------------------------------------ Sovereign duties at the imperial desk: the Capitol desk's own business, no penalty
@@ -198,16 +198,20 @@ function spawnSuitePeople(G) {
   CMD_HALLS.forEach((Hh, hi) => {
     if (!Hh.seats || !inClass(G, Hh.key)) return;
     const tseed = 81000 + hi * 7, tfem = hi === 1, tn = nameOf(tseed, tfem);
-    const f = Hh.front, t = G.cast.spawn({ id: 'co:instr' + hi, name: tn, title: 'Instructor, ' + Hh.name + ', the Military College', role: 'public', seed: tseed, look: uniformLook('college', tseed, tfem, { age: 0.4, officer: true }), party: 'IND', x: f.x, y: 0.25, z: f.z });
-    t.college = 'instructor'; t.call = 'Major ' + tn.split(' ').slice(-1)[0]; t.doing = 'teaching'; t.script = { type: 'spot', key: 'co:instr' + hi, x: f.x, y: 0.25, z: f.z, yaw: f.yaw }; t.placeAt(t.script); PEOPLE.push(t);
-    Hh.seats.forEach((seat, i) => { if ((hashStr('seat' + hi + i + day) % 5) === 0) return; seat.taken = null;
+    const f = Hh.front, t = G.cast.spawn({ id: 'co:instr' + hi, name: tn, title: 'Instructor, ' + Hh.name + ', the Military College', role: 'public', seed: tseed, look: uniformLook('college', tseed, tfem, { age: 0.4, officer: true }), party: 'IND', x: f.x, y: CMD.fy + CMD.dais, z: f.z });
+    t.college = 'instructor'; t.call = 'Major ' + tn.split(' ').slice(-1)[0]; t.doing = 'teaching'; t.script = { type: 'spot', key: 'co:instr' + hi, x: f.x, y: CMD.fy + CMD.dais, z: f.z, yaw: f.yaw }; t.placeAt(t.script); PEOPLE.push(t);
+    Hh.seats.forEach((seat, i) => { if ((hashStr('seat' + hi + i + day) % 5) === 0 || seat.taken === 'you') return; seat.taken = null;   // a chair you sit in stays yours
       const seed = 82000 + hi * 400 + i * 17 + (day % 5) * 3, fem = hashStr('cf' + seed) % 5 === 0, nm = nameOf(seed, fem);
-      const k = G.cast.spawn({ id: 'co:cadet' + hi + '_' + i, name: nm, title: 'A cadet of the Military College, in the ' + Hh.name, role: 'public', seed, look: uniformLook('college', seed, fem, {}), party: 'IND', x: seat.x, y: 0, z: seat.z });
+      const k = G.cast.spawn({ id: 'co:cadet' + hi + '_' + i, name: nm, title: 'A cadet of the Military College, in the ' + Hh.name, role: 'public', seed, look: uniformLook('college', seed, fem, {}), party: 'IND', x: seat.x, y: CMD.fy, z: seat.z });
       k.college = 'cadet'; k.call = 'Cadet ' + nm.split(' ').slice(-1)[0]; k.doing = 'in class'; k.script = { type: 'seat', key: k.id, seat }; k.placeAt(k.script); PEOPLE.push(k); });
   });
-  { const seed = 80555, nm = nameOf(seed, false), x = CMD.cx + 3.2, z = CMD.office.z1 - 3;
-    const n = G.cast.spawn({ id: 'co:duty', name: nm, title: "Duty officer, the Commander-in-Chief's Office", role: 'public', seed, look: uniformLook('college', seed, false, { age: 0.35, officer: true }), party: 'IND', x, y: 0, z });
-    n.college = 'duty'; n.call = 'Captain ' + nm.split(' ').slice(-1)[0]; n.doing = 'on duty'; n.script = { type: 'spot', key: 'co:duty', x, y: 0, z, yaw: -Math.PI / 2 }; n.placeAt(n.script); PEOPLE.push(n); }
+  // the duty officer at the Anteroom desk, facing whoever comes in from the School Halls
+  { const seed = 80555, nm = nameOf(seed, false), ds = G.city?.collegeCommandBuilding?.dutySeat, D = CMD.duty, x = ds?.x ?? D.x, z = ds?.z ?? D.z;
+    const n = G.cast.spawn({ id: 'co:duty', name: nm, title: "Duty officer, the Commander-in-Chief's Office", role: 'public', seed, look: uniformLook('college', seed, false, { age: 0.35, officer: true }), party: 'IND', x, y: CMD.fy, z });
+    n.college = 'duty'; n.call = 'Captain ' + nm.split(' ').slice(-1)[0]; n.doing = 'on duty';
+    if (ds && ds.taken !== 'you') { ds.taken = null; n.script = { type: 'seat', key: 'co:duty', seat: ds }; }
+    else n.script = { type: 'spot', key: 'co:duty', x: D.x, y: CMD.fy, z: D.z + 1.05, yaw: D.yaw };   // the chair is taken: standing by the desk
+    n.placeAt(n.script); PEOPLE.push(n); }
 }
 function despawnSuitePeople(G) { for (const n of PEOPLE) { try { if (n.seat) n.seat.taken = null; G.cast.remove(n); } catch (e) { /* */ } } PEOPLE = []; }
 
@@ -295,7 +299,7 @@ function tick(G, dt) {
     if (nearCmd && !VISIT) { VISIT = { out: CMD.front, which: 'campus' }; try { spawnSuitePeople(G); paintHallBoards(G); paintCommandNation(G.city, G.seed?.nation?.name || ''); } catch (e) { console.warn('command building people', e); } }
     else if (!nearCmd && VISIT) { VISIT = null; despawnSuitePeople(G); }
     // an old save left inside the former off-map suite is brought to the Command Building
-    if (Math.hypot(p.x - SUITE.x, p.z - SUITE.z) < 80) G.teleport(CMD.entry.x, 0.1, CMD.entry.z, CMD.entry.yaw);
+    if (Math.hypot(p.x - SUITE.x, p.z - SUITE.z) < 80) G.teleport(CMD.entry.x, CMD.entry.y, CMD.entry.z, CMD.entry.yaw);
     holdPeople([...PEOPLE, ...(OUTP ? OUTP.people : []), ...(OUTP?.match ? [...OUTP.match.people, ...OUTP.match.crowd] : [])]);
     if (--_boardT <= 0) { _boardT = 10; paintAll(G); if (!OUTP?.match) { const SB = stadBoardOf(G); if (SB) paintStad(SB, G, { sg: 0, sa: 0, setg: 0, seta: 0, gen: [], adm: [], line: 'Next fixture: Generals v Admirals' }); } }
   }

@@ -35,10 +35,10 @@ const suite = (G) => (SU ||= buildNavalSuite(G, Builder));
 const OUT = () => ({ x: DOOR.porch - 2.2, y: 0.1, z: DOOR.z });
 
 async function enterOffice(G) {
-  // JAP-58: the Admiralty Building is a real walk-in building: just stand inside its open front doors (no fade, no off-map suite)
+  // stand just inside the Admiralty Building's front doors, on its floor
   G.teleport(ADM.entry.x, ADM.entry.y, ADM.entry.z, ADM.entry.yaw);
   spawnPeople(G);
-  G.ui.toast("The Admiralty Building of the Naval Academy: the Sovereign Supreme Admiral's Office. The desk stands at the far end beneath the VII crest. Walk out through any of the signed EXIT doors.", 6000);
+  G.ui.toast("The Admiralty Building of the Naval Academy. The front doors open on the Hall of the Fleet; the door across it opens on the Sovereign Supreme Admiral's Office, with the desk at the far end beneath the VII crest. The doors open as you come to them.", 6000);
 }
 async function exitOffice(G) {
   if (G.player.state === 'seat') G.player.stand();
@@ -49,8 +49,8 @@ function spawnPeople(G) {
   despawnPeople(G);
   const seed = 91555, fem = hashStr('noflag') % 3 === 0, x = ADM.cx + 3.4, zz = ADM.office.z1 - 2.6;
   try {
-    const n = G.cast.spawn({ id: 'no:flag', name: flagName(seed, fem), title: "Flag lieutenant, the Supreme Admiral's Office, the Naval Academy", role: 'public', seed, look: uniformLook('naval', seed, fem, { age: 0.3, officer: true }), party: 'IND', x, y: 0, z: zz });
-    n.college = 'naval'; n.call = 'Lieutenant ' + n.name.split(' ').slice(-1)[0]; n.doing = 'on duty'; n.script = { type: 'spot', key: 'no:flag', x, y: 0, z: zz, yaw: -Math.PI / 2 }; n.placeAt(n.script); PEOPLE.push(n);
+    const n = G.cast.spawn({ id: 'no:flag', name: flagName(seed, fem), title: "Flag lieutenant, the Supreme Admiral's Office, the Naval Academy", role: 'public', seed, look: uniformLook('naval', seed, fem, { age: 0.3, officer: true }), party: 'IND', x, y: ADM.fy, z: zz });
+    n.college = 'naval'; n.call = 'Lieutenant ' + n.name.split(' ').slice(-1)[0]; n.doing = 'on duty'; n.script = { type: 'spot', key: 'no:flag', x, y: ADM.fy, z: zz, yaw: -Math.PI / 2 }; n.placeAt(n.script); PEOPLE.push(n);
   } catch (e) { console.warn('naval office flag lieutenant', e); }
 }
 const FN = ['Anneke', 'Caleb', 'Dirk', 'Evert', 'Floris', 'Hendrik', 'Jacob', 'Marit', 'Pieter', 'Sanne'], LN = ['Van Alst', 'Brouwer', 'Hasbrouck', 'Kuiper', 'Roosa', 'Ten Broeck', 'Winslow', 'De Witt'];
@@ -64,7 +64,7 @@ function tick(G, dt) {
   const nearAdm = p.x > 752 && p.x < 806 && p.z > -206 && p.z < -136;
     if (nearAdm && !VISIT) { VISIT = { out: ADM.front }; try { spawnPeople(G); paintAdmiraltyNation(G.city, G.seed?.nation?.name || ''); } catch (e) { console.warn('admiralty people', e); } }
     else if (!nearAdm && VISIT) { VISIT = null; despawnPeople(G); }
-    if (Math.hypot(p.x - SUITE.x, p.z - SUITE.z) < 80) G.teleport(ADM.entry.x, 0.1, ADM.entry.z, ADM.entry.yaw);
+    if (Math.hypot(p.x - SUITE.x, p.z - SUITE.z) < 80) G.teleport(ADM.entry.x, ADM.entry.y, ADM.entry.z, ADM.entry.yaw);
   for (const n of PEOPLE) { if (!n.cscript) n.cscript = n.script; if (n.cscript && (n.script !== n.cscript || n.state === 'gone')) { n.script = n.cscript; try { n.placeAt(n.cscript); } catch (e) { /* */ } } }
 }
 
