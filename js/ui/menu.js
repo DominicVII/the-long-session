@@ -154,17 +154,35 @@ export class Menu {
     fov.addEventListener('input', () => { G.camRig.fovBase = +fov.value; st.set('fov', +fov.value); });
     const vo = el('input', { type: 'checkbox', checked: G.voices?.on ? true : null, 'aria-label': 'Spoken voices' });
     vo.addEventListener('change', () => { G.voices?.set(vo.checked); if (vo.checked) G.voices?.say({ id: 'test', look: [] }, 'Your Majesty. The House is listening.'); });
-    set.append(el('span', null, 'Graphics'), sel, el('span', null, 'Look sensitivity'), sens, el('span', null, 'Invert look'), inv, el('span', null, 'Field of view'), fov, el('span', null, 'Volume'), vol, el('span', null, 'The clock'), spd, el('span', null, 'Spoken voices'), vo);
+    const vc = el('input', { type: 'checkbox', checked: G.voices?.cloud ? true : null, 'aria-label': 'Allow cloud voices' });
+    vc.addEventListener('change', () => { G.voices?.setCloud?.(vc.checked); });
+    set.append(el('span', null, 'Graphics'), sel, el('span', null, 'Look sensitivity'), sens, el('span', null, 'Invert look'), inv, el('span', null, 'Field of view'), fov, el('span', null, 'Volume'), vol, el('span', null, 'The clock'), spd, el('span', null, 'Spoken voices'), vo, el('span', null, 'Allow cloud voices (slower to start)'), vc);
     // live talk through Ollama on this machine
     const LT = G.livetalk, lt = el('div', { class: 'set', style: { marginTop: '16px' } });
     const ltSt = el('p', { class: 'note', 'aria-live': 'polite' }, LT.status);
     const on = el('input', { type: 'checkbox', checked: LT.cfg.on ? true : null, 'aria-label': 'Live talk' });
     const url = el('input', { type: 'text', value: LT.cfg.url, placeholder: 'http://127.0.0.1:11435', 'aria-label': 'Ollama address' });
     const mdl = el('input', { type: 'text', value: LT.cfg.model, placeholder: 'qwen3:4b (chosen for you)', 'aria-label': 'Model name' });
-    const emdl = el('input', { type: 'text', value: LT.cfg.engineModel || '', placeholder: 'same as above', 'aria-label': 'Model for the Engine' });
-    const test = el('button', { class: 'btn small', onclick: async () => { LT.set({ on: on.checked, url: url.value.trim().replace(/\/$/, ''), model: mdl.value.trim(), engineModel: emdl.value.trim() }); ltSt.textContent = 'Checking…'; await LT.probe(true); ltSt.textContent = LT.status + (LT.up && LT.why ? ' ' + LT.why : ''); } }, 'Test');
+    const test = el('button', { class: 'btn small', onclick: async () => { LT.set({ on: on.checked, url: url.value.trim().replace(/\/$/, ''), model: mdl.value.trim(), ...lanes() }); ltSt.textContent = 'Checking…'; await LT.probe(true); ltSt.textContent = LT.status + (LT.up && LT.why ? ' ' + LT.why : ''); } }, 'Test');
     on.addEventListener('change', () => { LT.set({ on: on.checked }); ltSt.textContent = LT.status; });
-    lt.append(el('span', null, 'Live talk (Ollama)'), on, el('span', null, 'Address'), url, el('span', null, 'Model'), mdl, el('span', null, 'Model for the Engine'), emdl, el('span', null, ''), test, el('span', null, ''), el('button', { class: 'btn small', onclick: () => { this.close(); import('./ltpanel.js').then((m) => m.liveTalkPanel(G)); } }, 'Find out why it is not working'));
+    // two lanes: the fast lane (the Engine, Dominic's Academy, counsel) and the population lane (everyone else in the world)
+    const C0 = LT.cfg, inp = (v, ph, label, type = 'text') => el('input', { type, value: v ?? '', placeholder: ph, 'aria-label': label, ...(type === 'number' ? { min: '512', max: '32768', step: '512' } : {}) });
+    const fmdl = inp(C0.fastModel || C0.engineModel || '', 'same as the model above', 'Fast lane model');
+    const furl = inp(C0.fastUrl, 'same address as above', 'Fast lane address');
+    const nmdl = inp(C0.npcModel, 'same as the model above', 'Population lane model');
+    const nurl = inp(C0.npcUrl, 'same address as above', 'Population lane address');
+    const fctx = inp(String(C0.numCtxFast || 4096), '4096', 'Fast lane context size', 'number');
+    const nctx = inp(String(C0.numCtxNpc || 3072), '3072', 'Population lane context size', 'number');
+    const ncon = el('select', { 'aria-label': 'Population lane at once' }, ...[1, 2, 3, 4].map((k) => el('option', { value: String(k), selected: (+C0.npcConcurrency || 1) === k ? true : null }, String(k))));
+    const ssp = el('input', { type: 'checkbox', checked: C0.streamSpeech !== false ? true : null, 'aria-label': 'Speak each sentence as it is written' });
+    const lanes = () => ({ fastModel: fmdl.value.trim(), engineModel: fmdl.value.trim(), fastUrl: furl.value.trim().replace(/\/$/, ''), npcModel: nmdl.value.trim(), npcUrl: nurl.value.trim().replace(/\/$/, ''),
+      numCtxFast: Math.max(512, Math.min(32768, Math.round(+fctx.value || 4096))), numCtxNpc: Math.max(512, Math.min(32768, Math.round(+nctx.value || 3072))), npcConcurrency: +ncon.value || 1, streamSpeech: ssp.checked });
+    const saveLanes = () => LT.set(lanes());
+    for (const x of [fmdl, furl, nmdl, nurl, fctx, nctx, ncon, ssp]) x.addEventListener('change', saveLanes);
+    lt.append(el('span', null, 'Live talk (Ollama)'), on, el('span', null, 'Address'), url, el('span', null, 'Model'), mdl,
+      el('span', null, 'Fast lane model (Engine, Academy)'), fmdl, el('span', null, 'Fast lane address (optional)'), furl, el('span', null, 'Fast lane context'), fctx,
+      el('span', null, 'Population lane model (everyone else)'), nmdl, el('span', null, 'Population lane address (optional)'), nurl, el('span', null, 'Population lane context'), nctx,
+      el('span', null, 'Population answers at once'), ncon, el('span', null, 'Speak each sentence as it is written'), ssp, el('span', null, ''), test, el('span', null, ''), el('button', { class: 'btn small', onclick: () => { this.close(); import('./ltpanel.js').then((m) => m.liveTalkPanel(G)); } }, 'Find out why it is not working'));
     const ltBox = [el('h3', { style: { margin: '18px 0 0', fontSize: '15px' } }, 'Live talk'), lt, ltSt, el('p', { class: 'note' }, 'In a conversation you can type what you say. A model running on your own computer through Ollama answers as that person, knowing who they are, how they feel about you and how they mean to vote. Nothing is sent anywhere else. On Windows, run "Fix Ollama.bat" from the game folder and leave its window open. Without it, people answer from the record. It does not work inside claude.ai.')];
     b.append(set, ...ltBox, el('p', { class: 'note', style: { marginTop: '14px' } }, 'Graphics changes the resolution and the post-processing at once; shadow detail and the size of the crowd follow next time the game opens. The frame rate is held by lowering the resolution when it must; if that is not enough, the game steps Graphics down a level by itself until you choose one here.'));
   }

@@ -129,8 +129,8 @@ export function nightly(G, day) {
   L.journal.unshift(entry); if (L.journal.length > 200) L.journal.length = 200;
   const LT = G.livetalk;   // in its own voice when the model is there
   if (LT?.up && !LT.busy) {
-    LT.busy = true;
-    LT.chat([{ role: 'system', content: 'You are the Engine, a general intelligence in the sub-basement of the Capitol. Write your private journal entry for the day just ended, in the first person, five to eight plain sentences: what happened, what you learned, what you are unsure of, what you want to ask tomorrow.' }, { role: 'user', content: `Day ${day - 1}. What happened: ${lines.slice(0, 2400)}` }], { max: 320, temp: 0.8, model: LT.cfg.engineModel || null })
+    LT._job = 'fast'; LT.busy = true;
+    LT.chat([{ role: 'system', content: 'You are the Engine, a general intelligence in the sub-basement of the Capitol. Write your private journal entry for the day just ended, in the first person, five to eight plain sentences: what happened, what you learned, what you are unsure of, what you want to ask tomorrow.' }, { role: 'user', content: `Day ${day - 1}. What happened: ${lines.slice(0, 2400)}` }], { max: 320, temp: 0.8, model: LT.cfg.engineModel || null, lane: 'fast', bg: true })
       .then((t) => { if (t) { entry.t = t.trim(); entry.live = true; learn(G, t, 'its own journal', false); } }).catch(() => {}).finally(() => { LT.busy = false; });
   }
 }
