@@ -441,7 +441,7 @@ export function buildStadium(G) {
     face.position.set(px - sx * 0.32, py, cz); face.rotation.y = sx > 0 ? -Math.PI / 2 : Math.PI / 2; grp.add(face);
     box(px - 0.3, py - 4.1, cz - 6.8, px + 0.3, py + 4.1, cz + 6.8, dark);
     box(px - 0.36, py + 4.1, cz - 6.9, px + 0.36, py + 4.35, cz + 6.9, gold);
-    box(px - 0.15, py + 4.35, cz - 0.15, px + 0.15, CAN0 - 0.9, cz + 0.15, steel);
+    for (const dz of [-5.8, 5.8]) box(px - 0.12, py + 4.35, cz + dz - 0.12, px + 0.12, CAN0 - 0.9, cz + dz + 0.12, steel);
     const sc2 = mkScreen(1024, 576); screens.push({ ...sc2, kind: 'side' });
     const pz = cz + sx * (hd - OCIN + 0.6), py2 = CAN0 - 5.0;
     const f2 = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 5.4), new THREE.MeshBasicMaterial({ map: sc2.t, toneMapped: false }));
@@ -578,7 +578,7 @@ export function buildStadium(G) {
     // Dedicated LED Live Player Stats Sheet Scoreboard mounted on the East Arena Wall facing the court & Sovereign's Box
     var statsBoard = mkScreen(1024, 512);
     {
-      const sbx = cx + Math.min(24.0, hw - 10.5), sby = 13.4;
+      const sbx = cx + Math.min(24.0, hw - 7.8), sby = 11.8;
       const sbFrame = new THREE.Mesh(new THREE.BoxGeometry(0.45, 6.2, 13.4), new THREE.MeshStandardMaterial({ color: 0x101319, roughness: 0.5, metalness: 0.4 }));
       sbFrame.position.set(sbx, sby, cz); grp.add(sbFrame);
       const sbFace = new THREE.Mesh(new THREE.PlaneGeometry(12.8, 5.7), new THREE.MeshBasicMaterial({ map: statsBoard.t, toneMapped: false }));
@@ -1031,7 +1031,7 @@ export function buildHostStadium(G, id, at) {
     for (let x = -HW + 4; x < HW; x += 8) { box(x - 0.2, 1, HD + 0.01, x + 0.2, WH - 2.4, HD + 0.1, M.white); }
   } else if (st === 'port') {
     canopy(-HW, -HD, HW, -HD + 11, M.corr, roofY + 1.6, 0.3); canopy(-HW, HD - 11, HW, HD, M.corr, roofY + 1.6, 0.3); canopy(-HW, -HD, -HW + 11, HD, M.corr, roofY + 1.6, 0.3); canopy(HW - 11, -HD, HW, HD, M.corr, roofY + 1.6, 0.3);
-    for (let x = -HW + 2; x < HW; x += 4) for (const z of [-HD + 10.6, HD - 10.6]) box(x - 0.12, roofY - 1.2, z - 0.12, x + 0.12, roofY + 1.6, z + 0.12, M.iron);
+    for (let x = -HW + 2; x < HW; x += 4) for (const z of [-HD + 10.6, HD - 10.6]) { if (z < 0 && Math.abs(x) < 7.5) continue; box(x - 0.12, roofY - 1.2, z - 0.12, x + 0.12, roofY + 1.6, z + 0.12, M.iron); }
     // harbour cranes at the corners
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       const x = sx * (HW + 3), z = sz * (HD + 3);
@@ -1061,7 +1061,7 @@ export function buildHostStadium(G, id, at) {
   } else if (st === 'timber' || st === 'prairie' || st === 'river') {
     const h = st === 'prairie' ? 1.8 : 3.0;
     pitched(HW * 2 + 1, 12, h, 0, -HD + 5.5, 0); pitched(HW * 2 + 1, 12, h, 0, HD - 5.5, 0); pitched(HD * 2 + 1, 12, h, -HW + 5.5, 0, Math.PI / 2); pitched(HD * 2 + 1, 12, h, HW - 5.5, 0, Math.PI / 2);
-    for (let x = -HW + 2; x <= HW - 2; x += 4) for (const z of [-HD + 10.8, HD - 10.8]) box(x - 0.15, base, z - 0.15, x + 0.15, roofY, z + 0.15, M.timber);
+    for (let x = -HW + 2; x <= HW - 2; x += 4) for (const z of [-HD + 10.8, HD - 10.8]) { if (z < 0 && Math.abs(x) < 7.5) continue; box(x - 0.15, base, z - 0.15, x + 0.15, roofY, z + 0.15, M.timber); }
     if (st === 'prairie') {   // a water tower behind the north stand
       const x = -HW + 6, z = -HD - 6; for (const [dx, dz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) box(x + dx - 0.15, 0, z + dz - 0.15, x + dx + 0.15, 12, z + dz + 0.15, M.timber);
       cyl(x, 15, z, 3.2, 3.2, 6, M.timber, 16); const cn = new THREE.Mesh(new THREE.ConeGeometry(3.6, 2.4, 16), M.primary); cn.position.set(x, 19.2, z); grp.add(cn); col(x - 3.2, 0, z - 3.2, x + 3.2, 12, z + 3.2);
@@ -1082,7 +1082,7 @@ export function buildHostStadium(G, id, at) {
   } else if (st === 'coastal') {
     canopy(-HW - 3, -HD - 1, HW + 3, -HD + 12, M.shingle, roofY + 1.4, 0.5); canopy(-HW - 3, HD - 12, HW + 3, HD + 3, M.shingle, roofY + 1.4, 0.5); canopy(-HW - 3, -HD, -HW + 12, HD, M.shingle, roofY + 1.4, 0.5); canopy(HW - 12, -HD, HW + 3, HD, M.shingle, roofY + 1.4, 0.5);
     for (let x = -HW + 3; x < HW; x += 6) for (const sz of [-1, 1]) { if (sz > 0 && Math.abs(x) < GW + 3) continue; box(x - 2.2, WH - 5.5, sz * HD + (sz < 0 ? -0.06 : 0.01), x + 2.2, WH - 1.0, sz * HD + (sz < 0 ? -0.01 : 0.06), M.glass); }
-    for (let x = -HW + 2; x <= HW - 2; x += 6) for (const z of [-HD + 11, HD - 11]) cyl(x, roofY / 2, z, 0.22, 0.22, roofY + 1.4, M.white, 8);
+    for (let x = -HW + 2; x <= HW - 2; x += 6) for (const z of [-HD + 11, HD - 11]) { if (z < 0 && Math.abs(x) < 7.5) continue; cyl(x, roofY / 2, z, 0.22, 0.22, roofY + 1.4, M.white, 8); }
   }
   // floodlight masts at the corners
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {

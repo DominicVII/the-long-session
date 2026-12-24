@@ -51,29 +51,68 @@ function symbol(x, t, cx, cy, col, str, sel) {
   }
   x.restore();
 }
+// mode: 'army' (Military College Strategy Hall), 'naval' (Naval Academy chart table) or 'campaign' (the old tactical-day board).
+// With no mode, the board opens on the real-time Army War Table.
+export async function openWarBoard(G, mode) { return openRealtimeBoard(G, mode || 'army'); }
 
-export function openWarBoard(G) {
+
+// ------------------------------------------------------------------ real-time Army War Table and Naval War Chart
+// Both run the second-by-second simulation in js/game/realtimewar.js and show it in the 3D human-scale view
+// (js/ui/warboard3d.js): zoom from the whole table down to the soldiers and sailors themselves.
+const RT_COL = ['#2f5fa8', '#b23a2e'];
+async function openRealtimeBoard(G, mode0) {
   if (document.getElementById('warboard')) return;
   const s = G.career.s; wgOf(G);
   let list = boardList(G), cur = 0;
+  let mode = mode0 === 'naval' || mode0 === 'campaign' ? mode0 : mode0 === 'army' ? 'army' : 'army';
   const root = el('div', { id: 'warboard', style: { position: 'fixed', inset: '0', zIndex: '90', background: 'rgba(8,10,14,0.94)', color: '#e8e2d2', font: '14px Georgia, serif', display: 'flex', flexDirection: 'column' } });
   const head = el('div', { style: { display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 14px', borderBottom: '1px solid #3a3f4a', flexWrap: 'wrap' } });
   const title = el('div', { style: { fontSize: '18px', letterSpacing: '1px', marginRight: 'auto' } }, 'The Situation Room \u00b7 Tactical War & Military Games Board');
+  const modes = el('div', { style: { display: 'flex', gap: '4px', border: '1px solid #4a5060', borderRadius: '6px', padding: '2px' } });
   const tabs = el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } });
   const body = el('div', { style: { flex: '1', display: 'flex', minHeight: '0' } });
-  const cv = el('canvas', { width: String(MW), height: String(MH), style: { flex: '1', minWidth: '0', height: '100%', objectFit: 'contain', background: '#101820' } });
-  const side = el('div', { style: { width: '330px', overflow: 'auto', padding: '10px 12px', borderLeft: '1px solid #3a3f4a', background: '#12161d' } });
+  const stage = el('div', { style: { flex: '1', minWidth: '0', position: 'relative', background: '#101820', overflow: 'hidden' } });
+  const cv = el('canvas', { width: String(MW), height: String(MH), style: { position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: 'contain', background: '#101820' } });
+  const view3d = el('div', { style: { position: 'absolute', inset: '0' } });
+  const tip = el('div', { style: { position: 'fixed', pointerEvents: 'none', background: 'rgba(10,12,16,0.92)', border: '1px solid #b8a67a', padding: '6px 8px', fontSize: '12.5px', display: 'none', zIndex: '95', maxWidth: '280px' } });
+  const side = el('div', { style: { width: '340px', overflow: 'auto', padding: '10px 12px', borderLeft: '1px solid #3a3f4a', background: '#12161d' } });
   const foot = el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', padding: '6px 14px', borderTop: '1px solid #3a3f4a', fontSize: '13px', flexWrap: 'wrap' } });
-  body.append(cv, side); root.append(head, body, foot); document.body.append(root);
+  stage.append(cv, view3d); body.append(stage, side); root.append(head, body, foot, tip); document.body.append(root);
   try { document.exitPointerLock?.(); } catch (e) { }
   const ctx = cv.getContext('2d');
   let relief = null, reliefKey = '', playing = true, speed = 1, phase = 0, raf = 0, last = performance.now(), anim = new Map(), dispatches = [], dayTick = 0;
-  const btn = (t, fn) => el('button', { class: 'btn small', style: { cursor: 'pointer' }, onclick: fn }, t);
-  const close = () => { cancelAnimationFrame(raf); root.remove(); window.removeEventListener('keydown', onKey, true); G._noMenuOnUnlock = false; };
+  const btn = (t, fn, cls) => el('button', { class: 'btn small' + (cls ? ' ' + cls : ''), style: { cursor: 'pointer' }, onclick: fn }, t);
+
+  // real-time state
+  let RT = null, rtMode = null;
+  try { RT = await import('../game/realtimewar.js'); } catch (e) { console.warn('realtime war', e); }
+  const sims = { army: null, naval: null };
+  let view = null, viewFailed = false, cmdSide = 0, selected = null, hover = null, seedBump = 0;
+  const rtPlaying = { army: true, naval: true }, rtSpeed = { army: 1, naval: 1 };
+  function makeSim(m) {
+    const bump = seedBump ? { seed: (Date.now() % 100000) + seedBump } : {};
+    sims[m] = m === 'army' ? RT.createArmySim(G, bump) : RT.createNavalSim(G, bump);
+    selected = null; view?.select(null, false);
+  }
+  async function ensure3d() {
+    if (view || viewFailed) return;
+    try { const m = await import('./warboard3d.js'); view = m.createBattleView(view3d, () => (mode === 'campaign' ? null : sims[mode]), {
+      onSelect: (id) => { selected = id; drawSideRT(); },
+      onHover: (id, x, y) => { hover = id; showTip(id, x, y); },
+    }); } catch (e) { viewFailed = true; console.warn('3D battle view', e); view3d.append(el('div', { style: { position: 'absolute', inset: '0', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, 'The 3D view could not start on this device.')); }
+  }
+  const fmt = (n) => Math.round(n).toLocaleString();
+  const unitById = (id) => { const sim = sims[mode]; if (!sim || !id) return null; return (sim.kind === 'army' ? sim.units : sim.ships).find((u) => u.id === id) || null; };
+  function unitText(sim, u) {
+    if (sim.kind === 'army') return [u.label + ' \u00b7 ' + sim.names[u.side], 'Men ' + fmt(u.men) + ' of ' + fmt(u.maxMen) + ' \u00b7 morale ' + Math.round(u.morale) + ' \u00b7 supply ' + Math.round(u.supply), 'State: ' + u.state + (u.entrenched > 0.3 ? ' \u00b7 entrenched' : '') + ' \u00b7 range ' + u.range + ' \u00b7 ground: ' + sim.terrain.kind(u.x, u.y) + (u.reserve ? ' \u00b7 reserve' : '')];
+    return [u.label + ' ' + u.id.split('-').slice(1).join('-').toUpperCase() + ' \u00b7 ' + sim.names[u.side], 'Hull ' + Math.round(u.hull) + '% \u00b7 crew ' + fmt(u.crew) + ' of ' + fmt(u.maxCrew) + ' \u00b7 morale ' + Math.round(u.morale), 'Speed ' + Math.round(u.speed) + ' kn \u00b7 state: ' + u.state.replace('_', ' ') + (u.torps ? ' \u00b7 torpedoes ' + u.torps : '') + (u.flooding > 1 ? ' \u00b7 flooding ' + Math.round(u.flooding) : '') + (u.onFire > 5 ? ' \u00b7 on fire' : '')];
+  }
+  function showTip(id, x, y) { const sim = sims[mode], u = unitById(id); if (!u || mode === 'campaign') { tip.style.display = 'none'; return; } tip.replaceChildren(...unitText(sim, u).map((t, i) => el('div', { style: i ? null : { fontWeight: 'bold', color: RT_COL[u.side] } }, t))); tip.style.display = 'block'; tip.style.left = (x + 14) + 'px'; tip.style.top = (y + 14) + 'px'; }
+
+  const close = () => { cancelAnimationFrame(raf); view?.dispose(); root.remove(); window.removeEventListener('keydown', onKey, true); G._noMenuOnUnlock = false; };
   const onKey = (e) => { if (e.code === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
   window.addEventListener('keydown', onKey, true); G._noMenuOnUnlock = true;
 
-  // the exercise being watched for games/staff entries: a live copy that keeps playing tactical days
   let live = null;
   const entry = () => list[cur];
   function theater() {
@@ -82,12 +121,34 @@ export function openWarBoard(G) {
     if (e.kind === 'games') { if (!live || live.key !== 'games') { const R = e.res; live = newTheater(G, R.final[0], R.final[1], R.d, { kind: 'games', ex: R.ex, transient: true }); if (R.front) live.front = [...R.front]; if (R.board?.units) live.units = R.board.units.map((u) => ({ ...u })); live.key = 'games'; } return live; }
     if (!live || live.key !== 'staff') { live = e.T; live.key = 'staff'; } return live;
   }
-  function drawTabs() { tabs.replaceChildren(); list.forEach((e, i) => tabs.append(el('button', { class: 'btn small' + (i === cur ? '' : ' ghost'), onclick: () => { cur = i; live = null; anim.clear(); dispatches = []; relief = null; drawTabs(); drawSide(); } }, (e.kind === 'war' ? '\u2694 ' : '\u2691 ') + e.label))); }
-  head.append(title, tabs, btn('Close the board', close));
+  function drawTabs() { tabs.replaceChildren(); if (mode !== 'campaign') return; list.forEach((e, i) => tabs.append(el('button', { class: 'btn small' + (i === cur ? '' : ' ghost'), onclick: () => { cur = i; live = null; anim.clear(); dispatches = []; relief = null; drawTabs(); drawSide(); } }, (e.kind === 'war' ? '\u2694 ' : '\u2691 ') + e.label))); }
+  function drawModes() { modes.replaceChildren(); for (const [k, t] of [['army', 'Army War Table'], ['naval', 'Naval War Chart'], ['campaign', 'Campaign / Games']]) modes.append(el('button', { class: 'btn small' + (mode === k ? '' : ' ghost'), 'data-mode': k, onclick: () => setMode(k) }, t)); }
+  head.append(title, modes, tabs, btn('Close the board', close));
+
+  // campaign footer controls (as before)
   const playBtn = btn('Pause', () => { playing = !playing; playBtn.textContent = playing ? 'Pause' : 'Play'; });
   const spd = btn('Speed \u00d71', () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; spd.textContent = 'Speed \u00d7' + speed; });
   const nextDay = btn('Run the next tactical day', () => { stepDay(); });
-  foot.append(playBtn, spd, nextDay, el('span', { style: { opacity: '0.75' } }, 'Anyone may watch. Counters: \u2715 infantry \u00b7 \u25ad oval armor \u00b7 \u25cf artillery \u00b7 hull naval squadron \u00b7 aircraft air wing. Blue is the western side, red the eastern.'));
+  const campFoot = [playBtn, spd, nextDay, el('span', { style: { opacity: '0.75' } }, 'Anyone may watch. Counters: \u2715 infantry \u00b7 \u25ad oval armor \u00b7 \u25cf artillery \u00b7 hull naval squadron \u00b7 aircraft air wing. Blue is the western side, red the eastern.')];
+  // real-time footer controls
+  const rtPlay = btn('Pause', () => { rtPlaying[mode] = !rtPlaying[mode]; drawFoot(); });
+  const rtSpd = btn('Speed \u00d71', () => { rtSpeed[mode] = rtSpeed[mode] === 1 ? 2 : rtSpeed[mode] === 2 ? 4 : 1; drawFoot(); });
+  const rtReset = btn('Reset / New Engagement', () => { seedBump++; makeSim(mode); drawSideRT(); });
+  const camOver = btn('Overview', () => view?.overview());
+  const camOrbit = btn('Orbit angle', () => { const on = view?.toggleOrbit(); camOrbit.textContent = on ? 'Top-down' : 'Orbit angle'; });
+  const camIn = btn('Zoom +', () => view?.zoom(1 / 1.4));
+  const camOut = btn('Zoom \u2212', () => view?.zoom(1.4));
+  const camClose = btn('Watch unit close-up', () => { if (selected) view?.select(selected, true); else G.ui?.toast?.('Click a unit or ship first.', 2500); });
+  const rtFoot = [rtPlay, rtSpd, rtReset, camOver, camOrbit, camIn, camOut, camClose, el('span', { style: { opacity: '0.75' } }, 'Wheel or +/\u2212 zooms from the whole table down to the soldiers and sailors \u00b7 drag to pan \u00b7 Shift-drag or right-drag to orbit \u00b7 click a unit to follow it.')];
+  function drawFoot() { foot.replaceChildren(); if (mode === 'campaign') foot.append(...campFoot); else { rtPlay.textContent = rtPlaying[mode] ? 'Pause' : 'Play'; rtSpd.textContent = 'Speed \u00d7' + rtSpeed[mode]; foot.append(...rtFoot); } }
+
+  async function setMode(m) {
+    mode = m; tip.style.display = 'none';
+    const rt = m !== 'campaign';
+    cv.style.display = rt ? 'none' : 'block'; view3d.style.display = rt ? 'block' : 'none';
+    if (rt && RT) { if (!sims[m]) makeSim(m); await ensure3d(); }
+    drawModes(); drawTabs(); drawFoot(); if (rt) drawSideRT(); else drawSide();
+  }
 
   function stepDay() {
     const e = entry(), T = theater(); if (!T) return;
@@ -97,11 +158,10 @@ export function openWarBoard(G) {
     for (const l of T.log.slice(-2)) dispatches.unshift(l); dispatches = dispatches.slice(0, 14);
     drawSide();
   }
-  const fmt = (n) => Math.round(n).toLocaleString();
+  const H = (t) => el('div', { style: { fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', color: '#b8a67a', margin: '10px 0 4px' } }, t);
   function drawSide() {
     const e = entry(), T = theater(); side.replaceChildren(); if (!T) { side.append(el('p', null, 'Nothing is on the board.')); return; }
     const g = geoOf(G), nm = [nameOf(G, T.a), nameOf(G, T.b)];
-    const H = (t) => el('div', { style: { fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', color: '#b8a67a', margin: '10px 0 4px' } }, t);
     side.append(el('div', { style: { fontSize: '17px' } }, e.kind === 'war' ? 'War: ' + nm[0] + ' against ' + nm[1] : e.kind === 'games' ? 'International Military Games \u00b7 ' + e.res.t : e.label));
     side.append(el('div', { style: { fontSize: '12.5px', opacity: '0.8' } }, e.kind === 'war' ? 'Day ' + T.days + ' of fighting, since day ' + T.since + '. Watched on day ' + s.day + '.' : 'Blank rounds: judged on training, doctrine and readiness.'));
     if (e.kind === 'war') {
@@ -136,7 +196,46 @@ export function openWarBoard(G) {
     const done = wgOf(G).done; if (done.length) { side.append(H('Wars ended')); for (const d of done.slice(0, 4)) side.append(el('div', { style: { fontSize: '12px' } }, 'Day ' + d.end.day + ': ' + nameOf(G, d.a) + ' and ' + nameOf(G, d.b) + ', ' + d.end.why + '.')); }
   }
 
-  // ------------------------------------------------------------ positions
+  // ------------------------------------------------------------ real-time side panel
+  let sideKey = '';
+  function drawSideRT() {
+    const sim = sims[mode]; side.replaceChildren();
+    if (!sim) { side.append(el('p', null, 'The real-time simulation could not be loaded.')); return; }
+    const army = mode === 'army';
+    const t = sim.t, mm = String(Math.floor(t / 60)).padStart(2, '0'), ss = String(Math.floor(t % 60)).padStart(2, '0');
+    side.append(el('div', { style: { fontSize: '17px' } }, (army ? 'Army War Table' : 'Naval War Games Chart') + ' \u00b7 ' + sim.names[0] + ' v ' + sim.names[1]));
+    side.append(el('div', { style: { fontSize: '12.5px', opacity: '0.8' } }, 'Real-time engagement, ' + mm + ':' + ss + ' elapsed' + (rtPlaying[mode] ? '' : ' \u00b7 paused') + (sim.over ? ' \u00b7 over: ' + (sim.winner == null ? 'no victor' : sim.names[sim.winner] + ' holds ' + (army ? 'the field' : 'the sea')) : '') + '.'));
+    if (!army) side.append(el('div', { style: { fontSize: '12.5px' } }, 'Wind ' + Math.round(sim.wind.kn) + ' kn \u00b7 sea state ' + sim.sea.toFixed(1) + (sim.blockade.some(Boolean) ? ' \u00b7 blockade: ' + sim.blockade.map((b, i) => b ? sim.names[i] : null).filter(Boolean).join(', ') : '') + '.'));
+    side.append(H(army ? 'Forces on the field' : 'Fleets'));
+    const sum = army ? RT.armySummary(sim) : RT.navalSummary(sim);
+    sum.forEach((S, i) => {
+      const box = el('div', { style: { borderLeft: '4px solid ' + RT_COL[i], padding: '2px 8px', margin: '6px 0', fontSize: '12.5px' } });
+      box.append(el('div', { style: { fontWeight: 'bold', color: RT_COL[i] } }, S.name));
+      if (army) box.append(el('div', null, 'Units ' + S.units + ': intact ' + S.intact + ' \u00b7 routing ' + S.routing + ' \u00b7 destroyed ' + S.destroyed), el('div', null, 'Men ' + fmt(S.men) + ' \u00b7 casualties ' + fmt(S.casualties) + ' \u00b7 morale ' + S.morale + ' \u00b7 supply ' + S.supply + ' \u00b7 reserve ' + S.reserve));
+      else box.append(el('div', null, 'Ships ' + S.ships + ': afloat ' + S.afloat + ' \u00b7 sinking ' + S.sinking + ' \u00b7 sunk ' + S.sunk), el('div', null, 'Average hull ' + S.hull + '% \u00b7 crew casualties ' + fmt(S.casualties) + ' \u00b7 fleet morale ' + S.morale));
+      const F = sim.side[i].F; box.append(el('div', { style: { opacity: '0.8' } }, 'Training ' + F.training + ', doctrine ' + F.doctrine + ', readiness ' + F.readiness + '.'));
+      side.append(box);
+    });
+    const st = sim.stats;
+    side.append(el('div', { style: { fontSize: '12px', opacity: '0.85' } }, army ? 'Shots ' + st.shots + ' \u00b7 hits ' + st.hits + ' \u00b7 flank or rear hits ' + st.flankHits + ' \u00b7 artillery shells ' + st.artyShots + ' \u00b7 routs ' + st.routs : 'Salvoes ' + st.salvoes + ' \u00b7 hits ' + st.hits + ' \u00b7 broadside hits ' + st.broadsideHits + ' \u00b7 crossing-the-T hits ' + st.crossT + ' \u00b7 torpedoes fired ' + st.torpsFired + ', hits ' + st.torpHits));
+    side.append(H(army ? 'Commander\u2019s orders' : 'Admiral\u2019s orders'));
+    const pick = el('div', { style: { display: 'flex', gap: '6px', marginBottom: '6px' } });
+    for (const sd of [0, 1]) pick.append(el('button', { class: 'btn small' + (cmdSide === sd ? '' : ' ghost'), onclick: () => { cmdSide = sd; drawSideRT(); } }, sim.names[sd]));
+    side.append(pick, el('div', { style: { fontSize: '12px', opacity: '0.8' } }, 'Standing order: ' + ((army ? RT.ARMY_ORDERS : RT.NAVAL_ORDERS).find((o) => o[0] === sim.orders[cmdSide])?.[1] || sim.orders[cmdSide]) + '.'));
+    const grid = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px' } });
+    for (const [k, t] of (army ? RT.ARMY_ORDERS : RT.NAVAL_ORDERS)) grid.append(el('button', { class: 'btn small', 'data-order': k, onclick: () => { if (army) RT.armyOrder(sim, cmdSide, k); else RT.navalOrder(sim, cmdSide, k); drawSideRT(); } }, t));
+    side.append(grid);
+    const u = unitById(selected);
+    side.append(H('Selected ' + (army ? 'unit' : 'ship')));
+    if (u) { const box = el('div', { style: { borderLeft: '4px solid ' + RT_COL[u.side], padding: '2px 8px', fontSize: '12.5px' } }, ...unitText(sim, u).map((t) => el('div', null, t))); side.append(box, btn('Watch close-up', () => view?.select(u.id, true))); }
+    else side.append(el('div', { style: { fontSize: '12.5px', opacity: '0.8' } }, 'Click a ' + (army ? 'unit' : 'ship') + ' on the table to select it and follow it close up.'));
+    side.append(H('Dispatches'));
+    for (const l of sim.log.slice(0, 18)) side.append(el('div', { style: { fontSize: '12.5px', padding: '2px 0', borderBottom: '1px dotted #333' } }, l.t + ' \u00b7 ' + l.m));
+    sideKey = rtKey(sim);
+  }
+  const rtKey = (sim) => [Math.floor(sim.t), sim.log.length, selected, cmdSide, sim.over, rtPlaying[mode]].join('|');
+
+  // ------------------------------------------------------------ campaign positions (unchanged)
   function targets(T) {
     const P = new Map(), count = {};
     for (const u of T.units) {
@@ -144,7 +243,7 @@ export function openWarBoard(G) {
       const y0 = secY(u.sec), f = T.front[u.sec], fx = frontX(u.sec, f);
       let x, y = y0 + ((idx % 3) - 1) * 20 + (TYPES.indexOf(u.t) - 2) * 3;
       const back = u.side === 0 ? -1 : 1;
-      if (u.t === 'nav') { x = u.side === 0 ? coastX(y0, 0) - 36 - idx * 6 : coastX(y0, 1) + 36 + idx * 6; y = y0 + (u.sec === 0 ? 30 : -30) + idx * 18; if (T.side[1 - u.side].blockade) x += (u.side === 0 ? 1 : -1) * 0; }
+      if (u.t === 'nav') { x = u.side === 0 ? coastX(y0, 0) - 36 - idx * 6 : coastX(y0, 1) + 36 + idx * 6; y = y0 + (u.sec === 0 ? 30 : -30) + idx * 18; }
       else if (u.t === 'air') { x = fx + back * (150 + idx * 10); y = y0 - 26 + idx * 14; }
       else { const d = u.t === 'art' ? 78 : u.t === 'arm' ? 40 : 26; x = fx + back * (d + Math.floor(idx / 3) * 26); x += ((idx % 3) - 1) * 4; }
       P.set(u.id, { x, y, u });
@@ -153,45 +252,39 @@ export function openWarBoard(G) {
   }
   function draw(now) {
     raf = requestAnimationFrame(draw);
-    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    const dt = Math.min(0.5, (now - last) / 1000); last = now;
+    if (mode !== 'campaign') {
+      const sim = sims[mode];
+      if (sim && RT && rtPlaying[mode]) { let left = dt * rtSpeed[mode]; while (left > 1e-4) { const h = Math.min(1 / 30, left); if (mode === 'army') RT.stepArmySim(sim, h); else RT.stepNavalSim(sim, h); left -= h; } }
+      if (sim && rtKey(sim) !== sideKey) drawSideRT();
+      view?.render();
+      return;
+    }
     if (playing) { phase += dt * speed * 0.12; if (phase >= 1) { phase = 0; stepDay(); } }
     const T = theater(); if (!T) return;
     if (!relief || reliefKey !== T.key + T.a) { relief = buildRelief(T); reliefKey = T.key + T.a; }
     const x = ctx; x.clearRect(0, 0, MW, MH); x.drawImage(relief, 0, 0);
-    // sector bands
     x.strokeStyle = 'rgba(40,40,40,0.18)'; x.lineWidth = 1; for (let k = 0; k < 6; k++) { const y = (secY(k) + secY(k + 1)) / 2; x.beginPath(); x.moveTo(0, y); x.lineTo(MW, y); x.stroke(); }
-    // river
     x.strokeStyle = '#3f78a8'; x.lineWidth = 7; x.beginPath(); for (let px = coastX(riverY(0), 0); px < coastX(riverY(MW), 1); px += 8) { const y = riverY(px); px === coastX(riverY(0), 0) || px < 90 ? x.moveTo(px, y) : x.lineTo(px, y); } x.stroke();
     x.fillStyle = '#1d3c5a'; x.font = 'italic 13px Georgia'; x.fillText('River', MW / 2 - 120, riverY(MW / 2 - 120) - 8);
-    // ridges: hachures
     x.strokeStyle = 'rgba(80,60,40,0.55)'; x.lineWidth = 1.5; for (const k of [1, 5]) for (let i = 0; i < 26; i++) { const px = 130 + i * 29 + (k === 5 ? 12 : 0), y = secY(k) + Math.sin(i * 1.7) * 16 + (k === 1 ? -10 : 12); x.beginPath(); x.moveTo(px - 6, y + 5); x.lineTo(px, y - 6); x.lineTo(px + 6, y + 5); x.stroke(); }
-    // rail and supply corridors
     for (const sd of [0, 1]) {
       const base = sd === 0 ? 190 : MW - 190;
       x.strokeStyle = '#3a2f26'; x.lineWidth = 3; x.setLineDash([]); x.beginPath();
       for (let k = 0; k < 7; k++) { const y = secY(k), px = base + Math.sin(k * 1.3 + sd) * 14; k ? x.lineTo(px, y) : x.moveTo(px, y); } x.stroke();
       x.strokeStyle = '#d8cfc0'; x.lineWidth = 1.4; x.setLineDash([6, 6]); x.stroke(); x.setLineDash([]);
-      // supply lines from the railhead to each sector's rear
       x.strokeStyle = sd === 0 ? 'rgba(47,95,168,0.55)' : 'rgba(178,58,46,0.55)'; x.lineWidth = 1.5; x.setLineDash([3, 5]);
       for (let k = 0; k < 7; k++) { const y = secY(k), fx = frontX(k, T.front[k]); x.beginPath(); x.moveTo(base, y); x.lineTo(fx + (sd ? 95 : -95), y + 8); x.stroke(); }
       x.setLineDash([]);
     }
-    // ports and towns
     const ports = [[coastX(secY(0), 0) + 6, secY(0) + 20, 'Westport'], [coastX(secY(6), 0) + 6, secY(6) - 16, 'Harbour Light'], [coastX(secY(0), 1) - 8, secY(0) + 24, 'East Quay'], [coastX(secY(6), 1) - 8, secY(6) - 20, 'South Haven']];
     x.font = '12px Georgia'; for (const [px, py, nm, right] of ports.map((p, i) => [...p, i > 1])) { x.fillStyle = '#222'; x.fillRect(px - 4, py - 4, 8, 8); x.fillStyle = '#f2ead6'; x.fillText(nm, right ? px - 70 : px + 8, py + 4); }
     for (const [px, py, nm] of [[230, secY(4) + 12, 'Railhead'], [MW - 230, secY(4) + 12, 'Junction'], [MW / 2 - 70, secY(3) + 30, 'Marchford']]) { x.fillStyle = '#3a2a1a'; x.beginPath(); x.arc(px, py, 4, 0, Math.PI * 2); x.fill(); x.fillStyle = '#f2ead6'; x.fillText(nm, px + 7, py + 4); }
-    // frontier
     x.strokeStyle = '#2b2b2b'; x.lineWidth = 2; x.setLineDash([10, 6]); x.beginPath(); for (let y = 0; y <= MH; y += 6) { const px = frontierX(y); y ? x.lineTo(px, y) : x.moveTo(px, y); } x.stroke(); x.setLineDash([]);
-    // occupied ground shading and front line
     const pts = []; for (let k = 0; k < 7; k++) pts.push([frontX(k, T.front[k]), secY(k)]);
-    x.fillStyle = 'rgba(47,95,168,0.13)'; x.beginPath(); x.moveTo(frontierX(0), 0); x.lineTo(pts[0][0], 0); for (const [px, py] of pts) x.lineTo(px, py); x.lineTo(pts[6][0], MH); x.lineTo(frontierX(MH), MH); for (let y = MH; y >= 0; y -= 8) x.lineTo(frontierX(y), y); x.closePath();
-    // shade whichever side holds ground past the frontier
-    x.save(); x.clip(); x.fillStyle = 'rgba(0,0,0,0)'; x.restore();
     x.lineWidth = 4; x.beginPath(); x.moveTo(pts[0][0], 0); for (const [px, py] of pts) x.lineTo(px, py); x.lineTo(pts[6][0], MH);
     const lead = T.score >= 0 ? 0 : 1; x.strokeStyle = COL[lead]; x.stroke(); x.strokeStyle = 'rgba(255,255,255,0.6)'; x.lineWidth = 1; x.stroke();
-    // sector names
     x.font = '11px Georgia'; x.fillStyle = 'rgba(20,20,20,0.65)'; for (let k = 0; k < 7; k++) x.fillText(SECTORS[k] + ' \u00b7 ' + T.terr[k].kind, MW / 2 - 250, secY(k) - 30 > 10 ? secY(k) - 30 : 14);
-    // units, eased toward targets
     const P = targets(T), t = now / 1000;
     for (const [id, p] of P) {
       let a = anim.get(id); if (!a) { a = { x: p.x, y: p.y }; anim.set(id, a); }
@@ -203,24 +296,22 @@ export function openWarBoard(G) {
       symbol(x, u.t, a.x + ox, a.y + oy, COL[u.side], u.str, false);
     }
     for (const id of [...anim.keys()]) if (!P.has(id)) anim.delete(id);
-    // effects: bombardments, counterattacks, blockades, salients
     for (const f of T.fx || []) {
       if (f.k === 'bomb') { const y = secY(f.sec), fx = frontX(f.sec, T.front[f.sec]) + (f.side === 0 ? 40 : -40); for (let i = 0; i < 4; i++) { const ph = (t * 1.7 + i * 0.27 + f.sec) % 1, rr = 4 + ph * 16; x.strokeStyle = 'rgba(255,' + Math.round(180 - ph * 120) + ',60,' + (1 - ph) + ')'; x.lineWidth = 2; x.beginPath(); x.arc(fx + Math.sin(i * 2.1 + f.sec) * 18, y + Math.cos(i * 1.7) * 22, rr, 0, Math.PI * 2); x.stroke(); } if (f.air) { x.fillStyle = 'rgba(255,230,150,0.8)'; x.fillText('\u2708 strike', fx - 18, y - 34); } }
       if (f.k === 'counter') { const y = secY(f.sec), fx = frontX(f.sec, T.front[f.sec]), dir = f.side === 0 ? 1 : -1; x.strokeStyle = '#ffe08a'; x.fillStyle = '#ffe08a'; x.lineWidth = 3; x.beginPath(); x.moveTo(fx - dir * 80, y + 34); x.quadraticCurveTo(fx - dir * 40, y + 50, fx + dir * 10, y + 34); x.stroke(); x.beginPath(); x.moveTo(fx + dir * 16, y + 32); x.lineTo(fx + dir * 4, y + 26); x.lineTo(fx + dir * 6, y + 40); x.fill(); x.font = 'bold 11px Georgia'; x.fillText('counterattack', fx - 36, y + 58); }
       if (f.k === 'salient') { const y = secY(f.sec), fx = frontX(f.sec, T.front[f.sec]); x.strokeStyle = 'rgba(255,255,255,0.7)'; x.setLineDash([4, 4]); x.lineWidth = 1.5; x.beginPath(); x.arc(fx, y, 44, 0, Math.PI * 2); x.stroke(); x.setLineDash([]); }
-      if (f.k === 'blockade') { x.fillStyle = COL[f.side]; x.font = 'bold 13px Georgia'; const px = f.side === 0 ? coastX(secY(0), 1) + 14 : 10; x.fillText('BLOCKADE', Math.min(px, MW - 80), secY(3)); x.strokeStyle = COL[f.side]; x.setLineDash([8, 6]); x.lineWidth = 2; x.beginPath(); const cx = f.side === 0 ? coastX(0, 1) : coastX(0, 0); for (let y = 20; y < MH; y += 8) { const q = (f.side === 0 ? coastX(y, 1) : coastX(y, 0)) + (f.side === 0 ? 22 : -22); y === 20 ? x.moveTo(q, y) : x.lineTo(q, y); } x.stroke(); x.setLineDash([]); void cx; }
+      if (f.k === 'blockade') { x.fillStyle = COL[f.side]; x.font = 'bold 13px Georgia'; const px = f.side === 0 ? coastX(secY(0), 1) + 14 : 10; x.fillText('BLOCKADE', Math.min(px, MW - 80), secY(3)); x.strokeStyle = COL[f.side]; x.setLineDash([8, 6]); x.lineWidth = 2; x.beginPath(); for (let y = 20; y < MH; y += 8) { const q = (f.side === 0 ? coastX(y, 1) : coastX(y, 0)) + (f.side === 0 ? 22 : -22); y === 20 ? x.moveTo(q, y) : x.lineTo(q, y); } x.stroke(); x.setLineDash([]); }
     }
-    // legend and header on the map
     x.fillStyle = 'rgba(10,12,16,0.72)'; x.fillRect(10, 8, 470, 50);
     const e = entry(); x.fillStyle = '#f0e6cc'; x.font = 'bold 15px Georgia'; x.fillText((e.kind === 'war' ? 'Front line, day ' + T.days + ' of the war' : 'Exercise play, tactical day ' + (T.days)) + ' \u00b7 ' + nameOf(G, T.a) + ' (west) v ' + nameOf(G, T.b) + ' (east)', 18, 28);
     x.font = '12px Georgia'; x.fillText('Dashed: the frontier. Solid: today\u2019s front. Dotted: supply lines from the rail corridors.', 18, 48);
-    symbol.legendDrawn = true;
     x.fillStyle = 'rgba(10,12,16,0.72)'; x.fillRect(10, MH - 40, 520, 30);
     let lx = 20; for (const ty of TYPES) { symbol(x, ty, lx + 14, MH - 25, '#555e6b', 100, false); x.fillStyle = '#f0e6cc'; x.font = '12px Georgia'; x.fillText(TYPE_NAME[ty], lx + 34, MH - 21); lx += 44 + TYPE_NAME[ty].length * 6.5; }
   }
-  drawTabs(); drawSide(); raf = requestAnimationFrame(draw);
-  // refresh the list of theaters as wars start and end while the board is open
-  const iv = setInterval(() => { if (!document.getElementById('warboard')) { clearInterval(iv); return; } const L = boardList(G); if (L.map((e) => e.key + e.kind).join() !== list.map((e) => e.key + e.kind).join()) { list = L; cur = Math.min(cur, list.length - 1); live = null; drawTabs(); } drawSide(); }, 4000);
+  await setMode(mode);
+  raf = requestAnimationFrame(draw);
+  const iv = setInterval(() => { if (!document.getElementById('warboard')) { clearInterval(iv); return; } if (mode !== 'campaign') return; const L = boardList(G); if (L.map((e) => e.key + e.kind).join() !== list.map((e) => e.key + e.kind).join()) { list = L; cur = Math.min(cur, list.length - 1); live = null; drawTabs(); } drawSide(); }, 4000);
   root.dataset.ready = '1';
+  root._wb = { get mode() { return mode; }, sims, get view() { return view; }, setMode };
   return root;
 }
