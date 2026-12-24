@@ -516,11 +516,11 @@ const BOARD_SPOTS = [
   { id: 'main-w', ch: 'billboard', x: 898, y: 0, z: 0, ry: Math.PI / 2, w: 9, h: 4.2, top: 7.6 },
   { id: 'main-e', ch: 'billboard', x: 1072, y: 0, z: 0, ry: -Math.PI / 2, w: 9, h: 4.2, top: 7.6 },
   // the stadium road
-  { id: 'stadium', ch: 'billboard', x: 1241, y: 0, z: 75, ry: -Math.PI / 2, w: 8, h: 3.8, top: 7.2 },
+  { id: 'stadium', ch: 'billboard', x: 1249.6, y: 0, z: 75, ry: -Math.PI / 2, w: 8, h: 3.8, top: 7.2 },
   // illuminated plaza / pavement signs
   { id: 'plaza-hall', ch: 'plaza', x: 952, y: 0, z: 9.5, ry: Math.PI, w: 2.2, h: 3.2, top: 3.4 },
   { id: 'plaza-market', ch: 'plaza', x: 916, y: 0, z: -9.5, ry: 0, w: 2.2, h: 3.2, top: 3.4 },
-  { id: 'plaza-east', ch: 'plaza', x: 1214, y: 0, z: 50, ry: 0, w: 2.2, h: 3.2, top: 3.4 },
+  { id: 'plaza-east', ch: 'plaza', x: 1214, y: 0, z: 57, ry: 0, w: 2.2, h: 3.2, top: 3.4 },
 ];
 function adCanvas(w, h, ad, u, G, ch) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
