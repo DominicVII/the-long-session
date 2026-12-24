@@ -91,7 +91,7 @@ function actSheet(G, a) {
     const fin = async (kind) => {
       row.querySelectorAll('button').forEach(b => b.disabled = true);
       if (kind === 'sign' || kind === 'trade') { await writeSig(sig, you.name); bus.emit('sfx', 'pen'); }
-      else if (kind === 'veto') { sig.style.color = '#8a2a1a'; await writeSig(sig, 'Returned without signature — D.Z.T.'); bus.emit('sfx', 'stamp'); }
+      else if (kind === 'veto') { sig.style.color = '#8a2a1a'; await writeSig(sig, 'Returned without signature — ' + String(you.name || '').split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase() + '.').join('')); bus.emit('sfx', 'stamp'); }
       decide(G, a, kind, need);
       await sleep(900); done(kind);
     };
