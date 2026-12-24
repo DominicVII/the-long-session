@@ -1,3 +1,4 @@
+import { benefactorTalk } from './benefactors.js';
 // Everyone has a mind to speak. Each person has things they like to talk about: their work, their post, their town,
 // their faith, what they make of the country this week, and what they saw today. They remember what you talked about
 // last time. People who leave office do not vanish: they keep a life in the capital or back home, and you can find
@@ -131,6 +132,8 @@ export function topicsFor(G, n) {
   T('think', 'What do you make of things?', opinion(G, n, subj));
   if (!out.some((x) => x.k === 'home')) T('life', `What do you do when you are not ${o ? 'on watch' : 'working'}?`, `${cap(life.hobby || 'Nothing worth saying')}. ${life.dish ? 'And ' + life.dish + ' on a Sunday, if anyone is cooking.' : ''}`);
   if (p.creed || life) T('faith', 'Are you a believer?', opinion(G, n, 'faith'));
+  // the treasury's roll: people know who funds the state, and who gives the most
+  try { const bt = benefactorTalk(G, n); if (bt) T('benefactors', 'Who gives to the treasury?', bt); } catch (e) { }
   return out;
 }
 function gossip(G, r) {

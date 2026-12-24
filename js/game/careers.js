@@ -1,3 +1,6 @@
+import { weightOfName } from './benefactors.js';
+// public stature earned by giving to the treasury: up to 6 points of the vote, by the same curve for every candidate
+const benefactorSway = (G, name) => { try { return Math.min(6, weightOfName(G, name) * 2); } catch (e) { return 0; } };
 // Careers and elections, as the original game ran them. Every Congress ends in an election, but an office is only
 // on the ballot when its own term is out: the House every Congress, a governor and the head of state every two,
 // the Senate every three. In between, the holder sits through a midterm and the country votes for everyone else.
@@ -160,7 +163,7 @@ export async function electionNight(G) {
   const decide = (key, a, b, shareA) => { const k = kindOf(key), st = stateOf(key), turnout = Math.round((k === 'sov' ? 60000 : k === 'house' ? pop(st) * 600 : pop(st) * 1800) * (0.85 + r() * 0.3)), va = Math.round(turnout * shareA / 100), vb = turnout - va; const row = { key, title: key === 'pres' ? 'the chair' : seatTitle(G, key), a, b, va, vb, won: va > vb ? a : b, lost: va > vb ? b : a }; results.push(row); return row; };
   // yours first
   let yours = null; const before = { office: s.office, key: s.seatKey };
-  if (run) { const inc = holderOf(G, run.key), opp = inc && inc.n !== seed.you.name ? { name: inc.n, party: partyOf(inc.n) || other(mine), inc: true } : challenger(run.office === 'sov' ? '' : run.state, other(mine)); used.add(opp.name); yours = decide(run.key, { name: seed.you.name, party: mine, you: true }, opp, clamp(projection(G) + (r() - 0.5) * 12 - (opp.inc ? 3 : 0), 3, 97)); }
+  if (run) { const inc = holderOf(G, run.key), opp = inc && inc.n !== seed.you.name ? { name: inc.n, party: partyOf(inc.n) || other(mine), inc: true } : challenger(run.office === 'sov' ? '' : run.state, other(mine)); used.add(opp.name); yours = decide(run.key, { name: seed.you.name, party: mine, you: true }, opp, clamp(projection(G) + (r() - 0.5) * 12 - (opp.inc ? 3 : 0) - benefactorSway(G, opp.name), 3, 97)); }
   // every other seat whose term is out
   for (const key of Object.keys(reg(G))) {
     if (!kindOf(key) || (yours && key === yours.key) || !isUp(G, key)) continue;
@@ -169,8 +172,8 @@ export async function electionNight(G) {
     const incP = (inc && partyOf(inc.n)) || r.pick(parties), served = inc ? Math.floor((E - 1 - congOf(G, inc.f)) / OFF[k].term) + 1 : 0, lim = s.law.limits[LIM[k]] || 0;
     const ch = challenger(st, other(incP), key, 0);
     const noLim = k === 'sov' && (s.law?.amended || []).includes('limits');   // the amendment abolishing limits on the chair binds for every holder, whoever they are
-    if (inc && (noLim || !lim || served < lim) && r() > 0.08) decide(key, { name: inc.n, party: incP, inc: true }, ch, clamp(54 + (r() - 0.5) * 30, 10, 90));
-    else decide(key, challenger(st, incP, key, 1), ch, clamp(50 + (r() - 0.5) * 30, 10, 90));
+    if (inc && (noLim || !lim || served < lim) && r() > 0.08) decide(key, { name: inc.n, party: incP, inc: true }, ch, clamp(54 + benefactorSway(G, inc.n) - benefactorSway(G, ch.name) + (r() - 0.5) * 30, 10, 90));
+    else { const a2 = challenger(st, incP, key, 1); decide(key, a2, ch, clamp(50 + benefactorSway(G, a2.name) - benefactorSway(G, ch.name) + (r() - 0.5) * 30, 10, 90)); }
   }
   // the register changes hands
   for (const x of results) { const inc = holderOf(G, x.key); if (!inc || inc.n !== x.won.name) give(G, x.key, x.won.name, inc ? (inc.n === seed.you.name ? (x.won.you ? 'stood again' : yours && yours.key !== x.key && yours.won.you ? `left for ${seatTitle(G, yours.key)}` : yours && yours.key === x.key ? `was beaten by ${x.won.name}` : 'did not stand again') : `was beaten by ${x.won.name}`) : 'elected', x.won.you ? 'you' : null); }
