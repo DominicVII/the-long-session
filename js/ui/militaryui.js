@@ -11,7 +11,7 @@ const table = (cols, rows, mark = -1) => el('table', { style: { width: '100%', b
   el('tr', null, ...cols.map((c) => el('th', { style: { textAlign: 'left', borderBottom: '1px solid rgba(255,255,255,.3)', padding: '2px 6px 2px 0', color: GOLD } }, c))),
   ...rows.map((r, i) => el('tr', { style: i === mark ? { background: 'rgba(212,175,71,.2)' } : {} }, ...r.map((c) => el('td', { style: { padding: '2px 6px 2px 0', borderBottom: '1px solid rgba(255,255,255,.08)', verticalAlign: 'top' } }, c)))));
 const short = (name) => name || '\u2014';
-const uniformWords = (p) => { const u = M.uniformSpec(p); return u.track === 'off' ? (p.svc === 'navy' ? 'Officer dress blues' : 'Officer army dress') + ', shoulder boards' : (p.svc === 'navy' ? 'Enlisted jumper' : 'Enlisted olive service dress') + (u.chevrons ? ', ' + u.chevrons + ' chevron' + (u.chevrons > 1 ? 's' : '') + (u.rockers ? ' and ' + u.rockers + ' rocker' + (u.rockers > 1 ? 's' : '') : '') : ', no stripes yet'); };
+const uniformWords = (p) => { const u = M.uniformSpec(p); return u.track === 'off' ? (p.svc === 'navy' ? 'Officer dress blues' : 'Army Fatigues on duty, Army Dress Uniform for ceremonies') + ', rank insignia by grade' : (p.svc === 'navy' ? 'Enlisted jumper' : 'Army Fatigues on duty, Army Dress Uniform for ceremonies') + (u.chevrons ? ', ' + u.chevrons + ' chevron' + (u.chevrons > 1 ? 's' : '') + (u.rockers ? ' and ' + u.rockers + ' rocker' + (u.rockers > 1 ? 's' : '') : '') : ', no stripes yet'); };
 const trackName = (p) => (p.track === 'off' ? 'Commissioned officer' : 'Enlisted');
 
 function record(G) {

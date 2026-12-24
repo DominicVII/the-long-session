@@ -66,12 +66,17 @@ const citizen = (G, name) => (G.seed.npcs || []).find((c) => c.name === name);
 const stripes = (p) => sortRack(p.ribbons.map((r) => r.k)).map((k) => RIBBONS[k].s.slice());
 // a look dressed by the record: the same face and figure, the clothes and insignia of the track
 // \`age\` is given for a citizen: the face is aged to the roster's own figure, and shaved to regulation
-export function dressLook(look, p, age) {
+export function dressLook(look, p, age, order = 'duty') {
   const U = M.uniformSpec(p), l = look.slice();
+  // JAP-83: a parade or ceremony is taken in the Army Dress Uniform (the crimson tunic); duty in fatigues
+  const dress = order === 'dress' && p.svc === 'army';
   if (age) { l[10] = 0; l[18] = Math.min(0.9, Math.max(0.05, (age - 20) / 55)); }
-  l[1] = U.coat; l[2] = U.shirt; l[11] = l[6] ? l[11] : 1; l[19] = l[6] ? 2 : l[19]; l[20] = U.look29 === 4 ? 0x2b3148 : U.coat;
+  l[1] = U.coat; l[2] = U.shirt; l[11] = l[6] ? l[11] : 1; l[19] = l[6] ? 2 : l[19]; l[20] = dress ? 0x1d1a1c : U.coat;
+  if (dress) { l[1] = 0x7f131b; }
   l[22] = 1; l[23] = U.band; l[24] = U.coat; l[25] = null; l[26] = null; l[27] = 0; l[28] = null;
-  l[29] = U.look29; l[31] = 0; l[32] = stripes(p); l[33] = U.tabs; l[35] = 0; l[36] = 1;
+  l[29] = dress ? 4 : U.look29; l[31] = 0; l[32] = stripes(p); l[33] = U.tabs; l[35] = 0; l[36] = 1;
+  l[37] = p.svc === 'army' ? (U.rankCode || 1) : 0;   // JAP-83: earned rank
+  if (dress) { l[24] = 0x16151a; l[23] = 0x0e0d10; }
   return l;
 }
 const patches = new Map();
@@ -181,7 +186,7 @@ export function leave(G, quiet) {
 export async function exitPost(G) { await G.ui.fade(true, 350); leave(G); await sleep(200); await G.ui.fade(false, 450); }
 
 // ---------------------------------------------------------------- the player's own uniform
-const DRESSED = [1, 2, 6, 11, 19, 20, 22, 23, 24, 25, 26, 27, 28, 29, 31, 32, 33, 35, 36];
+const DRESSED = [1, 2, 6, 11, 19, 20, 22, 23, 24, 25, 26, 27, 28, 29, 31, 32, 33, 35, 36, 37];
 const lookNow = (G) => (G.career.s.look?.length ? G.career.s.look : G.seed.you.look);
 function restyle(G, look) { G.career.s.look = look; try { G.restyle?.(look); } catch (e) { console.warn('military restyle', e); } }
 export function wear(G, on) {
@@ -206,17 +211,18 @@ export function keepLine(G) {
   if (!svc || svc.src !== 'military' || svc.officer !== officer || svc.branch !== p.svc) G.career.s.service = { veteran: true, branch: p.svc, officer, src: 'military' };
   const l = lookNow(G); if (!Array.isArray(l)) return;
   const u = l[29] | 0;
-  if (st.civ && (u !== M.uniformSpec(p).look29 || l[1] !== M.uniformSpec(p).coat)) { st.civ = null; strip(G.player?.rig); }   // changed at the mirror
+  if (st.civ && (u !== M.uniformSpec(p).look29 || l[1] !== M.uniformSpec(p).coat) && !(p.svc === 'army' && (u === 4 || u === 11))) { st.civ = null; strip(G.player?.rig); }   // JAP-83: either Army uniform chosen at the wardrobe stays on   // changed at the mirror
   if (st.civ) { if (st.civ.grade !== p.track + p.g + ':' + p.ribbons.length) wear(G, true); sew(G.player?.rig, p); return; }
   strip(G.player?.rig);
   if (l[36]) { const c = l.slice(); c[36] = 0; restyle(G, c); return; }   // no longer the duty dress: the wardrobe's own rules again
-  if (officer ? u === 3 : u === 1 || u === 2 || u === 4) { const c = l.slice(); c[29] = 0; c[31] = 0; restyle(G, c); }
+  if (officer ? u === 3 : u === 1 || u === 2 || (p.svc !== 'army' && (u === 4 || u === 11))) { const c = l.slice(); c[29] = 0; c[31] = 0; restyle(G, c); }   // JAP-83: an enlisted soldier may wear Army Dress or Fatigues
 }
 // the dress uniforms the wardrobe may offer: only those of the player's own track and service
 export function wardrobe(G, list) {
   const p = M.militaryOf(G).you;
   if (!p) return list;
-  const k = p.track === 'off' ? (p.svc === 'navy' ? [1, 2] : [4]) : p.svc === 'navy' ? [3] : [];
+  // JAP-83: every Army rank may choose the Army Dress Uniform or Army Fatigues; each is dressed by the earned rank
+  const k = p.track === 'off' ? (p.svc === 'navy' ? [1, 2] : [4, 11]) : p.svc === 'navy' ? [3] : [4, 11];
   return list.filter((u) => k.includes(u.k));
 }
 
@@ -290,7 +296,7 @@ export function startMilitary(G) {
     of: () => M.militaryOf(G), bill: (svc, a) => M.billFor(G, svc, a ?? M.curAbs(G)), advance: () => M.advance(G), enter: (svc) => enterPost(G, { key: 'cpost:' + svc }),
     ledger: () => ledgerScene(G), visit: () => visit, wear: (on) => wear(G, on), wardrobe: (list) => wardrobe(G, list),
     // the dress an enrolled citizen wears to a formal occasion, by their own track (see game/regalia.js)
-    formalLook: (n) => { const p = G.career.s.military?.people?.find((q) => q.n === n?.name); return p ? dressLook(n._regCiv || n.look, p, p.age) : null; },
+    formalLook: (n) => { const p = G.career.s.military?.people?.find((q) => q.n === n?.name); return p ? dressLook(n._regCiv || n.look, p, p.age, 'dress') : null; },
   };
   if (typeof window !== 'undefined') window.ONUM_MILITARY = api;
   for (const svc of ['army', 'navy']) {

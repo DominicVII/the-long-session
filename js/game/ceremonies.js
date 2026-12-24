@@ -414,7 +414,7 @@ function stageParade(G, e) {
       if (m.cadet === 'college') look = RB.dress(look, 'army', RB.cadetRack(G.career.s.day, hashStr(m.name) % 100000));
       title = (m.cadet === 'college' ? 'Cadet, the Military College' : 'Midshipman, the Naval Academy');
     } else {
-      look = dressLook(look, m.rec, m.citizen.age || m.rec.age);
+      look = dressLook(look, m.rec, m.citizen.age || m.rec.age, 'dress');   // JAP-83: the parade in Army Dress
       title = titled(m.rec) + (m.unit === 0 ? ', Parade Commander' : '');
     }
     const n = spawnExtra(G, L, { id: 'cer:march:' + e.id + ':' + i, name: m.name, title, role: 'public', seed: hashStr(key + m.name) % 90000 + 1000, look, party: 'IND', tie: 0x1a1a22 }, { type: 'spot', key: 'cer:march' + i, ...start, yaw: Math.PI / 2 });

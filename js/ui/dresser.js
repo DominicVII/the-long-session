@@ -7,7 +7,7 @@ import { buildCharacter, randomLook, realify } from '../actors/rig.js';
 import { whenHuman } from '../actors/human.js';
 import { Animator } from '../actors/anim.js';
 import { clamp } from '../util.js';
-import { UNIFORMS, PINS, playerService, playerAlumni, setPlayerAlmaMater, uniformsFor, isHeadChar } from '../game/regalia.js';
+import { UNIFORMS, PINS, playerService, playerAlumni, setPlayerAlmaMater, uniformsFor, isHeadChar, playerArmyRank, isArmyUniform } from '../game/regalia.js';
 import { choices as almaChoices, labelFor as almaLabel, mine as almaMine, choose as almaChoose, school as almaSchool, PIN_OF as ALMA_PIN } from '../game/alma.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
@@ -222,8 +222,8 @@ export function openDresser(G, shop = 'home') {
         const ul = G.military ? G.military.wardrobe(uniformsFor(svc)) : uniformsFor(svc);
         if (ul.length) {
           const cur = v[29] || 0;
-          g4.append(opts('Uniform', [[0, 'Civilian clothes']].concat(ul.map((u) => [u.k, u.name])), cur, (x) => set(29, x)));
-          if (cur >= 1 && cur <= 4) g4.append(opts('Cover', [[0, 'Dress cover'], [1, 'No cover / Barehead']], v[35] ? 1 : 0, (x) => set(35, x)));   // JAP-68
+          g4.append(opts('Uniform', [[0, 'Civilian clothes']].concat(ul.map((u) => [u.k, u.name])), cur, (x) => { v[37] = isArmyUniform(x) ? playerArmyRank(G) : 0; set(29, x); }));   // JAP-83: dressed by earned rank
+          if ((cur >= 1 && cur <= 4) || cur === 11) g4.append(opts('Cover', [[0, 'Dress cover'], [1, 'No cover / Barehead']], v[35] ? 1 : 0, (x) => set(35, x)));   // JAP-68
           if (cur >= 1 && cur <= 4 && v[35]) g4.append(H('p', 'note', 'Barehead: the uniform is worn without its peaked cover. The golden laurel, if worn, rests directly on the head.'));
           const U = UNIFORMS.find((u) => u.k === cur);
           g4.append(H('p', 'note', `${svc.branch === 'army' ? 'Army' : 'Navy'} service on your record. ${U ? U.name + ': ' + U.desc + '.' : 'Your branch dress, with the ribbons you earned, for ceremonies, formal events, balls and parades.'}${eggs ? ` As ${G.headTitle || 'head of state'} who served, your uniform carries the Commander-in-Chief\u2019s gold shoulder boards and the scrambled eggs on the cap\u2019s visor, and pairs with the golden laurel.` : ''}`));
