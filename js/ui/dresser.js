@@ -117,18 +117,23 @@ const css = `
 #dress .chip.away{opacity:.25;text-decoration:line-through}
 @media (max-width:700px){#dress .dp{flex-direction:column}#dress .dl{flex:0 0 40%}}
 `;
-function frame() {
+function frame(G) {
   if (!document.getElementById('dressCss')) { const st = document.createElement('style'); st.id = 'dressCss'; st.textContent = css; document.head.append(st); }
   document.getElementById('dress')?.remove();
+  const prevNoMenu = G ? G._noMenuOnUnlock : false;
+  if (G) G._noMenuOnUnlock = true;
+  try { G?.input?.releaseLock?.(); } catch {}
+  try { if (document.pointerLockElement) document.exitPointerLock?.(); } catch {}
   const root = document.createElement('div'); root.id = 'dress';
+  root.style.cursor = 'default';
   root.innerHTML = '<div class="dp" role="dialog" aria-modal="true"><div class="dl"><canvas aria-label="Your figure; drag to turn"></canvas><div class="zm"></div></div><div class="dr"></div></div>';
   document.body.append(root);
   const st = stand(root.querySelector('canvas'));
   const zm = root.querySelector('.zm');
   const zb = (t, v) => { const b = document.createElement('button'); b.className = 'o'; b.textContent = t; b.onclick = () => st.zoom(v); zm.append(b); };
   zb('The whole figure', false); zb('The face', true);
-  for (const ev of ['keydown', 'keyup']) root.addEventListener(ev, (e) => e.stopPropagation());
-  return { root, right: root.querySelector('.dr'), st, close() { st.dispose(); root.remove(); } };
+  for (const ev of ['keydown', 'keyup', 'mousedown', 'pointerdown', 'click']) root.addEventListener(ev, (e) => e.stopPropagation());
+  return { root, right: root.querySelector('.dr'), st, close() { st.dispose(); root.remove(); if (G) G._noMenuOnUnlock = prevNoMenu; } };
 }
 const H = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; };
 function opts(label, list, cur, fn, dis) { const r = H('div', 'row'); r.append(H('i', null, label)); for (const [v, t] of list) { const b = H('button', 'o' + (v === cur ? ' on' : ''), t); b.type = 'button'; if (dis && dis(v)) b.disabled = true; b.onclick = () => fn(v); r.append(b); } return r; }
@@ -153,7 +158,7 @@ const decreed = (G) => { const u = G.career.s.uniform; return u && u.by && !u.re
 export function openDresser(G, shop = 'home') {
   const s = G.career.s, base = fullLook(s.look?.length ? s.look : G.seed.you.look), baseTie = s.tie ?? 0x6b3fa0;
   const v = base.slice(); let tie = baseTie, msg = '', bespoke = false;
-  const F = frame(), W = wardrobeOf(G);
+  const F = frame(G), W = wardrobeOf(G);
   const atB = shop === 'barber', atT = shop === 'tailor', atH = shop === 'home' || shop === 'mirror';
   return new Promise((res) => {
     const bill = () => {
