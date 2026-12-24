@@ -20,7 +20,7 @@ import { Builder, STREAM } from './world/kit.js';
 import { buildCapitol, insideCapitol } from './world/capitol.js';
 import { buildCity, inWater } from './world/city.js';
 import { buildFestive, buildTrees, buildFlags, updateFlags, updateDoors, buildBronze, buildNicheStatues, LightPool } from './world/dressing.js';
-import { buildCharacter, pinFor, CHAR_LIGHT, sexOfName } from './actors/rig.js';
+import { buildCharacter, pinFor, CHAR_LIGHT } from './actors/rig.js';
 import { Animator } from './actors/anim.js';
 import { Player } from './actors/controller.js';
 import { Cast, Nav } from './actors/npc.js';
@@ -35,6 +35,7 @@ import { Car, Traffic, carMesh } from './vehicle.js';
 import { Career } from './game/state.js';
 import { Director } from './game/director.js';
 import { startCabinetGaze } from './game/cabinetgaze.js';
+import { startOrigins } from './game/origins.js';
 import { talkTo, shortBill } from './game/talk.js';
 import { delegationScene } from './game/scenes.js';
 import { housePanels } from './game/scenes.js';
@@ -89,7 +90,7 @@ async function boot() {
   // which Congress sits: the one the save began in, moved on by every general election since
   G.congressNo = () => { const e = G.career?.s?.election?.congress; return e ? e - 1 : (G.seed?.clock?.congress || 1); };
   G.congressName = () => { const n = G.congressNo(), v = n % 100; return `${n}${v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'} Congress`; };
-  G.seed = seed; G.baseSeed = base; saver.worldKey = worldKey(seed); saver.bundledKey = worldKey(base); holidaysFor(!!seed.from?.fresh, seed);
+  G.seed = seed; G.baseSeed = base; saver.worldKey = worldKey(seed); holidaysFor(!!seed.from?.fresh);
   // what you are called follows the form of the state in the record: under the Crown you are the Sovereign
   const crown = /monarch|crown|king/i.test(seed.nation.form || '');
   G.title = seed.you.office && seed.you.office !== 'pres' ? (seed.you.role || 'Member of the House') : crown ? 'Sovereign' : 'President';
@@ -111,8 +112,7 @@ async function boot() {
   // the swearing-in: the figure in front of you, your name, your seat, your faith, six questions, a ticket
   G.makeYou = (done) => Promise.all([import('./ui/dresser.js'), import('./game/topics.js')]).then(([D, T]) => {
     const P = base.namePool || { first: ['Anna'], last: ['Vos'] }, first = (P.first || []).filter((n) => n !== 'Dominic'), last = (P.last || []).filter((n) => !/Taylor/.test(n));
-    // a name drawn for the figure in front of you: a woman's name for a feminine frame, a man's for a masculine one
-    const nameFor = (st, fem) => { const fit = fem == null ? first : first.filter((n) => { const x = sexOfName(n); return x == null || x === (fem ? 1 : 0); }), F = fit.length ? fit : first; return F[Math.floor(Math.random() * F.length)] + ' ' + last[Math.floor(Math.random() * last.length)]; };
+    const nameFor = () => first[Math.floor(Math.random() * first.length)] + ' ' + last[Math.floor(Math.random() * last.length)];
     D.openCreator(G, { states: base.states || [], creeds: T.CREEDS || {}, nameFor, done });
   });
   // the saved career, if there is one (local copy first, the account copy when it answers)
@@ -142,7 +142,7 @@ async function boot() {
   const B = G.B = new Builder(phys, M);
   const cap = G.cap = buildCapitol(B, M, 541, { officeStyle: (() => { try { return localStorage.getItem('onu.officeStyle') || ''; } catch (e) { return ''; } })(), royal: /monarch|crown|king|sovereign/i.test(String(seed.nation?.form || '') + ' ' + String(seed.nation?.name || '')) });
   await step(0.55, 'Paving the capital…');
-  const city = G.city = buildCity(B, M, G.seed);
+  const city = G.city = buildCity(B, M);
   city.homeBed = { x: 225.6, y: 0.15, z: -38.4, yaw: Math.PI / 2 };
   city.carHome = { x: 233, y: 0.2, z: -8.2, yaw: Math.PI / 2 };
   // parked cars along the kerbs, solid to walk into
@@ -246,7 +246,7 @@ async function boot() {
   const director = G.director = new Director(G);
   import('./game/benefactors.js').then((m) => m.startBenefactors(G)).catch((e) => console.warn('benefactors', e)); bus.on('newday', () => { import('./game/regime.js').then((m) => m.regimeTick(G)).catch((e) => console.warn(e)); });
   import('./game/statecraft.js').then((m) => m.startStatecraft(G)).catch((e) => console.warn(e)); import('./game/interests.js').then((m) => m.startInterests(G)).catch((e) => console.warn(e)); import('./ui/reader.js').then((m) => m.startReader(G)).catch((e) => console.warn(e)); import('./game/duties.js').then((m) => m.startDuties(G)).catch((e) => console.warn(e)); import('./ui/papers.js').then((m) => m.startPapers(G)).catch((e) => console.warn(e)); import('./ui/polls.js').then((m) => m.startPolls(G)).catch((e) => console.warn(e)); import('./game/newsdesk.js').then((m) => m.startNewsdesk(G)).catch((e) => console.warn(e)); import('./ui/ticker.js').then((m) => m.startTicker(G)).catch((e) => console.warn('ticker', e));   // the Wire along the bottom, the organizations, the seven o'clock broadcast
-  import('./game/casework.js').then((m) => { m.startCasework(G); m.casesOf(G); }).catch((e) => console.warn(e)); import('./game/economy.js').then((e) => e.startEconomy(G)).then(() => import('./game/town.js')).then((t) => t.startTown(G)).then(() => import('./game/diplomacy.js')).then((d) => d.startDiplomacy(G)).then(() => import('./game/treaties.js')).then((t) => t.startTreaties(G)).then(() => import('./world/shopinterior.js')).then((m) => m.startBoards(G)).catch((e) => console.warn(e)).then(() => import('./game/whoever.js')).then((w) => w.startCallings(G)).then(() => import('./game/streetlife.js')).then((m) => m.startStreetLife(G)).then(() => import('./game/business.js')).then((m) => m.startBusiness(G)).then(() => import('./game/shoptrade.js')).then((m) => m.startShopTrade(G)).catch((e) => console.warn(e)); import('./game/executive.js').then((m) => m.startExecutive(G)).catch((e) => console.warn(e)); import('./game/sitroom.js').then((m) => m.startSitroom(G)).catch((e) => console.warn(e));
+  import('./game/casework.js').then((m) => { m.startCasework(G); m.casesOf(G); }).catch((e) => console.warn(e)); import('./game/economy.js').then((e) => e.startEconomy(G)).then(() => import('./game/town.js')).then((t) => t.startTown(G)).then(() => import('./game/diplomacy.js')).then((d) => d.startDiplomacy(G)).then(() => import('./game/whoever.js')).then((w) => w.startCallings(G)).then(() => import('./game/streetlife.js')).then((m) => m.startStreetLife(G)).then(() => import('./game/business.js')).then((m) => m.startBusiness(G)).then(() => import('./game/shoptrade.js')).then((m) => m.startShopTrade(G)).catch((e) => console.warn(e)); import('./game/executive.js').then((m) => m.startExecutive(G)).catch((e) => console.warn(e)); import('./game/sitroom.js').then((m) => m.startSitroom(G)).catch((e) => console.warn(e));
   const sound = G.sound = new Sound(G);
   const phone = G.phone = new Phone(G);
   const menu = G.menu = new Menu(G);
@@ -288,7 +288,7 @@ async function boot() {
       const r = saver.parse(await f.text());
       if (!r.ok) { msg.textContent = r.why; return; }
       if (r.original) { msg.textContent = `A save from the original game, day ${r.original.day}. Bringing that world in…`; G.importOriginal(r.original); return; }
-      if ((r.save.world || saver.bundledKey) !== (saver.worldKey || saver.bundledKey)) { msg.textContent = 'That term was played in a different world. Load the original save it began from first, then this file.'; return; }
+      if ((r.save.world || saver.worldKey) !== saver.worldKey) { msg.textContent = 'That term was played in a different world. Load the original save it began from first, then this file.'; return; }
       { const payload = JSON.stringify({ ...r.save, at: Date.now() }); let ok = false; try { localStorage.setItem('onu-next:save', payload); ok = true; } catch (e) { try { localStorage.removeItem('onu-next:save'); } catch (e2) {} } try { await new Promise((res) => { const rq = indexedDB.open('onu-next-idb', 1); rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains('kv')) rq.result.createObjectStore('kv'); }; rq.onsuccess = () => { const tx = rq.result.transaction('kv', 'readwrite'); tx.objectStore('kv').put(payload, 'onu-next:save'); tx.oncomplete = () => { ok = true; res(); }; tx.onerror = () => res(); }; rq.onerror = () => res(); }); } catch (e) {} if (ok) location.reload(); else msg.textContent = 'This browser would not store the file.'; }
     });
     if (firstVisit) { start.prepend(el('div', { class: 'meta', style: { width: '100%' } }, 'Your career starts on day 1 of the 1st Congress, as a freshman Representative. First, who you are.')); fresh.className = 'btn primary'; }
@@ -299,14 +299,8 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223ea-1'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
-    // every file of a build carries the build in its address (see the import map in index.html), so loading the page
-    // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
-    const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
-    newer().then((nb) => { if (!nb) return; G.newBuild = nb; tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${nb}) is out. `;
-      tag.append(el('button', { class: 'btn small', style: { marginLeft: '6px' }, onclick: () => location.reload() }, 'Load it')); });
-    // and while you play: checked every few minutes; when there is one, a word, and the pause menu's Save tab loads it
-    setInterval(() => { if (!G.running || G.newBuild) return; newer().then((nb) => { if (!nb || G.newBuild) return; G.newBuild = nb; G.ui?.toast?.('A newer build is out. Save and load it from the pause menu, under Save, when you are ready.', 8000); }); }, 5 * 60 * 1000); }
+  { const BUILD = '20261223eb'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
     $('#boot').classList.add('hide'); $('#hud').classList.remove('hide');
@@ -494,7 +488,6 @@ async function boot() {
     car.viewInside = car.driving && camRig.mode === 'carIn';
     if (car.driving || carNear) car.update(dt, carIn, carEnv);
     if (car.driving) G.radio?.update(dt);
-    if (G.homeSets) for (const k in G.homeSets) G.homeSets[k].update(dt);   // the wireless and the gramophone at home, playing on by themselves
     if (player.state === 'drive') { car.seatPoint(tmp); player.body.pos.set(tmp.x, car.seatTop() - 0.5, tmp.z); player.yaw = car.yaw; }
 
     // ---- you
@@ -582,7 +575,7 @@ async function boot() {
     const s = G.career.s, ev = s.events;
     const trip = ev.find(e => (e.key === 'esopus' || e.key === 'visit') && (e.state === 'pending' || e.state === 'active'));
     const dl = ev.find(e => e.key === 'reach' && (e.state === 'pending' || e.state === 'active'));
-    return { voteHour: s.bill.voteHour, bill: shortBill(s.bill), voted: !!s.whip.result, trip: trip ? { t: trip.t, hour: trip.hour } : null, deleg: dl ? { t: dl.t, hour: dl.hour, realm: dl.realm } : null, desk: s.desk[0]?.title || null, sponsor: s.bill.sponsor, address: G.address || null };
+    return { voteHour: s.bill.voteHour, bill: shortBill(s.bill), voted: !!s.whip.result, trip: trip ? { t: trip.t, hour: trip.hour } : null, deleg: dl ? { t: dl.t, hour: dl.hour, realm: dl.realm } : null, desk: s.desk[0]?.title || null, sponsor: s.bill.sponsor };
   }
 
   // ---- focus: the person, the place or the car in front of you
@@ -613,7 +606,7 @@ async function boot() {
     return null;
   }
   function setFocus(f) {
-    const same = f && focus && f.kind === focus.kind && f.npc === focus.npc && f.spot === focus.spot && f.seat === focus.seat && f.verb === focus.verb;   // the chair too: along a row, E takes the one you are beside
+    const same = f && focus && f.kind === focus.kind && f.npc === focus.npc && f.spot === focus.spot && f.verb === focus.verb;
     if (same) return;
     if (focus?.npc) focus.npc.focus = false;
     focus = f; if (f?.npc) f.npc.focus = true;
@@ -724,6 +717,7 @@ async function boot() {
   try { startPlaces(G); } catch (e) { console.warn('places', e); }
   try { startResearch(G); } catch (e) { console.warn('research', e); }
   try { startCabinetGaze(G); } catch (e) { console.warn('cabinet gaze', e); }
+  try { startOrigins(G); } catch (e) { console.warn('origins', e); }
   import('./game/pocketai.js').then((m) => m.startPocket(G)).catch((e) => console.warn('pocket', e));
   try { startProceedings(G); } catch (e) { console.warn('proceedings', e); }
   import('./game/docket.js').then((m) => m.startDocket(G)).catch((e) => console.warn('docket', e));
@@ -780,14 +774,7 @@ async function boot() {
   const camDir = new THREE.Vector3();
   function hud(dt) {
     // fast: the speedometer and the waypoint arrow
-    if (car.driving) {
-      // the speed, and the posted limit where you are in a red ring beside it, as the signs on the road show it: the
-      // number goes amber a little over the limit and red well over
-      const kmh = Math.round(Math.abs(car.vF) * 3.6), lim = G.zone?.limit ?? null, over = lim == null ? 0 : kmh > lim + 8 ? 2 : kmh > lim ? 1 : 0;
-      const sk = kmh + (car.cruise ? 'c' + Math.round(car.cruise * 3.6) : '') + ':' + lim + ':' + (car.vF < -0.3 ? 'R' : car.gear);
-      if (speedo._k !== sk) { speedo._k = sk; clear(speedo);
-        if (lim != null) speedo.append(el('span', { class: 'limsign', title: `${G.zone.name}: the limit is ${lim} km/h` }, String(lim)));
-        speedo.append(el('span', { style: { color: over === 2 ? '#ff6b5a' : over === 1 ? '#f0c96a' : '' } }, String(kmh)), el('small', null, `km/h · ${car.vF < -0.3 ? 'R' : car.gear}${car.cruise ? ' · cruise ' + Math.round(car.cruise * 3.6) : ''}`)); } }
+    if (car.driving) { const kmh = Math.round(Math.abs(car.vF) * 3.6), sk = kmh + (car.cruise ? 'c' + Math.round(car.cruise * 3.6) : ''); if (speedo._k !== sk) { speedo._k = sk; clear(speedo); speedo.append(String(kmh), el('small', null, `km/h · ${car.vF < -0.3 ? 'R' : car.gear}${car.cruise ? ' · cruise ' + Math.round(car.cruise * 3.6) : ''}${G.zone ? ' · limit ' + G.zone.limit : ''}`)); } }
     const o = director.obj;
     if (o && G.running && !ui.busy && o.d > 4) {
       camera.getWorldDirection(camDir);
