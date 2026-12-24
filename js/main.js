@@ -33,6 +33,7 @@ import { CameraRig } from './camera.js';
 import { Input } from './input.js';
 import { Car, Traffic, carMesh } from './vehicle.js';
 import { Career } from './game/state.js';
+import { startRegalia, playerService } from './game/regalia.js';
 import { Director } from './game/director.js';
 import { startCabinetGaze } from './game/cabinetgaze.js';
 import { startOrigins } from './game/origins.js';
@@ -213,7 +214,8 @@ async function boot() {
   // a decreed uniform is worn by everyone in public life, you included; your own clothes wait in the wardrobe
   const uniformOn = () => { const u = G.career?.s?.uniform; return u && u.by && !u.revoked ? u : null; };
   // the laurel and the crown go with the head of state's office: out of it, they stay in the chest
-  G.dressNow = (look) => { if (look && !G.isHead && (look[22] === 9 || look[22] === 10)) { look = look.slice(); look[22] = 0; } const u = uniformOn(); if (!u || !look) return look; const l = look.slice(); l[1] = u.suit; l[2] = u.shirt; if (l[6]) l[19] = 2; else if (l[11] === 4 || l[11] === 0 || l[11] == null) l[11] = 1; return l; };
+  const regaliaNow = (look) => { if (!look) return look; const uni = look[29] >= 1 && look[29] <= 4; let eggs = 0; if (uni && G.isHead) { try { eggs = playerService(G).veteran ? 1 : 0; } catch (e) { eggs = 0; } } if ((look[31] ? 1 : 0) === eggs) return look; const l = look.slice(); l[31] = eggs; return l; };
+  G.dressNow = (look) => { look = regaliaNow(look); if (look && !G.isHead && (look[22] === 9 || look[22] === 10)) { look = look.slice(); look[22] = 0; } const u = uniformOn(); if (!u || !look || (look[29] >= 1 && look[29] <= 4)) return look; const l = look.slice(); l[1] = u.suit; l[2] = u.shirt; if (l[6]) l[19] = 2; else if (l[11] === 4 || l[11] === 0 || l[11] == null) l[11] = 1; return l; };
   G.dressTie = () => { const u = uniformOn(); return u ? u.tie : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0); };
   const rigOpts = () => ({ seed: 0, tie: G.dressTie ? G.dressTie() : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0), pin: /house|senate/.test(G.career?.s?.office || '') ? pinFor(G.career.s.officeState || seed.you.state, G.career.s.office === 'house' ? (seed.youDist || 1) : 0) : null });
   const rig = buildCharacter(G.dressNow(G.career.s.look?.length ? G.career.s.look : seed.you.look), rigOpts());
@@ -299,7 +301,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223ep'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223eq'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -720,6 +722,7 @@ async function boot() {
   try { startResearch(G); } catch (e) { console.warn('research', e); }
   try { startCabinetGaze(G); } catch (e) { console.warn('cabinet gaze', e); }
   try { startOrigins(G); } catch (e) { console.warn('origins', e); }
+  try { startRegalia(G); } catch (e) { console.warn('regalia', e); }
   import('./game/pocketai.js').then((m) => m.startPocket(G)).catch((e) => console.warn('pocket', e));
   try { startProceedings(G); } catch (e) { console.warn('proceedings', e); }
   import('./game/docket.js').then((m) => m.startDocket(G)).catch((e) => console.warn('docket', e));
