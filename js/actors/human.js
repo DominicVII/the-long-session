@@ -650,7 +650,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   // ---- the sculpted figure's own pieces: hats, glasses, uniform dress, pins, sashes, chains
   if (acc) {
     const st = ni;
-    ({ nv, ni } = moveAccessories(proc, acc, B, nv, ni, J, sc, { hair: isHairV, sleeve: isSleeveV, uniform: !!L.uniform, robe: isRobe(L.uniform), hat: L.hat, bare: !!L.bare, cover: covered(L) }));
+    ({ nv, ni } = moveAccessories(proc, acc, B, nv, ni, J, sc, { hair: isHairV, sleeve: isSleeveV, uniform: !!L.uniform, eggs: !!L.eggs, robe: isRobe(L.uniform), hat: L.hat, bare: !!L.bare, cover: covered(L) }));
     addGroup(env.characterMaterial(), st);
   }
   // ---- the geometry
@@ -1028,7 +1028,10 @@ function moveAccessories(proc, acc, B, nv, ni, J, sc, info = {}) {
           // JAP-64: a shoulder board and its stars move as one rigid piece along the shoulder's slope (one height and
           // one tilt per side), so the seven stars stay on the plate instead of splitting apart vertex by vertex
           const sd = b === BI.clavL ? 'L' : 'R', F = boardFit()[sd];
-          y += 0.03; // rigid lift
+          // JAP-99: the flat 3 cm lift floated the Sovereign's star-bearing shoulder boards up by the neck; they now sit
+          // down on the shoulder, shifted slightly outward to where the old shoulder pads sat
+          if (info.eggs) { y += 0.014; x += (sd === 'L' ? 1 : -1) * 0.012; }
+          else y += 0.03; // rigid lift
         }
         else {
           const onSleeve = info.uniform && (ARM_L.has(b) || ARM_R.has(b)) && !(b === BI.handL || b === BI.handR);

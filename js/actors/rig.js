@@ -1436,7 +1436,7 @@ export function characterGeometry(lookArr, opts = {}) {
           rim.rotateX(Math.PI / 2); rim.scale(len * 0.6, 0.05, 0.07);
           m.geo(rim, new THREE.Matrix4().makeTranslation(mx + sg * len * 0.04, yc + 0.004, mz), C(0xf0cc64), w, 0.22);
           const xo = mx + sg * (len * 0.04 + len * 0.6);
-          if (D < 2) {   // hanging gold fringe from the outer rim, down over the sleeve head
+          if (D < 2 && AR.tier !== 5) {   // hanging gold fringe from the outer rim, down over the sleeve head (JAP-99: not on the Sovereign, whose star-bearing boards replace the old fringed pads)
             const nF = D === 0 ? 13 : 7;
             for (let f = 0; f < nF; f++) {
               const a2 = -Math.PI * 0.5 + (f / (nF - 1)) * Math.PI;   // round the outer half
@@ -1477,9 +1477,10 @@ export function characterGeometry(lookArr, opts = {}) {
       if (AR.tier >= 4) {
         // generals and the Commander-in-Chief: ceremonial crimson sash across the body, gold aiguillette, medal ribbon rack
         m.cls = 2;
-        for (let k = 0; k <= 14; k++) {
-          const t = k / 14, x = lerp(0.13, -0.1, t), y = lerp(1.42, 1.07, t);
-          overlay(y - 0.019, y + 0.019, () => x - 0.02, () => x + 0.02, k % 5 === 0 ? C(0xc9a03c) : C(0x9a1620), 0.0062, 1, 1, 0.55, 2);
+        // JAP-99: one continuous sash band along the same line (the 15 separate axis-aligned patches broke into a jagged stripe on the realistic coat)
+        {
+          const sx = (y) => lerp(0.13, -0.1, clamp((1.42 - y) / (1.42 - 1.07), 0, 1));
+          overlay(1.07 - 0.019, 1.42 + 0.019, (y) => sx(y) - 0.02, (y) => sx(y) + 0.02, (x, y) => { const k = Math.round(clamp((1.42 - y) / (1.42 - 1.07), 0, 1) * 14); return k % 5 === 0 ? C(0xc9a03c) : C(0x9a1620); }, 0.0062, 2, 16, 0.55, 2);
         }
         if (D < 2) {
           const rows = AR.tier === 5 ? 4 : 3, rw = 0.0105, rh = 0.0085, RIB = [0xb8343a, 0x1f3a7a, 0xd8b84a, 0x2e7a46, 0xe8e2d0, 0x6a3a8a, 0xd07a2a, 0x2a6a7a, 0x8a1c3c];
