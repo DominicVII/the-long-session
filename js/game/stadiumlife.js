@@ -528,7 +528,7 @@ function exhibition(on) {
 export const exhibitionFigs = () => EX?.figs || [];
 
 // ---- seated spectator controls
-let bar = null;
+let bar = null, barMin = false, miniPill = null;
 const mkArenaBtn = (label, fn, title) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title || label; Object.assign(b.style, { padding: '8px 12px', borderRadius: '9px', border: '1px solid rgba(232,114,28,.8)', background: 'rgba(232,114,28,.18)', color: '#f6efe0', font: '600 13px var(--sans,system-ui)', cursor: 'pointer' }); b.onclick = (e) => { e.stopPropagation(); fn(); }; return b; };
 function ui() {
   if (bar || typeof document === 'undefined') return;
@@ -581,7 +581,18 @@ function ui() {
     } catch (e) { G?.ui?.toast?.('Open Court ready — step onto the court to start a pickup rally!', 'gold', 3200); }
   };
   bar.append(adBtn, refBtn, showBtn, jeBtn, pickupBtn, xHint);
+  const minBtn = document.createElement('button'); minBtn.id = 'stadiumminbtn'; minBtn.type = 'button'; minBtn.textContent = '\u2014'; minBtn.title = 'Minimize Arena Bar (click ▲ Arena Bar or press X/Y to restore)';
+  Object.assign(minBtn.style, { padding: '6px 10px', borderRadius: '7px', border: '1px solid rgba(255,255,255,.32)', background: 'rgba(255,255,255,.08)', color: '#ece7da', font: '700 13px var(--sans,system-ui)', cursor: 'pointer', marginLeft: '4px' });
+  minBtn.onclick = (e) => { e.stopPropagation(); barMin = true; if (arenaMenu) setArenaMenu(false); seatedBar(); };
+  bar.append(minBtn);
   document.body.append(bar);
+  if (!miniPill) {
+    miniPill = document.createElement('button'); miniPill.id = 'standcrowd-mini'; miniPill.type = 'button'; miniPill.textContent = '\u25b2 Arena Bar';
+    miniPill.title = 'Restore stadium chant & seat bar (or press X/Y on Xbox)';
+    Object.assign(miniPill.style, { position: 'fixed', right: '18px', bottom: '18px', zIndex: 38, display: 'none', padding: '7px 12px', borderRadius: '999px', border: '1px solid rgba(212,175,55,.85)', background: 'rgba(20,22,28,.88)', color: '#f6efe0', font: '600 12px var(--sans,system-ui)', cursor: 'pointer', boxShadow: '0 4px 14px rgba(0,0,0,.45)' });
+    miniPill.onclick = (e) => { e.stopPropagation(); barMin = false; seatedBar(); };
+    document.body.append(miniPill);
+  }
   window.addEventListener('keydown', (e) => {
     const tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -646,6 +657,8 @@ export function setArenaMenu(on) {
   arenaMenu = !!on;
   const G = G0;
   if (arenaMenu) {
+    barMin = false;
+    if (miniPill) miniPill.style.display = 'none';
     if (G) G._noMenuOnUnlock = true;
     try { G?.input?.releaseLock?.(); } catch (e) { }
     try { if (document.pointerLockElement) document.exitPointerLock?.(); } catch (e) { }
@@ -707,9 +720,16 @@ function seatedBar() {
   const busy = document.getElementById('courton') || document.getElementById('pongtv') || document.getElementById('courtdesk');
   const bb = document.getElementById('ownerbenchbtn');
   if (bb) { const own = !!G.isClubOwner?.(); bb.style.display = own ? 'inline-block' : 'none'; bb.textContent = p.seat?.ownerBench ? 'North Stand' : 'Team Bench (Owner)'; }
-  if (!inStands || busy) { if (arenaMenu) setArenaMenu(false); bar.style.display = 'none'; }
-  else {
+  if (!inStands || busy) {
+    if (arenaMenu) setArenaMenu(false);
+    bar.style.display = 'none';
+    if (miniPill) miniPill.style.display = 'none';
+  } else if (barMin && !arenaMenu) {
+    bar.style.display = 'none';
+    if (miniPill) miniPill.style.display = 'inline-block';
+  } else {
     bar.style.display = 'flex';
+    if (miniPill) miniPill.style.display = 'none';
     const xh = document.getElementById('stadiumxhint');
     if (xh) xh.textContent = arenaMenu ? 'D-Pad ◀▶ · A Sit Here · B Close' : 'LB/RB or 1-6: Sit in Crowd · X/Y: Seat Bar';
   }

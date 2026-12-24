@@ -304,6 +304,17 @@ export function buildStadium(G) {
   seats.done(grp); rails.done(grp);
   const RIM = UP0 + ROWS * RISE;
 
+  // ---------------- Courtside Owner's Armchairs (solid plush seats right under takeOwnerBench at cx ± 5.2, cz - 7.15)
+  for (const sx of [-1, 1]) {
+    const ox = cx + sx * 5.2, oz = cz - 7.15;
+    box(ox - 0.56, 0.0, oz - 0.52, ox + 0.56, 0.08, oz + 0.52, dark);            // solid wood platform plinth
+    box(ox - 0.44, 0.08, oz - 0.38, ox + 0.44, 0.48, oz + 0.38, crimson);        // plush seat cushion
+    box(ox - 0.44, 0.48, oz - 0.42, ox + 0.44, 1.18, oz - 0.24, crimson);        // high upholstered backrest
+    box(ox - 0.48, 0.44, oz - 0.38, ox - 0.36, 0.72, oz + 0.34, gold);           // left gold armrest
+    box(ox + 0.36, 0.44, oz - 0.38, ox + 0.48, 0.72, oz + 0.34, gold);           // right gold armrest
+    box(ox - 0.34, 1.16, oz - 0.44, ox + 0.34, 1.24, oz - 0.22, gold);           // brass top crest trim
+  }
+
   // ---------------- Upper Viewing Booth (fixed parapet wall with collision + enclosed booth + plush seats with full court & scoreboard sightline)
   {
     const P = G.phys;

@@ -372,7 +372,7 @@ export function takeOwnerBench(G) {
   const seat = K.ownerBench; if (!seat) return false;
   const side = ownedMatchSide(G, R?.gm);
   const sx = side === 1 ? 1 : -1;
-  seat.x = S.cx + sx * 5.2; seat.z = S.cz - 6.55; seat.yaw = 0;
+  seat.x = S.cx + sx * 5.2; seat.z = S.cz - 7.15; seat.y = 0.48; seat.foot = 0.04; seat.yaw = 0;
   const sideName = R?.gm ? (side === 1 ? R.gm.B0?.name : R.gm.A0?.name) : 'your team';
   G.teleport(seat.x, seat.foot, seat.z, 0); G.player.sitOn(seat);
   if (R) seatedNow(G);
