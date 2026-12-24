@@ -221,26 +221,7 @@ export function furnishCannon(B, F, signTexture) {
   I('seal', 'gold', -10, L, 150.2, 0, 1, false); I('sealIn', 'carpetBlue', -10, L, 150.2, 0, 1, false);
   for (const x of [-30, 10]) B.light(x, 4.6, 150, 0xffe6c4, 14, 12, 'cannon');
   { B.box(-6.2, L + 1.0, 157.55, -3.2, L + 2.8, 157.62, 'woodDark', { collide: false }); sign(['DIRECTORY', '2  Committee staff', '3  Members 300\u2013348', '4  Members 400\u2013448', '5  The Clerk'], -4.7, L + 1.9, 157.5, Math.PI, 2.8, 1.7); }
-  // the fourth floor: a runner, the other members' doors with their numbers, benches, a fountain
-  B.box(-42.6, F + 0.004, 148.2, 22.6, F + 0.016, 149.8, 'carpetRed', { collide: false, cast: false });
-  for (const x of [-38, -30, -22, -14, 8, 16]) { B.box(x - 0.6, F, 151.5, x + 0.6, F + 2.5, 151.6, 'woodDark', { collide: false, cast: false }); B.box(x + 0.4, F + 1.0, 151.44, x + 0.48, F + 1.08, 151.5, 'brass', { collide: false, cast: false }); sign([String(400 + Math.round((x + 42) / 2))], x - 0.95, F + 1.8, 151.48, Math.PI, 0.3, 0.16); }
-  for (const x of [-38, -30, -22, -14, -6, 8, 16]) { B.box(x - 0.6, F, 146.4, x + 0.6, F + 2.5, 146.5, 'woodDark', { collide: false, cast: false }); B.box(x - 0.48, F + 1.0, 146.5, x - 0.4, F + 1.08, 146.56, 'brass', { collide: false, cast: false }); sign([String(401 + Math.round((x + 42) / 2))], x + 0.95, F + 1.8, 146.52, 0, 0.3, 0.16); }
-  for (const x of [-34, -18, 12]) bench(x, F, 146.95, 0);
-  I('cooler', 'white', 20.5, F, 151.4); P.addCyl(20.5, 151.4, 0.25, F, F + 1.4, 'cooler');
-  for (const x of [-34, -10, 14]) B.light(x, F + 3.2, 149, 0xffe6c4, 10, 9, 'cannon4');
-  // Office 416: a rug, two chairs for callers, a sofa, cabinets, a second desk for the staffer, a lamp and the post
-  B.box(-8.6, F + 0.004, 157.2, -0.6, F + 0.014, 164.8, 'carpetRed', { collide: false, cast: false });
-  for (const x of [-5.6, -3.4]) B.instance('chair', G.chair, 'leather', x, F, 158.7, 0);
-  B.instance('sofa', G.sofa, 'leather', -9.35, F, 156.4, Math.PI / 2); P.addBox(-9.9, F, 155.3, -8.9, F + 0.6, 157.5, 'sofa');
-  I('sideTable', 'walnut', -9.3, F, 158.3); P.addCyl(-9.3, 158.3, 0.3, F, F + 0.65, 'table');
-  for (let i = 0; i < 3; i++) I('cabinet', 'paint', 7.45, F, 159.6 + i * 0.55, -Math.PI / 2);
-  P.addBox(7.1, F, 159.3, 7.8, F + 1.35, 161.2, 'cabinets');
-  B.instance('desk', G.desk, 'woodDark', 4.6, F, 156.2, Math.PI); B.instance('chair', G.chair, 'leather', 4.6, F, 156.82, Math.PI); P.addCyl(4.6, 156.2, 0.5, F, F + 0.8, 'desk');
-  B.instance('shelf', G.shelf, 'woodDark', 1.2, F, 165.4, Math.PI); B.instance('books', G.books, 'fabricRed', 1.2, F, 165.4, Math.PI); P.addBox(0.3, F, 165.0, 2.1, F + 2.3, 165.8, 'shelf');
-  I('lampBase', 'brass', -6.6, F + 0.06, 160.4, 0, 1, false); I('lampShade', 'lampGlow', -6.6, F + 0.06, 160.4, 0, 1, false);
-  B.box(-3.6, F + 0.84, 160.4, -3.0, F + 0.9, 160.85, 'paper', { collide: false, cast: false }); B.box(-2.9, F + 0.84, 160.3, -2.4, F + 0.87, 160.7, 'paper', { collide: false, cast: false });
-  I('rack', 'brass', -9.2, F, 152.9); I('coat', 'fabricBlue', -9.2, F, 152.9, 0.7, 1, false);
-  B.box(-9.95, F + 1.2, 161, -9.9, F + 2.6, 163.4, 'gold', { collide: false, cast: false }); B.box(-9.9, F + 1.3, 161.1, -9.86, F + 2.5, 163.3, 'paper', { collide: false, cast: false });
+  // (the fourth floor is now built by cannonwing.js: suites, briefing rooms and the corridor)
 }
 
 // more pieces for homes and shops
