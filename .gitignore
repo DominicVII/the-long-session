@@ -20,3 +20,7 @@ _*.log
 # Agent and editor working directories — local tooling, not the project.
 .claude/
 .vscode/
+
+# Python's bytecode cache, left by running the converters in tools/ (generated, not source).
+__pycache__/
+*.pyc
