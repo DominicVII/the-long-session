@@ -128,7 +128,7 @@ export function buildTown(B, M, o) {
     if (cv.kind === 'stadium') {
       const [ci, ri] = String(k).split(',').map(Number);
       if (xs[ci] != null && xs[ci + 1] != null && zs[ri] != null && zs[ri + 1] != null) {
-        stadExcl.push([xs[ci] + rd + wk - 17, xs[ci + 1] - rd - wk + 17, zs[ri] + rd + wk - 17, zs[ri + 1] - rd - wk + 17]);
+        stadExcl.push([xs[ci] + rd + wk, xs[ci + 1] - rd - wk, zs[ri] + rd + wk, zs[ri + 1] - rd - wk]);   // the Ground's own footprint: the streets round it stay
       }
     }
   }
@@ -301,7 +301,7 @@ export function buildTown(B, M, o) {
     }
     if (cv.kind === 'stadium') {   // Grand Stadium footprint reserved cleanly for buildStadium() — zero old brick ring or stub tiers
       const cxx = (x0 + x1) / 2, czz = (z0 + z1) / 2;
-      const gx = x1 + 14 + 3.5;
+      const gx = x1 + 3.5;
       const s2 = { kind: 'stadium', key: cv.key, label: cv.label, sub: cv.sub, x: gx, y: 1.1, z: czz, r: 3.4, town: o.name }; out.spots.push(s2); out.pois[cv.key] = { x: gx, y: 0.15, z: czz, label: cv.label };
       out.stadium = { x0, x1, z0, z1, cx: cxx, cz: czz, gate: { x: gx, z: czz }, stand: { x: x0 - 10, y: 4.8, z: czz } };
       return;
@@ -384,7 +384,7 @@ export function buildTown(B, M, o) {
     if (i < 0) { if (names.length >= 127) return; names.push(street ? '\u2192' + nm.toUpperCase() : nm); i = names.length - 1; }
     B.instance('td:board', () => new THREE.BoxGeometry(1, 0.2, 0.03), street ? mc.paint(0x1d3550, 0.5) : darkK, x, y, z, axis === 'x' ? 0 : Math.PI / 2, w, w * 0.125 / 0.2 + 0.02, 1, false);
     signs.push({ i, free: true, x, y, z, axis, w }); };
-  try { dressTown({ B, M, R, mc, out, xs, zs, rd, wk, main: o.main, blds, doors, squares, streetName, addSign }); } catch (e) { console.warn('town detail', e); }
+  try { dressTown({ B, M, R, mc, out, xs, zs, rd, wk, stadFoot: stadExcl, main: o.main, blds, doors, squares, streetName, addSign }); } catch (e) { console.warn('town detail', e); }
   // ---- signs: one mesh for the whole town
   if (signs.length) {
     const A = signAtlas(names, o.style), parts = [];

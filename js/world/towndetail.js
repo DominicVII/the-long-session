@@ -162,7 +162,10 @@ export function dressTown(T) {
   for (const z of zs) for (let x = xa + 17; x < xb; x += 33) if (!nearX(x, rd + 3)) inst('td:manhole', D.manhole, metalK, x, 0, z + (R() < 0.5 ? -1.6 : 1.6));
   // ---- cars parked along the kerbs (and a gap at every crossing and every shop door)
   const doors = T.doors || [], parked = [];
-  const park = (x, z, ry) => { if (doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 3.4)) return; const c = Math.floor(R() * CAR_COLS.length), ck = mc.paint(CAR_COLS[c], 0.35);
+  // JAP-49: no parked car on the Kings Bend Ground admissions frontage / apron or the street right outside it
+  const SF = T.stadFoot || T.out?.stadFoot || [];
+  const onStadFront = (x, z) => SF.some(([fx0, fx1, fz0, fz1]) => x > fx0 - 11 && x < fx1 + 11 && z > fz0 - 11 && z < fz1 + 11);
+  const park = (x, z, ry) => { if (onStadFront(x, z)) return; if (doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 3.4)) return; const c = Math.floor(R() * CAR_COLS.length), ck = mc.paint(CAR_COLS[c], 0.35);
     if (!M['td:carMat']) { const cm = carMesh(CAR_COLS[0]); M['td:carMat'] = cm.material; }
     const gf = () => carMesh(CAR_COLS[c]).geometry; gf.far = () => carFar(CAR_COLS[c]);
     inst('td:car' + c, gf, 'td:carMat', x, 0.02, z, ry, 1, 1, 1, true);
