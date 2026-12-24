@@ -193,7 +193,7 @@ export function startCallings(G) {
 
 // ------------------------------------------------------------------ the picker on the start screen
 export function pickSomeone(G, base, freshSeed, done) {
-  const seedNo = (Date.now() % 100000) | 0, world = freshSeed(base, { name: 'Someone', party: 'FED', seedNo }), list = candidates(world);
+  const world = freshSeed(base, { name: 'Someone', party: 'FED' }), seedNo = world.from.seedNo, list = candidates(world);
   const wrap = el('div', { style: { position: 'fixed', inset: '0', zIndex: 60, background: 'rgba(10,8,6,.86)', display: 'flex', alignItems: 'center', justifyContent: 'center' } });
   const box = el('div', { style: { width: 'min(760px,94vw)', maxHeight: '88vh', overflow: 'auto', background: '#f3ecdc', color: '#2a2016', borderRadius: '10px', padding: '22px 26px', font: '15px/1.4 var(--serif, Georgia)' } });
   const q = el('input', { type: 'search', placeholder: 'Find someone by name, office or state', style: { width: '100%', padding: '8px 10px', margin: '8px 0 6px', borderRadius: '6px', border: '1px solid #b9a98a', font: '15px var(--sans, system-ui)' } });

@@ -487,7 +487,7 @@ A term belongs to the world it was played in. The world you brought in is kept i
 - **Account save:** this works only inside claude.ai.
 - **Original-game saves:** these load (see below), but this edition reads the parts it plays: the people, their looks and what they think of you, the bill and the hopper, the mail, the lore, the relics, the town and your own standing. It doesn't yet play every system of the original, such as elections, the Consular Rite, the stock book or family events.
 - **You play as President.** A save where you hold another office still loads, but people address you as the President.
-- **A new career** reuses the country, the building and the bills of the day-541 record with new people in every seat. It isn't a newly generated country.
+- **A new career** keeps the country's map and buildings, and the First Consul's statue as history. Its people, their faces, its office holders and its bills are its own, drawn from the new world's number. The map itself isn't generated anew yet.
 - **Internet:** three.js has to download, so the first load needs a connection.
 - **Close-ups:** when you walk up to someone, the game builds their detailed body. On a slow device that can cause a brief stutter.
 
@@ -511,3 +511,11 @@ What VR would still need:
 - Menus, the phone and the lecture panel drawn in the world rather than on the page.
 
 When the hardware and the browsers reach that point, start here.
+
+### Online play: other players' republics as other nations
+
+Online play is not built yet. This is the design, as set out on 24 December 2026:
+
+- Every career is its own republic. Its people, its office holders and its bills come from that world's own number, drawn once when the world is made (`worldSeedNo` in `js/game/seed.js`). So no two players begin alike, and nothing repeats from one save to another.
+- Two players' republics are as separate as two planets. They meet only where the game's creator has made them meet, such as the First Consul's statue, which stands in every world as history.
+- When online play comes, other players' republics will appear in each world as other nations, with envoys, treaties, trade and war, like the realms already there.
