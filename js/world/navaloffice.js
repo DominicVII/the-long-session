@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { signTexture, G as FURN } from './furniture.js';
 import { hangDoors, sash, fitSign } from './collegeoffice.js';
+import { chainBoard } from './chainboard.js';
 
 export const SUITE = { x: -5300, z: -3400 };
 export const OFFICE = { x0: -5318, x1: -5282, z0: -3426, z1: -3404, h: 8.5 };
@@ -544,7 +545,9 @@ export function buildAdmiraltyBuilding(B, out) {
   B.instance('bench', FURN.bench, mahog, V.x1 - 0.5, FY, -160.2, -Math.PI / 2);
   for (const [fx, ry, o] of [[V.x0, Math.PI / 2, 1], [V.x1, -Math.PI / 2, -1]]) for (const z of [-162.6, -157.8]) plane(B, BT, 1.0, 2.6, fx + o * 0.03, FY + 3.6, z, ry);
   nframed(B, PT.tex, 3.0, 0.7, cx, FY + 4.82, V.z0, 'n', brass);   // over the office door
-  for (const sx of [-1, 1]) { nframed(B, chartTex(), 2.0, 1.3, cx + sx * 4.6, FY + 2.9, V.z0, 'n', brass); sconce(B, cx + sx * 2.7, FY + 2.6, V.z0 + 0.02, 0); sconce(B, cx + sx * 2.7, FY + 2.6, V.z1 - 0.02, Math.PI); }
+  for (const sx of [-1, 1]) { if (sx > 0) nframed(B, chartTex(), 2.0, 1.3, cx + sx * 4.6, FY + 2.9, V.z0, 'n', brass); sconce(B, cx + sx * 2.7, FY + 2.6, V.z0 + 0.02, 0); sconce(B, cx + sx * 2.7, FY + 2.6, V.z1 - 0.02, Math.PI); }
+  // west of the office door: the chain of command, from the Commander-in-Chief down (game/chaincommand.js)
+  chainBoard(B, cx - 4.6, FY + 2.8, V.z0, 'n', { key: 'naval', title: 'THE CHAIN OF COMMAND', sub: 'THE NAVAL ACADEMY \u00b7 THE ADMIRALTY', back: 'academy' });
   plane(B, nexitTex('TO THE NAVAL ACADEMY GROUNDS'), 1.6, 0.47, cx, FY + 4.75, V.z1 - 0.03, Math.PI, { glow: true });
   B.instance('chFrame', FURN.chandelierFrame, 'brass', cx, HC - 1.4 * 0.9, (V.z0 + V.z1) / 2, 0, 0.9, 0.9, 0.9, false);
   B.instance('chBulbs', FURN.chandelierBulbs, 'lampGlow', cx, HC - 1.4 * 0.9, (V.z0 + V.z1) / 2, 0, 0.9, 0.9, 0.9, false);

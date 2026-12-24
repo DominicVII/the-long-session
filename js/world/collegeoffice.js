@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { signTexture, G as FURN } from './furniture.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { chainBoard } from './chainboard.js';
 
 export const SUITE = { x: -5300, z: -3000 };
 export const OFFICE = { x0: -5318, x1: -5282, z0: -3026, z1: -3004, h: 9 };
@@ -911,6 +912,8 @@ export function buildCommandBuilding(B, out, K) {
   B.instance('chFrame', FURN.chandelierFrame, 'brass', 681.4, HS - 0.84, NZ, 0, 0.6, 0.6, 0.6, false);
   B.instance('chBulbs', FURN.chandelierBulbs, 'lampGlow', 681.4, HS - 0.84, NZ, 0, 0.6, 0.6, 0.6, false);
   B.light(681.4, HS - 1.1, NZ, 0xffe2b8, 16, 12, 'co:ante');
+  // the east wall, behind the duty desk: the chain of command, from the Commander-in-Chief down (game/chaincommand.js)
+  chainBoard(B, A.x1, FY + 2.8, NZ, 'w', { key: 'college', title: 'THE CHAIN OF COMMAND', sub: 'THE MILITARY COLLEGE \u00b7 THE COMMAND BUILDING', back: 'academy' });
   B.room('co:ante', 'The Anteroom', "The Commander-in-Chief's Office \u00b7 the duty officer's desk", A.x0, A.z0, A.x1, A.z1, -1, HS + 0.5, { indoor: true, reverb: 0.45, surface: 'wood', pri: 4 });
 
   // ---------------- the Adjutant's office: a desk facing the door, shelves of books, the campaign map

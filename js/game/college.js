@@ -35,7 +35,7 @@ import { pickCitizens, cadetFields } from './paradeplan.js';
 import { fitLook } from '../actors/rig.js';
 import { UNIFORMS, uniformLook as acadLook, navalOf, classicTeams, seriesLine, rivalryBeat, endowMidshipman, BURSARY } from './academies.js';
 import { REALMS } from './state.js';
-import { ceremonialNow, scheduleAt, init as initAcadService } from './academyservice.js';
+import { ceremonialNow, scheduleAt, rosterOf, init as initAcadService } from './academyservice.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 const { tie: TIE } = UNIFORMS.college;
@@ -256,9 +256,12 @@ function staffDress(T, key, o = {}) {
 // a cadet in the order of dress of the hour (o.order: full, service, drill, pt; o.coat a greatcoat over service dress)
 const cadetDress = (G, seed, fem, o = {}) => DO.cadetLook('college', seed, fem, o.coat ? 'coat' : o.order || 'service', { day: G.career.s.day, rack: RB.cadetRack(G.career.s.day, seed), cap: !!o.cap, age: o.age });
 // the cadets on guard and at drill are named young citizens of the world roster, their own faces in the College's cloth
+// young citizens for the College's own duties (the gate sentries, the drill squad): never anyone on the academy service's
+// live roll (game/academyservice.js spawns its first twenty-four to lectures, mess and parade), who is elsewhere already
 function rosterCadets(G, n, key) {
   ensureWorldCitizens(G);
   const exclude = new Set([G.seed?.you?.name, ...militaryOf(G).people.map((p) => p.n), ...(G.cast?.list || []).map((q) => q.name)]);
+  for (const acad of ['college', 'naval']) { try { for (const st of rosterOf(G, acad).slice(0, 24)) exclude.add(st.name); } catch (e) { /* the service is not up yet */ } }
   return pickCitizens(G.seed.npcs, n, { key, exclude, young: true });
 }
 // (in the order of dress of the hour, dressorder.js: o.order full, service, drill or pt; o.coat a greatcoat)
@@ -277,6 +280,7 @@ export function init(G, info) {
   INFO = info; if (!info) return;
   import('./collegeoffice.js').then((m) => m.initCollegeOffice(G, info)).catch((e) => console.warn('college office', e));
   import('./navaloffice.js').then((m) => m.initNavalOffice(G)).catch((e) => console.warn('naval office', e));
+  import('./chaincommand.js').then((m) => m.initChainOfCommand(G)).catch((e) => console.warn('chain of command', e));
   (G.tickers ||= []).push((dt) => { try { tick(G, dt); } catch (e) { console.warn('college', e); } });
 }
 let _chk = 0, _svcChk = 0;

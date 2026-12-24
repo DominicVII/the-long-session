@@ -239,7 +239,8 @@ function write(M, e) {
   if (prev) { prev.rb = e.wc; e.from = prev.wc; }
   M.log.unshift(e); if (M.log.length > LOG_MAX) M.log.length = LOG_MAX;
 }
-function entryFor(G, svc, abs, inc = incidentsFor(G, dayOfAbs(abs))) {
+function entryFor(G, svc, abs, inc) {
+  if (!Array.isArray(inc)) inc = incidentsFor(G, dayOfAbs(abs)) || [];
   const b = billFor(G, svc, abs), n = (p) => (p ? p.n : null);
   const e = { a: abs, st: svc, d: b.d, w: b.w, wc: n(b.wc), ood: n(b.ood), sow: n(b.sow), sen: b.sen.map(n), inc, act: inc.length ? inc.map((k) => INCIDENT[k].act).join('; ') : 'posts inspected, all secure', insp: !!b.wc, signed: !!b.wc };
   return { e, b };
@@ -414,7 +415,7 @@ export function advance(G) {
   const M = militaryOf(G), cur = curAbs(G), day = G.career.s.day || 1;
   let did = false;
   if (M.last < cur - 1) {
-    let d = 0, inc = null;
+    let d = null, inc = null;   // no day yet: the first watch looks up its own day's incidents, day 0 of a new world included
     for (let a = Math.max(M.last + 1, cur - CATCHUP); a < cur; a++) {
       if (dayOfAbs(a) !== d) inc = incidentsFor(G, (d = dayOfAbs(a)));
       for (const svc of SVCS) if (!(M.stood === a && M.you?.svc === svc)) closeWatch(G, M, svc, a, inc);
