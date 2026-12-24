@@ -1,1 +1,1 @@
-{"build": "20261223hm", "v": "20261223hm", "note": "Fix third-person orientation flip after realism rig restyle (Euler -pi/pi/-pi reset in controller.js and main.js)"}
+{"build": "20261223hn", "v": "20261223hn", "note": "Fix Day 592 election-day calendar freeze: repairElection, nextElection strictly past tomorrow, hardened electionNight and dayEnd try/catch"}
