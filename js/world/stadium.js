@@ -417,6 +417,35 @@ export function buildStadium(G) {
     }
   }
 
-  G.stadium = { group: grp, seats: crowdSpots, screens, ribbons, cones, S, RIM, CAN0 };
+  // ---------------- walkable multi-floor stadium decks (Club, Upper, Overhead Catwalk)
+  const OH = CAN0 - 3.6;
+  {
+    // sleek steel overhead catwalk ring just inside the canopy oculus
+    const rOHo = ring(OCIN - 2.2), rOHi = ring(OCIN);
+    add(annulus(rOHi, rOHo, OH), steel, false);
+    add(strip(rOHi, 0, OH, 0, OH + 1.05, false), new THREE.MeshStandardMaterial({ color: 0xd4af37, transparent: true, opacity: 0.38, roughness: 0.3, side: THREE.DoubleSide }), false);
+    // register proportional walkable floor slabs on Physics for every level
+    const ph = G.phys;
+    if (ph?.addBox) {
+      const addRingWalk = (ins0, ins1, yTop) => {
+        const yBot = yTop - 0.3;
+        ph.addBox(x0 + ins0, yBot, z0 + ins0, x1 - ins0, yTop, z0 + ins1, 'floor');
+        ph.addBox(x0 + ins0, yBot, z1 - ins1, x1 - ins0, yTop, z1 - ins0, 'floor');
+        ph.addBox(x0 + ins0, yBot, z0 + ins0, x0 + ins1, yTop, z1 - ins0, 'floor');
+        ph.addBox(x1 - ins1, yBot, z0 + ins0, x1 - ins0, yTop, z1 - ins0, 'floor');
+      };
+      addRingWalk(0.9, 5.2, CLUB);          // Floor 2: Club Deck & Sovereign's Box
+      addRingWalk(2.0, 7.6, UP0);           // Floor 3: Upper Grandstand front concourse
+      addRingWalk(OCIN - 2.4, OCIN + 0.2, OH);  // Floor 4: Overhead Broadcast Catwalk
+    }
+  }
+  const floors = [
+    { key: 'court', label: '1 · Court', x: cx, y: 0.24, z: z0 + 7.2, yaw: 0 },
+    { key: 'club', label: '2 · Club Deck', x: x0 + 3.8, y: CLUB, z: cz, yaw: Math.PI / 2 },
+    { key: 'upper', label: '3 · Upper Deck', x: cx, y: UP0, z: z0 + 6.4, yaw: 0 },
+    { key: 'overhead', label: '4 · Overhead', x: cx, y: OH, z: z0 + OCIN - 1.1, yaw: 0 },
+  ];
+
+  G.stadium = { group: grp, seats: crowdSpots, screens, ribbons, cones, S, RIM, CAN0, CLUB, UP0, OH, floors };
   return G.stadium;
 }

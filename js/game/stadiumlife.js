@@ -161,11 +161,19 @@ function ui() {
   bar = document.createElement('div'); bar.id = 'standcrowd';
   Object.assign(bar.style, { position: 'fixed', left: '50%', bottom: '22px', transform: 'translateX(-50%)', zIndex: 38, display: 'none', gap: '8px', padding: '8px 10px', borderRadius: '12px', border: '1px solid rgba(212,175,55,.75)', background: 'rgba(20,22,28,.88)' });
   const mk = (label, fn, title) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title || label; Object.assign(b.style, { padding: '8px 12px', borderRadius: '9px', border: '1px solid rgba(232,114,28,.8)', background: 'rgba(232,114,28,.18)', color: '#f6efe0', font: '600 13px var(--sans,system-ui)', cursor: 'pointer' }); b.onclick = (e) => { e.stopPropagation(); fn(); }; bar.append(b); };
-  mk('\ud83c\udf99 Speak Aloud', speakAloud, 'Say something aloud to the stand');
-  mk('Chant', () => spectator('chant'), 'Start a chant: the crowd takes it up');
-  mk('Cheer', () => spectator('cheer'), 'Cheer: the crowd roars with you');
-  mk('Clap', () => spectator('clap'), 'Clap: the stand applauds');
+  mk('\u2191 \ud83c\udf99 Speak Aloud', speakAloud, 'D-pad Up: Say something aloud to the stadium');
+  mk('\u2192 Chant', () => spectator('chant'), 'D-pad Right: Start a chant');
+  mk('\u2193 Cheer', () => spectator('cheer'), 'D-pad Down: Cheer with the crowd');
+  mk('\u2190 Clap', () => spectator('clap'), 'D-pad Left: Applaud with the crowd');
   const benchBtn = document.createElement('button'); benchBtn.id = 'ownerbenchbtn'; benchBtn.type = 'button'; benchBtn.textContent = 'Team Bench (Owner)'; benchBtn.title = 'Sit court-side on the team bench looking straight onto the court'; Object.assign(benchBtn.style, { padding: '8px 12px', borderRadius: '9px', border: '1px solid rgba(212,175,55,.95)', background: 'rgba(212,175,55,.24)', color: '#fff3d2', font: '600 13px var(--sans,system-ui)', cursor: 'pointer', display: 'none' }); benchBtn.onclick = (e) => { e.stopPropagation(); const p = G0?.player; if (p?.seat?.ownerBench) G0?.takeGroundSeat?.(); else G0?.takeOwnerBench?.(); }; bar.append(benchBtn);
+  const flWrap = document.createElement('span'); flWrap.id = 'stadiumfloors'; Object.assign(flWrap.style, { display: 'inline-flex', gap: '4px', marginLeft: '4px', paddingLeft: '8px', borderLeft: '1px solid rgba(255,255,255,.18)' });
+  const flLabels = [['Court', 0], ['Club', 1], ['Upper', 2], ['Overhead', 3]];
+  for (const [lb, idx] of flLabels) {
+    const fb = document.createElement('button'); fb.type = 'button'; fb.dataset.fl = String(idx); fb.textContent = `${idx + 1}\u00b7${lb}`; fb.title = `Go to floor ${idx + 1}: ${lb} (LB / RB on controller)`;
+    Object.assign(fb.style, { padding: '6px 8px', borderRadius: '7px', border: '1px solid rgba(255,255,255,.25)', background: 'rgba(255,255,255,.08)', color: '#ece7da', font: '600 12px var(--sans,system-ui)', cursor: 'pointer' });
+    fb.onclick = (e) => { e.stopPropagation(); goFloor(idx); }; flWrap.append(fb);
+  }
+  bar.append(flWrap);
   document.body.append(bar);
 }
 const starName = () => { const L = G0?.career?.s?.league, k = L?.teams?.find((t) => t.st === 'Nieuw Oranje'); const p = k?.players?.find((q) => q.name === k.lineup) || k?.players?.[0]; return (p?.name || 'Kings').split(' ').pop(); };
@@ -189,6 +197,29 @@ function speakAloud() {
   if (!SR) { const t = window.prompt ? window.prompt('What you say aloud to the stand:') : ''; if (t) spectator('speak', t); return; }
   try { const rec = new SR(); rec.lang = 'en-US'; rec.interimResults = false; rec.onresult = (e) => { const t = e.results?.[0]?.[0]?.transcript; if (t) spectator('speak', t); }; rec.onerror = () => { }; rec.start(); G0.ui?.toast?.('Listening\u2026 say it to the stand.', '', 2500); } catch (e) { }
 }
+let curFloor = 0;
+export function goFloor(idx) {
+  const G = G0, fls = ST?.floors; if (!G || !fls?.length) return;
+  const i = ((idx % fls.length) + fls.length) % fls.length; curFloor = i;
+  const f = fls[i];
+  try { if (G.player?.seat) G.player.stand?.(); } catch (e) { }
+  G.teleport(f.x, f.y, f.z, f.yaw);
+  say(G, `Stadium \u2014 ${f.label}`);
+}
+let prevPad = {};
+function pollStadiumPad() {
+  if (!bar || bar.style.display === 'none') { prevPad = {}; return; }
+  const G = G0; if (!G || G.ui?.open || document.getElementById('phone')?.classList.contains('open')) return;
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const gp = pads && [...pads].find((p) => p && p.connected); if (!gp) return;
+  const hit = (b) => { const on = !!gp.buttons?.[b]?.pressed; const edge = on && !prevPad[b]; prevPad[b] = on; return edge; };
+  if (hit(12)) speakAloud();
+  else if (hit(15)) spectator('chant');
+  else if (hit(13)) spectator('cheer');
+  else if (hit(14)) spectator('clap');
+  else if (hit(4)) goFloor(curFloor - 1);
+  else if (hit(5)) goFloor(curFloor + 1);
+}
 function seatedBar() {
   ui(); if (!bar) return;
   const G = G0, p = G.player, S = G.city?.stadium; if (!S || !p?.body?.pos) { bar.style.display = 'none'; return; }
@@ -198,6 +229,12 @@ function seatedBar() {
   const bb = document.getElementById('ownerbenchbtn');
   if (bb) { const own = !!G.isClubOwner?.(); bb.style.display = own ? 'inline-block' : 'none'; bb.textContent = p.seat?.ownerBench ? 'North Stand' : 'Team Bench (Owner)'; }
   bar.style.display = inStands && !busy ? 'flex' : 'none';
+  if (inStands && !busy && ST?.floors) {
+    const py = p.body.pos.y; let best = 0, bd = 1e9;
+    ST.floors.forEach((f, idx) => { const d = Math.abs(py - f.y); if (d < bd) { bd = d; best = idx; } });
+    curFloor = best;
+    bar.querySelectorAll('#stadiumfloors button').forEach((b) => { const on = Number(b.dataset.fl) === best; b.style.background = on ? 'rgba(232,114,28,.42)' : 'rgba(255,255,255,.08)'; b.style.borderColor = on ? 'rgba(232,114,28,.95)' : 'rgba(255,255,255,.25)'; });
+  }
 }
 
 // ---- lifecycle
@@ -207,7 +244,7 @@ export function initStadiumLife(G) {
   if (!ST) return;
   try { buildCrowd(); } catch (e) { console.warn('stadium crowd', e); }
   CA = new CrowdAudio(G);
-  G.stadiumLife = { react, spectator, crowdMode, crowdCount, drawScreens, exhibitionFigs, audio: () => CA };
+  G.stadiumLife = { react, spectator, crowdMode, crowdCount, drawScreens, exhibitionFigs, goFloor, audio: () => CA }; G.stadiumFloor = goFloor;
   let last = 0, uiT = 0, scrT = 0, idle = true;
   (G.tickers ||= []).push(() => {
     const now = performance.now() / 1000, dt = Math.min(0.1, now - (last || now)); last = now;
@@ -221,6 +258,7 @@ export function initStadiumLife(G) {
     if (EX) EX.figs.forEach((f, i) => f.update(now + i, 'ready'));
     if (now - scrT > 0.12 && idle) { scrT = now; drawIdle(now); }
     if (CA) { if (!CA.on) CA.setOn(true); CA.setEnergy(CROWD.energy * (1 - Math.min(1, Math.max(0, d - 30) / 200)), CROWD.mode === 'hush'); }
+    pollStadiumPad();
     if (now - uiT > 0.4) { uiT = now; seatedBar(); }
     void dt;
   });
