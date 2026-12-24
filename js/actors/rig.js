@@ -1268,6 +1268,31 @@ export function characterGeometry(lookArr, opts = {}) {
         const g = new THREE.CylinderGeometry(rr, rr * 0.98, h, R(16, 10, 6), 1, true);
         m.geo(g, new THREE.Matrix4().makeTranslation(px, py, pz), gold, W(['foreArm' + sd, 1]), 0.3);
       }
+      // Ornate gold Austrian knots (braided trefoil & multi-loop soutache) climbing up the outer forearm above the 7 wrist cuff stripes
+      if (eggs && U !== 3) {
+        const knotGold = C(0xf0ce66);
+        const knotTiers = [
+          { u: 0.56, r: 0.013, dy: 0.0, dz: 0.0 },
+          { u: 0.50, r: 0.011, dy: 0.0, dz: -0.011 },
+          { u: 0.50, r: 0.011, dy: 0.0, dz: 0.011 },
+          { u: 0.43, r: 0.014, dy: 0.0, dz: 0.0 },
+          { u: 0.36, r: 0.011, dy: 0.0, dz: -0.010 },
+          { u: 0.36, r: 0.011, dy: 0.0, dz: 0.010 },
+          { u: 0.29, r: 0.012, dy: 0.0, dz: 0.0 },
+        ];
+        for (const kt of knotTiers) {
+          const kx = lerp(E[0], H[0], kt.u), ky = lerp(E[1], H[1], kt.u), kz = lerp(E[2], H[2], kt.u);
+          const armR = lerp(0.045, 0.036, kt.u) * Math.sqrt(bw) + 0.0038;
+          const loop = new THREE.TorusGeometry(kt.r, 0.0024, 6, 14);
+          loop.rotateY(Math.PI / 2);
+          m.geo(loop, new THREE.Matrix4().makeTranslation(kx + s2 * armR, ky + kt.dy, kz + kt.dz), knotGold, W(['foreArm' + sd, 1]), 0.2);
+        }
+        // Central vertical gold braid stem connecting the Austrian knot loops up the sleeve
+        const sx0 = lerp(E[0], H[0], 0.44), sy0 = lerp(E[1], H[1], 0.44), sz0 = lerp(E[2], H[2], 0.44);
+        const armMidR = 0.042 * Math.sqrt(bw) + 0.0032;
+        const stem = new THREE.CylinderGeometry(0.0024, 0.0024, 0.095, 6);
+        m.geo(stem, new THREE.Matrix4().makeTranslation(sx0 + s2 * armMidR, sy0, sz0), knotGold, W(['foreArm' + sd, 1]), 0.2);
+      }
     }
   }
   // the institution lapel pin: distinct silhouette & emblem per school, proud of the lapel/breast

@@ -512,6 +512,18 @@ function ui() {
   const jeBtn = document.createElement('button'); jeBtn.textContent = '🎨 Jerseys'; jeBtn.title = 'Owner Team & Jersey Editor';
   jeBtn.style.cssText = showBtn.style.cssText;
   jeBtn.onclick = () => openJerseyEditorModal(G);
+  const pickupBtn = mkArenaBtn('Open Court Pickup', '#1f7a4c');
+  pickupBtn.onclick = async () => {
+    setArenaMenu(false);
+    try {
+      const CP = await import('./courtplay.js');
+      const you = G.seed?.you?.name || 'You';
+      const folk = (G.seed?.npcs || []).filter(n => n?.name && n.name !== you);
+      const opp = folk.length ? folk[Math.floor(Math.random() * folk.length)].name : 'City Challenger';
+      const plan = { comp: 'pickup', youSide: 0, A0: { id: 'openA', name: 'Open Court · Home', col: '#d8681a', st: 'Kings Bend' }, B0: { id: 'openB', name: 'Open Court · Challengers', col: '#1c4f8a', st: 'Esopus' }, PA: { name: you, ovr: 82 }, PB: { name: opp, ovr: 76 }, M: { key: 'pickup-' + Date.now(), pickup: true }, pickup: true };
+      CP.playOnCourt(G, plan, { pickup: true });
+    } catch (e) { G?.ui?.toast?.('Open Court ready — step onto the court to start a pickup rally!', 'gold', 3200); }
+  };
   bar.append(adBtn, refBtn, showBtn, jeBtn, xHint);
   document.body.append(bar);
   window.addEventListener('keydown', (e) => {
