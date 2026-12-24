@@ -25,7 +25,7 @@ function plane(B, tex, w, h, x, y, z, ry = 0, o = {}) {
 }
 export function canvasTex(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return { c, cx: c.getContext('2d'), tex: t, w, h }; }
 
-function bannerTex(kind) {
+function bannerTex(kind, nation = '') {
   const T = canvasTex(256, 640), x = T.cx;
   const bg = kind === 'crimson' ? '#7a1220' : '#e8721c';
   x.fillStyle = bg; x.fillRect(0, 0, 256, 640);
@@ -37,8 +37,13 @@ function bannerTex(kind) {
   x.beginPath(); x.moveTo(160, 230); x.quadraticCurveTo(226, 170, 234, 250); x.quadraticCurveTo(196, 240, 156, 290); x.fill();
   x.beginPath(); x.arc(140, 180, 18, 0, 7); x.fill();
   x.fillStyle = '#f3e3b0'; x.font = '700 44px Georgia, serif'; x.textAlign = 'center';
-  x.fillText('S P Q R', 128, 400); x.font = '600 26px Georgia, serif';
-  x.fillText('COMMANDER', 128, 460); x.fillText('IN CHIEF', 128, 496);
+  x.fillText('S · P · Q · R', 128, 384);
+  const nn = String(nation || 'THE NATION').toUpperCase().slice(0, 22);
+  x.fillStyle = '#e8cf96'; x.font = '700 18px Georgia, serif';
+  x.fillText(nn, 128, 422);
+  x.fillStyle = '#d4af37'; x.fillRect(58, 434, 140, 2);
+  x.fillStyle = '#f3e3b0'; x.font = '600 22px Georgia, serif';
+  x.fillText('COMMANDER', 128, 468); x.fillText('IN CHIEF', 128, 498);
   return T.tex;
 }
 
@@ -78,7 +83,8 @@ export function buildSuite(G, Builder) {
   B.box(S.x - 2.6, 0.005, O.z0 + 5.5, S.x + 2.6, 0.02, O.z1, crimson, ncn);
   for (const sx of [-1, 1]) { B.box(S.x + sx * 2.6 - 0.08, 0.005, O.z0 + 5.5, S.x + sx * 2.6 + 0.08, 0.024, O.z1, orange, ncn); B.box(S.x + sx * 2.85 - 0.05, 0.005, O.z0 + 5.5, S.x + sx * 2.85 + 0.05, 0.024, O.z1, gilt, ncn); }
   // banners
-  const bc = bannerTex('crimson'), bo = bannerTex('orange');
+  const nn = G.seed?.nation?.name || '';
+  const bc = bannerTex('crimson', nn), bo = bannerTex('orange', nn);
   for (let i = 0; i < 4; i++) { const z = O.z0 + 3 + i * 5;
     plane(B, i % 2 ? bo : bc, 1.8, 4.6, O.x0 + 0.1, 5.2, z, Math.PI / 2, { zone: 'in' });
     plane(B, i % 2 ? bc : bo, 1.8, 4.6, O.x1 - 0.1, 5.2, z, -Math.PI / 2, { zone: 'in' });

@@ -30,7 +30,7 @@ function star(x, cx, cy, r, fill) {
   x.closePath(); x.fill();
 }
 // the Seven-Star Admiral banner: navy field, gold border, seven gold stars (never five), the Roman VII crest
-function bannerTex() {
+function bannerTex(nation = '') {
   const T = canvasTex(256, 640), x = T.cx;
   x.fillStyle = '#101a33'; x.fillRect(0, 0, 256, 640);
   x.fillStyle = '#d4af37'; x.fillRect(0, 0, 256, 22); x.fillRect(0, 560, 256, 18); x.fillRect(10, 0, 8, 560); x.fillRect(238, 0, 8, 560);
@@ -46,7 +46,9 @@ function bannerTex() {
   x.beginPath(); x.arc(128, 208, 11, 0, 7); x.stroke();
   x.fillStyle = '#f3e3b0'; x.font = '700 64px Georgia, serif'; x.textAlign = 'center';
   x.fillText('VII', 128, 410); x.font = '600 25px Georgia, serif';
-  x.fillText('SUPREME', 128, 462); x.fillText('ADMIRAL', 128, 496);
+  x.fillStyle = '#f3e3b0'; x.font = '700 28px Georgia, serif'; x.fillText('S · P · Q · R', 128, 412);
+  x.fillStyle = '#e8cf96'; x.font = '700 15px Georgia, serif'; x.fillText(String(nation || 'THE NATION').toUpperCase().slice(0, 22), 128, 438);
+  x.fillStyle = '#f3e3b0'; x.font = '600 24px Georgia, serif'; x.fillText('SUPREME', 128, 474); x.fillText('ADMIRAL', 128, 504);
   return T.tex;
 }
 // the gold Roman VII crest for the wall behind the desk
@@ -182,7 +184,7 @@ export function buildNavalSuite(G, Builder) {
   for (const sx of [-1, 1]) B.box(S.x + sx * 2.2 - 0.06, 0.004, O.z0 + 15.3, S.x + sx * 2.2 + 0.06, 0.022, O.z1, brass, ncn);
 
   // Seven-Star Admiral banners and the gold Roman VII crest
-  const BT = bannerTex();
+  const BT = bannerTex(G.seed?.nation?.name || '');
   for (let i = 0; i < 4; i++) { const z = O.z0 + 3.2 + i * 5;
     plane(B, BT, 1.7, 4.4, O.x0 + 0.1, 4.9, z, Math.PI / 2, { zone: 'in' });
     plane(B, BT, 1.7, 4.4, O.x1 - 0.1, 4.9, z, -Math.PI / 2, { zone: 'in' });
