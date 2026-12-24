@@ -14,10 +14,12 @@
 //   Sovereign's or a command authority may pin the ribbons personally.
 import * as THREE from 'three';
 import { rng, hashStr, dateOf, el, bus } from '../util.js';
-import { uniformLook, navalOf } from './academies.js';
+import { uniformLook, navalOf, UNIFORMS } from './academies.js';
 import * as DO from './dressorder.js';
 import { COLLEGE } from '../world/college.js';
 import { NAVAL } from '../world/navalcampus.js';
+import { pickCitizens, cadetFields } from './paradeplan.js';
+import { ensureWorldCitizens } from './stadiumlife.js';
 
 const FIRST_M = ['Anneke', 'Caleb', 'Dirk', 'Evert', 'Floris', 'Gerrit', 'Hendrik', 'Jacob', 'Karel', 'Lucas', 'Maarten', 'Niels', 'Owen', 'Pieter', 'Rutger', 'Sander', 'Teunis', 'Willem', 'Jonas', 'Bram'];
 const FIRST_F = ['Adriaantje', 'Brecht', 'Catrijn', 'Delia', 'Elsje', 'Femke', 'Geertje', 'Hester', 'Ilse', 'Jannetje', 'Katrijn', 'Lijsbet', 'Marit', 'Neeltje', 'Ruth', 'Sanne', 'Tamsin', 'Willemijn'];
@@ -359,23 +361,60 @@ function spawnLive(G, acad, phase) {
     const vets = serviceOf(G).students.filter((x) => x.acad === acad && (x.status === 'veteran' || x.status === 'deployed') && x.ribbons.length).slice(0, 6);
     roll = [...roll.slice(0, 24 - vets.length), ...vets];
   }
+  const pews = chapelSeats(G, acad, phase);
   roll.forEach((st, i) => {
-    let p;
-    if (phase === 'liberty') { const t = TOWN[(i * 3 + (acad === 'naval' ? 1 : 0)) % TOWN.length]; p = { x: t[0] + ((i % 3) - 1) * 1.1, z: t[1] + (Math.floor(i / 8) - 1) * 0.9, yaw: Math.PI }; }
+    let p; const seat = pews?.[i] || null;
+    if (seat) p = { x: seat.x, z: seat.z, yaw: seat.yaw };
+    else if (phase === 'liberty') { const t = TOWN[(i * 3 + (acad === 'naval' ? 1 : 0)) % TOWN.length]; p = { x: t[0] + ((i % 3) - 1) * 1.1, z: t[1] + (Math.floor(i / 8) - 1) * 0.9, yaw: Math.PI }; }
     else if (phase === 'colours' || phase === 'parade') p = formation(acad, i);
     else p = campusSpots(acad, phase, i);
     // the order of dress of the hour (dressorder.js): greatcoats for a parade in the wet, where they are issued
-    const wet = (G.sky?.w?.rain || 0) > 0.2, coats = acad === 'naval' || !!G.career.s.college?.coats;
+    // (in the chapel: full dress whatever the weather outside, and caps off)
+    const wet = !seat && (G.sky?.w?.rain || 0) > 0.2, coats = acad === 'naval' || !!G.career.s.college?.coats;
     const order = DO.orderFor(phase, { wet, coats });
-    const look = DO.cadetLook(acad, st.seed, st.fem, order, { day: G.career.s.day, cap: phase !== 'lecture' && phase !== 'mess' });
+    const look = DO.cadetLook(acad, st.seed, st.fem, order, { day: G.career.s.day, cap: !seat && phase !== 'lecture' && phase !== 'mess' });
     let n;
     try { n = G.cast.spawn({ id: 'acadsvc:' + st.id, name: st.name, title: (acad === 'naval' ? 'Midshipman, Naval Academy' : 'Cadet, Military College') + ', year ' + st.year, role: 'public', seed: st.seed, look, party: 'IND', x: p.x, y: phase === 'liberty' ? 0.15 : 0.05, z: p.z, tie: 0x1a1a1a }); } catch (e) { console.warn('acad spawn', e); return; }
     n.acadService = st.id; n.call = (acad === 'naval' ? 'Midshipman ' : 'Cadet ') + st.name.split(' ').slice(-1)[0];
-    n.doing = scheduleAt(G).label; n.script = { type: 'spot', key: 'acadsvc:' + st.id + ':' + phase, x: p.x, y: n.pos.y, z: p.z, yaw: p.yaw }; n.placeAt(n.script);
+    n.doing = scheduleAt(G).label; n.script = seat ? { type: 'seat', key: 'acadsvc:' + st.id + ':' + phase, seat } : { type: 'spot', key: 'acadsvc:' + st.id + ':' + phase, x: p.x, y: n.pos.y, z: p.z, yaw: p.yaw }; n.placeAt(n.script);
     n.dressOrder = order;
     if (phase === 'pt') { n.state = 'drill'; n.drill = ptRun(acad === 'college' ? COLLEGE.sq : NAVAL.sq, i); n.noTalk = true; }
     LIVE[acad].push(n);
   });
+  if (acad === 'college' && phase === 'chapel') spawnChaplain(G);
+}
+// Sunday chapel at the College (world/collegechapel.js): the cadets in the pews, filled from the front and from the
+// aisle outward, a place either side by turns; without the chapel, the old places outside the barracks
+function chapelSeats(G, acad, phase) {
+  if (acad !== 'college' || phase !== 'chapel') return null;
+  const seats = G.city?.collegeChapel?.seats;
+  return seats?.length ? seats.filter((s) => !s.taken) : null;
+}
+// the chaplain takes the service at the lectern: a named citizen of the world roster, chosen the first Sunday and the
+// College's chaplain from then on, in an officer's full dress with no sword. If the chaplain is about elsewhere in the
+// world that morning, another citizen reads the service in their place.
+function spawnChaplain(G) {
+  const L = G.city?.collegeChapel?.lectern; if (!L || !G.cast) return;
+  const A = serviceOf(G);
+  try { ensureWorldCitizens(G); } catch (e) { /* the roster as it stands */ }
+  const npcs = G.seed?.npcs || [], busy = new Set([G.seed?.you?.name, ...(G.cast.list || []).map((q) => q.name)].filter(Boolean));
+  let c = A.chaplain ? npcs.find((x) => x?.name === A.chaplain) : null;
+  if (!c || busy.has(c.name)) {
+    c = pickCitizens(npcs.filter((x) => x?.citizen && Number.isFinite(x.age) && x.age >= 35), 1, { key: 'college:chaplain', exclude: busy })[0];
+    if (!c) return;
+    if (!A.chaplain) A.chaplain = c.name;
+  }
+  const fem = Array.isArray(c.look) ? !!c.look[6] : false, seed = hashStr('cit:' + c.name) % 100000;
+  const base = Array.isArray(c.look) ? cadetFields(c.look, UNIFORMS.college) : null;
+  const look = DO.staffLook('college', seed, fem, 'full', { base, years: c.age, rank: 2, cap: false });
+  let n;
+  try { n = G.cast.spawn({ id: 'acadsvc:chaplain', name: c.name, title: 'Chaplain to the Military College', role: 'public', seed, look, party: c.party || 'IND', x: L.x, y: L.y, z: L.z, tie: 0x1a1a1a }); } catch (e) { console.warn('chaplain', e); return; }
+  if (!n) return;
+  n.call = 'Chaplain ' + c.name.split(' ').slice(-1)[0];
+  n.doing = 'taking the service in the College chapel';
+  n.script = { type: 'spot', key: 'acadsvc:chaplain:chapel', x: L.x, y: L.y, z: L.z, yaw: L.yaw }; n.placeAt(n.script);
+  n.dressOrder = 'full';
+  LIVE.college.push(n);
 }
 
 // ------------------------------------------------------------------ dress: ribbon dress and ceremonial cutlasses, attached to the body

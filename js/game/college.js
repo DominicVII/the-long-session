@@ -35,7 +35,7 @@ import { pickCitizens, cadetFields } from './paradeplan.js';
 import { fitLook } from '../actors/rig.js';
 import { UNIFORMS, uniformLook as acadLook, navalOf, classicTeams, seriesLine, rivalryBeat, endowMidshipman, BURSARY } from './academies.js';
 import { REALMS } from './state.js';
-import { ceremonialNow, scheduleAt } from './academyservice.js';
+import { ceremonialNow, scheduleAt, init as initAcadService } from './academyservice.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 const { tie: TIE } = UNIFORMS.college;
@@ -279,9 +279,16 @@ export function init(G, info) {
   import('./navaloffice.js').then((m) => m.initNavalOffice(G)).catch((e) => console.warn('naval office', e));
   (G.tickers ||= []).push((dt) => { try { tick(G, dt); } catch (e) { console.warn('college', e); } });
 }
-let _chk = 0;
+let _chk = 0, _svcChk = 0;
 function tick(G, dt) {
   GT += dt;
+  // the academies' timetable (academyservice.js: the cadets and midshipmen at chapel, mess, lectures, drill and liberty)
+  // runs from the first time anyone comes within sight of either campus, not only after a word with a cadet
+  if (!G.academyService && G.player?.body && (_svcChk -= dt) <= 0) {
+    _svcChk = 2;
+    const p = G.player.body.pos;
+    if (Math.hypot(p.x - K.gx, p.z + 100) < 420 || Math.hypot(p.x - 822, p.z + 120) < 420) { try { initAcadService(G); } catch (e) { console.warn('academyservice', e); } }
+  }
   const c = G.career?.s ? collegeOf(G) : null;
   // the clock on the tower: stopped at twenty past four until it is mended
   if (INFO.clock?.length) {

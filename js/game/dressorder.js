@@ -64,8 +64,8 @@ export function cadetLook(acad, seed, fem, order = 'service', o = {}) {
   }
   if (order === 'full') {
     const white = acad === 'naval' && summerTerm(o.day);
-    const L = RB.dress(baseLook(acad, seed, fem, { ...base, cap: true, white }), svc, rack, { rank: o.rank, white });
-    L[29] = acad === 'naval' ? (white ? 1 : 2) : 7; L[35] = 0;
+    const L = RB.dress(baseLook(acad, seed, fem, { ...base, cap: o.cap ?? true, white }), svc, rack, { rank: o.rank, white });
+    L[29] = acad === 'naval' ? (white ? 1 : 2) : 7; L[35] = o.cap === false ? 1 : 0;   // bare-headed when asked (in chapel); the cap otherwise
     return L;
   }
   // service dress, or the greatcoat over it (no ribbons on a greatcoat)
