@@ -288,7 +288,7 @@ export function enliven(C, b, r, opt = {}) {
 // again as a living bill when its turn comes, unless it is one of your own or a declaration of war
 export function enlivenWaiting(C, b, r) {
   if (!b || b.living || b.mine || b.war || b.oversight) return b;
-  if (b === C.s.bill && b.stage && b.stage !== 'committee') return b;
+  if (b === C.s.bill && b.stage) return b;   // a bill already introduced keeps the text it has been heard on: a save's history is not rewritten
   const R = registry(C); const e = findEntry(R, b);
   // every waiting bill from before the corpus is written again as a living bill
   const id = b.id;
