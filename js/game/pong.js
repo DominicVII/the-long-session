@@ -1,3 +1,4 @@
+import { teamIdentity } from './leagueid.js';
 // The League: the Republic's game. Two paddles, a ball, first to eleven. Every state fields a side, and the season is a
 // round of matches every evening, then a playoff and a final. Nothing is scripted: each match is played out by two
 // paddles, each moved by its side's own reach, speed, nerve and mistakes, and the score is whatever the ball does.
@@ -206,6 +207,16 @@ function fixtures(L) {
 // Long, fast rallies tire both athletes; the quicker and cannier one pulls the other out of position until they miss.
 // The seed only picks who serves first; from there the physics decides. The court is symmetric: the two sides are
 // mirror images, so neither end of the court has an advantage.
+// the two sides of a listed match exactly as they play it (players' own attributes and form), for the broadcast
+export function matchSides(G, M, classicSeason = null) {
+  if (M.classic || classicSeason != null) { const CT = classicTeams(G, classicSeason ?? M.season); const A0 = CT.college, B0 = CT.naval; return { A0, B0, PA: pl(A0, M.pa), PB: pl(B0, M.pb), A: side(A0, pl(A0, M.pa)), B: side(B0, pl(B0, M.pb)) }; }
+  const L = lg(G), T = L.teams, A0 = T[M.a], B0 = T[M.b], PA = pl(A0, M.pa), PB = pl(B0, M.pb);
+  return { A0, B0, PA, PB, A: PA ? side(A0, PA, M.fa || 0) : A0, B: PB ? side(B0, PB, M.fb || 0) : B0 };
+}
+export const leagueRate = () => RATE;
+export const leagueBooth = (G) => booth(G);
+export { teamIdentity as identityOfTeam };
+
 export function* play(seedKey, A, B) {
   const r = rng(seedKey);
   const lvl = (T) => ({
@@ -677,6 +688,7 @@ function watch(G, res, L, A0, B0) {
 // a side's squad on the table: average overall, and how many are rising or fading
 function squadLine(G, t) { const ps = roster(G, t).map((p) => ensureDev(p)); if (!ps.length) return ''; const avg = Math.round(ps.reduce((s, p) => s + rating(p), 0) / ps.length); const up = ps.filter((p) => p.trend === 'Rising').length, dn = ps.filter((p) => p.trend === 'Slumping' || p.trend === 'Fading').length; return `squad OVR ${avg}${up ? ` \u00b7 ${up} rising` : ''}${dn ? ` \u00b7 ${dn} fading` : ''}`; }
 export function leagueView(G, b, redraw) {
+  import('./broadcast.js').then((m) => { const w = document.createElement('div'); b.append(w); m.clubsBlock(G, w); }).catch(() => { });
   const L = lg(G), s = G.career.s, T = L.teams, you = G.seed.you?.name;
   const head = (t) => el('div', { style: { margin: '14px 0 4px', font: '600 11px/1 var(--sans,system-ui)', letterSpacing: '.12em', textTransform: 'uppercase', opacity: 0.7 } }, t);
   b.append(el('h3', null, 'The League'), el('button', { class: 'btn small', style: { float: 'right' }, onclick: () => import('./betting.js').then((m) => m.bettingSheet(G, 'league')).catch((e) => console.warn('betting', e)) }, 'The book · bets'), el('p', { style: { opacity: 0.8, margin: '2px 0 8px' } }, `Season ${L.season}, ${L.phase === 'season' ? `round ${L.round + 1} of ${L.fixtures.length}` : L.phase === 'semi' ? 'the semi-finals' : 'the final'}. Every evening from six, one match after another. The League holds ${fmt(L.money)}.`));

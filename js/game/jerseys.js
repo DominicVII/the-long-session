@@ -1,3 +1,4 @@
+import { teamIdentity } from './leagueid.js';
 // Soccer kits for the athletes on the Kings Bend Ground court: short-sleeved jerseys with a ribbed collar and cuffs,
 // athletic shorts, knee-high team socks and boots, drawn on a simple jointed figure that stands in for the suited
 // townsfolk rig while a player is on court. Each club gets its own procedural kit (stripes, sash, hoop, contrast
@@ -12,8 +13,9 @@ export function kitFor(team) {
   if (team?.acad === 'college') return { key: 'acad:college', base: '#9b2335', second: '#3d4147', trim: '#d4af37', pattern: 'hoop', name: 'Military College', short: 'CADETS', shorts: '#2f3527', socks: '#9b2335' };
   if (team?.acad === 'naval') return { key: 'acad:naval', base: '#14213d', second: '#d4af37', trim: '#f4f1e6', pattern: 'sash', name: 'Naval Academy', short: 'MIDSHIPMEN', shorts: '#f4f1e6', socks: '#14213d' };
   if (team?.st === 'Nieuw Oranje' || /Kings$/.test(team?.name || '')) return { key: 'league:kings', base: '#e8721c', second: '#14161c', trim: '#d4af37', pattern: 'sleeves', name: 'Nieuw Oranje Kings', short: 'KINGS', shorts: '#14161c', socks: '#e8721c', crown: true };
-  const base = hexs(team?.col), id = (team?.id ?? 0) | 0, pats = ['stripes', 'sash', 'hoop', 'sleeves', 'halves'];
-  const second = lum(base) > 0.62 ? '#1d2330' : '#f3efe4', trim = id % 2 ? '#d4af37' : second;
+  const id = (team?.id ?? 0) | 0, pats = ['stripes', 'sash', 'hoop', 'sleeves', 'halves'];
+  if (team?.st) { const I = teamIdentity(team.st), [base, second, trim] = I.cols; return { key: 'league:' + I.st, base, second, trim, pattern: pats[id % pats.length], name: I.st + ' ' + I.nick, short: I.nick.toUpperCase(), shorts: id % 3 === 0 ? second : base, socks: base }; }
+  const base = hexs(team?.col), second = lum(base) > 0.62 ? '#1d2330' : '#f3efe4', trim = id % 2 ? '#d4af37' : second;
   return { key: 'league:' + id, base, second, trim, pattern: pats[id % pats.length], name: team?.name || 'League', short: (team?.name || 'LEAGUE').split(' ').pop().toUpperCase(), shorts: id % 3 === 0 ? second : base, socks: base };
 }
 

@@ -1,3 +1,4 @@
+import { teamIdentity, drawCrest } from './leagueid.js';
 // The Kings Bend Ground on a League night. When the Kings play, their match is played here on the court, stroke for
 // stroke the same match the League channel shows: the ball, the paddles and the two players working them, the board,
 // the floodlights, and a crowd in the stands. The people of Esopus who chose to go are in it, and there is a seat for
@@ -156,7 +157,8 @@ function drawBoard(note) {
   if (gm.classic) [gm.A0, gm.B0].forEach((t, k) => PG.drawUniform(cx, k ? 940 : 84, 62, t.acad));
   for (const k of [0, 1]) {
     const y = 150 + k * 112, t = S2[k];
-    cx.fillStyle = t.col; cx.fillRect(40, y - 52, 26, 72);
+    if (t.st && !t.acad) { try { drawCrest(cx, 66, y - 16, 40, teamIdentity(t.st)); } catch (e) { cx.fillStyle = t.col; cx.fillRect(40, y - 52, 26, 72); } }
+    else { cx.fillStyle = t.col; cx.fillRect(40, y - 52, 26, 72); }
     cx.textAlign = 'left'; cx.fillStyle = '#f4efe3'; cx.font = '700 62px Georgia, serif'; cx.fillText(nick(t).toUpperCase(), 86, y + 2);
     cx.fillStyle = 'rgba(244,239,227,.6)'; cx.font = '400 26px Georgia, serif'; cx.fillText(`${t.st} \u00b7 ${P[k]?.name || ''}`, 88, y + 34);
     cx.textAlign = 'right'; cx.fillStyle = '#e8c46a'; cx.font = '700 38px "Courier New", monospace'; cx.fillText(`S:${R?.sets?.[k] ?? 0}`, 820, y + 6);
