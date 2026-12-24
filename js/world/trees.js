@@ -234,6 +234,7 @@ export function buildForest(scene, list, M, opts = {}) {
   const bk = barkTexture();
   const bark = new THREE.MeshStandardMaterial({ map: bk.map, normalMap: bk.normalMap, color: 0xb8aa98, roughness: 0.95, metalness: 0 });
   bark.normalScale.set(1.2, 1.2);
+  bark.userData.uvm = [0.5, 1];   // its texture runs 0.5 m to a unit round the trunk and 1 m along it (see grow)
   swayShader(bark, sway, 'treeBark', false);
   const leafMat = new THREE.MeshStandardMaterial({ map: leafAtlas(), vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.78, metalness: 0, color: 0xffffff });
   swayShader(leafMat, sway, 'treeLeaf', true);
@@ -277,5 +278,5 @@ export function buildForest(scene, list, M, opts = {}) {
   };
   update({ x: list[0].x, z: list[0].z });
   const tris = kinds.map((k) => ({ wood: k.wood.index.count / 3, leaves: k.leaves.index.count / 3 }));
-  return { meshes, sway, count: list.length, update, tris };
+  return { meshes, sway, count: list.length, update, tris, bark };
 }

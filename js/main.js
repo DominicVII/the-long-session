@@ -133,6 +133,9 @@ async function boot() {
   const camera = G.camera = new THREE.PerspectiveCamera(62, 1, 0.08, 2600);
   await step(0.08, 'Mixing the marble…');
   const M = G.M = buildMaterials();
+  // scans of real stone, marble, wood, brick, paving, turf and cloth (CC0), fetched while the world is laid; Low
+  // keeps the painted textures and fetches nothing
+  const surfP = R.qualityName === 'low' ? null : import('./world/surfaces.js').then((S) => S.loadSurfaces(R)).catch((e) => { console.warn('surfaces', e); return null; });
   await step(0.3, 'Raising the sky…');
   const sky = G.sky = new Sky(R.r, scene);
   sky.season = seed.wx?.s || 'summer';
@@ -259,6 +262,16 @@ async function boot() {
   const onResize = () => { R.resize(); camera.aspect = Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight); camera.updateProjectionMatrix(); };
   window.addEventListener('resize', onResize); onResize();
 
+  // the scans go on before the shaders are compiled, so the first frame has them; if they are still on their way,
+  // they go on the moment they arrive
+  if (surfP) {
+    await step(0.9, 'Bringing in the stone and the wood…');
+    const lay = (h, up) => { try { G.surfaces = h.apply({ ...M, treeBark: G.trees?.bark }, up); } catch (e) { console.warn('surfaces', e); } };
+    const h = await surfP;
+    const got = h ? await Promise.race([h.done.then(() => true, () => false), sleep(6000).then(() => null)]) : false;
+    if (got) lay(h, true);
+    else if (h && got === null) h.done.then(() => { lay(h); G.warmShaders?.(true); }).catch(() => { });
+  }
   // warm up: compile shaders before the doors open
   await step(0.93, 'Lighting the lamps…');
   sky.update(0.016, clock.minute, player.body.pos, 0, true);
@@ -303,7 +316,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223ht'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223ht-1'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
