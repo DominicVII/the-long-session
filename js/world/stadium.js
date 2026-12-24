@@ -435,16 +435,30 @@ export function buildStadium(G) {
         ph.addBox(x0 + ins0, yBot, z0 + ins0, x0 + ins1, yTop, z1 - ins0, 'floor');
         ph.addBox(x1 - ins1, yBot, z0 + ins0, x1 - ins0, yTop, z1 - ins0, 'floor');
       };
-      addRingWalk(0.9, 5.2, CLUB);          // Floor 2: Club Deck & Sovereign's Box
-      addRingWalk(2.0, 7.6, UP0);           // Floor 3: Upper Grandstand front concourse
-      addRingWalk(OCIN - 2.4, OCIN + 0.2, OH);  // Floor 4: Overhead Broadcast Catwalk
+      const addRingGuard = (ins, yTop) => {
+        const t = 0.28, h = 1.05;
+        ph.addBox(x0 + ins, yTop, z0 + ins, x1 - ins, yTop + h, z0 + ins + t, 'rail');
+        ph.addBox(x0 + ins, yTop, z1 - ins - t, x1 - ins, yTop + h, z1 - ins, 'rail');
+        ph.addBox(x0 + ins, yTop, z0 + ins, x0 + ins + t, yTop + h, z1 - ins, 'rail');
+        ph.addBox(x1 - ins - t, yTop, z0 + ins, x1 - ins, yTop + h, z1 - ins, 'rail');
+      };
+      addRingWalk(0.4, 6.4, CLUB);          // Floor 2: full Club Deck & seat rows
+      ph.addBox(x0 + 1.6, CLUB - 0.1, cz - 4.4, x0 + 6.5, CLUB + 0.25, cz + 4.4, 'floor'); // Sovereign's Box raised platform
+      addRingGuard(6.35, CLUB);
+      addRingWalk(0.8, 9.2, UP0);           // Floor 3: full Upper Grandstand & seats
+      addRingGuard(9.15, UP0);
+      addRingWalk(OCIN - 2.6, OCIN + 0.4, OH);  // Floor 4: Overhead Broadcast Catwalk
+      addRingGuard(OCIN + 0.25, OH);
     }
   }
+  // keep crowd NPCs clear of the Sovereign's Box so nobody clips into the platform
+  const cleanSpots = crowdSpots.filter((s) => !(s.tier === 1 && s.x < x0 + 6.8 && Math.abs(s.z - cz) < 4.8));
+  crowdSpots.length = 0; crowdSpots.push(...cleanSpots);
   const floors = [
     { key: 'court', label: '1 · Court', x: cx, y: 0.24, z: z0 + 7.2, yaw: 0 },
-    { key: 'club', label: '2 · Club Deck', x: x0 + 3.8, y: CLUB, z: cz, yaw: Math.PI / 2 },
-    { key: 'upper', label: '3 · Upper Deck', x: cx, y: UP0, z: z0 + 6.4, yaw: 0 },
-    { key: 'overhead', label: '4 · Overhead', x: cx, y: OH, z: z0 + OCIN - 1.1, yaw: 0 },
+    { key: 'club', label: '2 · Club Deck', x: x0 + 4.0, y: CLUB + 0.3, z: cz, yaw: Math.PI / 2 },
+    { key: 'upper', label: '3 · Upper Deck', x: cx, y: UP0 + 0.05, z: z0 + 6.4, yaw: 0 },
+    { key: 'overhead', label: '4 · Overhead', x: cx, y: OH + 0.05, z: z0 + OCIN - 1.1, yaw: 0 },
   ];
 
   G.stadium = { group: grp, seats: crowdSpots, screens, ribbons, cones, S, RIM, CAN0, CLUB, UP0, OH, floors };

@@ -73,6 +73,9 @@ function animateCrowd(t) {
     E.set(lean, s.yaw, sway, 'YXZ'); Q.setFromEuler(E);
     P.set(s.x + Math.sin(s.yaw) * lean * 0.0, s.y + dy, s.z); MX.compose(P, Q, SC);
     CROWD.body.setMatrixAt(w.i, MX); CROWD.head.setMatrixAt(w.i, MX); CROWD.hair.setMatrixAt(w.i, MX);
+    // clamp raised arms beneath overhead decks so hands never poke through the Club or Upper deck floor
+    const clubY = ST?.CLUB ?? 4.8, upY = ST?.UP0 ?? 9.2;
+    if ((s.y < clubY && s.y + 1.55 > clubY) || (s.y < upY && s.y + 1.55 > upY)) { armUp = Math.min(armUp, 0.85); dy = Math.min(dy, 0.05); }
     // arms: pivot at the shoulder
     E.set(-armUp + lean, s.yaw, sway, 'YXZ'); QA.setFromEuler(E);
     const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
