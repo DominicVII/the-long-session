@@ -3,7 +3,7 @@
 // an executive order, a request for war, a nomination, a pardon, an address. And two things the original's
 // JUPITER left open: the Capitol Police as people with posts and shifts, and a uniform decreed to suit the form
 // of the state.
-import { el, clear, clamp, rng, bus, fmtTime } from '../util.js';
+import { el, clear, clamp, rng, bus, fmtTime, freeLast } from '../util.js';
 import { h2, kick, p, acts, btn } from '../ui/ui.js';
 import { reg, holderOf } from './careers.js';
 import { REALMS } from './state.js';
@@ -47,7 +47,7 @@ export function police(G) {
   const r = rng('police' + (G.seed.you?.name || ''));
   const guards = (G.cast?.list || []).filter((n) => n.role === 'guard');
   const out = guards.map((n, i) => { const [post, watch, rank] = POSTS[i] || POSTS[POSTS.length - 1]; return { id: n.id, name: n.p?.name || n.name, rank, badge: 1100 + Math.floor(r() * 880), post, watch, shift: i % 2 ? 'the long watch, through the night' : 'the day watch, 6:00 to 22:00', years: 2 + Math.floor(r() * 24), from: r.pick(['Nieuw Oranje', 'Esopus', 'Havenport', 'Meriden', 'Zeeland', 'Riverbend']), note: r.pick(['never misses the noon relief', 'knows every member by their walk', 'came over from the river police', 'keeps a list of who visits after hours', 'was on the door the night of the riot vote', 'trains the new officers on the steps']) }; });
-  s.police = { chief: { name: r.pick(G.seed.namePool?.first || ['Anna']) + ' ' + r.pick((G.seed.namePool?.last || ['Visser']).filter((l) => !/Taylor/.test(l))), since: Math.max(1, (s.day || 1) - 80 - Math.floor(r() * 200)) }, officers: out };
+  s.police = { chief: { name: r.pick(G.seed.namePool?.first || ['Anna']) + ' ' + r.pick(freeLast(G.seed.namePool?.last || ['Visser'], G.seed)), since: Math.max(1, (s.day || 1) - 80 - Math.floor(r() * 200)) }, officers: out };
   return s.police;
 }
 // the officers' own words and bios carry their post
@@ -109,7 +109,7 @@ function find(G, id, name) {
 }
 
 // ---- what your office can do, and does
-const casesFor = (G) => { const s = G.career.s, r = rng('pardons' + Math.floor(s.day / 7)); const NP = G.seed.namePool || { first: ['Anna'], last: ['Visser'] }; const crimes = [['sedition', 'spoke against the war at a rally in Coalport', -2, 2], ['theft of grain', 'took two sacks from a ration depot to feed a family of six', 2, 0], ['desertion', 'walked away from the frontier after the battle at the ford', -1, 1], ['assault', 'struck a tax officer who came for the family cow', 1, -1], ['forgery', 'forged ration cards for the street', 0, 1], ['libel', 'printed that a minister took a bribe, and could not prove it', 1, 1]]; return Array.from({ length: 4 }, (_, i) => { const c = crimes[Math.floor(r() * crimes.length)]; return { id: s.day + ':' + i, name: r.pick(NP.first) + ' ' + r.pick(NP.last.filter((l) => !/Taylor/.test(l))), crime: c[0], story: c[1], pub: c[2], base: c[3], years: 2 + Math.floor(r() * 9) }; }); };
+const casesFor = (G) => { const s = G.career.s, r = rng('pardons' + Math.floor(s.day / 7)); const NP = G.seed.namePool || { first: ['Anna'], last: ['Visser'] }; const crimes = [['sedition', 'spoke against the war at a rally in Coalport', -2, 2], ['theft of grain', 'took two sacks from a ration depot to feed a family of six', 2, 0], ['desertion', 'walked away from the frontier after the battle at the ford', -1, 1], ['assault', 'struck a tax officer who came for the family cow', 1, -1], ['forgery', 'forged ration cards for the street', 0, 1], ['libel', 'printed that a minister took a bribe, and could not prove it', 1, 1]]; return Array.from({ length: 4 }, (_, i) => { const c = crimes[Math.floor(r() * crimes.length)]; return { id: s.day + ':' + i, name: r.pick(NP.first) + ' ' + r.pick(freeLast(NP.last, G.seed)), crime: c[0], story: c[1], pub: c[2], base: c[3], years: 2 + Math.floor(r() * 9) }; }); };
 
 function powers(G, redraw) {
   const C = G.career, s = C.s, out = el('div');
