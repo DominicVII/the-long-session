@@ -23,6 +23,8 @@ import * as THREE from 'three';
 import * as CM from './committees.js';
 import { bus, rng, fmtTime, lastName } from '../util.js';
 import { fit, IDEO } from './state.js';
+import * as CORPUS from './corpus.js';
+import { seatOccupiedBy } from '../actors/npc.js';
 
 export const BODIES = ['committee', 'court', 'senate', 'floor', 'cabinet'];
 export const BODY_NAME = { committee: 'the committee', court: 'the High Court', senate: 'the Senate', floor: 'the House', cabinet: 'the cabinet', exec: 'the cabinet' };
@@ -217,7 +219,7 @@ export function snapshot(G, body = null) {
   const att = d.attendance.filter((x) => x.body === body).slice(-4);
   return {
     body, title: BODY_TITLE[body], sitting: sitting(G, body), day: s.day, at: now(G),
-    bill: b ? { title: b.title, no: billNo(G, b), sponsor: b.sponsor || (b.oversight ? '—' : 'its sponsor'), party: b.party || '', summary: b.why || (b.oversight ? `An oversight hearing on ${b.domain}.` : `A bill on ${b.domain || 'the matter before the body'}${b.cost != null ? `, cost ${b.cost}` : ''}.`), stage: b.stage || (body === 'committee' ? 'committee' : ''), cost: b.cost ?? null, oversight: !!b.oversight } : null,
+    bill: b ? { title: b.title, no: (() => { try { return CORPUS.codeOf(G.career, b) || billNo(G, b); } catch (e) { return billNo(G, b); } })(), lineage: (() => { try { return CORPUS.lineageLines(G.career, b); } catch (e) { return []; } })(), preamble: b.preamble || '', sponsor: b.sponsor || (b.oversight ? '—' : 'its sponsor'), party: b.party || '', summary: b.why || (b.oversight ? `An oversight hearing on ${b.domain}.` : `A bill on ${b.domain || 'the matter before the body'}${b.cost != null ? `, cost ${b.cost}` : ''}.`), stage: b.stage || (body === 'committee' ? 'committee' : ''), cost: b.cost ?? null, oversight: !!b.oversight } : null,
     committee: SIT ? `The Committee on ${SIT.c.t}` : null,
     clauses: clauses.map((c) => ({ ...c, active: c.n - 1 === active })),
     amendments: amendmentsOf(b),
@@ -328,7 +330,7 @@ export function speakOnRecord(G, text, body = null) {
   d.recog[body] = { state: 'spoke', day: G.career.s.day };
   (d.pendingReply ||= {})[body] = { text, day: G.career.s.day, answered: 0 };
   // the proceeding itself hears it: entered among what has just been said, so the model's speakers answer it
-  const S = G.proceedings; if (S?.heard) { S.heard.push(`${you(G)} (${where}, on the record): ${text}`); if (S.heard.length > 8) S.heard.shift(); }
+  const S = G.proceedings; if (S?.heard) { S.heard.push(`${you(G)} (${where === 'on the record' ? 'on the record' : where + ', on the record'}): ${text}`); if (S.heard.length > 8) S.heard.shift(); }
   try { G.career.note(`On the record in ${BODY_NAME[body]} ${where}: “${text.slice(0, 140)}”`); } catch (er) { }
   bus.emit('docket:spoke', { body, text });
   try { persuade(G, body, text, you(G), { byYou: true }); } catch (e) { }
@@ -451,6 +453,7 @@ function render(G) {
     <h2>${b ? esc(b.title) : 'The business of the day'}</h2>
     <div class="mode">${esc(p.label)}${seat ? ` · seated in ${seat.kind === 'king' ? 'the King’s Seat' : 'your member’s chair'}` : ''}${snap.recognized === 'recognized' ? ' · you have the floor' : ''}</div>
     <h3>The bill</h3>
+    ${b && b.lineage && b.lineage.length ? `<div class='lineage'><b>Relation to earlier law:</b> ${b.lineage.map(esc).join(' · ')}</div>` : ''}
     ${b ? `<div><b>${esc(b.no)}</b> · Sponsor: ${esc(b.sponsor)}${b.stage ? ` · Stage: ${esc(b.stage)}` : ''}</div><div class="k">${esc(b.summary)}</div>` : '<div class="k">No bill before the body.</div>'}
     ${snap.clauses.length ? `<ol class="cl">${snap.clauses.map((c) => `<li class="${c.active ? 'on' : ''}">${esc(c.text)}${c.active ? ' <span class="k">◀ under discussion</span>' : ''}</li>`).join('')}</ol>` : ''}
     <h3>Amendments</h3>${am}
@@ -571,7 +574,9 @@ export function buildSeats(G) {
   if (G._docketSeats || !G.scene) return G._docketSeats;
   const out = (G._docketSeats = { king: {}, member: {} });
   for (const [body, S] of Object.entries(SPOTS)) {
-    const rm = G.B?.rooms?.find((r) => r.key === body); const y0 = rm?.y0 ?? 3;
+    const rm = G.B?.rooms?.find((r) => r.key === body); let y0 = rm?.y0 ?? 3;
+    // the House floor's King's Seat and member's chair stand on the side galleries (at the upper level), not down in the pit
+    if (body === 'floor') { try { const q = G.phys?.groundAt?.(S.king[0], S.king[1], 4.2, 0); if (q > -1e8 && q > y0 + 1.5) y0 = q; } catch (e) { } }
     for (const kind of ['king', 'member']) {
       const [x, z, yaw] = S[kind];
       let gy = y0; try { const q = G.phys?.groundAt?.(x, z, y0 + 1.2, 0); if (q > -1e8 && Math.abs(q - y0) < 1.5) gy = q; } catch (e) { }
@@ -585,6 +590,16 @@ export function buildSeats(G) {
   return out;
 }
 
+// the King's Seat or member's chair you are standing beside, if any
+export function nearestFormalSeat(G, reach = 1.7) {
+  const p = G.player; if (!p?.body) return null; const pp = p.body.pos; let best = null, bd = reach;
+  for (const st of G.extraSeats || []) {
+    if (st.kind !== 'king' && st.kind !== 'memberSeat') continue;
+    const fy = st.foot ?? st.y - 0.46; if (Math.abs(pp.y - fy) > 1.3) continue;
+    const d = Math.hypot(st.x - pp.x, st.z - pp.z); if (d < bd) { bd = d; best = st; }
+  }
+  return best;
+}
 // sitting down and standing up
 export function onSit(G, seat) {
   if (!seat || (seat.kind !== 'king' && seat.kind !== 'memberSeat')) return;
@@ -657,7 +672,10 @@ function entryOf(G, body, n, st) {
   let rel = 0; try { rel = p.id != null ? (G.career.rel(p.id)?.[0] || 0) : 0; } catch (e) { }
   const H = G.career.house; let hs = null; try { hs = p.id != null && H ? H.stance(p.id) : null; } catch (e) { }
   const base = hs === 'y' ? Math.max(lean, 0.35) : hs === 'n' ? Math.min(lean, -0.35) : lean;
-  return (st.m[k] = { name: p.name || n.name, party: p.party || 'IND', state: p.state || '', base: +base.toFixed(3), score: +base.toFixed(3), rel, prio: prioritiesOf(G, n), spoke: false, moves: 0 });
+  // each member answers the bill's own numbered sections, and the law it amends or repeals, by his own priorities
+  let cl = 0; try { cl = CORPUS.clauseLean(G.career, b, prioritiesOf(G, n), p.state || ''); } catch (er) { }
+  const base2 = clamp1(base + cl);
+  return (st.m[k] = { name: p.name || n.name, party: p.party || 'IND', state: p.state || '', base: +base2.toFixed(3), score: +base2.toFixed(3), rel, prio: prioritiesOf(G, n), spoke: false, moves: 0 });
 }
 export const stanceLabel = (x) => (x > 0.12 ? 'Leaning Aye' : x < -0.12 ? 'Leaning Nay' : 'Undecided');
 export function memberVote(x) { return x > 0.12 ? 'aye' : x < -0.12 ? 'no' : 'abstain'; }
@@ -722,6 +740,26 @@ export function startDocket(G) {
   });
   bus.on('newday', () => syncSchedule(G));
   setTimeout(() => syncSchedule(G), 3500);
+  // E beside the King's Seat (or the member's chair) sits you in it, whatever else the prompt logic makes of the spot;
+  // E again, or the Docket's Stand up button, stands you back up. Handled on the key itself, and the press is taken out of
+  // the frame's input so it is not acted on twice.
+  if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => {
+    if (e.code !== 'KeyE' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target; if (t && (/INPUT|TEXTAREA/.test(t.tagName) || t.isContentEditable)) return;
+    if (!G.ready || !G.player || G.ui?.busy || G.talking || document.getElementById('watch')) return;
+    const p = G.player;
+    if (p.state === 'seat' && p.seat && (p.seat.kind === 'king' || p.seat.kind === 'memberSeat')) {
+      standUp(G); G.input?.edge?.delete('KeyE'); e.preventDefault(); return;
+    }
+    if (p.state !== 'walk') return;
+    const seat = nearestFormalSeat(G);
+    if (!seat) return;
+    const f = G.focus?.();
+    if (f && f.kind === 'npc') return;                       // someone in front of you to talk to comes first
+    if (f && f.kind === 'sit' && f.seat && f.seat !== seat) { const pp = p.body.pos; if (Math.hypot(f.seat.x - pp.x, f.seat.z - pp.z) + 0.05 < Math.hypot(seat.x - pp.x, seat.z - pp.z)) return; }
+    if (seat.taken && seat.taken !== 'you') { try { if (seatOccupiedBy(seat, null, G.cast)) return; } catch (er) { return; } }
+    p.sitOn(seat); G.input?.edge?.delete('KeyE'); e.preventDefault();
+  }, true);
   // J opens the docket in a formal room, while watching, or while seated in the King's Seat
   if (typeof window !== 'undefined') window.addEventListener('keydown', (e) => {
     if (e.code !== 'KeyJ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
