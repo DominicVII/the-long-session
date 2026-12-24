@@ -55,7 +55,9 @@ export function careerOf(G) {
     s.offTerms = {}; for (const [k2, v] of Object.entries(seed.you.officeTerms || {})) s.offTerms[FROM_SAVE[k2] || k2] = v; if (!s.offTerms[s.office]) s.offTerms[s.office] = 1;
     s.termsServed = seed.youTerms || 1; s.funds = seed.youFunds ?? 100;
   }
-  if (s.running === undefined) s.running = defaultRun(G);
+  if (s.office && s.office !== 'none' && !s.seatKey) s.seatKey = seatFor(G, s.office, s.officeState || seed.you.state);
+  if (s.running && !s.running.key && s.running.office) s.running.key = seatFor(G, s.running.office, s.running.state || s.officeState || seed.you.state);
+  if (s.running === undefined || (s.running === null && s.office === 'sov' && !s._steppedDown && isUp(G, 'pres'))) s.running = defaultRun(G);
   if (!s.camp) s.camp = { spent: 0, rallies: 0, doors: 0, posts: 0, ads: 0 };
   return s;
 }
