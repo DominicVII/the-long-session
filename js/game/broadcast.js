@@ -63,6 +63,14 @@ function simFor(G, x) {
     }
   }
   if (target === Infinity && !S.done) { let v; while (!(v = S.g.next()).done) { const e = v.value; if (e.e === 'point') { const k = e.k ?? (e.sc[0] > S.sc[0] ? 0 : 1); S.run[k]++; S.run[1 - k] = 0; S.sc = [...e.sc]; if (e.sets) S.sets = [...e.sets]; S.points.push({ k, sc: [...e.sc], sets: [...S.sets], hits: e.hits || 0, run: S.run[k], n: ++S.n }); } else if (e.e === 'set') { S.sets = [...e.sets]; S.setScores = e.setScores || S.setScores; S.sc = [0, 0]; S.points.push({ kind: 'set', k: e.k, sc: [...e.setScore], sets: [...e.sets], n: ++S.n }); } } S.done = true; if (v.value?.sc) S.sets = [...v.value.sc]; if (v.value?.setScores) S.setScores = v.value.setScores; }
+  // Sync 100% with the live 3D stadium court match if this match is currently playing on court
+  const gm = G.ground?.gm;
+  if (gm && gm.M && (gm.M.key === M.key || (gm.M.a === M.a && gm.M.b === M.b))) {
+    if (Array.isArray(gm.sc)) S.sc = [...gm.sc];
+    if (Array.isArray(gm.sets)) S.sets = [...gm.sets];
+    if (typeof gm.hits === 'number') S.hits = gm.hits;
+    if (gm.done) S.done = true;
+  }
   return S;
 }
 
@@ -127,7 +135,9 @@ function ensurePanel() {
 }
 function crestImg(st, size = 34) { const u = crestURL(st, 64); return u ? el('img', { src: u, width: size, height: size, alt: '', style: { display: 'block' } }) : null; }
 function render(G) {
-  const P = ensurePanel(), air = onAir(G);
+  const P = ensurePanel();
+  if (!PG) { import('./pong.js').then((m) => { PG = m; if (open) render(G); }).catch(() => {}); return; }
+  const air = onAir(G);
   P.innerHTML = '';
   const list0 = [...air.live, ...air.soon.slice(0, 1), ...(!air.live.length && !air.soon.length ? air.done.slice(-1) : [])];
   const x0 = list0.find((y) => y.M.key === chosen) || air.live[0] || list0[0];
@@ -153,7 +163,7 @@ function render(G) {
   let x = list.find((y) => y.M.key === chosen) || air.live[0] || list[0];
   if (list.length > 1) { const tabs = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '6px' } }); for (const y of list) tabs.append(el('button', { class: 'btn small' + (y === x ? ' primary' : ''), style: { fontSize: '11px', padding: '1px 6px' }, onclick: () => { chosen = y.M.key; render(G); } }, y.classic ? 'Pong Classic' : nick(y.a) + ' v ' + nick(y.b))); body.append(tabs); }
   const F = feed(G, x), S = F.S;
-  const side = (T, k) => el('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flex: 1, justifyContent: k ? 'flex-end' : 'flex-start' } }, k ? null : (x.classic ? null : crestImg(T.st)), el('div', null, el('div', { style: { fontWeight: 600 } }, x.classic ? T.name : T.st), el('div', { style: { fontSize: '11px', opacity: 0.75 } }, x.classic ? '' : nick(T))), k ? (x.classic ? null : crestImg(T.st)) : null);
+  const side = (T, k) => el('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flex: 1, justifyContent: k ? 'flex-end' : 'flex-start' } }, k ? null : (x.classic ? null : crestImg(T.st)), el('div', null, el('div', { style: { fontWeight: 600 } }, x.classic ? T.name : T.st), el('div', { style: { fontSize: '11px', opacity: 0.75 } }, x.classic ? '' : (nick(T) + (typeof T.w === 'number' ? ' (' + T.w + '–' + (T.l || 0) + ')' : '')))), k ? (x.classic ? null : crestImg(T.st)) : null);
   body.append(el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px' } }, side(F.A, 0), el('div', { style: { minWidth: '68px', textAlign: 'center' } }, el('div', { style: { font: '700 24px Georgia, serif', lineHeight: 1.05 } }, F.before ? 'v' : (S.done || x.M.done ? (S.sets[0] + '\u2013' + S.sets[1]) : (S.sc[0] + '\u2013' + S.sc[1]))), F.before ? null : el('div', { style: { fontSize: '10.5px', color: '#e8c46a', fontWeight: 600 } }, 'SETS ' + (S.sets?.[0] ?? 0) + '\u2013' + (S.sets?.[1] ?? 0))), side(F.B, 1)));
   const status = F.before ? 'Starts at ' + fmtM(x.M.at) : S.done || x.M.done ? 'Full time' : '\u25cf Live \u00b7 rally of ' + (S.hits || 0);
   body.append(el('div', { style: { textAlign: 'center', fontSize: '11.5px', opacity: 0.8, margin: '2px 0 6px' } }, status + ' \u00b7 ' + F.venue + (x.classic ? '' : ', ' + F.A.st) + (x.classic ? '' : ' \u00b7 ' + (S.PA?.name || '') + ' v ' + (S.PB?.name || ''))));
@@ -166,7 +176,7 @@ function render(G) {
   // speak the newest call, in that commentator's own voice
   if (listen && open && last && last.text !== lastSpoken && !F.before) {
     const now = performance.now();
-    if (now - lastSpeakAt > 3500 && !document.getElementById('pongtv')) { lastSpoken = last.text; lastSpeakAt = now; try { G.voices?.say?.(last.who, last.text, { interrupt: false }); } catch (e) { /* no voice */ } }
+    if (now - lastSpeakAt > 3500 && !document.getElementById('pongtv') && !G._inArena) { lastSpoken = last.text; lastSpeakAt = now; try { G.voices?.say?.(last.who, last.text, { interrupt: false }); } catch (e) { /* no voice */ } }
   }
 }
 export function openPanel(G, key = null) { G = G || G0; open = true; minimized = false; if (key) chosen = key; ensurePanel().style.display = 'block'; render(G); }
@@ -219,7 +229,7 @@ export function startBroadcast(G) {
     try {
       const air = onAir(G), live = air.live.length > 0;
       // the corner screen comes up by itself when the evening's first match goes live, unless you closed it today
-      if (live && !wasLive && !open && userClosed !== G.career.s.day && !document.getElementById('pongtv')) openPanel(G);
+      if (live && !wasLive && !open && !G._inArena && userClosed !== G.career.s.day && !document.getElementById('pongtv')) openPanel(G);
       wasLive = live;
       if (open) render(G);
     } catch (e) { if (!G._castWarn) { G._castWarn = 1; console.warn('broadcast', e); } }

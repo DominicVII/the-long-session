@@ -523,10 +523,20 @@ function renderSportsChannel(G, chDef, screenEl) {
     if (cardList.length) {
       for (const x of cardList.slice(0, 6)) {
         const isLv = air.live.includes(x);
-        const row = el('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', marginBottom: '6px', borderRadius: '7px', background: isLv ? 'rgba(217,119,6,.18)' : 'rgba(255,255,255,.03)', border: '1px solid ' + (isLv ? 'rgba(217,119,6,.55)' : 'rgba(255,255,255,.08)') } },
-          el('div', null,
-            el('div', { style: { fontWeight: 700, fontSize: '14px' } }, (x.classic ? 'The Pong Classic' : (x.a?.name + ' vs ' + x.b?.name)) + (x.M?.score ? '  ·  ' + x.M.score : (typeof x.M?.sa === 'number' ? '  ·  ' + x.M.sa + '–' + x.M.sb : ''))),
-            el('div', { style: { fontSize: '11px', color: isLv ? '#fbbf24' : '#cbd5e1', fontWeight: isLv ? 700 : 400 } }, isLv ? ('● LIVE ON COURT · ' + (x.M?.clock || x.M?.lastPlay || (G.clock?.fmt?.() || 'IN PLAY'))) : (x.M?.done ? 'FINAL' : ('UPCOMING · ' + (x.tip || 'TONIGHT'))))),
+        let liveScore = '', liveCall = '';
+        try {
+          const F = G.broadcast?.feed?.(x);
+          if (F?.S) {
+            const sc = F.S.sc || [0, 0], sets = F.S.sets || [0, 0];
+            liveScore = F.before ? '' : (F.S.done || x.M?.done ? ('  ·  FINAL ' + sets[0] + '–' + sets[1]) : ('  ·  ' + sc[0] + '–' + sc[1] + ' (Sets ' + sets[0] + '–' + sets[1] + ')'));
+            const lastL = [...(F.lines || [])].reverse().find((l) => l.kind === 'point' || l.kind === 'set' || l.kind === 'rally' || l.kind === 'final');
+            if (lastL?.text) liveCall = lastL.text;
+          }
+        } catch (_) {}
+        const row = el('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '8px 10px', marginBottom: '6px', borderRadius: '7px', background: isLv ? 'rgba(217,119,6,.18)' : 'rgba(255,255,255,.03)', border: '1px solid ' + (isLv ? 'rgba(217,119,6,.55)' : 'rgba(255,255,255,.08)') } },
+          el('div', { style: { flex: 1, minWidth: 0 } },
+            el('div', { style: { fontWeight: 700, fontSize: '14px' } }, (x.classic ? 'The Pong Classic' : ((x.a?.name || 'Home') + ' vs ' + (x.b?.name || 'Away'))) + (liveScore || (x.M?.score ? '  ·  ' + x.M.score : ''))),
+            el('div', { style: { fontSize: '11px', color: isLv ? '#fbbf24' : '#cbd5e1', fontWeight: isLv ? 700 : 400, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, isLv ? ('● LIVE ON COURT · ' + (liveCall || G.clock?.fmt?.() || 'IN PLAY')) : (x.M?.done ? ('FINAL' + (liveCall ? ' · ' + liveCall : '')) : ('UPCOMING · ' + (x.tip || 'TONIGHT'))))),
           el('button', { type: 'button', class: 'btn small primary', onclick: () => import('./pong.js').then((m) => { stopNews(G); m.watchMatch(G, { ...x.M, d: x.d, season: x.season, phase: x.phase, round: x.round, live: isLv }); }) }, isLv ? 'Watch Live' : 'Watch'));
         left.append(row);
       }
