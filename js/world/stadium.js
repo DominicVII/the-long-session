@@ -304,6 +304,55 @@ export function buildStadium(G) {
   seats.done(grp); rails.done(grp);
   const RIM = UP0 + ROWS * RISE;
 
+  // ---------------- Upper Viewing Booth (fixed parapet wall with collision + enclosed booth + plush seats with full court & scoreboard sightline)
+  {
+    const P = G.phys;
+    const bzFront = z0 + IN0 + RUN + 0.02;
+    const bzBack = z0 + 2.35;
+    const bx0 = cx - 4.4, bx1 = cx + 4.4;
+    const by = UP0;
+    // Booth floor platform
+    box(bx0, by - 0.18, bzBack, bx1, by + 0.02, bzFront + 0.12, dark);
+    if (P?.addBox) P.addBox(bx0, by - 0.2, bzBack, bx1, by + 0.02, bzFront + 0.12, 'upper-booth-floor');
+    // Solid FIXED front parapet wall + mahogany/gold counter ledge (cannot walk over!)
+    box(bx0, by, bzFront - 0.18, bx1, by + 1.02, bzFront + 0.16, stoneDark);
+    box(bx0 - 0.04, by + 1.00, bzFront - 0.34, bx1 + 0.04, by + 1.10, bzFront + 0.22, dark);
+    box(bx0 - 0.04, by + 1.08, bzFront + 0.18, bx1 + 0.04, by + 1.13, bzFront + 0.24, gold);
+    if (P?.addBox) P.addBox(bx0 - 0.1, by, bzFront - 0.22, bx1 + 0.1, by + 1.55, bzFront + 0.24, 'upper-booth-front-wall');
+    // Enclosed booth side wing walls & brass-capped pillars (panoramic front stays wide open so court + scoreboard are 100% unobstructed)
+    for (const sx of [bx0, bx1]) {
+      const w0 = sx === bx0 ? bx0 : bx1 - 0.26;
+      const w1 = sx === bx0 ? bx0 + 0.26 : bx1;
+      box(w0, by, bzBack, w1, by + 3.25, bzFront + 0.14, stoneDark);
+      box(w0 - 0.02, by + 3.15, bzBack, w1 + 0.02, by + 3.32, bzFront + 0.18, gold);
+      if (P?.addBox) P.addBox(w0, by, bzBack, w1, by + 3.3, bzFront + 0.16, 'upper-booth-side-wall');
+    }
+    // Back booth wall + high lintel (high enough at by+3.35 that it never blocks the jumbo scoreboard!)
+    box(bx0, by, bzBack - 0.24, bx1, by + 3.35, bzBack + 0.04, dark);
+    box(bx0, by + 3.22, bzBack - 0.05, bx1, by + 3.44, bzFront + 0.22, dark);
+    box(bx0 - 0.04, by + 3.20, bzFront + 0.18, bx1 + 0.04, by + 3.30, bzFront + 0.26, gold);
+    if (P?.addBox) P.addBox(bx0, by, bzBack - 0.3, bx1, by + 3.4, bzBack + 0.08, 'upper-booth-back-wall');
+    // Warm overhead booth sconce light strip
+    box(cx - 3.6, by + 3.16, bzBack + 0.4, cx + 3.6, by + 3.22, bzBack + 0.56, glowWarm);
+    // 3 plush crimson-and-gold booth armchairs right behind the fixed counter wall facing the court & scoreboard
+    const seatZ = bzFront - 0.86;
+    for (const ox of [-2.0, 0, 2.0]) {
+      box(cx + ox - 0.42, by, seatZ - 0.38, cx + ox + 0.42, by + 0.48, seatZ + 0.36, crimson);
+      box(cx + ox - 0.42, by + 0.48, seatZ - 0.42, cx + ox + 0.42, by + 1.15, seatZ - 0.24, crimson);
+      box(cx + ox - 0.46, by + 0.45, seatZ - 0.36, cx + ox - 0.36, by + 0.72, seatZ + 0.32, gold);
+      box(cx + ox + 0.36, by + 0.45, seatZ - 0.36, cx + ox + 0.46, by + 0.72, seatZ + 0.32, gold);
+    }
+    // Perimeter safety collision along the rest of the North/South/East/West upper front parapet so you can't walk off anywhere
+    if (P?.addBox) {
+      const fIns = IN0 + RUN;
+      P.addBox(x0 + fIns, UP0 - RISE, z0 + fIns - 0.2, bx0, UP0 + 0.85, z0 + fIns + 0.25, 'upper-lip-nw');
+      P.addBox(bx1, UP0 - RISE, z0 + fIns - 0.2, x1 - fIns, UP0 + 0.85, z0 + fIns + 0.25, 'upper-lip-ne');
+      P.addBox(x0 + fIns, UP0 - RISE, z1 - fIns - 0.25, x1 - fIns, UP0 + 0.85, z1 - fIns + 0.2, 'upper-lip-s');
+      P.addBox(x0 + fIns - 0.2, UP0 - RISE, z0 + fIns, x0 + fIns + 0.25, UP0 + 0.85, z1 - fIns, 'upper-lip-w');
+      P.addBox(x1 - fIns - 0.25, UP0 - RISE, z0 + fIns, x1 - fIns + 0.2, UP0 + 0.85, z1 - fIns, 'upper-lip-e');
+    }
+  }
+
   // ---------------- the canopy
   const CAN0 = RIM + 3.8, CAN1 = CAN0 + 2.6, OCIN = Math.min(hw, hd) - 5.2;
   {
@@ -805,14 +854,14 @@ export function buildStadium(G) {
     addSit('North Lower Stand', lbNorth.x, lbNorth.y, lbNorth.z, lbNorth.yaw, 0);
     addSit("Sovereign's Box", x0 + 4.2, CLUB + 0.25, cz, Math.PI / 2, 1);
     addSit('Club Deck Seat', clubSpot.x, clubSpot.y, clubSpot.z, clubSpot.yaw, 1);
-    addSit('Upper Grandstand Seat', upSpot.x, upSpot.y, upSpot.z, upSpot.yaw, 2);
+    addSit('Upper Viewing Booth', cx, UP0 + 0.08, z0 + IN0 + RUN - 0.84, 0, 2);
   }
   const floorsWithSeats = [
     { key: 'court', label: '1 · Courtside Seat', x: interactiveCrowdSeats[0]?.x ?? cx, y: (interactiveCrowdSeats[0]?.y ?? 0.9) - 0.42, z: interactiveCrowdSeats[0]?.z ?? (cz + 11.2), yaw: interactiveCrowdSeats[0]?.yaw ?? Math.PI, seat: interactiveCrowdSeats[0] },
     { key: 'north', label: '2 · North Lower Bowl', x: interactiveCrowdSeats[1]?.x ?? cx, y: (interactiveCrowdSeats[1]?.y ?? 1.4) - 0.42, z: interactiveCrowdSeats[1]?.z ?? (cz - 11.5), yaw: interactiveCrowdSeats[1]?.yaw ?? 0, seat: interactiveCrowdSeats[1] },
     { key: 'sovereign', label: "3 · Sovereign's Box", x: x0 + 4.2, y: CLUB + 0.25, z: cz, yaw: Math.PI / 2, seat: interactiveCrowdSeats[2] },
     { key: 'club', label: '4 · Club Deck', x: interactiveCrowdSeats[3]?.x ?? cx, y: (interactiveCrowdSeats[3]?.y ?? CLUB) - 0.42, z: interactiveCrowdSeats[3]?.z ?? (z0 + 5.2), yaw: interactiveCrowdSeats[3]?.yaw ?? 0, seat: interactiveCrowdSeats[3] },
-    { key: 'upper', label: '5 · Upper Grandstand', x: interactiveCrowdSeats[4]?.x ?? cx, y: (interactiveCrowdSeats[4]?.y ?? UP0) - 0.42, z: interactiveCrowdSeats[4]?.z ?? (z0 + 5.2), yaw: interactiveCrowdSeats[4]?.yaw ?? 0, seat: interactiveCrowdSeats[4] },
+    { key: 'upper', label: '5 · Upper Booth', x: cx, y: UP0 + 0.08, z: z0 + IN0 + RUN - 0.84, yaw: 0, seat: interactiveCrowdSeats[4] },
     { key: 'overhead', label: '6 · Overhead Catwalk', x: cx, y: OH + 0.05, z: z0 + OCIN - 1.1, yaw: 0, seat: null },
   ];
   G.stadium = { group: grp, seats: crowdSpots, crowdSeats: interactiveCrowdSeats, screens, ribbons, cones, adSpots, statsBoard, refreshBenches, announcers, S, RIM, CAN0, CLUB, UP0, OH, floors: floorsWithSeats };
