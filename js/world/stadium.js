@@ -439,9 +439,9 @@ export function buildStadium(G) {
         fx.beginPath(); fx.moveTo(k + 128, 0); fx.lineTo(k, 128); fx.stroke();
       }
       const meshTex = tex(fc, true);
-      meshTex.repeat.set(16, 2.5);
+      meshTex.repeat.set(18, 1.0);
       const meshMat = new THREE.MeshStandardMaterial({ map: meshTex, transparent: true, side: THREE.DoubleSide, roughness: 0.45, metalness: 0.55 });
-      const fxW = 9.8, fzD = 5.65, fh = 2.35, fy0 = 0.24;
+      const fxW = 11.8, fzD = 6.9, fh = 0.88, fy0 = 0.24;
       const addFenceRun = (xA, zA, xB, zB) => {
         const len = Math.hypot(xB - xA, zB - zA), mx = (xA + xB) / 2, mz = (zA + zB) / 2, ang = Math.atan2(xB - xA, zB - zA);
         const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, fh), meshMat);
@@ -511,6 +511,38 @@ export function buildStadium(G) {
       addOfficial(cx, cz - 5.75, 0, true, 'ref1');           // Head Referee at center net
       addOfficial(cx - 9.6, cz + 5.5, Math.PI, false, 'ref2'); // West Baseline Line Judge
       addOfficial(cx + 9.6, cz + 5.5, Math.PI, false, 'ref3'); // East Baseline Line Judge
+      // Immediate Royal Orange fascia rim where the bottom bowl meets the first floor
+      add(strip(ring(6.32), 0, 0.24, 0, 1.15, false), orange, false);
+      add(strip(ring(6.34), -0.02, 1.08, -0.02, 1.16, false), gold, false);
+
+      // Sideline Team Benches (Home South & Away North) with 1 Head Coach + 5 real buildCharacter bench players each (6-man rosters!)
+      const addTeamBench = (bz, ry, teamCol, sideTag) => {
+        box(cx - 5.2, 0.24, bz - 0.34, cx + 5.2, 0.72, bz + 0.34, new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.6 }));
+        box(cx - 5.25, 0.70, bz - 0.36, cx + 5.25, 0.76, bz + 0.36, gold);
+        const backZ = bz + (ry === 0 ? -0.32 : 0.32);
+        box(cx - 5.2, 0.72, backZ - 0.05, cx + 5.2, 1.24, backZ + 0.05, new THREE.MeshStandardMaterial({ color: teamCol, roughness: 0.55 }));
+        const slots = [-4.2, -2.5, -0.8, 0.9, 2.6, 4.3];
+        slots.forEach((dx, idx) => {
+          const isCoach = idx === 0;
+          const lk = randomLook(sideTag + '-roster-' + idx, { suit: isCoach ? 0x151922 : teamCol, shirt: 0xf4f2ec });
+          lk[11] = isCoach ? 1 : 6;
+          const bc = buildCharacter(lk, { detail: 2, seed: sideTag + '-bench-' + idx, tie: teamCol });
+          bc.mesh.position.set(cx + dx, isCoach ? 0.24 : 0.42, bz + (isCoach ? (ry === 0 ? 0.55 : -0.55) : 0));
+          bc.mesh.rotation.y = ry;
+          if (!isCoach) {
+            if (bc.bones.thighL) bc.bones.thighL.rotation.x = -1.35;
+            if (bc.bones.thighR) bc.bones.thighR.rotation.x = -1.35;
+            if (bc.bones.shinL) bc.bones.shinL.rotation.x = 1.35;
+            if (bc.bones.shinR) bc.bones.shinR.rotation.x = 1.35;
+          } else {
+            const cb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.02), new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.6 }));
+            cb.position.set(0.22, 1.12, 0.24); cb.rotation.x = -0.6; bc.mesh.add(cb);
+          }
+          grp.add(bc.mesh);
+        });
+      };
+      addTeamBench(cz + 8.3, Math.PI, 0xd8681a, 'home-kings');
+      addTeamBench(cz - 8.3, 0, 0x1c4f8a, 'away-club');
     }
     const benchM = new THREE.MeshStandardMaterial({ color: 0x24304a, roughness: 0.6 });
     for (const sz of [-1, 1]) for (const sx of [-1, 1]) {

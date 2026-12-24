@@ -154,6 +154,9 @@ export class Sound {
       case 'cheer': for (let i = 0; i < 6; i++) this.burst(1.3 + Math.random() * 0.7, 'bandpass', 650 + i * 210 + Math.random() * 120, 0.8, 0.032, { delay: i * 0.05 + Math.random() * 0.08, verb: 0.55, decay: 1.1 }); this.burst(0.5, 'highpass', 2600, 0.5, 0.02, { delay: 0.05, verb: 0.4 }); break;   // a crowd on its feet
       case 'groan': this.burst(1.1, 'lowpass', 520, 0.7, 0.05, { verb: 0.5, decay: 0.9 }); this.burst(0.8, 'bandpass', 380, 1.2, 0.03, { delay: 0.1, verb: 0.5 }); break;   // the other half of the crowd
       case 'hangup': this.blip(480, 0.12, 0.05); this.tone(480, 0.12, 0.05, { delay: 0.2 }); break;
+      case 'organ_charge': for (const [f, t, d] of [[392, 0, 0.14], [523, 0.15, 0.14], [659, 0.30, 0.14], [784, 0.45, 0.28], [659, 0.76, 0.14], [784, 0.92, 0.48]]) { this.tone(f, d, 0.09, { delay: t, type: 'triangle', verb: 0.5 }); this.tone(f * 2, d, 0.035, { delay: t, type: 'sine', verb: 0.45 }); } break;
+      case 'stadium_horn': this.brass(261.6, 0.65, 0.12, 0); this.brass(329.6, 0.65, 0.10, 0.04); this.brass(392.0, 0.75, 0.11, 0.08); break;
+      case 'rally_beat': this.thump(140, 0.08, 0.14, { verb: 0.35 }); this.burst(0.04, 'bandpass', 1200, 1.2, 0.08, { delay: 0.18, verb: 0.35 }); break;
     }
   }
 }

@@ -432,16 +432,22 @@ function callout(name) {
 function drawIdle(t) {
   if (!ST) return;
   const scroll = (t * 90) % 4096;
-  for (const rb of ST.ribbons) {
+  const liveM = G0?.broadcast?.onAir?.()?.live?.[0];
+  const aNm = (liveM?.a?.name || G0?.league?.teams?.[0]?.name || 'NIEUW ORANJE KINGS').toUpperCase();
+  const bNm = (liveM?.b?.name || G0?.league?.teams?.[1]?.name || 'VARA IRONCLADS').toUpperCase();
+  const scA = liveM?.sc?.[0] ?? 0, scB = liveM?.sc?.[1] ?? 0;
+  ST.ribbons.forEach((rb, rIdx) => {
     const x = rb.x, W = rb.c.width, H = rb.c.height;
-    x.fillStyle = '#14161c'; x.fillRect(0, 0, W, H);
-    x.fillStyle = '#e8721c'; x.fillRect(0, 0, W, 10); x.fillRect(0, H - 10, W, 10);
-    x.font = '800 104px Georgia, serif'; x.textBaseline = 'middle';
-    const msg = '   \u265b  NIEUW ORANJE KINGS   \u265b   KINGS BEND GROUND   \u265b   THE NATIONAL GROUND   \u265b   PONG LEAGUE   ';
-    const mw = x.measureText(msg).width;
-    for (let k = -1; k < 3; k++) { const px = k * mw - (scroll % mw); x.fillStyle = '#f0cc5a'; x.fillText(msg, px, H / 2 + 4); }
+    x.fillStyle = rIdx === 0 ? '#111622' : '#0c121b'; x.fillRect(0, 0, W, H);
+    x.fillStyle = rIdx === 0 ? '#e8721c' : '#d4af37'; x.fillRect(0, 0, W, 10); x.fillRect(0, H - 10, W, 10);
+    x.font = '800 92px Georgia, serif'; x.textBaseline = 'middle';
+    const msg = rIdx === 0
+      ? `   SCOREBOARD  ·  ${aNm} ${scA} - ${scB} ${bNm}   ·   6-MAN ROSTERS ACTIVE   ·   KINGS BEND GROUND   `
+      : `   LIVE STATS  ·  #7 VAN RENSSELAER 14 PTS 4 ACES 94%  ·  #11 DE VRIES 11 PTS 3 ACES  ·  #4 CORTLANDT 12 PTS 92%  ·  6-MAN BENCH   `;
+    const mw = Math.max(800, x.measureText(msg).width);
+    for (let k = -1; k < 4; k++) { const px = k * mw - (scroll % mw); x.fillStyle = rIdx === 0 ? '#fff2cc' : '#9be8ff'; x.fillText(msg, px, H / 2 + 4); }
     rb.t.needsUpdate = true;
-  }
+  });
   for (const sc of ST.screens) {
     const x = sc.x, W = sc.c.width, H = sc.c.height;
     const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1b1e26'); g.addColorStop(1, '#0d0e12'); x.fillStyle = g; x.fillRect(0, 0, W, H);
