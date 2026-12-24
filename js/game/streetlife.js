@@ -60,53 +60,93 @@ export async function passerScene(G, sp) {
   } finally { G.crowd?.hold(p, false); G.ui.endTalk(); }
 }
 
-// ------------------------------------------------------------------ chance encounters
-const EVENTS = [
-  { k: 'cart', t: 'A cart down at the crossing', hint: 'A grocer\u2019s cart has lost a wheel and the street is full of cabbages.', n: 6,
-    opts: [{ t: 'Get a shoulder under it with the others', rep: 3, min: 20, out: 'Four of you lift; a boy knocks the pin home. The grocer presses an apple on you.', deed: 'Helped lift a grocer\u2019s cart off the crossing.' },
-      { t: 'Direct the traffic round it', rep: 2, min: 10, out: 'You stand in the road like a constable until it is cleared. Several drivers wave.', deed: 'Directed the traffic round a broken cart.' },
-      { t: 'Walk on', rep: -0.5, out: 'Someone mutters as you pass.' }] },
-  { k: 'purse', t: 'Shouting: a purse snatched', hint: 'A woman is shouting that a boy has taken her purse.', n: 5,
-    opts: [{ t: 'Go after the boy', rep: 5, odds: 0.55, min: 15, out: 'Two streets on you have him by the collar; the purse comes back with everything in it. He is thirteen.', fail: 'He is over a fence and gone. The woman thanks you for trying.', deed: 'Ran down a purse-snatcher in the street.' },
-      { t: 'Give her the fare home and the price of a meal \u00b7 \u01920', rep: 3, cash: -10, out: 'She will not take it, then she does.', deed: 'Gave a robbed woman her fare home.' },
-      { t: 'Take her to the constable', rep: 1.5, min: 20, out: 'The desk sergeant writes it all down, slowly.', deed: 'Took a robbed woman to the police.' }] },
-  { k: 'faint', t: 'A man down outside a shop', hint: 'An old man has collapsed on the pavement in the heat.', n: 7,
-    opts: [{ t: 'Kneel, loosen his collar, send a boy for the clinic', rep: 5, min: 25, out: 'His colour comes back before the nurse does. He wants to know your name so he can vote for you, or against you, he has not decided.', deed: 'Saw to a man who collapsed in the street until the nurse came.' },
-      { t: 'Hail a car and take him to the clinic yourself', rep: 6, min: 40, cash: -4, out: 'The clinic keeps him an hour and sends him home. His daughter will hear it was you.', deed: 'Took a collapsed man to the clinic.' },
-      { t: 'Leave it to the people already helping', rep: 0, out: 'There are five people already. You are a sixth face.' }] },
-  { k: 'quarrel', t: 'A quarrel about to come to blows', hint: 'Two men are squaring up over a debt outside the tavern.', n: 8,
-    opts: [{ t: 'Step between them', rep: 3, odds: 0.7, out: 'It takes some talking. They shake on paying half now.', fail: 'You catch an elbow meant for someone else. The crowd laughs, not unkindly.', deed: 'Stepped between two men about to fight.' },
-      { t: 'Settle the debt yourself \u00b7 \u019225', rep: 2, cash: -25, out: 'Both of them are ashamed, which is the point.', deed: 'Paid off a street quarrel over a debt.' },
-      { t: 'Walk on', rep: 0, out: 'Behind you, the sound of a window breaking.' }] },
-  { k: 'child', t: 'A child lost at the kerb', hint: 'A small girl is crying at the corner; she has lost her mother in the market.', n: 4,
-    opts: [{ t: 'Walk her round the stalls until you find her mother', rep: 6, min: 30, out: 'Ten stalls on, a woman screams with relief. Half the market saw.', deed: 'Found a lost child\u2019s mother in the market.' },
-      { t: 'Take her to the church', rep: 3, min: 15, out: 'The sexton knows the family. Of course he does.', deed: 'Took a lost child to the church.' }] },
-  { k: 'fire', t: 'Smoke from a back room', hint: 'Smoke is coming out of the back of a shop and the keeper is shouting for buckets.', n: 10,
-    opts: [{ t: 'Join the bucket line', rep: 6, min: 30, out: 'By the time the engine comes it is out. Your coat will never be the same.', deed: 'Stood in the bucket line at a shop fire.' },
-      { t: 'Run to the alarm box on the corner', rep: 4, min: 5, out: 'The engine is there in six minutes. The fire captain wants to know who pulled it.', deed: 'Raised the alarm at a shop fire.' }] },
-  { k: 'placards', t: 'Placards outside', hint: 'A dozen people with placards, about the bill and the price of bread.', n: 12,
-    opts: [{ t: 'Speak to them', rep: 2, appr: 0.4, odds: 0.6, min: 20, out: 'You stand on a crate and take their questions. Some of them clap.', fail: 'They shout you down. You stay until they have finished shouting, which counts for something.', deed: 'Took questions from a crowd with placards in the street.' },
-      { t: 'Take a leaflet and read it', rep: 1, out: 'It is better argued than the bill.' },
-      { t: 'Cross the street', rep: -1, out: '\u201cThere goes one of them.\u201d' }] },
-  { k: 'jobless', t: 'A man with a sign: WILL WORK', hint: 'A man with a sign round his neck: WILL WORK, ANY TRADE.', n: 3,
-    opts: [{ t: 'Walk him to the Labour Exchange and see he is put on the board', rep: 4, min: 25, out: 'The clerk finds him a week\u2019s work on the wharf. It is a start.', deed: 'Walked a jobless man to the Labour Exchange.' },
-      { t: 'Give him something \u00b7 \u01925', rep: 1.5, cash: -5, out: '\u201cI did not ask for that.\u201d He keeps it.' }] },
-  { k: 'busker', t: 'A fiddler on the corner', hint: 'A fiddler on the corner, and a ring of people listening.', n: 9,
-    opts: [{ t: 'Stand and listen a while \u00b7 drop \u01921 in the case', rep: 1, cash: -1, min: 10, out: 'A reel, then something slow from the old country. For a few minutes nobody is anyone.', deed: 'Stopped to hear the fiddler on the corner.' },
-      { t: 'Walk on', rep: 0, out: 'The tune follows you down the block.' }] },
+// ------------------------------------------------------------------ truly random procedural street encounters
+// Never hijacks G.waypoint (so notifications & top-center HUD are never blocked) and composes fresh,
+// unscripted encounters from live world state, random named citizens, random stakes, and chaotic outcomes.
+const ACTORS_A = ['a baker', 'a dockworker', 'a cadet on liberty', 'a street musician', 'a cab driver', 'a shopkeeper', 'a retired colonel', 'a newspaper boy', 'a young student', 'a horse trader', 'a travelling merchant', 'a factory foreman', 'a local artist', 'a league fan in team colours', 'a telegraph clerk', 'a stray hound and its owner'];
+const SPOTS_W = ['by the lamp-post', 'near the corner awning', 'outside the corner shop', 'beside the kerb', 'by the fountain steps', 'across the crossing', 'under the arcade'];
+const SUBJECTS = [
+  { kind: 'windfall', verb: 'dropped a ledger and a satchel of bills in the wind', stakes: () => 5 + Math.floor(Math.random() * 45) },
+  { kind: 'debate', verb: 'started a loud, spontaneous argument over the day’s news and prices', stakes: () => 0 },
+  { kind: 'motor', verb: 'has a sputtering motorcar stuck halfway across the lane', stakes: () => 0 },
+  { kind: 'wager', verb: 'is taking wild on-the-spot street bets on tonight’s games', stakes: () => 10 + Math.floor(Math.random() * 40) },
+  { kind: 'auction', verb: 'is holding an impromptu kerbside auction of oddities and heirlooms', stakes: () => 8 + Math.floor(Math.random() * 32) },
+  { kind: 'commotion', verb: 'is chasing a runaway crate rolling straight down the slope', stakes: () => 0 },
+  { kind: 'celebration', verb: 'just heard unexpected good news and is buying a round for strangers', stakes: () => 0 },
+  { kind: 'heckler', verb: 'is calling out politicians and passing notables from an upturned barrel', stakes: () => 0 },
+  { kind: 'discovery', verb: 'turned up an old brass Republic medallion wedged between the paving stones', stakes: () => 15 + Math.floor(Math.random() * 35) },
+  { kind: 'injury', verb: 'twisted an ankle stepping off the kerb and dropped a stack of parcels', stakes: () => 0 },
+  { kind: 'performer', verb: 'struck up an unplanned street tune that drew half the block', stakes: () => 1 + Math.floor(Math.random() * 5) },
+  { kind: 'rumour', verb: 'is whispering a hot tip about the markets and the evening vote', stakes: () => 0 },
 ];
+
+function generateRandomEvent(G, town) {
+  const s = S(G), r = () => Math.random();
+  const fem = r() < 0.5;
+  const whoName = `${pk(fem ? FIRST_F : FIRST_M, r)} ${pk(LAST, r)}`;
+  const role = pk(ACTORS_A, r);
+  const where = pk(SPOTS_W, r);
+  const subj = pk(SUBJECTS, r);
+  const amt = subj.stakes();
+  const crowdN = 2 + Math.floor(r() * 8);
+  const bread = Number(s.eco?.bread ?? 2.4).toFixed(2);
+  const title = `${cap(role)} ${where}`;
+  const hint = `${whoName} (${role}) ${subj.verb}. (Bread is ƒ${bread} today; ${crowdN} people have stopped to watch.)`;
+  const wildOdds = 0.25 + r() * 0.65;
+  const repSwing = +(1 + r() * 4).toFixed(1);
+  const opts = [
+    {
+      t: amt > 0 ? `Step in and take a chance (ƒ${amt})` : 'Jump straight into the middle of it',
+      cash: amt > 0 && (subj.kind === 'wager' || subj.kind === 'auction' || subj.kind === 'performer') ? -amt : 0,
+      winCash: subj.kind === 'wager' ? amt * (2 + Math.floor(r() * 2)) : subj.kind === 'windfall' ? Math.floor(amt * 0.4) : 0,
+      odds: wildOdds,
+      rep: repSwing,
+      min: 5 + Math.floor(r() * 20),
+      out: subj.kind === 'wager'
+        ? `The street bet breaks your way — ${whoName} laughs and counts out ƒ${amt * 2} into your palm.`
+        : subj.kind === 'discovery'
+        ? `You inspect the medallion with ${whoName}; a passing collector offers to log it in the town chronicle.`
+        : `${whoName} grins as the whole corner breaks into cheers. Word spreads fast down the block.`,
+      fail: `It goes sideways in the best possible street fashion — ${whoName} shrugs, the crowd roars with laughter, and everyone scatters.`,
+      deed: `Stepped into an unplanned commotion with ${whoName} in ${town}.`,
+    },
+    {
+      t: 'Talk it through calmly with ' + whoName.split(' ')[0],
+      odds: 0.55 + r() * 0.35,
+      rep: +(0.8 + r() * 2.2).toFixed(1),
+      min: 5 + Math.floor(r() * 10),
+      out: `${whoName} listens, nods, and shakes your hand before the crowd drifts back to its business.`,
+      fail: `${whoName} talks right over you, and someone in the back cracks a joke at your expense.`,
+      deed: `Spoke with ${whoName} during a street happening in ${town}.`,
+    },
+    {
+      t: 'Leave them to it',
+      rep: 0,
+      out: 'You carry on down the street while the chatter fades behind you.',
+    },
+  ];
+  return { k: 'rand:' + subj.kind + ':' + Math.floor(r() * 1e6), t: title, hint, n: crowdN, opts };
+}
+
 let active = null;
-function endEvent(G) { if (!active) return; G.crowd?.disperse(active.g); G.director.spots = G.director.spots.filter((x) => x !== active.sp); if (G.waypoint?.label === active.t) G.waypoint = null; active = null; }
+function endEvent(G) {
+  if (!active) return;
+  G.crowd?.disperse(active.g);
+  G.director.spots = G.director.spots.filter((x) => x !== active.sp);
+  active = null;
+}
 export async function eventScene(G, sp) {
   const e = active; if (!e || e.sp !== sp) return; const s = S(G), E = e.E;
-  const opts = E.opts.map((o) => ({ ...o, t: o.t.replace('\u01920', `\u0192${Math.abs(o.cash || 0)}`) }));
-  const i = await G.ui.say({ name: E.t, role: `${e.town} \u00b7 ${e.where}`, line: `${E.hint} ${G.isHead ? 'Someone sees who you are and the crowd parts.' : rep(G, e.town) >= 20 ? '\u201cHere is one who will help.\u201d' : 'Nobody expects anything of you.'}`, choices: opts });
+  const opts = E.opts;
+  const i = await G.ui.say({ name: E.t, role: `${e.town} · ${e.where}`, line: E.hint, choices: opts });
   const o = opts[i]; if (!o) return G.ui.endTalk();
   if (o.cash && (s.cash || 0) < -o.cash) { G.ui.endTalk(); G.ui.toast('Your purse is short.'); return; }
   const ok = o.odds == null || Math.random() < o.odds;
-  if (o.cash) s.cash += o.cash; if (o.min) G.clock.minute += o.min;
+  if (o.cash) s.cash += o.cash;
+  if (ok && o.winCash) s.cash += o.winCash;
+  if (o.min) G.clock.minute += o.min;
   if (ok && o.appr) G.career.nudge('approval', o.appr, 0, 100);
-  if (o.deed && ok) deed(G, e.town, o.deed, o.rep); else if (o.rep) { (s.rep ||= {})[e.town] = clamp((s.rep[e.town] || 0) + (ok ? o.rep : o.rep * 0.4), -100, 100); }
+  if (o.deed && ok) deed(G, e.town, o.deed, o.rep); else if (o.rep) { (s.rep ||= {})[e.town] = clamp((s.rep[e.town] || 0) + (ok ? o.rep : o.rep * 0.35), -100, 100); }
   endEvent(G);
   await G.ui.say({ name: E.t, role: e.town, line: ok ? o.out : o.fail, choices: [{ t: 'Go on' }] });
   G.ui.endTalk(); bus.emit('talk', { event: E.k });
@@ -114,29 +154,30 @@ export async function eventScene(G, sp) {
 function spawn(G, town) {
   endEvent(G);
   const A = G.crowd?.areas.find((a) => a.name === (town === 'Esopus' ? 'esopus' : town)); if (!A) return;
-  const pos = G.player.body.pos, s = S(G), seen = (s.evSeen ||= {});
+  const pos = G.player.body.pos;
   for (let tries = 0; tries < 30; tries++) {
     const l = A.lanes[Math.floor(Math.random() * A.lanes.length)], u = Math.random(), x = l.x0 + (l.x1 - l.x0) * u, z = l.z0 + (l.z1 - l.z0) * u, d = Math.hypot(x - pos.x, z - pos.z);
-    if (d < 25 || d > 80) continue;
-    const pool = EVENTS.filter((ev) => (seen[ev.k] || -9) < s.day - 1), E = pool[Math.floor(Math.random() * pool.length)]; if (!E) return; seen[E.k] = s.day;
+    if (d < 22 || d > 85) continue;
+    const E = generateRandomEvent(G, town);
     const g = G.crowd.gather(x, z, E.n), sp = { kind: 'event', x, y: pos.y + 1, z, r: 6, label: E.t, room: G.room?.key };
     const street = d < 45 ? 'just up the street' : 'a block or so off';
-    active = { E, g, sp, x, z, town, t: E.t, hint: E.hint, where: street, until: G.clock.minute + 40 };
+    active = { E, g, sp, x, z, town, t: E.t, hint: E.hint, where: street, until: G.clock.minute + 20 + Math.floor(Math.random() * 25) };
     G.director.spots.push(sp);
-    G.ui.toast(`${E.t}, ${street}.`, 5000); if (!G.waypoint) G.waypoint = { x, y: 0.15, z, label: E.t };
+    // Quiet non-blocking brief toast (3.2s) and NEVER hijack G.waypoint so notifications stay completely clear
+    G.ui.toast(`${E.t}, ${street}.`, '', 3200);
     return;
   }
 }
 export function startStreetLife(G) {
-  let last = 0;
+  let last = 0, nextGap = 35 + Math.floor(Math.random() * 55);
   setInterval(() => {
     try {
       const town = townHere(G); if (!G.crowd?.ready) return;
       if (active && (active.town !== town || G.clock.minute > active.until)) endEvent(G);
       if (!town || active || G.ui.layers?.size) return;
       const h = ((G.clock.minute % 1440) + 1440) % 1440 / 60; if (h < 7 || h > 22) return;
-      if (G.clock.minute - last < 50) return;
-      if (Math.random() < 0.35) { last = G.clock.minute; spawn(G, town); }
+      if (G.clock.minute - last < nextGap) return;
+      if (Math.random() < 0.35) { last = G.clock.minute; nextGap = 35 + Math.floor(Math.random() * 70); spawn(G, town); }
     } catch (e) { console.warn('streetlife', e); }
   }, 6000);
   // gossip in the morning feed: what the towns are saying about you

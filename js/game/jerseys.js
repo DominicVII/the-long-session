@@ -4,6 +4,7 @@ import { teamIdentity } from './leagueid.js';
 // townsfolk rig while a player is on court. Each club gets its own procedural kit (stripes, sash, hoop, contrast
 // sleeves) with a crest and a league mark; the back carries the player's last name and squad number, large.
 import * as THREE from 'three';
+import { buildCharacter, randomLook } from '../actors/rig.js';
 
 const hexs = (c) => (typeof c === 'string' ? c : '#' + (c ?? 0x888888).toString(16).padStart(6, '0'));
 const lum = (c) => { const n = parseInt(hexs(c).slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
@@ -127,84 +128,48 @@ export function squadNumber(team, player) {
   let h = 0; for (const ch of String(player?.name || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return 1 + h % 23;
 }
 
-const SKINS = [0xecc9b0, 0xe2b694, 0xd29c74, 0xbb845c, 0x9c6644, 0x7a4d32, 0x583624];
-// a jointed athlete. Faces +z. Returns { group, update(t, moving), height }
+const hexNum = (c) => parseInt(hexs(c).slice(1), 16);
+// A court athlete built on the EXACT same sculpted human rig (buildCharacter) as every normal person in the game,
+// dressed in the club's showcase jersey & athletic shorts. Faces +z. Returns { group, update(t, moving), height }
 export function makeAthlete(team, player, seed = 1) {
   const kit = kitFor(team), num = squadNumber(team, player), g = new THREE.Group(); g.name = 'athlete';
-  const skinC = SKINS[(seed * 7 + num) % SKINS.length], skin = new THREE.MeshStandardMaterial({ color: skinC, roughness: 0.62 });
-  const jersey = new THREE.MeshStandardMaterial({ map: jerseyTexture(kit, player?.name, num), roughness: 0.78 });
-  const shorts = new THREE.MeshStandardMaterial({ map: shortsTexture(kit, num), roughness: 0.8 });
-  const trim = new THREE.MeshStandardMaterial({ color: kit.trim, roughness: 0.85 });
-  const sleeve = new THREE.MeshStandardMaterial({ color: kit.pattern === 'sleeves' ? kit.second : kit.base, roughness: 0.8 });
-  const sock = new THREE.MeshStandardMaterial({ color: kit.socks, roughness: 0.85 });
-  const boot = new THREE.MeshStandardMaterial({ color: num % 2 ? 0x101216 : 0xf2f2ee, roughness: 0.35 });
-  const hair = new THREE.MeshStandardMaterial({ color: [0x1a1410, 0x3a2a20, 0x5b3d26, 0x8a6a45][seed % 4], roughness: 0.85 });
-  const mesh = (geo, mat, parent, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };
-  const hips = new THREE.Group(); hips.position.y = 0.92; g.add(hips);
-  // shorts: a touch flared, with a hem band
-  const sh = mesh(new THREE.CylinderGeometry(0.2, 0.225, 0.34, 18), shorts, hips, 0, -0.1, 0); sh.scale.z = 0.72;
-  // torso: cylinder, front half takes u 0..0.5? Cylinder u starts at +z... three's CylinderGeometry: u=0 at +z? It starts at +x going round; rotate so the front half maps to the front.
-  const torsoGeo = new THREE.CylinderGeometry(0.215, 0.185, 0.62, 28, 1, false);
-  torsoGeo.rotateY(-Math.PI / 2);   // cylinder u=0 is +z; u=0.25 (centre of the front half) turns to +z front, u=0.75 (centre of the back half: name + number) to -z back
-  const torso = mesh(torsoGeo, jersey, hips, 0, 0.36, 0); torso.scale.z = 0.66;
-  // collar: ribbed V / crew
-  const collar = mesh(new THREE.TorusGeometry(0.085, 0.022, 8, 20), trim, hips, 0, 0.665, 0.005); collar.rotation.x = Math.PI / 2; collar.scale.y = 0.8;
-  const neck = mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.1, 12), skin, hips, 0, 0.71, 0);
-  const headG = new THREE.Group(); headG.position.set(0, 0.86, 0); hips.add(headG);
-  const head = mesh(new THREE.SphereGeometry(0.112, 20, 16), skin, headG, 0, 0, 0); head.scale.set(0.92, 1.1, 1);
-  const hr = mesh(new THREE.SphereGeometry(0.118, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.54), hair, headG, 0, 0.015, -0.012);
-  // real human facial features: eyes (sclera + iris + pupil), eyebrows, nose, lips, ears, and optional stubble/beard
-  const eyeW = new THREE.MeshStandardMaterial({ color: 0xf7f5f0, roughness: 0.25 });
-  const irisM = new THREE.MeshStandardMaterial({ color: [0x2a4d69, 0x3f2a1d, 0x2f5a3a, 0x523b26][(seed + num) % 4], roughness: 0.2 });
-  const pupilM = new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 0.15 });
-  const lipM = new THREE.MeshStandardMaterial({ color: 0x9b5a52, roughness: 0.55 });
-  for (const sx of [-1, 1]) {
-    mesh(new THREE.SphereGeometry(0.016, 10, 8), eyeW, headG, sx * 0.036, 0.018, 0.094).scale.set(1.15, 0.78, 0.6);
-    mesh(new THREE.SphereGeometry(0.009, 8, 8), irisM, headG, sx * 0.036, 0.018, 0.102);
-    mesh(new THREE.SphereGeometry(0.0045, 6, 6), pupilM, headG, sx * 0.036, 0.018, 0.107);
-    const brow = mesh(new THREE.BoxGeometry(0.034, 0.007, 0.012), hair, headG, sx * 0.036, 0.039, 0.098);
-    brow.rotation.z = sx * -0.1;
-    mesh(new THREE.SphereGeometry(0.018, 8, 8), skin, headG, sx * 0.098, 0.005, 0).scale.set(0.45, 1.15, 0.7); // ear
-  }
-  const nose = mesh(new THREE.ConeGeometry(0.013, 0.036, 8), skin, headG, 0, -0.004, 0.108); nose.rotation.x = Math.PI / 2 - 0.18;
-  mesh(new THREE.BoxGeometry(0.036, 0.009, 0.012), lipM, headG, 0, -0.042, 0.098);
-  if ((seed + num) % 3 === 0) {
-    // trimmed beard / jawline
-    const beard = mesh(new THREE.SphereGeometry(0.092, 14, 10, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.45), hair, headG, 0, -0.018, 0.016);
-    beard.scale.set(0.95, 0.92, 0.92);
-  }
-  void hr;
-  const arms = [], legs = [];
-  for (const sx of [-1, 1]) {
-    const sh_ = new THREE.Group(); sh_.position.set(sx * 0.225, 0.6, 0); hips.add(sh_);
-    const sl = mesh(new THREE.CylinderGeometry(0.078, 0.072, 0.2, 14), sleeve, sh_, sx * 0.03, -0.08, 0); sl.rotation.z = sx * 0.25;
-    const cuff = mesh(new THREE.CylinderGeometry(0.074, 0.074, 0.035, 14), trim, sh_, sx * 0.055, -0.185, 0); cuff.rotation.z = sx * 0.25;
-    const upper = mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.14, 12), skin, sh_, sx * 0.065, -0.27, 0);
-    const fore = new THREE.Group(); fore.position.set(sx * 0.07, -0.33, 0); sh_.add(fore);
-    mesh(new THREE.CylinderGeometry(0.044, 0.036, 0.27, 12), skin, fore, 0, -0.13, 0);
-    mesh(new THREE.SphereGeometry(0.045, 10, 8), skin, fore, 0, -0.29, 0.005);
-    sh_.rotation.z = sx * 0.12; arms.push({ sh: sh_, fore, sx });
-    const hip = new THREE.Group(); hip.position.set(sx * 0.1, -0.2, 0); hips.add(hip);
-    mesh(new THREE.CylinderGeometry(0.078, 0.066, 0.3, 12), skin, hip, 0, -0.2, 0);
-    const shin = new THREE.Group(); shin.position.set(0, -0.36, 0); hip.add(shin);
-    mesh(new THREE.CylinderGeometry(0.06, 0.046, 0.1, 12), skin, shin, 0, -0.04, 0);
-    const sk = mesh(new THREE.CylinderGeometry(0.058, 0.047, 0.3, 12), sock, shin, 0, -0.21, 0);
-    const band = mesh(new THREE.CylinderGeometry(0.0595, 0.0595, 0.035, 12), trim, shin, 0, -0.085, 0); void sk; void band;
-    const ft = mesh(new THREE.BoxGeometry(0.1, 0.07, 0.27), boot, shin, 0, -0.385, 0.07);
-    const sole = mesh(new THREE.BoxGeometry(0.105, 0.018, 0.275), trim, shin, 0, -0.425, 0.07); void ft; void sole;
-    legs.push({ hip, shin, sx });
-  }
-  const fig = { group: g, kit, num, hips,
-    update(t, mode = 'ready') {
-      const s = Math.sin(t * (mode === 'play' ? 7 : 2.2)), c = Math.cos(t * (mode === 'play' ? 7 : 2.2));
-      hips.position.y = 0.92 + (mode === 'cheer' ? Math.abs(Math.sin(t * 6)) * 0.25 : Math.abs(s) * 0.015);
-      legs.forEach((L, i) => { const k = i ? -1 : 1; L.hip.rotation.x = mode === 'play' ? s * 0.45 * k : 0; L.shin.rotation.x = mode === 'play' ? Math.max(0, -s * k) * 0.6 : 0; L.hip.rotation.z = mode === 'play' ? 0 : L.sx * 0.06; });
-      arms.forEach((A, i) => { const k = i ? 1 : -1;
-        if (mode === 'cheer') { A.sh.rotation.z = A.sx * 2.7; A.sh.rotation.x = 0; A.fore.rotation.x = 0; }
-        else { A.sh.rotation.z = A.sx * (mode === 'play' ? 0.35 : 0.18); A.sh.rotation.x = mode === 'play' ? s * 0.5 * k : -0.55 + c * 0.03; A.fore.rotation.x = mode === 'play' ? -0.7 : -0.9; }
-      });
-      void neck;
-    } };
-  fig.update(0);
-  return fig;
+  const look = randomLook('ath:' + (player?.name || seed) + ':' + num, { fem: false });
+  // dress the underlying normal human rig in team colours (jersey base + shorts) so limbs, hands, neck & head look 100% normal
+  look[1] = hexNum(kit.base);
+  look[2] = hexNum(kit.base);
+  look[11] = 5; // shirt_sleeves (clean athletic silhouette, no tie/lapels)
+  look[20] = hexNum(kit.shorts);
+  look[22] = 0; // no hat
+  look[29] = 0; // civilian athletic body
+  const rig = buildCharacter(look, { detail: 0 });
+  g.add(rig.mesh);
+
+  // fitted showcase jersey shell draped cleanly over the normal human torso (front crest + number, back nameplate + big number)
+  const jerseyMat = new THREE.MeshStandardMaterial({ map: jerseyTexture(kit, player?.name, num), roughness: 0.72, polygonOffset: true, polygonOffsetFactor: -1 });
+  const torsoGeo = new THREE.CylinderGeometry(0.205, 0.175, 0.54, 28, 1, true);
+  torsoGeo.rotateY(-Math.PI / 2);
+  const jerseyShell = new THREE.Mesh(torsoGeo, jerseyMat);
+  jerseyShell.position.set(0, 0.12, 0.005);
+  jerseyShell.scale.set(1.06, 1.0, 0.78);
+  jerseyShell.castShadow = true; jerseyShell.receiveShadow = true;
+  if (rig.bones?.spine) rig.bones.spine.add(jerseyShell); else g.add(jerseyShell);
+
+  const b = rig.bones || {};
+  return {
+    group: g,
+    height: (rig.dims?.height || 1.76),
+    update(t, moving) {
+      const a = moving ? Math.sin(t * 9.5) * 0.62 : Math.sin(t * 1.8) * 0.04;
+      if (b.hips) b.hips.position.y = (rig.dims?.hipY ?? 0.92) + (moving ? Math.abs(Math.sin(t * 9.5)) * 0.035 : 0);
+      if (b.thighL) b.thighL.rotation.x = a;
+      if (b.thighR) b.thighR.rotation.x = -a;
+      if (b.shinL) b.shinL.rotation.x = Math.max(0, -a * 0.85);
+      if (b.shinR) b.shinR.rotation.x = Math.max(0, a * 0.85);
+      if (b.upperArmL) b.upperArmL.rotation.x = -a * 0.7;
+      if (b.upperArmR) b.upperArmR.rotation.x = a * 0.7;
+      if (b.foreArmL) b.foreArmL.rotation.x = moving ? -0.45 : -0.15;
+      if (b.foreArmR) b.foreArmR.rotation.x = moving ? -0.45 : -0.15;
+      if (b.chest) b.chest.rotation.y = moving ? Math.sin(t * 9.5) * 0.08 : 0;
+    },
+  };
 }
