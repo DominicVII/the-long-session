@@ -244,7 +244,7 @@ async function boot() {
   const ui = G.ui = new UI(input);
   G.talkHead = new THREE.Vector3();
   const director = G.director = new Director(G);
-  bus.on('newday', () => { import('./game/regime.js').then((m) => m.regimeTick(G)).catch((e) => console.warn(e)); });
+  import('./game/benefactors.js').then((m) => m.startBenefactors(G)).catch((e) => console.warn('benefactors', e)); bus.on('newday', () => { import('./game/regime.js').then((m) => m.regimeTick(G)).catch((e) => console.warn(e)); });
   import('./game/statecraft.js').then((m) => m.startStatecraft(G)).catch((e) => console.warn(e)); import('./game/interests.js').then((m) => m.startInterests(G)).catch((e) => console.warn(e)); import('./ui/reader.js').then((m) => m.startReader(G)).catch((e) => console.warn(e)); import('./game/duties.js').then((m) => m.startDuties(G)).catch((e) => console.warn(e)); import('./ui/papers.js').then((m) => m.startPapers(G)).catch((e) => console.warn(e)); import('./ui/polls.js').then((m) => m.startPolls(G)).catch((e) => console.warn(e)); import('./game/newsdesk.js').then((m) => m.startNewsdesk(G)).catch((e) => console.warn(e)); import('./ui/ticker.js').then((m) => m.startTicker(G)).catch((e) => console.warn('ticker', e));   // the Wire along the bottom, the organizations, the seven o'clock broadcast
   import('./game/casework.js').then((m) => { m.startCasework(G); m.casesOf(G); }).catch((e) => console.warn(e)); import('./game/economy.js').then((e) => e.startEconomy(G)).then(() => import('./game/town.js')).then((t) => t.startTown(G)).then(() => import('./game/diplomacy.js')).then((d) => d.startDiplomacy(G)).then(() => import('./game/treaties.js')).then((t) => t.startTreaties(G)).then(() => import('./world/shopinterior.js')).then((m) => m.startBoards(G)).catch((e) => console.warn(e)).then(() => import('./game/whoever.js')).then((w) => w.startCallings(G)).then(() => import('./game/streetlife.js')).then((m) => m.startStreetLife(G)).then(() => import('./game/business.js')).then((m) => m.startBusiness(G)).then(() => import('./game/shoptrade.js')).then((m) => m.startShopTrade(G)).catch((e) => console.warn(e)); import('./game/executive.js').then((m) => m.startExecutive(G)).catch((e) => console.warn(e)); import('./game/sitroom.js').then((m) => m.startSitroom(G)).catch((e) => console.warn(e));
   const sound = G.sound = new Sound(G);
@@ -299,7 +299,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223dw-1'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223dy-1'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -840,6 +840,7 @@ async function boot() {
   // ---- saving: on the hour of the game, when the tab hides, and at the start of each day
   setInterval(() => { if (G.running && !ui.busy && !director.ending) saver.save('auto'); }, 45000);
   document.addEventListener('visibilitychange', () => { if (document.hidden && G.running) saver.save('hidden'); });
+  window.addEventListener('pagehide', () => { if (G.running) saver.save('hidden'); });
   window.claude?.hot?.snapshot?.(() => ({ save: saver.snapshot() }));
 
   // ---- a different term: from a file, the account, or day one again

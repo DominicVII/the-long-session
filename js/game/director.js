@@ -427,6 +427,7 @@ export class Director {
       try { ui.closeAll?.(); } catch (e6) { /* nothing open */ }
       try { await ui.fade(false, 600); } catch (e7) { /* the fade layer is gone */ }
       this.ending = false;
+      if (s.day !== day0) G.saver?.save?.('morning');
     }
   }
 }

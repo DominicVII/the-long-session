@@ -1,3 +1,4 @@
+import { weightOfName } from './benefactors.js';
 // The standing committees of the House. Each has its own jurisdiction (the kinds of bill it hears), a chair and
 // members drawn from the House, and its own days in the hearing room: one sitting in the morning, ten to noon, and
 // one in the afternoon, two to four. A committee takes up the bill in its jurisdiction that is nearest the floor;
@@ -36,7 +37,11 @@ export function rosterOf(G, k) {
   (H?.seats || []).forEach((st, i) => { if (st.id == null && st.name && COMMITTEES[Math.floor(rng('cm:' + i)() * COMMITTEES.length)].k === k) out.push({ name: st.name, party: st.party, state: st.state, id: null }); });
   const you = seed.you?.name; if (you && mine(G).includes(k)) out.push({ name: you, party: seed.you.party, state: G.career.s.officeState || seed.you.state, you: true });
   // the chair is the senior member of the majority
-  const maj = majority(G), chair = out.find((x) => x.party === maj && !x.you) || out[0];
+  const maj = majority(G);
+  // the chair is the senior member of the majority, unless a fellow majority member has earned plainly more public stature by giving to the treasury
+  let chair = out.find((x) => x.party === maj && !x.you) || out[0];
+  try { const w = (x) => weightOfName(G, x.name); const best = out.filter((x) => x.party === maj && !x.you).sort((a, b) => w(b) - w(a))[0];
+    if (chair && best && best !== chair && w(best) >= w(chair) + 1) chair = best; } catch (e) { }
   return { chair, members: out.slice(0, 15) };
 }
 function majority(G) { const c = {}; for (const st of G.career.house?.seats || []) c[st.party] = (c[st.party] || 0) + 1; return Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0]; }
