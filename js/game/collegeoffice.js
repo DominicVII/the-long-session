@@ -238,6 +238,8 @@ function runnerTick(G, dt) {
   }
 }
 
+// cadets in dress crimson and midshipmen in whites, each under the academy's cover
+function coveredLook(acad, seed, fem) { const L = uniformLook(acad, seed, fem, { cap: true, white: acad === 'naval' }); L[22] = 1; L[29] = acad === 'naval' ? 1 : 7; L[35] = 0; return L; }
 function spawnMatch(G) {
   const T = STAD, day = G.career.s.day, M = OUTP.match = { people: [], crowd: [], sg: 0, sa: 0, setg: 0, seta: 0, t: 0, gen: [], adm: [], line: '' };
   const mk = (side, i, x, z) => { const acad = side === 'g' ? 'college' : 'naval', seed = (side === 'g' ? 86000 : 87000) + i * 19 + (day % 6) * 11, fem = hashStr(side + seed) % 3 === 0, nm = nameOf(seed, fem);
@@ -249,7 +251,7 @@ function spawnMatch(G) {
   mk('a', 0, T.cx + 8.5, T.cz); mk('a', 1, T.cx + 6.5, T.cz - 2.5);
   for (let i = 0; i < 14; i++) { const side = i % 2 ? 1 : -1, row = Math.floor(i / 4) % 4, seed = 88000 + i * 13 + (day % 4), fem = hashStr('sp' + seed) % 3 === 0, nm = nameOf(seed, fem);
     const x = T.cx + side * (T.cw + 4.5 + row * 1.1), z = T.cz - 14 + ((i * 2.3) % 28), y = 0.92 + row * 0.55;
-    const n = G.cast.spawn({ id: 'co:spec' + i, name: (side < 0 ? 'Cadet ' : 'Midshipman ') + nm, title: 'Watching the collegiate match', role: 'public', seed, look: uniformLook(side < 0 ? 'college' : 'naval', seed, fem, {}), party: 'IND', x, y, z });
+    const n = G.cast.spawn({ id: 'co:spec' + i, name: (side < 0 ? 'Cadet ' : 'Midshipman ') + nm, title: 'Watching the collegiate match', role: 'public', seed, look: coveredLook(side < 0 ? 'college' : 'naval', seed, fem), party: 'IND', x, y, z });
     n.college = 'spectator'; n.doing = 'watching'; n.script = { type: 'spot', key: n.id, x, y, z, yaw: side < 0 ? Math.PI / 2 : -Math.PI / 2 }; n.placeAt(n.script); n.coHome = { x, y, z }; M.crowd.push(n); }
   M.ball = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshStandardMaterial({ color: 0xfff4c0, emissive: 0x554400 })); G.scene.add(M.ball);
   M.line = M.gen.map((p) => p.name).join(' & ') + ' v ' + M.adm.map((p) => p.name).join(' & ');

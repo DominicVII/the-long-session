@@ -48,7 +48,7 @@ export function registerLeague(def) { if (def?.id && typeof def.list === 'functi
 const book = (G) => G.career.s.franchise || null;                    // read: may be missing
 function bookW(G) {                                                  // write: made when first needed
   const F = (G.career.s.franchise ||= { v: 1 });
-  F.teams ||= {}; F.salaries ||= {}; F.ads ||= {}; F.live ||= {}; F.gates ||= {}; F.prior ||= {};
+  F.teams ||= {}; F.salaries ||= {}; F.ads ||= {}; F.live ||= {}; F.gates ||= {}; F.prior ||= {}; F.results ||= {};
   return F;
 }
 const own = (G, key) => book(G)?.teams?.[key] || {};
@@ -170,14 +170,23 @@ export function project(G, f, patch = null) {
   const now = termsOf(G, f), T = patch ? sanitize(patch, now) : now;
   const m = model(G, f, T, calibrationOf(G, f)), ads = sponsorship(G, f, T, m.attendance);
   const d = SPORTS[f.sport] || SPORTS.pong;
-  const revenue = m.gate + m.suitesRev + m.concessions + m.merch + m.tv + ads.revenue;
-  const payroll = f.roster.reduce((a, p) => a + p.salary, 0) + d.squadBase;
+  // match winnings and win bonuses over the last thirty results
+  const won = book(G)?.results?.[f.key] || [], winnings = won.reduce((a, x) => a + x.purse, 0), bonuses = won.reduce((a, x) => a + x.bonus, 0);
+  const revenue = m.gate + m.suitesRev + m.concessions + m.merch + m.tv + ads.revenue + winnings;
+  const payroll = f.roster.reduce((a, p) => a + p.salary, 0) + d.squadBase + bonuses;
   const upkeep = Math.round(T.capacity * 1.6 + T.suites * 150 + T.amenities ** 2 * 500 + T.quality ** 2 * 250);
   const staffing = Math.round((T.capacity * 0.06 + 200) * m.games);
   const goods = Math.round((m.conUp * d.concession * 0.35 + m.merUp * d.concession * 0.9) * m.attendance * m.games);
   const operations = Math.round(6000 + revenue * 0.04), interest = Math.round(T.debt * 0.06);
   const expenses = payroll + upkeep + staffing + goods + operations + interest;
-  return { terms: T, ...m, ads, sponsorship: ads.revenue, revenue, payroll, upkeep, staffing, goods, operations, interest, expenses, noi: revenue - expenses };
+  return { terms: T, ...m, ads, sponsorship: ads.revenue, revenue, winnings, bonuses, payroll, upkeep, staffing, goods, operations, interest, expenses, noi: revenue - expenses };
+}
+// a finished match: the purse to the club's takings and the bonuses to its payroll
+export function bookResult(G, key, { ref, purse = 0, bonus = 0 } = {}) {
+  const f = franchise(G, key); if (!f) return false;
+  const B = bookW(G), list = (B.results[f.key] || []).filter((x) => x.ref !== ref);
+  B.results[f.key] = [...list, { ref, purse, bonus }].slice(-30);
+  return true;
 }
 export function valuation(G, f, patch = null) {
   const P = project(G, f, patch), T = P.terms;
@@ -323,7 +332,7 @@ export function startFranchiseEcon(G) {
     setSalary: (n, v) => setSalary(G, n, v), signPlayer: (k, n) => signPlayer(G, k, n), releasePlayer: (k, n) => releasePlayer(G, k, n),
     movePlayer: (a, b, n) => movePlayer(G, a, b, n), swapPlayers: (a, n, b, m) => swapPlayers(G, a, n, b, m), setStarter: (k, n) => setStarter(G, k, n),
     recordAdBuyout: (k, o) => recordAdBuyout(G, k, o), setLiveAttendance: (k, n, o) => setLiveAttendance(G, k, n, o),
-    bookGate: (t, L, key) => bookGate(G, t, L, key), registerLeague,
+    bookGate: (t, L, key) => bookGate(G, t, L, key), registerLeague, bookResult: (k, o) => bookResult(G, k, o),
     openOwnerDesk: (tab, key) => import('../ui/ownerdesk.js').then((m) => m.ownerDesk(G, tab, key)),
   };
   G.franchiseEcon = api; if (typeof window !== 'undefined') window.ONUM_FRANCHISE_ECON = api;

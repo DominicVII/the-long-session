@@ -42,7 +42,7 @@ export class Input {
   }
 
   requestLock() {
-    if (this.touchOn || this.locked) return;
+    if (this.touchOn || this.locked || this.holdCursor) return;   // held free for the stadium broadcast bar
     try { const p = this.canvas.requestPointerLock?.({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => { try { const q = this.canvas.requestPointerLock(); if (q && q.catch) q.catch(() => { /* not allowed here: drag-look remains */ }); } catch (e) { /* not allowed here */ } }); } catch (e) { /* drag-look remains */ }
   }
   releaseLock() { if (document.pointerLockElement) document.exitPointerLock?.(); }

@@ -56,6 +56,35 @@ export function W(G) {
   return w;
 }
 
+// ---------------------------------------------------------------- match money and standing
+// Winning pays. Every finished stadium match books a purse to each club and pay to each name on its sheet, and moves the
+// glory, morale, respect and public standing of the players, the coaches and the club.
+export const PURSE = { pro: { win: 48000, draw: 32000, loss: 16000, pay: [400, 350, 250], bonus: 900 }, college: { win: 6000, draw: 4000, loss: 2000, pay: [60, 50, 40], bonus: 140 } };
+const fresh = () => ({ w: 0, l: 0, t: 0, earned: 0, glory: 0, morale: 60, respect: 50, approval: 50 });
+export function payMatch(G, { ref, ground, names, score, rosters = [[], []], coaches = [[], []] }) {
+  const w = W(G), P = (w.purses ||= { paid: {}, clubs: {}, people: {} }), day = G.career.s.day || 1;
+  if (P.paid[ref]) return null;
+  P.paid[ref] = day;
+  for (const k of Object.keys(P.paid)) if (P.paid[k] < day - 3) delete P.paid[k];
+  const S = PURSE[ground === 'collegiate' ? 'college' : 'pro'], win = score[0] === score[1] ? -1 : score[0] > score[1] ? 0 : 1;
+  const out = { winner: win, purse: [0, 0], pay: [0, 0] };
+  const c = (v) => Math.max(0, Math.min(100, v));
+  const move = (r, res) => {
+    r[res > 0 ? 'w' : res < 0 ? 'l' : 't']++;
+    r.glory += res > 0 ? 3 : res < 0 ? 0 : 1;
+    r.morale = c(r.morale + (res > 0 ? 8 : res < 0 ? -6 : 1));
+    r.respect = c(r.respect + (res > 0 ? 2 : res < 0 ? -1 : 0));
+    r.approval = c(r.approval + (res > 0 ? 2 : res < 0 ? -1 : 0));
+  };
+  for (const k of [0, 1]) {
+    const res = win < 0 ? 0 : win === k ? 1 : -1, C = (P.clubs[names[k]] ||= fresh());
+    const purse = res > 0 ? S.win : res < 0 ? S.loss : S.draw, pay = S.pay[res > 0 ? 0 : res < 0 ? 2 : 1] + (res > 0 ? S.bonus : 0);
+    out.purse[k] = purse; out.pay[k] = pay; C.earned += purse; move(C, res);
+    for (const name of [...(rosters[k] || []), ...(coaches[k] || [])]) { const p = (P.people[name] ||= fresh()); p.club = names[k]; p.earned += pay; move(p, res); }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- rosters
 const skill = (p, w) => (p.reach ?? 1) * w.reach + (p.speed ?? 1) * w.speed + (p.nerve ?? 1) * w.nerve;
 function republicStrength(G, ev) {
@@ -336,12 +365,21 @@ export function worldSportsView(G, b, again) {
   const w = W(G), s = G.career.s;
   const head = (t) => b.append(el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, t));
   const item = (m, t, col) => b.append(el('div', { class: 'item' }, m ? el('div', { class: 'm' }, m) : null, el('div', { style: { fontFamily: 'var(--serif)', borderLeft: col ? '3px solid ' + col : null, paddingLeft: col ? '6px' : null } }, t)));
-  const tabs = [['olympics', 'Olympics'], ['world', 'World teams'], ['networks', 'Networks'], ['booth', 'Booth & staff']];
+  const tabs = [['scores', 'Scoreboard'], ['olympics', 'Olympics'], ['world', 'World teams'], ['networks', 'Networks'], ['booth', 'Booth & staff']];
   const cur = G._wsTab || 'olympics';
   const row = el('div', { style: { display: 'flex', gap: '4px', flexWrap: 'wrap', marginBottom: '6px' } });
   for (const [k, t] of tabs) row.append(el('button', { class: 'btn small' + (k === cur ? ' primary' : ''), onclick: () => { G._wsTab = k; again?.(); } }, t));
   b.append(row);
-  if (cur === 'olympics') {
+  if (cur === 'scores') {
+    head('Stadium finals \u00b7 football, baseball, basketball and hockey');
+    const money = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
+    const list = w.slate?.results || [];
+    if (!list.length) item(null, 'No finals yet today. The first games end at half past nine.');
+    for (const r of [...list.filter((x) => !x.ground.startsWith('host:')).slice(0, 12), ...list.filter((x) => x.ground.startsWith('host:')).slice(0, 18)]) item(`Day ${r.d} \u00b7 ${r.sport} \u00b7 ${r.ground.replace('host:', '')}`, `${r.a} ${r.sa}\u2013${r.sb} ${r.b} \u00b7 ${r.star}`);
+    const best = (o) => Object.entries(o || {}).sort((a, b) => b[1].earned - a[1].earned).slice(0, 8);
+    for (const [n, c] of best(w.purses?.clubs)) item(n, `${c.w}\u2013${c.l}${c.t ? '\u2013' + c.t : ''} \u00b7 winnings ${money(c.earned)} \u00b7 glory ${c.glory} \u00b7 morale ${c.morale} \u00b7 respect ${c.respect} \u00b7 approval ${c.approval}%`);
+    for (const [n, c] of best(w.purses?.people)) item(n, `${c.club} \u00b7 earned ${money(c.earned)} \u00b7 glory ${c.glory} \u00b7 morale ${c.morale} \u00b7 respect ${c.respect} \u00b7 approval ${c.approval}%`);
+  } else if (cur === 'olympics') {
     const o = w.olympics;
     b.append(el('p', { class: 'note', style: { margin: '0 0 6px' } }, olympicsLine(G)));
     head(o.current?.live ? `Live medal table \u00b7 ${o.current.year}` : `Medal table \u00b7 World Olympics ${o.history[o.history.length - 1]?.year ?? ''}`);
