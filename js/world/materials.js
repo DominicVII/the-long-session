@@ -2,6 +2,7 @@
 // nothing is fetched. UVs in the world are in meters; each material carries userData.uv (meters per tile).
 import * as THREE from 'three';
 import { makeNoise, rng, clamp, lerp } from '../util.js';
+import { realism, WET_COMMON, WET_REFLECT, WATER_LIGHT, WEATHER_SURFACE, bindRealism } from './realism.js';
 
 const N = makeNoise(7);
 export const weather = { uWet: { value: 0 }, uTime: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uWind: { value: 0.4 }, uNight: { value: 0 } };
@@ -244,14 +245,18 @@ export function tex(name) { return T[name] || (T[name] = TEX[name]()); }
 export const TEX_NAMES = Object.keys(TEX);
 
 // Make an outdoor material respond to rain: darker, glossier, puddles in hollows.
-export function weatherable(mat, puddles = true, macro = null) {
+// weather: ground surfaces that hold puddles also mirror the sky of the hour, the sun and the street lamps; every
+// outdoor surface gets ground-contact weathering ('wall': damp/moss/soot at the foot, 'ground': that plus street wear).
+export function weatherable(mat, puddles = true, macro = null, surf = null) {
   const v3 = (c) => `vec3(${c.map((x) => x.toFixed(3)).join(',')})`;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uWet = weather.uWet; sh.uniforms.uWTime = weather.uTime;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;');
+    if (puddles || surf) bindRealism(sh);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWN;')
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;\n{ vec3 wn0 = objectNormal;\n#ifdef USE_INSTANCING\n  wn0 = mat3(instanceMatrix) * wn0;\n#endif\n  vWN = normalize(mat3(modelMatrix) * wn0); }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float uWet; uniform float uWTime; varying vec3 vWPos;
+      uniform float uWet; uniform float uWTime; varying vec3 vWPos; varying vec3 vWN;
+      ${puddles || surf ? WET_COMMON : ''}
       float wh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
       float wn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(wh(i),wh(i+vec2(1,0)),f.x), mix(wh(i+vec2(0,1)),wh(i+vec2(1,1)),f.x), f.y); }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -261,9 +266,12 @@ export function weatherable(mat, puddles = true, macro = null) {
       roughnessFactor = mix(roughnessFactor, 0.06, wetK * 0.85);
       diffuseColor.rgb *= mix(1.0, 0.62, wetK);
       ${macro ? `{ float mac = wn(vWPos.xz*0.043+3.7)*0.55 + wn(vWPos.xz*0.0113+9.1)*0.45; float fine = wn(vWPos.xz*0.31);
-        diffuseColor.rgb *= mix(${v3(macro[0])}, ${v3(macro[1])}, smoothstep(0.2, 0.8, mac)) * mix(0.94, 1.05, fine); }` : ''}`);
+        diffuseColor.rgb *= mix(${v3(macro[0])}, ${v3(macro[1])}, smoothstep(0.2, 0.8, mac)) * mix(0.94, 1.05, fine); }` : ''}
+      ${surf ? WEATHER_SURFACE(surf === 'ground') : ''}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      ${puddles ? WET_REFLECT : ''}`);
   };
-  mat.customProgramCacheKey = () => 'wet' + (puddles ? 1 : 0) + (macro ? JSON.stringify(macro) : '');
+  mat.customProgramCacheKey = () => 'wet2' + (puddles ? 1 : 0) + (surf || '') + (macro ? JSON.stringify(macro) : '');
   return mat;
 }
 
@@ -273,11 +281,12 @@ export function weatherable(mat, puddles = true, macro = null) {
 export function waterMaterial() {
   const m = new THREE.MeshPhysicalMaterial({ color: 0x2a3d36, roughness: 0.06, metalness: 0.0, ior: 1.333, specularIntensity: 1, envMapIntensity: 1.0 });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uWTime = weather.uTime; sh.uniforms.uRain = weather.uRain; sh.uniforms.uWWind = weather.uWind;
+    sh.uniforms.uWTime = weather.uTime; sh.uniforms.uRain = weather.uRain; sh.uniforms.uWWind = weather.uWind; bindRealism(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       uniform float uWTime; uniform float uRain; uniform float uWWind; varying vec3 vWPos;
+      ${WET_COMMON}
       float wh2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
       float wn2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(wh2(i),wh2(i+vec2(1,0)),f.x), mix(wh2(i+vec2(0,1)),wh2(i+vec2(1,1)),f.x), f.y); }
       float fbm2(vec2 p){ return wn2(p)*0.5 + wn2(p*2.03+7.1)*0.3 + wn2(p*4.1+3.3)*0.2; }
@@ -310,9 +319,11 @@ export function waterMaterial() {
           vec3 nW = normalize(vec3(-g.x, 1.0, -g.y));
           normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz); }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.16, clamp(length(vWPos - cameraPosition)/400.0, 0.0, 1.0)) + uRain*0.05;`);
+        roughnessFactor = mix(roughnessFactor, 0.16, clamp(length(vWPos - cameraPosition)/400.0, 0.0, 1.0)) + uRain*0.05;`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      ${WATER_LIGHT}`);
   };
-  m.customProgramCacheKey = () => 'water2';
+  m.customProgramCacheKey = () => 'water3';
   m.userData.uv = 1; m.name = 'water';
   return m;
 }
@@ -409,9 +420,22 @@ export function officeMaterial(name, texName, tile, color, frame, stone) {
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
       if (oMetal >= 0.0) metalnessFactor = oMetal;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance += oEm;`);
+      totalEmissiveRadiance += oEm;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        // ground-contact weathering on the office fronts: damp and moss rising from the pavement, soot and splash at the foot
+        float oWall = 1.0 - smoothstep(0.35, 0.7, abs(normalize(vON).y));
+        float oDn = oh(floor(vOW.xz * 0.55)) * 0.5 + 0.5 * oh(floor(vOW.xz * 0.55) + 1.0);
+        float oMossN = oh(floor(vOW.xz * 1.7 + 4.2));
+        float oDamp = oWall * (1.0 - smoothstep(0.05, 0.9 + 0.6 * oDn, vOW.y)) * smoothstep(-0.6, 0.0, vOW.y);
+        float oMoss = oDamp * smoothstep(0.5, 0.75, oMossN) * (1.0 - smoothstep(0.0, 0.6, vOW.y));
+        float oSoot = oWall * (1.0 - smoothstep(0.0, 0.3 + 0.18 * oDn, vOW.y)) * smoothstep(-0.6, 0.0, vOW.y);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.70, 0.73, 0.66), oDamp * 0.5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.78, 0.48), oMoss * 0.55);
+        diffuseColor.rgb *= mix(1.0, 0.76, oSoot * 0.6);
+      }`);
   };
-  m.customProgramCacheKey = () => 'office1|' + name;
+  m.customProgramCacheKey = () => 'office2|' + name;
   return m;
 }
 
@@ -422,7 +446,7 @@ function std(name, opts, texName, uv = 1, extra = {}) {
   if (t.normalMap && extra.normalScale) m.normalScale.set(extra.normalScale, extra.normalScale);
   m.userData.uv = uv; m.name = name;
   // rain wets only what is out in it: inside the building the same surface has a dry twin
-  if (extra.outdoor) { weatherable(m, extra.puddles !== false, extra.macro || null); m.userData.dry = std(name, opts, texName, uv, { ...extra, outdoor: false }); }
+  if (extra.outdoor) { weatherable(m, extra.puddles !== false, extra.macro || null, extra.surf || (extra.puddles !== false ? 'ground' : 'wall')); m.userData.dry = std(name, opts, texName, uv, { ...extra, outdoor: false }); }
   return m;
 }
 

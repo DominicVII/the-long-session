@@ -10,7 +10,7 @@ const FWD = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0);
 
 function basisQuat(X, Y, Z, out) { _m.makeBasis(X, Y, Z); return out.setFromRotationMatrix(_m); }
 
-const POSE_BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'lidL', 'lidR', 'clavL', 'upperArmL', 'foreArmL', 'handL', 'clavR', 'upperArmR', 'foreArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
+const POSE_BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'lidL', 'lidR', 'eyeL', 'eyeR', 'clavL', 'upperArmL', 'foreArmL', 'handL', 'clavR', 'upperArmR', 'foreArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
 
 export class Animator {
   constructor(rig, { gait = 0.5, seed = 1 } = {}) {
@@ -21,7 +21,8 @@ export class Animator {
     this.sit = 0; this.kneel = 0; this.drive = 0; this.talk = 0; this.clap = 0; this.wave = 0; this.salute = 0; this.write = 0; this.point = 0; this.hand = 0;
     this.stag = 0; this.stagDir = new THREE.Vector3();
     this.look = new THREE.Vector2(); this.lookW = 0;
-    this.blinkT = 1 + (seed % 7) * 0.4; this.blink = 0;
+    this.blinkT = 1 + (seed % 7) * 0.4; this.blink = 0; this.blinkDur = 0.16; this.doubleBlink = false;
+    this.eye = new THREE.Vector2(); this.eyeTargetX = 0; this.eyeTargetY = 0; this.saccT = 0.8 + (seed % 5) * 0.3; this.sacc = new THREE.Vector2(); this.seedN = seed % 97;
     this.idleT = 3 + (seed % 5); this.idlePose = 0; this.idleTarget = 0;
     this.T = {}; for (const n of POSE_BONES) this.T[n] = new THREE.Euler();
     this.hipOff = new THREE.Vector3();
@@ -180,6 +181,7 @@ export class Animator {
       _v1.sub(_v2);
       _q1.copy(mesh.quaternion).invert(); _v1.applyQuaternion(_q1);
       const yawL = clamp(Math.atan2(_v1.x, _v1.z), -1.15, 1.15), pitchL = clamp(-Math.atan2(_v1.y, Math.hypot(_v1.x, _v1.z)), -0.5, 0.55);
+      this.eyeTargetX = yawL; this.eyeTargetY = pitchL;   // where the eyes themselves aim (they lead the head)
       const behind = Math.abs(Math.atan2(_v1.x, _v1.z)) > 1.9;
       this.lookW = damp(this.lookW, behind ? 0 : 1, 5, dt);
       this.look.x = damp(this.look.x, yawL, 6, dt); this.look.y = damp(this.look.y, pitchL, 6, dt);
@@ -188,11 +190,40 @@ export class Animator {
     T.neck.x += this.look.y * 0.35 * this.lookW; T.head.x += this.look.y * 0.55 * this.lookW;
     T.head.z += Math.sin(this.t * 0.6) * 0.015;
 
-    // ---- face: blink and jaw
+    // ---- eyes: gaze tracking. The eyes lead the head toward what it looks at and arrive first; when nothing is
+    // looked at they wander in small saccades, as eyes do. The head has already turned most of the way, so the eyes
+    // take the remainder plus a lead while the head is still turning.
+    if (b.eyeL && b.eyeR) {
+      let ey = 0, ep = 0;
+      if (this.lookW > 0.01 && this.lod < 2) {
+        const headYaw = this.look.x * this.lookW, headPitch = this.look.y * this.lookW;
+        ey = clamp(this.eyeTargetX - headYaw * 0.55, -0.42, 0.42) * this.lookW;
+        ep = clamp(this.eyeTargetY - headPitch * 0.55, -0.25, 0.25) * this.lookW;
+      }
+      this.saccT -= dt;
+      if (this.saccT <= 0) { this.saccT = 0.7 + Math.random() * 2.4; this.sacc.set((Math.random() - 0.5) * 0.16, (Math.random() - 0.5) * 0.08); }
+      const wander = 1 - this.lookW * 0.7;
+      this.eye.x = damp(this.eye.x, ey + this.sacc.x * wander, 14, dt);
+      this.eye.y = damp(this.eye.y, ep + this.sacc.y * wander, 14, dt);
+      T.eyeL.y = this.eye.x; T.eyeR.y = this.eye.x; T.eyeL.x = this.eye.y; T.eyeR.x = this.eye.y;
+    }
+
+    // ---- face: blink and jaw. A blink closes quickly (~60 ms) and opens a little slower (~110 ms); now and then a
+    // second blink follows the first, and people blink a touch more while talking.
     this.blinkT -= dt;
-    if (this.blinkT < 0) { this.blink = 1; this.blinkT = 2 + Math.random() * 4.5; }
-    this.blink = Math.max(0, this.blink - dt * 7);
-    const lid = -0.69 + (this.blink > 0 ? Math.sin(this.blink * Math.PI) * 1.22 : 0) + this.kneel * 0.75;
+    if (this.blinkT < 0 && this.blink <= 0) {
+      this.blink = 1e-4; this.blinkDur = 0.15 + Math.random() * 0.05;
+      if (this.doubleBlink) { this.doubleBlink = false; this.blinkT = 2.2 + Math.random() * 4.2 - (ctx.talk ? 0.6 : 0); }
+      else if (Math.random() < 0.16) { this.doubleBlink = true; this.blinkT = 0.24; }
+      else this.blinkT = 2.2 + Math.random() * 4.2 - (ctx.talk ? 0.6 : 0);
+    }
+    let lidClose = 0;
+    if (this.blink > 0) {
+      this.blink += dt / this.blinkDur;
+      if (this.blink >= 1) this.blink = 0;
+      else { const p = this.blink; lidClose = p < 0.36 ? smooth(0, 0.36, p) : 1 - smooth(0.36, 1, p); }
+    }
+    const lid = -0.69 + lidClose * 1.22 + this.kneel * 0.75;
     T.lidL.x = lid; T.lidR.x = lid;
     T.jaw.x = clamp(ctx.mouth || 0, 0, 1) * 0.22;
 
@@ -201,7 +232,7 @@ export class Animator {
     const kk = 1 - Math.exp(-rate * dt);
     for (const n of POSE_BONES) {
       const bone = b[n]; _q2.setFromEuler(T[n]);
-      if (n === 'jaw' || n === 'lidL' || n === 'lidR') bone.quaternion.copy(_q2); else bone.quaternion.slerp(_q2, kk);
+      if (n === 'jaw' || n === 'lidL' || n === 'lidR' || n === 'eyeL' || n === 'eyeR') { if (bone) bone.quaternion.copy(_q2); } else bone.quaternion.slerp(_q2, kk);
     }
 
     // ---- hip height
