@@ -455,6 +455,11 @@ export async function talk(G, n) {
   if (n.college === 'sentry') return sentryScene(G, n);
   if (n.college === 'instructor') return instructorScene(G, n);
   if (n.college === 'cadet') return cadetScene(G, n);
+  // JAP-101: the duty officer of the Commander-in-Chief's Office ('duty'), the flag lieutenant of the Supreme Admiral's
+  // Office ('naval'), midshipmen and spectators had no scene here, so E on them returned at once and no conversation
+  // opened. They now get the ordinary conversation, which stays open until you or they end it.
+  const { talkTo } = await import('./talk.js');
+  return talkTo(G, n);
 }
 async function sentryScene(G, n) {
   const hrs = hoursNow(G), you = callYou(G);
