@@ -1043,13 +1043,14 @@ export function characterGeometry(lookArr, opts = {}) {
       w: (t) => W(['foreArm' + sd, 1 - smooth(0.2, 0, t) * 0.5 - smooth(0.92, 1, t) * 0.3], ['upperArm' + sd, smooth(0.2, 0, t) * 0.5], ['hand' + sd, smooth(0.92, 1, t) * 0.3]), capBot: false, capTop: true });
 
     // the hand hangs palm to the thigh, fingers down, thumb in front; palms are a little paler than the back
-    m.cls = 1;
-    const hw = W(['hand' + sd, 1]), palmC = mixC(skin, C(0xe8c0a8), 0.22), knuck = mixC(skin, C(0xb4685a), 0.12), nailC = mixC(skin, C(0xf0dcd4), 0.5);
-    const handCol = (x, y) => { const pal = smooth(0.002, -0.006, s * (x - H[0])); return mixC(mixC(skin, palmC, pal), knuck, (1 - pal) * smooth(H[1] - 0.075, H[1] - 0.095, y)); };
+    m.cls = UNI ? 0 : 1;
+    const hSkin = UNI ? C(0xf6f6f2) : skin;
+    const hw = W(['hand' + sd, 1]), palmC = UNI ? C(0xebebE4) : mixC(skin, C(0xe8c0a8), 0.22), knuck = UNI ? C(0xe2e2da) : mixC(skin, C(0xb4685a), 0.12), nailC = UNI ? C(0xf6f6f2) : mixC(skin, C(0xf0dcd4), 0.5);
+    const handCol = (x, y) => { const pal = smooth(0.002, -0.006, s * (x - H[0])); return mixC(mixC(hSkin, palmC, pal), knuck, (1 - pal) * smooth(H[1] - 0.075, H[1] - 0.095, y)); };
     // the wrist: from up inside the cuff down into the back of the hand, so no daylight shows between sleeve and hand
     tube(m, { pts: [[E[0] + (H[0] - E[0]) * 0.8, H[1] + 0.05, E[2] + (H[2] - E[2]) * 0.8 + 0.002], [H[0] + s * 0.0015, H[1] - 0.005, H[2] + 0.004], [H[0] + s * 0.002, H[1] - 0.04, H[2] + 0.006]], rings: R(8, 4, 3), segs: R(12, 8, 6), rough: 0.55,
       rad: (t) => [lerp(0.019, 0.0175, smooth(0.3, 1, t)) * Math.sqrt(bw), lerp(0.023, 0.032, smooth(0.35, 1, t)) * Math.sqrt(bw)],
-      col: (t, a) => mixC(skin, palmC, 0.35 * smooth(0, -0.8, s * Math.cos(a))),
+      col: (t, a) => mixC(hSkin, palmC, 0.35 * smooth(0, -0.8, s * Math.cos(a))),
       w: (t) => W(['foreArm' + sd, 1 - smooth(0.15, 0.55, t)], ['hand' + sd, smooth(0.15, 0.55, t)]), capBot: false, capTop: false });
     const plen = D === 2 ? 0.068 : 0.046, py = D === 2 ? H[1] - 0.066 : H[1] - 0.05;
     const palm = new THREE.SphereGeometry(1, R(16, 8, 6), R(12, 6, 5));
@@ -1070,8 +1071,8 @@ export function characterGeometry(lookArr, opts = {}) {
           rad: (u) => [lerp(rr * 0.92, rr * 0.72, u) * (1 - 0.05 * gs(u - 0.45, 0.06)), lerp(rr * 1.05, rr * 0.8, u)],
           col: (u, ca, sa) => {
             const dors = side * ca;
-            if (u > 0.84 && dors > 0.5) return mixC(nailC, skin, smooth(0.84, 0.88, u) * 0.6);
-            let c = dors > 0 ? mixC(skin, knuck, 0.6 * (gs(u - 0.45, 0.05) + gs(u - 0.74, 0.04))) : shade(palmC, 0.14 * (gs(u - 0.45, 0.03) + gs(u - 0.74, 0.03)), 1);
+            if (u > 0.84 && dors > 0.5) return mixC(nailC, hSkin, smooth(0.84, 0.88, u) * 0.6);
+            let c = dors > 0 ? mixC(hSkin, knuck, 0.6 * (gs(u - 0.45, 0.05) + gs(u - 0.74, 0.04))) : shade(palmC, 0.14 * (gs(u - 0.45, 0.03) + gs(u - 0.74, 0.03)), 1);
             return shade(c, 0.22 * smooth(0.16, 0.02, u) * smooth(0.4, 0.95, Math.abs(sa)), 1);
           } });
       }
@@ -1079,14 +1080,14 @@ export function characterGeometry(lookArr, opts = {}) {
       // one curled block for the fingers
       const p0 = [H[0] + s * 0.003, H[1] - 0.085, H[2] + 0.006];
       limb(m, [p0, [p0[0] - s * 0.006, p0[1] - 0.042, p0[2]], [p0[0] - s * 0.024, p0[1] - 0.07, p0[2]]], { rings: 4, segs: 8, tip: 2, side: [0, 0, 1], w: () => hw,
-        rad: (u) => [lerp(0.0105, 0.0085, u), lerp(0.034, 0.027, u)], col: (u, ca) => (side * ca > 0 ? skin : palmC) });
+        rad: (u) => [lerp(0.0105, 0.0085, u), lerp(0.034, 0.027, u)], col: (u, ca) => (side * ca > 0 ? hSkin : palmC) });
     }
     if (D < 2) {
       // the thumb, from the pad, down and forward alongside the index finger
       const t0 = [H[0] - s * 0.004, H[1] - 0.03, H[2] + 0.024], t1 = [H[0] - s * 0.009, H[1] - 0.057, H[2] + 0.041], t2 = [H[0] - s * 0.014, H[1] - 0.08, H[2] + 0.046], t3 = [H[0] - s * 0.02, H[1] - 0.098, H[2] + 0.042];
       limb(m, D === 0 ? [t0, t1, t2, t3] : [t0, t1, t3], { rings: R(9, 4, 2), segs: R(8, 6, 4), tip: R(3, 2, 1), side: [1, 0, 0], w: () => hw,
         rad: (u) => [lerp(0.0108, 0.0082, u), lerp(0.0118, 0.009, u)],
-        col: (u, ca) => (D === 0 && u > 0.82 && ca > 0.5 ? mixC(nailC, skin, smooth(0.82, 0.86, u) * 0.6) : ca > 0 ? skin : palmC) });
+        col: (u, ca) => (D === 0 && u > 0.82 && ca > 0.5 ? mixC(nailC, hSkin, smooth(0.82, 0.86, u) * 0.6) : ca > 0 ? hSkin : palmC) });
     }
   }
 
@@ -1185,6 +1186,59 @@ export function characterGeometry(lookArr, opts = {}) {
       if (eggs) {   // the Commander-in-Chief's badge above the ribbons
         const y = 1.372 + 0.014, x = 0.052 + 1.5 * rw, g = new THREE.CylinderGeometry(0.0085, 0.0085, 0.002, 14); g.rotateX(Math.PI / 2);
         m.geo(g, new THREE.Matrix4().makeTranslation(x, y, torsoZ(x, y) + 0.0052), gold, torsoW(y, x), 0.25);
+      }
+      // Full Dress Regalia: suspended full-size medals below the ribbon rack, eight-pointed breast star, golden braided aiguillette, and ceremonial sword belt
+      if (U === 1 || U === 2 || eggs) {
+        const medCols = [0x9e1b2a, 0x163878, 0xc99c2e, 0x1d6840, 0x6a1e5c];
+        const mCount = eggs ? 5 : 4, my0 = 1.372 - rows * (rh + 0.0012) - 0.012;
+        for (let k = 0; k < mCount; k++) {
+          const mx = 0.044 + k * 0.0165, mz = torsoZ(mx, my0) + 0.006;
+          // silk drape ribbon
+          const dr = new THREE.BoxGeometry(0.011, 0.022, 0.0024);
+          m.geo(dr, new THREE.Matrix4().makeTranslation(mx, my0, mz), C(medCols[k % medCols.length]), torsoW(my0, mx), 0.45);
+          // gold medallion / star suspended beneath
+          const md = new THREE.CylinderGeometry(0.0072, 0.0072, 0.0026, k % 2 ? 6 : 12); md.rotateX(Math.PI / 2);
+          m.geo(md, new THREE.Matrix4().makeTranslation(mx, my0 - 0.017, torsoZ(mx, my0 - 0.017) + 0.0068), k % 2 ? C(0xf0cc64) : gold, torsoW(my0 - 0.017, mx), 0.22);
+        }
+        // Eight-pointed Order / Admiralty breast star on lower-left chest
+        const sx = 0.088, sy = 1.248, sz = torsoZ(sx, sy) + 0.0072, sw = torsoW(sy, sx);
+        for (let a = 0; a < 4; a++) {
+          const ray = new THREE.BoxGeometry(0.028, 0.0052, 0.0026);
+          const rm = new THREE.Matrix4().makeTranslation(sx, sy, sz).multiply(new THREE.Matrix4().makeRotationZ((a * Math.PI) / 4));
+          m.geo(ray, rm, C(0xf3d474), sw, 0.2);
+        }
+        const core = new THREE.CylinderGeometry(0.0068, 0.0068, 0.0034, 14); core.rotateX(Math.PI / 2);
+        m.geo(core, new THREE.Matrix4().makeTranslation(sx, sy, sz + 0.0014), C(0x162b5c), sw, 0.3);
+        // Golden braided aiguillette looping from right shoulder board across right chest to tunic buttons
+        for (let lp = 0; lp < 2; lp++) {
+          const pts = [];
+          for (let t = 0; t <= 8; t++) {
+            const u = t / 8;
+            const ax = lerp(-0.148, -0.014, u);
+            const ay = lerp(1.448, 1.345 - lp * 0.032, u) - Math.sin(u * Math.PI) * (0.045 + lp * 0.032);
+            const az = torsoZ(ax, ay) + 0.0095 + lp * 0.002;
+            pts.push([ax, ay, az]);
+          }
+          tube(m, { pts, rings: 9, segs: 6, rough: 0.24, rad: () => [0.0046, 0.0046], col: () => C(0xe8c454), w: () => W(['chest', 1]), capBot: true, capTop: true });
+        }
+        // Two hanging gilt aiguillette tips on right chest
+        for (let tp = 0; tp < 2; tp++) {
+          const tx = -0.028 - tp * 0.016, ty = 1.318 - tp * 0.014, tz = torsoZ(tx, ty) + 0.011;
+          const ag = new THREE.CylinderGeometry(0.0026, 0.0038, 0.036, 8);
+          m.geo(ag, new THREE.Matrix4().makeTranslation(tx, ty, tz), C(0xf5d672), torsoW(ty, tx), 0.18);
+        }
+        // Ceremonial gold-and-navy dress sword belt with gilt buckle around the waist
+        const by = 1.078, bwR = 0.132 * bw, bdR = 0.098 * bw;
+        const belt = new THREE.CylinderGeometry(bwR, bwR * 1.01, 0.036, R(24, 14, 10), 1, true);
+        belt.scale(1, 1, bdR / bwR);
+        m.geo(belt, new THREE.Matrix4().makeTranslation(0, by, 0.002), C(0x16223c), W(['spine', 0.65], ['hips', 0.35]), 0.42);
+        for (const dy of [-0.014, 0.014]) {
+          const trim = new THREE.CylinderGeometry(bwR + 0.0025, bwR + 0.0025, 0.006, R(24, 14, 10), 1, true);
+          trim.scale(1, 1, (bdR + 0.0025) / (bwR + 0.0025));
+          m.geo(trim, new THREE.Matrix4().makeTranslation(0, by + dy, 0.002), gold, W(['spine', 0.65], ['hips', 0.35]), 0.24);
+        }
+        const bkl = new THREE.BoxGeometry(0.044, 0.038, 0.009);
+        m.geo(bkl, new THREE.Matrix4().makeTranslation(0, by, torsoZ(0, by) + 0.012), C(0xf2cf66), W(['spine', 0.65], ['hips', 0.35]), 0.2);
       }
     }
     // sleeve lace: navy officers' gold stripes (a broad one and narrower above; more for the Commander-in-Chief), army cuff trim
