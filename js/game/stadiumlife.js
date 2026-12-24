@@ -176,7 +176,14 @@ function ui() {
   bar.append(flWrap);
   document.body.append(bar);
 }
-const starName = () => { const L = G0?.career?.s?.league, k = L?.teams?.find((t) => t.st === 'Nieuw Oranje'); const p = k?.players?.find((q) => q.name === k.lineup) || k?.players?.[0]; return (p?.name || 'Kings').split(' ').pop(); };
+const starName = () => {
+  const sc = G0?.groundScene?.();
+  if (sc) { const onCourt = sc.ownSide === 1 ? (sc.pb || sc.pa) : (sc.pa || sc.pb); if (onCourt) return onCourt.split(' ').pop(); }
+  const L = G0?.career?.s?.league, you = G0?.seed?.you?.name;
+  const k = L?.teams?.find((t) => you && (t.owner === you || (t.shares && (t.shares[you] || 0) > 0))) || L?.teams?.find((t) => t.st === 'Nieuw Oranje');
+  const p = k?.players?.find((q) => q.name === k.lineup) || k?.players?.[0];
+  return (p?.name || 'Kings').split(' ').pop();
+};
 export function spectator(kind, text) {
   const G = G0; if (!G) return;
   try { G.sound?.start?.(); } catch (e) { }

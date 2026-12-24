@@ -99,7 +99,7 @@ function build(G, S) {
   const mine = [];
   for (const q of seats) if (q.st === 'N' && Math.abs(q.x - S.cx) < 6.3) { const st = { x: q.x, y: q.y, z: q.z, yaw: 0, foot: q.y - 0.46, room: null, kind: 'bench', id: null, taken: null, auto: true, ground: true, t: q.t }; mine.push(st); q.real = st; }
   (G.B.autoSeats ||= []).push(...mine);
-  const mySeat = mine.filter((q) => q.t === 0).sort((a, b) => Math.abs(a.x - S.cx) - Math.abs(b.x - S.cx))[0] || mine[0];
+  const mySeat = mine.filter((q) => q.t === 2).sort((a, b) => Math.abs(a.x - S.cx) - Math.abs(b.x - S.cx))[0] || mine[0];
   const ownerBench = { x: S.cx - 5.2, y: 0.74, z: S.cz - 6.55, yaw: 0, foot: 0.24, room: null, kind: 'bench', id: 'owner-bench', taken: null, auto: true, ground: true, ownerBench: true, label: "Team bench (Owner's seat)" };
   (G.B.autoSeats ||= []).push(ownerBench);
   K = { grp, ball, trail, hist: [], pads, board: { cv, cx, tex }, lamps, glow, seats, body, head, hair, who: [], jump: new Map(), mine, mySeat, ownerBench, S };
@@ -116,7 +116,7 @@ function fillCrowd(gm) {
   const hc = new THREE.Color(gm.classic ? UNIFORMS.college.coat : hex(home.col)), ac = new THREE.Color(gm.classic ? UNIFORMS.naval.coat : hex(away.col)), c = new THREE.Color(), mx = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
   K.who = []; let i = 0;
   for (const s of K.seats) {
-    if (s.real && (s.real === K.mySeat || s.real.taken || (s.t === 0 && Math.abs(s.x - S.cx) < 1.8))) continue;   // keep your seat and NPC seats open, pack the rest of the stand
+    if (s.real && (s.real === K.mySeat || s.real.taken || (s.t === 2 && Math.abs(s.x - S.cx) < 1.5))) continue;   // keep your seat and NPC seats open, pack the rest of the stand
     const visitors = s.st === 'S' && s.x > S.cx + 2;
     if (r() > (visitors ? f * 0.8 : f)) continue;
     const roll = r(), side = visitors ? (roll < 0.68 ? 1 : -1) : roll < 0.5 ? 0 : roll < 0.57 ? 1 : -1;
@@ -190,7 +190,7 @@ function start(G, S, gm) {
         const n = cast.spawn({ id: 'ground:pl:' + k, name: p.name, title: `${t.name}, on court`, role: 'town', seed: sd, look, tie: t.acad ? UNIFORMS[t.acad].tie : 0xf2efe6, x, y: 0.21, z });
         n.noTalk = true; n.doing = `playing for the ${t.name}`; cast.summon(n, g); n.placeAt(g);
         let fig = null;
-        try { fig = makeAthlete(T0, p, sd); fig.group.position.set(x, 0.24, z); fig.group.rotation.y = g.yaw; K.grp.add(fig.group); } catch (e) { console.warn('jersey', e); }
+        try { fig = makeAthlete(t, p, sd); fig.group.position.set(x, 0.24, z); fig.group.rotation.y = g.yaw; K.grp.add(fig.group); if (n.rig) n.rig.mesh.visible = false; } catch (e) { console.warn('jersey', e); }
         R.P[k] = { n, g, fig };
       } catch (e) { console.warn('ground player', e); }
     });
@@ -329,6 +329,14 @@ export function isClubOwner(G) {
   if (!you || !Array.isArray(teams)) return false;
   return teams.some((t) => t.owner === you || (t.shares && (t.shares[you] || 0) > 0));
 }
+function ownedMatchSide(G, gm) {
+  if (!gm) return 0;
+  const you = G?.seed?.you?.name;
+  const owns = (t) => t && you && (t.owner === you || (t.shares && (t.shares[you] || 0) > 0));
+  if (owns(gm.A0)) return 0;
+  if (owns(gm.B0)) return 1;
+  return gm.kings === 1 ? 1 : 0;
+}
 export function takeOwnerBench(G) {
   const S = ground(G); if (!S) return false;
   if (RL?.rallyOn?.()) return false;
@@ -336,9 +344,13 @@ export function takeOwnerBench(G) {
   if (!K) build(G, S);
   if (!R) { const gm = PG.groundMatch(G); if (gm && !gm.M.done) start(G, S, gm); }
   const seat = K.ownerBench; if (!seat) return false;
+  const side = ownedMatchSide(G, R?.gm);
+  const sx = side === 1 ? 1 : -1;
+  seat.x = S.cx + sx * 5.2; seat.z = S.cz - 6.55; seat.yaw = 0;
+  const sideName = R?.gm ? (side === 1 ? R.gm.B0?.name : R.gm.A0?.name) : 'your team';
   G.teleport(seat.x, seat.foot, seat.z, 0); G.player.sitOn(seat);
   if (R) seatedNow(G);
-  G.ui?.toast?.("Owner's bench: court-side looking straight onto the court. Stand up or switch back to the stands anytime.", '', 5000);
+  G.ui?.toast?.(`Owner's bench (${sideName} side): court-side looking straight onto the court.`, '', 5000);
   return true;
 }
 export function takeSeat(G) {
@@ -359,7 +371,8 @@ export function groundScene(G) {
   if (!R) return null;
   const S = ground(G), p = G.player?.body?.pos; if (!S || !p || Math.hypot(p.x - S.cx, p.z - S.cz) > 120) return null;
   const gm = R.gm, sc = [...(R.sc || [0, 0])];
-  return { kind: 'ground', title: 'the Kings Bend Ground', a: gm.A0.name, b: gm.B0.name, pa: gm.PA?.name, pb: gm.PB?.name, sc, rally: R.hits || 0, done: !!R.over, classic: !!gm.classic, fans: (R.fans || []).slice(),
+  const ownSide = ownedMatchSide(G, gm);
+  return { kind: 'ground', title: 'the Kings Bend Ground', a: gm.A0.name, b: gm.B0.name, pa: gm.PA?.name, pb: gm.PB?.name, ownSide, sc, rally: R.hits || 0, done: !!R.over, classic: !!gm.classic, fans: (R.fans || []).slice(),
     text: `${gm.classic ? 'the Pong Classic' : 'the match'} at the Kings Bend Ground: ${gm.A0.name} ${sc[0]}\u2013${sc[1]} ${gm.B0.name}${gm.PA ? ` (${gm.PA.name} v ${gm.PB?.name || ''})` : ''}${R.over ? ', full time' : !R.started ? ', before the first serve' : R.hits ? `, rally of ${R.hits}` : ''}` };
 }
 

@@ -392,8 +392,8 @@ export function buildStadium(G) {
       box(bx - 2.1, 0.6, bz - 0.27, bx + 2.1, 0.72, bz + 0.27, benchM);
       box(bx - 2.1, 0.72, bz + sz * 0.24, bx + 2.1, 1.3, bz + sz * 0.32, benchM);
       for (const dx of [-1.9, 1.9]) box(bx + dx - 0.05, 0.21, bz - 0.25, bx + dx + 0.05, 0.6, bz + 0.25, steel);
-      box(bx - 2.3, 2.85, bz - 0.75, bx + 2.3, 2.93, bz + 0.75, orange);
-      for (const dx of [-2.2, 2.2]) box(bx + dx - 0.04, 0.21, bz + sz * 0.7 - 0.04, bx + dx + 0.04, 2.85, bz + sz * 0.7 + 0.04, steel);
+      // sleek open-top court-side team bench with gold trim rail (unobstructed sightline from the north stand)
+      box(bx - 2.15, 1.3, bz + sz * 0.24, bx + 2.15, 1.38, bz + sz * 0.34, gold);
     }
     box(cx - 3, 0.93, cz - 7.45, cx + 3, 1.03, cz - 6.55, new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.5 }));
     box(cx - 3, 0.22, cz - 7.45, cx + 3, 0.94, cz - 7.39, navy);
