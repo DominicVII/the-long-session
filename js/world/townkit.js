@@ -172,8 +172,16 @@ export function buildTown(B, M, o) {
 
   function building(x0, x1, z0, z1, f, side, floors, shop, end) {
     const w = x1 - x0, H = 0.15 + 4.4 + (floors - 1) * 3.2, wallK = mc.wall(S.wall, S.cols[Math.floor(R() * S.cols.length)]), n = side, fc = faceFns(B, 'x', f, n);
-    B.box(x0, 0, z0, x1, H, z1, wallK, { tag: 'building' });
     const rec = { end, x0, x1, f, n, H, floors, style: S.wall, top: S.top, fc, trimK, shop, ax: 'x', windows: [] }; blds.push(rec);
+    // a shop's ground floor is set back behind its display windows: a real recess with warm depth, not a painted pane.
+    // The glass line stays shut (an invisible pane), so the way in is still the door, as before.
+    const REC = 0.95, GF = 0.15 + 4.4;
+    if (shop) {
+      const rz0 = side < 0 ? z0 + REC : z0, rz1 = side < 0 ? z1 : z1 - REC;
+      B.box(x0, 0, rz0, x1, Math.min(GF, H), rz1, wallK, { tag: 'building' });
+      if (H > GF) B.box(x0, GF, z0, x1, H, z1, wallK, { tag: 'building' });
+      const gz = side < 0 ? z0 : z1 - 0.06; B.phys.addBox(x0, 0, gz, x1, GF, gz + 0.06, 'wall');
+    } else B.box(x0, 0, z0, x1, H, z1, wallK, { tag: 'building' });
     const winK = () => (R() < 0.45 ? 'window' : WK[Math.floor(R() * WK.length)]);
     const surrK = S.wall === 'brick' ? 'ashlar' : trimK;
     const win = (ff, a, y) => { ff.inst('tk:glass', P.glass, winK(), a, y, 0.0); ff.inst('tk:frame', P.frame, trimK, a, y, 0.0); ff.inst('tk:reveal', P.reveal, darkK, a, y, 0.0); ff.inst('tk:surr', P.surr, surrK, a, y, 0.0); };
@@ -181,15 +189,34 @@ export function buildTown(B, M, o) {
     if (shop) {
       const ni = nextName(), mid = (x0 + x1) / 2;
       fc.slab(x0, x0 + 0.4, 0.15, 4.4, 0, 0.18, trimK); fc.slab(x1 - 0.4, x1, 0.15, 4.4, 0, 0.18, trimK);
-      fc.slab(x0 + 0.4, x1 - 0.4, 0.15, 0.75, 0, 0.12, darkK); rec.name = names[ni]; rec.interior = interiorOf(names[ni]); fc.slab(x0 + 0.4, x1 - 0.4, 0.75, 3.0, 0.01, 0.04, shopGlass(M, rec.interior)); doors.push(fc.at(mid, 1));
-      for (let a = x0 + 1.6; a < x1 - 1.2; a += 1.5) if (Math.abs(a - mid) > 0.9) fc.slab(a - 0.04, a + 0.04, 0.75, 3.0, 0, 0.08, doorK);
-      fc.slab(mid - 0.8, mid + 0.8, 0.15, 2.85, 0.0, 0.07, doorK); fc.slab(mid - 0.6, mid + 0.6, 1.3, 2.6, 0.07, 0.09, 'window');
+      rec.name = names[ni]; rec.interior = interiorOf(names[ni]); doors.push(fc.at(mid, 1));
+      // the recessed display: a warm lit back wall dressed for the trade, a wooden display floor and ceiling, side cheeks,
+      // the stall riser and a clear pane set back from the pilasters, the door recessed further still with a stone threshold
+      const gk = shopGlass(M, rec.interior), warmK = mc.paint(0xffd2a0, 0.9);
+      fc.slab(x0 + 0.4, x1 - 0.4, 0.15, 3.0, -REC, -REC + 0.03, gk);
+      fc.slab(x0 + 0.4, x1 - 0.4, 0.15, 0.75, -REC + 0.03, 0.12, darkK);
+      fc.slab(x0 + 0.4, x1 - 0.4, 0.75, 0.8, -REC + 0.03, -0.02, trimK);
+      fc.slab(x0 + 0.4, x1 - 0.4, 2.95, 3.0, -REC + 0.03, -0.02, trimK);
+      for (const [ca, cb] of [[x0 + 0.4, x0 + 0.46], [x1 - 0.46, x1 - 0.4]]) fc.slab(ca, cb, 0.15, 3.0, -REC, 0.0, trimK);
+      for (let a = x0 + 1.6; a < x1 - 1.2; a += 1.5) if (Math.abs(a - mid) > 0.9) fc.slab(a - 0.04, a + 0.04, 0.75, 3.0, -0.1, -0.02, doorK);
+      fc.slab(x0 + 0.4, x1 - 0.4, 0.75, 3.0, -0.06, -0.04, 'glass');
+      fc.slab(mid - 0.8, mid + 0.8, 0.15, 2.85, -0.5, -0.43, doorK); fc.slab(mid - 0.6, mid + 0.6, 1.3, 2.6, -0.43, -0.41, 'window');
+      for (const [ja, jb] of [[mid - 0.84, mid - 0.8], [mid + 0.8, mid + 0.84]]) fc.slab(ja, jb, 0.15, 2.9, -0.5, 0.0, doorK);
+      fc.slab(mid - 0.84, mid + 0.84, 2.85, 2.9, -0.5, 0.0, doorK);
+      fc.slab(mid - 0.9, mid + 0.9, 0.15, 0.19, -0.5, 0.3, 'ashlar', { collide: false, cast: false });
+      fc.slab(mid - 0.62, mid + 0.62, 0.19, 0.21, -0.47, -0.3, 'brass'); fc.slab(mid + 0.4, mid + 0.52, 1.0, 1.12, -0.43, -0.38, 'brass');
+      void warmK;
       fc.slab(x0 + 0.25, x1 - 0.25, 3.0, 4.2, 0, 0.16, doorK); fc.slab(x0, x1, 4.2, 4.4, 0, 0.34, trimK);
       for (const pa of [x0 + 0.2, x1 - 0.2]) { fc.inst('tk:plinth', P.plinth, trimK, pa, 0.15, 0.0); fc.inst('tk:cap', P.capital, trimK, pa, 2.88, 0.0); fc.inst('tk:console', P.console, trimK, pa, 3.05, 0.0); }
       fc.slab(x0 + 0.4, x1 - 0.4, 0.73, 0.8, 0, 0.2, trimK); fc.slab(x0 + 0.25, x1 - 0.25, 2.98, 3.06, 0, 0.22, trimK); fc.slab(x0 + 0.25, x1 - 0.25, 4.1, 4.2, 0, 0.24, trimK);
-      fc.slab(mid - 0.62, mid + 0.62, 0.2, 0.45, 0.07, 0.085, 'brass'); fc.slab(mid + 0.4, mid + 0.52, 1.0, 1.12, 0.07, 0.12, 'brass');
       signs.push({ i: ni, a: mid, f, n, w: Math.min(w - 1.2, 7.5) });
-      if (R() < 0.75) fc.inst('tk:awn' + (ni % 6), P.awning, mc.awn[ni % 6], mid, 2.95, 0.02, w - 0.9, 1, 1);
+      const awnOn = R() < 0.75;   // the same draw as before, so every town keeps its dice; every shop now has its awning
+      fc.inst('tk:awn' + (ni % 6), P.awning, mc.awn[ni % 6], mid, 2.95, 0.02, w - 0.9, 1, 1);
+      fc.slab(mid - (w - 0.9) / 2, mid + (w - 0.9) / 2, 2.36, 2.62, 1.5, 1.54, mc.awn[ni % 6]);   // the valance
+      void awnOn;
+      // a framed sign board: a dark backing with a gilt-painted moulding round the fascia sign
+      fc.slab(mid - Math.min(w - 1.2, 7.5) / 2 - 0.12, mid + Math.min(w - 1.2, 7.5) / 2 + 0.12, 3.1, 4.12, 0.16, 0.18, 'brass');
+      fc.slab(mid - Math.min(w - 1.2, 7.5) / 2 - 0.06, mid + Math.min(w - 1.2, 7.5) / 2 + 0.06, 3.15, 4.07, 0.18, 0.185, doorK);
       // the door is somewhere to go: a shop spot on the pavement
       const [sx, sz] = fc.at(mid, 1.6); out.spots.push({ kind: 'tshop', key: 'tshop:' + o.name + ':' + ni, name: names[ni], x: sx, y: 1.1, z: sz, r: 2.0, label: titleCase(names[ni]) });
     } else {

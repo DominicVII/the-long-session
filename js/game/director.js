@@ -142,11 +142,14 @@ export class Director {
     if (sp.kind === 'block') return sp.inside ? `${sp.label}: see what you can do` : `Step into ${sp.label.replace(/^The /, 'the ')}`;
     if (sp.kind === 'pantry') return 'Eat from the pantry shelf';
     if (sp.kind === 'agency') { const n = (sp.agencies || []).length; return `Go in: ${sp.label}${n > 1 ? ` (${n} windows)` : ''}`; }
+    if (sp.kind === 'civicx') return 'Go back out to the street';
+    if (sp.kind === 'civicdesk') return sp.civic === 'labour' ? 'Step up to the jobs window' : sp.civic === 'statehouse' ? "The governor's office: speak with the secretary" : 'Step up to the counter';
+    if (sp.kind === 'civicboard') return sp.civic === 'labour' ? 'Read the jobs board' : 'Read the notice board';
     if (sp.kind === 'station') return `${sp.label}: the timetable`;
     if (sp.kind === 'stadium') return `${sp.label}: what is on`;
     if (sp.kind === 'cinema') return `${sp.label}: what is showing`;
     if (sp.kind === 'chess') return 'The chess table: play a game';
-    if (sp.kind === 'statehouse') return s.office === 'gov' && s.officeState === sp.state ? 'Your desk at the State House' : `Call at ${sp.label.replace(/^The /, 'the ')}`;
+    if (sp.kind === 'statehouse') return `Go in: ${sp.label.replace(/^The /, 'the ')}`;
     if (sp.kind === 'passer') return 'Stop and talk';
     if (sp.kind === 'event') return sp.label;
     if (sp.kind === 'tshop') return `Go into ${sp.label}`;
@@ -207,14 +210,17 @@ export class Director {
       case 'collegelesson': return import('./college.js').then((m) => m.lectureScene(G));
       case 'collegeboard': return import('./college.js').then((m) => m.boardScene(G));
       case 'collegecourse': return import('./college.js').then((m) => m.courseScene(G));
-      case 'agency': return import('./casework.js').then((m) => m.agencyScene(G, sp));
+      case 'agency': return import('../world/civicinterior.js').then((m) => m.enterCivic(G, sp));
+      case 'civicx': return import('../world/civicinterior.js').then((m) => m.exitCivic(G));
+      case 'civicdesk': return import('../world/civicinterior.js').then((m) => m.counterScene(G));
+      case 'civicboard': return import('../world/civicinterior.js').then((m) => m.boardScene(G));
       case 'station': return import('./cities.js').then((m) => m.stationScene(G, sp));
       case 'stadium': return import('./rallies.js').then((m) => m.stadiumScene(G, sp));
       case 'hostground': return import('./broadcast.js').then((m) => m.hostGroundScene(G, sp));
       case 'cinema': return import('./cinema.js').then((m) => m.cinemaScene(G, sp));
       case 'chess': return import('./chess.js').then((m) => m.chessScene(G, sp));
       case 'shelf': return import('./books.js').then((m) => m.shelfScene(G, sp));
-      case 'statehouse': return import('./cities.js').then((m) => m.stateHouseScene(G, sp));
+      case 'statehouse': return import('../world/civicinterior.js').then((m) => m.enterCivic(G, sp));
       case 'church': G.ui.toast(`${sp.label}. ${sp.sub || ''} You sit a while in the quiet at the back.`, 5000); G.career.nudge?.('mood', 0.05, -100, 100); return;
       case 'block': if (sp.key === 'counter' && await CA.governorDesk(G)) return; return import('./shops.js').then((m) => m.storeScene(G, sp));
       case 'house': return SC.houseScene(G, sp);
