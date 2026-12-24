@@ -4,7 +4,8 @@ import { teamIdentity } from './leagueid.js';
 // townsfolk rig while a player is on court. Each club gets its own procedural kit (stripes, sash, hoop, contrast
 // sleeves) with a crest and a league mark; the back carries the player's last name and squad number, large.
 import * as THREE from 'three';
-import { buildCharacter, randomLook } from '../actors/rig.js';
+import { buildCharacter, randomLook, realify } from '../actors/rig.js';
+import { kitMaterialFor, whenHuman } from '../actors/human.js';
 
 const hexs = (c) => (typeof c === 'string' ? c : '#' + (c ?? 0x888888).toString(16).padStart(6, '0'));
 const lum = (c) => { const n = parseInt(hexs(c).slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
@@ -159,7 +160,9 @@ export function makeAthlete(team, player, seed = 1) {
   look[20] = hexNum(kit.shorts);
   look[22] = 0; // no hat
   look[29] = 0; // civilian athletic body
-  const rig = buildCharacter(look, { detail: 0 });
+  // the realistic figure (human.js) wears the kit itself: shirt with the crest, name and number, shorts, socks and boots
+  const kitOpts = { detail: 0, real: true, kit: { kit, name: player?.name || '', num } };
+  const rig = buildCharacter(look, kitOpts);
   g.add(rig.mesh);
 
   // Bold athletic jersey front & back panels positioned cleanly outside the sculpted chest (z = ±0.152) + shoulder stripes
@@ -196,7 +199,11 @@ export function makeAthlete(team, player, seed = 1) {
   const trimMat = new THREE.MeshStandardMaterial({ color: hexNum(kit.trim || '#d4af37'), roughness: 0.55 });
   const stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.16), trimMat); stripeL.position.set(-0.15, 0.14, 0);
   const stripeR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.16), trimMat); stripeR.position.set(0.15, 0.14, 0);
-  if (rig.bones?.chest) rig.bones.chest.add(frontPatch, backPatch, stripeL, stripeR);
+  if (rig.bones?.chest && !rig.real) {
+    rig.bones.chest.add(frontPatch, backPatch, stripeL, stripeR);
+    // built before the people arrived: take them on when they do, kit and all, and drop the panels
+    whenHuman(() => { if (realify(rig, look, kitOpts)) rig.bones.chest.remove(frontPatch, backPatch, stripeL, stripeR); });
+  }
   const jerseyMat = frontMat;
 
   // Authentic sculpted Tennis Racket gripped in the player's right hand (taped handle + V-throat + oval frame + string bed)
@@ -236,6 +243,7 @@ export function makeAthlete(team, player, seed = 1) {
     height: (rig.dims?.height || 1.76),
     refreshKit(nextKit) {
       const k = nextKit || kitFor(team);
+      if (rig.real && Array.isArray(rig.mesh.material)) { const i = rig.mesh.material.findIndex((m) => m.name?.startsWith('people:kit')); if (i >= 0) rig.mesh.material[i] = kitMaterialFor({ kit: k, name: player?.name || '', num }, 'tee'); }
       frontMat.map = makePatchTex(k, false); frontMat.needsUpdate = true;
       backMat.map = makePatchTex(k, true); backMat.needsUpdate = true;
     },

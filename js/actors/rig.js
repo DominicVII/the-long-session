@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { sexOfName, firstFor } from '../game/names.js';
 import { rng, clamp, smooth, lerp } from '../util.js';
+import { humanGeometry, HUMAN } from './human.js';
 
 // eyeL/eyeR come last so every earlier bone keeps its index (baked crowd poses and saves of poses are unaffected)
 export const BONES = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'lidL', 'lidR', 'clavL', 'upperArmL', 'foreArmL', 'handL', 'clavR', 'upperArmR', 'foreArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR', 'eyeL', 'eyeR'];
@@ -50,7 +51,7 @@ export function randomLook(seed, opts = {}) {
 class Mesher {
   // cls tags what a vertex is made of, for the shader: 0 other, 1 skin, 2 wool, 3 cotton, 4 silk.
   // Hair (roughness above 1.5) keeps its strand coordinate in the same attribute instead.
-  constructor() { this.P = []; this.C = []; this.SI = []; this.SW = []; this.R = []; this.S = []; this.I = []; this.N = []; this.cls = 0; }
+  constructor() { this.P = []; this.C = []; this.SI = []; this.SW = []; this.R = []; this.S = []; this.I = []; this.N = []; this.cls = 0; this.tags = []; }
   get count() { return this.P.length / 3; }
   vert(x, y, z, col, w, rough, str = 0) {
     const P = this.P, SI = this.SI, SW = this.SW, n = w.length < 4 ? w.length : 4;
@@ -165,11 +166,23 @@ const mixC = (a, b, t) => a.clone().lerp(b, t);
 export function characterGeometry(lookArr, opts = {}) {
   const L = unpackLook(lookArr);
   const D = clamp(opts.detail ?? 0, 0, 2) | 0, R = (...v) => v[D], od = (n) => Math.max(1, Math.round(n / [1, 2, 4][D]));
+  // the people nearest the camera: a realistic body, face, clothes and hair on the same skeleton (see human.js). It takes
+  // its joints, and the pieces worn over the body (hats, glasses, uniform dress, pins), from a mid-detail sculpted figure.
+  if (opts.real && D === 0 && HUMAN.ready && !L.child) {
+    const base = characterGeometry(lookArr, { ...opts, detail: 1, real: false, tagAcc: true });
+    try {
+      const hg = humanGeometry(base.L, base.J, base.sc, opts, { geo: base.geo, tags: base.tags }, { CHAR_LIGHT, characterMaterial });
+      if (hg) { base.geo.dispose(); return { geo: hg, J: base.J, dims: base.dims, L: base.L, sc: base.sc, real: true }; }
+    } catch (e) { console.warn('people', e); }
+    base.geo.dispose();
+  }
   const sc = clamp(L.height, L.child ? 1.12 : 1.45, 2.08) / 1.78;   // a child may be shorter than any grown person
   const bw = clamp(L.build, 0.8, 1.3);
   const fem = L.fem;
   const r = rng(opts.seed ?? 7);
   const m = new Mesher();
+  // where the pieces worn over the body begin and end, so the realistic figure (human.js) can wear them too
+  const tag = (k) => { if (opts.tagAcc) m.tags.push([k, m.count, m.I.length]); };
 
   // colours
   const casual = L.wear === 'shirt_sleeves' || L.wear === 'jumper';
@@ -392,6 +405,7 @@ export function characterGeometry(lookArr, opts = {}) {
     overlay(yV, yTop, (y) => -Vj(y) - lapW(y), (y) => -Vj(y), lapel, 0.0034, 2, 10);
     }
     // the district pin on the wearer's left lapel
+    tag('acc');
     if (opts.pin && D < 2 && !jacketless) {
       const py = yTop - 0.085, px = Vj(py) + lapW(py) * 0.55, pz = torsoZ(px, py) + 0.0046, w = torsoW(py, px);
       const disc = (r, h, col, dz, rough) => { const g = new THREE.CylinderGeometry(r, r, h, 14, 1); g.rotateX(Math.PI / 2); m.geo(g, new THREE.Matrix4().makeTranslation(px, py, pz + dz), C(col), w, rough); };
@@ -400,6 +414,7 @@ export function characterGeometry(lookArr, opts = {}) {
       disc(0.0079, 0.0018, opts.pin[0], 0.0004, 0.35);
       disc(0.0034, 0.002, opts.pin[1], 0.0007, 0.35);
     }
+    tag('end');
     // buttons and the front edges below them
     const btns = jacketless ? [] : wear === 'suit_tie' ? [yV - 0.012, yV - 0.1] : [yV - 0.014];
     m.cls = 0;
@@ -833,6 +848,7 @@ export function characterGeometry(lookArr, opts = {}) {
   // a peaked cap (uniform): a band round the head just above the brows, a crown that flares out over it to a flat top
   // a little higher at the front, a glossy black peak that follows the band and slopes down over the eyes, and a
   // brass badge on the band. Coloured as the tunic, the band in the facing colour.
+  tag('hat');
   if (L.hat === 1 || UNI) {
     const NA = R(30, 18, 10), cz = HC[2] - 0.004, rx = 0.09, rz = 0.112, yb0 = HC[1] + 0.052, yb1 = yb0 + 0.044;
     const crown = C(UNI ? UNI.cap : (L.hatC ?? L.suit)), band = C(UNI ? UNI.band : (L.hatBand ?? 0x3b2257)), peak = C(0x0d0d0f), badge = C(0xc19a45), w = W(['head', 1]);
@@ -1034,6 +1050,7 @@ export function characterGeometry(lookArr, opts = {}) {
       { const g = new THREE.BoxGeometry(0.018, 0.0052, 0.0052); m.geo(g, new THREE.Matrix4().makeTranslation(0, apex + 0.022 + 0.018, cz), gold, w, 0.2); }
     }
   }
+  tag('glasses');
   // glasses: two rims, a bridge that rests on the nose, hinges just clear of the temples, and arms that run
   // along the side of the head, over the root of the ear and down behind it
   m.cls = 0;
@@ -1080,6 +1097,7 @@ export function characterGeometry(lookArr, opts = {}) {
     limb(m, [at(bi, lyL + 0.006, bz0), at(bi * 0.45, lyL + 0.0085, lerp(bz0, bz, 0.8)), at(0, lyL + 0.009, bz), at(-bi * 0.45, lyL + 0.0085, lerp(bz0, bz, 0.8)), at(-bi, lyL + 0.006, bz0)], opt(tR * 0.85, R(8, 4, 2)));
   }
 
+  tag('end');
   // ----- arms: a sleeve head set into the shoulder line, tapering sleeves, shirt cuffs, and hands with jointed fingers
   for (const s of [1, -1]) {
     const sd = s > 0 ? 'L' : 'R';
@@ -1182,6 +1200,7 @@ export function characterGeometry(lookArr, opts = {}) {
     }
     m.geo(g, new THREE.Matrix4().makeTranslation(F[0], 0.0, F[2] + 0.07), (v) => (v.y < 0.009 ? shade(shoe, 0.45) : mixC(shoe, C(0x6a5a4c), 0.1 * smooth(F[2] + 0.1, F[2] + 0.19, v.z) * smooth(0.012, 0.04, v.y))), W(['foot' + sd, 1]), (v) => (v.y < 0.009 ? 0.7 : 0.3));
   }
+  tag('acc');
   // ----- military dress (look[29]): collar, buttons, shoulder boards, ribbon rack, sleeve lace; and the institution pin (look[30])
   if (UNI) {
     const gold = C(0xd4af45), brass = C(0xc9a14a), U = L.uniform, eggs = L.eggs;
@@ -1464,6 +1483,7 @@ export function characterGeometry(lookArr, opts = {}) {
       }
     }
   }
+  tag('end');
   if (skirt) {
     m.cls = 2;
     tube(m, { pts: [[0, 1.0, 0], [0, 0.56, 0.005]], rings: R(8, 4, 3), segs: R(24, 14, 10), ex: 2.2, rad: (t) => [lerp(0.165, 0.205, t) * bw, lerp(0.12, 0.15, t)], col: (t) => shade(trou, 0.14 * smooth(0.9, 1, t)), rough: 0.85, capBot: false,
@@ -1477,7 +1497,7 @@ export function characterGeometry(lookArr, opts = {}) {
     sc, thigh: (J.thighL[1] - J.shinL[1]) * sc, shin: (J.shinL[1] - J.footL[1]) * sc, ankle: J.footL[1] * sc, hipY: J.hips[1] * sc, hipX: hipX * sc,
     upperArm: (J.upperArmL[1] - J.foreArmL[1]) * sc, foreArm: (J.foreArmL[1] - J.handL[1]) * sc, eyeY: 1.676 * sc, headTop: 1.782 * sc, shX: shX * sc,
   };
-  return { geo, J, dims, L, sc };
+  return { geo, J, dims, L, sc, tags: opts.tagAcc ? m.tags : null };
 }
 
 // the lapel pin of a member's district: the state's colour in a gilt ring, the district's at its heart
@@ -1496,7 +1516,7 @@ export function buildCharacter(lookArr, opts = {}) {
     b.position.set((j[0] - pj[0]) * sc, (j[1] - pj[1]) * sc, (j[2] - pj[2]) * sc);
     if (PARENT[name]) bones[PARENT[name]].add(b);
   }
-  const mat = opts.material || characterMaterial();
+  const mat = geo.userData.mats || opts.material || characterMaterial();
   const mesh = new THREE.SkinnedMesh(geo, mat);
   mesh.add(bones.root);
   const skel = new THREE.Skeleton(list);
@@ -1524,16 +1544,25 @@ export function buildCharacter(lookArr, opts = {}) {
   }
   mesh.bind(skel);
   // a child's head is large for the body: the smaller the child, the larger, as it is
-  bones.head.scale.setScalar(1.07 * (L.child ? 1 + 0.24 * clamp((1.62 - L.height) / 0.42, 0, 1) : 1));
+  // (the realistic head is drawn at its true size)
+  bones.head.scale.setScalar(geo.userData.real ? 1 : 1.07 * (L.child ? 1 + 0.24 * clamp((1.62 - L.height) / 0.42, 0, 1) : 1));
   mesh.castShadow = true; mesh.receiveShadow = true;
   mesh.frustumCulled = true;
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9 * sc, 0), 1.35 * sc);
-  return { mesh, bones, skel, dims, look: L, detail: opts.detail ?? 0 };
+  return { mesh, bones, skel, dims, look: L, detail: opts.detail ?? 0, real: !!geo.userData.real };
 }
 
 let SHARED = null;
 // a soft key from above and to one side of the viewer, as a portrait painter lights a sitter: it gives faces their
 // planes (brow, cheekbone, the side of the nose) under the flat light of big rooms. Main sets its strength.
+export function realify(rig, lookArr, opts = {}) {
+  if (!rig || rig.real) return false;
+  const res = characterGeometry(lookArr, { ...opts, detail: 0, real: true });
+  if (!res.real) { res.geo.dispose(); return false; }
+  const old = rig.mesh.geometry; rig.mesh.geometry = res.geo; rig.mesh.material = res.geo.userData.mats; old.dispose();
+  rig.bones.head.scale.setScalar(1); rig.real = true;
+  return true;
+}
 export const CHAR_LIGHT = { uKeyI: { value: 0.6 }, uKeyDir: { value: new THREE.Vector3(-0.55, 0.6, 0.6).normalize() } };
 export function characterMaterial() {
   if (SHARED) return SHARED;

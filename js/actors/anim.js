@@ -61,7 +61,11 @@ export class Animator {
     this.walk = moving; this.run = runB;
 
     // turning and acceleration (for leaning)
-    const yaw = mesh.rotation.y;
+    // the way the body faces, from its orientation itself: the same facing can be stored as other angle triples (a turn
+    // can end stored as (-pi, pi, -pi), which faces straight ahead), and reading rotation.y alone then aims the feet
+    // backwards and crosses the legs
+    const mq = mesh.quaternion, yaw = Math.atan2(2 * (mq.x * mq.z + mq.w * mq.y), 1 - 2 * (mq.x * mq.x + mq.y * mq.y));
+    this.yaw = yaw;
     if (this.prevYaw === null) this.prevYaw = yaw;
     const yr = wrapAngle(yaw - this.prevYaw) / Math.max(dt, 1e-3); this.prevYaw = yaw;
     this.turn = damp(this.turn, yr, 8, dt);
@@ -223,7 +227,8 @@ export class Animator {
       if (this.blink >= 1) this.blink = 0;
       else { const p = this.blink; lidClose = p < 0.36 ? smooth(0, 0.36, p) : 1 - smooth(0.36, 1, p); }
     }
-    const lid = -0.69 + lidClose * 1.22 + this.kneel * 0.75;
+    // (the sculpted lid is made shut and held open; the realistic one is made open, as a face at rest)
+    const lid = mesh.geometry?.userData?.real ? lidClose * 0.72 + this.kneel * 0.45 : -0.69 + lidClose * 1.22 + this.kneel * 0.75;
     T.lidL.x = lid; T.lidR.x = lid;
     T.jaw.x = clamp(ctx.mouth || 0, 0, 1) * 0.22;
 
@@ -305,7 +310,7 @@ export class Animator {
     if (dist < minR) { AT.multiplyScalar(minR / Math.max(dist, 1e-4)); dist = minR; T.copy(A).add(AT); }
     const dir = AT.normalize();
     // pole: forward, slightly outward
-    const pole = new THREE.Vector3().copy(fwd).addScaledVector(new THREE.Vector3(Math.cos(this.mesh.rotation.y), 0, -Math.sin(this.mesh.rotation.y)), L.side * 0.12);
+    const pole = new THREE.Vector3().copy(fwd).addScaledVector(new THREE.Vector3(Math.cos(this.yaw ?? 0), 0, -Math.sin(this.yaw ?? 0)), L.side * 0.12);
     const n = pole.addScaledVector(dir, -pole.dot(dir)).normalize();
     const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
     const K = new THREE.Vector3().copy(A).addScaledVector(dir, a).addScaledVector(n, h);

@@ -8,7 +8,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawCrest } from '../game/leagueid.js';
-import { buildCharacter, randomLook } from '../actors/rig.js';
+import { buildCharacter, randomLook, realify } from '../actors/rig.js';
+import { whenHuman } from '../actors/human.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 let TEX = null;
@@ -601,14 +602,18 @@ export function buildStadium(G) {
         const by = raised ? 0.82 : 0;
         const look = randomLook(seed, { fem: seed === 'ref3' });
         look[1] = 0xf4f4f0; look[2] = 0xf4f4f0; look[11] = 6; look[20] = 0x121419; look[22] = 0; look[29] = 0;
-        const rig = buildCharacter(look, { detail: 0 });
+        // the realistic figure in the official's striped shirt (human.js); the sculpted one wears panels over its own
+        const refKit = { detail: 0, real: true, kit: { kit: { key: 'official', base: '#f4f4f0', second: '#121419', trim: '#121419', shorts: '#121419', socks: '#121419' }, name: '', num: '', ref: true } };
+        const rig = buildCharacter(look, refKit);
         rig.mesh.position.y = by;
         // striped referee jersey front & back panels + silver whistle on chest
         if (rig.bones?.chest) {
-          const rf = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.29), refShirt); rf.position.set(0, 0.02, 0.148);
-          const rb = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.30), refShirt); rb.position.set(0, 0.02, -0.144); rb.rotation.y = Math.PI;
+          const rf = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.29), refShirt); rf.position.set(0, 0.02, 0.148); rf.visible = !rig.real;
+          const rb = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.30), refShirt); rb.position.set(0, 0.02, -0.144); rb.rotation.y = Math.PI; rb.visible = !rig.real;
           const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.06, 8), steel); wh.position.set(0, 0.11, 0.165); wh.rotation.z = Math.PI / 2;
           rig.bones.chest.add(rf, rb, wh);
+          // built before the people arrived: take them on when they do, and drop the panels
+          if (!rig.real) whenHuman(() => { if (realify(rig, look, refKit)) { rf.visible = false; rb.visible = false; } });
         }
         if (rig.bones?.upperArmL) rig.bones.upperArmL.rotation.x = -0.25;
         if (rig.bones?.upperArmR) rig.bones.upperArmR.rotation.x = -0.35;
