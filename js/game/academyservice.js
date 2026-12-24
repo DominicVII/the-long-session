@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import { rng, hashStr, dateOf, el, bus } from '../util.js';
 import { uniformLook, navalOf } from './academies.js';
+import * as DO from './dressorder.js';
 import { COLLEGE } from '../world/college.js';
 import { NAVAL } from '../world/navalcampus.js';
 
@@ -177,13 +178,14 @@ export function scheduleAt(G, minute = G.clock?.minute ?? G.career.s.minute) {
   const m = ((minute % 1440) + 1440) % 1440, h = m / 60, dt = dateOf(G.career.s.day), sun = dt.weekday === 'Sunday', sat = dt.weekday === 'Saturday', hol = !!dt.holiday;
   let k, label;
   if (h < 6) { k = 'quarters'; label = 'asleep in quarters'; }
+  else if (h < 6 + 40 / 60 && !sun && !hol) { k = 'pt'; label = 'at physical training on the square, in PT kit'; }
   else if (h < 7) { k = 'mess'; label = 'at breakfast in the mess'; }
   else if (h < 7.75) { k = 'colours'; label = 'at morning colours: ceremonial march, cutlasses drawn, ribbon dress'; }
   else if (sun || hol) { k = h < 12 ? 'chapel' : 'liberty'; label = h < 12 ? 'at chapel' : 'on Sunday liberty in town'; }
-  else if (h < 12) { k = 'lecture'; label = 'at lectures'; }
+  else if (h < 12) { k = sat ? 'drill' : 'lecture'; label = sat ? 'at Saturday drill on the square and the ranges' : 'at lectures'; }
   else if (h < 13) { k = 'mess'; label = 'at dinner in the mess'; }
   else if (h < 15.5 && !sat) { k = 'drill'; label = 'at drills on the ranges and courses'; }
-  else if (h < 16.5) { k = 'parade'; label = 'on the evening ceremonial parade: cutlasses drawn, ribbon dress'; }
+  else if (h < 16.5 && !sat) { k = 'parade'; label = 'on the evening ceremonial parade: cutlasses drawn, ribbon dress'; }
   else if (h < 21.5) { k = 'liberty'; label = 'on liberty in Esopus'; }
   else { k = 'quarters'; label = 'back in quarters'; }
   return { k, label, h, ceremonial: k === 'colours' || k === 'parade', sun, sat };
@@ -311,6 +313,7 @@ function campusSpots(acad, phase, i) {
     if (phase === 'lecture') return { x: 584 + (i % 10) * 6.5, z: -166, yaw: 0 };
     if (phase === 'mess') return { x: i % 2 ? 662.5 : 567.5, z: -90 - (i % 5) * 8, yaw: i % 2 ? -Math.PI / 2 : Math.PI / 2 };
     if (phase === 'chapel') return { x: 600 + (i % 6) * 6, z: -134.5, yaw: 0 };
+    if (phase === 'pt') return ptStart(S, i);
     return { x: S.x0 + 4 + (i % 7) * 10, z: S.z0 + 4 + (i % 3) * 5, yaw: 0 };
   }
   const S = NAVAL.sq;
@@ -318,7 +321,28 @@ function campusSpots(acad, phase, i) {
   if (phase === 'lecture') return { x: NAVAL.hall.x0 + 4 + (i % 10) * 6, z: NAVAL.hall.z1 + 8, yaw: 0 };
   if (phase === 'mess') return { x: NAVAL.commodore.x1 + 2, z: -146 + (i % 8) * 5, yaw: -Math.PI / 2 };
   if (phase === 'chapel') return { x: NAVAL.gx - 8 + (i % 6) * 3, z: NAVAL.hall.z1 + 7, yaw: 0 };
+  if (phase === 'pt') return ptStart(S, i);
   return { x: S.x0 + 4 + (i % 7) * 8, z: S.z0 + 4 + (i % 3) * 5, yaw: 0 };
+}
+// physical training: laps of the square three metres in from its edge, in a column of twos, at a steady run
+const PT_V = 3.0, PT_GAP = 1.7;
+function ptLoop(S) {
+  const x0 = S.x0 + 3, x1 = S.x1 - 3, z0 = S.z0 + 3, z1 = S.z1 - 3, w = x1 - x0, d = z1 - z0, L = 2 * (w + d);
+  return { L, at: (s) => { s = ((s % L) + L) % L;
+    if (s < w) return { x: x0 + s, z: z0, tx: 1, tz: 0 }; s -= w;
+    if (s < d) return { x: x1, z: z0 + s, tx: 0, tz: 1 }; s -= d;
+    if (s < w) return { x: x1 - s, z: z1, tx: -1, tz: 0 }; s -= w;
+    return { x: x0, z: z1 - s, tx: 0, tz: -1 }; } };
+}
+function ptStart(S, i) { const P = ptLoop(S).at(-Math.floor(i / 2) * PT_GAP); return { x: P.x - P.tz * (i % 2) * 0.9, z: P.z + P.tx * (i % 2) * 0.9, yaw: Math.atan2(P.tx, P.tz) }; }
+function ptRun(S, i) {
+  const loop = ptLoop(S);
+  return (n, dt) => {
+    n._ptS = (n._ptS ?? -Math.floor(i / 2) * PT_GAP) + PT_V * Math.min(dt, 0.1);
+    const P = loop.at(n._ptS), lane = (i % 2) * 0.9;
+    n.pos.x = P.x - P.tz * lane; n.pos.z = P.z + P.tx * lane;
+    n.yaw = Math.atan2(P.tx, P.tz); n.vel.set(P.tx * PT_V, 0, P.tz * PT_V);
+  };
 }
 function formation(acad, i) {
   const rank = Math.floor(i / 6), file = i % 6;
@@ -340,11 +364,16 @@ function spawnLive(G, acad, phase) {
     if (phase === 'liberty') { const t = TOWN[(i * 3 + (acad === 'naval' ? 1 : 0)) % TOWN.length]; p = { x: t[0] + ((i % 3) - 1) * 1.1, z: t[1] + (Math.floor(i / 8) - 1) * 0.9, yaw: Math.PI }; }
     else if (phase === 'colours' || phase === 'parade') p = formation(acad, i);
     else p = campusSpots(acad, phase, i);
-    const look = uniformLook(acad, st.seed, st.fem, { cap: true });
+    // the order of dress of the hour (dressorder.js): greatcoats for a parade in the wet, where they are issued
+    const wet = (G.sky?.w?.rain || 0) > 0.2, coats = acad === 'naval' || !!G.career.s.college?.coats;
+    const order = DO.orderFor(phase, { wet, coats });
+    const look = DO.cadetLook(acad, st.seed, st.fem, order, { day: G.career.s.day, cap: phase !== 'lecture' && phase !== 'mess' });
     let n;
     try { n = G.cast.spawn({ id: 'acadsvc:' + st.id, name: st.name, title: (acad === 'naval' ? 'Midshipman, Naval Academy' : 'Cadet, Military College') + ', year ' + st.year, role: 'public', seed: st.seed, look, party: 'IND', x: p.x, y: phase === 'liberty' ? 0.15 : 0.05, z: p.z, tie: 0x1a1a1a }); } catch (e) { console.warn('acad spawn', e); return; }
     n.acadService = st.id; n.call = (acad === 'naval' ? 'Midshipman ' : 'Cadet ') + st.name.split(' ').slice(-1)[0];
     n.doing = scheduleAt(G).label; n.script = { type: 'spot', key: 'acadsvc:' + st.id + ':' + phase, x: p.x, y: n.pos.y, z: p.z, yaw: p.yaw }; n.placeAt(n.script);
+    n.dressOrder = order;
+    if (phase === 'pt') { n.state = 'drill'; n.drill = ptRun(acad === 'college' ? COLLEGE.sq : NAVAL.sq, i); n.noTalk = true; }
     LIVE[acad].push(n);
   });
 }
@@ -373,7 +402,7 @@ function dress(G, n, ceremonial) {
   if (n._svcDress?.key === key) return;
   undress(n);
   const objs = [];
-  if (st.ribbons.length) { const bar = ribbonBar(st.ribbons.map((r) => r.id)); bar.position.set(0.055, 0.13, 0.135); rig.bones.chest.add(bar); objs.push(bar); }
+  if (st.ribbons.length && n.dressOrder !== 'drill' && n.dressOrder !== 'pt') { const bar = ribbonBar(st.ribbons.map((r) => r.id)); bar.position.set(0.055, 0.13, 0.135); rig.bones.chest.add(bar); objs.push(bar); }
   if (ceremonial) {
     const c = cutlass(); c.position.set(0.0, -0.06, 0.03); c.rotation.x = 0.1; rig.bones.handR.add(c); objs.push(c);
     const sc = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.7, 0.02), mat(0x141414)); sc.position.set(-0.2, -0.3, -0.02); sc.rotation.z = -0.25; rig.bones.hips.add(sc); objs.push(sc);
@@ -484,6 +513,7 @@ function tick(G, dt) {
   for (const a of ['college', 'naval']) for (const n of LIVE[a]) {
     if (n.cscript === undefined) n.cscript = n.script;
     if (n.script !== n.cscript && n.state === 'gone') { n.script = n.cscript; n.placeAt(n.cscript); }
+    if (n.drill && n.state !== 'drill' && n.state !== 'gone' && !n.talking) { n.state = 'drill'; n.path = null; }   // PT: back to the run
     dress(G, n, sch.ceremonial);
   }
   try { applySovDress(G); } catch (e) { /* */ }

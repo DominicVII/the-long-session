@@ -17,6 +17,7 @@ export function uniformLook(acad, seed, fem, o = {}) {
   const U = UNIFORMS[acad], L = randomLook(seed, { fem }), r = rng('uni:' + seed);
   L[1] = o.coat ? U.greatcoat : o.white && U.white ? U.white : U.coat; L[2] = U.shirt; L[10] = 0; L[8] = r() < (o.age ? 0.25 : 0.06) ? 1 : 0;
   L[18] = o.age ?? 0.05 + r() * 0.1;
+  if (L[18] < 0.3 && (L[3] === 0x6e6e6e || L[3] === 0xa8a8a8)) L[3] = [0x1a1410, 0x3a2a20, 0x5b3d26, 0x8a6a45][Math.floor(r() * 4)];   // no grey heads among the young
   L[4] = fem ? 1.6 + r() * 0.14 : 1.7 + r() * 0.16; L[5] = 0.92 + r() * 0.12;
   if (fem) { L[19] = 2; L[7] = 2; } else { L[11] = 1; L[7] = o.age ? (r() < 0.5 ? 0 : 6) : (r() < 0.8 ? 0 : 5); }
   L[22] = o.cap ? 1 : 0; L[23] = o.officer ? U.rank : U.facing;

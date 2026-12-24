@@ -27,6 +27,7 @@ import { V3, headOf, faceTo, paintChalk, runLesson, stopLesson, lessonOn } from 
 import * as TM from './terms.js';
 import * as AL from './alma.js';
 import * as RB from './ribbons.js';
+import * as DO from './dressorder.js';
 import { ensureWorldCitizens } from './stadiumlife.js';
 import { militaryOf } from './military.js';
 import { sew } from '../world/commandpost.js';
@@ -34,7 +35,7 @@ import { pickCitizens, cadetFields } from './paradeplan.js';
 import { fitLook } from '../actors/rig.js';
 import { UNIFORMS, uniformLook as acadLook, navalOf, classicTeams, seriesLine, rivalryBeat, endowMidshipman, BURSARY } from './academies.js';
 import { REALMS } from './state.js';
-import { ceremonialNow } from './academyservice.js';
+import { ceremonialNow, scheduleAt } from './academyservice.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 const { tie: TIE } = UNIFORMS.college;
@@ -248,20 +249,24 @@ const NUMW = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Ei
 const svcOf = (key) => (key === 'nav' ? 'air' : 'army');
 function staffDress(T, key, o = {}) {
   const svc = svcOf(key), rank = STAFF_RANK[T.rank] ?? 0, rack = RB.serviceRack(svc, T.seed, { rank, kind: rank ? 'officer' : 'nco', instructor: true });
+  // o.order (dressorder.js): the Commandant and the drill sergeant take the parade in full dress, the square's drill in drill order
+  if (o.order && o.order !== 'service' && svc === 'army') return { look: DO.staffLook('college', T.seed, T.fem, o.coat ? 'coat' : o.order, { rank, age: o.age, cap: o.cap }), rack, svc, tie: TIE };
   return { look: RB.dress(uniformLook(T.seed, T.fem, o), svc, o.coat ? [] : rack, { rank }), rack, svc, tie: svc === 'air' ? RB.SERVICES.air.tie : TIE };
 }
-const cadetDress = (G, seed, fem, o = {}) => RB.dress(uniformLook(seed, fem, o), 'army', o.coat ? [] : RB.cadetRack(G.career.s.day, seed));
+// a cadet in the order of dress of the hour (o.order: full, service, drill, pt; o.coat a greatcoat over service dress)
+const cadetDress = (G, seed, fem, o = {}) => DO.cadetLook('college', seed, fem, o.coat ? 'coat' : o.order || 'service', { day: G.career.s.day, rack: RB.cadetRack(G.career.s.day, seed), cap: !!o.cap, age: o.age });
 // the cadets on guard and at drill are named young citizens of the world roster, their own faces in the College's cloth
 function rosterCadets(G, n, key) {
   ensureWorldCitizens(G);
   const exclude = new Set([G.seed?.you?.name, ...militaryOf(G).people.map((p) => p.n), ...(G.cast?.list || []).map((q) => q.name)]);
   return pickCitizens(G.seed.npcs, n, { key, exclude, young: true });
 }
-function citizenCadet(G, c, coat = false) {
+// (in the order of dress of the hour, dressorder.js: o.order full, service, drill or pt; o.coat a greatcoat)
+function citizenCadet(G, c, o = {}) {
   const l = Array.isArray(c.look) ? c.look.slice() : randomLook(hashStr('cit:' + c.name) % 100000);
   fitLook(l, c.name);
   const seed = hashStr(c.name) % 100000;
-  return RB.dress(cadetFields(l, UNIFORMS.college, coat), 'army', coat ? [] : RB.cadetRack(G.career.s.day, seed));
+  return DO.cadetLook('college', seed, !!l[6], o.coat ? 'coat' : o.order || 'service', { base: cadetFields(l, UNIFORMS.college, !!o.coat), years: c.age, day: G.career.s.day, rack: RB.cadetRack(G.career.s.day, seed), cap: o.cap ?? true });
 }
 const surnameOf = (nm) => String(nm).trim().split(/\s+/).slice(-1)[0];
 const callYou = (G) => G.address || 'sir';
@@ -313,7 +318,7 @@ function spawnOutside(G) {
   INFO.sentries.forEach((st, i) => {
     const c = guards[i]; if (!c) return;
     const seed = hashStr(c.name) % 100000;
-    const n = G.cast.spawn({ id: 'college:sentry' + i, name: c.name, title: 'On guard at the gate of the Military College', role: 'public', seed, look: citizenCadet(G, c), party: 'IND', x: st.x, y: 0, z: st.z, tie: TIE });
+    const n = G.cast.spawn({ id: 'college:sentry' + i, name: c.name, title: 'On guard at the gate of the Military College', role: 'public', seed, look: citizenCadet(G, c, { cap: true, order: 'full', coat: !!(collegeOf(G).coats && wetNow(G)) }), party: 'IND', x: st.x, y: 0, z: st.z, tie: TIE });
     n.college = 'sentry'; n.dressLock = 1; n.rackSeed = seed; n.call = 'Cadet ' + surnameOf(c.name); n.doing = 'on guard'; n.script = { type: 'spot', key: 'college:sentry' + i, x: st.x, y: 0, z: st.z, yaw: st.yaw }; n.placeAt(n.script);
     OUT.people.push(n); OUT.sentries.push(n);
   });
@@ -328,19 +333,23 @@ function despawnOutside(G) {
 const wetNow = (G) => (G.sky?.w?.rain || 0) > 0.2;
 function syncHours(G) {
   const hrs = hoursNow(G), c = collegeOf(G), wet = wetNow(G), coats = !!(c.coats && wet);
-  const ceremonial = ceremonialNow(G);   // the squad marches only at morning colours and the evening parade
-  const key = `${hrs.drill && ceremonial}:${coats}`;
+  // the squad is on the square at morning colours and the evening parade, in full dress, and at the afternoon's drill,
+  // in drill order (dressorder.js); greatcoats over service dress in the wet, once the College has them
+  let phase = 'quarters'; try { phase = scheduleAt(G).k; } catch (e) { /* */ }
+  const ceremonial = ceremonialNow(G) || (phase === 'drill' && hrs.drill);
+  const order = coats ? 'coat' : DO.orderFor(phase);
+  const key = `${ceremonial}:${order}`;
   if (key === OUT.key) return;
   OUT.key = key;
   // a change of dress (greatcoats on in the wet, off again in the dry) keeps the squad where it is, in step
   const prev = OUT.squad;
   for (const n of prev ? [...prev.cadets, prev.sgt] : []) { try { G.cast.remove(n); } catch (e) { /* */ } }
   OUT.squad = null;
-  if (!hrs.drill || !ceremonial) { if (OUT.cmdt) { try { G.cast.remove(OUT.cmdt); } catch (e) { /* */ } } OUT.cmdt = null; return; }
+  if (!ceremonial) { if (OUT.cmdt) { try { G.cast.remove(OUT.cmdt); } catch (e) { /* */ } } OUT.cmdt = null; return; }
   // the Commandant on the steps of the Hall
   if (!OUT.cmdt) {
     const S = staff('cmdt'), b = INFO.base;
-    const cm = G.cast.spawn({ id: 'college:cmdt', name: S.full, title: 'Commandant of the Military College', role: 'public', seed: S.seed, look: staffDress(S, 'cmdt', { cap: true, officer: true, age: 0.62 }).look, party: 'IND', x: b.x + 3.4, y: b.y, z: b.z + 0.2, tie: TIE });
+    const cm = G.cast.spawn({ id: 'college:cmdt', name: S.full, title: 'Commandant of the Military College', role: 'public', seed: S.seed, look: staffDress(S, 'cmdt', { cap: true, officer: true, age: 0.62, order: order === 'full' ? 'full' : 'service', coat: coats }).look, party: 'IND', x: b.x + 3.4, y: b.y, z: b.z + 0.2, tie: TIE });
     cm.college = 'commandant'; cm.call = S.call; cm.script = { type: 'spot', key: 'college:cmdt', x: b.x + 3.4, y: b.y, z: b.z + 0.2, yaw: 0 }; cm.placeAt(cm.script); cm.onAir = { look: null, talk: 0 };
     OUT.cmdt = cm;
   }
@@ -349,13 +358,13 @@ function syncHours(G) {
   const cadets = [], squad = rosterCadets(G, 18, 'college:squad');
   for (let k = 0; k < squad.length; k++) {
     const c = squad[k], seed = hashStr(c.name) % 100000;
-    const n = G.cast.spawn({ id: 'college:sq' + k, name: c.name, title: 'A cadet of the Military College', role: 'public', seed, look: citizenCadet(G, c, coats), party: 'IND', x: K.sq.x0 + 10, y: 0.04, z: K.sq.z0 + 6, tie: TIE });
+    const n = G.cast.spawn({ id: 'college:sq' + k, name: c.name, title: 'A cadet of the Military College', role: 'public', seed, look: citizenCadet(G, c, { coat: coats, order }), party: 'IND', x: K.sq.x0 + 10, y: 0.04, z: K.sq.z0 + 6, tie: TIE });
     n.college = 'squad'; n.dressLock = 1; n.noTalk = true; n.doing = 'at drill'; n.script = { type: 'spot', key: 'college:sq' + k, x: n.pos.x, y: 0.04, z: n.pos.z }; n.placeAt(n.script);
     n.state = 'drill'; n.slot = { rank: Math.floor(k / 3), file: (k % 3) - 1 }; n.drill = (m, dt) => placeCadet(m, dt); n.onAir = { look: null, talk: 0 };
     cadets.push(n);
   }
   const R = staff('rsm');
-  const sg = G.cast.spawn({ id: 'college:sgt', name: R.full, title: 'Drill sergeant, the Military College', role: 'public', seed: R.seed, look: staffDress(R, 'rsm', { cap: true, age: 0.42, coat: coats }).look, party: 'IND', x: K.sq.x0 + 8, y: 0.04, z: K.sq.z0 + 4, tie: TIE });
+  const sg = G.cast.spawn({ id: 'college:sgt', name: R.full, title: 'Drill sergeant, the Military College', role: 'public', seed: R.seed, look: staffDress(R, 'rsm', { cap: true, age: 0.42, coat: coats, order }).look, party: 'IND', x: K.sq.x0 + 8, y: 0.04, z: K.sq.z0 + 4, tie: TIE });
   sg.college = 'sergeant'; sg.dressLock = 1; sg.noTalk = true; sg.call = R.call; sg.doing = 'drilling a squad'; sg.script = { type: 'spot', key: 'college:sgt', x: sg.pos.x, y: 0.04, z: sg.pos.z }; sg.placeAt(sg.script);
   sg.state = 'drill'; sg.slot = { sgt: true }; sg.drill = (m, dt) => placeCadet(m, dt); sg.onAir = { look: null, talk: 0 };
   const Q = OUT.squad = { cadets, sgt: sg, s: 0, v: 0, want: 1.45, phase: 'march', t: 0, step: 0, lap: 0, eyes: null, eyesOn: null, review: null, coats };

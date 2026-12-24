@@ -11,6 +11,7 @@
 // Deterministic: every position comes from the drill clock, no Math.random.
 import * as THREE from 'three';
 import { uniformLook } from './academies.js';
+import { cadetLook } from './dressorder.js';
 import { NAVAL } from '../world/navalcampus.js';
 
 const D = { on: false, people: [], squad: null, pt: [], yards: [], seats: false, phase: '', t: 0, last: 0 };
@@ -33,10 +34,13 @@ function citizens(G, n, salt) {
   return out;
 }
 const surname = (nm) => String(nm || '').trim().split(/\s+/).slice(-1)[0] || 'Midshipman';
+// o.order (dressorder.js): the midshipmen drill in their working blues and run PT in PT kit; the drill officer is in
+// service dress
 function dressAs(c, seed, o = {}) {
   const fem = Array.isArray(c?.look) ? (c.look[19] === 2 || c.look[7] === 2) : false;
-  const L = uniformLook('naval', seed, fem, { cap: true, ...o });
-  if (Array.isArray(c?.look)) { const S = c.look.slice(); for (const k of [1, 2, 4, 5, 8, 10, 18, 22, 23]) if (L[k] !== undefined) S[k] = L[k]; S[18] = Math.min(S[18] ?? 0.2, 0.22); return S; }
+  const L = o.order ? cadetLook('naval', seed, fem, o.order, { day: o.day }) : uniformLook('naval', seed, fem, { cap: true, ...o });
+  const keys = [1, 2, 4, 5, 8, 10, 18, 22, 23, ...(o.order ? [20, 24, 29, 30, 32, 33, 35] : [])];
+  if (Array.isArray(c?.look)) { const S = c.look.slice(); for (const k of keys) if (L[k] !== undefined) S[k] = L[k]; S[18] = Math.min(S[18] ?? 0.2, 0.22); return S; }
   return L;
 }
 function spawn(G, c, id, title, x, z, o = {}) {
@@ -118,7 +122,7 @@ function build(G) {
   // the marching division: 6 ranks of 3
   const cadets = [];
   for (let k = 0; k < 18; k++) {
-    const n = spawn(G, next(), 'navaldrill:sq' + k, 'A midshipman of the Naval Academy, at drill on the parade square', SQ.x0 + 10, SQ.z0 + 6);
+    const n = spawn(G, next(), 'navaldrill:sq' + k, 'A midshipman of the Naval Academy, at drill on the parade square', SQ.x0 + 10, SQ.z0 + 6, { order: 'drill', day: G.career?.s?.day });
     n.slot = { rank: Math.floor(k / 3), file: (k % 3) - 1 }; n.doing = 'drilling on the Naval Academy parade square';
     cadets.push(n);
   }
@@ -128,7 +132,7 @@ function build(G) {
   for (const n of [...cadets, off]) n.drill = (m, dt) => placeDivision(m, dt);
   // PT laps
   for (let k = 0; k < 8; k++) {
-    const n = spawn(G, next(), 'navaldrill:pt' + k, 'A midshipman of the Naval Academy, at PT on the parade square', SQ.x0 + 3, SQ.z1 - 3);
+    const n = spawn(G, next(), 'navaldrill:pt' + k, 'A midshipman of the Naval Academy, at PT on the parade square', SQ.x0 + 3, SQ.z1 - 3, { order: 'pt', day: G.career?.s?.day });
     n.slot = { pt: k }; n.doing = 'running PT laps round the Naval Academy parade square'; n.drill = (m, dt) => placePT(m, dt); D.pt.push(n);
   }
   // seamanship yard and range squads, formed in ranks facing south toward the square
@@ -139,7 +143,7 @@ function build(G) {
   for (const y of yards) {
     y.men = [];
     for (let k = 0; k < y.n; k++) {
-      const n = spawn(G, next(), 'navaldrill:' + y.key + k, 'A midshipman of the Naval Academy, ' + y.doing, y.x, y.z);
+      const n = spawn(G, next(), 'navaldrill:' + y.key + k, 'A midshipman of the Naval Academy, ' + y.doing, y.x, y.z, { order: 'drill', day: G.career?.s?.day });
       n.slot = { yard: y, rank: Math.floor(k / 3), file: (k % 3) - 1 }; n.doing = y.doing; n.drill = (m, dt) => placeYard(m, dt); y.men.push(n);
     }
     D.yards.push(y);
