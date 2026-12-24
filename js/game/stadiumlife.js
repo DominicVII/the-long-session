@@ -190,10 +190,48 @@ function ensureStadiumAds() {
         courtSouth: { label: 'South Court Apron', holder: AD_BIDDERS[2].name, tag: AD_BIDDERS[2].tag, bg: AD_BIDDERS[2].bg, fg: AD_BIDDERS[2].fg, bid: 28000, log: ['Hudson Valley Trust took South Apron at $28,000'] },
       },
       lastAuctionAt: 0,
+      lastRotateAt: 0,
+      rotateIdx: 0,
       revenue: 101000,
+      fullGameSponsors: [
+        { holder: AD_BIDDERS[0].name, tag: AD_BIDDERS[0].tag, bg: AD_BIDDERS[0].bg, fg: AD_BIDDERS[0].fg, bid: 45000, fullGame: true },
+        { holder: AD_BIDDERS[1].name, tag: AD_BIDDERS[1].tag, bg: AD_BIDDERS[1].bg, fg: AD_BIDDERS[1].fg, bid: 28000, fullGame: true },
+        { holder: AD_BIDDERS[2].name, tag: AD_BIDDERS[2].tag, bg: AD_BIDDERS[2].bg, fg: AD_BIDDERS[2].fg, bid: 28000, fullGame: true },
+      ],
     };
   }
+  if (!Array.isArray(G0.world.stadiumAds.fullGameSponsors)) {
+    G0.world.stadiumAds.fullGameSponsors = Object.values(G0.world.stadiumAds.slots || {}).map(x => ({
+      holder: x.holder, tag: x.tag, bg: x.bg, fg: x.fg, bid: x.bid, fullGame: true
+    }));
+  }
   return G0.world.stadiumAds;
+}
+
+function creditFranchiseAds(amount, sponsorName) {
+  if (!G0 || !amount) return;
+  G0.world ||= {};
+  G0.world.teamValuations ||= {};
+  const live = G0?.broadcast?.onAir?.()?.live?.[0];
+  const teams = [live?.a, live?.b].filter(Boolean);
+  const fallbacks = G0?.league?.teams?.slice?.(0, 2) || [];
+  const active = teams.length ? teams : fallbacks;
+  const share = Math.round(amount / Math.max(1, active.length));
+  for (const tm of active) {
+    const id = tm.id || tm.name || 'club';
+    const base = G0.world.teamValuations[id] ?? tm.value ?? 1850000;
+    const equityLift = Math.round(share * 2.5);
+    G0.world.teamValuations[id] = base + equityLift;
+    tm.value = G0.world.teamValuations[id];
+    tm.adRevenue = (tm.adRevenue || 0) + share;
+    // Direct revenue share to franchise owner (player or NPC owner)
+    const isPlayerOwned = tm.owner === 'you' || tm.ownedByPlayer || (G0.world.ownedTeams && G0.world.ownedTeams[id]);
+    if (isPlayerOwned && G0.you && typeof G0.you.purse === 'number') {
+      G0.you.purse += share;
+    } else if (tm.ownerPurse !== undefined) {
+      tm.ownerPurse += share;
+    }
+  }
 }
 
 function drawStatsBoard(G, live) {
@@ -252,8 +290,11 @@ function drawStadiumAds() {
   const ads = ensureStadiumAds();
   const spots = ST?.adSpots;
   if (!ads || !spots) return;
+  const pool = (ads.fullGameSponsors && ads.fullGameSponsors.length) ? ads.fullGameSponsors : Object.values(ads.slots);
+  const ri = ads.rotateIdx || 0;
+  const pick = (offset, fallback) => pool.length ? pool[(ri + offset) % pool.length] : fallback;
   if (spots.net) {
-    const { x, c, t } = spots.net, W = c.width, H = c.height, s = ads.slots.net;
+    const { x, c, t } = spots.net, W = c.width, H = c.height, s = pick(0, ads.slots.net);
     x.clearRect(0, 0, W, H);
     x.fillStyle = 'rgba(20,24,28,0.48)'; x.fillRect(0, 0, W, H);
     x.strokeStyle = 'rgba(235,232,222,0.28)'; x.lineWidth = 1;
@@ -266,32 +307,48 @@ function drawStadiumAds() {
     x.font = '600 18px system-ui, sans-serif'; x.fillText(s.tag + '  ·  $' + (s.bid || 0).toLocaleString(), W / 2, H / 2 + 24);
     t.needsUpdate = true;
   }
-  for (const key of ['courtNorth', 'courtSouth']) {
-    const sp = spots[key], s = ads.slots[key]; if (!sp || !s) continue;
+  ['courtNorth', 'courtSouth'].forEach((key, ki) => {
+    const sp = spots[key], s = pick(ki + 1, ads.slots[key]); if (!sp || !s) return;
     const { x, c, t } = sp, W = c.width, H = c.height;
     x.fillStyle = s.bg; x.fillRect(0, 0, W, H);
     x.strokeStyle = s.fg; x.lineWidth = 6; x.strokeRect(6, 6, W - 12, H - 12);
     x.fillStyle = s.fg; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.font = 'bold 54px Georgia, serif'; x.fillText(s.holder, W / 2, H / 2 - 18);
-    x.font = '600 24px system-ui, sans-serif'; x.fillText(s.tag + '  ·  SPONSOR BID $' + (s.bid || 0).toLocaleString(), W / 2, H / 2 + 34);
+    x.font = '600 24px system-ui, sans-serif'; x.fillText(s.tag + '  ·  FULL-GAME PARTNER · $' + (s.bid || 0).toLocaleString(), W / 2, H / 2 + 34);
     t.needsUpdate = true;
-  }
+  });
 }
 function tickStadiumAdAuction(now) {
   const ads = ensureStadiumAds(); if (!ads) return;
+  // Continuously circle all full-game purchased ads across the Center Net & Court Aprons every 6 seconds
+  if (now - (ads.lastRotateAt || 0) >= 6) {
+    ads.lastRotateAt = now;
+    if (ads.fullGameSponsors?.length > 1) {
+      ads.rotateIdx = ((ads.rotateIdx || 0) + 1) % ads.fullGameSponsors.length;
+      drawStadiumAds();
+    }
+  }
+  // Never overwrite locked full-game ads during live play
+  if (G0?.broadcast?.onAir?.()?.live?.length) return;
   if (now - (ads.lastAuctionAt || 0) < 42) return;
   ads.lastAuctionAt = now;
   const keys = ['net', 'courtNorth', 'courtSouth'];
   const k = keys[Math.floor(Math.random() * keys.length)];
   const slot = ads.slots[k];
+  if (slot.fullGameLocked) return;
   const rival = AD_BIDDERS[Math.floor(Math.random() * AD_BIDDERS.length)];
   if (rival.name === slot.holder) return;
   const raise = 2500 + Math.floor(Math.random() * 6) * 1500;
   slot.bid = Math.min(250000, (slot.bid || 25000) + raise);
   slot.holder = rival.name; slot.tag = rival.tag; slot.bg = rival.bg; slot.fg = rival.fg;
   slot.log = (slot.log || []).slice(-5);
-  slot.log.push(rival.name + ' outbid for ' + slot.label + ' ($' + slot.bid.toLocaleString() + ')');
+  slot.log.push(rival.name + ' bought full-game ad rotation ($' + slot.bid.toLocaleString() + ')');
   ads.revenue = (ads.revenue || 0) + raise;
+  if (!ads.fullGameSponsors.some(x => x.holder === rival.name)) {
+    ads.fullGameSponsors.push({ holder: rival.name, tag: rival.tag, bg: rival.bg, fg: rival.fg, bid: slot.bid, fullGame: true });
+    if (ads.fullGameSponsors.length > 8) ads.fullGameSponsors.shift();
+  }
+  creditFranchiseAds(raise, rival.name);
   drawStadiumAds(); drawStatsBoard(G0, G0?.broadcast?.onAir?.()?.live?.[0]);
 }
 function openAdAuctionModal() {
@@ -314,16 +371,23 @@ function openAdAuctionModal() {
       </div>`;
     }).join('');
     m.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div style="font:700 15px Georgia,serif;color:#f4c65d">Court & Center-Net Ad Rights</div><button id="stadadclose" style="background:transparent;color:#ccc;border:1px solid rgba(255,255,255,.25);border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></div>
-      <div style="font-size:12px;opacity:.85;margin-bottom:6px">Businesses & benefactors compete live for the Center Net and Court Apron ads. Stadium ad revenue: <b>$${(ads.revenue || 0).toLocaleString()}</b></div>${rows}`;
+      <div style="font-size:12px;opacity:.85;margin-bottom:6px">Every ad buyout covers the <b>entire game</b> and continuously cycles across the Center Net & Court Aprons, directly lifting <b>franchise values & owner revenue</b>. Total stadium ad revenue: <b>$${(ads.revenue || 0).toLocaleString()}</b> · Active rotation: <b>${(ads.fullGameSponsors || []).length} sponsors</b></div>
+      <div style="font-size:11px;color:#86efac;margin-bottom:8px">${(G0?.league?.teams || []).slice(0, 4).map(tm => `${tm.name}: <b>$${((G0.world?.teamValuations?.[tm.id || tm.name] ?? tm.value ?? 1850000)).toLocaleString()}</b>`).join(' · ')}</div>${rows}`;
     m.querySelector('#stadadclose').onclick = () => m.remove();
     m.querySelectorAll('[data-bid]').forEach((b) => {
       b.onclick = () => {
         const k = b.dataset.bid, s = ads.slots[k], next = (s.bid || 25000) + 5000;
-        s.bid = next; s.holder = youName; s.tag = 'OFFICIAL STADIUM PARTNER'; s.bg = '#b85012'; s.fg = '#fff7e6';
-        s.log = (s.log || []).slice(-5); s.log.push(youName + ' won ' + s.label + ' at $' + next.toLocaleString());
-        ads.revenue = (ads.revenue || 0) + 5000;
+        s.bid = next; s.holder = youName; s.tag = 'FULL-GAME STADIUM PARTNER'; s.bg = '#b85012'; s.fg = '#fff7e6';
+        s.fullGameLocked = true;
+        s.log = (s.log || []).slice(-5); s.log.push(youName + ' bought full-game rotation on ' + s.label + ' ($' + next.toLocaleString() + ')');
+        ads.revenue = (ads.revenue || 0) + next;
+        const existing = ads.fullGameSponsors.find(x => x.holder === youName);
+        if (existing) { existing.bid = next; existing.fullGame = true; }
+        else { ads.fullGameSponsors.unshift({ holder: youName, tag: 'FULL-GAME STADIUM PARTNER', bg: '#b85012', fg: '#fff7e6', bid: next, fullGame: true }); }
+        ads.rotateIdx = 0;
+        creditFranchiseAds(next, youName);
         drawStadiumAds(); drawStatsBoard(G0, G0?.broadcast?.onAir?.()?.live?.[0]); render();
-        G0?.note?.(youName + ' claimed ' + s.label + ' ad rights for $' + next.toLocaleString() + '.');
+        G0?.note?.(youName + ' locked full-game ad rotation ($' + next.toLocaleString() + ') — franchise value & owner revenue increased.');
       };
     });
   };
