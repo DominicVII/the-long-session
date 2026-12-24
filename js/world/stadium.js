@@ -222,9 +222,9 @@ export function buildStadium(G) {
   const CLUB = 4.8;
   const aisleAt = (p) => (p[0] > mx0 && Math.abs(p[1] - gm) < 1.9) || Math.abs(p[0] - mx0) < 1.2;
   add(strip(ring(0.9), 0, CLUB, 0, 8.4, true), stoneDark, false);
-  add(annulus(ring(6.6), ring(0.9), CLUB), new THREE.MeshStandardMaterial({ color: 0x6e675c, roughness: 0.9, side: THREE.DoubleSide }), false);
-  add(strip(ring(6.6), 0, 2.9, 0, CLUB, false), orange, false);
-  add(strip(ring(6.6), -0.03, CLUB - 0.18, -0.03, CLUB, false), gold, false);
+  add(annulus(ring(5.0), ring(0.9), CLUB), new THREE.MeshStandardMaterial({ color: 0x6e675c, roughness: 0.9, side: THREE.DoubleSide }), false);
+  add(strip(ring(5.0), 0, 3.95, 0, CLUB, false), orange, false);
+  add(strip(ring(5.0), -0.03, CLUB - 0.18, -0.03, CLUB, false), gold, false);
   {
     const sm = ring(1.7, 3.4);
     const glass = new THREE.MeshStandardMaterial({ color: 0x2a2218, emissive: 0xffb464, emissiveIntensity: 0.6, roughness: 0.12, metalness: 0.6 });
@@ -363,7 +363,7 @@ export function buildStadium(G) {
     box(mx0 - 5.1, py2 - 3.0, pz - 0.3, mx0 + 5.1, py2 + 3.0, pz + 0.3, dark);
     box(mx0 - 5.2, py2 + 3.0, pz - 0.36, mx0 + 5.2, py2 + 3.22, pz + 0.36, gold);
   }
-  for (const [ins, y] of [[6.6, 3.1], [IN0 + RUN, UP0 - RISE - 0.85]]) {
+  for (const [ins, y] of [[5.0, 4.35], [IN0 + RUN, UP0 - RISE - 0.85]]) {
     const rr = ring(ins), rb = mkScreen(4096, 160); ribbons.push(rb);
     rb.t.wrapS = THREE.RepeatWrapping; rb.t.repeat.x = Math.max(2, Math.round(rr.total / 26));
     add(strip(rr, -0.06, y - 0.42, -0.06, y + 0.42, true, 1), new THREE.MeshBasicMaterial({ map: rb.t, toneMapped: false }), false);
@@ -392,8 +392,8 @@ export function buildStadium(G) {
       box(bx - 2.1, 0.6, bz - 0.27, bx + 2.1, 0.72, bz + 0.27, benchM);
       box(bx - 2.1, 0.72, bz + sz * 0.24, bx + 2.1, 1.3, bz + sz * 0.32, benchM);
       for (const dx of [-1.9, 1.9]) box(bx + dx - 0.05, 0.21, bz - 0.25, bx + dx + 0.05, 0.6, bz + 0.25, steel);
-      box(bx - 2.3, 2.2, bz - 0.75, bx + 2.3, 2.28, bz + 0.75, orange);
-      for (const dx of [-2.2, 2.2]) box(bx + dx - 0.04, 0.21, bz + sz * 0.7 - 0.04, bx + dx + 0.04, 2.2, bz + sz * 0.7 + 0.04, steel);
+      box(bx - 2.3, 2.85, bz - 0.75, bx + 2.3, 2.93, bz + 0.75, orange);
+      for (const dx of [-2.2, 2.2]) box(bx + dx - 0.04, 0.21, bz + sz * 0.7 - 0.04, bx + dx + 0.04, 2.85, bz + sz * 0.7 + 0.04, steel);
     }
     box(cx - 3, 0.93, cz - 7.45, cx + 3, 1.03, cz - 6.55, new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.5 }));
     box(cx - 3, 0.22, cz - 7.45, cx + 3, 0.94, cz - 7.39, navy);

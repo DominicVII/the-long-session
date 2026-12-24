@@ -44,7 +44,7 @@ function buildCrowd() {
   const skins = [0xecc9b0, 0xe2b694, 0xd29c74, 0xbb845c, 0x9c6644, 0x7a4d32, 0x583624, 0xe8c0a2], hairs = [0x1a1410, 0x3a2a20, 0x5b3d26, 0x8a6a45, 0x6e6e6e, 0xa8a8a8, 0x2b1d14, 0xb9925e];
   const c = new THREE.Color(); let i = 0;
   for (const s of seats) {
-    if (r() > 0.9) continue;
+    if (r() > 0.94) continue;
     const coat = coats[Math.floor(r() * coats.length)];
     CROWD.who.push({ i, s, coat, phase: r() * Math.PI * 2, scarf: r() < 0.3 });
     CROWD.body.setColorAt(i, c.set(coat)); CROWD.arms.setColorAt(i, c.set(coat));
@@ -165,6 +165,7 @@ function ui() {
   mk('Chant', () => spectator('chant'), 'Start a chant: the crowd takes it up');
   mk('Cheer', () => spectator('cheer'), 'Cheer: the crowd roars with you');
   mk('Clap', () => spectator('clap'), 'Clap: the stand applauds');
+  const benchBtn = document.createElement('button'); benchBtn.id = 'ownerbenchbtn'; benchBtn.type = 'button'; benchBtn.textContent = 'Team Bench (Owner)'; benchBtn.title = 'Sit court-side on the team bench looking straight onto the court'; Object.assign(benchBtn.style, { padding: '8px 12px', borderRadius: '9px', border: '1px solid rgba(212,175,55,.95)', background: 'rgba(212,175,55,.24)', color: '#fff3d2', font: '600 13px var(--sans,system-ui)', cursor: 'pointer', display: 'none' }); benchBtn.onclick = (e) => { e.stopPropagation(); const p = G0?.player; if (p?.seat?.ownerBench) G0?.takeGroundSeat?.(); else G0?.takeOwnerBench?.(); }; bar.append(benchBtn);
   document.body.append(bar);
 }
 const starName = () => { const L = G0?.career?.s?.league, k = L?.teams?.find((t) => t.st === 'Nieuw Oranje'); const p = k?.players?.find((q) => q.name === k.lineup) || k?.players?.[0]; return (p?.name || 'Kings').split(' ').pop(); };
@@ -191,8 +192,10 @@ function speakAloud() {
 function seatedBar() {
   ui(); if (!bar) return;
   const G = G0, p = G.player, S = G.city?.stadium; if (!S || !p?.body?.pos) { bar.style.display = 'none'; return; }
-  const inStands = p.seat?.ground || (Math.hypot(p.body.pos.x - S.cx, p.body.pos.z - S.cz) < 26 && p.body.pos.y > 0.6);
+  const inStands = p.seat?.ground || p.seat?.ownerBench || (Math.hypot(p.body.pos.x - S.cx, p.body.pos.z - S.cz) < 28 && p.body.pos.y > 0.15);
   const busy = document.getElementById('courton') || document.getElementById('pongtv') || document.getElementById('courtdesk');
+  const bb = document.getElementById('ownerbenchbtn');
+  if (bb) { const own = !!G.isClubOwner?.(); bb.style.display = own ? 'inline-block' : 'none'; bb.textContent = p.seat?.ownerBench ? 'North Stand' : 'Team Bench (Owner)'; }
   bar.style.display = inStands && !busy ? 'flex' : 'none';
 }
 
@@ -205,9 +208,7 @@ export function initStadiumLife(G) {
   CA = new CrowdAudio(G);
   G.stadiumLife = { react, spectator, crowdMode, crowdCount, drawScreens, exhibitionFigs, audio: () => CA };
   let last = 0, uiT = 0, scrT = 0, idle = true;
-  // the frame loop runs its tickers bare, so a fault here is caught here and said once, not left to stop the frame
-  let warned = false;
-  (G.tickers ||= []).push(() => { try {
+  (G.tickers ||= []).push(() => {
     const now = performance.now() / 1000, dt = Math.min(0.1, now - (last || now)); last = now;
     const p = G.player?.body?.pos, S = G.city?.stadium; if (!p || !S) return;
     const d = Math.hypot(p.x - S.cx, p.z - S.cz);
@@ -221,6 +222,6 @@ export function initStadiumLife(G) {
     if (CA) { if (!CA.on) CA.setOn(true); CA.setEnergy(CROWD.energy * (1 - Math.min(1, Math.max(0, d - 30) / 200)), CROWD.mode === 'hush'); }
     if (now - uiT > 0.4) { uiT = now; seatedBar(); }
     void dt;
-  } catch (e) { if (!warned) { warned = true; console.warn('stadium life', e); } } });
+  });
 }
 export const stadiumBuilt = () => !!ST;

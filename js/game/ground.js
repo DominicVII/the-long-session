@@ -8,7 +8,6 @@ import { rng, bus, clamp } from '../util.js';
 import { randomLook } from '../actors/rig.js';
 import * as PG from './pong.js';
 import { UNIFORMS, uniformLook } from './academies.js';
-import { dress as svcDress } from './ribbons.js';
 import { initStadiumLife, react as crowdReact, drawScreens } from './stadiumlife.js';
 import { makeAthlete } from './jerseys.js';
 
@@ -64,10 +63,10 @@ function build(G, S) {
   // the board above the south wall, facing the north stand: the sides, the score, the players, what is on
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 384; const cx = cv.getContext('2d');
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const bw = 9, bh = 3.375, bz = S.z1 - 0.34, by = 3.0 + 0.9 + bh / 2;
+  const bw = 10.4, bh = 3.9, bz = S.z1 - 7.8, by = 10.8;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); face.position.set(S.cx, by, bz - 0.14); face.rotation.y = Math.PI; grp.add(face);
   const frame = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.4, bh + 0.4, 0.24), M.iron); frame.position.set(S.cx, by, bz); grp.add(frame);
-  for (const sx of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.0, 0.28), M.iron); post.position.set(S.cx + sx * (bw / 2 - 1.2), 3.0 + 0.45, bz); grp.add(post); }
+  for (const sx of [-1, 1]) { const strut = new THREE.Mesh(new THREE.BoxGeometry(0.22, 6.2, 0.22), M.iron); strut.position.set(S.cx + sx * (bw / 2 - 1.4), by + bh / 2 + 3.1, bz); grp.add(strut); }
   // the floodlights: a lit face under each lamp head, and the beam down to the court on a dark night
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff3da, toneMapped: false, side: THREE.DoubleSide });
   const lamps = new THREE.Group(); grp.add(lamps);
@@ -100,22 +99,24 @@ function build(G, S) {
   const mine = [];
   for (const q of seats) if (q.st === 'N' && Math.abs(q.x - S.cx) < 6.3) { const st = { x: q.x, y: q.y, z: q.z, yaw: 0, foot: q.y - 0.46, room: null, kind: 'bench', id: null, taken: null, auto: true, ground: true, t: q.t }; mine.push(st); q.real = st; }
   (G.B.autoSeats ||= []).push(...mine);
-  const mySeat = mine.filter((q) => q.t === 1).sort((a, b) => Math.abs(a.x - S.cx) - Math.abs(b.x - S.cx))[0];
-  K = { grp, ball, trail, hist: [], pads, board: { cv, cx, tex }, lamps, glow, seats, body, head, hair, who: [], jump: new Map(), mine, mySeat, S };
+  const mySeat = mine.filter((q) => q.t === 0).sort((a, b) => Math.abs(a.x - S.cx) - Math.abs(b.x - S.cx))[0] || mine[0];
+  const ownerBench = { x: S.cx - 5.2, y: 0.74, z: S.cz - 6.55, yaw: 0, foot: 0.24, room: null, kind: 'bench', id: 'owner-bench', taken: null, auto: true, ground: true, ownerBench: true, label: "Team bench (Owner's seat)" };
+  (G.B.autoSeats ||= []).push(ownerBench);
+  K = { grp, ball, trail, hist: [], pads, board: { cv, cx, tex }, lamps, glow, seats, body, head, hair, who: [], jump: new Map(), mine, mySeat, ownerBench, S };
 }
 
 // ---- the crowd for one match: how full, who wears what, where the visitors sit
 function fillCrowd(gm) {
   const S = K.S, r = rng('gate:' + gm.M.key), home = gm.kings === 0 ? gm.A0 : gm.B0, away = gm.kings === 0 ? gm.B0 : gm.A0;
   const big = gm.classic ? 0.4 : gm.N.phase === 'final' ? 0.35 : gm.N.phase === 'semi' ? 0.22 : 0;
-  const f = clamp(0.5 + big + 0.18 * (1 - (gm.rank - 1) / Math.max(1, gm.teams - 1)) + (r() - 0.5) * 0.1, 0.35, 0.97);
+  const f = clamp(0.84 + big * 0.25 + 0.1 * (1 - (gm.rank - 1) / Math.max(1, gm.teams - 1)) + (r() - 0.5) * 0.06, 0.78, 0.98);
   const coats = [0x2a2d33, 0x3a3f47, 0x4a3b2e, 0x2e3a4a, 0x5a5e66, 0x6b5a48, 0x1d2330, 0x7a6a55, 0x8a8f96, 0x31402f];
   const skins = [0xecc9b0, 0xe2b694, 0xd29c74, 0xbb845c, 0x9c6644, 0x7a4d32, 0x583624, 0xe8c0a2], hairs = [0x1a1410, 0x3a2a20, 0x5b3d26, 0x8a6a45, 0x6e6e6e, 0xa8a8a8, 0x2b1d14, 0xb9925e];
   // at the Classic the two academies sit in their own stands in their own dress: olive with crimson caps, navy with gold
   const hc = new THREE.Color(gm.classic ? UNIFORMS.college.coat : hex(home.col)), ac = new THREE.Color(gm.classic ? UNIFORMS.naval.coat : hex(away.col)), c = new THREE.Color(), mx = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
   K.who = []; let i = 0;
   for (const s of K.seats) {
-    if (s.real) continue;   // the middle of the north stand is for real people
+    if (s.real && (s.real === K.mySeat || s.real.taken || (s.t === 0 && Math.abs(s.x - S.cx) < 1.8))) continue;   // keep your seat and NPC seats open, pack the rest of the stand
     const visitors = s.st === 'S' && s.x > S.cx + 2;
     if (r() > (visitors ? f * 0.8 : f)) continue;
     const roll = r(), side = visitors ? (roll < 0.68 ? 1 : -1) : roll < 0.5 ? 0 : roll < 0.57 ? 1 : -1;
@@ -185,11 +186,11 @@ function start(G, S, gm) {
       if (!p) return; const t = k ? gm.B0 : gm.A0, sd = 9100 + (p.name.length * 37 + k * 11 + (M.key.length % 50));
       try {
         const x = toX(S, k ? 97 : 3) + (k ? 0.95 : -0.95), z = S.cz, g = { type: 'spot', key: 'ground:pl:' + k, x, y: 0.21, z, yaw: k ? -Math.PI / 2 : Math.PI / 2 };
-        const look = t.acad ? svcDress(uniformLook(t.acad, sd, false, { cap: true, white: true }), t.acad === 'naval' ? 'navy' : 'army', [], { white: true }) : randomLook(sd, { suit: hex(t.col) });
+        const look = t.acad ? uniformLook(t.acad, sd, false, { cap: true, white: true }) : randomLook(sd, { suit: hex(t.col) });
         const n = cast.spawn({ id: 'ground:pl:' + k, name: p.name, title: `${t.name}, on court`, role: 'town', seed: sd, look, tie: t.acad ? UNIFORMS[t.acad].tie : 0xf2efe6, x, y: 0.21, z });
         n.noTalk = true; n.doing = `playing for the ${t.name}`; cast.summon(n, g); n.placeAt(g);
         let fig = null;
-        try { fig = makeAthlete(t, p, sd); fig.group.position.set(x, 0.24, z); fig.group.rotation.y = g.yaw; K.grp.add(fig.group); } catch (e) { console.warn('jersey', e); }
+        try { fig = makeAthlete(T0, p, sd); fig.group.position.set(x, 0.24, z); fig.group.rotation.y = g.yaw; K.grp.add(fig.group); } catch (e) { console.warn('jersey', e); }
         R.P[k] = { n, g, fig };
       } catch (e) { console.warn('ground player', e); }
     });
@@ -323,6 +324,23 @@ function tick(G) {
 }
 
 // ---- from the gate: your seat in the north stand, the middle, second row
+export function isClubOwner(G) {
+  const you = G?.seed?.you?.name, teams = G?.career?.s?.league?.teams;
+  if (!you || !Array.isArray(teams)) return false;
+  return teams.some((t) => t.owner === you || (t.shares && (t.shares[you] || 0) > 0));
+}
+export function takeOwnerBench(G) {
+  const S = ground(G); if (!S) return false;
+  if (RL?.rallyOn?.()) return false;
+  if (!isClubOwner(G)) { G.ui?.toast?.('Only a club owner may sit on the court-side team bench.', '', 4000); return false; }
+  if (!K) build(G, S);
+  if (!R) { const gm = PG.groundMatch(G); if (gm && !gm.M.done) start(G, S, gm); }
+  const seat = K.ownerBench; if (!seat) return false;
+  G.teleport(seat.x, seat.foot, seat.z, 0); G.player.sitOn(seat);
+  if (R) seatedNow(G);
+  G.ui?.toast?.("Owner's bench: court-side looking straight onto the court. Stand up or switch back to the stands anytime.", '', 5000);
+  return true;
+}
 export function takeSeat(G) {
   const S = ground(G); if (!S) return false;
   if (RL?.rallyOn?.()) return false;   // a rally has the pitch: the match is on the screen in the gatehouse
@@ -332,7 +350,7 @@ export function takeSeat(G) {
   G.teleport(seat.x, seat.foot, seat.z - 0.4, seat.yaw); G.player.sitOn(seat);   // the teleport turns the camera to the court too
   seatedNow(G);
   const gm = R.gm, m = mins(G);
-  G.ui?.toast?.(m < gm.M.at ? `Your seat: the north stand, second row. First serve at ${fmtM(gm.M.at)}; the board is across the ground.` : 'Your seat: the north stand, second row. The board is across the ground; stand up whenever you like.', '', 5200);
+  G.ui?.toast?.(m < gm.M.at ? `Your seat: north stand, front row. First serve at ${fmtM(gm.M.at)}; the scoreboard is across the ground.${isClubOwner(G) ? ' As an owner, you can also sit court-side on the Team Bench.' : ''}` : `Your seat: north stand, front row. The scoreboard is across the ground.${isClubOwner(G) ? ' Use Team Bench below to sit court-side.' : ''}`, '', 5200);
   return true;
 }
 export const groundLive = () => !!R && R.started && !R.over;
@@ -346,7 +364,7 @@ export function groundScene(G) {
 }
 
 export function startGround(G) {
-  if (G._ground) return; G._ground = true; G.groundScene = () => groundScene(G);
+  if (G._ground) return; G._ground = true; G.groundScene = () => groundScene(G); G.takeOwnerBench = () => takeOwnerBench(G); G.takeGroundSeat = () => takeSeat(G); G.isClubOwner = () => isClubOwner(G);
   try { initStadiumLife(G); } catch (e) { console.warn('stadium life', e); }
   // what the people round you in the stand say: their side, the score, the rally, the players
   G._groundChat = (n, prev, r) => {
