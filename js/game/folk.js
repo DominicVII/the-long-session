@@ -154,7 +154,7 @@ export async function shift(G, kind, opt = {}) {
 let ballotOpen = null, ballotFilter = 'all';
 export async function ballotView(G, b, redraw) {
   const CA = await import('./careers.js');
-  const s = G.career.s, E = s.election?.congress, F = folkOf(G), R = CA.reg(G), YN = G.seed.you?.name, run = s.running;
+  CA.careerOf(G); const s = G.career.s, E = s.election?.congress, F = folkOf(G), R = CA.reg(G), YN = G.seed.you?.name, run = s.running;
   const home = s.officeState || G.seed.you?.state;
   const head = (t) => el('div', { style: { margin: '14px 0 4px', font: '600 11px/1 var(--sans,system-ui)', letterSpacing: '.12em', textTransform: 'uppercase', opacity: 0.7 } }, t);
   const P = (k) => G.seed.parties?.[k];
@@ -170,7 +170,8 @@ export async function ballotView(G, b, redraw) {
   b.append(el('h3', null, `The ${E}th Congress: the ballot`), el('p', { style: { opacity: 0.8, fontSize: '13px' } },
     `Election day is day ${s.election?.day}${left ? `, in ${left} day${left === 1 ? '' : 's'}` : ', today'}. On the ballot: every House seat, ${up.filter((k) => kind(k) === 'senate').length} Senate seats, ${up.filter((k) => kind(k) === 'gov').length} governorships${up.includes('pres') ? ', and the chair itself' : ''}. Seats whose term runs on are not listed.`));
   // you: standing, or not on the ballot
-  if (run?.key) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, 'Your race'), el('div', { style: { fontWeight: 600 } }, `${YN} stands for ${R[run.key]?.title || run.key}`)));
+  const runKey = run?.key || (run?.office ? CA.seatFor(G, run.office, run.state || home) : (s.office === 'sov' && !s._steppedDown && up.includes('pres') ? 'pres' : null));
+  if (runKey) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, 'Your race'), el('div', { style: { fontWeight: 600 } }, `${YN} stands for ${R[runKey]?.title || runKey}`)));
   else b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, 'Your race'), el('div', null, s.office !== 'none' && s.seatKey && !CA.isUp(G, s.seatKey) ? 'You are not on the ballot: your term runs on through this election.' : 'You are not standing at this election.')));
   const card = (c, label) => {
     const pt = P(c.party), box = el('div', { style: { margin: '6px 0', padding: '8px 10px', borderRadius: '8px', background: c.you ? 'rgba(201,164,92,.14)' : 'rgba(255,255,255,.04)' } });
@@ -182,7 +183,7 @@ export async function ballotView(G, b, redraw) {
   };
   const used = new Set([YN]);
   const race = (k, out) => {
-    const st = stateOf(k), h = CA.holderOf(G, k) || SY[k]?.holders[0], mine = h && (h.i === 'you' || h.n === YN), youRun = run?.key === k;
+    const st = stateOf(k), h = CA.holderOf(G, k) || SY[k]?.holders[0], mine = h && (h.i === 'you' || h.n === YN), youRun = runKey === k;
     const incP = h && !mine ? (HS[k]?.party || (G.seed.people || []).find((x) => x.name === h.n)?.party || leanOf(G, h.n)) : null;
     const parties = Object.keys(G.seed.parties || {}).filter((x) => x !== 'IND'), other = (p) => parties.find((x) => x !== p) || 'COM';
     out.append(el('div', { style: { margin: '10px 0 2px', fontSize: '13px', color: 'var(--gold)' } }, RV(k).title || k));

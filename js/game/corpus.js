@@ -78,6 +78,21 @@ function congressOf(C) { return +C.seed?.clock?.congress || 11; }
 export function registry(C) {
   const s = C.s; const R = s.corpus && s.corpus.v === 1 ? s.corpus : (s.corpus = { v: 1, seq: 0, hrNext: 401, actNext: 1, congress: congressOf(C), entries: [], titles: [], clauses: [], seeded: false });
   if (!R.seeded) seedRegistry(C, R);
+  if ((s.law?.amended || C.seed?.law?.amended || []).includes('limits')) {
+    const title = 'Constitutional Amendment Abolishing Term Limits on the Chair';
+    const sponsor = C.seed?.you?.name || 'Dominic Z. Taylor';
+    const clauses = [
+      'Proposed with constitutional influence by ' + sponsor + ' and ratified by majority vote under the constitutional amendment process.',
+      'All term limits upon the office of the Sovereign and head of state are hereby abolished; an incumbent Sovereign may stand on the four-term constitutional cycle without cap.',
+    ];
+    if (!R.entries.some((e) => e.title === title)) {
+      const e = addEntry(C, R, { id: 'const-amend-limits', title, domain: 'constitution', kind: 'amendment', sponsor, clauses, day: 157, status: 'law', legacy: true });
+      e.hr = 'Const. Amend.'; e.code = 'Const. Amend. (Term Limits)'; e.fate = 'ratified by majority vote under the constitutional amendment process';
+    }
+    if (Array.isArray(s.statute) && !s.statute.some((x) => x && x.title === title)) {
+      s.statute.push({ title, day: 157, fate: 'ratified by majority vote (constitutional amendment)', kind: 'amendment', text: { id: 'const-amend-limits', title, domain: 'constitution', sponsor, clauses } });
+    }
+  }
   refresh(C, R);
   return R;
 }
@@ -288,7 +303,9 @@ export function enliven(C, b, r, opt = {}) {
 // again as a living bill when its turn comes, unless it is one of your own or a declaration of war
 export function enlivenWaiting(C, b, r) {
   if (!b || b.living || b.mine || b.war || b.oversight) return b;
-  if (b === C.s.bill && b.stage) return b;   // a bill already introduced keeps the text it has been heard on: a save's history is not rewritten
+  // a bill on the floor or beyond keeps the text it was heard on; one still in committee may be written again as a living
+  // bill, unless it has been amended there: the amendments were made to its text, and that text is kept with them
+  if (b === C.s.bill && b.stage && (b.stage !== 'committee' || b.amended?.length || b.orig)) return b;
   const R = registry(C); const e = findEntry(R, b);
   // every waiting bill from before the corpus is written again as a living bill
   const id = b.id;
