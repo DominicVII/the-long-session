@@ -328,7 +328,7 @@ function fill(G, room) {
 // ------------------------------------------------------------------ your own five minutes at the hearing, and your vote
 async function yourTime(G, P) {
   const wb = document.getElementById('watch'); if (wb) wb.style.display = 'none';
-  try { return await yourTime2(G, P); } finally { if (wb) wb.style.display = ''; }
+  try { return await yourTime2(G, P); } finally { G.ui.endTalk?.(); if (wb) wb.style.display = ''; }
 }
 async function yourTime2(G, P) {
   const C = G.career, s = C.s, b = s.bill || {}, ui = G.ui, W = P.witness?.[0], chair = P.chair?.[0];
@@ -370,7 +370,7 @@ async function yourTime2(G, P) {
 }
 async function yourVote(G, P) {
   const wb = document.getElementById('watch'); if (wb) wb.style.display = 'none';
-  try { return await yourVote2(G, P); } finally { if (wb) wb.style.display = ''; }
+  try { return await yourVote2(G, P); } finally { G.ui.endTalk?.(); if (wb) wb.style.display = ''; }
 }
 async function yourVote2(G, P) {
   const C = G.career, s = C.s, b = s.bill || {}, ui = G.ui, chair = P.chair?.[0], H = C.house;

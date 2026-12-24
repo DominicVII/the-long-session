@@ -55,7 +55,7 @@ export async function talkTo(G, n, opt = {}) {
 
 // one line from them, with the mouth going
 let _G = null;
-function speak(n, text) { n.speak(Math.min(5, 0.8 + text.length * 0.04)); _G?.voices?.say(n, text); return text; }
+function speak(n, text) { n.speak(Math.min(5, 0.8 + text.length * 0.04)); _G?.voices?.say(n, text); _G?.livetalk?.rememberNpc(n, text); return text; }
 
 async function converse(G, n) {
   _G = G;
@@ -104,8 +104,11 @@ async function converse(G, n) {
     try { for (const c of (G.court?.courtChoices?.(G, n, p) || [])) ch.push(c); } catch (e) { }
     ch.push({ t: n.role === 'guard' ? 'Carry on.' : 'Goodbye.', k: 'bye' });
     const sayP = ui.say({ name, role, rel: header(), line, you: youSaid, note: talkNote, choices: ch.map(c => ({ t: c.t, sub: c.sub })), ask: 'Or say something in your own words…' });
-    if (liveAsk) { const la = liveAsk; liveAsk = null; n.speak(20); G.livetalk.line(n, la.ins, la.fb, (t) => ui.setLine(t), 0, 220, true).then((r) => { ui.setLine(r.text); n.speak(Math.min(5, 0.8 + r.text.length * 0.03)); G.voices?.say(n, r.text); }); }
+    // once you have chosen or spoken, a line still coming in is dropped: no late words over the next one
+    let gone = false, pending = false, heard = line;
+    if (liveAsk) { const la = liveAsk; liveAsk = null; pending = true; n.speak(20); G.livetalk.line(n, la.ins, la.fb, (t) => { if (!gone) { heard = t; ui.setLine(t); } }, 0, 220, true, () => gone).then((r) => { pending = false; if (gone) return; heard = r.text; ui.setLine(r.text); n.speak(Math.min(5, 0.8 + r.text.length * 0.03)); G.voices?.say(n, r.text); }); }
     const i = G._firstSay ? (ui.endTalk && null, { text: (() => { const t = G._firstSay; G._firstSay = null; return t; })() }) : await sayP;
+    gone = true; if (pending) { G.livetalk.abort(); if (heard !== '\u2026') G.livetalk.rememberNpc(n, heard); }
     youSaid = null; talkNote = null;
     if (i && typeof i === 'object') {   // your own words, answered live by the model on this machine when it is there
       const LT = G.livetalk; turn--;
@@ -119,7 +122,7 @@ async function converse(G, n) {
       n.speak(30);
       const u = p && M ? M.intentOf(i.text) : M ? M.intentOf(i.text) : null; if (u && !p) PS.heard(G, n, u);
       if (u && p) { M.train(p, u); M.remember(p, 'experience', `${G.seed.you.name} said to me: \u201c${i.text.slice(0, 120)}\u201d`); PS.heard(G, n, u); if (n.id != null) { const d = { praise: 3, apology: 2, agree: 2, offer: 2, insult: -6, threat: -7, disagree: -1 }[u.intent] || 0; if (d) C.bumpRel(n.id, d, d > 0 ? 1 : -1); } }
-      const r = (await Promise.race([LT.reply(n, i.text, (t) => ui.setLine(t)), stopP])) || { live: false, text: LT.offline(n, i.text), why: 'You stopped waiting.' };
+      const r = (await Promise.race([LT.reply(n, i.text, (t) => ui.setLine(t), heard), stopP])) || { live: false, text: LT.offline(n, i.text), why: 'You stopped waiting.' };
       n.speak(Math.min(5, 0.8 + r.text.length * 0.02)); G.voices?.say(n, r.text);
       line = r.text; youSaid = `You: ${i.text}`;
       talkNote = r.live ? `Live \u00b7 ${LT.model}` : `Answered from the record, not live. Click the Live talk light at the bottom left to see exactly why and how to fix it.`;
