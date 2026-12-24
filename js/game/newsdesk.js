@@ -525,8 +525,8 @@ function renderSportsChannel(G, chDef, screenEl) {
         const isLv = air.live.includes(x);
         const row = el('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', marginBottom: '6px', borderRadius: '7px', background: isLv ? 'rgba(217,119,6,.18)' : 'rgba(255,255,255,.03)', border: '1px solid ' + (isLv ? 'rgba(217,119,6,.55)' : 'rgba(255,255,255,.08)') } },
           el('div', null,
-            el('div', { style: { fontWeight: 700, fontSize: '14px' } }, (x.classic ? 'The Pong Classic' : (x.a?.name + ' vs ' + x.b?.name))),
-            el('div', { style: { fontSize: '11px', color: '#cbd5e1' } }, isLv ? '● LIVE NOW ON COURT' : (x.M.done ? 'FINAL' : 'UPCOMING TONIGHT'))),
+            el('div', { style: { fontWeight: 700, fontSize: '14px' } }, (x.classic ? 'The Pong Classic' : (x.a?.name + ' vs ' + x.b?.name)) + (x.M?.score ? '  ·  ' + x.M.score : (typeof x.M?.sa === 'number' ? '  ·  ' + x.M.sa + '–' + x.M.sb : ''))),
+            el('div', { style: { fontSize: '11px', color: isLv ? '#fbbf24' : '#cbd5e1', fontWeight: isLv ? 700 : 400 } }, isLv ? ('● LIVE ON COURT · ' + (x.M?.clock || x.M?.lastPlay || (G.clock?.fmt?.() || 'IN PLAY'))) : (x.M?.done ? 'FINAL' : ('UPCOMING · ' + (x.tip || 'TONIGHT'))))),
           el('button', { type: 'button', class: 'btn small primary', onclick: () => import('./pong.js').then((m) => { stopNews(G); m.watchMatch(G, { ...x.M, d: x.d, season: x.season, phase: x.phase, round: x.round, live: isLv }); }) }, isLv ? 'Watch Live' : 'Watch'));
         left.append(row);
       }
@@ -596,8 +596,12 @@ function watch2D(G) {
 
   const chRow = el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'center', maxWidth: 'min(96vw, 160vh)' } });
   const chBtns = new Map();
+  let chTimer = null;
+  const clearChTimer = () => { if (chTimer) { clearInterval(chTimer); chTimer = null; } };
+  box._clearChTimer = clearChTimer;
   const selectChannel = (id) => {
     tvChan = id;
+    clearChTimer();
     for (const [k, btn] of chBtns) btn.className = 'btn small' + (k === id ? ' primary' : '');
     if (id === 'news') {
       cv.style.display = 'block'; sportScreen.style.display = 'none'; cap.style.display = 'block';
@@ -605,7 +609,13 @@ function watch2D(G) {
       G.voices?.stop?.();
       cv.style.display = 'none'; sportScreen.style.display = 'block'; cap.style.display = 'none';
       const def = TV_CHANNELS.find((c) => c.id === id);
-      if (def) renderSportsChannel(G, def, sportScreen);
+      if (def) {
+        renderSportsChannel(G, def, sportScreen);
+        chTimer = setInterval(() => {
+          if (!box || !box.isConnected || tvChan !== id) { clearChTimer(); return; }
+          renderSportsChannel(G, def, sportScreen);
+        }, 1000);
+      }
     }
   };
   for (const c of TV_CHANNELS) {
