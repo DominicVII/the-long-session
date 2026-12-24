@@ -36,27 +36,59 @@ function crowdGeometry() {
   return { body: mergeGeometries(parts), arms, skinG, hairG };
 }
 
+function ensureWorldCitizens(G, minCount = 320) {
+  G.seed ||= {}; G.seed.npcs ||= [];
+  const existing = G.seed.npcs;
+  const seen = new Set(existing.map((c) => c?.name).filter(Boolean));
+  if (existing.length < minCount) {
+    const firsts = ['Arthur','Clara','Henry','Eleanor','Marcus','Beatrice','Samuel','Lydia','Theodore','Hannah','Walter','Nora','Edward','Margaret','George','Ruth','Charles','Evelyn','Thomas','Alice','Joseph','Cora','Albert','Florence','Frederick','Mabel','William','Edith','James','Helen','Robert','Agnes','Frank','Rose','Louis','Grace','Peter','Martha','John','Emma','Daniel','Sarah','David','Julia','Paul','Ada','Philip','Lucy','Victor','Hazel'];
+    const lasts = ['Van Tassel','De Peyster','Kip','Schuyler','Bleecker','Ten Eyck','Rensselaer','Cortlandt','Beekman','Stuyvesant','Livingston','DeWitt','Hasbrouck','Hardenbergh','Verplanck','Kowalski','Okafor','Delacroix','Sterling','Pendelton','Morrow','Whitaker','Alder','Hollis','Larkin','Sorrell','Dalton','Kincaid','Reyes','Hale','Tanaka','Ferreira','Mercer','Caldwell','Bramwell','Pemberton','Redmond','Sinclair','Thornton','Vance'];
+    const jobs = ['Merchant','Dockworker','Clerk','Carpenter','Teacher','Baker','Tailor','Machinist','Printer','Journalist','Farmer','Mason','Shipwright','Bookkeeper','Lawyer','Nurse','Blacksmith','Conductor','Millwright','Shopkeeper'];
+    const states = (G.seed.states || []).map((s) => s.n);
+    const r = rng('world-citizens-registry');
+    let seq = existing.length;
+    while (existing.length < minCount) {
+      const f = firsts[Math.floor(r() * firsts.length)], l = lasts[Math.floor(r() * lasts.length)];
+      const nm = seen.has(`${f} ${l}`) ? `${f} ${String.fromCharCode(65 + (seq % 26))}. ${l}` : `${f} ${l}`;
+      seen.add(nm);
+      const st = states.length ? states[seq % states.length] : 'Nieuw Oranje';
+      const job = jobs[seq % jobs.length];
+      existing.push({
+        id: 'cit_' + (seq + 1), name: nm, age: 19 + (seq * 7) % 52, st, role: job,
+        cash: 120 + Math.floor(r() * 2400), look: randomLook('cit:' + nm, { fem: seq % 2 === 1 }),
+        citizen: true, realRoster: true,
+      });
+      seq++;
+    }
+  }
+  return existing;
+}
 function buildCrowd() {
   const seats = ST.seats || [], r = rng('stadium-crowd');
   const grp = new THREE.Group(); grp.name = 'stadium-crowd'; G0.scene.add(grp); CROWD.grp = grp;
   CROWD.who = []; CROWD.rigs = [];
-  // Zero faceless background NPCs: seat 180 real named Republic citizens (from G.seed.npcs & G.cast.list) across Lower Bowl, Club Deck, and Upper Grandstand with real sculpted faces & seated posture
-  const pool = [...(G0?.seed?.npcs || []), ...(G0?.cast?.list || []), ...(G0?.people || [])].filter((c) => c && c.name);
+  // Use existing world citizens first, and expand G.seed.npcs with real named citizens so EVERY spectator & bettor is an actual unique person in the world roster (zero duplicates, zero fake counts)
+  const worldCits = ensureWorldCitizens(G0, 320);
+  const castCits = (G0?.cast?.list || []).filter((c) => c && c.name);
+  const uniqueMap = new Map();
+  for (const c of [...castCits, ...worldCits]) if (c?.name && !uniqueMap.has(c.name)) uniqueMap.set(c.name, c);
+  const pool = [...uniqueMap.values()];
   const lower = seats.filter((s) => s.tier === 0);
   const club = seats.filter((s) => s.tier === 1);
   const upper = seats.filter((s) => s.tier >= 2);
-  const pickRows = (arr, cap) => {
+  const pickSpread = (arr, cap) => {
     if (!arr.length || cap <= 0) return [];
-    const stp = Math.max(1, Math.floor(arr.length / cap)), out = [];
-    for (let i = 0; i < arr.length && out.length < cap; i += stp) out.push(arr[i]);
+    const stp = Math.max(1, arr.length / cap), out = [];
+    for (let i = 0; out.length < cap && Math.floor(i) < arr.length; i += stp) out.push(arr[Math.floor(i)]);
     return out;
   };
-  const chosen = [...pickRows(lower, 96), ...pickRows(club, 36), ...pickRows(upper, 48)];
+  const chosen = [...pickSpread(lower, 180), ...pickSpread(club, 56), ...pickSpread(upper, 84)];
   let idx = 0;
   for (const s of chosen) {
-    const cit = pool.length ? pool[(idx * 5) % pool.length] : null;
-    const look = cit?.look ? [...cit.look] : randomLook(cit?.name || ('stad-citizen-' + idx), { fem: idx % 2 === 1 });
-    const det = s.tier <= 1 ? 0 : 1;
+    const cit = pool[idx];
+    if (!cit) break;
+    const look = cit.look ? [...cit.look] : randomLook('cit:' + cit.name, { fem: idx % 2 === 1 });
+    const det = s.tier === 0 ? 0 : 1;
     const rig = buildCharacter(look, { detail: det });
     rig.mesh.position.set(s.x, s.y, s.z);
     rig.mesh.rotation.y = s.yaw;
@@ -67,7 +99,7 @@ function buildCrowd() {
     if (b.shinL) b.shinL.rotation.x = 1.38;
     if (b.shinR) b.shinR.rotation.x = 1.38;
     grp.add(rig.mesh);
-    CROWD.rigs.push({ rig, s, phase: r() * Math.PI * 2, name: cit?.name || ('Citizen #' + (idx + 1)) });
+    CROWD.rigs.push({ rig, s, phase: r() * Math.PI * 2, name: cit.name, citizenId: cit.id || null });
     idx++;
   }
   CROWD.n = idx;
@@ -802,24 +834,38 @@ function showBoothBanner(who, role, text) {
   clearTimeout(_boothBar._t);
   _boothBar._t = setTimeout(() => { if (_boothBar) _boothBar.style.opacity = '0'; }, 7500);
 }
-function speakBoothLine(role, who, text) {
-  if (!_boothOn || !text) return;
-  showBoothBanner(who, role, text);
+const _boothQueue = [];
+let _boothSpeaking = false;
+function pumpBoothQueue() {
+  if (_boothSpeaking || !_boothQueue.length || !_boothOn) return;
+  const item = _boothQueue.shift();
+  _boothSpeaking = true;
+  showBoothBanner(item.who, item.role, item.text);
+  const done = () => { _boothSpeaking = false; setTimeout(pumpBoothQueue, 420); };
   try {
     if (typeof window !== 'undefined' && window.speechSynthesis) {
-      const u = new SpeechSynthesisUtterance(text);
+      const u = new SpeechSynthesisUtterance(item.text);
       const vs = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
       const en = vs.filter((v) => /en/i.test(v.lang));
-      if (en.length >= 2) u.voice = role === 'Color' ? en[1] : en[0];
+      if (en.length >= 2) u.voice = item.role === 'Color' ? en[1] : en[0];
       else if (en.length === 1) u.voice = en[0];
-      u.pitch = role === 'Color' ? 0.88 : 1.06;
-      u.rate = role === 'Color' ? 0.98 : 1.05;
+      u.pitch = item.role === 'Color' ? 0.88 : 1.06;
+      u.rate = item.role === 'Color' ? 0.98 : 1.05;
       u.volume = 0.95;
+      u.onend = done;
+      u.onerror = done;
       window.speechSynthesis.speak(u);
       return;
     }
   } catch (e) { }
-  try { G0?.voices?.say?.({ id: 'booth:' + who, name: who }, text, { interrupt: false }); } catch (e) { }
+  try { G0?.voices?.say?.({ id: 'booth:' + item.who, name: item.who }, item.text, { interrupt: false }); } catch (e) { }
+  setTimeout(done, 4200);
+}
+function speakBoothLine(role, who, text) {
+  if (!_boothOn || !text) return;
+  if (_boothQueue.length >= 3) return; // keep booth crisp & current, never backlog stale plays
+  _boothQueue.push({ role, who, text });
+  pumpBoothQueue();
 }
 function liveBoothCommentary(G, gm, reason = 'play') {
   if (!_boothOn || !G?._inArena || !gm) return;
@@ -840,9 +886,7 @@ function liveBoothCommentary(G, gm, reason = 'play') {
   if (reason === 'final') {
     const winT = sa >= sb ? ta : tb, loseT = sa >= sb ? tb : ta;
     speakBoothLine('Play-by-Play', pbpName, `Match over! ${winT.name} take it ${Math.max(sa, sb)} sets to ${Math.min(sa, sb)} over ${loseT.name}!`);
-    setTimeout(() => {
-      speakBoothLine('Color', colName, `And you have to tip your cap to ${winT.coach?.name ? 'Coach ' + winT.coach.name : winT.name}. They controlled the tempo when it mattered most, and this win is going to echo across the standings.`);
-    }, 3600);
+    speakBoothLine('Color', colName, `And you have to tip your cap to ${winT.coach?.name ? 'Coach ' + winT.coach.name : winT.name}. They controlled the tempo when it mattered most, and this win is going to echo across the standings.`);
     return;
   }
   if (reason === 'set') {
@@ -863,7 +907,7 @@ function liveBoothCommentary(G, gm, reason = 'play') {
   const line = colorLines[_boothColorIdx++ % colorLines.length];
   if (_boothColorIdx % 2 === 1) {
     speakBoothLine('Play-by-Play', pbpName, `${pa} to ${pb} in the set — ${ta.name} and ${tb.name} trading heavy shots!`);
-    setTimeout(() => speakBoothLine('Color', colName, line), 3200);
+    speakBoothLine('Color', colName, line);
   } else {
     speakBoothLine('Color', colName, line);
   }

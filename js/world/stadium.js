@@ -427,19 +427,28 @@ export function buildStadium(G) {
     // Full expanded stadium interior concourse floor slab (prevents any street or outside grass bleed inside the expanded bowl)
     plane(W - 1.2, D - 1.2, new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.88 }), 0.198, mx0, gm);
     plane(W - 14.0, D - 14.0, new THREE.MeshStandardMaterial({ map: T.turf, roughness: 0.95 }), 0.205, mx0, gm);
-    // Expanded lower-bowl stepped seating tiers properly fitted to the enlarged stadium bowl
+    // Tight, coherent pro-arena Lower Bowl hugging the court apron and climbing seamlessly to the Club Deck
     {
-      const LB_ROWS = 9, LB_RISE = 0.52, LB_RUN = 1.15, LB_IN0 = 6.2;
-      const lbSeats = new Batch(seatGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }), 16000);
+      const LB_IN0 = 6.25;
+      const maxIn = Math.max(LB_IN0 + 8.5, Math.min(hw - 17.4, hd - 11.4));
+      const LB_ROWS = 10;
+      const LB_RUN = (maxIn - LB_IN0) / LB_ROWS;
+      const LB_RISE = (CLUB - 0.55) / LB_ROWS;
+      const lbSeats = new Batch(seatGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }), 20000);
+      // Sleek courtside front dasher wall with gold coping framing row 0 right beside the court apron
+      const rFront = ring(maxIn);
+      add(strip(rFront, 0, 0.20, 0, 0.95, false), new THREE.MeshStandardMaterial({ color: 0x182236, roughness: 0.55 }), false);
+      add(strip(rFront, -0.02, 0.90, -0.02, 1.00, false), gold, false);
       for (let r = 0; r < LB_ROWS; r++) {
-        const ins = LB_IN0 + (LB_ROWS - 1 - r) * LB_RUN, y = 0.45 + r * LB_RISE;
+        const ins = maxIn - (r + 1) * LB_RUN;
+        const y = 0.42 + r * LB_RISE;
         add(annulus(ring(ins + LB_RUN), ring(ins), y), concrete, false);
-        add(strip(ring(ins + LB_RUN), 0, y - LB_RISE, 0, y, false), stoneDark, false);
-        for (const p of ring(ins + LB_RUN * 0.5, 0.95)) {
+        add(strip(ring(ins + LB_RUN), 0, Math.max(0.20, y - LB_RISE), 0, y, false), stoneDark, false);
+        for (const p of ring(ins + LB_RUN * 0.48, 0.72)) {
           if (aisleAt(p) || (p[0] > x1 - 5.5 && Math.abs(p[1] - gm) < 4.5)) continue;
-          const ry = Math.atan2(-p[2], -p[3]);
-          lbSeats.add(p[0], y + 0.22, p[1], 0.52, 0.36, 0.44, ry, 0, 0, r % 2 ? 0xd8681a : 0x1a2234);
-          crowdSpots.push({ x: p[0], y, z: p[1], yaw: Math.atan2(cx - p[0], cz - p[1]), tier: 0, row: r });
+          const yaw = Math.atan2(cx - p[0], cz - p[1]);
+          lbSeats.add(p[0], y, p[1], 1, 1, 1, yaw, 0, 0, r % 2 ? 0xd8681a : 0x1a2234);
+          crowdSpots.push({ x: p[0], y, z: p[1], yaw, tier: 0, row: r });
         }
       }
       lbSeats.done(grp);
