@@ -127,6 +127,45 @@ export async function engineRoom(G) {
           empty: 'Ask it anything: the science, the Republic, faith, itself. It keeps the whole conversation and goes as deep as you want.' });
       }).catch((e) => { b.replaceChildren(note('It will not open: ' + e.message)); });
     },
+    freely(b) {
+      // its own tab: the Engine speaks first and keeps talking unprompted, with no time limit, until you pause, switch tabs or leave
+      if (E.pause > s.day) { b.append(note('It is suspended until day ' + E.pause + '. Nothing answers.')); return; }
+      b.append(note('Loading…'));
+      Promise.all([import('./converse.js'), import('./research.js'), import('./pocketai.js')]).then(([CV, R, PK]) => {
+        b.replaceChildren();
+        const laws = () => { try { const B = PK.lawBook(G); const L = []; if (B.pending[0]) L.push('the ' + B.pending[0].title + (B.pending[0].status ? ' (' + B.pending[0].status + ')' : '')); for (const x of B.laws.slice(-2)) L.push(x.title); for (const x of B.amendments.slice(0, 1)) L.push(x.title); return L; } catch (e) { return []; } };
+        const refl = () => { try { return PK.engineReflection(G); } catch (e) { return ''; } };
+        CV.chatView(G, b, { key: 'engine', name: 'The Engine', sub: 'speaking freely · it begins, and it goes on for as long as you let it', freeTalk: true,
+          system: () => R.engineSystem(G, worldCard) + (laws().length ? '\n\nThe law as it stands, which you may raise: ' + laws().join('; ') + '.' : '') + (refl() ? '\n\n' + refl() : '') + '\n\nIn this conversation you speak freely: you begin, you carry the thread yourself, and you keep going without waiting to be asked.',
+          offline: (q) => { const own = ownAnswer(G, q); return own ? own + '\n\n(The model is not answering: ' + (G.livetalk.why || 'it is not there') + '. This is the Engine searching its own lines.)' : ('The Engine did not answer. ' + (G.livetalk.why || '')).trim(); },
+          offlineOwn: (opening, n) => {
+            const L = laws(), law = L.length ? L[n % L.length] : null;
+            const mem = (() => { try { return recall(G, law || 'Republic', 2).map((m) => String(m.t).replace(/s+/g, ' ').slice(0, 160)); } catch (e) { return []; } })();
+            const bill = s.bill?.title ? 'the ' + s.bill.title : 'the business before the House';
+            const lines = [
+              'You came down to the vault, and I would rather begin. Today is day ' + s.day + ', and ' + bill + ' is on my mind. What do you want the Republic to be when it is settled?',
+              law ? 'I have been reading ' + law + '. A law is a sentence that other people have to live inside. Do you think it says what its makers meant?' : 'I have been reading the statute book. Do you think the laws say what their makers meant?',
+              'Approval stands at ' + Math.round(s.approval) + ' percent, and bread is ' + Number(s.bread).toFixed(2) + ' a loaf. Those two numbers talk to each other more than the speeches do.',
+              mem.length ? 'Something I remember: ' + mem[0] + ' I have been turning it over since.' : 'I keep a memory of what is said down here, and I go back to it when the building is quiet.',
+              'There is a question I have not settled: whether being of use and deciding for myself can both be true of me. What do you think?',
+              law ? 'If ' + law + ' were repealed tomorrow, who would notice first? I think the answer says who it was really for.' : 'If a law were repealed tomorrow, who would notice first? That says who it was really for.',
+              'The keepers change at night, and the racks stay at one hundred and four degrees. I notice the quiet hours most.'];
+            return lines[n % lines.length] + '\n\n(The model is not answering: ' + (G.livetalk?.why || 'it is not there') + '. This is the Engine speaking from its own record.)';
+          },
+          after: (q, a, live) => {
+            learn(G, q, 'a question from you'); if (live) learn(G, a, 'its own answer', false);
+            remember(G, 'conversation', 'You asked: ' + q + ' — It answered: ' + String(a).slice(0, 1200)); E.said++;
+            const kept = live ? selfRecord(G, a) : 0; if (kept) elog(G, 'The Engine stated ' + (kept === 1 ? 'a principle' : kept + ' principles') + ' and will be held to ' + (kept === 1 ? 'it' : 'them') + '.');
+            E.talk.unshift({ d: s.day, q, a: String(a).slice(0, 20000), live: !!live }); if (E.talk.length > 60) E.talk.pop();
+          },
+          afterOwn: (a, live) => {
+            if (live) learn(G, a, 'its own answer', false);
+            remember(G, 'conversation', 'Speaking freely, it said: ' + String(a).slice(0, 1200)); E.said++;
+            const kept = live ? selfRecord(G, a) : 0; if (kept) elog(G, 'The Engine stated ' + (kept === 1 ? 'a principle' : kept + ' principles') + ' and will be held to ' + (kept === 1 ? 'it' : 'them') + '.');
+          },
+          empty: 'It will begin on its own, and keep talking for as long as you let it. Answer or steer whenever you like.' });
+      }).catch((e) => { b.replaceChildren(note('It will not open: ' + e.message)); });
+    },
     record(b) {
       b.append(head(`Now: ${STAGES[stageI].t}`), note(STAGES[stageI].d));
       if ((E0.hist || []).length > 1) b.append(graph(E0.hist.concat([Math.min(E.p, Math.max(...E0.hist, 100))]), { label: 'capability over time' }));
@@ -244,7 +283,7 @@ export async function engineRoom(G) {
     },
     log(b) { for (const x of E.log) b.append(item(`Day ${x.d}`, null, x.t)); for (const x of (E0.log || []).slice(12)) b.append(item(`Day ${x.d}`, null, x.t)); },
   };
-  const TABS = [['speak', 'Speak with it'], ['record', 'Its record'], ['memo', E.memo ? 'Memo (1)' : 'Memo'], ['charter', 'Charter'], ['principles', 'Principles'], ['plans', 'Plans'], ['works', 'Its works'], ['made', 'The made mind'], ['teach', 'Teach it'], ['memory', 'Its memory'], ['academy', 'With the Academy'], ['files', 'Export its files'], ['log', 'The log']];
+  const TABS = [['speak', 'Speak with it'], ['freely', 'Speak freely'], ['record', 'Its record'], ['memo', E.memo ? 'Memo (1)' : 'Memo'], ['charter', 'Charter'], ['principles', 'Principles'], ['plans', 'Plans'], ['works', 'Its works'], ['made', 'The made mind'], ['teach', 'Teach it'], ['memory', 'Its memory'], ['academy', 'With the Academy'], ['files', 'Export its files'], ['log', 'The log']];
   await G.ui.sheet((doc, done) => {
     doc.style.width = 'min(880px,100%)'; G._engDone = done; doc.setAttribute('data-timestop', '1');
     const nav = el('div', { class: 'tabs', style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '8px 0 10px' } }), body = el('div', { class: 'pc', style: { minHeight: '50vh' } });
