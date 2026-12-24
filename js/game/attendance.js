@@ -154,7 +154,7 @@ function clearFloor(v) {
   root?.updateMatrixWorld(true);
   for (const o of root?.children || []) {
     box.setFromObject(o); if (box.isEmpty()) continue; box.getSize(size); box.getCenter(c);
-    if (Math.abs(c.x - v.cx) < 16.5 && Math.abs(c.z - v.cz) < 10.8 && size.x <= 30 && size.z <= 19 && box.max.y < v.y + 3.6) hide(o);
+    if (Math.abs(c.x - v.cx) < 17.5 && Math.abs(c.z - v.cz) < 11.5 && size.x <= 34 && size.z <= 22 && box.max.y < v.y + 3.6) hide(o);
   }
   if (v.id === 'collegiate') for (const o of G.city?.collegeNet || []) hide(o);
   return () => { for (const o of hidden) o.visible = true; };
