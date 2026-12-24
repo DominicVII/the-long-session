@@ -9,10 +9,19 @@ export const BONES = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'jaw', '
 const PARENT = { hips: 'root', spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck', jaw: 'head', lidL: 'head', lidR: 'head', clavL: 'chest', upperArmL: 'clavL', foreArmL: 'upperArmL', handL: 'foreArmL', clavR: 'chest', upperArmR: 'clavR', foreArmR: 'upperArmR', handR: 'foreArmR', thighL: 'hips', shinL: 'thighL', footL: 'shinL', thighR: 'hips', shinR: 'thighR', footR: 'shinR', eyeL: 'head', eyeR: 'head' };
 const BI = Object.fromEntries(BONES.map((b, i) => [b, i]));
 
+// military dress uniforms, by look[29] (see js/game/regalia.js): coat, trousers, cap crown and band colours
+const UNIFORM_RIG = {
+  1: { coat: 0xf5f4ee, trou: 0xf5f4ee, cap: 0xf5f4ee, band: 0x14161c },   // Navy Officer Whites
+  2: { coat: 0x111a33, trou: 0x111a33, cap: 0xf5f4ee, band: 0x14161c },   // Navy Officer Dress Blues
+  3: { coat: 0x141d38, trou: 0x141d38, cap: 0xf1f0ea, band: 0x14161c },   // Enlisted / Veteran Navy Dress Blues
+  4: { coat: 0x2b3148, trou: 0x6f7a92, cap: 0x2b3148, band: 0x1b1e2a },   // Army Dress
+};
+// institution lapel pins, by look[30]: the Military College, the Naval Academy, the University
+const INST_PIN = { 1: [0x7a1f2b, 0xc9a14a], 2: [0x14213d, 0xc9a14a], 3: [0x1f4a3a, 0xe8e2d0] };
 export function unpackLook(a) {
   if (!a) a = [];
 // women wear women's dress (blouse and skirt), men wear men's (a suit); never mixed
-  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null, ribbons: Array.isArray(a[29]) && a[29].length ? a[29] : null, svc: a[30] | 0 };
+  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: !a[6] && !!a[10], wear: (a[29] >= 1 && a[29] <= 4) ? 'suit_tie' : a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null, uniform: a[29] || 0, instPin: a[30] || 0, eggs: !!a[31] };
 }
 
 // A name and a body that agree. The world's first names, by whom they usually belong to; a name in neither list
@@ -164,11 +173,11 @@ export function characterGeometry(lookArr, opts = {}) {
 
   // colours
   const casual = L.wear === 'shirt_sleeves' || L.wear === 'jumper';
+  const UNI = UNIFORM_RIG[L.uniform] || null;   // a military dress uniform (see js/game/regalia.js)
+  if (UNI) { L.suit = UNI.coat; L.trou = UNI.trou; L.shirt = L.uniform === 3 ? 0x141d38 : 0xf4f3ee; }
   const skin = C(L.skin), suit = C(L.wear === 'shirt_vest' || L.wear === 'shirt_sleeves' ? L.shirt : L.suit), shirt = C(L.shirt), trou = C(casual || L.wear === 'blouse_skirt' ? (L.trou ?? L.suit) : L.suit);
   let hair = C(L.hair); hair = mixC(hair, C(0xb9b6b0), smooth(0.5, 0.95, L.age) * 0.85);
   const tie = C(opts.tie ?? 0x6b3fa0), vest = L.wear === 'shirt_vest' ? trou : mixC(suit, C(0x000000), 0.25), lapel = mixC(suit, C(0x000000), 0.18);
-  // a service uniform (ribbons.js): 1 the Army, 2 the Navy, 3 the Air Service; rank 0 cadet or rating, 1 junior officer, 2 field, 3 general or flag
-  const svcK = Math.floor((L.svc | 0) / 10), svcR = (L.svc | 0) % 10, metalC = C(svcK === 3 ? 0xc4c9d0 : 0xc9a14a);
   const shoe = C(r() < 0.5 ? 0x15110e : 0x2b1b12), lip = mixC(skin, C(fem && !L.child ? 0x9a3c3e : 0x8e4a44), fem && !L.child ? 0.7 : L.child ? 0.4 : 0.55), skinDark = mixC(skin, C(0x000000), 0.35);
   const stock = fem ? mixC(skin, C(0x1e1a1a), 0.45) : trou;
   const eye = C(L.eye), white = C(0xf2efe8), dark = C(0x0d0b0a), mouth = C(0x3a1716);
@@ -316,7 +325,7 @@ export function characterGeometry(lookArr, opts = {}) {
   })();
   const y0 = prof[0][0], y1 = prof.at(-1)[0];
   const wear = L.wear;
-  const hasTie = wear === 'suit_tie' || wear === 'three_piece' || wear === 'shirt_vest', jacketless = wear === 'shirt_vest' || casual, vested = wear === 'shirt_vest';
+  const hasTie = !UNI && (wear === 'suit_tie' || wear === 'three_piece' || wear === 'shirt_vest'), jacketless = wear === 'shirt_vest' || casual, vested = wear === 'shirt_vest';
   const torsoZoff = (t) => (fem ? 0.012 * Math.exp(-((lerp(y0, y1, t) - 1.24) ** 2) / 0.0035) : 0) + (bw > 1.1 ? 0.03 * (bw - 1.1) * Math.exp(-((lerp(y0, y1, t) - 1.03) ** 2) / 0.01) : 0);
   // a rounder section than a box; the sides darken where the arms shade them, and the hem casts a little shadow
   const TEX = 2.3;
@@ -348,7 +357,7 @@ export function characterGeometry(lookArr, opts = {}) {
     const yV = { suit_tie: 1.17, three_piece: 1.13, suit_open: 1.16, blouse_skirt: 1.24, skirt_suit: 1.2, trouser_suit: 1.18, shirt_vest: 1.13, shirt_sleeves: 1.36, jumper: 1.34 }[wear] ?? 1.17;
     const vw = (yb, wt) => (y) => wt * clamp((y - yb) / (yTop - yb), 0, 1);
     const Vj = vw(yV, wTop);
-    const edge = mixC(suit, C(0x000000), 0.45), btn = svcK ? metalC : mixC(suit, C(0x000000), 0.55);
+    const edge = mixC(suit, C(0x000000), 0.45), btn = mixC(suit, C(0x000000), 0.55);
     let shirtV = Vj;
     if (vested) {
       // a waistcoat over the shirt: the front panels either side of the opening, and below it to the points
@@ -399,39 +408,6 @@ export function characterGeometry(lookArr, opts = {}) {
     // breast pocket, with a square in the three-piece
     if (D < 2 && !jacketless) overlay(1.318, 1.322, () => 0.072, () => 0.112, edge, 0.0012, 2, 1);
     if (wear === 'three_piece' && D < 2) overlay(1.322, 1.337, () => 0.078, (y) => 0.1 - (y - 1.322) * 0.8, white, 0.0016, 2, 1, 0.6, 3);
-    // ----- service dress. The ribbons over the left breast pocket in rows of three, the most senior at the top and
-    // nearest the middle, the top row centred when it is short, all clear of the lapel; the Army's crimson collar tabs
-    // (gold cords across them by an officer's rank) and a midshipman's white patches; the Air Service's silver wings above
-    if (D < 2 && !jacketless && L.ribbons) {
-      const rw = 0.0175, rh = 0.0062, gx = 0.0006, gy = 0.001, list = L.ribbons.slice(0, 18), n = list.length, rows = Math.ceil(n / 3);
-      const yBot = 1.327, yTopR = yBot + rows * (rh + gy), lapEdge = (y) => Vj(y) + lapW(y);
-      const x0 = Math.max(0.074, lapEdge(Math.min(yTopR, yTop - 0.05)) + 0.004);
-      let i = 0;
-      for (let row = 0; row < rows; row++) {
-        const inRow = row === 0 ? n - 3 * (rows - 1) : 3, yt = yTopR - row * (rh + gy) - gy, yb = yt - rh, xs = x0 + (3 - inRow) * (rw + gx) / 2;
-        for (let k = 0; k < inRow; k++, i++) {
-          const S = list[i] || []; if (!S.length) continue;
-          const xa = xs + k * (rw + gx), sw = rw / S.length;
-          for (let a = 0; a < S.length;) { let b = a + 1; while (b < S.length && S[b] === S[a]) b++; const xl = xa + a * sw, xr = xa + b * sw; overlay(yb, yt, () => xl, () => xr, C(S[a]), 0.0044, 1, 1, 0.55, 4); a = b; }
-        }
-      }
-      if (svcK === 3 && svcR >= 1) {   // wings: a disc and three feathers a side, over the ribbons
-        const cx = x0 + 1.5 * (rw + gx), cy = yTopR + 0.0085;
-        for (let k = 0; k < 3; k++) { const len = 0.027 - k * 0.0065, yy = cy + 0.0026 - k * 0.0024;
-          overlay(yy - 0.0011, yy + 0.0011, () => cx + 0.004, () => cx + 0.004 + len, metalC, 0.0046, 2, 1, 0.3, 0);
-          overlay(yy - 0.0011, yy + 0.0011, () => cx - 0.004 - len, () => cx - 0.004, metalC, 0.0046, 2, 1, 0.3, 0); }
-        const g = new THREE.CircleGeometry(0.0046, 12); m.cls = 0; m.geo(g, new THREE.Matrix4().makeTranslation(cx, cy, torsoZ(cx, cy) + 0.0049), metalC, torsoW(cy, cx), 0.3);
-      }
-    }
-    if (D < 2 && !jacketless && (svcK === 1 || (svcK === 2 && svcR === 0))) {
-      const tabC = C(svcK === 1 ? 0x7a1f2b : 0xf1eee4), ya = yTop - 0.078, yb = yTop - 0.052;
-      for (const sx of [1, -1]) {
-        const xa = (y) => (sx > 0 ? Vj(y) + lapW(y) * 0.18 : -Vj(y) - lapW(y) * 0.82), xb = (y) => (sx > 0 ? Vj(y) + lapW(y) * 0.82 : -Vj(y) - lapW(y) * 0.18);
-        overlay(ya, yb, xa, xb, tabC, 0.0041, 2, 2, 0.7, 2);
-        // gold cords across the tab by rank: one for a captain, two for a major, three for a general officer
-        if (svcK === 1 && svcR >= 1) for (let q = 0; q < svcR; q++) { const ym = ya + (yb - ya) * (q + 1) / (svcR + 1); overlay(ym - 0.0011, ym + 0.0011, xa, xb, metalC, 0.0047, 2, 1, 0.3, 0); }
-      }
-    }
   }
   // collar
   m.cls = 3;
@@ -822,9 +798,9 @@ export function characterGeometry(lookArr, opts = {}) {
   // a peaked cap (uniform): a band round the head just above the brows, a crown that flares out over it to a flat top
   // a little higher at the front, a glossy black peak that follows the band and slopes down over the eyes, and a
   // brass badge on the band. Coloured as the tunic, the band in the facing colour.
-  if (L.hat === 1) {
+  if (L.hat === 1 || UNI) {
     const NA = R(30, 18, 10), cz = HC[2] - 0.004, rx = 0.09, rz = 0.112, yb0 = HC[1] + 0.052, yb1 = yb0 + 0.044;
-    const crown = C(L.hatC ?? L.suit), band = C(L.hatBand ?? 0x3b2257), peak = C(0x0d0d0f), badge = C(0xc19a45), w = W(['head', 1]);
+    const crown = C(UNI ? UNI.cap : (L.hatC ?? L.suit)), band = C(UNI ? UNI.band : (L.hatBand ?? 0x3b2257)), peak = C(0x0d0d0f), badge = C(0xc19a45), w = W(['head', 1]);
     const ring = (rxa, rza, ya, rxb, rzb, yb, col, rough, lift = 0) => {   // a strip between two ellipses, normals outward
       const a0 = m.count;
       for (let i = 0; i <= NA; i++) { const t = i / NA * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t), up = lift * Math.max(0, sn);
@@ -849,6 +825,20 @@ export function characterGeometry(lookArr, opts = {}) {
           if (side === 0) m.I.push(a, b, c2, b, d, c2); else m.I.push(a, c2, b, b, c2, d); }
       } }
     { const g = new THREE.CircleGeometry(0.012, R(12, 8, 6)); g.scale(1, 1.2, 1); m.geo(g, new THREE.Matrix4().makeTranslation(0, (yb0 + yb1) / 2, cz + rz + 0.0025), badge, w, 0.3); }
+    // Commander-in-Chief "scrambled eggs": gold oak-leaf embroidery along the visor, either side of the badge strap,
+    // for a head of state who served (look[31]); the golden laurel, worn round the brow below, sits clear of it
+    if (UNI && L.eggs && D < 2) {
+      const egg = C(0xdcb048), eggD = C(0xa07c22);
+      for (const sd2 of [1, -1]) for (let k = 0; k < 5; k++) {
+        const a = 0.2 + k * 0.2, c = Math.cos(a), sn = Math.sin(a), ext = 0.02 + 0.03 * sn;
+        const x = sd2 * (rx + 0.008) * c, z = cz + (rz + ext) * sn + ext * 0.1 * (1 - sn), y = yb0 + 0.004 - 0.38 * 0.022 * (0.4 + 0.6 * sn);
+        const g = new THREE.SphereGeometry(0.0062, 6, 4); g.scale(1.5, 0.28, 0.7);
+        g.rotateY(sd2 * (Math.PI / 2 - a) + sd2 * 0.5);
+        m.geo(g, new THREE.Matrix4().makeTranslation(x, y, z), k % 2 ? egg : eggD, w, 0.3);
+      }
+      // a gold chin strap across the band's lower edge, held by two gilt buttons
+      for (const sd2 of [1, -1]) { const g = new THREE.SphereGeometry(0.0042, 6, 4); m.geo(g, new THREE.Matrix4().makeTranslation(sd2 * rx * 0.93, yb0 + 0.006, cz + rz * 0.42), egg, w, 0.25); }
+    }
   }
   // other hats, each a people's own: 2 a tall fur cap, 3 a soft felt hat with a wide brim and a dished crown, 4 a
   // knitted cap with a turned-up cuff, 5 a flat round cap on a gilt band, 6 a flat-crowned black hat with a narrow brim;
@@ -1134,6 +1124,86 @@ export function characterGeometry(lookArr, opts = {}) {
     }
     m.geo(g, new THREE.Matrix4().makeTranslation(F[0], 0.0, F[2] + 0.07), (v) => (v.y < 0.009 ? shade(shoe, 0.45) : mixC(shoe, C(0x6a5a4c), 0.1 * smooth(F[2] + 0.1, F[2] + 0.19, v.z) * smooth(0.012, 0.04, v.y))), W(['foot' + sd, 1]), (v) => (v.y < 0.009 ? 0.7 : 0.3));
   }
+  // ----- military dress (look[29]): collar, buttons, shoulder boards, ribbon rack, sleeve lace; and the institution pin (look[30])
+  if (UNI) {
+    const gold = C(0xd4af45), brass = C(0xc9a14a), U = L.uniform, eggs = L.eggs;
+    const coatC = C(UNI.coat);
+    m.cls = 2;
+    if (U === 1 || U === 4) {
+      // a high choke collar closed at the throat, in the coat's cloth, edged with gold
+      const cc = U === 1 ? mixC(coatC, dark, 0.04) : coatC;
+      tube(m, { pts: [[0, 1.44, -0.008], [0, 1.505, -0.01]], rings: 2, segs: R(22, 14, 8), rad: (t) => [0.058 + 0.004 * t, 0.056 + 0.003 * t], col: () => cc, w: () => W(['neck', 0.4], ['chest', 0.6]), rough: 0.8 });
+      tube(m, { pts: [[0, 1.5, -0.01], [0, 1.507, -0.01]], rings: 1, segs: R(22, 14, 8), rad: () => [0.0625, 0.06], col: () => gold, w: () => W(['neck', 0.4], ['chest', 0.6]), rough: 0.3 });
+      if (U === 4 && D < 2) {   // army: gold collar tabs
+        for (const sx of [1, -1]) { const g = new THREE.BoxGeometry(0.012, 0.03, 0.003); m.geo(g, new THREE.Matrix4().makeTranslation(sx * 0.03, 1.474, 0.046), gold, W(['chest', 1]), 0.3); }
+      }
+      // a placket of gold buttons down the front
+      m.cls = 0;
+      if (D < 2) for (const by of [1.40, 1.33, 1.26, 1.19, 1.12, 1.05, 0.98]) { const g = new THREE.SphereGeometry(0.0068, 8, 5); g.scale(1, 1, 0.45); m.geo(g, new THREE.Matrix4().makeTranslation(0, by, torsoZ(0, by) + 0.0042), brass, torsoW(by, 0), 0.25); }
+      if (D < 2) overlay(0.95, 1.44, () => -0.0012, () => 0.0012, mixC(coatC, dark, 0.18), 0.0036, 1, 6);
+    } else if (U === 2) {
+      // officer blues: double-breasted, two rows of gold buttons
+      m.cls = 0;
+      if (D < 2) for (const by of [1.37, 1.28, 1.19, 1.10]) for (const sx of [1, -1]) { const g = new THREE.SphereGeometry(0.0072, 8, 5); g.scale(1, 1, 0.45); m.geo(g, new THREE.Matrix4().makeTranslation(sx * 0.052, by, torsoZ(sx * 0.052, by) + 0.0044), brass, torsoW(by, sx * 0.052), 0.25); }
+    } else if (U === 3) {
+      // enlisted blues: the jumper's flap collar lying over the shoulders, white stripes on it
+      m.cls = 2;
+      overlay(1.33, 1.47, (y) => -0.15, (y) => 0.15, C(0x0e1530), 0.004, 8, 3);
+      if (D < 2) for (const yy of [1.345, 1.355, 1.365]) overlay(yy, yy + 0.003, (y) => -0.14, (y) => 0.14, C(0xf1f0ea), 0.005, 8, 1, 0.6, 3);
+    }
+    // shoulder boards: gold for officers (and always for the Commander-in-Chief); plain for the enlisted
+    if (U !== 3 || eggs) {
+      m.cls = 0;
+      for (const sd of ['L', 'R']) {
+        const A = J['upperArm' + sd], sg = sd === 'L' ? 1 : -1;
+        const x0 = sg * 0.07, x1 = A[0] - sg * 0.004, yy = 1.452;
+        const g = new THREE.BoxGeometry(Math.abs(x1 - x0), 0.012, 0.05);
+        m.geo(g, new THREE.Matrix4().makeTranslation((x0 + x1) / 2, yy, -0.012), eggs ? C(0xe0bc55) : gold, W(['clav' + sd, 0.5], ['chest', 0.5]), 0.32);
+        if (D < 2) { const st = new THREE.SphereGeometry(0.006, 6, 4); st.scale(1, 0.4, 1); m.geo(st, new THREE.Matrix4().makeTranslation(x1 - sg * 0.012, yy + 0.007, -0.012), C(0xf2efe6), W(['clav' + sd, 0.5], ['chest', 0.5]), 0.3); }
+      }
+    }
+    // the ribbon rack on the wearer's left breast: rows of three, the colours of service earned
+    if (D < 2) {
+      const RIB = [0xb8343a, 0x1f3a7a, 0xd8b84a, 0x2e7a46, 0xe8e2d0, 0x6a3a8a, 0xd07a2a, 0x2a6a7a, 0x8a1c3c];
+      const rows = eggs ? 4 : U === 3 ? 2 : 3, rw = 0.0105, rh = 0.0085;
+      m.cls = 0;
+      for (let j = 0; j < rows; j++) for (let i = 0; i < 3; i++) {
+        const x = 0.052 + i * rw, y = 1.372 - j * (rh + 0.0012);
+        const g = new THREE.BoxGeometry(rw - 0.0008, rh, 0.0022);
+        m.geo(g, new THREE.Matrix4().makeTranslation(x + rw / 2, y, torsoZ(x + rw / 2, y) + 0.0052), C(RIB[(j * 3 + i) % RIB.length]), torsoW(y, x), 0.45);
+      }
+      if (eggs) {   // the Commander-in-Chief's badge above the ribbons
+        const y = 1.372 + 0.014, x = 0.052 + 1.5 * rw, g = new THREE.CylinderGeometry(0.0085, 0.0085, 0.002, 14); g.rotateX(Math.PI / 2);
+        m.geo(g, new THREE.Matrix4().makeTranslation(x, y, torsoZ(x, y) + 0.0052), gold, torsoW(y, x), 0.25);
+      }
+    }
+    // sleeve lace: navy officers' gold stripes (a broad one and narrower above; more for the Commander-in-Chief), army cuff trim
+    for (const s2 of [1, -1]) {
+      const sd = s2 > 0 ? 'L' : 'R';
+      const E = J['foreArm' + sd], H = J['hand' + sd];
+      const lace = U === 3 ? [] : U === 4 ? [0.012] : (eggs ? [0.0, 0.03, 0.044, 0.058, 0.072] : [0.0, 0.03, 0.044]);
+      m.cls = 0;
+      for (const off of lace) {
+        const u = 0.86 - off * 2.2;
+        const px = lerp(E[0], H[0], u), py = lerp(E[1], H[1], u), pz = lerp(E[2], H[2], u);
+        const rr = lerp(0.043, 0.036, u) * Math.sqrt(bw) + 0.0035, h = off === 0.0 ? 0.018 : U === 4 ? 0.008 : 0.007;
+        const g = new THREE.CylinderGeometry(rr, rr * 0.98, h, R(16, 10, 6), 1, true);
+        m.geo(g, new THREE.Matrix4().makeTranslation(px, py, pz), gold, W(['foreArm' + sd, 1]), 0.3);
+      }
+    }
+  }
+  // the institution lapel pin: a gilt-rimmed enamel disc on the wearer's left lapel (civilian or formal clothes), or on the uniform breast
+  if (INST_PIN[L.instPin] && D < 2) {
+    const [f, hrt] = INST_PIN[L.instPin];
+    const py = UNI ? 1.318 : 1.372, px = -0.084;
+    const pz = torsoZ(px, py) + (UNI ? 0.0052 : 0.0048), w = torsoW(py, px);
+    const disc = (r, h, col, dz, rough) => { const g = new THREE.CylinderGeometry(r, r, h, 14, 1); g.rotateX(Math.PI / 2); m.geo(g, new THREE.Matrix4().makeTranslation(px, py, pz + dz), C(col), w, rough); };
+    m.cls = 0;
+    disc(0.0098, 0.0016, 0xc9a24a, 0, 0.25);
+    disc(0.0079, 0.0018, f, 0.0004, 0.35);
+    disc(0.0034, 0.002, hrt, 0.0007, 0.35);
+  }
+
   // ----- a people's dress: a sash over the left shoulder to the right hip, a band on the left arm, a chain of office
   // over the shoulders with its medallion, a pendant on a cord. Each is in the look (see unpackLook), none by default.
   if (L.sash != null) {
@@ -1178,19 +1248,6 @@ export function characterGeometry(lookArr, opts = {}) {
     for (const sgn of [1, -1]) overlay(y + 0.014, 1.448, (yy) => sgn * lerp(0.003, 0.05, (yy - y) / (1.448 - y)) - 0.0017, (yy) => sgn * lerp(0.003, 0.05, (yy - y) / (1.448 - y)) + 0.0017, cord, 0.0062, 1, 6, 0.6, 0);
     const g = new THREE.CylinderGeometry(0.0135, 0.0135, 0.003, R(18, 10, 8)); g.rotateX(Math.PI / 2); m.cls = 0;
     m.geo(g, new THREE.Matrix4().makeTranslation(0, y, torsoZ(0, y) + 0.0072), pc, torsoW(y, 0), 0.22);
-  }
-  if (D < 2 && svcK === 2 && svcR >= 1 && !casual) {
-    const n = Math.min(4, svcR + 1);
-    for (const sd of ['L', 'R']) {
-      const E = J['foreArm' + sd], H = J['hand' + sd], H2 = [H[0], H[1] + 0.022, H[2]], fa = 0.043 * Math.sqrt(bw), NA = R(18, 12, 8);
-      const at = (t) => [lerp(E[0], H2[0], t), lerp(E[1], H2[1], t), lerp(E[2], H2[2], t)];
-      for (let k = 0; k < n; k++) {
-        const t0 = 0.83 - k * 0.042, t1 = t0 + (svcR >= 3 && k === n - 1 ? 0.03 : 0.015), a0 = m.count; m.cls = 0;
-        for (const t of [t0, t1]) { const [px, py, pz] = at(t), rx = lerp(fa, fa * 0.8, t) + 0.0027, rz = lerp(fa, fa * 0.83, t) + 0.0027;
-          for (let q = 0; q <= NA; q++) { const a = q / NA * Math.PI * 2; m.vert(px + rx * Math.cos(a), py, pz + rz * Math.sin(a), shade(metalC, 0.2 * smooth(0.15, -0.85, Math.cos(a))), W(['foreArm' + sd, 1]), 0.35); } }
-        for (let q = 0; q < NA; q++) { const up = a0 + q, lo = a0 + NA + 1 + q; m.I.push(lo, up, lo + 1, up, up + 1, lo + 1); }
-      }
-    }
   }
   if (skirt) {
     m.cls = 2;
