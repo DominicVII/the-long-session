@@ -10,6 +10,7 @@ import { rng, lastName } from '../util.js';
 import { buildTown } from './townkit.js';
 import { buildCollege, collegeClear } from './college.js';
 import { carMesh, carFar } from '../vehicle.js';
+import { buildMotorworks } from './motorworks.js';
 
 export const CANAL = { x0: 196, x1: 212, water: -1.7 };
 export const ESOPUS = { x0: 880, x1: 1110, river0: 1080, river1: 1112 };
@@ -766,6 +767,7 @@ export function buildCity(B, M, seed = null) {
     join(980, -55, 1032, -45);                                              // North's bottom street across to the hill road
     join(1018, -190, 1030, -150);                                           // the hill road up to the Heights
   }
+  try { buildMotorworks(B, M, out); } catch (e) { console.warn('motorworks', e); }
   awnBucket.forEach((gs, i) => { if (!gs?.length) return; const m = new THREE.Mesh(mergeGeometries(gs, false), awnMats[i]); m.castShadow = true; m.receiveShadow = true; m.userData.zone = 'out'; B.extra.push(m); });
   return out;
 }

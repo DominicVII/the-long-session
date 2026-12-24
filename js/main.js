@@ -266,6 +266,7 @@ async function boot() {
       if (async_ && R.r.compileAsync) R.r.compileAsync(scene, camera).catch(() => { }); else R.r.compile(scene, camera); R.r.setRenderTarget(prev); } catch (e) { console.warn('warm', e); } for (const o of hid) o.visible = false; };
   G.warmShaders = warm; warm(false);
   await step(1, 'Ready.');
+  import('./game/motors.js').then((m) => { try { m.startMotors(G); } catch (e) { console.warn('motors', e); } }).catch((e) => console.warn('motors', e));
   G.ready = true;
 
   // ---- start screen
@@ -301,7 +302,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223ge'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223gf'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
