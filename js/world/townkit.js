@@ -164,13 +164,25 @@ export function buildTown(B, M, o) {
     if (R() < 0.7) { for (const [tx, tz] of [[bx0 + (bx1 - bx0) * 0.3, (bz0 + bz1) / 2], [bx0 + (bx1 - bx0) * 0.7, (bz0 + bz1) / 2]]) tree(tx, tz, 0.9 + R() * 0.3); }
     bi++;
   }
-  function tree(x, z, s = 1, street = false) { B.phys.addCyl(x, z, 0.25 * s, 0, 3, 'tree'); out.trees.push({ x, y: 0.15, z, s, street }); }   // grown with the rest of the forest (trees.js)
+  function tree(x, z, s = 1, street = false) { if (inStadExcl(x - 1, x + 1, z - 1, z + 1)) return; B.phys.addCyl(x, z, 0.25 * s, 0, 3, 'tree'); out.trees.push({ x, y: 0.15, z, s, street }); }   // grown with the rest of the forest (trees.js)
   // trees along the pavements of the quieter streets
   // (none in front of a civic door: the way in, and the name over it, stay in sight)
   const clearAt = (x, z) => !(out.clear || []).some((c) => Math.abs(c.x - x) < c.r && Math.abs(c.z - z) < 8);
   for (const z of zs) if (z !== o.main) for (let x = xa + 14; x < xb - 8; x += 26) { if (!xs.some((cx) => Math.abs(cx - x) < 10)) { if (clearAt(x, z - rd - 1.6)) tree(x, z - rd - 1.6, 0.8, true); if (clearAt(x + 13, z + rd + 1.6)) tree(x + 13, z + rd + 1.6, 0.8, true); } }
 
+  // Pre-compute expanded stadium clearance box so ZERO Esopus town buildings or trees intrude inside the expanded stadium
+  const stadExcl = [];
+  for (const [k, cv] of Object.entries(civ)) {
+    if (cv.kind === 'stadium') {
+      const [ci, ri] = k.split(',').map(Number);
+      if (xs[ci] != null && xs[ci + 1] != null && zs[ri] != null && zs[ri + 1] != null) {
+        stadExcl.push([xs[ci] + rd + pw - 16, xs[ci + 1] - rd - pw + 16, zs[ri] + rd + pw - 16, zs[ri + 1] - rd - pw + 16]);
+      }
+    }
+  }
+  const inStadExcl = (ax0, ax1, az0, az1) => stadExcl.some(([ex0, ex1, ez0, ez1]) => ax1 > ex0 && ax0 < ex1 && az1 > ez0 && az0 < ez1);
   function building(x0, x1, z0, z1, f, side, floors, shop, end) {
+    if (inStadExcl(x0, x1, z0, z1)) return;
     const w = x1 - x0, H = 0.15 + 4.4 + (floors - 1) * 3.2, wallK = mc.wall(S.wall, S.cols[Math.floor(R() * S.cols.length)]), n = side, fc = faceFns(B, 'x', f, n);
     const rec = { end, x0, x1, f, n, H, floors, style: S.wall, top: S.top, fc, trimK, shop, ax: 'x', windows: [] }; blds.push(rec);
     // a shop's ground floor is set back behind its display windows: a real recess with warm depth, not a painted pane.
@@ -268,31 +280,11 @@ export function buildTown(B, M, o) {
       squares.push({ x: cx, z: cz }); out.pois.square = { x: cx, y: 0.15, z: cz + 9, label: cv.label || 'The square' }; out.lanes.push([x0 + 2, z0 + 2, x1 - 2, z1 - 2], [x0 + 2, z1 - 2, x1 - 2, z0 + 2]);
       return;
     }
-    if (cv.kind === 'stadium') {   // a League ground: stands on four sides, an open pitch with the court laid out, floodlights
-      B.box(x0, 0, z0, x1, 0.16, z1, 'pavers', { collide: false, cast: false });
-      const ix0 = x0 + 9, ix1 = x1 - 9, iz0 = z0 + 8, iz1 = z1 - 8;
-      B.box(ix0, 0.15, iz0, ix1, 0.2, iz1, 'grass', { collide: false, cast: false });
-      const cxx = (ix0 + ix1) / 2, czz = (iz0 + iz1) / 2;
-      B.box(cxx - 9, 0.2, czz - 5, cxx + 9, 0.23, czz + 5, 'woodDark', { collide: false, cast: false });   // the court
-      for (const [a0, b0, a1, b1] of [[cxx - 9, czz - 5, cxx + 9, czz - 4.85], [cxx - 9, czz + 4.85, cxx + 9, czz + 5], [cxx - 9, czz - 5, cxx - 8.85, czz + 5], [cxx + 8.85, czz - 5, cxx + 9, czz + 5], [cxx - 0.05, czz - 5, cxx + 0.05, czz + 5]]) B.box(a0, 0.23, b0, a1, 0.24, b1, 'plaster', { collide: false, cast: false });
-      // tiers: four steps on each side, rising away from the pitch; you can climb and sit on them
-      for (let t = 0; t < 4; t++) {
-        const y = 0.15 + (t + 1) * 0.55, o2 = t * 1.6;
-        B.box(x0 + 1 + o2 * 0, y - 0.55, z0 + 1 + 6 - o2 - 1.6, x1 - 1, y, z0 + 1 + 6 - o2, 'ashlar', { tag: 'stand' });   // north stand
-        B.box(x0 + 1, y - 0.55, z1 - 1 - 6 + o2, x1 - 1, y, z1 - 1 - 6 + o2 + 1.6, 'ashlar', { tag: 'stand' });           // south stand
-        B.box(x0 + 1 + 7 - o2 - 1.6, y - 0.55, iz0, x0 + 1 + 7 - o2, y, iz1, 'ashlar', { tag: 'stand' });                 // west stand
-        // the east stand is broken by the aisle from the gate to the pitch (the seats leave it clear too), or the way in is a wall
-        const ea0 = x1 - 1 - 7 + o2, ea1 = ea0 + 1.6, gz0 = (z0 + z1) / 2 - 1.7, gz1 = (z0 + z1) / 2 + 1.7;
-        B.box(ea0, y - 0.55, iz0, ea1, y, gz0, 'ashlar', { tag: 'stand' });                                              // east stand, north of the aisle
-        B.box(ea0, y - 0.55, gz1, ea1, y, iz1, 'ashlar', { tag: 'stand' });                                              // east stand, south of the aisle
-      }
-      B.box(x0, 0.15, z0, x1, 3.0, z0 + 0.6, 'brick', { tag: 'building' }); B.box(x0, 0.15, z1 - 0.6, x1, 3.0, z1, 'brick', { tag: 'building' }); B.box(x0, 0.15, z0, x0 + 0.6, 3.0, z1, 'brick', { tag: 'building' });
-      // the gate: the street side is open in the middle
-      const gz = cv.face > 0 ? z1 : z0; B.box(x1 - 0.6, 0.15, z0, x1, 3.0, (z0 + z1) / 2 - 3, 'brick', { tag: 'building' }); B.box(x1 - 0.6, 0.15, (z0 + z1) / 2 + 3, x1, 3.0, z1, 'brick', { tag: 'building' });
-      for (const [a, b] of [[x0 + 2, z0 + 2], [x1 - 2, z0 + 2], [x0 + 2, z1 - 2], [x1 - 2, z1 - 2]]) { B.box(a - 0.25, 0.15, b - 0.25, a + 0.25, 16, b + 0.25, 'iron', { tag: 'pole' }); B.box(a - 1.4, 16, b - 0.5, a + 1.4, 17.6, b + 0.5, 'iron', { collide: false }); }
-      const ni = names.length; names.push(cv.sign || cv.label.toUpperCase()); signs.push({ i: ni, free: true, x: x1 + 0.05, y: 3.7, z: (z0 + z1) / 2, axis: 'z', w: 10 });
-      const s2 = { kind: 'stadium', key: cv.key, label: cv.label, sub: cv.sub, x: x1 + 2.2, y: 1.1, z: (z0 + z1) / 2, r: 3, town: o.name }; out.spots.push(s2); out.pois[cv.key] = { x: x1 + 2.2, y: 0.15, z: (z0 + z1) / 2, label: cv.label };
-      out.stadium = { x0, x1, z0, z1, cx: cxx, cz: czz, gate: { x: x1 + 2.2, z: (z0 + z1) / 2 }, stand: { x: x0 + 3.2, y: 0.15 + 4 * 0.55, z: czz } };
+    if (cv.kind === 'stadium') {   // Grand Stadium footprint reserved cleanly for buildStadium() — zero old brick ring or stub tiers
+      const cxx = (x0 + x1) / 2, czz = (z0 + z1) / 2;
+      const gx = x1 + 14 + 3.5;
+      const s2 = { kind: 'stadium', key: cv.key, label: cv.label, sub: cv.sub, x: gx, y: 1.1, z: czz, r: 3.4, town: o.name }; out.spots.push(s2); out.pois[cv.key] = { x: gx, y: 0.15, z: czz, label: cv.label };
+      out.stadium = { x0, x1, z0, z1, cx: cxx, cz: czz, gate: { x: gx, z: czz }, stand: { x: x0 - 10, y: 4.8, z: czz } };
       return;
     }
     if (cv.kind === 'school') {   // the Common School: two storeys of red brick behind iron railings, tall windows, a bell in a white cupola, the yard behind

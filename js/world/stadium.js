@@ -256,7 +256,7 @@ export function buildStadium(G) {
   }
   const crowdSpots = [];
   const seatGeo = mergeGeometries([new THREE.BoxGeometry(0.46, 0.08, 0.42).translate(0, 0.4, 0.02), new THREE.BoxGeometry(0.46, 0.46, 0.07).translate(0, 0.64, -0.2)]);
-  const seats = new Batch(seatGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }), 12000);
+  const seats = new Batch(seatGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }), 24000);
   const rails = new Batch(UNIT(), steel, 4000);
   for (const ins of [5.5, 4.8]) {
     for (const p of ring(ins, 0.62)) {
@@ -429,8 +429,8 @@ export function buildStadium(G) {
     plane(W - 14.0, D - 14.0, new THREE.MeshStandardMaterial({ map: T.turf, roughness: 0.95 }), 0.205, mx0, gm);
     // Expanded lower-bowl stepped seating tiers properly fitted to the enlarged stadium bowl
     {
-      const LB_ROWS = 4, LB_RISE = 0.52, LB_RUN = 1.05, LB_IN0 = 6.35;
-      const lbSeats = new Batch(UNIT(), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), 1400);
+      const LB_ROWS = 9, LB_RISE = 0.52, LB_RUN = 1.15, LB_IN0 = 6.2;
+      const lbSeats = new Batch(seatGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }), 16000);
       for (let r = 0; r < LB_ROWS; r++) {
         const ins = LB_IN0 + (LB_ROWS - 1 - r) * LB_RUN, y = 0.45 + r * LB_RISE;
         add(annulus(ring(ins + LB_RUN), ring(ins), y), concrete, false);
@@ -545,36 +545,55 @@ export function buildStadium(G) {
       add(strip(ring(6.32), 0, 0.24, 0, 1.15, false), orange, false);
       add(strip(ring(6.34), -0.02, 1.08, -0.02, 1.16, false), gold, false);
 
-      // Sideline Team Benches (Home South-West & Away South-East, opposite Press Desk) with 1 Head Coach + 5 full-detail (detail:0) seated roster teammates each
-      const addTeamBench = (bx0, bz, ry, teamCol, sideTag) => {
-        box(bx0 - 3.6, 0.24, bz - 0.32, bx0 + 3.6, 0.64, bz + 0.32, new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.6 }));
-        box(bx0 - 3.65, 0.62, bz - 0.34, bx0 + 3.65, 0.68, bz + 0.34, gold);
-        const backZ = bz + (ry === 0 ? -0.30 : 0.30);
-        box(bx0 - 3.6, 0.64, backZ - 0.05, bx0 + 3.6, 1.22, backZ + 0.05, new THREE.MeshStandardMaterial({ color: teamCol, roughness: 0.55 }));
-        const slots = [-3.0, -1.8, -0.6, 0.6, 1.8, 3.0];
-        slots.forEach((dx, idx) => {
-          const isCoach = idx === 0;
-          const lk = randomLook(sideTag + '-roster-' + idx, { suit: isCoach ? 0x151922 : teamCol, shirt: 0xf4f2ec });
-          lk[11] = isCoach ? 1 : 6; lk[22] = 0; lk[29] = 0;
-          const bc = buildCharacter(lk, { detail: 0 });
-          bc.mesh.position.set(bx0 + dx, 0.24, isCoach ? bz + (ry === 0 ? 0.55 : -0.55) : bz - 0.04);
-          bc.mesh.rotation.y = ry;
-          const b = bc.bones || {};
-          if (!isCoach) {
-            if (b.hips) b.hips.position.y = (bc.dims?.hipY ?? 0.92) - 0.28;
-            if (b.thighL) b.thighL.rotation.x = -1.42;
-            if (b.thighR) b.thighR.rotation.x = -1.42;
-            if (b.shinL) b.shinL.rotation.x = 1.38;
-            if (b.shinR) b.shinR.rotation.x = 1.38;
-          } else {
-            const cb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.02), new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.6 }));
-            cb.position.set(0.22, 1.12, 0.24); cb.rotation.x = -0.6; bc.mesh.add(cb);
-          }
-          grp.add(bc.mesh);
-        });
+      // Dynamic Real-Team Sideline Benches (Home South-West & Away South-East) — automatically match the ACTUAL live matchup's clubs, colors, and 6-man rosters!
+      var benchGrp = new THREE.Group(); grp.add(benchGrp);
+      var _lastBenchKey = '';
+      var refreshBenches = (homeClub, awayClub, homeStarter = '', awayStarter = '') => {
+        const hColHex = typeof homeClub?.col === 'string' ? parseInt(homeClub.col.replace('#', ''), 16) : (homeClub?.col || 0xd8681a);
+        const aColHex = typeof awayClub?.col === 'string' ? parseInt(awayClub.col.replace('#', ''), 16) : (awayClub?.col || 0x1c4f8a);
+        const hList = (homeClub?.players || []).filter((p) => p.name !== homeStarter).slice(0, 5);
+        const aList = (awayClub?.players || []).filter((p) => p.name !== awayStarter).slice(0, 5);
+        const key = `${homeClub?.name||''}|${hColHex}|${hList.map(p=>p.name).join(',')}|${awayClub?.name||''}|${aColHex}|${aList.map(p=>p.name).join(',')}`;
+        if (key === _lastBenchKey) return;
+        _lastBenchKey = key;
+        while (benchGrp.children.length) benchGrp.remove(benchGrp.children[0]);
+        const buildSide = (bx0, bz, ry, teamCol, sideTag, rosterList) => {
+          const mkBox = (ax0, ay0, az0, ax1, ay1, az1, mat) => {
+            const me = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(ax1 - ax0), Math.abs(ay1 - ay0), Math.abs(az1 - az0)), mat);
+            me.position.set((ax0 + ax1) / 2, (ay0 + ay1) / 2, (az0 + az1) / 2); benchGrp.add(me);
+          };
+          mkBox(bx0 - 3.6, 0.24, bz - 0.32, bx0 + 3.6, 0.64, bz + 0.32, new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.6 }));
+          mkBox(bx0 - 3.65, 0.62, bz - 0.34, bx0 + 3.65, 0.68, bz + 0.34, gold);
+          const backZ = bz + (ry === 0 ? -0.30 : 0.30);
+          mkBox(bx0 - 3.6, 0.64, backZ - 0.05, bx0 + 3.6, 1.22, backZ + 0.05, new THREE.MeshStandardMaterial({ color: teamCol, roughness: 0.55 }));
+          const slots = [-3.0, -1.8, -0.6, 0.6, 1.8, 3.0];
+          slots.forEach((dx, idx) => {
+            const isCoach = idx === 0;
+            const pl = !isCoach ? rosterList[idx - 1] : null;
+            const seedStr = isCoach ? (sideTag + '-head-coach') : (pl?.name || (sideTag + '-roster-' + idx));
+            const lk = randomLook(seedStr, { suit: isCoach ? 0x151922 : teamCol, shirt: 0xf4f2ec });
+            lk[11] = isCoach ? 1 : 6; lk[22] = 0; lk[29] = 0;
+            const bc = buildCharacter(lk, { detail: 0 });
+            bc.mesh.position.set(bx0 + dx, 0.24, isCoach ? bz + (ry === 0 ? 0.55 : -0.55) : bz - 0.04);
+            bc.mesh.rotation.y = ry;
+            const b = bc.bones || {};
+            if (!isCoach) {
+              if (b.hips) b.hips.position.y = (bc.dims?.hipY ?? 0.92) - 0.28;
+              if (b.thighL) b.thighL.rotation.x = -1.42;
+              if (b.thighR) b.thighR.rotation.x = -1.42;
+              if (b.shinL) b.shinL.rotation.x = 1.38;
+              if (b.shinR) b.shinR.rotation.x = 1.38;
+            } else {
+              const cb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.02), new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.6 }));
+              cb.position.set(0.22, 1.12, 0.24); cb.rotation.x = -0.6; bc.mesh.add(cb);
+            }
+            benchGrp.add(bc.mesh);
+          });
+        };
+        buildSide(cx - 5.2, cz + 7.65, Math.PI, hColHex, homeClub?.name || 'home-kings', hList);
+        buildSide(cx + 5.2, cz + 7.65, Math.PI, aColHex, awayClub?.name || 'away-club', aList);
       };
-      addTeamBench(cx - 5.2, cz + 7.65, Math.PI, 0xd8681a, 'home-kings');
-      addTeamBench(cx + 5.2, cz + 7.65, Math.PI, 0x1c4f8a, 'away-club');
+      refreshBenches({ name: 'Nieuw Oranje Kings', col: '#e07a2e', players: [] }, { name: 'Visiting Club', col: '#2f6db3', players: [] });
 
       // Live Stadium Production Crew (all full detail:0 real sculpted-face citizens!)
       // 1. Live Sound Producer / DJ at illuminated mixer console beside the Press Desk
@@ -758,7 +777,7 @@ export function buildStadium(G) {
     { key: 'overhead', label: '6 · Overhead Catwalk', x: cx, y: OH + 0.05, z: z0 + OCIN - 1.1, yaw: 0 },
   ];
 
-  G.stadium = { group: grp, seats: crowdSpots, screens, ribbons, cones, adSpots, statsBoard, announcers, S, RIM, CAN0, CLUB, UP0, OH, floors };
+  G.stadium = { group: grp, seats: crowdSpots, screens, ribbons, cones, adSpots, statsBoard, refreshBenches, announcers, S, RIM, CAN0, CLUB, UP0, OH, floors };
   return G.stadium;
 }
 

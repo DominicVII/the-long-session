@@ -27,10 +27,12 @@ const NAMES = {
 };
 const NICK_OF = { 'Nieuw Oranje': 'Kings' };
 function roster(G, t) {
-  if (t.players?.length || !G) return t.players || [];
-  const st = (G.seed.states || []).find((x) => x.n === t.st), N = NAMES[st?.cult] || NAMES.midlands, r = rng('roster:' + t.st), used = new Set();
-  t.players = [];
-  for (let i = 0; i < 3; i++) { let f, l, nm; do { f = N[0][Math.floor(r() * N[0].length)]; l = N[1][Math.floor(r() * N[1].length)]; nm = `${f} ${l}`; } while (used.has(f) || used.has(l)); used.add(f); used.add(l);
+  if (!G) return t.players || [];
+  t.players ||= [];
+  if (t.players.length >= 6) return t.players;
+  const st = (G.seed.states || []).find((x) => x.n === t.st), N = NAMES[st?.cult] || NAMES.midlands, r = rng('roster6:' + t.st), used = new Set();
+  for (const p of t.players) { const pts = String(p?.name || '').split(' '); if (pts[0]) used.add(pts[0]); if (pts[1]) used.add(pts[1]); }
+  while (t.players.length < 6) { let f, l, nm, guard = 0; do { f = N[0][Math.floor(r() * N[0].length)]; l = N[1][Math.floor(r() * N[1].length)]; nm = `${f} ${l}`; guard++; } while ((used.has(f) || used.has(l)) && guard < 40); used.add(f); used.add(l);
     t.players.push({ name: nm, age: 19 + Math.floor(r() * 14), reach: clamp(t.reach + (r() - 0.5) * 0.16, 0.75, 1.2), speed: clamp(t.speed + (r() - 0.5) * 0.16, 0.75, 1.2), nerve: clamp(t.nerve + (r() - 0.5) * 0.2, 0.6, 1.1), slip: clamp(t.slip + (r() - 0.5) * 0.3, 0.5, 1.3), w: 0, l: 0 }); }
   return t.players;
 }
