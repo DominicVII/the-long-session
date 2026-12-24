@@ -303,7 +303,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223gs-1'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223gt-1'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -713,6 +713,7 @@ async function boot() {
     try { return LT?.offline(n, text) || 'I hear you.'; } catch (e) { return 'I hear you. Let us finish this first.'; }
   };
   import('./game/chatter.js').then((m) => m.startChatter(G)).catch((e) => console.warn(e));
+  import('./game/worldsports.js').then((m) => m.startWorldSports(G)).catch((e) => console.warn('worldsports', e)); import('./game/lore.js').then((m) => m.startLore(G)).catch((e) => console.warn('lore', e));   // world sport, the Olympics, the networks, and the living lore
   import('./game/gossip.js').then((m) => m.startGossip(G)).catch((e) => console.warn('gossip', e));   // ambient NPC-to-NPC talk and organic gossip
   if (city.college) import('./game/college.js').then((m) => m.init(G, { ...city.college, clock: city.collegeClock || [], course: city.collegeCourse })).catch((e) => console.warn(e));
   cast.live = (n, why, fb) => { const LT = G.livetalk; if (!LT?.up || LT.busy) return Promise.resolve(fb); return LT.line(n, `${G.seed.you.name} (${G.address}) is walking past you. Say one short sentence to them, as you would in passing, in your own voice: about what is on your mind, the day, or them.`, fb, null, 8000, 45).then((r) => r.text); };

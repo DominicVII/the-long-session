@@ -113,6 +113,15 @@ export function topicsOf(G) {
     open: `Away from the chamber for a moment. ${m.t}.`,
     pro: ['Good news is still news. People care about this more than about half of what we argue over.'], con: ['A nice story. It does not put bread on anybody\u2019s table.'], mid: ['Ask on Main Street and that is the first thing they will tell you.'] });
   try { const w = GEO.newsTopic(G); if (w) T.push(w); } catch (e) { }   // the world abroad: what the nations did to each other
+  try {   // living lore: what the public thinks, from the recorded history of this world
+    const LP = G.lore?.paper?.() || [], LA = G.lore?.air?.() || [];
+    if (LP.length) { const h = G.lore?.history?.('news'); T.push({ k: 'lore', title: 'What the Republic is saying', gfx: { type: 'card', t: LP[0].t.slice(0, 120) },
+      facts: [...LP.slice(0, 3), ...LA.slice(0, 2)].map((x) => x.t).join(' '),
+      open: 'And to the mood of the country. ' + LP[0].t,
+      pro: [LP[1]?.t, LA[0]?.t, h].filter(Boolean).concat(['The public has a long memory, and it is paying attention.']),
+      con: [LP[2]?.t, 'Opinion moves with results, not with speeches.'].filter(Boolean),
+      mid: [LA[1]?.t, h, 'Ask anyone in the street and you will hear the same story, told a little differently.'].filter(Boolean) }); }
+  } catch (e) { console.warn('lore topic', e); }
   return T;
 }
 
