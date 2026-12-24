@@ -12,11 +12,21 @@ export const oddsOf = (p) => +Math.max(1.01, 1 / clamp(p, 0.03, 0.97) / (1 + MAR
 const book = (G) => { const s = G.career.s; return (s.bets ||= { open: [], done: [], book: { held: 0, paid: 0, taken: 0 }, seq: 0 }); };
 
 // ---- League odds: each player's rating (reach, speed, nerve, slips, wins and losses) and the side's form
+// an athlete's trend in the market: rising and peak athletes are backed, slumping and fading ones are faded; the last
+// match's gain or loss, and their recent form, shade it further
+export const TREND_ADJ = { Rising: 2.5, Peak: 1, Steady: 0, Slumping: -2.5, Fading: -3.5 };
+export function trendAdj(p) {
+  if (!p) return 0;
+  const f = (p.form || []).reduce((a, r) => a + (r === 'W' ? 1 : -1), 0);
+  return (TREND_ADJ[p.trend] ?? 0) + Math.max(-1.5, Math.min(1.5, (p.lastGain || 0) * 3)) + f * 0.4;
+}
 function ratingOf(p, t) {
-  if (p) return ((p.reach + p.speed + p.nerve) / 3 - (p.slip ?? 0.5) * 0.25) * 100 + ((p.w || 0) - (p.l || 0)) * 0.6;
+  if (p) return ((p.reach + p.speed + p.nerve) / 3 - (p.slip ?? 0.5) * 0.25) * 100 + ((p.w || 0) - (p.l || 0)) * 0.6 + Math.min(4, Math.log1p(p.xp || 0) * 0.55) + trendAdj(p);
   if (t) return 50 + ((t.w || 0) - (t.l || 0)) * 1.2;
   return 50;
 }
+// who is likely to start before the round is drawn: the owner's named starter, else the one whose turn it is
+function likelyStarter(t, L) { const R = t.players || []; if (!R.length) return null; return R.find((p) => p.name === t.lineup) || R[((L.round || 0) + (L.season || 0) + t.id) % R.length]; }
 export function winProb(ra, rb) { return 1 / (1 + Math.exp(-(ra - rb) / 7)); }
 
 // the matches that can be bet on now: tonight's round before or while it is played, and the Classic
@@ -28,17 +38,17 @@ export async function leagueMarkets(G) {
   if (N) for (const M of N.m) {
     if (M.done) continue;
     const A = T[M.a], B = T[M.b], PA = pl(A, M.pa), PB = pl(B, M.pb), p = winProb(ratingOf(PA, A), ratingOf(PB, B));
-    out.push({ kind: 'league', sts: [A.st, B.st], owners: [A.owner, B.owner], key: M.key, d: N.d, title: `${A.name} v ${B.name}`, sub: `${M.pa} v ${M.pb}${m >= M.at ? ' \u00b7 live' : ''}`, sides: [{ pick: 'a', name: A.name, p }, { pick: 'b', name: B.name, p: 1 - p }], live: m >= M.at });
+    out.push({ kind: 'league', sts: [A.st, B.st], owners: [A.owner, B.owner], trends: [PA?.trend || null, PB?.trend || null], key: M.key, d: N.d, title: `${A.name} v ${B.name}`, sub: `${M.pa} v ${M.pb}${m >= M.at ? ' \u00b7 live' : ''}`, sides: [{ pick: 'a', name: A.name, p }, { pick: 'b', name: B.name, p: 1 - p }], live: m >= M.at });
   } else if (L.phase) {
     // before the round is drawn up at five: tonight's fixtures, from the sides' records
     const pairs = L.phase === 'season' ? L.fixtures[L.round] || [] : L.phase === 'semi' ? L.semi || [] : L.final ? [L.final] : [];
-    for (const [a, b] of pairs) { const A = T[a], B = T[b]; if (!A || !B) continue; const p = winProb(ratingOf(null, A), ratingOf(null, B));
-      out.push({ kind: 'league', sts: [A.st, B.st], owners: [A.owner, B.owner], key: `pong:${L.season}:${L.phase}:${L.round}:${a}:${b}`, d: s.day, title: `${A.name} v ${B.name}`, sub: 'tonight', sides: [{ pick: 'a', name: A.name, p }, { pick: 'b', name: B.name, p: 1 - p }] }); }
+    for (const [a, b] of pairs) { const A = T[a], B = T[b]; if (!A || !B) continue; const PA = likelyStarter(A, L), PB = likelyStarter(B, L), p = PA && PB ? winProb(ratingOf(PA, A), ratingOf(PB, B)) : winProb(ratingOf(null, A), ratingOf(null, B));
+      out.push({ kind: 'league', sts: [A.st, B.st], owners: [A.owner, B.owner], trends: [PA?.trend || null, PB?.trend || null], key: `pong:${L.season}:${L.phase}:${L.round}:${a}:${b}`, d: s.day, title: `${A.name} v ${B.name}`, sub: 'tonight', sides: [{ pick: 'a', name: A.name, p }, { pick: 'b', name: B.name, p: 1 - p }] }); }
   }
   const C = L.classic;
   if (C && !C.done && C.d === s.day) {
     const AC = await import('./academies.js'), CT = AC.classicTeams(G, C.season), PA = pl(CT.college, C.pa), PB = pl(CT.naval, C.pb), p = winProb(ratingOf(PA), ratingOf(PB));
-    out.unshift({ kind: 'classic', key: C.key, d: C.d, title: 'The Pong Classic: Military College v Naval Academy', sub: `${C.pa} v ${C.pb}${m >= C.at ? ' \u00b7 live' : ''}`, sides: [{ pick: 'a', name: CT.college.name, p }, { pick: 'b', name: CT.naval.name, p: 1 - p }], live: m >= C.at });
+    out.unshift({ kind: 'classic', trends: [PA?.trend || null, PB?.trend || null], key: C.key, d: C.d, title: 'The Pong Classic: Military College v Naval Academy', sub: `${C.pa} v ${C.pb}${m >= C.at ? ' \u00b7 live' : ''}`, sides: [{ pick: 'a', name: CT.college.name, p }, { pick: 'b', name: CT.naval.name, p: 1 - p }], live: m >= C.at });
   }
   return out;
 }
@@ -278,6 +288,13 @@ function judge(G, b, mk, side, r) {
     if (b.state && other && b.state === other) q -= 0.12;
     if (mk.owners?.[i] === b.name) q += 0.15;
     if (mk.kind === 'classic') q += (b.role === 'member' || b.role === 'senator' ? 0.03 : 0) * (i === 0 ? 1 : -1);
+    // sharp eyes read the athletes' trajectories: they back rising and peak players and fade slumping and fading ones;
+    // merchants, owners and athletes read it closely, others follow a little
+    if (mk.trends) {
+      const sharp = b.role === 'merchant' || b.role === 'owner' || b.role === 'athlete' ? 1 : 0.45;
+      const tv = (tr) => tr === 'Rising' ? 1 : tr === 'Peak' ? 0.5 : tr === 'Slumping' ? -1 : tr === 'Fading' ? -1.2 : 0;
+      q += (tv(mk.trends[i]) - tv(mk.trends[1 - i])) * 0.035 * sharp;
+    }
   } else if (mk.kind === 'bill') {
     const sponsorParty = mk.party;
     if (b.party && sponsorParty) q += (side === 'pass' ? 1 : -1) * (b.party === sponsorParty ? 0.08 : b.party === 'IND' ? 0 : -0.05);

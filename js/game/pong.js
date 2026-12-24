@@ -39,8 +39,114 @@ const playerFor = (G, t, L) => { const R = roster(G, t); return R.find((p) => p.
 // form: the last five matches lift or drag a player a little. Fixed at the draw (M.fa, M.fb) so a replay is the same match
 export const formOf = (p) => +clamp((p?.form || []).reduce((a, r) => a + (r === 'W' ? 1 : -1), 0) * 0.006, -0.03, 0.03).toFixed(3);
 const formMark = (x, won) => { (x.form ||= []).push(won ? 'W' : 'L'); if (x.form.length > 5) x.form.shift(); };
-// a player's worth to a side: reach, speed and nerve, less the mistakes, and their record
-export const rating = (p) => Math.round(((p.reach + p.speed + p.nerve) / 3 - (p.slip ?? 0.5) * 0.25) * 100 + ((p.w || 0) - (p.l || 0)) * 0.6);
+
+// ---- Athlete experience: progression and regression
+// Every athlete carries match experience (mp, xp), an experience tier, and four named attributes on a 0-99 scale that
+// sit on top of the physics the court already uses: Accuracy (acc, fewer mistakes: slip), Speed (speed), Reaction
+// (react: reach and read time) and Strategy (strat: nerve, shot placement and composure). Playing teaches; winning
+// teaches more; beating a stronger opponent teaches most, and losing to one still teaches. Losing, above all an upset
+// loss to a weaker opponent, a losing run, and age past the prime take skill away again. Deterministic, and backfilled
+// onto any older save the first time the League is read.
+export const TIERS = [[0, 'Rookie'], [90, 'Regular'], [200, 'Seasoned'], [360, 'Veteran'], [600, 'Master']];
+export const tierOf = (xp) => { let t = 'Rookie'; for (const [n, nm] of TIERS) if ((xp || 0) >= n) t = nm; return t; };
+const r3 = (n) => +(+n || 0).toFixed(3), r2 = (n) => +(+n || 0).toFixed(2);
+// the skill underneath, on the physics scale, before the record
+export const skillOf = (p) => ((p.reach + p.speed + p.nerve) / 3 - (p.slip ?? 0.5) * 0.25) * 100;
+const attrsOf = (p) => {
+  p.acc = Math.round(clamp(((1.45 - (p.slip ?? 0.8)) / 1.1) * 99, 1, 99));
+  p.spd = Math.round(clamp(((p.speed - 0.6) / 0.8) * 99, 1, 99));
+  p.react = Math.round(clamp(((p.reach - 0.6) / 0.8) * 99, 1, 99));
+  p.strat = Math.round(clamp(((p.nerve - 0.5) / 0.8) * 99, 1, 99));
+};
+// ceilings: rookies have the room to grow; speed goes first with age
+const capsOf = (p) => { const a = p.age || 24, old = Math.max(0, a - 30); return {
+  reach: (a <= 23 ? 1.32 : 1.28) - old * 0.004, speed: (a <= 23 ? 1.34 : 1.28) - old * 0.012,
+  nerve: a <= 23 ? 1.26 : 1.24, slip: a <= 23 ? 0.3 : 0.34 }; };
+const formSum = (p) => (p.form || []).reduce((a, r) => a + (r === 'W' ? 1 : -1), 0);
+export function trendOf(p) {
+  const age = p.age || 24, d = formSum(p), lg = p.lastGain || 0;
+  if (age >= 31 && (lg < 0 || d <= -2 || (p.dl || []).reduce((a, x) => a + x, 0) < -0.05)) return 'Fading';
+  if (lg <= -0.08 || d <= -3) return age >= 31 ? 'Fading' : 'Slumping';
+  if (lg >= 0.1 && d >= 0) return 'Rising';
+  if (age >= 24 && age <= 30 && d >= -1) return 'Peak';
+  return 'Steady';
+}
+// backfill: an older save gets experience from the athlete's age and the matches already recorded
+export function ensureDev(p) {
+  if (!p || typeof p !== 'object') return p;
+  if (p.reach == null) p.reach = 1; if (p.speed == null) p.speed = 1; if (p.nerve == null) p.nerve = 0.9; if (p.slip == null) p.slip = 0.8;
+  if (p.xp == null) {
+    const age = p.age || 22, played = p.st?.mp ?? ((p.w || 0) + (p.l || 0));
+    p.mp = Math.max(0, Math.round(Math.max(0, age - 18) * 3)) + played;
+    p.xp = Math.round(Math.max(0, age - 18) * 28 + played * 12 + (p.w || 0) * 4);
+    // the years already played: older athletes bring poise and placement, a little reach; the young keep their upside
+    const v = clamp((age - 22) / 10, 0, 1);
+    p.nerve = r3(Math.min(1.24, p.nerve + v * 0.05)); p.slip = r3(Math.max(0.34, p.slip - v * 0.06)); p.reach = r3(Math.min(1.28, p.reach + v * 0.02));
+    if (age >= 31) p.speed = r3(Math.max(0.7, p.speed - (age - 30) * 0.012));
+    p.lastGain = 0; p.dl = []; p.base = r2(skillOf(p));
+  }
+  p.mp ??= 0; p.tier = tierOf(p.xp); attrsOf(p); p.trend = trendOf(p);
+  return p;
+}
+// one match's effect on one athlete. oppR: the opponent's rating going in
+export function developPlayer(p, opp, won, o = {}) {
+  ensureDev(p);
+  const before = skillOf(p), oppR = opp ? rating(opp) : rating(p), meR = rating(p);
+  const gap = oppR - meR;                                   // positive: the opponent was the stronger
+  const q = clamp(1 + gap / 20, 0.5, 2.0);                  // quality of opposition
+  let xp = 8 + (won ? 10 : 3);
+  xp *= won ? q : clamp(1 + gap / 40, 0.7, 1.5);            // an upset win pays most; a loss to a better side still teaches
+  if (o.classic) xp *= 1.25;
+  p.mp++; p.xp = Math.round(p.xp + xp);
+  const age = p.age || 24, youth = age <= 21 ? 1.5 : age <= 23 ? 1.3 : age <= 26 ? 1.05 : age <= 29 ? 0.8 : age <= 31 ? 0.5 : 0.3;
+  const C = capsOf(p), ups = [], downs = [];
+  // growth from the match
+  let g = (won ? 0.0062 : 0.0028) * q * youth * (o.classic ? 1.2 : 1);
+  // regression: an upset loss, a losing run, age
+  const lost = p.form || []; let streak = 0; for (let i = lost.length - 1; i >= 0 && lost[i] === 'L'; i--) streak++;
+  if (!won && gap <= -5) downs.push(['upset', 0.004 + Math.min(0.006, -gap / 2500)]);
+  if (streak >= 3) downs.push(['slump', 0.0022 * Math.min(3, streak - 2)]);
+  if (age >= 31) downs.push(['age', 0.0016 * (age - 30)]);
+  const add = (k, v) => { if (k === 'slip') p.slip = r3(clamp(p.slip - v, v > 0 ? C.slip : 0.3, 1.45)); else p[k] = r3(clamp(p[k] + v, 0.62, C[k])); };
+  // growth goes most to what the match asked of them: accuracy and strategy from close, long games; speed and reaction from wins
+  for (const k of ['reach', 'speed', 'nerve', 'slip']) add(k, g * (k === 'nerve' ? 1.1 : 1));
+  for (const [, d] of downs) {
+    add('slip', -d * 1.2);                                   // accuracy erodes
+    p.speed = r3(Math.max(0.62, p.speed - d * 1.3));          // speed goes
+    p.reach = r3(Math.max(0.62, p.reach - d * 0.9));          // reaction slows
+    p.nerve = r3(Math.max(0.55, p.nerve - d * (streak >= 4 || !won && gap <= -5 ? 1.1 : 0.5)));   // composure holds longer, except in a slump
+  }
+  const after = skillOf(p);
+  p.lastGain = r2(after - before);
+  (p.dl ||= []).push(p.lastGain); if (p.dl.length > 5) p.dl.shift();
+  p.tier = tierOf(p.xp); attrsOf(p); p.trend = trendOf(p);
+  return { xp: Math.round(xp), gain: p.lastGain, q: r2(q) };
+}
+// a season turns: everyone is a year older, and past thirty the legs go first
+export function ageSeason(L) {
+  for (const t of L.teams || []) for (const p of t.players || []) {
+    ensureDev(p); p.age = (p.age || 24) + 1;
+    if (p.age >= 31) { const before = skillOf(p), d = 0.006 * (p.age - 30); p.speed = r3(Math.max(0.62, p.speed - d * 1.4)); p.reach = r3(Math.max(0.62, p.reach - d)); p.slip = r3(Math.min(1.45, p.slip + d * 0.6)); p.nerve = r3(Math.max(0.55, p.nerve - d * 0.25));
+      p.lastGain = r2(skillOf(p) - before); (p.dl ||= []).push(p.lastGain); if (p.dl.length > 5) p.dl.shift(); }
+    attrsOf(p); p.trend = trendOf(p);
+  }
+}
+// what a side is worth in a trade: the developed rating, a young player's upside, a veteran's proven worth, and the trend
+export function tradeValue(p) {
+  ensureDev(p); const age = p.age || 24;
+  const upside = age <= 23 ? (24 - age) * 1.3 : 0, proven = p.tier === 'Master' ? 2.5 : p.tier === 'Veteran' ? 1.5 : 0;
+  const tr = { Rising: 2, Peak: 1, Steady: 0, Slumping: -2.5, Fading: -3.5 }[p.trend] || 0;
+  return r2(rating(p) + upside + proven + tr);
+}
+// the line a roster, trade or table shows for one athlete
+export function devLine(p) {
+  ensureDev(p); const lg = p.lastGain || 0;
+  return `OVR ${rating(p)} \u00b7 ${p.tier} \u00b7 ${p.mp} played \u00b7 ${p.trend}${lg ? ` (${lg > 0 ? '+' : '\u2212'}${Math.abs(lg).toFixed(2)})` : ''} \u00b7 ACC ${p.acc} SPD ${p.spd} RCT ${p.react} STR ${p.strat}`;
+}
+export const devShort = (p) => { ensureDev(p); return `${rating(p)} \u00b7 ${p.tier} \u00b7 ${p.trend}`; };
+
+// a player's worth to a side: reach, speed and nerve, less the mistakes, and their record, with the experience they carry
+export const rating = (p) => { ensureDev(p); return Math.round(skillOf(p) + ((p.w || 0) - (p.l || 0)) * 0.6 + Math.min(4, Math.log1p(p.xp || 0) * 0.55)); };
 const control = (G, t) => (t.shares?.[G.seed.you?.name] || 0) >= 50;
 // a trade: one for one. The other owner says yes only if they are not giving more than they get, by their own eye
 export function proposeTrade(G, ta, pa, tb, pb) {
@@ -48,7 +154,7 @@ export function proposeTrade(G, ta, pa, tb, pb) {
   if (!control(G, A)) return 'You do not control that side.';
   const s = G.career.s, k = 'trade:' + tb + ':' + PB.name; if ((s.asked[k] ?? -99) > s.day - 3) return `${B.name} told you no about ${PB.name} this week already.`;
   s.asked[k] = s.day;
-  const eye = rng('eye:' + tb + ':' + s.day)(), give = rating(PB), get = rating(PA) * (0.92 + eye * 0.16), need = PB.age < 24 ? 4 : 0;
+  const eye = rng('eye:' + tb + ':' + s.day)(), give = tradeValue(PB), get = tradeValue(PA) * (0.92 + eye * 0.16), need = PB.age < 24 ? 4 : 0;
   if (get < give + need) return `${B.owner || 'Their owner'} turns it down: ${PB.name} for ${PA.name} is not a trade they would make${need ? ', not for a player that young' : ''}.`;
   A.players[pa] = PB; B.players[pb] = PA;
   G.career.wire(`Trade in the League: ${PA.name} goes to the ${B.name}, ${PB.name} comes to the ${A.name}.`, 'The Sporting Courier');
@@ -78,7 +184,7 @@ export function lg(G) {
     s.league = { season: 1, round: 0, teams, results: [], fixtures: [], phase: 'season', till: 0, money: 0, champ: [] };
     fixtures(s.league);
   }
-  for (const t of s.league.teams) { const nk = NICK_OF[t.st]; if (nk && !t.name.endsWith(nk)) t.name = `${t.st} ${nk}`; roster(G, t); }
+  for (const t of s.league.teams) { const nk = NICK_OF[t.st]; if (nk && !t.name.endsWith(nk)) t.name = `${t.st} ${nk}`; for (const p of roster(G, t)) ensureDev(p); }
   return s.league;
 }
 // a round robin: everyone plays everyone once; the circle method
@@ -89,49 +195,145 @@ function fixtures(L) {
   L.fixtures = rounds; L.round = 0; L.phase = 'season';
 }
 
-// ---- one match, stroke by stroke. A generator, so the same match is played to a result or watched as it happens
+// ---- one match, stroke by stroke, in real time. A generator, so the same match is played to a result or watched as
+// it happens. No dice decide a point: every miss is a paddle that physically could not get to the ball in time, and
+// every winner is a ball placed where the other paddle could not reach. Each athlete plays by their own attributes:
+//   Reaction (reach): how long after the opponent's strike or a wall bounce they read the new path, and whether they
+//     read the bounce at all;
+//   Speed: how hard the paddle accelerates, how fast it can sprint, and the momentum it carries when it reverses;
+//   Accuracy (slip): how exactly the paddle meets the ball where it meant to, worse when stretched or tired;
+//   Strategy (nerve): where it places the return, away from where the opponent stands, and how it varies the pace.
+// Long, fast rallies tire both athletes; the quicker and cannier one pulls the other out of position until they miss.
+// The seed only picks who serves first; from there the physics decides. The court is symmetric: the two sides are
+// mirror images, so neither end of the court has an advantage.
 export function* play(seedKey, A, B) {
   const r = rng(seedKey);
-  const P = [{ t: A, y: H / 2, aim: H / 2, next: 0 }, { t: B, y: H / 2, aim: H / 2, next: 0 }];
-  let bx = W / 2, by = H / 2, vx = 0, vy = 0, t = 0, sc = [0, 0], hits = 0, serve = r() < 0.5 ? 0 : 1, wait = 1.2;
-  const launch = () => { const sp = 42; const a = (r() - 0.5) * 0.9; vx = (serve === 0 ? 1 : -1) * sp * Math.cos(a); vy = sp * Math.sin(a); bx = W / 2; by = H / 2 + (r() - 0.5) * 20; hits = 0; };
-  const dt = 1 / 60;
+  const lvl = (T) => ({
+    react: clamp(((T.reach ?? 1) - 0.6) / 0.8, 0.05, 1.1),
+    speed: clamp(((T.speed ?? 1) - 0.6) / 0.8, 0.05, 1.1),
+    acc: clamp((1.45 - (T.slip ?? 0.8)) / 1.1, 0.05, 1.1),
+    strat: clamp(((T.nerve ?? 0.9) - 0.5) / 0.8, 0.05, 1.1),
+  });
+  const mk = (T, k) => ({ t: T, a: lvl(T), y: H / 2, v: 0, aim: H / 2, stamina: 1, lag: [], struck: -9, bounceAt: -9, lock: -1, lockAim: H / 2, k });
+  const P = [mk(A, 0), mk(B, 1)];
+  let bx = W / 2, by = H / 2, vx = 0, vy = 0, t = 0, sc = [0, 0], hits = 0, serve = r() < 0.5 ? 0 : 1, wait = 1.2, pt = 0, rallyT = 0;
+  const dt = 1 / 60, PLANE = [3, W - 3];
+  const half = (p) => PADH / 2 * (p.t.reach ?? 1);
+  // the serve: struck from the server's paddle toward the receiver, placed by the server's strategy away from where the
+  // receiver stands, at a pace the server controls. Deterministic: it follows from the point number and the paddles.
+  const launch = () => {
+    const S = P[serve], Rc = P[1 - serve], dir = serve === 0 ? 1 : -1;
+    bx = serve === 0 ? 4.5 : W - 4.5; by = S.y;
+    const corner = Rc.y < H / 2 ? H - 6 : 6, mix = 0.3 + 0.5 * S.a.strat;
+    const ty = by + (corner - by) * mix;
+    const sp = 42 + S.a.strat * 8;
+    const ang = clamp(Math.atan2(ty - by, W - 9), -0.75, 0.75);
+    vx = dir * sp * Math.cos(ang); vy = sp * Math.sin(ang); hits = 0; rallyT = 0;
+    for (const p of P) { p.struck = t; p.bounceAt = -9; p.lock = -1; }
+  };
+  // where a ball at (x, y) moving (vx, vy) will cross the line px, folding the wall bounces back in
+  const cross = (x, y, vx0, vy0, px, bounce) => {
+    const tt = Math.abs((px - x) / (vx0 || 1e-6)); let yy = y + vy0 * tt;
+    if (!bounce) return { y: clamp(yy, 1, H - 1), tt };
+    const span = 2 * (H - 2); yy = ((yy - 1) % span + span) % span; yy = yy > H - 2 ? span - yy + 1 : yy + 1;
+    return { y: yy, tt };
+  };
   while (sc[0] < WIN && sc[1] < WIN && t < 3600) {
     t += dt;
     if (wait > 0) { wait -= dt; if (wait <= 0) launch(); }
     else {
-      bx += vx * dt; by += vy * dt;
-      if (by < 1) { by = 1; vy = Math.abs(vy); } if (by > H - 1) { by = H - 1; vy = -Math.abs(vy); }
-      for (let k = 0; k < 2; k++) {
-        const px = k === 0 ? 3 : W - 3, me = P[k], comingToMe = k === 0 ? vx < 0 : vx > 0;
-        if (comingToMe && (k === 0 ? bx <= px + 1 && bx > px - 2 : bx >= px - 1 && bx < px + 2)) {
-          const off = (by - me.y) / (PADH / 2 * me.t.reach);
-          if (Math.abs(off) <= 1.05) {
-            hits++; const sp = Math.min(150, Math.hypot(vx, vy) * 1.07 + 1); const ang = off * 0.95 * (0.8 + me.t.nerve * 0.25);
-            vx = (k === 0 ? 1 : -1) * sp * Math.cos(ang); vy = sp * Math.sin(ang); bx = k === 0 ? px + 1 : px - 1;
-            yield { e: 'hit', k, hits };
+      rallyT += dt;
+      // sub-steps so a fast ball cannot skip past a paddle between frames
+      const steps = Math.max(1, Math.ceil(Math.abs(vx) * dt / 0.75)), h = dt / steps;
+      let scored = -1, pendingHit = null;
+      for (let s = 0; s < steps && scored < 0; s++) {
+        const obx = bx;
+        bx += vx * h; by += vy * h;
+        let bounced = false;
+        if (by < 1) { by = 1 + (1 - by); vy = Math.abs(vy); bounced = true; } else if (by > H - 1) { by = H - 1 - (by - (H - 1)); vy = -Math.abs(vy); bounced = true; }
+        if (bounced) { for (const p of P) { p.bounceAt = t; p.lock = -1; } }
+        for (let k = 0; k < 2 && scored < 0; k++) {
+          const px = PLANE[k], me = P[k], op = P[1 - k];
+          const crossed = k === 0 ? (vx < 0 && obx > px && bx <= px) : (vx > 0 && obx < px && bx >= px);
+          if (!crossed) continue;
+          const hp = half(me), off = (by - me.y) / hp;
+          if (Math.abs(off) <= 1) {
+            hits++;
+            const stretch = Math.abs(off), tired = 1 - me.stamina;
+            // pace: each stroke adds pace; a strategist drives harder when the opponent is out of place; a stretched,
+            // inaccurate player cannot put pace on the ball
+            const oppOut = Math.abs(op.y - by) / H;
+            const sp = Math.min(165, Math.hypot(vx, vy) * 1.035 + 1.2 + me.a.strat * 7 * oppOut - stretch * 7 * (1 - me.a.acc));
+            // placement: where on the paddle the ball is met sets the angle. Strategy chooses that spot beforehand (the
+            // paddle's position); accuracy is how faithfully the stroke goes where the contact says it should
+            const maxAng = 0.92 * (0.82 + me.a.strat * 0.22);
+            let ang = off * maxAng;
+            const err = (1 - me.a.acc) * (0.12 + stretch * 0.5 + tired * 0.35) * 0.3;   // control lost off the sweet spot
+            ang += (off >= 0 ? 1 : -1) * err * (off === 0 ? 0 : 1) * (1 - me.a.strat * 0.35);
+            ang = clamp(ang, -1.15, 1.15);
+            vx = (k === 0 ? 1 : -1) * sp * Math.cos(ang); vy = sp * Math.sin(ang); bx = px + (k === 0 ? 0.01 : -0.01);
+            op.struck = t; op.lock = -1;
+            me.stamina = clamp(me.stamina - 0.0025 * (sp / 60) - stretch * 0.004, 0.3, 1);
+            pendingHit = { e: 'hit', k, hits };
+          } else scored = 1 - k;
+        }
+        if (bx < -2) scored = 1; else if (bx > W + 2) scored = 0;
+      }
+      if (pendingHit) { yield pendingHit; pendingHit = null; }
+      if (scored >= 0) { sc[scored]++; serve = 1 - scored; wait = 1.4; pt++; yield { e: 'point', k: scored, sc: [...sc], hits }; bx = W / 2; by = H / 2; vx = vy = 0; for (const p of P) { p.stamina = clamp(p.stamina + 0.25, 0, 1); p.v = 0; p.lag.length = 0; } }
+    }
+    // each paddle reads the ball in its own time and moves with its own legs
+    for (let k = 0; k < 2; k++) {
+      const me = P[k], a = me.a, coming = wait <= 0 && (k === 0 ? vx < 0 : vx > 0);
+      // perception: reaction decides how long after a strike or bounce the new path is read. Until then the paddle
+      // keeps to the read it had.
+      const latency = 0.04 + (1 - Math.min(1, a.react)) * 0.24;
+      me.lag.push({ bx, by, vx, vy, t }); if (me.lag.length > 40) me.lag.shift();
+      if (coming) {
+        const since = t - Math.max(me.struck, me.bounceAt);
+        if (since >= latency) {
+          let seen = me.lag[0]; for (let i = me.lag.length - 1; i >= 0; i--) if (me.lag[i].t <= t - latency) { seen = me.lag[i]; break; }
+          const seesBounce = a.react >= 0.3 || t - me.bounceAt > latency;
+          const c = cross(seen.bx, seen.by, seen.vx, seen.vy, PLANE[k], seesBounce);
+          c.y += (1 - Math.min(1, a.acc)) * (Math.hypot(seen.vx, seen.vy) / 60) * 2.6 * (seen.vy >= 0 ? -1 : 1);   // accuracy: reading a fast ball's line, a loose player misjudges it
+          const hp = half(me), op = P[1 - k];
+          // strategy: meet the ball off the paddle's centre so the return goes to the corner away from the opponent
+          const corner = op.y < H / 2 ? 1 : -1;
+          let want = corner * (0.2 + 0.45 * a.strat) * (0.6 + 0.4 * a.acc) * (-0.05);
+          // close to the paddle, commit: a stroke is not re-planned in the last moment
+          const distToPlane = Math.abs(PLANE[k] - bx), tt = distToPlane / (Math.abs(vx) || 1e-6);
+          if (me.lock >= 0 && tt < 0.16) me.aim = me.lockAim;
+          else {
+            const reachNow = (30 + (me.t.speed ?? 1) * 26) * Math.max(0.01, tt);
+            const d0 = Math.abs(c.y - me.y);
+            if (d0 > reachNow * 0.75) want *= clamp(1 - (d0 - reachNow * 0.75) / Math.max(1, hp * 1.5), 0, 1);   // tight: just get there
+            me.aim = clamp(c.y - want * hp * 0.8, hp, H - hp);
+            if (tt < 0.16) { me.lock = pt; me.lockAim = me.aim; }
           }
         }
+      } else if (wait <= 0) {
+        me.aim = me.aim * 0.97 + (H / 2) * 0.03;   // ball going away: recover toward the middle
+        me.lock = -1;
       }
-      if (bx < -2 || bx > W + 2) { const k = bx < 0 ? 1 : 0; sc[k]++; serve = k === 0 ? 1 : 0; wait = 1.4; yield { e: 'point', k, sc: [...sc], hits }; bx = W / 2; by = H / 2; vx = vy = 0; }
-    }
-    // each paddle reads the ball, late and imperfectly, by its own lights
-    for (let k = 0; k < 2; k++) {
-      const me = P[k], T = me.t, coming = k === 0 ? vx < 0 : vx > 0;
-      me.next -= dt;
-      if (me.next <= 0) {
-        me.next = 0.09 + (1.15 - T.speed) * 0.12 + r() * 0.05;
-        if (coming && wait <= 0) {
-          // where the ball will cross my line, reckoned with the bounces, and a mistake that grows with the pace
-          const px = k === 0 ? 3 : W - 3, tt = Math.abs((px - bx) / (vx || 1)); let y = by + vy * tt; const span = 2 * (H - 2); y = ((y - 1) % span + span) % span; y = y > H - 2 ? span - y + 1 : y + 1;
-          const pace = Math.hypot(vx, vy) / 60;
-          me.aim = y + (r() - 0.5) * T.slip * 7 * pace * pace * (1.4 - T.nerve * 0.5) * (sc[k] >= WIN - 2 || sc[1 - k] >= WIN - 2 ? 1.25 : 1);
-        } else me.aim = me.aim * 0.98 + (H / 2) * 0.02;
-      }
-      const mv = (30 + T.speed * 26) * dt, d = me.aim - me.y; me.y += Math.max(-mv, Math.min(mv, d)); me.y = clamp(me.y, PADH / 2, H - PADH / 2);
+      // legs: acceleration, top sprint, momentum and braking; fatigue from a long rally slows them
+      const fat = 0.62 + 0.38 * me.stamina;
+      const vmax = (30 + (me.t.speed ?? 1) * 26) * fat, acc = (300 + a.speed * 600) * fat, brake = acc * (0.8 + a.speed * 0.5);
+      const d = me.aim - me.y, dir = Math.sign(d);
+      const stop = (me.v * me.v) / (2 * brake);
+      let wantV;
+      if (Math.abs(d) < 0.05 && Math.abs(me.v) < 2) wantV = 0;
+      else if (Math.sign(me.v) === dir && stop >= Math.abs(d)) wantV = 0;
+      else wantV = dir * vmax;
+      const rate = (Math.sign(wantV) !== Math.sign(me.v) || Math.abs(wantV) < Math.abs(me.v) ? brake : acc) * dt;
+      me.v += clamp(wantV - me.v, -rate, rate);
+      me.y += me.v * dt;
+      const lo = PADH / 2, hi = H - PADH / 2; if (me.y < lo) { me.y = lo; me.v = 0; } if (me.y > hi) { me.y = hi; me.v = 0; }
+      if (rallyT > 2.5 && wait <= 0) me.stamina = clamp(me.stamina - dt * 0.05 * (1.15 - a.speed * 0.35 - a.strat * 0.25), 0.3, 1);
     }
     yield { e: 'f', t, bx, by, p0: P[0].y, p1: P[1].y, sc, hits, wait };
   }
+  // time called on a rally that never ends: whoever leads takes it; level, the fresher legs
+  if (sc[0] === sc[1]) { const k = P[0].stamina >= P[1].stamina ? 0 : 1; sc[k]++; }
   return { sc, t };
 }
 export function result(seedKey, A, B) {
@@ -153,7 +355,7 @@ export function matchStats() {
 
 // ---- an evening's round: every match played, the table, the money, the wire
 // five o'clock: the round is drawn up; from six the matches start one after another, each on its own time
-function kickoff(G) {
+export function kickoff(G) {
   const L = lg(G), s = G.career.s, T = L.teams;
   let pairs = [];
   if (L.phase === 'season') { pairs = L.fixtures[L.round] || []; }
@@ -171,6 +373,7 @@ export function finishMatch(G, N, M) {
     (res.sc[0] > res.sc[1] ? PA : PB).w++; (res.sc[0] > res.sc[1] ? PB : PA).l++;
     const win = res.sc[0] > res.sc[1] ? A : B, lose = win === A ? B : A;
     formMark(PA, win === A); formMark(PB, win === B); formMark(win, true); formMark(lose, false);
+    try { M.dev = [developPlayer(PA, PB, win === A), developPlayer(PB, PA, win === B)]; } catch (e) { console.warn('develop', e); }
     if (L.phase === 'season') { win.w++; lose.l++; A.pf += res.sc[0]; A.pa += res.sc[1]; B.pf += res.sc[1]; B.pa += res.sc[0]; }
     // the gate and the broadcast: the home side keeps the gate, the League takes a share of everything
     const gate = Math.round(A.fans * (0.6 + Math.random() * 0.5) * 1.5 * (L.phase === 'season' ? 1 : 2.5)), tv = L.phase === 'final' ? 30000 : L.phase === 'semi' ? 12000 : 4000;
@@ -178,7 +381,7 @@ export function finishMatch(G, N, M) {
     win.value = Math.round(win.value * 1.006); lose.value = Math.round(lose.value * 0.997);
     // a share you hold pays its part of what the side took tonight
     const mine = (x) => (x.shares?.[G.seed.you?.name] || 0) / 100; for (const x of [A, B]) { const cut = Math.round((x === A ? gate * 0.8 + tv * 0.4 : tv * 0.4) * 0.25 * mine(x)); if (cut > 0) { s.cash = (s.cash || 0) + cut; C.log(`Your share in the ${x.name} paid ${fmt(cut)} from tonight\u2019s game.`, 'money'); } }
-    M.done = true; M.out = { d: N.d, season: N.season, phase: N.phase, round: N.round, a, b, pa: M.pa, pb: M.pb, fa: M.fa || 0, fb: M.fb || 0, sc: res.sc, key, longest: res.longest, secs: res.secs, st: res.st, ...(M.played?.onCourt ? { onCourt: true } : {}) };
+    M.done = true; M.out = { d: N.d, season: N.season, phase: N.phase, round: N.round, a, b, pa: M.pa, pb: M.pb, fa: M.fa || 0, fb: M.fb || 0, sc: res.sc, key, longest: res.longest, secs: res.secs, st: res.st, ...(M.played?.onCourt ? { onCourt: true } : {}), ...(M.dev ? { dev: M.dev.map((x) => x.gain) } : {}) };
     try { keepStats(G, L, M.out, PA, PB, A, B); } catch (e) { console.warn('league stats', e); }
     L.results.unshift(M.out); if (L.results.length > 120) L.results.length = 120;
     // full time is news only where someone cares: your state's side, or a side you hold a share in
@@ -191,6 +394,7 @@ export function finishMatch(G, N, M) {
 // every player's and every side's numbers, and the League's records, kept from each match as it ends
 export function keepStats(G, L, o, PA, PB, A, B) {
   const st = o.st || { aces: [0, 0], best: [0, 0], def: [0, 0], comeback: 0 }, w = o.sc[0] > o.sc[1] ? 0 : 1, C = G.career;
+  if (o.exhibition) try { formMark(PA, w === 0); formMark(PB, w === 1); developPlayer(PA, PB, w === 0); developPlayer(PB, PA, w === 1); } catch (e) { console.warn('develop', e); }
   [[PA, A, 0], [PB, B, 1]].forEach(([p, t, k]) => {
     const q = p.st ||= { mp: 0, pf: 0, pa: 0, aces: 0, long: 0, cb: 0, run: 0, bestRun: 0 };
     q.mp++; q.pf += o.sc[k]; q.pa += o.sc[1 - k]; q.aces += st.aces[k]; q.long = Math.max(q.long, o.longest || 0); if (k === w && st.comeback >= 4) q.cb++;
@@ -222,11 +426,11 @@ export function fulltime(G) {
   else if (L.phase === 'semi') { const w = out.map((x) => (x.sc[0] > x.sc[1] ? x.a : x.b)); L.final = w; L.phase = 'final'; C.wire(`The final: ${T[w[0]].name} against ${T[w[1]].name}, tomorrow night.`, 'The Sporting Courier'); }
   else if (L.phase === 'final') { const f = out[0], champ = T[f.sc[0] > f.sc[1] ? f.a : f.b]; L.champ.unshift({ season: L.season, id: champ.id }); champ.value = Math.round(champ.value * 1.08); C.wire(`${champ.name} are champions of the League, season ${L.season}.`, 'The Sporting Courier');
     try { seasonAwards(G, L, champ); } catch (err) { console.warn('awards', err); }
-    for (const x of T) { x.w = x.l = x.pf = x.pa = 0; x.form = []; } L.season++; fixtures(L); }
+    for (const x of T) { x.w = x.l = x.pf = x.pa = 0; x.form = []; } try { ageSeason(L); } catch (e) { console.warn('age', e); } L.season++; fixtures(L); }
   // general managers deal among themselves: a fair-looking swap now and then
   { const r2 = rng('gm:' + s.day); if (r2() < 0.18) { const i = Math.floor(r2() * T.length), j = (i + 1 + Math.floor(r2() * (T.length - 1))) % T.length, A = T[i], B = T[j];
     if (A.players?.length && B.players?.length && !control(G, A) && !control(G, B)) { const a2 = Math.floor(r2() * A.players.length), b2 = Math.floor(r2() * B.players.length), PA = A.players[a2], PB = B.players[b2];
-      if (Math.abs(rating(PA) - rating(PB)) < 6) { A.players[a2] = PB; B.players[b2] = PA; C.wire(`Trade in the League: ${PA.name} to the ${B.name}, ${PB.name} to the ${A.name}.`, 'The Sporting Courier'); } } } }
+      if (Math.abs(tradeValue(PA) - tradeValue(PB)) < 6) { A.players[a2] = PB; B.players[b2] = PA; C.wire(`Trade in the League: ${PA.name} to the ${B.name}, ${PB.name} to the ${A.name}.`, 'The Sporting Courier'); } } } }
   // owners trade: now and then a side changes hands among those with the money
   const r = rng('trade:' + s.day), civ = (G.seed.people || []).filter((p) => p.kind === 'civ');
   if (r() < 0.12 && civ.length) { const x = T[Math.floor(r() * T.length)], top0 = Object.entries(x.shares).sort((p, q) => q[1] - p[1])[0]; if (top0 && top0[0] !== G.seed.you?.name && top0[1] >= 50) { const buyer = civ[Math.floor(r() * civ.length)].name; if (buyer !== top0[0]) { delete x.shares[top0[0]]; x.shares[buyer] = (x.shares[buyer] || 0) + top0[1]; x.owner = buyer; C.wire(`${buyer} buys control of the ${x.name} from ${top0[0]}, at about ${fmt(x.value * top0[1] / 100)}.`, 'The Sporting Courier'); } } }
@@ -271,6 +475,7 @@ export function finishClassic(G, L) {
   const C = L.classic, T = classicTeams(G, C.season), PA = pl(T.college, C.pa), PB = pl(T.naval, C.pb), res = C.played || result(C.key, side(T.college, PA), side(T.naval, PB));
   const w = res.sc[0] > res.sc[1] ? 'college' : 'naval', l = w === 'college' ? 'naval' : 'college', sc = `${Math.max(...res.sc)}\u2013${Math.min(...res.sc)}`;
   const S = navalOf(G).series; S[w]++; S.log.unshift({ d: C.d, season: C.season, winner: T[w].name, sc }); if (S.log.length > 12) S.log.length = 12;
+  try { const cw = res.sc[0] > res.sc[1]; formMark(PA, cw); formMark(PB, !cw); developPlayer(PA, PB, cw, { classic: true }); developPlayer(PB, PA, !cw, { classic: true }); } catch (e) { console.warn('develop', e); }
   C.done = true; C.out = { ...C, sc: res.sc, longest: res.longest, secs: res.secs, st: res.st, out: undefined };
   milestone(G, `The ${T[w].name} beat the ${T[l].name} ${sc} in the Pong Classic. ${seriesLine(G)}`, 'The Sporting Courier');
   bus.emit('league');
@@ -458,6 +663,8 @@ function watch(G, res, L, A0, B0) {
 }
 
 // ---- the League on the phone: the table, tonight, the results, the owners, and a share for sale
+// a side's squad on the table: average overall, and how many are rising or fading
+function squadLine(G, t) { const ps = roster(G, t).map((p) => ensureDev(p)); if (!ps.length) return ''; const avg = Math.round(ps.reduce((s, p) => s + rating(p), 0) / ps.length); const up = ps.filter((p) => p.trend === 'Rising').length, dn = ps.filter((p) => p.trend === 'Slumping' || p.trend === 'Fading').length; return `squad OVR ${avg}${up ? ` \u00b7 ${up} rising` : ''}${dn ? ` \u00b7 ${dn} fading` : ''}`; }
 export function leagueView(G, b, redraw) {
   const L = lg(G), s = G.career.s, T = L.teams, you = G.seed.you?.name;
   const head = (t) => el('div', { style: { margin: '14px 0 4px', font: '600 11px/1 var(--sans,system-ui)', letterSpacing: '.12em', textTransform: 'uppercase', opacity: 0.7 } }, t);
@@ -478,20 +685,20 @@ export function leagueView(G, b, redraw) {
     b.append(L.phase === 'final' ? pair(L.final, 'Championship final') : el('div', { style: { padding: '3px 0', fontSize: '12.5px', opacity: 0.7 } }, 'Championship final: the two semi-final winners')); }
   b.append(head('The table \u00b7 W, L, points for, against, streak, form'));
   const tb = el('div', { style: { fontSize: '12.5px' } });
-  standings(G).forEach((t, i) => tb.append(el('div', { style: { display: 'grid', gridTemplateColumns: '22px 1fr 28px 28px 36px 36px 34px 50px', gap: '4px', padding: '2px 0', borderBottom: '1px solid rgba(255,255,255,.05)', fontWeight: t.shares?.[you] ? '700' : '' } }, el('span', null, String(i + 1)), el('span', null, el('span', { style: { display: 'inline-block', width: '8px', height: '8px', borderRadius: '2px', background: t.col, marginRight: '6px' } }), t.name), el('span', null, `${t.w}`), el('span', null, `${t.l}`), el('span', null, `${t.pf}`), el('span', null, `${t.pa}`), el('span', null, streakOf(t)), el('span', { style: { opacity: 0.75, letterSpacing: '1px' } }, (t.form || []).join('')))));
+  standings(G).forEach((t, i) => tb.append(el('div', { style: { display: 'grid', gridTemplateColumns: '22px 1fr 28px 28px 36px 36px 34px 50px', gap: '4px', padding: '2px 0', borderBottom: '1px solid rgba(255,255,255,.05)', fontWeight: t.shares?.[you] ? '700' : '' } }, el('span', null, String(i + 1)), el('span', null, el('span', { style: { display: 'inline-block', width: '8px', height: '8px', borderRadius: '2px', background: t.col, marginRight: '6px' } }), t.name), el('span', null, `${t.w}`), el('span', null, `${t.l}`), el('span', null, `${t.pf}`), el('span', null, `${t.pa}`), el('span', null, streakOf(t)), el('span', { style: { opacity: 0.75, letterSpacing: '1px' } }, (t.form || []).join('')), el('span', { style: { gridColumn: '2 / -1', fontSize: '11px', opacity: 0.7, fontWeight: 400 } }, squadLine(G, t)))));
   b.append(tb);
   // the players: everyone's numbers this far, sortable by what you care about
   { const all = T.flatMap((t) => roster(G, t).map((p) => ({ p, t }))).filter((x) => x.p.st?.mp);
     if (all.length) {
       b.append(head('The players'));
-      const keys = [['win', 'Won %', (x) => (x.p.w || 0) / Math.max(1, (x.p.w || 0) + (x.p.l || 0))], ['pts', 'Points', (x) => x.p.st.pf], ['diff', '+/\u2212', (x) => x.p.st.pf - x.p.st.pa], ['aces', 'Quick points', (x) => x.p.st.aces], ['long', 'Longest rally', (x) => x.p.st.long], ['cb', 'Comebacks', (x) => x.p.st.cb]];
+      const keys = [['win', 'Won %', (x) => (x.p.w || 0) / Math.max(1, (x.p.w || 0) + (x.p.l || 0))], ['ovr', 'Overall', (x) => rating(x.p)], ['gain', 'Growth', (x) => x.p.lastGain || 0], ['pts', 'Points', (x) => x.p.st.pf], ['diff', '+/\u2212', (x) => x.p.st.pf - x.p.st.pa], ['aces', 'Quick points', (x) => x.p.st.aces], ['long', 'Longest rally', (x) => x.p.st.long], ['cb', 'Comebacks', (x) => x.p.st.cb]];
       let by = G._lgSort || 'win';
       const tbl = el('div', { style: { fontSize: '12px' } });
       const draw = () => { tbl.innerHTML = ''; const f = keys.find((k) => k[0] === by)[2];
         tbl.append(el('div', { style: { display: 'grid', gridTemplateColumns: '1.6fr 1fr 44px 40px 40px 38px 46px', gap: '4px', padding: '3px 0', opacity: 0.7, borderBottom: '1px solid rgba(255,255,255,.12)' } }, el('span', null, 'Player'), el('span', null, 'Side'), ...['W\u2013L', 'Pts', '+/\u2212', 'Quick', 'Rally'].map((t) => el('span', null, t))));
         all.slice().sort((x, y) => f(y) - f(x)).slice(0, 12).forEach((x, i) => { const q = x.p.st, mine = x.t.shares?.[you];
           tbl.append(el('div', { style: { display: 'grid', gridTemplateColumns: '1.6fr 1fr 44px 40px 40px 38px 46px', gap: '4px', padding: '2px 0', borderBottom: '1px solid rgba(255,255,255,.05)', fontWeight: mine ? '700' : '' } },
-            el('span', null, `${i + 1}. ${x.p.name}`), el('span', { style: { opacity: 0.8 } }, x.t.name.replace(x.t.st + ' ', '')), el('span', null, `${x.p.w || 0}\u2013${x.p.l || 0}`), el('span', null, String(q.pf)), el('span', null, (q.pf - q.pa >= 0 ? '+' : '') + (q.pf - q.pa)), el('span', null, String(q.aces)), el('span', null, String(q.long)))); }); };
+            el('span', null, `${i + 1}. ${x.p.name}`), el('span', { style: { opacity: 0.8 } }, x.t.name.replace(x.t.st + ' ', '')), el('span', null, `${x.p.w || 0}\u2013${x.p.l || 0}`), el('span', null, String(q.pf)), el('span', null, (q.pf - q.pa >= 0 ? '+' : '') + (q.pf - q.pa)), el('span', null, String(q.aces)), el('span', null, String(q.long)))); tbl.append(el('div', { style: { fontSize: '11px', opacity: 0.72, padding: '0 0 2px 14px', borderBottom: '1px solid rgba(255,255,255,.05)' } }, devLine(x.p))); }); };
       const bar = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px', margin: '2px 0 6px' } }, el('span', { style: { fontSize: '12px', opacity: 0.7, alignSelf: 'center' } }, 'Sort by'), ...keys.map(([k, t]) => { const bt = el('button', { class: 'btn small' + (k === by ? ' primary' : ''), onclick: () => { by = G._lgSort = k; for (const c of bar.querySelectorAll('button')) c.classList.toggle('primary', c === bt); draw(); } }, t); return bt; }));
       b.append(bar, tbl); draw();
       b.append(el('p', { class: 'note', style: { fontSize: '11.5px', opacity: 0.7 } }, 'W\u2013L: matches won and lost. Pts: points scored. +/\u2212: points scored less points given up. Quick: points won within three strokes of the serve. Rally: the longest rally they have played in.'));
@@ -499,6 +706,20 @@ export function leagueView(G, b, redraw) {
       const fm = el('div', { style: { fontSize: '12px' } });
       for (const t of standings(G).filter((t) => t.ls?.mp)) fm.append(el('div', { style: { display: 'flex', justifyContent: 'space-between', padding: '2px 0', borderBottom: '1px solid rgba(255,255,255,.05)' } }, el('span', null, t.name), el('span', null, (t.ls.form || []).map((r) => el('b', { style: { color: r === 'W' ? '#8fd19e' : '#f0a08c', marginLeft: '3px' } }, r)), el('span', { style: { opacity: 0.7, marginLeft: '8px' } }, t.ls.run > 1 ? `won ${t.ls.run} in a row` : t.ls.run < -1 ? `lost ${-t.ls.run} in a row` : ''))));
       b.append(head('Form: the last five, newest first'), fm);
+    } }
+  // development: every athlete's overall, experience and attributes, and who is rising or fading
+  { const all = T.flatMap((t) => roster(G, t).map((p) => ({ p, t })));
+    if (all.length) {
+      b.append(head('Development \u00b7 overall, experience, accuracy, speed, reaction, strategy, trend'));
+      const grid = '1.7fr 1fr 34px 62px 34px 34px 34px 34px 64px';
+      const box = el('div', { style: { fontSize: '11.5px' } });
+      box.append(el('div', { style: { display: 'grid', gridTemplateColumns: grid, gap: '4px', padding: '3px 0', opacity: 0.7, borderBottom: '1px solid rgba(255,255,255,.12)' } }, ...['Player', 'Side', 'OVR', 'Experience', 'ACC', 'SPD', 'RCT', 'STR', 'Trend'].map((x) => el('span', null, x))));
+      for (const x of all.sort((x, y) => rating(y.p) - rating(x.p))) { const p = x.p; ensureDev(p); const lg = p.lastGain || 0;
+        box.append(el('div', { style: { display: 'grid', gridTemplateColumns: grid, gap: '4px', padding: '2px 0', borderBottom: '1px solid rgba(255,255,255,.05)', fontWeight: x.t.shares?.[you] ? '700' : '' } },
+          el('span', null, `${p.name}, ${p.age}`), el('span', { style: { opacity: 0.8 } }, x.t.name.replace(x.t.st + ' ', '')), el('span', null, String(rating(p))), el('span', null, `${p.tier} \u00b7 ${p.mp}`),
+          ...[p.acc, p.spd, p.react, p.strat].map((v) => el('span', null, el('span', { style: { display: 'inline-block', width: `${Math.round(v * 0.26)}px`, height: '6px', background: '#d4a72c', marginRight: '3px', verticalAlign: 'middle' } }), String(v))),
+          el('span', { style: { color: p.trend === 'Rising' || p.trend === 'Peak' ? '#8fd19e' : p.trend === 'Slumping' || p.trend === 'Fading' ? '#f0a08c' : '' } }, `${p.trend}${lg ? ` ${lg > 0 ? '+' : '\u2212'}${Math.abs(lg).toFixed(2)}` : ''}`))); }
+      b.append(box, el('p', { class: 'note', style: { fontSize: '11.5px', opacity: 0.7 } }, 'Athletes learn from every match: more from a win, most from beating a stronger opponent, and something even from losing to one. They lose ground from upset losses to weaker opponents, losing runs, and age past thirty, when speed and reaction go first. Experience: Rookie, Regular, Seasoned, Veteran, Master; the number is career matches played.'));
     } }
   // the records: the best the League has seen, and who holds them
   if (L.rec && Object.keys(L.rec).length) {
@@ -512,10 +733,10 @@ export function leagueView(G, b, redraw) {
     b.append(head('Your sides: the general manager\u2019s desk'));
     for (const { t, i } of mineT) {
       const ps = roster(G, t);
-      b.append(el('div', { class: 'item' }, el('div', { style: { fontWeight: 600 } }, t.name), ...ps.map((p) => el('div', { style: { fontSize: '12.5px', padding: '2px 0' } }, `${p.name}, ${p.age} \u00b7 rated ${rating(p)} \u00b7 won ${p.w || 0}, lost ${p.l || 0}`))));
+      b.append(el('div', { class: 'item' }, el('div', { style: { fontWeight: 600 } }, t.name), ...ps.map((p) => el('div', { style: { fontSize: '12.5px', padding: '2px 0' } }, `${p.name}, ${p.age} \u00b7 won ${p.w || 0}, lost ${p.l || 0} \u00b7 trade value ${tradeValue(p)}`, el('div', { style: { fontSize: '11.5px', opacity: 0.75, padding: '0 0 2px 12px' } }, devLine(p))))));
       const other = T.map((x, j) => ({ x, j })).filter((o) => o.j !== i);
-      const s1 = el('select', null, ...ps.map((p, k) => el('option', { value: k }, `${p.name} (${rating(p)})`)));
-      const s2 = el('select', null, ...other.flatMap((o) => roster(G, o.x).map((p, k) => el('option', { value: o.j + ':' + k }, `${p.name} (${rating(p)}) \u00b7 ${o.x.name}`))));
+      const s1 = el('select', null, ...ps.map((p, k) => el('option', { value: k }, `${p.name} (${devShort(p)})`)));
+      const s2 = el('select', null, ...other.flatMap((o) => roster(G, o.x).map((p, k) => el('option', { value: o.j + ':' + k }, `${p.name} (${devShort(p)}, value ${tradeValue(p)}) \u00b7 ${o.x.name}`))));
       b.append(el('div', { style: { display: 'grid', gap: '6px', margin: '4px 0 10px' } }, el('label', { style: { fontSize: '12.5px' } }, 'Send ', s1), el('label', { style: { fontSize: '12.5px' } }, 'For ', s2),
         el('button', { class: 'btn small primary', onclick: () => { const [tj, pk] = s2.value.split(':').map(Number); G.ui.toast(proposeTrade(G, i, +s1.value, tj, pk), '', 4200); redraw(); } }, 'Offer the trade')));
     }
