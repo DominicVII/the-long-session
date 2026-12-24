@@ -5,7 +5,9 @@
 // come in, the sides are owned, they have a value, and a share in one can be bought by anyone with the money, you
 // included, at the price anyone else would pay.
 import { rng, bus, clamp, el } from '../util.js';
-import { UNIFORMS, classicTeams, navalOf, seriesLine, rivalryBeat, endowMidshipman, BURSARY } from './academies.js';
+import { UNIFORMS, classicTeams as classicTeams0, navalOf, seriesLine, rivalryBeat, endowMidshipman, BURSARY } from './academies.js';
+// the Academy sides with anyone entered or placed on them from the court desk or the Owner's Override
+const classicTeams = (G, season) => { const T = classicTeams0(G, season), C = G.career?.s?.league?.court; if (C?.acad && season === G.career.s.league.season) for (const k of ['college', 'naval']) for (const p of C.acad[k] || []) if (!T[k].players.some((q) => q.name === p.name)) T[k].players.push(p); return T; };
 import { milestone } from './pulse.js';
 
 const W = 100, H = 60, PADH = 12, WIN = 11;
@@ -163,9 +165,9 @@ function kickoff(G) {
 }
 const pl = (t, nm) => roster(null, t).find((p) => p.name === nm) || roster(null, t)[0];
 // one match reaches full time: the result, the table, the gate
-function finishMatch(G, N, M) {
+export function finishMatch(G, N, M) {
   const L = lg(G), s = G.career.s, C = G.career, T = L.teams;
-    const { a, b, key } = M, PA = pl(T[a], M.pa), PB = pl(T[b], M.pb), A = T[a], B = T[b], res = result(key, side(A, PA, M.fa || 0), side(B, PB, M.fb || 0));
+    const { a, b, key } = M, PA = pl(T[a], M.pa), PB = pl(T[b], M.pb), A = T[a], B = T[b], res = M.played || result(key, side(A, PA, M.fa || 0), side(B, PB, M.fb || 0));   // a match played on court keeps its own score
     (res.sc[0] > res.sc[1] ? PA : PB).w++; (res.sc[0] > res.sc[1] ? PB : PA).l++;
     const win = res.sc[0] > res.sc[1] ? A : B, lose = win === A ? B : A;
     formMark(PA, win === A); formMark(PB, win === B); formMark(win, true); formMark(lose, false);
@@ -176,7 +178,7 @@ function finishMatch(G, N, M) {
     win.value = Math.round(win.value * 1.006); lose.value = Math.round(lose.value * 0.997);
     // a share you hold pays its part of what the side took tonight
     const mine = (x) => (x.shares?.[G.seed.you?.name] || 0) / 100; for (const x of [A, B]) { const cut = Math.round((x === A ? gate * 0.8 + tv * 0.4 : tv * 0.4) * 0.25 * mine(x)); if (cut > 0) { s.cash = (s.cash || 0) + cut; C.log(`Your share in the ${x.name} paid ${fmt(cut)} from tonight\u2019s game.`, 'money'); } }
-    M.done = true; M.out = { d: N.d, season: N.season, phase: N.phase, round: N.round, a, b, pa: M.pa, pb: M.pb, fa: M.fa || 0, fb: M.fb || 0, sc: res.sc, key, longest: res.longest, secs: res.secs, st: res.st };
+    M.done = true; M.out = { d: N.d, season: N.season, phase: N.phase, round: N.round, a, b, pa: M.pa, pb: M.pb, fa: M.fa || 0, fb: M.fb || 0, sc: res.sc, key, longest: res.longest, secs: res.secs, st: res.st, ...(M.played?.onCourt ? { onCourt: true } : {}) };
     try { keepStats(G, L, M.out, PA, PB, A, B); } catch (e) { console.warn('league stats', e); }
     L.results.unshift(M.out); if (L.results.length > 120) L.results.length = 120;
     // full time is news only where someone cares: your state's side, or a side you hold a share in
@@ -206,7 +208,7 @@ export function keepStats(G, L, o, PA, PB, A, B) {
   if (L.phase === 'season') beat('season', W.pf, `the ${W.name} have scored ${W.pf} points this season`, { who: W.name });
 }
 
-function fulltime(G) {
+export function fulltime(G) {
   const L = lg(G), s = G.career.s, C = G.career, T = L.teams, N = L.tonight; if (!N) return; L.tonight = null;
   const out = [];
   for (const M of N.m) { if (!M.done) finishMatch(G, N, M); out.push(M.out); }
@@ -249,7 +251,7 @@ const CLASSIC_AT = 16 * 60;
 function classicTick(G, L, m) {
   const s = G.career.s, C = L.classic;
   if (C && !C.done) {
-    if (s.day !== C.d || m >= C.end) finishClassic(G, L);
+    if ((s.day !== C.d || m >= C.end) && G._courtHold !== C.key) finishClassic(G, L);
     else if (!C.called && m >= C.at) { C.called = true; G.ui?.toast?.('The Pong Classic is under way at the Kings Bend Ground: Cadets v Midshipmen.', '', 5200); }
     return;
   }
@@ -259,14 +261,14 @@ function classicTick(G, L, m) {
   if (!tag) return;
   const k = L.season + ':' + tag; if ((L.classicHeld ||= []).includes(k)) return;
   L.classicHeld.push(k);
-  const T = classicTeams(G, L.season), i = tag === 'mid' ? 0 : 1, pa = T.college.players[i], pb = T.naval.players[i], key = `classic:${k}`;
+  const T = classicTeams(G, L.season), i = tag === 'mid' ? 0 : 1, LN = L.court?.lineup || {}, pa = T.college.players.find((p) => p.name === LN.college) || T.college.players[i], pb = T.naval.players.find((p) => p.name === LN.naval) || T.naval.players[i], key = `classic:${k}`;
   const secs = result(key, side(T.college, pa), side(T.naval, pb)).secs, at = Math.max(CLASSIC_AT, Math.ceil(m) + 2);
   L.classic = { d: s.day, season: L.season, round: today.round, tag, phase: 'classic', classic: true, key, a: 'college', b: 'naval', pa: pa.name, pb: pb.name, secs, at, end: at + Math.ceil(secs * RATE) + 1, done: false };
   G.career.wire(`Today at the Kings Bend Ground, the Pong Classic: the Military College in crimson against the Naval Academy in navy and gold, first serve ${fmtM(at)}. ${rivalryBeat(G, T)}.`, 'The Sporting Courier');
   bus.emit('league');
 }
-function finishClassic(G, L) {
-  const C = L.classic, T = classicTeams(G, C.season), PA = pl(T.college, C.pa), PB = pl(T.naval, C.pb), res = result(C.key, side(T.college, PA), side(T.naval, PB));
+export function finishClassic(G, L) {
+  const C = L.classic, T = classicTeams(G, C.season), PA = pl(T.college, C.pa), PB = pl(T.naval, C.pb), res = C.played || result(C.key, side(T.college, PA), side(T.naval, PB));
   const w = res.sc[0] > res.sc[1] ? 'college' : 'naval', l = w === 'college' ? 'naval' : 'college', sc = `${Math.max(...res.sc)}\u2013${Math.min(...res.sc)}`;
   const S = navalOf(G).series; S[w]++; S.log.unshift({ d: C.d, season: C.season, winner: T[w].name, sc }); if (S.log.length > 12) S.log.length = 12;
   C.done = true; C.out = { ...C, sc: res.sc, longest: res.longest, secs: res.secs, st: res.st, out: undefined };
@@ -534,8 +536,11 @@ export function leagueView(G, b, redraw) {
     const row = el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } });
     for (const p of [...roster(G, t), null]) row.append(el('button', { class: 'btn small' + ((p?.name || undefined) === t.lineup ? ' primary' : ''), onclick: () => { if (p) t.lineup = p.name; else delete t.lineup; redraw?.(); } }, p ? `Start ${p.name}${p.form?.length ? ' ' + p.form.join('') : ''}` : 'Take turns'));
     b.append(row); }
+  try { courtBlockFn?.(G, b, redraw); } catch (e) { console.warn('court', e); }
   classicBlock(G, L, b, head, redraw);
 }
+let courtBlockFn = null;
+export const setCourtBlock = (f) => { courtBlockFn = f; };
 
 const streakOf = (t) => { const f = t.form || []; if (!f.length) return '\u2014'; let n = 0; while (n < f.length && f[f.length - 1 - n] === f.at(-1)) n++; return f.at(-1) + n; };
 // the two academies and their Classic, on the League page
@@ -563,6 +568,7 @@ export function groundMatch(G) {
   return { N, M, A0, B0, PA, PB, A: PA ? side(A0, PA, M.fa || 0) : A0, B: PB ? side(B0, PB, M.fb || 0) : B0, rate: RATE, kings: A0.st === 'Nieuw Oranje' ? 0 : 1, rank: standings(G).findIndex((x) => x.st === 'Nieuw Oranje') + 1, teams: T.length };
 }
 export function startLeague(G) {
+  import('./courtplay.js').then((m) => { setCourtBlock(m.courtBlock); m.startCourt(G); }).catch((e) => console.warn('court', e));
   import('./ground.js').then((m) => m.startGround(G)).catch((e) => console.warn('ground', e));
   lg(G);
   let lastDay = -1;
@@ -582,7 +588,7 @@ export function startLeague(G) {
       for (const M of N.m) {
         if (!late && !M.called && m >= M.at && !M.done) { M.called = true; const A = L.teams[M.a], B = L.teams[M.b];
           if ([A, B].some((x) => x.st === G.seed.you?.state || (x.shares?.[G.seed.you?.name] || 0) > 0)) G.ui?.toast?.(`Kick-off: ${A.name} v ${B.name}, live now on the League channel.`, '', 4200); }
-        if (!M.done && (late || m >= M.end)) finishMatch(G, N, M);
+        if (!M.done && (late || m >= M.end) && G._courtHold !== M.key) finishMatch(G, N, M);
       }
       if (N.m.every((M) => M.done)) fulltime(G);
     } catch (e) { console.warn('league', e); }
