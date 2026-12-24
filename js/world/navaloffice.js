@@ -55,11 +55,12 @@ function bannerCanvas(nation = '') {
   x.beginPath(); x.moveTo(96, 236); x.lineTo(160, 236); x.stroke();
   x.beginPath(); x.arc(128, 300, 40, 0.15 * Math.PI, 0.85 * Math.PI); x.stroke();
   x.beginPath(); x.arc(128, 208, 11, 0, 7); x.stroke();
-  x.fillStyle = '#f3e3b0'; x.font = '700 64px Georgia, serif'; x.textAlign = 'center';
-  x.fillText('VII', 128, 410); x.font = '600 25px Georgia, serif';
-  x.fillStyle = '#f3e3b0'; x.font = '700 28px Georgia, serif'; x.fillText(nationMonogram(nation), 128, 412);
-  x.fillStyle = '#e8cf96'; x.font = '700 15px Georgia, serif'; x.fillText(String(nation || 'THE NATION').toUpperCase().slice(0, 22), 128, 438);
-  x.fillStyle = '#f3e3b0'; x.font = '600 24px Georgia, serif'; x.fillText('SUPREME', 128, 474); x.fillText('ADMIRAL', 128, 504);
+  // the lines are stacked one under another, clear of the anchor (its lowest point is at y 340) and of each other
+  x.fillStyle = '#f3e3b0'; x.font = '700 60px Georgia, serif'; x.textAlign = 'center';
+  x.fillText('VII', 128, 396);
+  x.fillStyle = '#f3e3b0'; x.font = '700 24px Georgia, serif'; x.fillText(nationMonogram(nation), 128, 430);
+  x.fillStyle = '#e8cf96'; x.font = '700 15px Georgia, serif'; x.fillText(String(nation || 'THE NATION').toUpperCase().slice(0, 22), 128, 456);
+  x.fillStyle = '#f3e3b0'; x.font = '600 24px Georgia, serif'; x.fillText('SUPREME', 128, 492); x.fillText('ADMIRAL', 128, 522);
   return T;
 }
 // the gold Roman VII crest for the wall behind the desk
@@ -71,7 +72,7 @@ function crestTex() {
   x.lineWidth = 5; x.beginPath(); x.arc(256, 256, 200, 0, 7); x.stroke();
   for (let k = 0; k < 7; k++) { const a = Math.PI * (1.12 + 0.76 * k / 6); star(x, 256 + Math.cos(a) * 168, 262 + Math.sin(a) * 168, 20, '#e8c75a'); }
   x.fillStyle = '#e8c75a'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 170px Georgia, serif'; x.fillText('VII', 256, 250);
-  x.font = '600 34px Georgia, serif'; x.fillText('SUPREME ADMIRAL', 256, 372);
+  x.font = '600 28px Georgia, serif'; x.fillText('SUPREME ADMIRAL', 256, 356);   // inside the inner ring (r 200)
   return T.tex;
 }
 function compassTex() {

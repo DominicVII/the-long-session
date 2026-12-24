@@ -689,7 +689,7 @@ export function fitSign(lines, o = {}) {
   x.fillStyle = o.fg || '#e8cf96'; x.textAlign = 'center'; x.textBaseline = 'middle';
   L.forEach((l, i) => {
     let s = i === 0 ? size : Math.round(size * 0.55); x.font = `700 ${s}px Georgia, serif`;
-    const mw = x.measureText(l).width, max = w * 0.88; if (mw > max) { s = Math.floor(s * max / mw); x.font = `700 ${s}px Georgia, serif`; }
+    const mw = x.measureText(l).width, max = o.edge !== false ? (w - 2 * Math.round(h * 0.09)) * 0.9 : w * 0.88; if (mw > max) { s = Math.floor(s * max / mw); x.font = `700 ${s}px Georgia, serif`; }
     x.fillText(l, w / 2, h / 2 + (i - (L.length - 1) / 2) * size * 0.95);
   });
   T.tex.needsUpdate = true; return T.tex;

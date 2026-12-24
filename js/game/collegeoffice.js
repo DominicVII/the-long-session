@@ -84,6 +84,8 @@ export function initCollegeOffice(G, info) {
   if (D && !D._coHook) { D._coHook = 1; const prev = D.use.bind(D); D.use = async (sp) => { if (sp && typeof sp.kind === 'string' && sp.kind.startsWith('co:')) return useSpot(G, sp); return prev(sp); }; }
   (G.tickers ||= []).push((dt) => { try { tick(G, dt); } catch (e) { if (!G._coWarn) { G._coWarn = 1; console.warn('college office', e); } } });
   try { paintAll(G); } catch (e) { console.warn('college boards', e); }
+  // the Command Building's banners and plaques bear the nation's own name from the start (they are seen through its open doors)
+  try { paintCommandNation(G.city, G.seed?.nation?.name || ''); } catch (e) { console.warn('command building banners', e); }
 }
 const boardsOf = (G) => INFO?.boards || G.city?.collegeBoards || [];
 const stadBoardOf = (G) => INFO?.stadBoard || G.city?.collegeStadBoard;

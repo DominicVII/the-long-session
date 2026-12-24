@@ -21,6 +21,8 @@ export function initNavalOffice(G) {
   const D = G.director;
   if (D && !D._noHook) { D._noHook = 1; const prev = D.use.bind(D); D.use = async (sp) => { if (sp && typeof sp.kind === 'string' && sp.kind.startsWith('no:')) return useSpot(G, sp); return prev(sp); }; }
   (G.tickers ||= []).push((dt) => { try { tick(G, dt); } catch (e) { if (!G._noWarn) { G._noWarn = 1; console.warn('naval office', e); } } });
+  // the Admiralty's banners bear the nation's own name from the start (they are seen through its open doors)
+  try { paintAdmiraltyNation(G.city, G.seed?.nation?.name || ''); } catch (e) { console.warn('admiralty banners', e); }
 }
 async function useSpot(G, sp) {
   switch (sp.kind) {
