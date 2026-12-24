@@ -687,8 +687,135 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
       g.addGroup(ni - add, add, si1);
     }
   }
+  if (SKIRT_UNI[L.uniform] && !opts.kit) { try { dressCoatSkirt(g, L, sc); } catch (e) { console.warn('skirt', e); } }
   g.userData.ms = performance.now() - t0;
   return g;
+}
+
+// JAP-67: the realistic suit is a short civilian jacket whose back hem rides up over the seat and follows the body's
+// glute contour, so from behind the Seven-Star dress coats read as a jumpsuit with a centre crease. Give the two
+// Seven-Star dress coats (1 Navy Officer Whites, 4 Army Dress) a tailored military dress-coat skirt: a smooth
+// structured shell hung from the waist to the upper thigh that stands clear of the seat, with a crisp hem, a
+// tailored back panel seam at the waist, a subtle centre-back vent seam, and two gilt rear waist buttons.
+const SKIRT_UNI = { 1: true, 4: true };
+function dressCoatSkirt(g, L, sc) {
+  const suitMi = g.userData.mats.findIndex((m, i) => i > 0 && m.name === 'people:cloth:suit.webp');
+  if (suitMi < 0 || !g.attributes.uv) return;
+  const grp = g.groups.find((q) => q.materialIndex === suitMi); if (!grp) return;
+  const P = g.attributes.position.array, SI = g.attributes.skinIndex.array, SW = g.attributes.skinWeight.array, UV = g.attributes.uv.array, COL = g.attributes.color.array;
+  const idx = g.index.array;
+  const ARM = new Set([BI.upperArmL, BI.foreArmL, BI.handL, BI.upperArmR, BI.foreArmR, BI.handR]);
+  const armW = (v) => { let w = 0; for (let k = 0; k < 4; k++) if (ARM.has(SI[v * 4 + k])) w += SW[v * 4 + k]; return w; };
+  const suitV = new Set(); for (let t = grp.start; t < grp.start + grp.count; t++) suitV.add(idx[t]);
+  // the coat's cloth colour and a plain patch of its weave, taken from the back of the suit
+  let ref = -1;
+  for (const v of suitV) { const x = P[v*3] / sc, y = P[v*3+1] / sc, z = P[v*3+2] / sc; if (z < -0.08 && Math.abs(x) < 0.03 && y > 1.0 && y < 1.1) { ref = v; break; } }
+  if (ref < 0) return;
+  const coat = [COL[ref*3], COL[ref*3+1], COL[ref*3+2]], uv0 = [UV[ref*2], UV[ref*2+1]];
+  // outermost cloth radius round the hips and seat, by angle (0 = centre back), arm-weighted vertices left out
+  const NA = 72, R = new Float32Array(NA).fill(-1);
+  for (const v of suitV) {
+    const x = P[v*3] / sc, y = P[v*3+1] / sc, z = P[v*3+2] / sc;
+    if (y < 0.76 || y > 1.07 || Math.abs(x) > 0.185 || armW(v) > 0.25) continue;
+    const a = Math.atan2(x, -z), r = Math.hypot(x, z);
+    const ia = ((Math.round((a + Math.PI) / (2 * Math.PI) * NA) % NA) + NA) % NA;
+    if (r > R[ia]) R[ia] = r;
+  }
+  for (let pass = 0; pass < 8; pass++) { let empty = 0; const Q = R.slice();
+    for (let i = 0; i < NA; i++) if (Q[i] < 0) { const l = Q[(i + NA - 1) % NA], r = Q[(i + 1) % NA]; if (l >= 0 || r >= 0) R[i] = l >= 0 && r >= 0 ? (l + r) / 2 : Math.max(l, r); else empty++; }
+    if (!empty) break; }
+  if (R.some((r) => r < 0)) return;
+  // a structured drape: the envelope over a wide window of angles bridges the seat's centre dip, then smoothed
+  const env = new Float32Array(NA), sm = new Float32Array(NA), W = 7;
+  for (let i = 0; i < NA; i++) { let m = 0; for (let k = -W; k <= W; k++) m = Math.max(m, R[(i + k + NA) % NA]); env[i] = m; }
+  for (let i = 0; i < NA; i++) { let s = 0, n = 0; for (let k = -3; k <= 3; k++) { s += env[(i + k + NA) % NA]; n++; } sm[i] = s / n; }
+  const rad = (a) => { const f = (a + Math.PI) / (2 * Math.PI) * NA, i = Math.floor(f), t = f - i; return sm[((i % NA) + NA) % NA] * (1 - t) + sm[(((i + 1) % NA) + NA) % NA] * t; };
+
+  const yTop = 1.062, yBot = 0.752, gap = 0.007, thick = 0.0045, NY = 12, NS = 96;
+  const out = [], tris = [];
+  const gold = new THREE.Color().setHex(0xd4af45);
+  const angDist = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+  const vert = (x, y, z, n, col, rough = 0.8) => { out.push([x * sc, y * sc, z * sc, n[0], n[1], n[2], col, rough]); return out.length - 1; };
+  const O = [];
+  for (let j = 0; j <= NY; j++) {
+    const t = j / NY, y = yTop - (yTop - yBot) * t, row = [];
+    const flare = 1 + 0.035 * t * t;
+    for (let i = 0; i <= NS; i++) {
+      const a = -Math.PI + (i / NS) * 2 * Math.PI, cb = Math.cos(a);   // cb = 1 at centre back
+      let r = (rad(a) + gap) * flare;
+      const vent = Math.exp(-(angDist(a, 0) ** 2) / (2 * 0.018 ** 2));
+      r -= 0.0009 * vent;
+      const x = Math.sin(a) * r, z = -Math.cos(a) * r;
+      const backMask = smooth(0.15, 0.45, cb);
+      const waistSeam = Math.exp(-((y - (yTop - 0.028)) ** 2) / (2 * 0.0026 ** 2)) * backMask;
+      let shade = (1 - 0.16 * waistSeam) * (1 - 0.32 * vent * smooth(yTop - 0.02, yTop - 0.05, y)) * (1 - 0.12 * smooth(0.9, 1, t));
+      const col = coat.map((c) => c * shade);
+      const n = [Math.sin(a), 0.06 * t, -Math.cos(a)]; const nl = Math.hypot(...n) || 1;
+      row.push(vert(x, y, z, n.map((q) => q / nl), col));
+    }
+    O.push(row);
+  }
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NS; i++) { const a = O[j][i], b = O[j][i+1], c = O[j+1][i], d = O[j+1][i+1]; tris.push(a, c, b, b, c, d); }
+  // hem rim and inner lining, so the skirt reads as cloth with thickness from below and at the sides
+  const rimO = [], rimI = [], IN = [];
+  for (let i = 0; i <= NS; i++) {
+    const a = -Math.PI + (i / NS) * 2 * Math.PI, r = (rad(a) + gap) * 1.035, rTop = rad(a) + gap;
+    const x = Math.sin(a) * r, z = -Math.cos(a) * r, xi = Math.sin(a) * (r - thick), zi = -Math.cos(a) * (r - thick);
+    const xt = Math.sin(a) * (rTop - thick), zt = -Math.cos(a) * (rTop - thick);   // JAP-67: lining stays inside the unflared top
+    rimO.push(vert(x, yBot, z, [0, -1, 0], coat.map((c) => c * 0.8)));
+    rimI.push(vert(xi, yBot, zi, [0, -1, 0], coat.map((c) => c * 0.7)));
+    IN.push(vert(xt, yTop - 0.004, zt, [-Math.sin(a), 0, Math.cos(a)], coat.map((c) => c * 0.55)));
+  }
+  for (let i = 0; i < NS; i++) {
+    tris.push(rimO[i], rimI[i], rimO[i+1], rimO[i+1], rimI[i], rimI[i+1]);
+    tris.push(rimI[i], IN[i], rimI[i+1], rimI[i+1], IN[i], IN[i+1]);
+  }
+  // two gilt rear waist buttons, one either side of the centre-back seam, on the waist seam line
+  const by = yTop - 0.028;
+  for (const s of [1, -1]) {
+    const a = s * 0.40, r = rad(a) + gap;
+    const cx = Math.sin(a) * r, cz = -Math.cos(a) * r, nx = Math.sin(a), nz = -Math.cos(a);
+    const tx = Math.cos(a), tz = Math.sin(a);
+    const rb = 0.0082, NB = 14, rings = 3;
+    const tone = (k) => [gold.r * k, gold.g * k, gold.b * k];
+    const c0 = vert(cx + nx * 0.0034, by, cz + nz * 0.0034, [nx, 0, nz], tone(1), 0.24);
+    const rows = [];
+    for (let k = 1; k <= rings; k++) { const rr = rb * k / rings, h = 0.0034 * Math.sqrt(Math.max(0, 1 - (k / rings) ** 2)) + 0.0004, row = [];
+      for (let q = 0; q < NB; q++) { const u = q / NB * Math.PI * 2, ex = Math.cos(u) * rr, ey = Math.sin(u) * rr;
+        row.push(vert(cx + tx * ex + nx * h, by + ey, cz + tz * ex + nz * h, [nx, 0, nz], tone(0.82 + 0.18 * Math.max(0, Math.sin(u))), 0.26)); }
+      rows.push(row); }
+    for (let q = 0; q < NB; q++) tris.push(c0, rows[0][q], rows[0][(q + 1) % NB]);
+    for (let k = 0; k < rings - 1; k++) for (let q = 0; q < NB; q++) { const q1 = (q + 1) % NB; tris.push(rows[k][q], rows[k+1][q], rows[k][q1], rows[k][q1], rows[k+1][q], rows[k+1][q1]); }
+  }
+  // wind every face to agree with its stored normal
+  for (let t = 0; t < tris.length; t += 3) {
+    const a = out[tris[t]], b = out[tris[t+1]], c = out[tris[t+2]];
+    const e1 = [b[0]-a[0], b[1]-a[1], b[2]-a[2]], e2 = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+    const n = [e1[1]*e2[2]-e1[2]*e2[1], e1[2]*e2[0]-e1[0]*e2[2], e1[0]*e2[1]-e1[1]*e2[0]];
+    if (n[0]*a[3] + n[1]*a[4] + n[2]*a[5] < 0) { const q = tris[t+1]; tris[t+1] = tris[t+2]; tris[t+2] = q; }
+  }
+  // append to the figure's buffers
+  const nv0 = P.length / 3, add = out.length, addI = tris.length;
+  const gA = g.attributes;
+  const grow = (arr, k, fill) => { const n = new arr.constructor(arr.length + add * k); n.set(arr); if (fill) for (let i = 0; i < add; i++) fill(n, nv0 + i, out[i]); return n; };
+  const put = (name, k) => grow(gA[name].array, 3, (n, i, v) => { n[i*3] = v[k]; n[i*3+1] = v[k+1]; n[i*3+2] = v[k+2]; });
+  const newAttr = {};
+  newAttr.position = put('position', 0);
+  newAttr.normal = put('normal', 3);
+  newAttr.uv = grow(gA.uv.array, 2, (n, i) => { n[i*2] = uv0[0]; n[i*2+1] = uv0[1]; });
+  newAttr.color = grow(gA.color.array, 3, (n, i, v) => { for (let k = 0; k < 3; k++) n[i*3+k] = v[6][k]; });
+  newAttr.skinIndex = grow(gA.skinIndex.array, 4, (n, i) => { n[i*4] = BI.hips; n[i*4+1] = BI.spine; n[i*4+2] = 0; n[i*4+3] = 0; });
+  newAttr.skinWeight = grow(gA.skinWeight.array, 4, (n, i, v) => { const hS = smooth(0.84, 1.02, v[1] / sc); n[i*4] = 1 - hS; n[i*4+1] = hS; n[i*4+2] = 0; n[i*4+3] = 0; });
+  if (gA.aTint2) newAttr.aTint2 = grow(gA.aTint2.array, 3, (n, i, v) => { for (let k = 0; k < 3; k++) n[i*3+k] = v[6][k] * 0.92; });
+  for (const k of ['aBeard', 'aMix']) if (gA[k]) newAttr[k] = grow(gA[k].array, gA[k].itemSize);
+  if (gA.aRough) newAttr.aRough = grow(gA.aRough.array, 1, (n, i, v) => { n[i] = v[7]; });
+  if (gA.aStr) newAttr.aStr = grow(gA.aStr.array, 1, (n, i) => { n[i] = 2; });
+  for (const [k, arr] of Object.entries(newAttr)) g.setAttribute(k, new THREE.BufferAttribute(arr, gA[k].itemSize));
+  const ni0 = idx.length;
+  const Idx = ni0 + addI > 65535 && !(idx instanceof Uint32Array) ? new Uint32Array(ni0 + addI) : new idx.constructor(ni0 + addI);
+  Idx.set(idx); for (let t = 0; t < addI; t++) Idx[ni0 + t] = nv0 + tris[t];
+  g.setIndex(new THREE.BufferAttribute(Idx, 1));
+  g.addGroup(ni0, addI, suitMi);
 }
 let WWB = null;
 function wwBase() { if (WWB) return WWB; WWB = new Float32Array(CORE.WW.length); for (let i = 0; i < WWB.length; i++) WWB[i] = CORE.WW[i] / 255; return WWB; }
