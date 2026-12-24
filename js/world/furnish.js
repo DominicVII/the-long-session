@@ -146,10 +146,10 @@ export function furnishCapitol(B, { Y, YB, ROYAL, chand, portrait }) {
   const frieze = (text, x, y, z, ry, w, h, { bg = '#d8cfbf', fg = '#5a4a32' } = {}) => { const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * h / w); const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); g.fillStyle = fg; g.font = `bold ${Math.round(c.height * 0.55)}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, c.width / 2, c.height * 0.54); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 0, c.width, 3); g.fillRect(0, c.height - 3, c.width, 3); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 })); m.position.set(x, y, z); m.rotation.y = ry; m.matrixAutoUpdate = false; m.updateMatrix(); B.extra.push(m); };
 
   // ---- the Senate Corridor: pilasters between the portraits, portraits on the south wall too, sconces, beams across the ceiling
-  { const N = -26.4, S = -31.6, doorsN = [9, -22], doorsS = [0], picsN = [-34, -27, -10, -4, 14, 20], picsS = [-34, -24, -18, 9, 18];
+  { const N = -26.4, S = -31.6, doorsN = [9, -22], doorsS = [0], picsN = [-34, -27, -10, -4, 14, 20], picsS = [-34, -15, -4, 3, 18];
     const clear = (x, doors, pics) => doors.every((d) => Math.abs(x - d) > 2.4) && pics.every((p) => Math.abs(x - p) > 1.1);
-    for (let x = -37; x <= 23; x += 3.5) { if (clear(x, doorsN, picsN)) pilZ(x - 0.28, N - 0.16, N, x + 0.28, Y, 6); }
-    for (let x = -37; x <= 23; x += 3.5) { if (clear(x, doorsS, [...picsS, -30.5, -14, -4, 4.5, 13.5])) pilZ(x - 0.28, S, S + 0.16, x + 0.28, Y, 6); }
+    for (let x = -37; x <= 23; x += 3.5) { if (clear(x, doorsS, picsN)) pilZ(x - 0.28, N - 0.16, N, x + 0.28, Y, 6); }
+    for (let x = -37; x <= 23; x += 3.5) { if (clear(x, doorsN, [...picsS, -30.5, -14, -4, 4.5, 13.5])) pilZ(x - 0.28, S, S + 0.16, x + 0.28, Y, 6); }
     for (const x of picsS) portrait(x, Y + 3.2, S + 0.05, 0, 80 + x);
     for (const x of picsN) { sconce(x - 1.15, Y + 3.5, N - 0.02, Math.PI); sconce(x + 1.15, Y + 3.5, N - 0.02, Math.PI); }
     for (const x of picsS) { sconce(x - 1.15, Y + 3.5, S + 0.02, 0); sconce(x + 1.15, Y + 3.5, S + 0.02, 0); }

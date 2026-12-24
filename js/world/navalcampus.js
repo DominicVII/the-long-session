@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { G as FURN, signTexture } from './furniture.js';
 import { COLLEGE } from './college.js';
 import { buildNavalOfficeDoor, navalOfficeClear } from './navaloffice.js';
+import { collegeAnnexClear } from './collegeoffice.js';
 
 export const NAVAL = {
   x0: 772, x1: 872, z0: -236, z1: -62,
@@ -125,7 +126,7 @@ export function dressCollege(B, out, { tree, lamp }) {
     for (let z = -128; z <= -86; z += 10.5) { const x = (a + b) / 2; B.box(x - 1.0, 0, z - 1.0, x + 1.0, 0.35, z + 1.0, 'ashlar', nc); const bush = new THREE.SphereGeometry(0.95, 12, 9); bush.scale(1, 1.3, 1); bush.translate(x, 1.5, z); B.addGeo(bush, 'hedge', true); }
     // a colonnade before each barracks block: stone columns under a flat entablature, facing the square
     const cx = sx < 0 ? S.x0 - 2.6 : S.x1 + 2.6;
-    for (let z = S.z0 + 2; z <= S.z1 - 1; z += 4.2) B.column(cx, z, 0, 5.2, 0.34, 'ashlar', true);
+    for (let z = S.z0 + 2; z <= S.z1 - 1; z += 4.2) { if (sx > 0 && Math.abs(z - (S.z0 + S.z1) / 2) < 4.2) continue; B.column(cx, z, 0, 5.2, 0.34, 'ashlar', true); }   // JAP-58: an opening in the east colonnade round the Parade Ground Academy Scoreboard
     B.box(cx - 1.3, 5.2, S.z0 + 0.5, cx + 1.3, 5.9, S.z1 + 0.5, 'ashlar', nc);
     B.box(cx - 1.45, 5.9, S.z0 + 0.4, cx + 1.45, 6.15, S.z1 + 0.6, 'ashlar', nc);
     B.box(cx - 1.4, 0, S.z0 + 0.5, cx + 1.4, 0.25, S.z1 + 0.5, 'ashlar', { tag: 'floor', cast: false });
@@ -166,7 +167,7 @@ export function dressCollege(B, out, { tree, lamp }) {
     lamp(x0 - 1, zF + 2); }
   // lamps and trees along the renovated grounds
   lampPosts(B, lamp, [[K.x0 + 2, -64], [K.x1 - 2, -64]]);
-  for (const x of [K.x0 + 8, K.x0 + 20, K.x1 - 20, K.x1 - 8]) { tree(x, -70, 1.0); tree(x, -140, 1.0); }
+  for (const x of [K.x0 + 8, K.x0 + 20, K.x1 - 20, K.x1 - 8]) { tree(x, -70, 1.0); if (!collegeAnnexClear(x, -140)) tree(x, -140, 1.0); }   // JAP-58: no tree in front of the Command Building doors
   B.spot({ kind: 'acadroll', acad: 'college', key: 'college:roll', x: gx + 6.2, y: 1.1, z: -64, r: 2.2, room: 'college', label: 'The Military College: roll, service records and ceremonies' });
   B.spot({ kind: 'acadboot', acad: 'college', key: 'college:boot', x: gx - 6.2, y: 1.1, z: -64, r: 2.2, room: 'college', label: 'Boot Camp graduation, the Military College' });
   B.spot({ kind: 'acadpin', acad: 'college', key: 'college:pin', x: gx, y: K.landing.y + 1.1, z: -133.2, r: 2.2, room: 'college', label: 'The saluting base: medal and ribbon pinning ceremony' });
