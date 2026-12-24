@@ -426,7 +426,13 @@ function tuckUnder(cyl, pos, n, sc) {
 // JAP-68: look[29] 5 = Chief Justice ceremonial robe, 6 = Associate Justice robe (look[34] = seniority 1..3 on the bench)
 export const isRobe = (u) => u === 5 || u === 6;
 const ROBE_BLACK = 0x121214;
-const UNI = { 1: { coat: 0xf5f4ee, trou: 0xf5f4ee }, 2: { coat: 0x111a33, trou: 0x111a33 }, 3: { coat: 0x141d38, trou: 0x141d38 }, 4: { coat: 0x2b3148, trou: 0x6f7a92 } };
+const UNI = { 1: { coat: 0xf5f4ee, trou: 0xf5f4ee }, 2: { coat: 0x111a33, trou: 0x111a33 }, 3: { coat: 0x141d38, trou: 0x141d38 }, 4: { coat: 0x2b3148, trou: 0x6f7a92 },
+  // the academies' orders of dress (rig.js UNIFORM_RIG): 7 the College's full dress, 8 drill order
+  7: { coat: 0x7a1a24, trou: 0x182132 }, 8: { coat: 0x5d5c3e, trou: 0x5d5c3e } };
+// the gloved, closed-coat uniforms: the dress uniforms and the College's full dress (drill order is worn bare-handed)
+export const gloved = (u) => (u >= 1 && u <= 4) || u === 7;
+// the uniforms worn with a cover on the head: the peaked caps, and drill order's field cap
+const covered = (L) => (((L.uniform >= 1 && L.uniform <= 4) || L.uniform === 7 || L.uniform === 8) || L.hat === 1) && !L.bare;
 function outfit(L, opts, r) {
   const fem = !!L.fem, out = [], col = (h) => new THREE.Color().setHex(h);
   const shoeC = r() < 0.5 ? 0x15110e : 0x2b1b12;
@@ -440,6 +446,14 @@ function outfit(L, opts, r) {
     return { parts: out, top, socks: col(hx(k.socks ?? k.base)) };
   }
   const U = UNI[L.uniform];
+  if (L.uniform === 9) {
+    // PT kit: a white vest over shorts in the academy's colour, white socks and trainers
+    const top = fem ? 'ftee' : 'tee';
+    out.push({ key: top, shell: true, cols: { 0: col(0xf2f1ea) } });
+    out.push({ key: 'shorts', cols: { 3: col(L.trou ?? 0x7a1a24) } });
+    out.push({ key: 'trainers', cols: { 5: col(0xf1f0ec), 6: col(0xd9d6cf) } });
+    return { parts: out, top, socks: col(0xf1f0ea), sockTop: 0.2 };
+  }
   if (isRobe(L.uniform)) {
     // JAP-68: a judicial robe is worn over a closed dark suit; the robe itself is built over it (judicialRobe)
     out.push({ key: fem ? 'fsuit' : 'suit', cols: { 0: col(ROBE_BLACK), 1: col(ROBE_BLACK), 2: col(ROBE_BLACK), 3: col(ROBE_BLACK) } });
@@ -450,14 +464,16 @@ function outfit(L, opts, r) {
     out.push({ key: 'suit', cols: { 0: col(U.coat), 1: col(front), 2: col(front), 3: col(U.trou) } });
   } else if (fem) {
     const shirt = col(L.shirt), suit = col(L.suit), skirt = col(L.trou ?? L.suit);
-    if (L.wear === 'trouser_suit') out.push({ key: 'ftrouser', cols: { 0: suit, 1: shirt, 2: col(tie), 3: col(L.trou ?? L.suit) } });
-    else if (L.wear === 'skirt_suit') out.push({ key: 'fsuit', cols: { 0: suit, 1: shirt, 2: col(tie), 3: skirt } });
+    // a service tunic has no pocket square: that part of the suit takes the coat's cloth (sq)
+    const sq = L.svc ? suit : null;
+    if (L.wear === 'trouser_suit') out.push({ key: 'ftrouser', sq, cols: { 0: suit, 1: shirt, 2: col(tie), 3: col(L.trou ?? L.suit) } });
+    else if (L.wear === 'skirt_suit') out.push({ key: 'fsuit', sq, cols: { 0: suit, 1: shirt, 2: col(tie), 3: skirt } });
     else out.push({ key: 'blouse', cols: { 0: shirt, 3: skirt } });
   } else {
     const shirt = col(L.shirt), suit = col(L.suit), trou = col(L.trou ?? L.suit);
     if (L.wear === 'shirt_sleeves' || L.wear === 'shirt_vest') out.push({ key: 'shirt', cols: { 0: shirt, 3: trou } });
     else if (L.wear === 'jumper') { out.push({ key: 'sweater', cols: { 0: suit } }); out.push({ key: 'pants', cols: { 3: trou } }); }
-    else out.push({ key: 'suit', cols: { 0: suit, 1: shirt, 2: L.wear === 'suit_open' ? shirt : col(tie), 3: suit } });
+    else out.push({ key: 'suit', sq: L.svc ? suit : null, cols: { 0: suit, 1: shirt, 2: L.wear === 'suit_open' ? shirt : col(tie), 3: suit } });
   }
   out.push({ key: 'shoes', cols: { 5: col(shoeC), 6: col(0x0e0c0b) } });
   return { parts: out };
@@ -558,7 +574,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   const skinName = MAN.skins[`${people}_${par.sex}_${age}`] || MAN.skins[`caucasian_${par.sex}_${age}`] || MAN.skins[`caucasian_${par.sex}_middleage`];
   {
     const st = ni, base = nv, bUV = CORE.bodyUV, WI = CORE.WI, WW = CORE.WW;
-    const bx = L.beard ? 1 : 0, by = !L.fem && !L.child ? 1 : 0, sock = dress.socks;
+    const bx = L.beard ? 1 : 0, by = !L.fem && !L.child ? 1 : 0, sock = dress.socks, sockTop = dress.sockTop ?? 0.405;
     for (let i = 0; i < bV.length; i++, nv++) {
       const v = bV[i], o = v * 3, q = nv * 3, q4 = nv * 4;
       B.P[q] = bodyPos[o]; B.P[q + 1] = bodyPos[o + 1]; B.P[q + 2] = bodyPos[o + 2];
@@ -566,12 +582,12 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
       B.UV[nv * 2] = bUV[i * 2] / 65535; B.UV[nv * 2 + 1] = bUV[i * 2 + 1] / 65535;
       for (let k = 0; k < 4; k++) { B.SI[q4 + k] = WI[v * 4 + k]; B.SW[q4 + k] = WW[v * 4 + k] / 255; }
       // the kit's socks: from the shoe to just under the knee, knitted in the second colour
-      const mx = sock ? smooth(0.405, 0.385, P[o + 1]) : 0;
+      const mx = sock ? smooth(sockTop, sockTop - 0.02, P[o + 1]) : 0;
       setC(B.C, q, skin); setC(B.T2, q, mx > 0 ? sock : hair);
       B.BD[nv * 2] = bx; B.BD[nv * 2 + 1] = by; B.MX[nv] = mx;
       // JAP-64: white dress gloves on the realistic hands of every uniform (as the sculpted figure has), from the
       // fingertips up into the sleeve cuff, drawn as cloth over the skin
-      if (L.uniform && L.uniform <= 4 && !opts.kit) {
+      if (gloved(L.uniform) && !opts.kit) {
         let hw = 0;
         for (let k = 0; k < 4; k++) { const b = WI[v * 4 + k]; if (b === BI.handL || b === BI.handR || b === BI.foreArmL || b === BI.foreArmR) hw += WW[v * 4 + k] / 255; }
         const hy = bodyPos[o + 1] / sc;
@@ -596,7 +612,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
     const colFall = pc.cols ? Object.values(pc.cols)[0] : skin, wi = W.bw.wi, ww = W.bw.ww;
     const base = nv;
     let y0 = 0, yS = 1;
-    if (pc.kit) { let lo = 9, hi = -9; for (let i = 0; i < W.rn; i++) { const y = pos[W.rv[i] * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; } y0 = lo; yS = 1 / Math.max(0.05, hi - lo);
+    if (pc.kit || pc.shell) { let lo = 9, hi = -9; for (let i = 0; i < W.rn; i++) { const y = pos[W.rv[i] * 3 + 1]; if (y < lo) lo = y; if (y > hi) hi = y; } y0 = lo; yS = 1 / Math.max(0.05, hi - lo);
       shirt = shirtShell(W, pos, lo, hi); }
     for (let i = 0; i < W.rn; i++, nv++) {
       const v = W.rv[i], o = v * 3, q = nv * 3, q4 = nv * 4;
@@ -604,7 +620,9 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
       B.N[q] = Nw[o]; B.N[q + 1] = Nw[o + 1]; B.N[q + 2] = Nw[o + 2];
       B.UV[nv * 2] = W.uv[i * 2] / 65535; B.UV[nv * 2 + 1] = W.uv[i * 2 + 1] / 65535;
       for (let k = 0; k < 4; k++) { B.SI[q4 + k] = wi[v * 4 + k]; B.SW[q4 + k] = ww[v * 4 + k]; }
-      setC(B.C, q, fixed || pc.cols?.[W.p[i]] || colFall); setC(B.T2, q, hair);
+      // the shirt's colour outside the opening of the jacket is the pocket square
+      const sqV = pc.sq && W.p[i] === 1 && pos[o + 1] < 1.38 * sc && Math.abs(pos[o]) > 0.045 * sc;
+      setC(B.C, q, fixed || (sqV ? pc.sq : null) || pc.cols?.[W.p[i]] || colFall); setC(B.T2, q, hair);
       // where the kit's shirt sat at rest, before any pose (its pattern, number and name are painted from there)
       if (pc.kit) { B.RS[q] = pos[o] / sc; B.RS[q + 1] = (pos[o + 1] - y0) * yS; B.RS[q + 2] = pos[o + 2] / sc; B.RN[q] = Nw[o]; B.RN[q + 1] = Nw[o + 1]; B.RN[q + 2] = Nw[o + 2]; }
     }
@@ -631,7 +649,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   // ---- the sculpted figure's own pieces: hats, glasses, uniform dress, pins, sashes, chains
   if (acc) {
     const st = ni;
-    ({ nv, ni } = moveAccessories(proc, acc, B, nv, ni, J, sc, { hair: isHairV, sleeve: isSleeveV, uniform: !!L.uniform, robe: isRobe(L.uniform), hat: L.hat, bare: !!L.bare, cover: ((L.uniform >= 1 && L.uniform <= 4) || L.hat === 1) && !L.bare }));
+    ({ nv, ni } = moveAccessories(proc, acc, B, nv, ni, J, sc, { hair: isHairV, sleeve: isSleeveV, uniform: !!L.uniform, robe: isRobe(L.uniform), hat: L.hat, bare: !!L.bare, cover: covered(L) }));
     addGroup(env.characterMaterial(), st);
   }
   // ---- the geometry
@@ -646,7 +664,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9 * sc, 0), 1.4 * sc);
   g.boundingBox = new THREE.Box3(new THREE.Vector3(-0.8 * sc, -0.05, -0.8 * sc), new THREE.Vector3(0.8 * sc, 2.0 * sc, 0.8 * sc));
   g.userData.mats = mats; g.userData.headScale = 1; g.userData.real = true;
-  if ([1, 4].includes(L.uniform)) {
+  if ([1, 4, 7].includes(L.uniform)) {
     // JAP-64 throat: the lowest point of the suit's neck opening at the front centre
     let best = null;
     const si1 = mats.findIndex((m) => m.name && m.name.startsWith('people:skin:'));
@@ -662,7 +680,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   if (g.userData.throat) {
     // JAP-64: close the throat gap with copies of the exposed neck-skin triangles there, drawn as the coat's cloth.
     // Copies, so the cloth colour never bleeds through shared vertices up the neck past the stand collar.
-    const T = g.userData.throat, coat = new THREE.Color().setHex(({ 1: 0xf5f4ee, 2: 0x111a33, 4: 0x2b3148 })[L.uniform]);
+    const T = g.userData.throat, coat = new THREE.Color().setHex(({ 1: 0xf5f4ee, 2: 0x111a33, 4: 0x2b3148, 7: 0x7a1a24 })[L.uniform]);
     const si1 = mats.findIndex((m) => m.name && m.name.startsWith('people:skin:'));
     const sg = groups.find((q) => q[2] === si1);
     const inGap = (v) => { const x = B.P[v*3], y = B.P[v*3+1], z = B.P[v*3+2]; return z > 0.02 && y > T.edge[1] - 0.03 && y < T.edge[1] + 0.03 && Math.abs(x) < 0.04; };
@@ -706,7 +724,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
 // Seven-Star dress coats (1 Navy Officer Whites, 4 Army Dress) a tailored military dress-coat skirt: a smooth
 // structured shell hung from the waist to the upper thigh that stands clear of the seat, with a crisp hem, a
 // tailored back panel seam at the waist, a subtle centre-back vent seam, and two gilt rear waist buttons.
-const SKIRT_UNI = { 1: true, 4: true };
+const SKIRT_UNI = { 1: true, 4: true, 7: true };
 function dressCoatSkirt(g, L, sc) {
   const suitMi = g.userData.mats.findIndex((m, i) => i > 0 && m.name === 'people:cloth:suit.webp');
   if (suitMi < 0 || !g.attributes.uv) return;
@@ -1308,7 +1326,7 @@ const cross3 = (a, b) => [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1
 // realistic head, but a full haircut can rise through its flat crown (a brown patch in the middle of the white naval
 // cover). Any hair above the cover's crown is pressed down just under it, and hair inside the crown is kept inside it.
 function coverHair(g, L, sc, J) {
-  const cover = ((L.uniform >= 1 && L.uniform <= 4) || L.hat === 1) && !L.bare;
+  const cover = covered(L);
   if (!cover || !J.eyeL) return;
   const mats = g.userData.mats, idx = g.index.array, P = g.attributes.position.array, SI = g.attributes.skinIndex.array, SW = g.attributes.skinWeight.array;
   const hairV = new Set(), accV = new Set();
