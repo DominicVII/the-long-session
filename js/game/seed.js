@@ -276,7 +276,14 @@ export function harden(seed) {
 }
 
 // a new career: the same country and building, a new President, new people in every seat, day one
-export function freshSeed(base, { name, party, make = null, as = null, seedNo = (Date.now() % 100000) | 0 } = {}) {
+// a world's own number, drawn once when the world is made, wide enough (31 bits) that no two players' worlds begin
+// alike: everything about a new world (its people, their faces, its opening bills) follows from it, and from it alone
+export function worldSeedNo() {
+  try { const a = new Uint32Array(1); globalThis.crypto.getRandomValues(a); return (a[0] >>> 1) || 1; }
+  catch (e) { return ((Math.floor(Date.now() / 7) ^ Math.floor((globalThis.performance?.now?.() || 0) * 997)) >>> 1) || 1; }
+}
+
+export function freshSeed(base, { name, party, make = null, as = null, seedNo = worldSeedNo() } = {}) {
   const s = structuredClone(base), R = rng(seedNo * 13 + 5);
   // the founder's name belongs to the history, not to anyone walking the halls
   // the names the world's record keeps for its history, and the new player's own name, are not given to anyone walking the halls

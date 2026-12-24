@@ -282,7 +282,8 @@ export function enliven(C, b, r, opt = {}) {
     }
     const noun = pick(r, F.noun), tail = pick(r, ['Act', 'Act', 'Bill']), head = pick(r, TITLE_HEAD), p = pick(r, W.places);
     const forms = [(head ? head + ' ' : '') + noun + ' ' + pick(r, F.verb) + ' ' + tail, noun + ' ' + pick(r, F.verb) + ' for ' + p + ' ' + tail, p + ' ' + noun + ' ' + tail, (b.sponsor ? last(b.sponsor) + ' ' : '') + noun + ' ' + pick(r, F.verb) + ' ' + tail];
-    return forms[Math.floor(r() * forms.length)].replace(/\s+/g, ' ').trim();
+    // a kind whose own word is Act or Bill closes the title itself: never 'Military Academy Act Act'
+    return forms[Math.floor(r() * forms.length)].replace(/\s+/g, ' ').trim().replace(/\b(Act|Bill) (Act|Bill)$/, '$1');
   });
   const clauses = [];
   const seen = new Set();
