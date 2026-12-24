@@ -165,7 +165,7 @@ export function situationTable(G, tk) {
       }
       doc.append(say);
       if ((s.conflictLog || []).length) { doc.append(kick('How it ended before')); for (const x of s.conflictLog.slice().reverse()) doc.append(p(`Day ${x.d}: ${REALMS[x.k]}, after ${x.acts} measure${x.acts === 1 ? '' : 's'}: ${x.result === 'concession' ? 'they gave way' : x.result === 'stalemate' ? 'nothing was settled' : 'it came back on us'}.`, { fontSize: '13px' })); }
-      doc.append(acts(btn('Leave the table', () => done(null))));
+      doc.append(acts(btn('The tactical war & military games board', () => { done(null); import('../ui/warboard.js').then((m) => m.openWarBoard(G)); }), btn('Leave the table', () => done(null), 'ghost')));
     };
     draw();
   });

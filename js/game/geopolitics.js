@@ -194,7 +194,7 @@ function decide(G, g, a, r, day, silent) {
   if (A.s + 6 < B.s && x < 0.42) { act(G, a, b, 'spy', o); return; }
   if (v < -35 && x < 0.55) { act(G, a, b, 'sanction', o); return; }
   if (v < -20 && x < 0.75) { act(G, a, b, 'border', o); return; }
-  if (v < -60 && pa > pb * 1.18 && warsOf(g, a).length < 2 && x < 0.9) { act(G, a, b, 'war', o); return; }
+  if (v < -60 && pa > pb * 1.18 && warsOf(g, a).length < 2 && x < 0.9 * (G.warAppetite ? G.warAppetite(a, b) : 1)) { act(G, a, b, 'war', o); return; }
   if (v < -15) { act(G, a, b, 'condemn', { ...o, why: pick(r, ['its conduct on the frontier', 'its treatment of traders', 'sheltering fugitives', 'its silence over the seized cargo']) }); return; }
   if (r() < 0.25) { const ks = live(g); for (let i = 0; i < 6; i++) { const c = pick(r, ks), d = pick(r, ks); if (c !== d && c !== a && d !== a && rel(g, c, d) < -30) { act(G, a, c, 'mediate', { ...o, c: d }); break; } } }
 }
@@ -202,6 +202,9 @@ function decide(G, g, a, r, day, silent) {
 // ------------------------------------------------------------------ wars, economies, rise and fall
 function warDay(G, g, r, day, silent) {
   for (const w of [...g.war]) {
+    const A0 = g.n[w.a], B0 = g.n[w.b]; if (!A0 || !B0 || A0.dead || B0.dead) { g.war = g.war.filter((x) => x !== w); continue; }
+    // wars on the Situation Room board are fought day by day in wargames.js (after this day), which moves the front and ends them
+    if (G.warGamesDay) continue;
     const A = g.n[w.a], B = g.n[w.b]; if (!A || !B || A.dead || B.dead) { g.war = g.war.filter((x) => x !== w); continue; }
     const fa = A.m * (0.8 + r() * 0.4) * (1 + A.qt / 400 + A.ln / 500), fb = B.m * (0.8 + r() * 0.4) * (1 + B.qt / 400 + B.ln / 500);
     const loss = 0.4 + r() * 0.6; if (fa > fb) { w.lb += loss; B.m = clamp(B.m - loss * 0.5, 5, 100); A.m = clamp(A.m - loss * 0.2, 5, 100); } else { w.la += loss; A.m = clamp(A.m - loss * 0.5, 5, 100); B.m = clamp(B.m - loss * 0.2, 5, 100); }
@@ -268,6 +271,7 @@ function step(G, g, day, silent) {
   g.pact = g.pact.filter((p) => p.until >= day);
   for (const k of live(g)) nationDay(G, g, k, r, day, silent);
   warDay(G, g, r, day, silent);
+  if (G.warGamesDay) { try { G.warGamesDay(day, silent); } catch (e) { console.warn('wargames day', e); } }
   const ks = live(g);
   for (let a = 0; a < ks.length; a++) for (let b = a + 1; b < ks.length; b++) { const x = ks[a], y = ks[b]; if (x === 'us' || y === 'us') continue;
     const rest = pactsOf(g, x, y).reduce((t, p) => t + ({ trade: 10, treaty: 12, alliance: 20, research: 8, sanction: -25 }[p.t] || 0), 0) - (atWar(g, x, y) ? 80 : 0);
