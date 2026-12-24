@@ -167,6 +167,7 @@ export class Director {
     if (sp.kind === 'collegelesson') return 'Sit in on the lecture from the gallery';
     if (sp.kind === 'collegeboard') return 'Read the board and the map';
     if (sp.kind === 'collegecourse') return 'The assault course: run it against the clock';
+    if (sp.kind === 'motorcar') { const m = this.G.motors?.CATALOG?.find((c) => c.id === sp.car); return m ? 'Look over the ' + m.name : 'Look over the car'; }
     return sp.label;
   }
   async use(sp) {
@@ -221,6 +222,9 @@ export class Director {
       case 'hostground': return import('./broadcast.js').then((m) => m.hostGroundScene(G, sp));
       case 'cinema': return import('./cinema.js').then((m) => m.cinemaScene(G, sp));
       case 'chess': return import('./chess.js').then((m) => m.chessScene(G, sp));
+      case 'motorcar': return import('./motors.js').then((m) => m.showroomSheet(G, sp.car));
+      case 'motordesk': return import('./motors.js').then((m) => m.showroomSheet(G));
+      case 'fuelpump': return import('./motors.js').then((m) => m.pumpSheet(G));
       case 'shelf': return import('./books.js').then((m) => m.shelfScene(G, sp));
       case 'statehouse': return import('../world/civicinterior.js').then((m) => m.enterCivic(G, sp));
       case 'church': G.ui.toast(`${sp.label}. ${sp.sub || ''} You sit a while in the quiet at the back.`, 5000); G.career.nudge?.('mood', 0.05, -100, 100); return;

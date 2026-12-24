@@ -81,8 +81,6 @@ export function destinations(G) {
   const out = [], seen = new Set();
   const add = (name, x, z, kind) => { const k = String(name || '').toLowerCase(); if (!name || seen.has(k) || !Number.isFinite(x) || !Number.isFinite(z)) return; seen.add(k); out.push({ name, x, z, kind }); };
   const home = G.city?.homeBed; if (home) add('Your residence', home.x, home.z, 'residence');
-  const st = G.city?.stadium?.gate; if (st) add('Pong Stadium (Kings Bend Ground)', st.x, st.z, 'landmark');
-  add('Military Academy (Military College)', 615, -51.5, 'landmark');
   for (const sp of G.B?.spots || []) {
     if (!sp.label || /^(Knock|Sit |Take the lift|Turn |Use )/.test(sp.label)) continue;
     if (['bed', 'wardrobe', 'pantry', 'tv', 'desk'].includes(sp.kind)) continue;
@@ -186,6 +184,8 @@ function follow(path, dist) {
 export function riding() { return !!cab; }
 
 export async function taxiSheet(G) {
+  // summonable from anywhere, like a ride-hailing app: the fare is quoted from wherever you stand and you ride straight there
+  return import('./motors.js').then((m) => m.taxiHailSheet(G));
   if (cab) { G.ui.toast('You are already in a taxi.'); return; }
   const P = G.player.body.pos;
   if (G.car?.driving) { G.ui.toast('Not while you are driving.'); return; }
@@ -259,6 +259,7 @@ export function startTaxi(G) {
 
 // the King's Taxi on the phone
 export function taxiView(G, b) {
+  return import('./motors.js').then((m) => m.taxiAppView(G, b));
   const s = G.career.s, T = s.taxi, near = onRoad(G, G.player.body.pos), F = fareFactors(G);
   b.append(el('h3', null, "The King's Taxi"), el('p', { style: { opacity: 0.8 } }, 'Hail a cab from anywhere on or beside a road (K, or E when the prompt offers it), pick any district, landmark, shop or residence, and be driven there along the roads. Fares follow distance, demand, traffic, the hour and the weather.'));
   b.append(el('p', { class: 'note' }, 'Now: ' + ([F.rush ? 'rush hour' : '', F.late ? 'late night' : '', F.weather === 'storm' ? 'storm' : F.wx > 1 ? 'rain' : '', 'traffic \u00d7' + F.trafficK.toFixed(2), 'demand \u00d7' + F.demand.toFixed(2)].filter(Boolean).join(' \u00b7 '))));
