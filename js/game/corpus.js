@@ -75,12 +75,19 @@ function kindFromText(t) { return (KIND_RE.find(([re]) => re.test(t)) || [null, 
 const GENERIC = /^(a charge on .+ set by the Congress, not the counties|the money to follow the census|a sunset in three sessions)$/i;
 
 function congressOf(C) { return +C.seed?.clock?.congress || 11; }
+// who put the amendment abolishing term limits on the chair: read from the register of the chair on the day it was ratified,
+// from the save's own register first, then the world's; never from whoever happens to be playing
+function limitsSponsor(C) {
+  const day = 157, R = C.s?.reg?.pres?.holders || (C.seed?.register || []).find((x) => x && x[0] === 'pres')?.[2] || [];
+  const h = R.find((x) => x && (x.f ?? 1) <= day && (x.t == null || x.t > day)) || R.find((x) => x && x.f === day);
+  return h?.n || 'the sitting head of state';
+}
 export function registry(C) {
   const s = C.s; const R = s.corpus && s.corpus.v === 1 ? s.corpus : (s.corpus = { v: 1, seq: 0, hrNext: 401, actNext: 1, congress: congressOf(C), entries: [], titles: [], clauses: [], seeded: false });
   if (!R.seeded) seedRegistry(C, R);
   if ((s.law?.amended || C.seed?.law?.amended || []).includes('limits')) {
     const title = 'Constitutional Amendment Abolishing Term Limits on the Chair';
-    const sponsor = C.seed?.you?.name || 'Dominic Z. Taylor';
+    const sponsor = limitsSponsor(C);
     const clauses = [
       'Proposed with constitutional influence by ' + sponsor + ' and ratified by majority vote under the constitutional amendment process.',
       'All term limits upon the office of the Sovereign and head of state are hereby abolished; an incumbent Sovereign may stand on the four-term constitutional cycle without cap.',
@@ -197,8 +204,7 @@ const nameOf = (e) => (e.code || e.hr) + ', the ' + e.title;
 const RELW = { amends: 3, expands: 2.2, builds: 2, carves: 1.6, repeals: 1.2 };
 
 function chooseRelation(R, r, kind) {
-  // an ordinary act does not amend, fund or carve an exemption from the Charter: amendments to it are left out of the pool
-  const laws = R.entries.filter((e) => isLaw(e) && !e.superseded && e.kind !== 'amendment' && e.domain !== 'constitution'), lost = R.entries.filter((e) => e.status === 'defeated' && !e.superseded);
+  const laws = R.entries.filter((e) => isLaw(e) && !e.superseded), lost = R.entries.filter((e) => e.status === 'defeated' && !e.superseded);
   if (!laws.length && !lost.length) return { rel: 'new' };
   const opts = [];
   if (laws.length) for (const k of Object.keys(RELW)) opts.push([k, RELW[k]]);
@@ -304,9 +310,6 @@ export function enliven(C, b, r, opt = {}) {
 // again as a living bill when its turn comes, unless it is one of your own or a declaration of war
 export function enlivenWaiting(C, b, r) {
   if (!b || b.living || b.mine || b.war || b.oversight) return b;
-  // an amended bill keeps its text, wherever it is: the amendments were made to that text, and it is kept with them
-  if (b.amended?.length || b.orig) return b;
-  // a bill on the floor or beyond keeps the text it was heard on; one still in committee may be written again as a living bill
   if (b === C.s.bill && b.stage && b.stage !== 'committee') return b;
   const R = registry(C); const e = findEntry(R, b);
   // every waiting bill from before the corpus is written again as a living bill

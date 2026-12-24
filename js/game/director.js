@@ -12,13 +12,15 @@ import * as SC from './scenes.js';
 import * as CA from './careers.js';
 import { engineRoom } from './engine.js';
 import * as HH from './household.js';
-import * as AMD from './amend.js';
 
 const Y = 3;
 // the day's weather is fixed by the day: the barometer in the hall can read tomorrow's
 export function weatherOn(G, day) { const season = G.seed.wx?.s || 'summer', wl = WEATHER[season] || WEATHER.summer; return wl[Math.floor(rng('wx' + day)() * wl.length)]; }
 const WEATHER = { summer: ['clear', 'clear', 'cloudy', 'rain', 'storm'], autumn: ['cloudy', 'rain', 'clear', 'fog'], winter: ['cloudy', 'fog', 'clear', 'rain'], spring: ['clear', 'rain', 'cloudy'] };
 
+// whoever holds a staff post in this world sends the message under their own name, from the world's own staff list
+const STAFF_FALLBACK = { chief: 'Your Chief of Staff', polit: 'Your political advisor', foreign: 'Your foreign advisor', press: 'Your press secretary' };
+const staffName = (G, k) => G.seed?.staff?.find((x) => x.k === k)?.name || STAFF_FALLBACK[k] || 'Your staff';
 export class Director {
   constructor(G) {
     this.G = G; const { B, cap, scene } = G;
@@ -247,7 +249,7 @@ export class Director {
     const vt = s.bill.voteHour * 60;
     if (s.senateBill && !s.senateBill.done && s.day >= s.senateBill.voteDay && m >= 18 * 60 && !G.ui.busy) { senateVote({ career: C, bus }); this.drawBoard(); }
     if (!s.whip.result && !this.rolling && voteToday(s)) {
-      if (m >= vt - 30 && !s.flags.voteWarn) { s.flags.voteWarn = 1; bus.emit('notify', { from: 'Anneliese van der Meer', text: `The ${shortBill(s.bill)} is called at ${fmtTime(vt)}. ${C.house.count().aye} aye on the count; ${C.house.count().need} carries it.` }); }
+      if (m >= vt - 30 && !s.flags.voteWarn) { s.flags.voteWarn = 1; bus.emit('notify', { from: staffName(G, 'polit'), text: `The ${shortBill(s.bill)} is called at ${fmtTime(vt)}. ${C.house.count().aye} aye on the count; ${C.house.count().need} carries it.` }); }
       if (m >= vt) this.roll(G.room?.key === 'floor' && !G.car?.driving);
     }
     const r = s.whip.result;
@@ -258,7 +260,7 @@ export class Director {
     }
     if (r && r.passed && r.senate?.passed && r.sDone && !r.desked && m >= (r.at ?? vt) + 90) {
       r.desked = 1;
-      s.desk.push({ id: s.bill.id, title: s.bill.title, party: s.bill.party, sponsor: s.bill.sponsor, house: [r.aye, r.no], senate: [r.senate.aye, r.senate.no], clauses: s.bill.clauses || [], note: s.bill.why || '', ...AMD.carry(s.bill) });
+      s.desk.push({ id: s.bill.id, title: s.bill.title, party: s.bill.party, sponsor: s.bill.sponsor, house: [r.aye, r.no], senate: [r.senate.aye, r.senate.no], clauses: s.bill.clauses || [], note: s.bill.why || '' });
       const g = C.goal('desk'); if (g) { g.done = false; g.t = 'Sign or veto the acts on your desk'; } else s.goals.unshift({ key: 'desk', t: `Sign or veto the ${s.bill.title}`, room: 'exec', done: false });
       ui.toast(`The ${s.bill.title} is on your desk.`, 'gold'); bus.emit('goal');
     }
@@ -281,11 +283,11 @@ export class Director {
     if (e.key === 'reach') {
       import('./diplomacy.js').then((m) => m.missedMeeting(G, e.realm || 'reach')).catch(() => { }); C.keep('peace', false);
       C.log(`You kept ${REALMS[e.realm || 'reach']} waiting. They left with nothing.`, 'foreign');
-      bus.emit('notify', { from: 'Freya Dahl', text: 'They waited ninety minutes, sir. They have gone. I said you were detained.' });
+      bus.emit('notify', { from: staffName(G, 'foreign'), text: 'They waited ninety minutes, sir. They have gone. I said you were detained.' });
       for (const n of G.cast.list) if (n.deleg && (n.realm || 'reach') === (e.realm || 'reach')) G.cast.summon(n, { type: 'gone', key: 'gone' });   // only theirs: another delegation may be waiting
     } else {
       C.nudge('approval', -1, 0, 100); C.log('The cameras went to the river without you.', 'trip'); C.keep('trip', false);
-      bus.emit('notify', { from: 'Mercy Sewall', text: 'The cameras went to the river without you, sir. They will say so.' });
+      bus.emit('notify', { from: staffName(G, 'press'), text: 'The cameras went to the river without you, sir. They will say so.' });
     }
   }
 
@@ -322,7 +324,7 @@ export class Director {
       else { C.nudge('approval', -2, 0, 100); if (sp != null) C.bumpRel(sp, -4); const g = C.goal('vote'); if (g) g.failed = true; }
       C.log(`The House ${res.passed ? 'passed' : 'rejected'} the ${s.bill.title}, ${res.aye} to ${res.no}.`, 'vote');
       C.note(`Roll call on the ${s.bill.title}: ${res.aye} aye, ${res.no} no. ${res.passed ? 'Carried.' : 'Lost.'}`);
-      C.wire(res.passed ? `The House carries the ${s.bill.title}${AMD.takenCount(s.bill) ? ', as amended' : ''}, ${res.aye} to ${res.no}` : `The ${s.bill.title} falls in the House, ${res.aye} to ${res.no}`, 'The Republic Record');
+      C.wire(res.passed ? `The House carries the ${s.bill.title}, ${res.aye} to ${res.no}` : `The ${s.bill.title} falls in the House, ${res.aye} to ${res.no}`, 'The Republic Record');
       this.rolling = null; this.drawBoard(); bus.emit('goal');
     };
     if (!watch) {
@@ -406,8 +408,8 @@ export class Director {
       this.boardKey = ''; this.drawBoard();
       await sleep(400);
       await ui.fade(false, 1000);
-      { const dd = dateOf(s.day, G.seed.clock.year0 || 1812); ui.toast(`Day ${s.day} · ${dd.full}${dd.holiday?.k === 'taylor' ? '. The flags are up for the First Consul.' : ''}`, 'gold', 6000); }
-      bus.emit('notify', { from: 'Pieter Kuiper', text: `Good morning, sir. Today: the ${s.bill.title} at five${s.events.map(e => `, ${lc1(e.t.replace(/^Travel: /, 'a trip: '))} at ${fmtTime(e.hour * 60)}`).join('')}. The car is at the residence when you want it.` });
+      { const dd = dateOf(s.day, G.seed.clock.year0 || 1812); ui.toast(`Day ${s.day} · ${dd.full}${dd.holiday?.k === 'consul' ? '. The flags are up for the First Consul.' : ''}`, 'gold', 6000); }
+      bus.emit('notify', { from: staffName(G, 'chief'), text: `Good morning, sir. Today: the ${s.bill.title} at five${s.events.map(e => `, ${lc1(e.t.replace(/^Travel: /, 'a trip: '))} at ${fmtTime(e.hour * 60)}`).join('')}. The car is at the residence when you want it.` });
     } catch (e) {
       console.warn('dayEnd', e); G.errors?.push(`dayEnd: ${e?.stack || e}`);
     } finally {

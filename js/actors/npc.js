@@ -18,7 +18,7 @@ function streetLook(L, seed) {
 import { Animator } from './anim.js';
 import { realmOf, dressFor, lookFor, nameFor, PEOPLES, NAME, CAPITAL, VISITORS } from '../game/peoples.js';
 import { insideCapitol } from '../world/capitol.js';
-import { clamp, damp, dampAngle, lerp, rng, hashStr, bus } from '../util.js';
+import { clamp, damp, dampAngle, lerp, rng, hashStr, bus, freeLast, lastName } from '../util.js';
 
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _sph = new THREE.Sphere(), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s3 = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -468,7 +468,7 @@ export class Cast {
     // and a mind of their own from the moment they exist
     const GOALS = ['to see the children through school', 'to keep the shop open another year', 'to be thought well of at home', 'to get the roof mended before winter', 'to be promoted before the session ends', 'to pay off the note on the house', 'to see the river road rebuilt', 'to leave something with their name on it'];
     const FEARS = ['the rent going up again', 'being let go without a word', 'the river coming higher next time', 'a letter from the bank', 'growing old in the same room', 'being forgotten by their own street', 'the frost coming early', 'saying the wrong thing to the wrong person'];
-    const towns = (S.states || []).map((x) => x.n).filter(Boolean), NPn = S.namePool || {}, fN = NPn.first || ['Anna', 'Pieter'], lN = (NPn.last || ['Visser', 'Kelly']).filter((l) => !/Taylor/.test(l));
+    const towns = (S.states || []).map((x) => x.n).filter(Boolean), NPn = S.namePool || {}, fN = NPn.first || ['Anna', 'Pieter'], lN = freeLast(NPn.last || ['Visser', 'Kelly'], S);
     const person = (id, role, look, where, says) => {
       const rr = rng('who:' + id), name = firstFor(fN, Array.isArray(look) ? look[6] : look?.fem, rr.pick) + ' ' + rr.pick(lN), town = where || rr.pick(towns.length ? towns : ['the capital']);
       const goal = rr.pick(GOALS), fear = rr.pick(FEARS);
@@ -479,10 +479,10 @@ export class Cast {
     };
     this.person = person;
     // the rest of the press corps, waiting on a briefing
-    const NP = S.namePool || {}, first = NP.first || ['Anna', 'Pieter'], lastN = (NP.last || ['Visser', 'Kelly']).filter(l => !/Taylor/.test(l));
+    const NP = S.namePool || {}, first = NP.first || ['Anna', 'Pieter'], lastN = freeLast(NP.last || ['Visser', 'Kelly'], S);
     for (let i = 0; i < 10; i++) {
       const rr = rng(3100 + i * 7), look = randomLook(3100 + i * 7);
-      const pr = person('reporter:' + i, 'Reporter', look, null, 'Mr. President, a word for the late edition?');
+      const pr = person('reporter:' + i, 'Reporter', look, null, 'A word for the late edition, sir?');
       const n = add({ id: 'reporter:' + i, p: pr, name: pr.name, role: 'press', look, gait: 0.5, seed: 3100 + i, tie: [0x3a2a2a, 0x2a3a4a, 0x4a3a2a][i % 3], party: 'IND', x: 20, y: Y, z: 10 });
       const st = free(seats.press); n.homeGoal = st ? seatGoal(reserve(st)) : knotSpot(nextKnot('press'), i, 4); n.voteGoal = galleryBench(gal++);
     }
@@ -838,31 +838,33 @@ export class Cast {
 // ------------------------------------------------------------------ what people say in passing
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 function barkLine(n, why, minute, seed, D) {
+  // whoever is playing is addressed by their own style and surname, whatever seat they hold
+  const AD = D.address || 'sir', SUR = D.surname || lastName(seed?.you?.name || '') || 'sir';
   const h = ((minute % 1440) + 1440) % 1440 / 60;
   const tod = h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
   const rel = n.p?.rel?.[0] ?? 30;
   if ((why === 'pass' || why === 'talk') && n.passing?.length && Math.random() < (n.role === 'guard' ? 0.6 : 0.45)) return pick(n.passing);
   if (why === 'talk') { const L = n.p?.lines; const opts = [L?.say, L?.now && L.now.length < 160 ? L.now : null, L?.want, L?.hope].filter(Boolean); if (opts.length && n.role !== 'guard' && n.role !== 'staff') return pick(opts); }
-  if (why === 'bump') return pick(n.role === 'guard' ? ['Easy, sir.', 'Sir — mind yourself.'] : rel < -30 ? ['Watch it, Taylor.', 'Do you mind?'] : ['Oh — Mr. President.', 'Excuse me, sir.', 'Careful, sir.', 'Sorry — sir.']);
+  if (why === 'bump') return pick(n.role === 'guard' ? ['Easy, sir.', 'Sir — mind yourself.'] : rel < -30 ? ['Watch it, ' + SUR + '.', 'Do you mind?'] : ['Oh — ' + AD + '.', 'Excuse me, sir.', 'Careful, sir.', 'Sorry — sir.']);
   const vh = D.voteHour ?? 17, bill = D.bill || 'the land bill';
   const vote = D.voted ? null : h < vh ? `${bill[0].toUpperCase() + bill.slice(1)} comes up at ${vh > 12 ? vh - 12 : vh}, sir.` : h < vh + 0.8 ? 'They are calling the roll, sir.' : null;
   const trip = D.trip, deleg = D.deleg, desk = D.desk;
   switch (n.role) {
-    case 'guard': return pick(['Sir.', 'Mr. President.', `Good ${tod}, sir.`]);
+    case 'guard': return pick(['Sir.', AD + '.', `Good ${tod}, sir.`]);
     case 'staff': {
       const st = n.staff?.k;
       const L = { chief: [vote, trip && h < trip.hour ? `${trip.t}, sir — the car is ready when you are.` : deleg && h < deleg.hour + 1.5 ? `${deleg.t} at ${deleg.hour > 12 ? deleg.hour - 12 : deleg.hour}, sir.` : null, 'Whatever you can leave to me, leave to me.'], polit: [vote, D.sponsor ? `${D.sponsor} has the votes she has, sir. Not one more.` : null, `Count twice before ${vh > 12 ? vh - 12 : vh}, sir.`], econ: ['The guilder held this morning, sir.', 'Relief costs what it costs. The treasury can bear it.'], legal: [desk ? `The ${desk} is on your desk, sir. It is clean.` : 'Your desk is clear, sir.', 'Sign or veto — either will stand.'], foreign: [deleg ? `${deleg.t}, sir. Mind the letter they bring.` : 'The cables are quiet, sir.', 'Every concession buys a week, sir.'], press: ['The desks want a line on the storm, sir.', 'Say nothing you would not say twice, sir.'] }[st] || ['Sir.'];
       return pick(L.filter(Boolean));
     }
-    case 'press': return pick([`Mr. President! A word on ${bill}?`, desk ? `Sir — will you sign the ${desk}?` : 'Sir — anything for tonight?', trip ? 'Mr. President, are you going down to the river?' : 'Sir, a line on the count?', deleg ? `Anything on ${deleg.realm || 'the Reach'}, sir?` : 'Sir! The Clarion would like a line.']);
-    case 'town': return pick(['Mr. President! The water came up to the second step.', 'Sir — Elm Street flooded at the bottom.', 'You came. Good.', 'The wharf is under, sir.', `Good ${tod}, Mr. President.`, 'Is the bridge on Mill Road coming, sir?']);
-    case 'public': return pick(['Mr. President!', 'God keep you, sir.', 'Sir — the River Road out to Esopus is still broken up from the storm.', 'We voted for you, sir!', 'Sir, the levee!', `Good ${tod}, Mr. President.`]);
-    case 'tourist': return pick(['Is that — it is. Mr. President!', `Good ${tod}, sir!`, 'Sir, a photograph?']);
-    case 'wander': return pick(['Sir.', 'Mr. President.', `${tod === 'morning' ? 'Morning' : 'Afternoon'}, sir.`]);
+    case 'press': return pick([`${AD}! A word on ${bill}?`, desk ? `Sir — will you sign the ${desk}?` : 'Sir — anything for tonight?', trip ? AD + ', are you going down to the river?' : 'Sir, a line on the count?', deleg ? `Anything on ${deleg.realm || 'the Reach'}, sir?` : 'Sir! The Clarion would like a line.']);
+    case 'town': return pick(['' + AD + '! The water came up to the second step.', 'Sir — Elm Street flooded at the bottom.', 'You came. Good.', 'The wharf is under, sir.', `Good ${tod}, ${AD}.`, 'Is the bridge on Mill Road coming, sir?']);
+    case 'public': return pick(['' + AD + '!', 'God keep you, sir.', 'Sir — the River Road out to Esopus is still broken up from the storm.', 'We voted for you, sir!', 'Sir, the levee!', `Good ${tod}, ${AD}.`]);
+    case 'tourist': return pick(['Is that — it is. ' + AD + '!', `Good ${tod}, sir!`, 'Sir, a photograph?']);
+    case 'wander': return pick(['Sir.', AD + '.', `${tod === 'morning' ? 'Morning' : 'Afternoon'}, sir.`]);
   }
-  if (rel < -40) return pick(['Taylor.', 'President.', 'Not now, sir.', 'Mr. President.']);
-  if (rel < 10) return pick(['Mr. President.', 'President Taylor.', 'Sir.']);
+  if (rel < -40) return pick([SUR + '.', 'Not now, sir.', AD + '.']);
+  if (rel < 10) return pick([AD + '.', 'Sir.']);
   const say = n.p?.lines?.say;
   if (say && Math.random() < 0.3) return say;
-  return pick([`Good ${tod}, Mr. President.`, 'Mr. President.', 'Sir — good to see you.', vote].filter(Boolean));
+  return pick([`Good ${tod}, ${AD}.`, AD + '.', 'Sir — good to see you.', vote].filter(Boolean));
 }
