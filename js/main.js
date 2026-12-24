@@ -303,7 +303,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223hn'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223ho'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -651,8 +651,7 @@ async function boot() {
       if (n.deleg) { await delegationScene(G, n); return; }
       if (n.shopKeeper && !G.inShop) { const m = await import('./world/shopinterior.js'); return m.counterScene(G); }
       if (n.child || n.id === 'school:teacher') { const m = await import('./game/schools.js'); return n.child ? m.childScene(G, n) : m.headScene(G); }
-      if (n.college) { const m = await import('./game/academyservice.js').then((m) => m.init(G)).catch((e) => console.warn('academyservice', e));
-  import('./game/college.js'); return m.talk(G, n); }
+      if (n.college) { import('./game/academyservice.js').then((a) => a.init?.(G)).catch((e) => console.warn('academyservice', e)); const m = await import('./game/college.js'); return m.talk(G, n); }
       if (n.lobby) { const m = await import('./game/interests.js'); return m.talk(G, n); }
       return talkTo(G, n);
     }
