@@ -356,6 +356,14 @@ function watch(G, res, L, A0, B0) {
   const posts = [];
   const post = (who, t, mine) => { const row = el('div', { style: { padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,.04)' } }, who && !mine ? el('span', { style: { display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: S[sideOf(who)].col, border: '1px solid rgba(255,255,255,.5)', marginRight: '5px', verticalAlign: '1px' } }) : null, el('b', { style: { color: mine ? 'var(--gold,#e8c46a)' : '#e9e2d2', marginRight: '6px' } }, mine ? (you || 'You') : handle(who)), who && !mine ? el('span', { style: { opacity: 0.55, fontSize: '11px', marginRight: '6px' } }, who.p?.state || '') : null, t);
     list.append(row); posts.push({ who, t, mine }); while (list.children.length > 80) list.firstChild.remove(); list.scrollTop = list.scrollHeight; };
+  // the live scene, for commentary: your remarks go on the commentary plate and into the feed as scene commentary
+  const scene = G._pongLive = {
+    a: A0.name, b: B0.name, pa: PA?.name, pb: PB?.name, classic: !!res.classic, live,
+    score: () => [...(st?.sc || [0, 0])], rally: () => (st && st.wait <= 0 ? st.hits || 0 : 0), done: () => done, watchers: () => VW.slice(),
+    comment: (who, t, snap) => { const sc = st?.sc || [0, 0]; say({ name: who, role: 'commentary, watching with us' }, `“${t}”`, true); post(null, `${t}  · commentary at ${sc[0]}–${sc[1]}`, true); },
+    reply: (n, t) => post(n, t, false),
+    booth: (t) => say(COL, t),
+  };
   wcount.textContent = `${VW.length.toLocaleString('en-US')} here \u00b7 ${(Math.round((A0.fans + B0.fans) * (live ? 1 : 0.2)) || 0).toLocaleString('en-US')} watching`;
 
   const g = play(res.key, A, B), x = cv.getContext('2d'); let raf = 0, last = performance.now(), acc = 0, st = null, done = false;
@@ -379,14 +387,9 @@ function watch(G, res, L, A0, B0) {
       : pick([`how did ${fn(o)} miss that`, `wake up ${nick(S[1 - k])}`, `ugh`, `${fn(o)} you\u2019re killing me`, `still time`, `lucky`, `that was a let, everyone saw it`]); };
   const chatter = () => { if (!VW.length) return; const n = VW[Math.floor(r() * VW.length)], k = sideOf(n), sc = st?.sc || [0, 0];
     post(n, pick([`watching from ${n.p?.state || 'home'}`, `${nick(S[k])} all the way`, `${sc[0]}\u2013${sc[1]}, still anybody\u2019s`, `${fn(P[k])} looks sharp tonight`, `my whole street has this on`, `can\u2019t believe it\u2019s a school night`, `who has the ${nick(S[1 - k])}? anyone?`, `${COL.name.split(' ')[1]} talks too much`, `the ${A0.st} crowd is loud tonight`])); };
-  // you speak: the room answers, if anyone feels like it
-  inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key !== 'Enter') return; const t = inp.value.trim(); if (!t) return; inp.value = ''; post(null, t, true);
-    try { G.minds?.post?.(null, t, 'human', { league: res.key }); } catch (er) { }
-    const low = t.toLowerCase(), k = low.includes(nick(A0).toLowerCase()) || low.includes(A0.st.toLowerCase()) || low.includes(fn(PA).toLowerCase()) ? 0 : low.includes(nick(B0).toLowerCase()) || low.includes(B0.st.toLowerCase()) || low.includes(fn(PB).toLowerCase()) ? 1 : -1;
-    const n1 = VW.length ? VW[Math.floor(Math.random() * VW.length)] : null; if (!n1) return;
-    const agree = k < 0 ? Math.random() < 0.5 : sideOf(n1) === k;
-    setTimeout(() => post(n1, k < 0 ? pick(['ha, true', 'say it louder', 'this', 'no chance', `${fn(P[sideOf(n1)])} has this`, 'who asked']) : agree ? pick([`exactly, ${nick(S[k])} all night`, 'finally someone said it', `${fn(P[k])} for the whole season`, 'yes!!']) : pick([`not a chance, ${nick(S[1 - k])} have this`, 'we\u2019ll see at eleven', `wait till ${fn(P[1 - k])} gets going`, 'bold'])), 1500 + Math.random() * 2500);
-    if (Math.random() < 0.4 && VW.length > 1) { const n2 = VW.find((q) => q !== n1); setTimeout(() => n2 && post(n2, pick(['lol', 'both of you calm down', 'every week with this', `${A0.st} v ${B0.st}, it\u2019s always like this`])), 4200 + Math.random() * 2500); }
+  // you speak: your remark is commentary on this moment of the match, and the people watching answer it as that
+  inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key !== 'Enter') return; const t = inp.value.trim(); if (!t) return; inp.value = '';
+    import('./commentary.js').then((m) => m.sceneComment(G, t, G.player, m.sceneNow(G) || null)).catch((er) => { console.warn('commentary', er); post(null, t, true); });
   });
   inp.addEventListener('keyup', (e) => e.stopPropagation());
 
@@ -444,7 +447,7 @@ function watch(G, res, L, A0, B0) {
     if (!done && now >= nextChat) { nextChat = now + (2600 + Math.random() * 4200) / Math.max(1, speed); if (Math.random() < 0.6) chatter(); if (Math.random() < 0.15) { VW = watchers(); wcount.textContent = `${VW.length} here \u00b7 ${(Math.round((A0.fans + B0.fans) * (live ? 1 : 0.2)) || 0).toLocaleString('en-US')} watching`; } }
     draw(); if (st && (performance.now() | 0) % 3 === 0) drawStats();
   };
-  const stop = () => { cancelAnimationFrame(raf); box.remove(); G._tvHold = false; window.removeEventListener('keydown', esc, true); setTimeout(() => { G._noMenuOnUnlock = false; }, 300);
+  const stop = () => { cancelAnimationFrame(raf); box.remove(); G._tvHold = false; if (G._pongLive === scene) G._pongLive = null; window.removeEventListener('keydown', esc, true); setTimeout(() => { G._noMenuOnUnlock = false; }, 300);
     // the best of the night's posts go out to the Vox for everyone else
     try { const best = posts.filter((q) => q.who && q.t.length > 12).slice(-2); for (const q of best) G.minds?.post?.(G.career.person?.(q.who.p?.id) || null, q.t, 'human', { league: res.key }); } catch (er) { } };
   const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); stop(); } };
@@ -456,7 +459,7 @@ function watch(G, res, L, A0, B0) {
 export function leagueView(G, b, redraw) {
   const L = lg(G), s = G.career.s, T = L.teams, you = G.seed.you?.name;
   const head = (t) => el('div', { style: { margin: '14px 0 4px', font: '600 11px/1 var(--sans,system-ui)', letterSpacing: '.12em', textTransform: 'uppercase', opacity: 0.7 } }, t);
-  b.append(el('h3', null, 'The League'), el('p', { style: { opacity: 0.8, margin: '2px 0 8px' } }, `Season ${L.season}, ${L.phase === 'season' ? `round ${L.round + 1} of ${L.fixtures.length}` : L.phase === 'semi' ? 'the semi-finals' : 'the final'}. Every evening from six, one match after another. The League holds ${fmt(L.money)}.`));
+  b.append(el('h3', null, 'The League'), el('button', { class: 'btn small', style: { float: 'right' }, onclick: () => import('./betting.js').then((m) => m.bettingSheet(G, 'league')).catch((e) => console.warn('betting', e)) }, 'The book · bets'), el('p', { style: { opacity: 0.8, margin: '2px 0 8px' } }, `Season ${L.season}, ${L.phase === 'season' ? `round ${L.round + 1} of ${L.fixtures.length}` : L.phase === 'semi' ? 'the semi-finals' : 'the final'}. Every evening from six, one match after another. The League holds ${fmt(L.money)}.`));
   const prevD = L.results.find((x) => x.d < s.day)?.d;
   if (prevD != null) { b.append(head(prevD === s.day - 1 ? 'Last night' : `Day ${prevD}`)); for (const r of L.results.filter((x) => x.d === prevD)) { const A = T[r.a], B = T[r.b]; b.append(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,.06)' } }, el('span', null, `${A.name} ${r.sc[0]}\u2013${r.sc[1]} ${B.name}`, r.pa ? el('div', { style: { fontSize: '11.5px', opacity: 0.7 } }, `${r.pa} v ${r.pb}`) : null), el('button', { class: 'btn small', onclick: () => watchMatch(G, r) }, 'Replay'))); } }
   const tonight = L.phase === 'season' ? L.fixtures[L.round] || [] : L.phase === 'semi' ? L.semi : [L.final];

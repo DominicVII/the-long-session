@@ -310,9 +310,17 @@ export function takeSeat(G) {
   return true;
 }
 export const groundLive = () => !!R && R.started && !R.over;
+// the match at the Ground as a scene, for commentary spoken from the stands: null unless you are near it
+export function groundScene(G) {
+  if (!R) return null;
+  const S = ground(G), p = G.player?.body?.pos; if (!S || !p || Math.hypot(p.x - S.cx, p.z - S.cz) > 120) return null;
+  const gm = R.gm, sc = [...(R.sc || [0, 0])];
+  return { kind: 'ground', title: 'the Kings Bend Ground', a: gm.A0.name, b: gm.B0.name, pa: gm.PA?.name, pb: gm.PB?.name, sc, rally: R.hits || 0, done: !!R.over, classic: !!gm.classic, fans: (R.fans || []).slice(),
+    text: `${gm.classic ? 'the Pong Classic' : 'the match'} at the Kings Bend Ground: ${gm.A0.name} ${sc[0]}\u2013${sc[1]} ${gm.B0.name}${gm.PA ? ` (${gm.PA.name} v ${gm.PB?.name || ''})` : ''}${R.over ? ', full time' : !R.started ? ', before the first serve' : R.hits ? `, rally of ${R.hits}` : ''}` };
+}
 
 export function startGround(G) {
-  if (G._ground) return; G._ground = true;
+  if (G._ground) return; G._ground = true; G.groundScene = () => groundScene(G);
   // what the people round you in the stand say: their side, the score, the rally, the players
   G._groundChat = (n, prev, r) => {
     if (!R || n.watching !== R.key) return null;
