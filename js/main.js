@@ -244,7 +244,7 @@ async function boot() {
   const director = G.director = new Director(G);
   bus.on('newday', () => { import('./game/regime.js').then((m) => m.regimeTick(G)).catch((e) => console.warn(e)); });
   import('./game/statecraft.js').then((m) => m.startStatecraft(G)).catch((e) => console.warn(e)); import('./game/interests.js').then((m) => m.startInterests(G)).catch((e) => console.warn(e)); import('./ui/reader.js').then((m) => m.startReader(G)).catch((e) => console.warn(e)); import('./game/duties.js').then((m) => m.startDuties(G)).catch((e) => console.warn(e)); import('./ui/papers.js').then((m) => m.startPapers(G)).catch((e) => console.warn(e)); import('./ui/polls.js').then((m) => m.startPolls(G)).catch((e) => console.warn(e)); import('./game/newsdesk.js').then((m) => m.startNewsdesk(G)).catch((e) => console.warn(e)); import('./ui/ticker.js').then((m) => m.startTicker(G)).catch((e) => console.warn('ticker', e));   // the Wire along the bottom, the organizations, the seven o'clock broadcast
-  import('./game/casework.js').then((m) => { m.startCasework(G); m.casesOf(G); }).catch((e) => console.warn(e)); import('./game/economy.js').then((e) => e.startEconomy(G)).then(() => import('./game/town.js')).then((t) => t.startTown(G)).then(() => import('./game/diplomacy.js')).then((d) => d.startDiplomacy(G)).then(() => import('./game/whoever.js')).then((w) => w.startCallings(G)).then(() => import('./game/streetlife.js')).then((m) => m.startStreetLife(G)).then(() => import('./game/business.js')).then((m) => m.startBusiness(G)).catch((e) => console.warn(e)); import('./game/executive.js').then((m) => m.startExecutive(G)).catch((e) => console.warn(e)); import('./game/sitroom.js').then((m) => m.startSitroom(G)).catch((e) => console.warn(e));
+  import('./game/casework.js').then((m) => { m.startCasework(G); m.casesOf(G); }).catch((e) => console.warn(e)); import('./game/economy.js').then((e) => e.startEconomy(G)).then(() => import('./game/town.js')).then((t) => t.startTown(G)).then(() => import('./game/diplomacy.js')).then((d) => d.startDiplomacy(G)).then(() => import('./game/treaties.js')).then((t) => t.startTreaties(G)).then(() => import('./world/shopinterior.js')).then((m) => m.startBoards(G)).catch((e) => console.warn(e)).then(() => import('./game/whoever.js')).then((w) => w.startCallings(G)).then(() => import('./game/streetlife.js')).then((m) => m.startStreetLife(G)).then(() => import('./game/business.js')).then((m) => m.startBusiness(G)).catch((e) => console.warn(e)); import('./game/executive.js').then((m) => m.startExecutive(G)).catch((e) => console.warn(e)); import('./game/sitroom.js').then((m) => m.startSitroom(G)).catch((e) => console.warn(e));
   const sound = G.sound = new Sound(G);
   const phone = G.phone = new Phone(G);
   const menu = G.menu = new Menu(G);
@@ -297,8 +297,14 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223df'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
-    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
+  { const BUILD = '20261223dg'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+    // every file of a build carries the build in its address (see the import map in index.html), so loading the page
+    // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
+    const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build > BUILD ? v.build : null)).catch(() => null);
+    newer().then((nb) => { if (!nb) return; G.newBuild = nb; tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${nb}) is out. `;
+      tag.append(el('button', { class: 'btn small', style: { marginLeft: '6px' }, onclick: () => location.reload() }, 'Load it')); });
+    // and while you play: checked every few minutes; when there is one, a word, and the pause menu's Save tab loads it
+    setInterval(() => { if (!G.running || G.newBuild) return; newer().then((nb) => { if (!nb || G.newBuild) return; G.newBuild = nb; G.ui?.toast?.('A newer build is out. Save and load it from the pause menu, under Save, when you are ready.', 8000); }); }, 5 * 60 * 1000); }
   const go = () => {
     if (G.running) return;
     $('#boot').classList.add('hide'); $('#hud').classList.remove('hide');
@@ -486,6 +492,7 @@ async function boot() {
     car.viewInside = car.driving && camRig.mode === 'carIn';
     if (car.driving || carNear) car.update(dt, carIn, carEnv);
     if (car.driving) G.radio?.update(dt);
+    if (G.homeSets) for (const k in G.homeSets) G.homeSets[k].update(dt);   // the wireless and the gramophone at home, playing on by themselves
     if (player.state === 'drive') { car.seatPoint(tmp); player.body.pos.set(tmp.x, car.seatTop() - 0.5, tmp.z); player.yaw = car.yaw; }
 
     // ---- you
@@ -768,7 +775,14 @@ async function boot() {
   const camDir = new THREE.Vector3();
   function hud(dt) {
     // fast: the speedometer and the waypoint arrow
-    if (car.driving) { const kmh = Math.round(Math.abs(car.vF) * 3.6), sk = kmh + (car.cruise ? 'c' + Math.round(car.cruise * 3.6) : ''); if (speedo._k !== sk) { speedo._k = sk; clear(speedo); speedo.append(String(kmh), el('small', null, `km/h · ${car.vF < -0.3 ? 'R' : car.gear}${car.cruise ? ' · cruise ' + Math.round(car.cruise * 3.6) : ''}${G.zone ? ' · limit ' + G.zone.limit : ''}`)); } }
+    if (car.driving) {
+      // the speed, and the posted limit where you are in a red ring beside it, as the signs on the road show it: the
+      // number goes amber a little over the limit and red well over
+      const kmh = Math.round(Math.abs(car.vF) * 3.6), lim = G.zone?.limit ?? null, over = lim == null ? 0 : kmh > lim + 8 ? 2 : kmh > lim ? 1 : 0;
+      const sk = kmh + (car.cruise ? 'c' + Math.round(car.cruise * 3.6) : '') + ':' + lim + ':' + (car.vF < -0.3 ? 'R' : car.gear);
+      if (speedo._k !== sk) { speedo._k = sk; clear(speedo);
+        if (lim != null) speedo.append(el('span', { class: 'limsign', title: `${G.zone.name}: the limit is ${lim} km/h` }, String(lim)));
+        speedo.append(el('span', { style: { color: over === 2 ? '#ff6b5a' : over === 1 ? '#f0c96a' : '' } }, String(kmh)), el('small', null, `km/h · ${car.vF < -0.3 ? 'R' : car.gear}${car.cruise ? ' · cruise ' + Math.round(car.cruise * 3.6) : ''}`)); } }
     const o = director.obj;
     if (o && G.running && !ui.busy && o.d > 4) {
       camera.getWorldDirection(camDir);

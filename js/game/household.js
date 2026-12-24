@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { G as FG } from '../world/furniture.js';
 import { el, rng, bus, clamp } from '../util.js';
 import * as CR from './craft.js';
+import { HomeSet } from '../radio.js';
 import { milestone as townNews } from './pulse.js';
 
 const Y0 = 0.15, HOME = { x: 231, z: -31 };
@@ -26,7 +27,8 @@ export const GOODS = [
 ];
 export const GOOD = Object.fromEntries(GOODS.map((g) => [g.id, g]));
 const RANKS = ['A bare house', 'A comfortable house', 'A house worth visiting', 'The best-kept house on the canal'];
-const H = (s) => (s.home ||= { have: {}, used: {}, globe: [], rank: 0 });
+// the house's record, with anything an older save lacks filled in
+const H = (s) => { const h = (s.home ||= {}); h.have ||= {}; h.used ||= {}; h.globe ||= []; h.rank ??= 0; return h; };
 // ------------------------------------------------------------------ where you live: the housing ladder
 // move: the cost of moving in. upkeep: rent or running costs, paid each morning. warmth: what guests make of it.
 // slots: how many furnishings it holds (nothing you own is ever taken back). A save from before the ladder lives on the canal.
@@ -120,6 +122,8 @@ function painter(G) {
 const say = (G, g, line, ch = 'Good.') => G.ui.say({ name: g.t.replace(/^(A|An) /, '').replace(/^./, (c) => c.toUpperCase()), role: 'Your house', line, choices: [{ t: ch }] }).then(() => G.ui.endTalk());
 const once = (G, id) => { const h = H(G.career.s); if (h.used[id] === G.career.s.day) return false; h.used[id] = G.career.s.day; return true; };
 const rest = (G, tired, mood) => { const s = G.career.s; s.tired = Math.max(0, (s.tired || 0) - tired); if (mood) G.career.nudge?.('mood', mood, -100, 100); };
+// the sets in the house, one of each, made when first switched on and kept for the rest of the session
+const homeSet = (G, kind, sp) => (G.homeSets ||= {})[kind] ||= new HomeSet(G, kind, { x: sp.x, y: (sp.y ?? 1) - 1, z: sp.z });
 const RECORDS = ['\u201cThe Canal Waltz\u201d, strings and a slow piano', '\u201cLanterns on the Water\u201d, a dance band from the capital', '\u201cHarvest Two-Step\u201d, fiddles and a caller', '\u201cRain on the Levee\u201d, a clarinet that takes its time', '\u201cThe Esopus Rag\u201d, all elbows', '\u201cNight Ferry\u201d, a singer and a guitar'];
 const WX = { clear: ['Fair', 'a clear day tomorrow'], cloudy: ['Change', 'cloud tomorrow, and little rain'], rain: ['Rain', 'rain tomorrow; take a coat'], storm: ['Stormy', 'a storm tomorrow; keep off the river'], fog: ['Change', 'fog by morning, lifting late'] };
 export const tomorrow = (G) => { const w = G.weatherOn?.(G.career.s.day + 1); return w ? WX[w] || WX.cloudy : null; };
@@ -129,17 +133,28 @@ export async function useGood(G, sp) {
   const h = (G.clock.minute % 1440) / 60;
   switch (g.id) {
     case 'wireless': {
-      if (!once(G, 'wireless')) { G.clock.minute += 10; return say(G, g, 'You have had the news once today. The set plays dance music from the capital; you let it, for a while.'); }
-      const heads = (s.wire || []).slice(0, 3).map((w) => w.h.replace(/\.?$/, '.'));
-      let lg = ''; try { const L = s.league, r = L?.results?.[0]; if (r && !heads.some((x) => /\bbeat\b|League|Full time/.test(x))) lg = ` And the League: ${L.teams[r.a].name} ${r.sc[0]}, ${L.teams[r.b].name} ${r.sc[1]}.`; } catch (e) { }
-      rest(G, 0.15, 0.1); G.clock.minute += 20; bus.emit('sfx', 'click');
-      return say(G, g, `The valves warm, the dial glows, and the announcer finds the place. ${heads.length ? heads.join(' ') : 'A quiet day in the capital, he says, and means it.'}${lg}`, 'Turn it off.');
+      // a switch, not a sitting: turn it on and it plays while you do other things, until you turn it off
+      const W = homeSet(G, 'wireless', sp), on = W.on;
+      const i = await G.ui.say({ name: 'The wireless', role: 'Your house', line: on ? `${W.station.name} is on, at ${W.station.f.toFixed(1)}. It will play on while you are in the house.` : 'The set is off. The valves take a moment to warm.',
+        choices: on ? [{ t: 'Turn the dial' }, { t: 'Turn it off' }, { t: 'Leave it playing' }] : [{ t: 'Turn it on' }, { t: 'Leave it off' }] });
+      G.ui.endTalk();
+      if (!on && i === 0) { W.next(); bus.emit('sfx', 'click'); if (once(G, 'wireless')) rest(G, 0.15, 0.1); G.ui.toast(`The wireless: ${W.station.name}. It plays on while you are in the house; turn it off at the set.`, '', 4200); }
+      else if (on && i === 0) { W.next(); if (!W.on) W.next(); bus.emit('sfx', 'click'); }
+      else if (on && i === 1) { W.off(); bus.emit('sfx', 'click'); }
+      return;
     }
     case 'gramophone': {
-      const rec = RECORDS[(s.day + (H(s).used.recN || 0)) % RECORDS.length];
-      if (!once(G, 'gramophone')) { H(s).used.recN = (H(s).used.recN || 0) + 1; G.clock.minute += 10; bus.emit('sfx', 'record'); return say(G, g, `Another record: ${rec}. Pleasant, though the first one of the day is always the best.`, 'Lift the needle.'); }
-      rest(G, 0.1, 0.2); G.clock.minute += 15; bus.emit('sfx', 'record');
-      return say(G, g, `You wind the handle and set the needle down. ${rec}. For fifteen minutes nothing is wanted of you.`, 'Lift the needle.');
+      const P = homeSet(G, 'gram', sp), hh = H(s), name = (n) => RECORDS[((n % RECORDS.length) + RECORDS.length) % RECORDS.length];
+      const play = (n) => { P.playRecord(n, name(n)); hh.used.recN = n - s.day; };
+      P.onEnd = (n) => play(n);   // the changer drops the next record
+      const on = P.playing;
+      const i = await G.ui.say({ name: 'The gramophone', role: 'Your house', line: on ? `On the turntable: ${name(P.rec)}. The changer will drop the next record when this one ends.` : `Six records in the cabinet. The top one is ${name(s.day + (hh.used.recN || 0))}.`,
+        choices: on ? [{ t: 'The next record' }, { t: 'Lift the needle' }, { t: 'Leave it playing' }] : [{ t: 'Put it on' }, { t: 'Leave it' }] });
+      G.ui.endTalk();
+      if (!on && i === 0) { play(s.day + (hh.used.recN || 0)); bus.emit('sfx', 'click'); if (once(G, 'gramophone')) rest(G, 0.1, 0.2); G.ui.toast('The record plays on while you are in the house. Lift the needle at the gramophone.', '', 4200); }
+      else if (on && i === 0) play(P.rec + 1);
+      else if (on && i === 1) P.lift();
+      return;
     }
     case 'telescope': {
       const night = h >= 20 || h < 5, wx = G.sky?.wKey || '';

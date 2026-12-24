@@ -1,5 +1,7 @@
 # MARS handoff notes (QA, candid speech, Engine rules) — as of build 20261021k
 
+> **First, read [`NOTE-TO-ALL-AGENTS.md`](NOTE-TO-ALL-AGENTS.md): work alongside Claude, and do not change anything.**
+
 ## How Dominic speaks
 - Read him literally and as intended. Don't reinterpret him. "boys" = the agents. "at 11 of 12" = progress.
 - He is PRESIDENT of the Union. Never call him Senator/Governor. Use onumAddressYou(); past offices are history only.
