@@ -528,6 +528,7 @@ export class Phone {
           el('div', { class: 'h' }, n.t), el('ul', { style: { margin: '4px 0 0 18px', padding: 0, fontFamily: 'var(--serif)', fontSize: '14px', lineHeight: '1.45' } }, ...(n.board || []).map((x) => el('li', null, x))))); }
       const R = s.termReports || [];
       if (R.length) { head('Term reports'); for (const r of R.slice(0, 8)) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `${r.key.replace(':', ', the ')} term \u00b7 ${r.inst}`), ...r.lines.map((x) => el('div', null, x)))); }
+      const sf = el('div', { 'data-schoolfin-host': '1' }); b.append(sf); import('../game/school_finance.js').then((m) => m.mountFinance(G, sf)).catch((e) => console.warn('school finance', e));
     }).catch((e) => { b.append(el('div', { class: 'item' }, 'The timetable could not be read.')); console.warn(e); });
   }
   app_worldsport(b) { import('../game/worldsports.js').then((m) => m.worldSportsView(this.G, b, () => this.render())); }

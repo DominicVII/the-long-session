@@ -15,6 +15,7 @@
 import { el, clamp, rng, bus } from '../util.js';
 import { benefactorsOf, recordTreasuryGift, rankedRoll } from './benefactors.js';
 import { ranked as meritRanked, standingOf } from './jobmerit.js';
+import { endowFlowPerDay } from './school_finance.js';
 
 const fmt = (n) => '\u0192' + Math.round(n || 0).toLocaleString('en-US');
 const keyOf = (name) => String(name || '').trim().toLowerCase();
@@ -367,7 +368,7 @@ export function instDay(G) {
     x.tests = clamp(x.tests + pull + (avgScore - x.tests) * 0.01, 20, 100);
     x.lectures = clamp(x.lectures + pull * 0.8 + (r() - 0.5) * 1.2, 20, 100);
     if (x.kind === 'academy') x.drills = clamp(x.drills + pull + (r() - 0.5) * 1.4, 20, 100);
-    x.endowment = Math.round(x.endowment * 1.0004 + x.federal);   // the academies' federal base funding, every day
+    x.endowment = Math.max(0, Math.round(x.endowment * 1.0004 + x.federal + endowFlowPerDay(G, x)));   // the academies' federal base funding, every day
   }
 
   // students graduate into alumni
