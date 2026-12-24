@@ -1167,9 +1167,23 @@ export function characterGeometry(lookArr, opts = {}) {
         const topM = tilt.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.009, 0));
         m.geo(topG, topM, eggs ? C(0xe8c45a) : gold, W(['clav' + sd, 0.5], ['chest', 0.5]), 0.24);
         if (D < 2) {
-          const st = new THREE.SphereGeometry(0.0065, 6, 4); st.scale(1, 0.45, 1);
-          const stM = tilt.clone().multiply(new THREE.Matrix4().makeTranslation(sg * (len * 0.32), 0.014, 0));
-          m.geo(st, stM, C(0xf7f2e0), W(['clav' + sd, 0.5], ['chest', 0.5]), 0.25);
+          if (eggs) {
+            // Seven-Star Supreme Commander shoulder plate: 7 gleaming stars in a regal 2-3-2 constellation (Seven-Star Admiral & Seven-Star General)
+            const starPos = [
+              [-0.28, -0.011], [-0.28, 0.011],
+              [0.0,   -0.014], [0.0,   0.0],   [0.0,   0.014],
+              [0.28,  -0.011], [0.28,  0.011],
+            ];
+            for (const [fx, fz] of starPos) {
+              const st = new THREE.CylinderGeometry(0.0052, 0.0052, 0.004, 5);
+              const stM = tilt.clone().multiply(new THREE.Matrix4().makeTranslation(sg * (len * fx), 0.0155, fz));
+              m.geo(st, stM, C(0xfff7dc), W(['clav' + sd, 0.5], ['chest', 0.5]), 0.16);
+            }
+          } else {
+            const st = new THREE.SphereGeometry(0.0065, 6, 4); st.scale(1, 0.45, 1);
+            const stM = tilt.clone().multiply(new THREE.Matrix4().makeTranslation(sg * (len * 0.32), 0.014, 0));
+            m.geo(st, stM, C(0xf7f2e0), W(['clav' + sd, 0.5], ['chest', 0.5]), 0.25);
+          }
         }
       }
     }
@@ -1245,12 +1259,12 @@ export function characterGeometry(lookArr, opts = {}) {
     for (const s2 of [1, -1]) {
       const sd = s2 > 0 ? 'L' : 'R';
       const E = J['foreArm' + sd], H = J['hand' + sd];
-      const lace = U === 3 ? [] : U === 4 ? [0.012] : (eggs ? [0.0, 0.03, 0.044, 0.058, 0.072] : [0.0, 0.03, 0.044]);
+      const lace = U === 3 ? [] : eggs ? [0.0, 0.025, 0.038, 0.051, 0.064, 0.077, 0.090] : U === 4 ? [0.012] : [0.0, 0.03, 0.044];
       m.cls = 0;
       for (const off of lace) {
         const u = 0.86 - off * 2.2;
         const px = lerp(E[0], H[0], u), py = lerp(E[1], H[1], u), pz = lerp(E[2], H[2], u);
-        const rr = lerp(0.043, 0.036, u) * Math.sqrt(bw) + 0.0035, h = off === 0.0 ? 0.018 : U === 4 ? 0.008 : 0.007;
+        const rr = lerp(0.043, 0.036, u) * Math.sqrt(bw) + 0.0035, h = off === 0.0 ? 0.016 : 0.0065;
         const g = new THREE.CylinderGeometry(rr, rr * 0.98, h, R(16, 10, 6), 1, true);
         m.geo(g, new THREE.Matrix4().makeTranslation(px, py, pz), gold, W(['foreArm' + sd, 1]), 0.3);
       }
@@ -1380,6 +1394,19 @@ export function buildCharacter(lookArr, opts = {}) {
   const mesh = new THREE.SkinnedMesh(geo, mat);
   mesh.add(bones.root);
   const skel = new THREE.Skeleton(list);
+  if (L.uniform && L.eggs && bones.chest && typeof document !== 'undefined') {
+    const vc = document.createElement('canvas'); vc.width = 256; vc.height = 96; const vx = vc.getContext('2d');
+    vx.fillStyle = '#c85a14'; vx.fillRect(0, 0, 256, 96);
+    vx.fillStyle = '#d4af37'; vx.fillRect(0, 0, 256, 12); vx.fillRect(0, 84, 256, 12);
+    vx.fillRect(0, 0, 14, 96); vx.fillRect(242, 0, 14, 96);
+    vx.fillStyle = '#fff9e6'; vx.textAlign = 'center'; vx.textBaseline = 'middle';
+    vx.font = '900 58px Georgia, serif'; vx.fillText('VII', 128, 50);
+    const vt = new THREE.CanvasTexture(vc); vt.colorSpace = THREE.SRGBColorSpace;
+    const vm = new THREE.MeshStandardMaterial({ map: vt, roughness: 0.35, metalness: 0.25, polygonOffset: true, polygonOffsetFactor: -4 });
+    const vRib = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.022, 0.005), vm);
+    vRib.position.set(0.072 * sc, 0.115 * sc, 0.132 * sc);
+    bones.chest.add(vRib);
+  }
   mesh.bind(skel);
   // a child's head is large for the body: the smaller the child, the larger, as it is
   bones.head.scale.setScalar(1.07 * (L.child ? 1 + 0.24 * clamp((1.62 - L.height) / 0.42, 0, 1) : 1));

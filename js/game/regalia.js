@@ -14,13 +14,13 @@ import { hashStr } from '../util.js';
 export const U_NONE = 0, U_NAVY_WHITES = 1, U_NAVY_BLUES = 2, U_NAVY_ENLISTED = 3, U_ARMY = 4;
 export const UNIFORMS = [
   { k: U_NAVY_WHITES, name: 'Navy Officer Whites', branch: 'navy', officer: true, coat: 0xf5f4ee, trou: 0xf5f4ee, cap: 0xf5f4ee, band: 0x14161c,
-    desc: 'crisp white choke-collar dress whites, gold shoulder boards, brass buttons, ribbons' },
+    desc: 'Seven-Star Admiral dress whites (Sovereign): 7-star shoulder plates, 7 gold wrist lines, VII ribbon' },
   { k: U_NAVY_BLUES, name: 'Navy Officer Dress Blues', branch: 'navy', officer: true, coat: 0x111a33, trou: 0x111a33, cap: 0xf5f4ee, band: 0x14161c,
-    desc: 'dark navy double-breasted coat, gold buttons, gold sleeve stripes, ribbons' },
+    desc: 'Seven-Star Admiral dress blues (Sovereign): 7-star shoulder plates, 7 gold wrist lines, VII ribbon' },
   { k: U_NAVY_ENLISTED, name: 'Navy Dress Blues (enlisted)', branch: 'navy', officer: false, coat: 0x141d38, trou: 0x141d38, cap: 0xf1f0ea, band: 0x14161c,
     desc: 'navy jumper with the flap collar, white hat, ribbons' },
   { k: U_ARMY, name: 'Army Dress Uniform', branch: 'army', officer: true, coat: 0x2b3148, trou: 0x6f7a92, cap: 0x2b3148, band: 0x1b1e2a,
-    desc: 'dark blue dress tunic, brass buttons, rank trim, light blue trousers, ribbons' },
+    desc: 'Seven-Star General Army dress (Sovereign): 7-star shoulder plates, 7 gold wrist lines, VII ribbon' },
 ];
 export const uniformOf = (k) => UNIFORMS.find((u) => u.k === k) || null;
 export const PINS = [
@@ -106,6 +106,7 @@ export function npcAlumni(n) {
 }
 
 // is this character the head of state? (player: G.isHead; anyone else: named as the head in the record)
+export function canCommandAcademy(G) { return !!G?.isHead; }
 export function isHeadChar(G, who) {
   if (!who || who === 'you' || who.you) return !!G?.isHead;
   const s = G?.career?.s || {}, nm = String(who.name || who.p?.name || '').toLowerCase();
@@ -176,7 +177,7 @@ function rebuild(p) {
 export function startRegalia(G) {
   try { playerService(G); playerAlumni(G); } catch (e) { console.warn('regalia', e); }
   { const s = G?.career?.s; const svc = playerService(G); playerAlumni(G); if (s && svc.veteran && svc.branch === 'navy' && !s.almaChosen && Array.isArray(s.look) && (!s.look[30] || s.look[30] === 1)) { s.almaMater = 2; s.look[30] = 2; } }
-  G.regalia = { service: () => playerService(G), alumni: () => playerAlumni(G), setAlmaMater: (k) => setPlayerAlmaMater(G, k), uniforms: UNIFORMS, pins: PINS, dressCrowd: () => dressCrowd(G), formal: () => formalOccasion(G) };
+  G.regalia = { service: () => playerService(G), alumni: () => playerAlumni(G), setAlmaMater: (k) => setPlayerAlmaMater(G, k), uniforms: UNIFORMS, pins: PINS, dressCrowd: () => dressCrowd(G), formal: () => formalOccasion(G), canCommandAcademy: () => canCommandAcademy(G), sovereignRank: (branch) => branch === 'army' ? 'Seven-Star General of the Armies (VII)' : 'Seven-Star Admiral of the Fleet (VII)' };
   let last = 0;
   const tick = () => { const now = performance.now(); if (now - last > 4000) { last = now; try { dressCrowd(G); } catch (e) { } } requestAnimationFrame(tick); };
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(tick);
