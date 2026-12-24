@@ -319,6 +319,7 @@ function watch(G, res, L, A0, B0) {
   const pos = (t) => { const i = standings(G).findIndex((x) => x.id === t.id); return i + 1; };
   const ord = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
   document.getElementById('pongtv')?.remove();
+  G._tvHold = true; G.input?.releaseLock?.();
   const box = el('div', { id: 'pongtv', style: { position: 'fixed', inset: '0', background: 'rgba(5,6,8,.97)', zIndex: 60, display: 'flex', alignItems: 'stretch', justifyContent: 'center', gap: '14px', padding: '14px', color: '#f0e6d2', font: '14px var(--sans,system-ui)', flexWrap: 'wrap', overflow: 'auto' } });
   const col = el('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', flex: '1 1 560px', maxWidth: 'min(820px, calc((100vh - 270px) * 1.667))' } });
   const head = el('div', { style: { font: '600 18px var(--serif,Georgia,serif)', textAlign: 'center' } }, `${A0.name}  v  ${B0.name}`, el('div', { style: { font: '400 13px var(--sans,system-ui)', opacity: 0.85, marginTop: '3px' } }, `${PA?.name || ''} \u00b7 ${PB?.name || ''}`));
@@ -443,7 +444,7 @@ function watch(G, res, L, A0, B0) {
     if (!done && now >= nextChat) { nextChat = now + (2600 + Math.random() * 4200) / Math.max(1, speed); if (Math.random() < 0.6) chatter(); if (Math.random() < 0.15) { VW = watchers(); wcount.textContent = `${VW.length} here \u00b7 ${(Math.round((A0.fans + B0.fans) * (live ? 1 : 0.2)) || 0).toLocaleString('en-US')} watching`; } }
     draw(); if (st && (performance.now() | 0) % 3 === 0) drawStats();
   };
-  const stop = () => { cancelAnimationFrame(raf); box.remove(); window.removeEventListener('keydown', esc, true); setTimeout(() => { G._noMenuOnUnlock = false; }, 300);
+  const stop = () => { cancelAnimationFrame(raf); box.remove(); G._tvHold = false; window.removeEventListener('keydown', esc, true); setTimeout(() => { G._noMenuOnUnlock = false; }, 300);
     // the best of the night's posts go out to the Vox for everyone else
     try { const best = posts.filter((q) => q.who && q.t.length > 12).slice(-2); for (const q of best) G.minds?.post?.(G.career.person?.(q.who.p?.id) || null, q.t, 'human', { league: res.key }); } catch (er) { } };
   const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); stop(); } };

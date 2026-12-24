@@ -307,7 +307,7 @@ async function boot() {
     setTimeout(() => warm(true), 1500); setTimeout(() => warm(true), 8000);
   };
   btn.addEventListener('click', go);
-  canvas.addEventListener('click', () => { if (G.running && !coarse && !ui.busy && !G.proceedings?.watching) input.requestLock(); });
+  canvas.addEventListener('click', () => { if (G.running && !coarse && !ui.busy && !G.proceedings?.watching && !tvOpen()) input.requestLock(); });
   if (new URLSearchParams(location.search).has('autostart')) go();
 
   function intro(resumed) {
@@ -376,6 +376,8 @@ async function boot() {
   let last = -1, t = 0;
   const actorsNear = [];
   const frustum = new THREE.Frustum(), projView = new THREE.Matrix4();
+  // a television is open (the evening news, the League channel): the pointer is free for its buttons, and you neither walk nor look about
+  const tvOpen = () => !!(G._tvHold || document.body.classList.contains('onair') || document.getElementById('pongtv') || document.getElementById('tvwatch'));
   const castCtx = { minute: 0, camPos: camera.position, frustum, playerPos: player.body.pos, playerHead: player.head, playerSpeed: 0, showIn: true, showOut: true, wet: false, time: 0 };
   const ZERO = { x: 0, y: 0, mag: 0 };
   const carIn = { throttle: 0, brake: 0, steer: 0, handbrake: false };
@@ -386,8 +388,16 @@ async function boot() {
     const old = player.rig, nr = buildCharacter(G.dressNow(look), rigOpts());
     nr.mesh.position.copy(old.mesh.position); nr.mesh.quaternion.copy(old.mesh.quaternion); nr.mesh.visible = old.mesh.visible;
     scene.add(nr.mesh); scene.remove(old.mesh);
-    player.rig = nr; player.mesh = nr.mesh; player.body.pos = nr.mesh.position; player.anim = new Animator(nr, { gait: 0.55, seed: 3 });
-    camTarget.pos = player.body.pos; camTarget.eyeY = nr.dims.eyeY;
+    player.rig = nr; player.mesh = nr.mesh; player.body.pos = nr.mesh.position;
+    // the new figure carries on the old one's stride, so putting on the crown (or a hat, a suit) does not break the gait mid-step
+    const oa = player.anim, na = new Animator(nr, { gait: 0.55, seed: 3 });
+    if (oa) { for (const k of ['t', 'phase', 'walk', 'run', 'speed', 'lean', 'bank', 'prevYaw', 'turn', 'sit', 'kneel', 'drive', 'landT']) if (oa[k] !== undefined) na[k] = oa[k]; if (oa.hipOff && na.hipOff) na.hipOff.copy(oa.hipOff); }
+    player.anim = na;
+    player.body.h = 1.78 * nr.dims.sc;
+    // everything that held the old figure's position now follows the new one (the old mesh is gone, and its position stays where it was)
+    camTarget.pos = player.body.pos; camTarget.eyeY = nr.dims.eyeY; camTarget.head = player.head;
+    blocks[1] = player.body.pos; castCtx.playerPos = player.body.pos; castCtx.playerHead = player.head;
+    player.rig.bones.head.getWorldPosition(player.head);
     old.mesh.traverse?.((o) => { o.geometry?.dispose?.(); });
   };
   const camTarget = { pos: player.body.pos, eyeY: rig.dims.eyeY, vel: player.body.vel, sprint: false, head: player.head, facing: 0, indoor: false, autoCenter: false, car: null };
@@ -405,7 +415,8 @@ async function boot() {
     t += dt;
     R.track(ms, now);
     R.r.info.reset();
-    const busy = ui.busy, live = G.running && !busy;
+    const tv = tvOpen(), busy = ui.busy, live = G.running && !busy && !tv;
+    if (tv && input.locked) input.releaseLock();
     // the pause menu stops the clock, and so does talking with the Engine or the Academy: nothing is lost by talking
     if ((G._tsT = (G._tsT || 0) - 1) <= 0) { G._tsT = 6; G._ts = !!document.querySelector('[data-timestop]') || /^(fellow|keeper):/.test(String(G.talking?.id ?? '')); }
     const freeze = ui.layers.has('menu') || G._ts;
@@ -681,7 +692,7 @@ async function boot() {
   // (the desk to its computer), and capturing it in between left the pointer dead over the second
   bus.on('ui', (on) => { $('#app').classList.toggle('busy', !!on); if (on) { input.releaseLock(); return; } input.edge.clear(); setTimeout(() => { if (G.running && !coarse && !menu.isOpen && !ui.busy && !G.proceedings?.watching) input.requestLock(); }, 180); });
   document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && (ui.busy || menu.isOpen)) input.releaseLock(); });
-  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.running && !coarse && !ui.busy && !menu.isOpen && !G.testing && !G.proceedings?.watching && !G._noMenuOnUnlock) menu.open(); });
+  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.running && !coarse && !ui.busy && !menu.isOpen && !G.testing && !G.proceedings?.watching && !G._noMenuOnUnlock && !tvOpen()) menu.open(); });
   bus.on('crash', (imp) => { camRig.shake(clamp(imp / 14, 0.15, 0.8)); });
   bus.on('ped', (n) => { cast.bark(n, 'bump', true); G.career.nudge('approval', -0.05, 0, 100); });
   bus.on('sunk', () => { ui.toast('The state car went into the water. Your driver has it fished out and waiting on the bank.'); G.career.nudge('approval', -0.3, 0, 100); });

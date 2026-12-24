@@ -419,7 +419,10 @@ async function goLive(G) {
   B.watching = true; if (!B.seg) nextSegment(G); else if (B.line) G.voices?.say({ id: 'tv:' + B.line.sp.k, name: B.line.sp.name, fem: B.line.sp.fem }, B.line.text, { interrupt: true });
   seatPanel(G); S.live = true; S.lastLine = null; S.topic = null;
   G.player.state = 'locked';
-  G.camRig._resume = G.camRig._resume || 'third'; G.camRig.setShot(shotFor('wide'), 0.01);
+  G.camRig._resume = G.camRig._resume || 'third'; const wide = shotFor('wide'); G.camRig.setShot(wide, 0.01);
+  // the studio is kilometres away: put the camera there now, so nothing measures it still out in the city
+  G.camera.position.copy(wide.pos); G.camera.lookAt(wide.look); G.camRig.blend = 0;
+  S.entered = performance.now(); G._tvHold = true;
   document.body.classList.add('onair', 'watching');
   // across the top: LIVE, the programme, the clock, and the wire running underneath
   const bug = el('div', { id: 'airbug' }, el('span', { class: 'live' }, 'LIVE'), el('span', {}, 'THE EVENING REPORT'), el('span', { class: 'clk' }, fmtTime(G.clock.minute)));
@@ -444,6 +447,7 @@ async function leaveAir(G, quick) {
   if (!quick) await G.ui.fade?.(true, 300);
   clearPanel(G);
   if (air) { window.removeEventListener('keydown', air.key, true); air.bug.remove(); air.tk.remove(); air.box.remove(); air = null; }
+  G._tvHold = false;
   document.body.classList.remove('onair', 'watching');
   if (G.player.state === 'locked') G.player.state = 'walk';
   if (G.camRig.mode === 'shot') G.camRig.clearShot(0.01);
@@ -469,7 +473,10 @@ function airLine(G) {
 function airFrame(G, now) {
   const S = ST; if (!S?.live) return;
   // pulled away by anything else (a summons, a scene of its own): the broadcast goes on without you
-  if (G.camRig.mode !== 'shot' || Math.hypot(G.camera.position.x - SF.x, G.camera.position.z - SF.z) > 40) { leaveAir(G, true); return; }
+  // judge by where the shot is, not by where the camera is still travelling from; and give the entry a moment to settle
+  const sp = G.camRig.shot?.pos, settling = performance.now() - (S.entered || 0) < 1500;
+  if (!settling && (G.camRig.mode !== 'shot' || !sp || Math.hypot(sp.x - SF.x, sp.z - SF.z) > 40)) { leaveAir(G, true); return; }
+  if (settling && G.camRig.mode !== 'shot' && !G.ui.busy) G.camRig.setShot(G.camRig.shot || shotFor('wide'), 0.01);
   if (S.topicSeen !== B.seg?.topic) { S.topicSeen = B.seg?.topic; paintWall(G); if (air) air.tk.firstChild.textContent = wireText(G); }
   airLine(G);
   if (air && (!S.clkT || now - S.clkT > 1000)) { S.clkT = now; air.clk.textContent = fmtTime(G.clock.minute); }
@@ -483,7 +490,7 @@ export function watchNews(G) {
   goLive(G).catch((e) => { console.warn('studio', e); G.errors?.push(String(e?.stack || e)); ST && (ST.live = false); document.body.classList.remove('onair', 'watching'); if (G.player.state === 'locked') G.player.state = 'walk'; if (G.camRig.mode === 'shot') G.camRig.clearShot(0.01); G.ui.fade?.(false, 200); watch2D(G); });
 }
 function watch2D(G) {
-  if (box) return; canvas();
+  if (box) return; canvas(); G._tvHold = true; G.input?.releaseLock?.();
   G.ui.open('sheet'); B.watching = true;
   if (!B.seg) nextSegment(G); else if (B.line) G.voices?.say({ id: 'tv:' + B.line.sp.k, name: B.line.sp.name, fem: B.line.sp.fem }, B.line.text, { interrupt: true });
   box = el('div', { id: 'tvwatch', role: 'dialog', 'aria-label': 'The evening news', style: { position: 'fixed', inset: '0', zIndex: 58, background: 'radial-gradient(ellipse at center, rgba(20,16,10,.7), rgba(0,0,0,.92))', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '12px' } });
@@ -501,7 +508,7 @@ function watch2D(G) {
   box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') stopNews(G); });
   B.cap = cap;
 }
-export function stopNews(G) { if (ST?.live) { leaveAir(G); return; } if (!box) return; B.watching = false; G.voices?.stop?.(); box.remove(); box = null; B.cap = null; G.ui.close('sheet'); }
+export function stopNews(G) { if (ST?.live) { leaveAir(G); return; } if (!box) return; B.watching = false; G._tvHold = false; G.voices?.stop?.(); box.remove(); box = null; B.cap = null; G.ui.close('sheet'); }
 
 export function startNewsdesk(G) {
   if (G._news) return; G._news = true;
