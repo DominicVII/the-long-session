@@ -5,6 +5,7 @@
 // and the room hears them as it hears you.
 import { bus, rng, clamp, firstName, lastName } from '../util.js';
 import { lean, bread, worstRealm, billNow } from './topics.js';
+import { townLine } from './pulse.js';
 
 // what people talk about depends on who they are: the Capitol's people talk shop (you come up now and then, as one
 // subject of many); townspeople talk about their own lives, the League, prices, the weather and each other
@@ -77,6 +78,8 @@ export function startChatter(G) {
     let text = cv.turn === 0 ? opener(G, n, cv.subj, r) : reply(G, n, prev, cv.subj, r);
     for (let tries = 0; text && cv.used.has(text) && tries < 6; tries++) text = r() < 0.5 ? reply(G, n, prev || n, cv.subj, r) : own(G, n, r);
     if (cv.turn > 0 && r() < 0.18) text = own(G, n, r) || text;
+    // the town's clock and news come into the talk: the weather, the Ground, what happened this week
+    if (S0 === TOWN_SUBJ && r() < 0.14) { const tl = townLine(G, r); if (tl && !cv.used.has(tl)) text = tl; }
     if (text && cv.used.has(text)) { cv.turn = 0; cv.subj = pickR(r, S0.filter((x) => x !== cv.subj)); text = opener(G, n, cv.subj, r); }
     for (let k2 = 0; !text && k2 < 4; k2++) { cv.subj = pickR(r, S0); text = opener(G, n, cv.subj, r); } if (!text) text = own(G, n, r) || 'Long day.';
     const Lt = G.livetalk;

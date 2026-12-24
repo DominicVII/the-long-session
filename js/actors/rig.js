@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { sexOfName, firstFor } from '../game/names.js';
 import { rng, clamp, smooth, lerp } from '../util.js';
 
-export const BONES = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'lidL', 'lidR', 'clavL', 'upperArmL', 'foreArmL', 'handL', 'clavR', 'upperArmR', 'foreArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
-const PARENT = { hips: 'root', spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck', jaw: 'head', lidL: 'head', lidR: 'head', clavL: 'chest', upperArmL: 'clavL', foreArmL: 'upperArmL', handL: 'foreArmL', clavR: 'chest', upperArmR: 'clavR', foreArmR: 'upperArmR', handR: 'foreArmR', thighL: 'hips', shinL: 'thighL', footL: 'shinL', thighR: 'hips', shinR: 'thighR', footR: 'shinR' };
+// eyeL/eyeR come last so every earlier bone keeps its index (baked crowd poses and saves of poses are unaffected)
+export const BONES = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'lidL', 'lidR', 'clavL', 'upperArmL', 'foreArmL', 'handL', 'clavR', 'upperArmR', 'foreArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR', 'eyeL', 'eyeR'];
+const PARENT = { hips: 'root', spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck', jaw: 'head', lidL: 'head', lidR: 'head', clavL: 'chest', upperArmL: 'clavL', foreArmL: 'upperArmL', handL: 'foreArmL', clavR: 'chest', upperArmR: 'clavR', foreArmR: 'upperArmR', handR: 'foreArmR', thighL: 'hips', shinL: 'thighL', footL: 'shinL', thighR: 'hips', shinR: 'thighR', footR: 'shinR', eyeL: 'head', eyeR: 'head' };
 const BI = Object.fromEntries(BONES.map((b, i) => [b, i]));
 
 export function unpackLook(a) {
@@ -280,6 +281,7 @@ export function characterGeometry(lookArr, opts = {}) {
   for (const s of [1, -1]) { const p0 = surf(s * EX, yE); eyeC.push([s * EX, yE, p0.z - 0.0042 - ER]); }
   const faceZ = (x, y) => surf(x - HC[0], y - HC[1]).z + HC[2];
   J.lidL = [HC[0] + eyeC[0][0], HC[1] + eyeC[0][1], HC[2] + eyeC[0][2]]; J.lidR = [HC[0] + eyeC[1][0], HC[1] + eyeC[1][1], HC[2] + eyeC[1][2]];
+  J.eyeL = J.lidL; J.eyeR = J.lidR;
   J.jaw = [0, HC[1] - 0.05, HC[2] - 0.012];
 
   // ----- weights helpers
@@ -624,7 +626,7 @@ export function characterGeometry(lookArr, opts = {}) {
       // the white is shadowed by the upper lid, and round the sides of the eye by the orbit, and pinker at the corners
       const top = smooth(-0.1, 0.75, (v.y - c[1]) / ER);
       return shade(mixC(mixC(sclera, C(0xd8b0a0), 0.45 * smooth(0.95, 1.35, a)), scleraSh, 0.42 * top), 0.45 * smooth(0.6, 1.4, a), 0.5);
-    }, W(['head', 1]), 0.08);
+    }, W([s > 0 ? 'eyeL' : 'eyeR', 1]), 0.08);
     const lid = new THREE.SphereGeometry(ER + 0.0011, R(18, 8, 6), R(7, 3, 2), 0, Math.PI * 2, 0, Math.PI * 0.5);
     m.cls = 1;
     if (D < 2) m.geo(lid, new THREE.Matrix4().makeTranslation(c[0], c[1], c[2]), (v) => (v.y - c[1] < 0.0025 && v.z > c[2] ? lashC0 : skin), W([s > 0 ? 'lidL' : 'lidR', 1]), 0.5);
@@ -1198,11 +1200,12 @@ export function characterMaterial() {
   // Everywhere else aStr says what the surface is (see Mesher): skin scatters light under its surface, so its
   // shade stays warm and its edges soft; wool and cotton catch a soft sheen at grazing angles.
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uKeyI = CHAR_LIGHT.uKeyI; sh.uniforms.uKeyDir = CHAR_LIGHT.uKeyDir;
+    sh.uniforms.uKeyI = CHAR_LIGHT.uKeyI; sh.uniforms.uKeyDir = CHAR_LIGHT.uKeyDir; sh.uniforms.uWeave = { value: weaveTexture() };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aRough; attribute float aStr; varying float vRough; varying float vStr; varying vec3 vLoc;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = aRough; vStr = aStr; vLoc = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying float vRough; varying float vStr; varying vec3 vLoc; uniform float uKeyI; uniform vec3 uKeyDir;
+float wRough = 0.0;
+varying float vRough; varying float vStr; varying vec3 vLoc; uniform float uKeyI; uniform vec3 uKeyDir; uniform sampler2D uWeave;
 float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float vn3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -1234,7 +1237,14 @@ if (isHair > 0.5) {
   // it fades out before it can shimmer at a distance
   float hS = 0.0, A = 0.0;
   if (isSkin > 0.5) { vec3 q = vLoc * 380.0; hS = vn3(q) * 0.65 + vn3(q * 2.7 + 3.1) * 0.35; A = 0.00028; }
-  else if (isCloth > 0.5) { vec3 q = vLoc * 520.0; hS = 0.5 + 0.35 * sin(q.x + q.y * 0.9 + q.z * 0.7) + 0.15 * vn3(q * 0.35); A = 0.0007; }
+  else if (isCloth > 0.5) { vec3 q = vLoc * 520.0; hS = 0.5 + 0.35 * sin(q.x + q.y * 0.9 + q.z * 0.7) + 0.15 * vn3(q * 0.35); A = 0.0007;
+    // the woven-cloth detail: threads in a plain weave, projected from the three body axes and blended by the surface
+    // direction, so the weave follows every panel without seams; it fades with distance before it can shimmer
+    vec3 wn3 = abs(normalize(cross(dFdx(vLoc), dFdy(vLoc)))); wn3 /= max(wn3.x + wn3.y + wn3.z, 1e-4);
+    vec2 wv = texture2D(uWeave, vLoc.zy * 24.0).rg * wn3.x + texture2D(uWeave, vLoc.xz * 24.0).rg * wn3.y + texture2D(uWeave, vLoc.xy * 24.0).rg * wn3.z;
+    float wFade = 1.0 - smoothstep(0.004, 0.02, length(fwidth(vLoc)) * 24.0 / 16.0 * 4.0);
+    hS = mix(hS, wv.x, 0.75 * wFade); A = mix(A, 0.0011, 0.6 * wFade);
+    wRough = (wv.y - 0.7) * 0.22 * wFade; }
   if (A > 0.0) {
     vec3 sp = -vViewPosition, dpx = dFdx(sp), dpy = dFdy(sp);
     float fwq = fwidth(hS); A *= 1.0 - smoothstep(0.25, 0.7, fwq);
@@ -1244,7 +1254,7 @@ if (isHair > 0.5) {
     normal = normalize(abs(det) * normal - g);
   }
 }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRough - 2.0 * isHair;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vRough - 2.0 * isHair + wRough, 0.04, 1.0);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 {
   float fr = pow(1.0 - saturate(dot(normal, geometryViewDir)), 3.0);
@@ -1268,9 +1278,40 @@ if (isHair > 0.5) {
   reflectedLight.directSpecular += keyC * isEye * pow(saturate(dot(normal, normalize(uKeyDir + geometryViewDir))), 220.0) * 2.2;
 }`);
   };
-  m.customProgramCacheKey = () => 'charRough6';
+  m.customProgramCacheKey = () => 'charRough7';
   SHARED = m; return m;
 }
+// A woven-cloth detail, drawn once on a canvas at boot and shared by every character: warp and weft threads crossing
+// in a plain weave, with the thread twist and small slubs. Sampled in the character shader as a bump and a roughness
+// break-up on coats, suits, blouses and dresses (aStr 2..3).
+let WEAVE = null;
+export function weaveTexture() {
+  if (WEAVE) return WEAVE;
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const x = c.getContext('2d'), img = x.createImageData(S, S), d = img.data;
+  const T = 16;   // threads across the tile (tile repeats every ~4 cm on the body)
+  const hsh = (i, j) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v); };
+  for (let y = 0; y < S; y++) for (let xx = 0; xx < S; xx++) {
+    const u = xx / S * T, v = y / S * T;
+    const iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv;
+    const over = ((iu + iv) & 1) === 0;                       // warp over weft in this cell
+    const warp = Math.sin(Math.PI * fu), weft = Math.sin(Math.PI * fv);
+    let hgt = over ? 0.45 + 0.55 * warp * (0.75 + 0.25 * weft) : 0.45 + 0.55 * weft * (0.75 + 0.25 * warp);
+    const twist = 0.5 + 0.5 * Math.sin((over ? v : u) * Math.PI * 6.0 + (over ? iu : iv) * 1.7);
+    hgt += (twist - 0.5) * 0.08;
+    const slub = hsh(iu % T, iv % T);
+    hgt += (slub - 0.5) * 0.06;
+    const i = (y * S + xx) * 4;
+    d[i] = clamp(hgt, 0, 1) * 255;                             // height
+    d[i + 1] = clamp(0.55 + (1 - hgt) * 0.4 + (slub - 0.5) * 0.1, 0, 1) * 255;   // roughness: hollows between threads rougher
+    d[i + 2] = 0; d[i + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+  const t = WEAVE = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
+  return t;
+}
+
 export function bronzeMaterial() {
   return new THREE.MeshStandardMaterial({ color: 0x7d5a31, roughness: 0.34, metalness: 1.0 });
 }

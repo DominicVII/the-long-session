@@ -116,6 +116,7 @@ export function marketView(G, b, redraw) {
   const s = G.career.s, m = tickMarket(G), M = G.seed.market || {}, h = ((G.clock.minute % 1440) + 1440) % 1440 / 60, open = h >= 9 && h < 17;
   const head = (t) => el('div', { class: 'm', style: { margin: '14px 2px 4px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, t);
   const worth = holdings(G);
+  b.append(el('button', { class: 'btn small', style: { float: 'right' }, onclick: () => import('./betting.js').then((m) => m.bettingSheet(G, 'market')) }, 'Bet on the close'));
   b.append(el('p', { class: 'note', style: { margin: '0 0 6px' } }, `The exchange is ${open ? 'open until five' : 'shut; it trades from nine to five'}. Purse \u0192${Math.round(s.cash).toLocaleString()} · shares worth \u0192${Math.round(worth).toLocaleString()}. A share is a named company at the book price, paid from your own purse; buying costs a little over the book and selling a little under.`));
   const leg = el('details', { style: { margin: '2px 0 8px', fontSize: '12.5px' } }, el('summary', { style: { cursor: 'pointer', color: 'var(--gold2)' } }, 'How to read the exchange'),
     el('div', { style: { lineHeight: 1.5, opacity: 0.85, margin: '4px 0 0 4px' } },

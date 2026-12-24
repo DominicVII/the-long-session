@@ -5,6 +5,7 @@ import { clamp, bus } from '../util.js';
 import { ownerActs, ownsHere } from './business.js';
 import * as CR from './craft.js';
 import * as HH from './household.js';
+import { lendHand, canLend } from './minigames.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -64,7 +65,7 @@ function acts(G, kind, name) {
   switch (kind) {
     case 'barber': {
       const L = lookOf(G);
-      add({ t: 'A trim and a hot shave', cash: 4, min: 30, run: () => { s.groomed = s.day; approval(0.3); return pick(['Hot towel, a razor that knows its business, and the chair talks about the river the whole time. You come out looking like the office.', 'A trim, a shave, bay rum. “Photographers out at the wharf today,” the barber says. “Now you’re ready for them.”']); } });
+      add({ t: 'A trim and a hot shave', item: 'razor', cash: 4, min: 30, run: () => { s.groomed = s.day; approval(0.3); return pick(['Hot towel, a razor that knows its business, and the chair talks about the river the whole time. You come out looking like the office.', 'A trim, a shave, bay rum. “Photographers out at the wharf today,” the barber says. “Now you’re ready for them.”']); } });
       add({ t: 'Sit in the chair', sub: 'A cut, a colour, a shave or a beard, in the mirror before you pay', min: 0, run: () => import('../ui/dresser.js').then((m) => m.openDresser(G, 'barber')).then((r) => r || 'You get up out of the chair as you sat down in it.') });
       if (false) add({ t: 'A new cut', sub: 'Choose the style', cash: 6, min: 40, menu: () => CUTS.map(([k, n]) => ({ t: n + (L[7] === k ? ' (as now)' : ''), dis: L[7] === k, run: () => { const l = lookOf(G); l[7] = k; restyle(G, l, `A new cut at the barber: ${n.toLowerCase()}.`); approval(0.2); return `${n}. The barber holds up the hand mirror. People will notice.`; } })) });
       if (false && !L[6]) add(L[10]
@@ -76,7 +77,7 @@ function acts(G, kind, name) {
     }
     case 'tailor': {
       const L = lookOf(G);
-      add({ t: 'Have the suit pressed', cash: 5, min: 30, run: () => { s.groomed = s.day; return 'Pressed, brushed, a loose button sewn tight. It hangs the way it did the day it was made.'; } });
+      add({ t: 'Have the suit pressed', item: 'shirt', cash: 5, min: 30, run: () => { s.groomed = s.day; return 'Pressed, brushed, a loose button sewn tight. It hangs the way it did the day it was made.'; } });
       add({ t: 'The fitting room', sub: 'Cut, cloth, shirt and tie, on you in the glass before you pay', min: 0, run: () => import('../ui/dresser.js').then((m) => m.openDresser(G, 'tailor')).then((r) => r || 'You hand the jacket back. The cutter is too polite to sigh.') });
       if (false) add({ t: 'A new suit, made to measure', sub: 'Choose the cloth', cash: 60, min: 90, menu: () => CLOTH.map(([c, n]) => ({ t: n + (L[1] === c ? ' (as now)' : ''), run: () => ({ next: CUTS_SUIT.map(([w, wn]) => ({ t: wn, run: () => { const l = lookOf(G); l[1] = c; l[11] = w; restyle(G, l, `A new ${n.toLowerCase()} suit from ${name}.`); stand(0.5); return `${n}, ${wn.toLowerCase()}. The cutter chalks, pins and stands back. “Wear it to the House,” he says. “Let them look.”`; } })) }) })) });
       if (false) add({ t: 'New shirts', cash: 12, min: 20, menu: () => SHIRTS.map(([c, n]) => ({ t: n, run: () => { const l = lookOf(G); l[2] = c; restyle(G, l, `New ${n.toLowerCase()} shirts.`); return `${n}, half a dozen, folded in paper.`; } })) });
@@ -85,10 +86,11 @@ function acts(G, kind, name) {
     }
     case 'cafe': case 'bakery': case 'hotel': case 'market': case 'grocer': {
       const meal = { cafe: ['Coffee and a slice of pie', 3], bakery: ['A loaf, warm', 3], hotel: ['Lunch in the dining room', 9], market: ['Bread and smoked fish from the stalls', 4], grocer: ['Cheese, apples and a twist of tea', 5] }[kind];
-      add({ t: meal[0], cash: meal[1], min: kind === 'hotel' ? 45 : 15, run: () => { feed(kind === 'hotel' ? 1 : 0.6); C(G).nudge('mood', 0.1); return pick(['You eat standing at the counter, like anyone.', 'Good. Better than anything in the Capitol.', 'It is gone before you mean it to be.']); } });
+      add({ t: meal[0], item: { cafe: 'coffee', bakery: 'bread', hotel: 'beef', market: 'herring', grocer: 'cheese' }[kind], cash: meal[1], min: kind === 'hotel' ? 45 : 15, run: () => { feed(kind === 'hotel' ? 1 : 0.6); C(G).nudge('mood', 0.1); return pick(['You eat standing at the counter, like anyone.', 'Good. Better than anything in the Capitol.', 'It is gone before you mean it to be.']); } });
       if (kind === 'cafe') add({ t: 'Buy the room a round', sub: 'Everyone at the tables', cash: 15, min: 30, daily: true, run: () => { approval(2); return '“To the river going down,” somebody says, and a dozen cups go up. The owner tells it at dinner.'; } });
+      if (kind === 'cafe' || kind === 'hotel') add({ t: "The bookmaker's board", sub: 'Bets on the League, the Classic, the vote and the exchange, from your purse', min: 5, run: () => import('./betting.js').then((m) => m.bettingSheet(G, 'league')).then(() => `Your purse stands at ${fmt(s.cash || 0)}.`) });
       if (kind === 'cafe' || kind === 'hotel') add({ t: 'Sit at the window and be seen', min: 40, daily: true, run: () => { approval(1.2); const h = pick(hh); return `Four people stop at your table. ${h ? `One is ${h.people?.[0] || 'a neighbour'}, about ${h.need}.` : ''} You write it down where they can see you do it.`; } });
-      if (kind === 'bakery') add({ t: 'Rolls for the volunteers', sub: 'Two dozen to the campaign block', cash: 10, min: 15, daily: true, run: () => { stand(0.5); approval(0.4); s.camp = s.camp || { spent: 0, rallies: 0, doors: 0, posts: 0, ads: 0 }; s.camp.morale = (s.camp.morale || 0) + 1; return 'Two dozen rolls in a basket. The volunteers will knock harder on a full stomach.'; } });
+      if (kind === 'bakery') add({ t: 'Rolls for the volunteers', item: 'bread', sub: 'Two dozen to the campaign block', cash: 10, min: 15, daily: true, run: () => { stand(0.5); approval(0.4); s.camp = s.camp || { spent: 0, rallies: 0, doors: 0, posts: 0, ads: 0 }; s.camp.morale = (s.camp.morale || 0) + 1; return 'Two dozen rolls in a basket. The volunteers will knock harder on a full stomach.'; } });
       if (kind === 'grocer') {
         const L = (s.larder = s.larder || {}), n = Object.values(L).reduce((a, b) => a + b, 0);
         const goods = () => GOODS.map(([k, t, p0]) => { const P = k === 'bread' ? { p: +Math.max(0.4, 0.5 * (s.bread ?? 1)).toFixed(1), word: (s.bread ?? 1) > 2.7 ? 'dear' : (s.bread ?? 1) < 2.3 ? 'cheap' : 'fair' } : priceHere(G, name, k, p0), p1 = P.p; return { t: `${t} \u00b7 ${fmt2(p1)}, ${P.word}${L[k] ? ' \u00b7 ' + L[k] + ' at home' : ''}`, dis: (s.cash || 0) < p1, run: () => { s.cash = +((s.cash || 0) - p1).toFixed(1); L[k] = (L[k] || 0) + 1; G.clock.minute += 2; bus.emit('shop', { kind, t }); return { next: goods() }; } }; });
@@ -101,15 +103,15 @@ function acts(G, kind, name) {
       break;
     }
     case 'apothecary':
-      add({ t: 'Something for the head', cash: 2, min: 10, run: () => { s.tired = Math.max(0, (s.tired || 0) - 0.3); return 'Willow bark and a glass of water. The ache backs off.'; } });
-      add({ t: 'Pay for flood-fever tonics for the wharf', sub: 'For the crews working the water', cash: 25, min: 20, daily: true, run: () => { approval(1.4); C(G).nudge('mood', 0.3); return 'The apothecary writes your name in the ledger beside the tonics. By evening the wharf knows.'; } });
+      add({ t: 'Something for the head', item: 'powders', cash: 2, min: 10, run: () => { s.tired = Math.max(0, (s.tired || 0) - 0.3); return 'Willow bark and a glass of water. The ache backs off.'; } });
+      add({ t: 'Pay for flood-fever tonics for the wharf', item: 'tonic', sub: 'For the crews working the water', cash: 25, min: 20, daily: true, run: () => { approval(1.4); C(G).nudge('mood', 0.3); return 'The apothecary writes your name in the ledger beside the tonics. By evening the wharf knows.'; } });
       break;
     case 'iron': case 'chandlery':
-      add({ t: kind === 'iron' ? 'Nails and tarpaulin for the flooded houses' : 'Lamp oil and rope for the wharf crews', cash: kind === 'iron' ? 25 : 20, min: 30, daily: true, run: () => { approval(1.5); C(G).nudge('mood', 0.4); return kind === 'iron' ? 'A cart of it goes down to the low houses. By dark there are tarpaulins on three roofs.' : 'Oil for the lamps, rope for the pumps. The crews work into the night.'; } });
+      add({ item: kind === 'iron' ? 'nails' : 'lamp', t: kind === 'iron' ? 'Nails and tarpaulin for the flooded houses' : 'Lamp oil and rope for the wharf crews', cash: kind === 'iron' ? 25 : 20, min: 30, daily: true, run: () => { approval(1.5); C(G).nudge('mood', 0.4); return kind === 'iron' ? 'A cart of it goes down to the low houses. By dark there are tarpaulins on three roofs.' : 'Oil for the lamps, rope for the pumps. The crews work into the night.'; } });
       add({ t: 'Ask what the town is short of', min: 15, daily: true, run: () => { approval(0.4); return `“Everything that floats and everything that dries,” says the shopkeeper. “And a road the trucks can use.”`; } });
       break;
     case 'courier': case 'kiosk':
-      if (kind === 'kiosk') add({ t: 'Buy the paper', cash: 1, min: 5, run: () => { const w = s.wire?.[0]?.h || G.seed.wire?.[0]?.heads?.[0]?.h || 'Storm on the river.'; return `Front page: “${w}”`; } });
+      if (kind === 'kiosk') add({ t: 'Buy the paper', item: 'almanac', cash: 1, min: 5, run: () => { const w = s.wire?.[0]?.h || G.seed.wire?.[0]?.heads?.[0]?.h || 'Storm on the river.'; return `Front page: “${w}”`; } });
       add({ t: 'Give a quote', min: 15, daily: true, run: () => { const good = (approval0(s) + inf(s)) / 2 > 46 || chance(0.35); approval(good ? 3 : -2); C(G).wire(good ? `${G.seed.you.name || 'The member'} in Esopus: “The river goes down, and so does the price of bread. That is the job.”` : `${G.seed.you.name || 'The member'} stumbles on bread prices in Esopus`, name); return good ? '“Good,” the reporter says, writing. “That one runs.” +3 approval' : 'It is a quote that writes its own headline, and not for you. −2 approval'; } });
       add({ t: 'A background briefing', sub: 'Off the record · costs 5 influence', min: 25, daily: true, off: inf(s) < 5 ? 'You need 5 influence.' : '', run: () => { infl(-5); approval(2); return 'Off the record, you give them the shape of the week. They will write it the way you said it. +2 approval'; } });
       if (kind === 'courier') add({ t: 'Take out an advertisement', sub: 'Paid from the war chest · ' + fmt(20), min: 20, daily: true, off: (s.funds || 0) < 20 ? 'The war chest is short of ' + fmt(20) + '.' : '', run: () => { s.funds -= 20; approval(2.5); s.camp = s.camp || { spent: 0, rallies: 0, doors: 0, posts: 0, ads: 0 }; s.camp.spent = (s.camp.spent || 0) + 20; s.camp.ads = (s.camp.ads || 0) + 1; return 'Half a page, Thursday, with the photograph from the wharf. +2.5 approval'; } });
@@ -138,7 +140,8 @@ function acts(G, kind, name) {
       break;
     case 'townhall':
       add({ t: 'Hold a town hall', sub: 'An hour and a half, any question', min: 90, daily: true, run: () => { const ok = approval0(s) > 40 || chance(0.45); approval(ok ? 8 : -5); C(G).wire(ok ? 'Packed town hall in Esopus ends in applause' : 'Esopus town hall turns rowdy', 'The Esopus Courier'); return ok ? 'Two hundred people, and a hand at the end. +8 approval' : 'Two hundred people, and forty of them came to shout. −5 approval'; } });
-      add({ t: 'Promise the county a road crew', sub: 'From the treasury · ' + fmt(20), min: 20, daily: true, run: () => { if (s.money) s.money.treasury -= 20; approval(0.8); return 'The clerk writes your name at the top of the list, and underlines it. +0.8 approval'; } });
+      { const head = !!G.isHead && !!s.money;   // only the head of state spends the public purse; anyone else pays their own way
+      add({ t: 'Promise the county a road crew', sub: head ? 'From the treasury · ' + fmt(20) : 'From your own purse', cash: head ? 0 : 20, min: 20, daily: true, off: head && (s.money.treasury || 0) < 20 ? 'The treasury is short of ' + fmt(20) + '.' : '', run: () => { if (head) s.money.treasury -= 20; approval(0.8); return 'The clerk writes your name at the top of the list, and underlines it. +0.8 approval'; } }); }
       add({ t: 'Meet the county clerk', min: 30, daily: true, run: () => { infl(2); return 'The roads out, the pumps, the schools. You leave with a list and the clerk’s private number. +2 influence'; } });
       break;
     case 'parish':
@@ -150,10 +153,11 @@ function acts(G, kind, name) {
     case 'union':
       add({ t: 'Carry a cot in', min: 15, daily: true, run: () => { C(G).nudge('mood', 0.6); approval(0.5); return 'Somebody takes a photograph. Nobody makes a speech.'; } });
       add({ t: 'Address the local', sub: 'Forty-five minutes on the floor', min: 45, daily: true, run: () => { const ok = approval0(s) > 45 || chance(0.5); approval(ok ? 3 : -2); infl(ok ? 3 : 0); return ok ? 'They bang the tables at the end, which in Local 7 is love. +3 approval, +3 influence' : 'They hear you out with their arms folded. −2 approval'; } });
-      add({ t: 'Ask for their endorsement', min: 30, daily: true, off: s.flags?.unionBack ? 'Local 7 already backs you.' : '', run: () => { if (approval0(s) > 55 && chance(0.6)) { s.flags.unionBack = 1; s.funds = (s.funds || 0) + 25; approval(2); return `The steward shakes your hand. Local 7 backs you, and ${fmt(25)} goes to the war chest.`; } return '“Come back after the river is down,” says the steward, “and we will talk.”'; } });
+      add({ t: 'Ask for their endorsement', min: 30, daily: true, off: s.flags?.unionBack ? 'Local 7 already backs you.' : '', run: () => { if (approval0(s) > 55 && chance(0.6)) { (s.flags ||= {}).unionBack = 1; s.funds = (s.funds || 0) + 25; approval(2); return `The steward shakes your hand. Local 7 backs you, and ${fmt(25)} goes to the war chest.`; } return '“Come back after the river is down,” says the steward, “and we will talk.”'; } });
       break;
     case 'wharf':
       add({ t: 'Trade on the floor', sub: 'The stock book, nine to five, from your own purse', min: 10, run: () => import('./market.js').then((m) => G.ui.sheet((doc, done) => { const body = el2('div'); const redraw = () => { body.replaceChildren(); m.marketView(G, body, redraw); }; doc.dataset.timestop = '1'; doc.append(el2('div', 'kick', 'The Grain Exchange \u00b7 the floor'), el2('h2', null, 'Buy and sell'), body, el2('div', 'acts', null, [['Step off the floor', () => done(null)]])); redraw(); })).then(() => { const v = (G.career.s.mkt && Object.values(G.career.s.mkt.stocks).reduce((a, x) => a + x.px * x.own, 0)) || 0; return `You step off the floor. Your holdings stand at ${fmt(v)}; your purse at ${fmt(s.cash || 0)}.`; }) });
+      add({ t: "Bet on the exchange", sub: 'Will a stock close today higher than it stands now?', min: 5, run: () => import('./betting.js').then((m) => m.bettingSheet(G, 'market')).then(() => `Your purse stands at ${fmt(s.cash || 0)}.`) });
       add({ t: 'Read the board', min: 5, run: () => `Bread ${(s.bread ?? 1).toFixed(2)}, the guilder ${(s.money?.index ?? 100).toFixed(1)}, and a note in chalk: NO CREDIT TO ANYONE.` });
       add({ t: 'Lend a hand with the sacks', min: 45, daily: true, run: () => { approval(1.5); C(G).nudge('mood', 0.4); s.hunger = clamp((s.hunger ?? 0.5) + 0.15, 0, 1); return 'An hour of sacks with the grain men. Your back will tell you about it tomorrow. +1.5 approval'; } });
       add({ t: 'Hear the merchants on prices', min: 30, daily: true, run: () => { infl(1); return 'Freight is up, the mill is down, and the insurers want a levee before they pay. +1 influence'; } });
@@ -173,8 +177,11 @@ function acts(G, kind, name) {
       if (mine) A.unshift(act); else A.push(act);
     }
   } catch (e) { console.warn('craft', e); }
+  // a hand behind the counter, in any shop with a trade to it
+  if (canLend(kind)) { const keeper = G.cast?.list?.find((n) => n.job?.place === name && n.state !== 'gone');
+    add({ t: 'Lend the keeper a hand', sub: `A small piece of the trade${s.shopHelp?.[name] ? ` \u00b7 you have helped here ${s.shopHelp[name]} times` : ''}`, off: s.handed?.[name] === s.day ? 'You have helped here today. Come back tomorrow.' : '', run: async () => { await lendHand(G, kind, keeper?.p?.name || 'The keeper', name); return 'You hang the apron back on its nail.'; } }); }
   // things for the house, carted to the canal the same day
-  try { for (const g of HH.forSale(G, kind)) add({ t: `${g.t}, for the house`, sub: g.why, cash: g.base, min: 10, run: () => HH.buy(G, g.id, name) }); } catch (e) { console.warn('household', e); }
+  try { for (const g of HH.forSale(G, kind)) add({ t: `${g.t}, for the house`, sub: g.why, cash: g.base, min: 10, off: HH.roomFor(G, g.id) ? '' : `No room for it in ${HH.homeOf(G).short}.`, run: () => HH.buy(G, g.id, name) }); } catch (e) { console.warn('household', e); }
   // the business side: your own shop's till and books first; any other shop can be bought
   const O = []; try { ownerActs(G, kind, name, (o) => O.push(o)); } catch (e) { console.warn('business', e); }
   return ownsHere(G, kind, name) ? [...O, ...A] : [...A, ...O];
@@ -197,11 +204,12 @@ export async function storeScene(G, spot) {
   const { ui, career: Cr } = G, s = Cr.s, kind = spot.key, name = spot.label || 'The shop';
   s.shopDay = s.shopDay || {};
   const keeper = G.cast?.list?.find((n) => n.job?.place === name && n.state !== 'gone');
-  const role = keeper?.p?.name ? `${keeper.p.name}, behind the counter` : 'Esopus, Main Street';
+  const role = keeper?.p?.name ? `${keeper.p.name}, behind the counter` : spot.town && spot.town !== 'Esopus' ? spot.town : 'Esopus, Main Street';
   let line = greeting(G, kind, name);
+  if (keeper) G.livetalk?.rememberNpc(keeper, line);
   for (let guard = 0; guard < 40; guard++) {
     const list = acts(G, kind, name);
-    for (const a of list) if (a.cash) { const P = priceHere(G, name, a.t, a.cash); a.cash = P.p; a.word = P.word; a.why = P.why; }
+    for (const a of list) if (a.cash) { const P = priceHere(G, name, a.item || a.t, a.cash); a.cash = P.p; a.word = P.word; a.why = P.why; }
     const today = (a) => a.daily && s.shopDay[kind + ':' + a.t] === s.day;
     const choices = list.map((a) => {
       const why = today(a) ? 'Done today' : a.off || ((a.cash || 0) > (s.cash || 0) ? `Your purse is short: ${fmt2(a.cash)}` : '');
@@ -211,7 +219,7 @@ export async function storeScene(G, spot) {
     choices.push({ t: 'Leave', sub: `Purse ${fmt(s.cash || 0)} \u00b7 war chest ${fmt(s.funds || 0)}` });
     const i = await ui.say({ name, role, line, choices });
     // your own words: the person behind the counter answers, and the menu stays
-    if (i && typeof i === 'object') { const stopP = ui.sayRaw({ name, role, you: `You: ${i.text}`, line: '\u2026', choices: [{ t: 'Stop waiting' }] }).then(() => { G.livetalk?.abort?.(); return null; }); line = (await Promise.race([answer(G, keeper, i.text, name), stopP])) || line; continue; }
+    if (i && typeof i === 'object') { const stopP = ui.sayRaw({ name, role, you: `You: ${i.text}`, line: '\u2026', choices: [{ t: 'Stop waiting' }] }).then(() => { G.livetalk?.abort?.(); return null; }); line = (await Promise.race([answer(G, keeper, i.text, name, line, spot.town), stopP])) || line; continue; }
     if (i == null || i < 0 || i >= list.length) break;
     let a = list[i];
     // a choice with a second menu (the cut, the cloth)
@@ -258,9 +266,12 @@ function greeting(G, kind, name) {
   return g || `${name}. What can they do for you?`;
 }
 
-async function answer(G, n, text, name) {
+async function answer(G, n, text, name, said, town = 'Esopus') {
   const LT = G.livetalk;
-  if (n && LT?.up && LT.line) { try { const r = await LT.line(n, `You work at ${name} in Esopus and are serving the person in front of you at the counter. They say: "${text}". Answer in one or two sentences, in your own voice, about your trade, the town or what they asked.`, '', (t) => G.ui.setLine(t), 0, 160, true); if (r?.text) return r.text; } catch (e) { } }
+  if (n && LT?.up && LT.reply) {
+    n._ctx = `You work at ${name} in ${town} and are serving the person in front of you at the counter. Answer in one or two sentences about your trade, the town, or what they just said.`;
+    try { const r = await LT.reply(n, text, (t) => G.ui.setLine(t), said); if (r?.text) return r.text; } catch (e) { } finally { n._ctx = null; }
+  }
   if (n && LT?.offline) { try { const r = LT.offline(n, text); if (r) return r; } catch (e) { } }
   return pick(['“Can’t say I know,” they say, wiping the counter. “But I’ll ask around.”', '“That is the talk of the street,” they say. “Everyone has a view.”', '“Hm,” they say, and think about it properly before they go on.']);
 }

@@ -24,7 +24,7 @@ export function chatView(G, body, o) {
   const LT = G.livetalk, T = threadOf(G, o.key);
   const wrap = el('div', { 'data-timestop': '1', style: { display: 'flex', flexDirection: 'column', gap: '8px' } });
   const top = el('div', { style: { display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap' } },
-    o.back ? el('button', { class: 'btn small', onclick: () => o.back() }, '\u2190 Back') : null,
+    o.back ? el('button', { class: 'btn small', onclick: () => { LT?.abort?.(); o.back(); } }, '\u2190 Back') : null,
     el('b', { style: { fontFamily: 'var(--serif)', fontSize: '18px' } }, o.name),
     el('span', { style: { opacity: '.7', fontSize: '12.5px' } }, o.sub || ''));
   const stat = el('div', { class: 'note', style: { margin: '0' } }, `${LT?.up ? `Live \u00b7 ${LT.model}.` : 'The model on this machine is not answering; you will get the record, marked as such.'} The clock stands still while you talk.`);

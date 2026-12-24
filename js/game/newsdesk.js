@@ -6,12 +6,14 @@
 // watch a sitting. The Press Room itself is fitted out as a working press room: cameras on the riser, lights, the
 // microphones on the lectern, the cables, the reserved seats.
 import * as THREE from 'three';
+import { recentMilestones, pulseLine } from './pulse.js';
 import { rng, clamp, el, bus, lastName, fmtTime } from '../util.js';
 import { Builder } from '../world/kit.js';
 import { G as FURN } from '../world/furniture.js';
 import { randomLook } from '../actors/rig.js';
 
 const Y = 3;
+const RATE = 840 / 8100;   // game minutes a real second at the world's own pace (as main.js keeps it)
 const OUTLETS = [
   { k: 'record', outlet: 'The Republic Record', lean: 1, col: '#9b2c2c', style: 'the government\u2019s friend at the table' },
   { k: 'ledger', outlet: 'The Capitol Ledger', lean: 0, col: '#a87b2c', style: 'the business paper: read by the mill owners and the bankers, and careful not to bite them' },
@@ -103,6 +105,11 @@ export function topicsOf(G) {
   const cor = (s.corridor || []).find((x) => !x.live && x.out && x.d === s.day);
   if (cor) T.push({ k: 'corridor', title: 'In the corridor', gfx: { type: 'card', t: cor.out }, facts: `In the Capitol today: ${cor.out}`, open: `In the corridors today: ${cor.out}`,
     pro: [`That is how this place works and always has. Somebody walks across a hall.`], con: [`Deals in corridors, and they wonder why nobody trusts them.`], mid: [`Remember who walked to whom. That is your real count.`] });
+  // what has happened in the town lately: the Classic, new honours, someone moving up, a shop changing hands
+  const town = recentMilestones(G, 3).slice(0, 3);
+  for (const m of town) T.push({ k: 'town', title: /Classic|champions/i.test(m.t) ? 'The sporting desk' : 'Around town', gfx: { type: 'card', t: m.t }, facts: `${m.t}. ${pulseLine(G)}`,
+    open: `Away from the chamber for a moment. ${m.t}.`,
+    pro: ['Good news is still news. People care about this more than about half of what we argue over.'], con: ['A nice story. It does not put bread on anybody\u2019s table.'], mid: ['Ask on Main Street and that is the first thing they will tell you.'] });
   return T;
 }
 
@@ -140,26 +147,19 @@ function speakerOf(G, k) { if (k === 'anchor') { const a = G.career.s.anchor; re
 function advance(G) {
   const S = B.seg; if (!S) return;
   B.i++;
-  // watching, the panel stays on the story until you ask for the next one: more of the argument goes in before the anchor's close
-  if (B.watching && B.i === S.turns.length - 1 && S.topic.k !== 'none' && (S.ext || 0) < 40) {
-    S.ext = (S.ext || 0) + 1;
-    const more = makeSegment(G, S.topic, rng('seg+:' + G.career.s.day + ':' + B.topicI + ':' + S.ext)).turns.slice(1, -1);
-    more.unshift({ who: 'anchor', text: pick(rng('seg-a' + S.ext), ['Stay on this a moment.', 'Before we go on\u2014', 'I want to come back to something.', 'Let me push you on that.', 'We have a little more time on this.']) });
-    S.turns.splice(S.turns.length - 1, 0, ...more);
-  }
   if (B.i >= S.turns.length) { nextSegment(G); return; }
   const tn = S.turns[B.i], sp = speakerOf(G, tn.who), gen = B.gen;
   const start = (text) => {
     if (gen !== B.gen) return;
     if (B.line && tn.over) { B.prev = { ...B.line, cut: true, until: performance.now() + 3200 }; }
     else B.prev = null;
-    B.line = { sp, text, t0: performance.now(), dur: 1800 + text.length * 52 };
+    B.line = { sp, text, t0: performance.now(), m0: G.clock.minute, dur: 1800 + text.length * 52 };
     B.shot = tn.over && B.prev ? 'split' : sp.k === 'anchor' ? (Math.random() < 0.5 ? 'wide' : 'close') : (Math.random() < 0.7 ? 'close' : 'wide');
     if (B.watching) G.voices?.say({ id: 'tv:' + sp.k, name: sp.name, fem: sp.fem }, text, { interrupt: true });
   };
   // with live talk, each of them answers what was just said, in their own words
   const L = G.livetalk;
-  if (B.watching && L?.up && !L.busy && tn.who !== 'anchor') {
+  if (L?.up && !L.busy && tn.who !== 'anchor') {
     const prevT = B.line ? `${B.line.sp.name} (${B.line.sp.outlet}) just said: "${B.line.text}"` : '';
     const n = { id: 'tv:' + sp.k, name: sp.name, title: `political commentator for ${sp.outlet}`, fem: sp.fem, p: { name: sp.name, role: `Political commentator for ${sp.outlet}`, outlet: sp.outlet, lines: { i: sp.style } },
       _ctx: `You are live on the evening news panel, at the desk with the other commentators (${panelOf(G).filter((p) => p.k !== sp.k).map((p) => p.name + ' of ' + p.outlet).join(', ')}), arguing about the news. You talk over each other; it is heated but you are professionals. You speak to one another and to the audience at home, never to ${refOf(G)} directly: never call them \"you\"; speak of them in the third person, as ${refOf(G)}.` };
@@ -174,7 +174,10 @@ function tickBroadcast(G, now) {
   const l = B.line; if (!l) return;
   const S = B.seg, nx = S.turns[B.i + 1];
   const cut = nx?.over ? 0.55 + Math.random() * 0.1 : 1;   // the next one starts before this one is done
-  if (now - l.t0 > l.dur * cut + 350 && !l.next) { l.next = true; advance(G); }
+  // timed on the world clock: faster as the day goes faster, held when the clock is held. Watched, a line still stays long enough to read
+  let gone = (G.clock.minute - l.m0) / RATE * 1000; if (gone < 0) { l.m0 = G.clock.minute; gone = 0; }
+  const need = (l.dur * cut + 350) * (B.watching ? Math.max(1, (G.clock.speed || 1) / 3) : 1);
+  if (gone > need && !l.next) { l.next = true; advance(G); }
 }
 
 // ------------------------------------------------------------------ the picture
@@ -412,10 +415,14 @@ async function goLive(G) {
   const S = buildStudio(G);
   for (const [id, css] of [['watchCss', WATCH_CSS], ['airCss', AIR_CSS]]) if (!document.getElementById(id)) { const st = document.createElement('style'); st.id = id; st.textContent = css; document.head.append(st); }
   await G.ui.fade?.(true, 420);
-  B.watching = true; if (!B.seg) nextSegment(G);
-  seatPanel(G); S.live = true; S.liveAt = performance.now(); S.lastLine = null; S.topic = null;
+  // tune in to whatever is on the air this minute
+  B.watching = true; if (!B.seg) nextSegment(G); else if (B.line) G.voices?.say({ id: 'tv:' + B.line.sp.k, name: B.line.sp.name, fem: B.line.sp.fem }, B.line.text, { interrupt: true });
+  seatPanel(G); S.live = true; S.lastLine = null; S.topic = null;
   G.player.state = 'locked';
-  G.camRig._resume = G.camRig._resume || 'third'; G.camRig.setShot(shotFor('wide'), 0.01);
+  G.camRig._resume = G.camRig._resume || 'third'; const wide = shotFor('wide'); G.camRig.setShot(wide, 0.01);
+  // the studio is kilometres away: put the camera there now, so nothing measures it still out in the city
+  G.camera.position.copy(wide.pos); G.camera.lookAt(wide.look); G.camRig.blend = 0;
+  S.entered = performance.now(); G._tvHold = true;
   document.body.classList.add('onair', 'watching');
   // across the top: LIVE, the programme, the clock, and the wire running underneath
   const bug = el('div', { id: 'airbug' }, el('span', { class: 'live' }, 'LIVE'), el('span', {}, 'THE EVENING REPORT'), el('span', { class: 'clk' }, fmtTime(G.clock.minute)));
@@ -426,6 +433,7 @@ async function goLive(G) {
     el('button', { type: 'button', onclick: () => { G.voices?.stop?.(); nextSegment(G); } }, 'Next story'),
     el('button', { type: 'button', onclick: () => import('../ui/papers.js').then(async (m) => { await leaveAir(G, true); m.openPapers(G); }) }, 'The papers'),
     el('button', { type: 'button', onclick: () => import('./pong.js').then(async (m) => { await leaveAir(G, true); m.tvScene(G); }) }, 'The League channel'),
+    el('button', { type: 'button', onclick: () => import('./docket.js').then((m) => m.toggleDocket(G, 'committee')) }, 'Docket (J)'),
     el('button', { type: 'button', onclick: () => leaveAir(G) }, 'Leave (Esc)'));
   box2.append(t, lt, lines, acts); document.body.append(bug, tk, box2);
   const key = (e) => { if (e.code === 'Escape' && !G.ui.busy) { e.stopPropagation(); e.stopImmediatePropagation(); e.preventDefault(); G.input?.edge?.delete('Escape'); leaveAir(G); } };   // and the pause menu does not open behind it
@@ -440,6 +448,7 @@ async function leaveAir(G, quick) {
   if (!quick) await G.ui.fade?.(true, 300);
   clearPanel(G);
   if (air) { window.removeEventListener('keydown', air.key, true); air.bug.remove(); air.tk.remove(); air.box.remove(); air = null; }
+  G._tvHold = false;
   document.body.classList.remove('onair', 'watching');
   if (G.player.state === 'locked') G.player.state = 'walk';
   if (G.camRig.mode === 'shot') G.camRig.clearShot(0.01);
@@ -464,11 +473,11 @@ function airLine(G) {
 }
 function airFrame(G, now) {
   const S = ST; if (!S?.live) return;
-  // pulled away by anything else (a summons, a scene of its own): the broadcast goes on without you. Where the camera
-  // is counts only once the cut to the studio has landed: on a fast screen (120 frames a second) the cut takes two
-  // frames, and judged on the first, the camera was still at home and the broadcast ended as it began
-  const landed = G.camRig.blend === 0 && now - (S.liveAt || 0) > 1200;
-  if (G.camRig.mode !== 'shot' || (landed && Math.hypot(G.camera.position.x - SF.x, G.camera.position.z - SF.z) > 40)) { leaveAir(G, true); return; }
+  // pulled away by anything else (a summons, a scene of its own): the broadcast goes on without you
+  // judge by where the shot is, not by where the camera is still travelling from; and give the entry a moment to settle
+  const sp = G.camRig.shot?.pos, settling = performance.now() - (S.entered || 0) < 1500;
+  if (!settling && (G.camRig.mode !== 'shot' || !sp || Math.hypot(sp.x - SF.x, sp.z - SF.z) > 40)) { leaveAir(G, true); return; }
+  if (settling && G.camRig.mode !== 'shot' && !G.ui.busy) G.camRig.setShot(G.camRig.shot || shotFor('wide'), 0.01);
   if (S.topicSeen !== B.seg?.topic) { S.topicSeen = B.seg?.topic; paintWall(G); if (air) air.tk.firstChild.textContent = wireText(G); }
   airLine(G);
   if (air && (!S.clkT || now - S.clkT > 1000)) { S.clkT = now; air.clk.textContent = fmtTime(G.clock.minute); }
@@ -482,9 +491,9 @@ export function watchNews(G) {
   goLive(G).catch((e) => { console.warn('studio', e); G.errors?.push(String(e?.stack || e)); ST && (ST.live = false); document.body.classList.remove('onair', 'watching'); if (G.player.state === 'locked') G.player.state = 'walk'; if (G.camRig.mode === 'shot') G.camRig.clearShot(0.01); G.ui.fade?.(false, 200); watch2D(G); });
 }
 function watch2D(G) {
-  if (box) return; canvas();
+  if (box) return; canvas(); G._tvHold = true; G.input?.releaseLock?.();
   G.ui.open('sheet'); B.watching = true;
-  if (!B.seg) nextSegment(G);
+  if (!B.seg) nextSegment(G); else if (B.line) G.voices?.say({ id: 'tv:' + B.line.sp.k, name: B.line.sp.name, fem: B.line.sp.fem }, B.line.text, { interrupt: true });
   box = el('div', { id: 'tvwatch', role: 'dialog', 'aria-label': 'The evening news', style: { position: 'fixed', inset: '0', zIndex: 58, background: 'radial-gradient(ellipse at center, rgba(20,16,10,.7), rgba(0,0,0,.92))', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '12px' } });
   const tv = el('div', { style: { width: 'min(96vw, 160vh)', aspectRatio: '16/9', maxHeight: '78vh', background: '#000', border: '14px solid #121214', borderRadius: '10px', boxShadow: '0 30px 80px #000, inset 0 0 0 1px #2a2a2e', overflow: 'hidden' } });
   cv.style.cssText = 'width:100%;height:100%;display:block'; tv.append(cv);
@@ -494,13 +503,14 @@ function watch2D(G) {
     el('button', { type: 'button', class: 'btn small', onclick: () => { G.voices?.stop?.(); nextSegment(G); } }, 'Next story'),
     el('button', { type: 'button', class: 'btn small', onclick: () => import('../ui/papers.js').then((m) => { stopNews(G); m.openPapers(G); }) }, 'The papers (N)'),
     el('button', { type: 'button', class: 'btn small', onclick: () => import('./pong.js').then((m) => { stopNews(G); m.tvScene(G); }) }, 'The League channel'),
+    el('button', { type: 'button', class: 'btn small', onclick: () => import('./docket.js').then((m) => m.toggleDocket(G, 'committee')) }, 'Docket (J)'),
     el('button', { type: 'button', class: 'btn small', onclick: () => stopNews(G) }, 'Leave (Esc)'));
   box.append(tv, cap, bar); document.body.append(box);
   box.tabIndex = -1; box.focus();
   box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') stopNews(G); });
   B.cap = cap;
 }
-export function stopNews(G) { if (ST?.live) { leaveAir(G); return; } if (!box) return; B.watching = false; G.voices?.stop?.(); box.remove(); box = null; B.cap = null; G.ui.close('sheet'); }
+export function stopNews(G) { if (ST?.live) { leaveAir(G); return; } if (!box) return; B.watching = false; G._tvHold = false; G.voices?.stop?.(); box.remove(); box = null; B.cap = null; G.ui.close('sheet'); }
 
 export function startNewsdesk(G) {
   if (G._news) return; G._news = true;
@@ -509,8 +519,10 @@ export function startNewsdesk(G) {
   const loop = (now) => {
     requestAnimationFrame(loop);
     const P = G.player?.body?.pos, near = P && SETS.some((S) => Math.hypot(P.x - S.x, P.z - S.z) < 14 && Math.abs(P.y - (Y + 1)) < 3);
-    if (!B.watching && !near) return;
-    if (now - last < (B.watching ? 33 : 160)) return; last = now;
+    // on the air whether or not anyone is in the room: off screen the talk still moves on, only the picture is not drawn
+    if (!G.ready) return;
+    if (now - last < (B.watching ? 33 : near ? 160 : 500)) return; last = now;
+    if (!B.watching && !near) { try { tickBroadcast(G, now); } catch (e) { console.warn('news', e); } return; }
     if (ST?.live) { try { tickBroadcast(G, now); airFrame(G, now); } catch (e) { console.warn('news', e); } return; }
     try { tickBroadcast(G, now); draw(G, now); if (tex) tex.needsUpdate = true; } catch (e) { console.warn('news', e); }
     if (B.cap) { const l = B.line, p = B.prev && now < B.prev.until ? B.prev : null; B.cap.replaceChildren(...[p, l].filter(Boolean).map((x) => el('div', { style: { opacity: x === p ? 0.6 : 1 } }, el('b', { style: { color: '#c9a45c' } }, x.sp.name + ': '), x === p ? x.text.slice(0, Math.max(20, Math.floor(x.text.length * 0.6))) + '\u2014' : x.text))); }

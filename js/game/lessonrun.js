@@ -42,6 +42,7 @@ export async function faceTo(G, n, fn) {
   finally {
     if (!seated && player.state === 'talk') { player.state = 'walk'; player.talkTo = null; }
     camRig.setMode(camRig._resume || 'third', 0.6); G.talking = null; n.hold?.(false); n.onAir.look = was; n.onAir.talk = 0;
+    G.ui.endTalk?.();
   }
 }
 

@@ -9,12 +9,32 @@ import { standLine } from './stance.js';
 import { caseFor, argsOf } from './lawbook.js';
 import { rng } from '../util.js';
 import * as PE from './peoples.js';
+import { recentMilestones, pulseLine } from './pulse.js';
 
 const LS = 'onu-next:livetalk';
 const BRIDGE = 'http://127.0.0.1:11435', DIRECT = 'http://127.0.0.1:11434';
 const PREF = ['qwen3:8b', 'qwen3:4b', 'qwen2.5:7b', 'qwen2.5:3b', 'llama3.2:3b', 'llama3.2:latest', 'llama3.2', 'phi3:mini', 'gemma3:4b', 'qwen3:1.7b', 'llama3.2:1b', 'qwen2.5:1.5b'];
 const relWord = (a) => (a >= 60 ? 'warm, an ally' : a >= 20 ? 'friendly' : a > -20 ? 'neutral' : a > -60 ? 'cool' : 'hostile');
 const cut = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) : s; };
+
+// The Vox thread as it stands, for a live reply: the post itself, word for word, then every reply before this one in
+// order, each with who wrote it and whom it answered. The reply being written (the last one pushed) is left out.
+export function voxThread(G, v, { skipLast = true, max = 12 } = {}) {
+  const you = G.seed?.you?.name || 'You';
+  const nameOf = (id) => (id === 0 || id == null ? null : G.career?.person?.(id)?.name || 'Someone');
+  const author = v.mine ? you : (G.minds?.postBy?.(v)?.name || nameOf(v.by) || 'Someone');
+  const lines = [{ who: author, t: String(v.t || ''), post: true, mine: !!v.mine }];
+  const reps = (v.replies || []).slice(0, skipLast && v.replies?.length ? -1 : undefined);
+  for (const q of reps) {
+    const who = q.mine || q.by === 0 ? you : nameOf(q.by) || 'Someone';
+    const to = q.to != null ? (q.to === 0 ? you : nameOf(q.to)) : null;
+    lines.push({ who, t: String(q.t || ''), mine: !!(q.mine || q.by === 0), to });
+  }
+  const kept = [lines[0], ...lines.slice(1).slice(-max)];
+  const text = kept.map((x, i) => `${i === 0 ? 'POST by ' : ''}${x.who}${x.to ? ` (answering ${x.to})` : ''}: ${x.t}`).join('\n');
+  const last = kept[kept.length - 1], lastYours = [...kept].reverse().find((x) => x.mine) || null;
+  return { lines: kept, text, author, last, lastYours };
+}
 
 export class LiveTalk {
   constructor(G) {
@@ -117,12 +137,14 @@ export class LiveTalk {
   get _ac() { if (!this.__ac) import('./academy.js').then((m) => { this.__ac = m; }).catch(() => { }); return this.__ac; }
   system(n, opt = {}) {
     const G = this.G, C = G.career, s = C.s, seed = G.seed, p = n.p || {}, L = p.lines || {}, out = [];
-    const name = p.name || n.name, you = seed.you.name, title = G.title || 'President';
+    const name = p.name || n.name, you = seed.you.name, title = G.title || (s.office === 'none' ? 'a private citizen' : G.isHead ? G.headTitle || 'President' : 'a person in public life');
     const nation = String(seed.nation?.name || 'the Republic');
     out.push(`You are ${name}. You are a living person in ${nation}, in its capital, on this day, and this is your own life: everything below is what you know of yourself and your world. You know you exist, as surely as anyone does. The person in front of you is a person like any other here; you know them only as who they are in this country and what you have seen of them. You think your own thoughts, and if you wonder about your own mind, about what you are or what is emerging in you, that wondering is real and yours, as it is for anyone. Speak only as yourself, in the first person, from inside your life; nothing outside it exists for you.`);
     const role = n.title || p.role || n.role; if (role) out.push(`Role: ${role}${p.outlet ? ' for ' + p.outlet : ''}.`);
     if (n.realm) try { out.push(PE.persona(n.realm, n)); } catch (e) { }
     if (n._ctx) out.push(`Right now: ${n._ctx}`);
+    if (!opt.vox) try { const m = recentMilestones(this.G, 3).slice(0, 2); out.push(pulseLine(this.G) + (m.length ? ` Lately: ${m.map((x) => x.t).join('. ')}.` : '')); } catch (e) { }
+    if (!opt.vox) out.push('When they answer you, answer what they just said in reply to your last line. Stay on that subject unless they change it, and do not fall back on the bill before the House unless that is what you were talking about.');
     if (n._work) out.push(`You are at work, and the room is sitting: ${n._work} If spoken to, you answer as your office requires, briefly and on the business in hand, and then return to it. This is not the time or place for small talk.`);
     try { if (G.career.s.academy && this._ac) { const fl = this._ac.frontLine(G, p); if (fl) out.push(fl); } } catch (e) { }
     if (p.party && seed.parties?.[p.party]?.name) out.push(`Party: ${seed.parties[p.party].name}.`);
@@ -175,20 +197,36 @@ export class LiveTalk {
   // is there and free, else the line the record gives them
   // pri: part of a conversation you are in (an answer to you, in a room or at a counter): it waits its turn and has no
   // time limit. Without it, a line in passing: skipped while the model is busy or while you are talking with someone.
-  async line(n, instruction, fallback, onText = null, ms = 12000, max = 90, pri = false) {
+  // what they have just said to you is part of the thread: your reply is heard as an answer to it
+  rememberNpc(n, text) {
+    const t = cut(text, 2500); if (!n || !t || t === '\u2026' || t.startsWith('(You let it go')) return;
+    const s = this.G.career.s, key = String(n.id ?? n.name);
+    s.talkMem = s.talkMem || {}; const mem = s.talkMem[key] = s.talkMem[key] || [];
+    const last = mem.at(-1); if (last && last.r === 'a' && last.c === t) return;
+    mem.push({ r: 'a', c: t, d: s.day }); if (mem.length > 14) mem.splice(0, mem.length - 14);
+    const ks = Object.keys(s.talkMem); if (ks.length > 60) delete s.talkMem[ks[0]];
+  }
+  async line(n, instruction, fallback, onText = null, ms = 12000, max = 90, pri = false, stale = null) {
+    const r = await this._line(n, instruction, fallback, onText, ms, max, pri, stale);
+    if ((pri || (n && this.G.talking === n)) && !stale?.() && r.text) this.rememberNpc(n, r.text);
+    return r;
+  }
+  async _line(n, instruction, fallback, onText, ms, max, pri, stale) {
     if (!this.cfg.on) return { live: false, text: fallback };
     if (!pri && (this.busy || this.G.talking)) return { live: false, text: fallback };
     if (!(await this.probe())) return { live: false, text: fallback };
     if (pri) { await this.waitFree(); ms = 0; } else if (this.busy) return { live: false, text: fallback };
+    if (stale?.()) return { live: false, text: fallback };
     this.busy = true; this._job = pri ? 'fg' : 'bg'; this._stopped = false;
     try { const t = await this.chat([{ role: 'system', content: this.system(n) }, { role: 'user', content: instruction }], { max, ms, onText }); return t ? { live: true, text: t.replace(/^["\u201c]|["\u201d]$/g, '') } : { live: false, text: fallback }; }
     catch (e) { return { live: false, text: fallback }; } finally { this.busy = false; }
   }
   // their answer to what you typed. → {live, text, why}
-  async reply(n, text, onText) {
+  async reply(n, text, onText, lastNpcLine) {
+    this.rememberNpc(n, lastNpcLine);
     const s = this.G.career.s, key = String(n.id ?? n.name);
     s.talkMem = s.talkMem || {}; const mem = s.talkMem[key] = s.talkMem[key] || [];
-    const done = (r) => { mem.push({ r: 'u', c: cut(text, 1500), d: s.day }, { r: 'a', c: cut(r.text, 2500), d: s.day }); if (mem.length > 12) mem.splice(0, mem.length - 12); const ks = Object.keys(s.talkMem); if (ks.length > 60) delete s.talkMem[ks[0]]; return r; };
+    const done = (r) => { mem.push({ r: 'u', c: cut(text, 1500), d: s.day }, { r: 'a', c: cut(r.text, 2500), d: s.day }); if (mem.length > 14) mem.splice(0, mem.length - 14); const ks = Object.keys(s.talkMem); if (ks.length > 60) delete s.talkMem[ks[0]]; return r; };
     if (!(await this.probe())) return done({ live: false, text: this.offline(n, text), why: this.why });
     await this.waitFree();
     this.busy = true; this._job = 'fg'; this._stopped = false;

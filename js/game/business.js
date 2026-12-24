@@ -4,6 +4,7 @@
 // your counter. Leave too much in it overnight and some of it walks.
 import { rng, bus, clamp, dateOf } from '../util.js';
 import { spendIndex } from './economy.js';
+import { milestone } from './pulse.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 export const TRADES = {
@@ -81,18 +82,28 @@ export function bizOf(G) {
 function fresh(kind, name, day, till = 0) { return { id: kind + ':' + name, kind, name, since: day, till, price: 1, hands: 1, wage: 5, level: 1, days: [], life: 0 }; }
 export const shopId = (kind, name) => kind + ':' + name;
 export function ownsHere(G, kind, name) { const B = bizOf(G); return B.shops[shopId(kind, name)] || (kind === 'counter' ? Object.values(B.shops).find((x) => x.kind === 'counter') : null) || null; }
-export const valueOf = (G, sh) => Math.round((TRADES[sh.kind]?.base || 50) * sh.level * 22 * (1 + ((G.career.s.mood || 0) / 200)) + Math.max(0, sh.till) * 0);
-export function askingPrice(G, kind) { const t = TRADES[kind]; if (!t) return null; const s = G.career.s; return Math.round(t.base * 20 * (1 + (s.mood || 0) / 200) * (1 + (100 - (s.approval ?? 50)) / 400)); }
+// trade belongs to the town, not to politics: nothing here reads your office or your approval
+const townTrade = (G) => clamp(spendIndex(G) || 1, 0.75, 1.3);
+export const valueOf = (G, sh) => Math.round((TRADES[sh.kind]?.base || 50) * sh.level * 22 * townTrade(G) + Math.max(0, sh.till) * 0);
+export function askingPrice(G, kind) { const t = TRADES[kind]; if (!t) return null; return Math.round(t.base * 22 * townTrade(G)); }
 
 // one day's trade for one shop
 function trade(G, sh, r) {
   const s = G.career.s, t = TRADES[sh.kind] || { base: 64, margin: 0.52 };
-  const wet = /storm|rain/i.test(String(G.seed.weather || s.weather || '')) ? 0.82 : 1;
-  const demand = spendIndex(G) * (1 + (s.mood || 0) / 240) * (0.9 + (s.approval ?? 50) / 500) * wet * (0.82 + r() * 0.36);
   const cap = sh.level + 1, staffed = 0.55 + 0.45 * Math.min(1, sh.hands / cap), P = pxOf(sh), E = s.eco || {}, season = dateOf(s.day || 1).season;
   // what the trade's own world does to it: the harvest for the exchange, the seams for coal, building for nails,
   // visitors for the hotel, the price of bread across the country for the baker
   const farm = clamp(E.grain ?? E.sec?.farm?.out ?? 1, 0.4, 1.8), seam = clamp(E.sec?.coal?.out ?? 1, 0.4, 1.8), build = clamp(E.sec?.town?.cap ?? 1, 0.5, 2);
+  const wx = String(G.sky?.wKey || ''), wet = wx === 'storm' ? 0.75 : wx === 'rain' ? 0.86 : 1;   // the sky over the town today
+  // trade belongs to the town, not to politics: nothing here reads your office or your approval.
+  // Quality of the fittings, stock that can get through (the flood holds up the carts), and the regulars: people who
+  // come back to a fair, well-staffed shop, and remember who lent a hand behind the counter
+  const lines = leversOf(sh.kind).filter((L) => !L.kind), wsum = lines.reduce((a, L) => a + L.w, 0) || 1;
+  const dear = lines.reduce((a, L) => a + (P[L.k] ?? 1) * L.w, 0) / wsum;   // how the prices sit, taken together
+  const quality = 0.95 + 0.05 * sh.level, stock = 1 - Math.min(0.2, (s.flood || 0) * 0.2);
+  sh.regulars = clamp((sh.regulars ?? 8) + (dear <= 1 && sh.hands >= sh.level ? 1 : dear > 1 || !sh.hands ? -1 : 0), 0, 40);
+  const known = 0.96 + sh.regulars * 0.002 + Math.min(10, s.shopHelp?.[sh.name] || 0) * 0.006;
+  const demand = spendIndex(G) * quality * stock * known * wet * (0.82 + r() * 0.36);
   let rev = 0, goods = 0, extra = 0; const by = {}; const say = [];
   for (const L of leversOf(sh.kind)) {
     if (L.kind) continue;
@@ -100,7 +111,7 @@ function trade(G, sh, r) {
     if (L.farm) dem *= farm * (season === 'autumn' ? 1.35 : season === 'winter' ? 0.75 : 1);
     if (L.seam) dem *= seam * (season === 'winter' ? 1.4 : season === 'summer' ? 0.7 : 1);
     if (L.build) dem *= build;
-    if (L.visitors) dem *= 0.8 + (s.approval ?? 50) / 250 + ((G.seed?.world?.visitors || 0) / 400);
+    if (L.visitors) dem *= (season === 'summer' ? 1.15 : season === 'winter' ? 0.85 : 1) + ((G.seed?.world?.visitors || 0) / 400);   // the season brings them
     if (L.bread) { const nat = +s.bread || 2.4, home = G.seed?.market?.px?.bread || nat; p *= nat / home; }   // the national price moves the loaf with it
     // the lines that change how the rest sells
     if (sh.kind === 'grocer' && P.credit) dem *= P.credit === 2 ? 1.18 : 1.1;
@@ -156,11 +167,11 @@ export function ownerActs(G, kind, name, add) {
     add({ t: 'Set your prices', sub: pxLine(sh), menu: () => leversOf(sh.kind).map((L) => ({ t: `${L.t}: ${optName(L, pxOf(sh)[L.k]).toLowerCase()}`, run: () => ({ next: L.opts.map(([v, n]) => ({ t: n + (pxOf(sh)[L.k] === v ? ' (now)' : ''), run: () => { pxOf(sh)[L.k] = v; return priceSay(sh, L, v); } })) }) })) });
     add({ t: `Take on a hand (${fmt(sh.wage)} a day)`, sub: `A shop of grade ${sh.level} wants ${sh.level + 1}`, off: sh.hands >= sh.level + 2 ? 'There is no more room behind the counter.' : '', run: () => { sh.hands++; G.career.nudge('approval', 0.3, 0, 100); return 'Somebody from the street starts tomorrow. Their mother writes to thank you.'; } });
     if (sh.hands > 0) add({ t: 'Let a hand go', run: () => { sh.hands--; G.career.nudge('approval', -0.4, 0, 100); return 'You tell them yourself. It does not get easier.'; } });
-    if (sh.level < 4) { const cost = 250 * sh.level; add({ t: `Fit the shop out to grade ${sh.level + 1}`, sub: 'More stock, better fittings, more trade', cash: cost, run: () => { sh.level++; G.career.log(`Fitted out ${sh.name} to grade ${sh.level}.`, 'town'); return 'The carpenters are in by the morning. The shop takes more from tomorrow.'; } }); }
+    if (sh.level < 4) { const cost = 250 * sh.level; add({ t: `Fit the shop out to grade ${sh.level + 1}`, sub: 'More stock, better fittings, more trade', cash: cost, run: () => { sh.level++; G.career.log(`Fitted out ${sh.name} to grade ${sh.level}.`, 'town'); if (sh.level >= 3) milestone(G, `${sh.name} has been fitted out afresh, and the queue shows it`); return 'The carpenters are in by the morning. The shop takes more from tomorrow.'; } }); }
     if (kind !== 'counter') add({ t: `Sell the business: ${fmt(valueOf(G, sh))}`, sub: 'And what is in the till', run: () => { const v = valueOf(G, sh) + Math.max(0, Math.round(sh.till)); s.cash = (s.cash || 0) + v; delete B.shops[sh.id]; G.career.log(`Sold ${sh.name} for ${fmt(v)}.`, 'town'); return `The papers are signed at the counter. ${fmt(v)} into your purse.`; } });
   } else if (t) {
     const ask = askingPrice(G, kind);
-    add({ t: `Ask to buy the business: ${fmt(ask)}`, sub: `It does about ${fmt(t.base)} a day in ${t.word}`, cash: ask, run: () => { B.shops[shopId(kind, name)] = fresh(kind, name, s.day); G.career.log(`Bought ${name} for ${fmt(ask)}.`, 'town'); G.career.wire(`Representative buys ${name} on Main Street`, 'The Esopus Courant'); return 'A handshake over the counter and a paper to sign. The keeper stays on to run it. It is yours from tomorrow\u2019s opening.'; } });
+    add({ t: `Ask to buy the business: ${fmt(ask)}`, sub: `It does about ${fmt(t.base)} a day in ${t.word}`, cash: ask, run: () => { B.shops[shopId(kind, name)] = fresh(kind, name, s.day); G.career.log(`Bought ${name} for ${fmt(ask)}.`, 'town'); const who = (s.office !== 'none' && G.title) || G.seed.you?.name || 'A neighbour'; milestone(G, `${who.charAt(0).toUpperCase() + who.slice(1)} buys ${name} on Main Street`, 'The Esopus Courant'); return 'A handshake over the counter and a paper to sign. The keeper stays on to run it. It is yours from tomorrow\u2019s opening.'; } });
   }
 }
 

@@ -339,8 +339,9 @@ export function buildCity(B, M) {
     for (const [a, b2] of [[226.1, 227.15], [227.25, 228.3]]) B.box(a, 0.4, -40.86, b2, 2.18, -40.83, 'woodDark', { collide: false, cast: false });
     for (const x of [227.08, 227.32]) B.box(x - 0.02, 1.1, -40.84, x + 0.02, 1.4, -40.79, 'brass', { collide: false, cast: false });
     B.box(224.7, Y0, -41.4, 225.3, Y0 + 0.6, -40.8, 'woodDark'); B.light(225, 0.9, -41.1, 0xffd6a0, 3, 4, 'home');
-    for (const [x, z, ry] of [[231.5, -41.55, 0], [236, -41.55, 0]]) { B.instance('frame', G.frame, 'gold', x, 1.0, z, ry); B.instance('canvas', G.canvas, 'paint', x, 1.0, z - 0.02, ry); }
-    B.instance('frame', G.frame, 'gold', 220.45, 1.0, -27.5, Math.PI / 2); B.instance('canvas', G.canvas, 'paint', 220.47, 1.0, -27.5, Math.PI / 2);
+    // (the frame reaches 0.97 below its origin: at 1.0 its foot was 12 cm into the floorboards; hung at 2.3 it sits above the dado, clear of the dresser and the stove)
+    for (const [x, z, ry] of [[231.5, -41.555, 0], [236, -41.555, 0]]) { B.instance('frame', G.frame, 'gold', x, 2.3, z, ry); B.instance('canvas', G.canvas, 'paint', x, 2.3, z - 0.02, ry); }
+    B.instance('frame', G.frame, 'gold', 220.445, 2.3, -27.5, Math.PI / 2); B.instance('canvas', G.canvas, 'paint', 220.465, 2.3, -27.5, Math.PI / 2);
     { const g = new THREE.CylinderGeometry(0.03, 0.12, 1.6, 10); g.translate(237.6, Y0 + 0.8, -26); B.addGeo(g, 'brass'); const sh = new THREE.CylinderGeometry(0.14, 0.26, 0.3, 14, 1, true); sh.translate(237.6, Y0 + 1.7, -26); B.addGeo(sh, 'paper'); B.light(237.6, 1.6, -26, 0xffd6a0, 5, 6, 'home'); }
     B.light(225, 3.8, -27.5, 0xffd6a0, 14, 10, 'home'); B.light(223, 3.8, -38, 0xffd6a0, 10, 8, 'home');
     // a television in the sitting room: a walnut console on legs, the glass, the dial and two knobs, facing the sofa

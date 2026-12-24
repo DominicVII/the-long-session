@@ -5,6 +5,8 @@
 // come in, the sides are owned, they have a value, and a share in one can be bought by anyone with the money, you
 // included, at the price anyone else would pay.
 import { rng, bus, clamp, el } from '../util.js';
+import { UNIFORMS, classicTeams, navalOf, seriesLine, rivalryBeat, endowMidshipman, BURSARY } from './academies.js';
+import { milestone } from './pulse.js';
 
 const W = 100, H = 60, PADH = 12, WIN = 11;
 const NICK = ['Herons', 'Mariners', 'Dykemen', 'Tide', 'Clippers', 'Harbourmen', 'Millers', 'Colliers', 'Granite', 'Plainsmen', 'Furrows', 'Gators', 'Riders', 'Drifters', 'Ironsides', 'Kestrels', 'Pines', 'Gulls', 'Bayous', 'Bends'];
@@ -30,7 +32,11 @@ function roster(G, t) {
   return t.players;
 }
 // who plays tonight for a side: they take it in turns
-const playerFor = (G, t, L) => { const R = roster(G, t); return R[(L.round + L.season + t.id) % R.length]; };
+// an owner may name the starter (t.lineup); otherwise the side takes it in turns
+const playerFor = (G, t, L) => { const R = roster(G, t); return R.find((p) => p.name === t.lineup) || R[(L.round + L.season + t.id) % R.length]; };
+// form: the last five matches lift or drag a player a little. Fixed at the draw (M.fa, M.fb) so a replay is the same match
+export const formOf = (p) => +clamp((p?.form || []).reduce((a, r) => a + (r === 'W' ? 1 : -1), 0) * 0.006, -0.03, 0.03).toFixed(3);
+const formMark = (x, won) => { (x.form ||= []).push(won ? 'W' : 'L'); if (x.form.length > 5) x.form.shift(); };
 // a player's worth to a side: reach, speed and nerve, less the mistakes, and their record
 export const rating = (p) => Math.round(((p.reach + p.speed + p.nerve) / 3 - (p.slip ?? 0.5) * 0.25) * 100 + ((p.w || 0) - (p.l || 0)) * 0.6);
 const control = (G, t) => (t.shares?.[G.seed.you?.name] || 0) >= 50;
@@ -47,7 +53,7 @@ export function proposeTrade(G, ta, pa, tb, pb) {
   G.career.log(`You traded ${PA.name} to the ${B.name} for ${PB.name}.`, 'town');
   bus.emit('league'); return `Done. ${PB.name} plays for the ${A.name} from tonight.`;
 }
-const side = (t, p) => ({ ...t, reach: p.reach, speed: p.speed, nerve: p.nerve, slip: p.slip, pl: p.name });
+const side = (t, p, f = 0) => ({ ...t, reach: p.reach * (1 + f), speed: p.speed * (1 + f), nerve: p.nerve * (1 + f), slip: p.slip, pl: p.name });
 // the evening: the round is announced at five; from six the matches start one after another, each on its own court
 // time, and each lasts as long as it really takes (the clock runs at RATE game minutes a second, as the world's does)
 const RATE = 840 / 8100, DAY0 = 17 * 60, KICK0 = 18 * 60, GAP = 9;
@@ -151,7 +157,7 @@ function kickoff(G) {
   if (L.phase === 'season') { pairs = L.fixtures[L.round] || []; }
   else if (L.phase === 'semi') pairs = L.semi; else if (L.phase === 'final') pairs = [L.final];
   if (!pairs.length) return;
-  L.tonight = { d: s.day, season: L.season, phase: L.phase, round: L.round, m: pairs.map(([a, b]) => { const pa = playerFor(G, T[a], L), pb = playerFor(G, T[b], L), key = `pong:${L.season}:${L.phase}:${L.round}:${a}:${b}`; const secs = result(key, side(T[a], pa), side(T[b], pb)).secs; return { a, b, key, pa: pa.name, pb: pb.name, secs }; }) };
+  L.tonight = { d: s.day, season: L.season, phase: L.phase, round: L.round, m: pairs.map(([a, b]) => { const pa = playerFor(G, T[a], L), pb = playerFor(G, T[b], L), key = `pong:${L.season}:${L.phase}:${L.round}:${a}:${b}`; const fa = formOf(pa), fb = formOf(pb); const secs = result(key, side(T[a], pa, fa), side(T[b], pb, fb)).secs; return { a, b, key, pa: pa.name, pb: pb.name, fa, fb, secs }; }) };
   L.tonight.m.forEach((M, i) => { M.at = KICK0 + i * GAP; M.end = M.at + Math.ceil(M.secs * RATE) + 1; });
   G.career.wire(`Tonight in the League: ${L.tonight.m.slice(0, 3).map((x) => `${T[x.a].name} v ${T[x.b].name}`).join('; ')}${L.tonight.m.length > 3 ? ' and more' : ''}. The first at six, the rest one after another, live on the League channel.`, 'The Sporting Courier');
 }
@@ -159,9 +165,10 @@ const pl = (t, nm) => roster(null, t).find((p) => p.name === nm) || roster(null,
 // one match reaches full time: the result, the table, the gate
 function finishMatch(G, N, M) {
   const L = lg(G), s = G.career.s, C = G.career, T = L.teams;
-    const { a, b, key } = M, PA = pl(T[a], M.pa), PB = pl(T[b], M.pb), A = T[a], B = T[b], res = result(key, side(A, PA), side(B, PB));
+    const { a, b, key } = M, PA = pl(T[a], M.pa), PB = pl(T[b], M.pb), A = T[a], B = T[b], res = result(key, side(A, PA, M.fa || 0), side(B, PB, M.fb || 0));
     (res.sc[0] > res.sc[1] ? PA : PB).w++; (res.sc[0] > res.sc[1] ? PB : PA).l++;
     const win = res.sc[0] > res.sc[1] ? A : B, lose = win === A ? B : A;
+    formMark(PA, win === A); formMark(PB, win === B); formMark(win, true); formMark(lose, false);
     if (L.phase === 'season') { win.w++; lose.l++; A.pf += res.sc[0]; A.pa += res.sc[1]; B.pf += res.sc[1]; B.pa += res.sc[0]; }
     // the gate and the broadcast: the home side keeps the gate, the League takes a share of everything
     const gate = Math.round(A.fans * (0.6 + Math.random() * 0.5) * 1.5 * (L.phase === 'season' ? 1 : 2.5)), tv = L.phase === 'final' ? 30000 : L.phase === 'semi' ? 12000 : 4000;
@@ -169,7 +176,7 @@ function finishMatch(G, N, M) {
     win.value = Math.round(win.value * 1.006); lose.value = Math.round(lose.value * 0.997);
     // a share you hold pays its part of what the side took tonight
     const mine = (x) => (x.shares?.[G.seed.you?.name] || 0) / 100; for (const x of [A, B]) { const cut = Math.round((x === A ? gate * 0.8 + tv * 0.4 : tv * 0.4) * 0.25 * mine(x)); if (cut > 0) { s.cash = (s.cash || 0) + cut; C.log(`Your share in the ${x.name} paid ${fmt(cut)} from tonight\u2019s game.`, 'money'); } }
-    M.done = true; M.out = { d: N.d, season: N.season, phase: N.phase, round: N.round, a, b, pa: M.pa, pb: M.pb, sc: res.sc, key, longest: res.longest, secs: res.secs, st: res.st };
+    M.done = true; M.out = { d: N.d, season: N.season, phase: N.phase, round: N.round, a, b, pa: M.pa, pb: M.pb, fa: M.fa || 0, fb: M.fb || 0, sc: res.sc, key, longest: res.longest, secs: res.secs, st: res.st };
     try { keepStats(G, L, M.out, PA, PB, A, B); } catch (e) { console.warn('league stats', e); }
     L.results.unshift(M.out); if (L.results.length > 120) L.results.length = 120;
     // full time is news only where someone cares: your state's side, or a side you hold a share in
@@ -212,7 +219,8 @@ function fulltime(G) {
   if (L.phase === 'season') { L.round++; if (L.round >= L.fixtures.length) { L.phase = 'semi'; const t4 = table.slice(0, 4).map((x) => x.id); L.semi = [[t4[0], t4[3]], [t4[1], t4[2]]]; C.wire(`The League season is done: ${T[t4[0]].name} top the table. The semi-finals are tomorrow night.`, 'The Sporting Courier'); } }
   else if (L.phase === 'semi') { const w = out.map((x) => (x.sc[0] > x.sc[1] ? x.a : x.b)); L.final = w; L.phase = 'final'; C.wire(`The final: ${T[w[0]].name} against ${T[w[1]].name}, tomorrow night.`, 'The Sporting Courier'); }
   else if (L.phase === 'final') { const f = out[0], champ = T[f.sc[0] > f.sc[1] ? f.a : f.b]; L.champ.unshift({ season: L.season, id: champ.id }); champ.value = Math.round(champ.value * 1.08); C.wire(`${champ.name} are champions of the League, season ${L.season}.`, 'The Sporting Courier');
-    for (const x of T) { x.w = x.l = x.pf = x.pa = 0; } L.season++; fixtures(L); }
+    try { seasonAwards(G, L, champ); } catch (err) { console.warn('awards', err); }
+    for (const x of T) { x.w = x.l = x.pf = x.pa = 0; x.form = []; } L.season++; fixtures(L); }
   // general managers deal among themselves: a fair-looking swap now and then
   { const r2 = rng('gm:' + s.day); if (r2() < 0.18) { const i = Math.floor(r2() * T.length), j = (i + 1 + Math.floor(r2() * (T.length - 1))) % T.length, A = T[i], B = T[j];
     if (A.players?.length && B.players?.length && !control(G, A) && !control(G, B)) { const a2 = Math.floor(r2() * A.players.length), b2 = Math.floor(r2() * B.players.length), PA = A.players[a2], PB = B.players[b2];
@@ -222,6 +230,50 @@ function fulltime(G) {
   if (r() < 0.12 && civ.length) { const x = T[Math.floor(r() * T.length)], top0 = Object.entries(x.shares).sort((p, q) => q[1] - p[1])[0]; if (top0 && top0[0] !== G.seed.you?.name && top0[1] >= 50) { const buyer = civ[Math.floor(r() * civ.length)].name; if (buyer !== top0[0]) { delete x.shares[top0[0]]; x.shares[buyer] = (x.shares[buyer] || 0) + top0[1]; x.owner = buyer; C.wire(`${buyer} buys control of the ${x.name} from ${top0[0]}, at about ${fmt(x.value * top0[1] / 100)}.`, 'The Sporting Courier'); } } }
   bus.emit('league');
 }
+// the season's honours: the champion, the player of the season, the top scorer and the longest rally. L.base holds each
+// player's numbers as the season began, so only this season counts
+function seasonAwards(G, L, champ) {
+  const all = L.teams.flatMap((t) => (t.players || []).map((p) => { const b = L.base?.[p.name] || {}, q = p.st || {}; return { p, t, mp: (q.mp || 0) - (b.mp || 0), diff: (q.pf || 0) - (q.pa || 0) - ((b.pf || 0) - (b.pa || 0)), pts: (q.pf || 0) - (b.pf || 0) }; })).filter((x) => x.mp > 0);
+  const by = (k) => all.slice().sort((a, b) => b[k] - a[k])[0];
+  const mvp = by('diff'), top = by('pts');
+  (L.awards ||= []).unshift({ season: L.season, champion: champ.name, mvp: mvp ? `${mvp.p.name} (${mvp.t.name})` : '', scorer: top ? `${top.p.name}, ${top.pts} points` : '' });
+  if (L.awards.length > 12) L.awards.length = 12;
+  const a = L.awards[0];
+  milestone(G, `Season ${L.season} honours: ${champ.name} champions${a.mvp ? `; player of the season ${a.mvp}` : ''}${a.scorer ? `; top scorer ${a.scorer}` : ''}`, 'The Sporting Courier');
+  L.base = Object.fromEntries(L.teams.flatMap((t) => (t.players || []).map((p) => [p.name, { mp: p.st?.mp || 0, pf: p.st?.pf || 0, pa: p.st?.pa || 0 }])));
+}
+
+// ---- the Pong Classic: the Military College against the Naval Academy, once at mid-season and again the afternoon
+// before the final, played on the Kings Bend Ground before the League takes it
+const CLASSIC_AT = 16 * 60;
+function classicTick(G, L, m) {
+  const s = G.career.s, C = L.classic;
+  if (C && !C.done) {
+    if (s.day !== C.d || m >= C.end) finishClassic(G, L);
+    else if (!C.called && m >= C.at) { C.called = true; G.ui?.toast?.('The Pong Classic is under way at the Kings Bend Ground: Cadets v Midshipmen.', '', 5200); }
+    return;
+  }
+  if (m < 12 * 60 || m >= 21 * 60 || C?.d === s.day) return;
+  const today = L.tonight?.d === s.day ? L.tonight : s.leagueDay === s.day ? null : L; if (!today) return;
+  const tag = today.phase === 'season' && today.round === Math.floor(L.fixtures.length / 2) ? 'mid' : today.phase === 'final' ? 'final' : null;
+  if (!tag) return;
+  const k = L.season + ':' + tag; if ((L.classicHeld ||= []).includes(k)) return;
+  L.classicHeld.push(k);
+  const T = classicTeams(G, L.season), i = tag === 'mid' ? 0 : 1, pa = T.college.players[i], pb = T.naval.players[i], key = `classic:${k}`;
+  const secs = result(key, side(T.college, pa), side(T.naval, pb)).secs, at = Math.max(CLASSIC_AT, Math.ceil(m) + 2);
+  L.classic = { d: s.day, season: L.season, round: today.round, tag, phase: 'classic', classic: true, key, a: 'college', b: 'naval', pa: pa.name, pb: pb.name, secs, at, end: at + Math.ceil(secs * RATE) + 1, done: false };
+  G.career.wire(`Today at the Kings Bend Ground, the Pong Classic: the Military College in crimson against the Naval Academy in navy and gold, first serve ${fmtM(at)}. ${rivalryBeat(G, T)}.`, 'The Sporting Courier');
+  bus.emit('league');
+}
+function finishClassic(G, L) {
+  const C = L.classic, T = classicTeams(G, C.season), PA = pl(T.college, C.pa), PB = pl(T.naval, C.pb), res = result(C.key, side(T.college, PA), side(T.naval, PB));
+  const w = res.sc[0] > res.sc[1] ? 'college' : 'naval', l = w === 'college' ? 'naval' : 'college', sc = `${Math.max(...res.sc)}\u2013${Math.min(...res.sc)}`;
+  const S = navalOf(G).series; S[w]++; S.log.unshift({ d: C.d, season: C.season, winner: T[w].name, sc }); if (S.log.length > 12) S.log.length = 12;
+  C.done = true; C.out = { ...C, sc: res.sc, longest: res.longest, secs: res.secs, st: res.st, out: undefined };
+  milestone(G, `The ${T[w].name} beat the ${T[l].name} ${sc} in the Pong Classic. ${seriesLine(G)}`, 'The Sporting Courier');
+  bus.emit('league');
+}
+
 export function standings(G) {
   const L = lg(G); return L.teams.map((t) => ({ ...t, pts: t.w * 2, gd: t.pf - t.pa })).sort((a, b) => b.pts - a.pts || b.gd - a.gd || b.pf - a.pf);
 }
@@ -230,17 +282,35 @@ export function brief(G, home) {
   const L = G.career.s.league; if (!L?.results?.length) return '';
   const T = L.teams, last = L.results.filter((x) => x.d === L.results[0].d).slice(0, 4).map((x) => `${T[x.a].name} ${x.sc[0]}\u2013${x.sc[1]} ${T[x.b].name}`);
   const tb = standings(G), mine = home && tb.findIndex((t) => t.st === home);
-  return `The League (the paddle game everyone follows; first to eleven): last night ${last.join('; ')}.${mine >= 0 ? ` Your state's side, the ${tb[mine].name}, are ${mine + 1}${['st', 'nd', 'rd'][mine] || 'th'} of ${tb.length} (${tb[mine].w} won, ${tb[mine].l} lost).` : ''} Only talk about these real results, never invented ones.`;
+  return `The League (the paddle game everyone follows; first to eleven): last night ${last.join('; ')}.${mine >= 0 ? ` Your state's side, the ${tb[mine].name}, are ${mine + 1}${['st', 'nd', 'rd'][mine] || 'th'} of ${tb.length} (${tb[mine].w} won, ${tb[mine].l} lost).` : ''} Only talk about these real results, never invented ones.${G.career.s.naval?.series?.log?.length ? ` The Pong Classic between the Military College and the Naval Academy: ${seriesLine(G)}.` : ''}`;
 }
 
 // ---- the television: watch a match stroke by stroke
+// a cadet or a midshipman at the foot of the picture, in their own academy's dress
+export function drawUniform(c, x, y, acad) {
+  const U = UNIFORMS[acad], hx = (n) => '#' + n.toString(16).padStart(6, '0');
+  c.save(); c.translate(x, y);
+  c.fillStyle = hx(U.coat); c.beginPath(); c.moveTo(-26, 26); c.quadraticCurveTo(-27, -12, 0, -16); c.quadraticCurveTo(27, -12, 26, 26); c.closePath(); c.fill();
+  c.strokeStyle = U.alt; c.lineWidth = 1.5; c.stroke();
+  c.fillStyle = hx(U.facing); c.fillRect(-7, -16, 14, 6);
+  c.fillStyle = U.alt; for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(0, -5 + i * 8, 2, 0, 7); c.fill(); }
+  c.fillStyle = '#d9a982'; c.beginPath(); c.arc(0, -27, 11, 0, 7); c.fill();
+  c.fillStyle = acad === 'naval' ? '#f4f1e6' : hx(U.coat); c.fillRect(-13, -44, 26, 10);
+  c.fillStyle = hx(U.facing); c.fillRect(-13, -36, 26, 4); c.fillStyle = '#111'; c.fillRect(-10, -32, 20, 3);
+  if (acad === 'naval') { c.fillStyle = U.alt; c.font = '12px serif'; c.textAlign = 'center'; c.fillStyle = '#1f4a8a'; c.fillText('\u2693', 0, -36); }
+  c.restore();
+}
 // the booth: the voice of the League channel and the old player beside them, the same two all season
 function booth(G) { const r = rng('booth:' + (G.seed.from?.seedNo ?? 0)), N1 = NAMES.yankee, N2 = NAMES.midlands, nm = (N) => N[0][Math.floor(r() * N[0].length)] + ' ' + N[1][Math.floor(r() * N[1].length)];
   return [{ name: nm(N1), role: 'calling the game' }, { name: nm(N2), role: 'four seasons a player, now beside the microphone' }]; }
 
 export function watchMatch(G, res) {
   const L = lg(G), T = L.teams; res = res || L.results[0]; if (!res) { G.ui.toast('No game has been played yet this season. They play every evening from six.'); return; }
-  const A0 = T[res.a], B0 = T[res.b], PA = pl(A0, res.pa), PB = pl(B0, res.pb), A = PA ? side(A0, PA) : A0, B = PB ? side(B0, PB) : B0;
+  if (res.classic) { const CT = classicTeams(G, res.season); return watch(G, res, L, CT.college, CT.naval); }
+  return watch(G, res, L, T[res.a], T[res.b]);
+}
+function watch(G, res, L, A0, B0) {
+  const T = L.teams, PA = pl(A0, res.pa), PB = pl(B0, res.pb), A = PA ? side(A0, PA, res.fa || 0) : A0, B = PB ? side(B0, PB, res.fb || 0) : B0;
   const m = ((G.clock.minute % 1440) + 1440) % 1440, live = !!res.live && m >= res.at && m < res.end, skip = live ? Math.max(0, Math.floor((m - res.at) / RATE * 60)) : 0;
   const you = G.seed.you?.name, yourSide = [A0, B0].find((x) => (x.shares?.[you] || 0) >= 50) || null;
   const [CALL, COL] = booth(G), r = rng('tv:' + res.key + ':' + (live ? 'live' : 'rp')), pick = (a) => a[Math.floor(r() * a.length)];
@@ -249,10 +319,11 @@ export function watchMatch(G, res) {
   const pos = (t) => { const i = standings(G).findIndex((x) => x.id === t.id); return i + 1; };
   const ord = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
   document.getElementById('pongtv')?.remove();
+  G._tvHold = true; G.input?.releaseLock?.();
   const box = el('div', { id: 'pongtv', style: { position: 'fixed', inset: '0', background: 'rgba(5,6,8,.97)', zIndex: 60, display: 'flex', alignItems: 'stretch', justifyContent: 'center', gap: '14px', padding: '14px', color: '#f0e6d2', font: '14px var(--sans,system-ui)', flexWrap: 'wrap', overflow: 'auto' } });
   const col = el('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', flex: '1 1 560px', maxWidth: 'min(820px, calc((100vh - 270px) * 1.667))' } });
   const head = el('div', { style: { font: '600 18px var(--serif,Georgia,serif)', textAlign: 'center' } }, `${A0.name}  v  ${B0.name}`, el('div', { style: { font: '400 13px var(--sans,system-ui)', opacity: 0.85, marginTop: '3px' } }, `${PA?.name || ''} \u00b7 ${PB?.name || ''}`));
-  const sub = el('div', { style: { opacity: 0.75, fontSize: '12.5px' } }, `${live ? '\u25cf LIVE \u00b7 ' : res.live ? '' : 'Replay \u00b7 '}The League \u00b7 ${res.phase === 'season' ? 'round ' + (res.round + 1) : res.phase === 'semi' ? 'semi-final' : 'the final'} \u00b7 season ${res.season} \u00b7 day ${res.d}`);
+  const sub = el('div', { style: { opacity: 0.75, fontSize: '12.5px' } }, `${live ? '\u25cf LIVE \u00b7 ' : res.live ? '' : 'Replay \u00b7 '}${res.classic ? 'The Pong Classic' : 'The League'} \u00b7 ${res.classic ? 'Military College v Naval Academy' : res.phase === 'season' ? 'round ' + (res.round + 1) : res.phase === 'semi' ? 'semi-final' : 'the final'} \u00b7 season ${res.season} \u00b7 day ${res.d}`);
   const cv = el('canvas', { width: 800, height: 480, style: { width: '100%', borderRadius: '14px', border: '10px solid #2a241e', boxShadow: '0 0 60px rgba(120,180,255,.15)' } });
   // the numbers beside the picture: each player's season, tonight's aces and run, the rally
   const statBox = el('div', { style: { display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: '4px 14px', width: '100%', fontSize: '12px', background: 'rgba(255,255,255,.04)', borderRadius: '10px', padding: '8px 12px' } });
@@ -285,6 +356,14 @@ export function watchMatch(G, res) {
   const posts = [];
   const post = (who, t, mine) => { const row = el('div', { style: { padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,.04)' } }, who && !mine ? el('span', { style: { display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: S[sideOf(who)].col, border: '1px solid rgba(255,255,255,.5)', marginRight: '5px', verticalAlign: '1px' } }) : null, el('b', { style: { color: mine ? 'var(--gold,#e8c46a)' : '#e9e2d2', marginRight: '6px' } }, mine ? (you || 'You') : handle(who)), who && !mine ? el('span', { style: { opacity: 0.55, fontSize: '11px', marginRight: '6px' } }, who.p?.state || '') : null, t);
     list.append(row); posts.push({ who, t, mine }); while (list.children.length > 80) list.firstChild.remove(); list.scrollTop = list.scrollHeight; };
+  // the live scene, for commentary: your remarks go on the commentary plate and into the feed as scene commentary
+  const scene = G._pongLive = {
+    a: A0.name, b: B0.name, pa: PA?.name, pb: PB?.name, classic: !!res.classic, live,
+    score: () => [...(st?.sc || [0, 0])], rally: () => (st && st.wait <= 0 ? st.hits || 0 : 0), done: () => done, watchers: () => VW.slice(),
+    comment: (who, t, snap) => { const sc = st?.sc || [0, 0]; say({ name: who, role: 'commentary, watching with us' }, `“${t}”`, true); post(null, `${t}  · commentary at ${sc[0]}–${sc[1]}`, true); },
+    reply: (n, t) => post(n, t, false),
+    booth: (t) => say(COL, t),
+  };
   wcount.textContent = `${VW.length.toLocaleString('en-US')} here \u00b7 ${(Math.round((A0.fans + B0.fans) * (live ? 1 : 0.2)) || 0).toLocaleString('en-US')} watching`;
 
   const g = play(res.key, A, B), x = cv.getContext('2d'); let raf = 0, last = performance.now(), acc = 0, st = null, done = false;
@@ -298,6 +377,8 @@ export function watchMatch(G, res) {
   const rec = L.rec || {};
   // before the first ball
   if (live && skip) say(CALL, `And we join it in progress here: ${A0.name} ${st?.sc?.[0] ?? 0}, ${B0.name} ${st?.sc?.[1] ?? 0}. ${pick(['Plenty of time left.', 'Settle in.', 'You have not missed the best of it.'])}`, true);
+  else if (res.classic) { say(CALL, `Welcome to the Kings Bend Ground for the Pong Classic. The cadets of the Military College in olive and crimson, the midshipmen of the Naval Academy in navy and gold. ${PA.name} against ${PB.name}. First to eleven.`, true);
+    queue.push([COL, `${seriesLine(G)}. ${rivalryBeat(G, { college: A0, naval: B0 }, r)}.`]); }
   else { say(CALL, `Good evening, and welcome to ${A0.st}. The ${A0.name} against the ${B0.name}, ${A0.name} ${ord(pos(A0))} in the table, ${B0.name} ${ord(pos(B0))}. ${PA?.name} for the home side, ${PB?.name} for the visitors. First to eleven.`, true);
     queue.push([COL, (() => { const ra = rating(PA), rb = rating(PB), fav = ra >= rb ? PA : PB, dog = fav === PA ? PB : PA; return `${fn(fav)} comes in at ${recA(fav)}. ${Math.abs(ra - rb) < 4 ? 'There is nothing between these two on paper.' : `${fn(dog)} will want the rallies short; the longer it goes, the more it favours ${fn(fav)}.`}${yourSide ? ` The ${nick(yourSide)}\u2019s owners will be watching this one closely.` : ''}`; })()]); }
   // the Vox: a line from someone watching, in their own words for their own side
@@ -306,19 +387,14 @@ export function watchMatch(G, res) {
       : pick([`how did ${fn(o)} miss that`, `wake up ${nick(S[1 - k])}`, `ugh`, `${fn(o)} you\u2019re killing me`, `still time`, `lucky`, `that was a let, everyone saw it`]); };
   const chatter = () => { if (!VW.length) return; const n = VW[Math.floor(r() * VW.length)], k = sideOf(n), sc = st?.sc || [0, 0];
     post(n, pick([`watching from ${n.p?.state || 'home'}`, `${nick(S[k])} all the way`, `${sc[0]}\u2013${sc[1]}, still anybody\u2019s`, `${fn(P[k])} looks sharp tonight`, `my whole street has this on`, `can\u2019t believe it\u2019s a school night`, `who has the ${nick(S[1 - k])}? anyone?`, `${COL.name.split(' ')[1]} talks too much`, `the ${A0.st} crowd is loud tonight`])); };
-  // you speak: the room answers, if anyone feels like it
-  inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key !== 'Enter') return; const t = inp.value.trim(); if (!t) return; inp.value = ''; post(null, t, true);
-    try { G.minds?.post?.(null, t, 'human', { league: res.key }); } catch (er) { }
-    const low = t.toLowerCase(), k = low.includes(nick(A0).toLowerCase()) || low.includes(A0.st.toLowerCase()) || low.includes(fn(PA).toLowerCase()) ? 0 : low.includes(nick(B0).toLowerCase()) || low.includes(B0.st.toLowerCase()) || low.includes(fn(PB).toLowerCase()) ? 1 : -1;
-    const n1 = VW.length ? VW[Math.floor(Math.random() * VW.length)] : null; if (!n1) return;
-    const agree = k < 0 ? Math.random() < 0.5 : sideOf(n1) === k;
-    setTimeout(() => post(n1, k < 0 ? pick(['ha, true', 'say it louder', 'this', 'no chance', `${fn(P[sideOf(n1)])} has this`, 'who asked']) : agree ? pick([`exactly, ${nick(S[k])} all night`, 'finally someone said it', `${fn(P[k])} for the whole season`, 'yes!!']) : pick([`not a chance, ${nick(S[1 - k])} have this`, 'we\u2019ll see at eleven', `wait till ${fn(P[1 - k])} gets going`, 'bold'])), 1500 + Math.random() * 2500);
-    if (Math.random() < 0.4 && VW.length > 1) { const n2 = VW.find((q) => q !== n1); setTimeout(() => n2 && post(n2, pick(['lol', 'both of you calm down', 'every week with this', `${A0.st} v ${B0.st}, it\u2019s always like this`])), 4200 + Math.random() * 2500); }
+  // you speak: your remark is commentary on this moment of the match, and the people watching answer it as that
+  inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key !== 'Enter') return; const t = inp.value.trim(); if (!t) return; inp.value = '';
+    import('./commentary.js').then((m) => m.sceneComment(G, t, G.player, m.sceneNow(G) || null)).catch((er) => { console.warn('commentary', er); post(null, t, true); });
   });
   inp.addEventListener('keyup', (e) => e.stopPropagation());
 
   const drawStats = () => { const now = MS.now(), sc = st?.sc || [0, 0]; statBox.innerHTML = '';
-    const cell = (k) => el('div', { style: { textAlign: k ? 'right' : 'left' } }, el('div', { style: { fontWeight: 600 } }, el('span', { style: { display: 'inline-block', width: '10px', height: '10px', borderRadius: '2px', background: S[k].col, border: '1px solid rgba(255,255,255,.5)', margin: k ? '0 0 0 6px' : '0 6px 0 0', verticalAlign: '0', float: k ? 'right' : 'none' } }), P[k]?.name || S[k].name), el('div', { style: { opacity: 0.8 } }, `${recA(P[k])} this season \u00b7 ${nick(S[k])} ${ord(pos(S[k]))}`), el('div', { style: { opacity: 0.8 } }, `quick points ${now.aces[k]} \u00b7 best run ${now.best[k]}${now.run[k] >= 3 ? ` \u00b7 on a run of ${now.run[k]}` : ''}`));
+    const cell = (k) => el('div', { style: { textAlign: k ? 'right' : 'left' } }, el('div', { style: { fontWeight: 600 } }, el('span', { style: { display: 'inline-block', width: '10px', height: '10px', borderRadius: '2px', background: S[k].col, border: '1px solid rgba(255,255,255,.5)', margin: k ? '0 0 0 6px' : '0 6px 0 0', verticalAlign: '0', float: k ? 'right' : 'none' } }), P[k]?.name || S[k].name), el('div', { style: { opacity: 0.8 } }, `${recA(P[k])} this season \u00b7 ${nick(S[k])}${res.classic ? '' : ' ' + ord(pos(S[k]))}`), el('div', { style: { opacity: 0.8 } }, `quick points ${now.aces[k]} \u00b7 best run ${now.best[k]}${now.run[k] >= 3 ? ` \u00b7 on a run of ${now.run[k]}` : ''}`));
     statBox.append(cell(0), el('div', { style: { textAlign: 'center', alignSelf: 'center', opacity: 0.85 } }, el('div', { style: { font: '700 20px Georgia,serif' } }, `${sc[0]}\u2013${sc[1]}`), el('div', { style: { fontSize: '11px' } }, st && st.wait <= 0 ? `rally ${st.hits}` : 'between points')), cell(1)); };
   const draw = () => {
     x.fillStyle = '#0d1512'; x.fillRect(0, 0, 800, 480);
@@ -328,6 +404,7 @@ export function watchMatch(G, res) {
       x.fillStyle = B.col; x.fillRect((W - 3) * SX - 4, (st.p1 - PADH / 2 * B.reach) * SY, 10, PADH * B.reach * SY);
       if (st.wait <= 0) { x.fillStyle = '#f4efe2'; x.beginPath(); x.arc(st.bx * SX, st.by * SY, 7, 0, 7); x.fill(); }
       x.font = '700 54px Georgia,serif'; x.textAlign = 'center'; x.fillStyle = '#efe6d3'; x.fillText(st.sc[0], 330, 70); x.fillText(st.sc[1], 470, 70); x.fillStyle = A.col; x.fillRect(306, 82, 48, 5); x.fillStyle = B.col; x.fillRect(446, 82, 48, 5);
+      if (res.classic) [A0, B0].forEach((t, k) => drawUniform(x, k ? 752 : 48, 452, t.acad));
       if (st.wait <= 0 && st.hits >= 6) { x.font = '600 16px system-ui, sans-serif'; x.fillStyle = 'rgba(240,230,210,.7)'; x.fillText(`rally ${st.hits}`, 400, 462); }
     }
   };
@@ -370,7 +447,7 @@ export function watchMatch(G, res) {
     if (!done && now >= nextChat) { nextChat = now + (2600 + Math.random() * 4200) / Math.max(1, speed); if (Math.random() < 0.6) chatter(); if (Math.random() < 0.15) { VW = watchers(); wcount.textContent = `${VW.length} here \u00b7 ${(Math.round((A0.fans + B0.fans) * (live ? 1 : 0.2)) || 0).toLocaleString('en-US')} watching`; } }
     draw(); if (st && (performance.now() | 0) % 3 === 0) drawStats();
   };
-  const stop = () => { cancelAnimationFrame(raf); box.remove(); window.removeEventListener('keydown', esc, true); setTimeout(() => { G._noMenuOnUnlock = false; }, 300);
+  const stop = () => { cancelAnimationFrame(raf); box.remove(); G._tvHold = false; if (G._pongLive === scene) G._pongLive = null; window.removeEventListener('keydown', esc, true); setTimeout(() => { G._noMenuOnUnlock = false; }, 300);
     // the best of the night's posts go out to the Vox for everyone else
     try { const best = posts.filter((q) => q.who && q.t.length > 12).slice(-2); for (const q of best) G.minds?.post?.(G.career.person?.(q.who.p?.id) || null, q.t, 'human', { league: res.key }); } catch (er) { } };
   const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); stop(); } };
@@ -382,7 +459,7 @@ export function watchMatch(G, res) {
 export function leagueView(G, b, redraw) {
   const L = lg(G), s = G.career.s, T = L.teams, you = G.seed.you?.name;
   const head = (t) => el('div', { style: { margin: '14px 0 4px', font: '600 11px/1 var(--sans,system-ui)', letterSpacing: '.12em', textTransform: 'uppercase', opacity: 0.7 } }, t);
-  b.append(el('h3', null, 'The League'), el('p', { style: { opacity: 0.8, margin: '2px 0 8px' } }, `Season ${L.season}, ${L.phase === 'season' ? `round ${L.round + 1} of ${L.fixtures.length}` : L.phase === 'semi' ? 'the semi-finals' : 'the final'}. Every evening from six, one match after another. The League holds ${fmt(L.money)}.`));
+  b.append(el('h3', null, 'The League'), el('button', { class: 'btn small', style: { float: 'right' }, onclick: () => import('./betting.js').then((m) => m.bettingSheet(G, 'league')).catch((e) => console.warn('betting', e)) }, 'The book · bets'), el('p', { style: { opacity: 0.8, margin: '2px 0 8px' } }, `Season ${L.season}, ${L.phase === 'season' ? `round ${L.round + 1} of ${L.fixtures.length}` : L.phase === 'semi' ? 'the semi-finals' : 'the final'}. Every evening from six, one match after another. The League holds ${fmt(L.money)}.`));
   const prevD = L.results.find((x) => x.d < s.day)?.d;
   if (prevD != null) { b.append(head(prevD === s.day - 1 ? 'Last night' : `Day ${prevD}`)); for (const r of L.results.filter((x) => x.d === prevD)) { const A = T[r.a], B = T[r.b]; b.append(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,.06)' } }, el('span', null, `${A.name} ${r.sc[0]}\u2013${r.sc[1]} ${B.name}`, r.pa ? el('div', { style: { fontSize: '11.5px', opacity: 0.7 } }, `${r.pa} v ${r.pb}`) : null), el('button', { class: 'btn small', onclick: () => watchMatch(G, r) }, 'Replay'))); } }
   const tonight = L.phase === 'season' ? L.fixtures[L.round] || [] : L.phase === 'semi' ? L.semi : [L.final];
@@ -393,9 +470,13 @@ export function leagueView(G, b, redraw) {
         lv ? el('button', { class: 'btn small primary', onclick: () => watchMatch(G, { ...x, d: N.d, season: N.season, phase: N.phase, round: N.round, live: true }) }, 'Watch live') : fin ? el('button', { class: 'btn small', onclick: () => watchMatch(G, x.out) }, 'Replay') : null); };
     if (N) { b.append(head(N.m.some((x) => isLive(x, m)) ? '\u25cf Tonight: live now' : 'Tonight')); for (const x of N.m) b.append(row(x)); }
     else b.append(head('Tonight, from six'), el('div', { style: { fontSize: '13px', opacity: 0.85 } }, tonight.map(([a2, b2]) => `${T[a2].name} v ${T[b2].name}`).join(' \u00b7 '))); }
-  b.append(head('The table'));
+  if (L.phase !== 'season') { b.append(head('The playoff bracket'));
+    const pair = ([x, y], tag) => el('div', { style: { padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,.06)', fontSize: '12.5px' } }, `${tag}: ${T[x].name} v ${T[y].name}`);
+    (L.semi || []).forEach((p, i) => { const r = L.results.find((q) => q.season === L.season && q.phase === 'semi' && q.a === p[0] && q.b === p[1]); b.append(pair(p, 'Semi-final ' + (i + 1) + (r ? ` (${r.sc.join('\u2013')})` : ''))); });
+    b.append(L.phase === 'final' ? pair(L.final, 'Championship final') : el('div', { style: { padding: '3px 0', fontSize: '12.5px', opacity: 0.7 } }, 'Championship final: the two semi-final winners')); }
+  b.append(head('The table \u00b7 W, L, points for, against, streak, form'));
   const tb = el('div', { style: { fontSize: '12.5px' } });
-  standings(G).forEach((t, i) => tb.append(el('div', { style: { display: 'grid', gridTemplateColumns: '22px 1fr 34px 34px 44px', gap: '4px', padding: '2px 0', borderBottom: '1px solid rgba(255,255,255,.05)', fontWeight: t.shares?.[you] ? '700' : '' } }, el('span', null, String(i + 1)), el('span', null, el('span', { style: { display: 'inline-block', width: '8px', height: '8px', borderRadius: '2px', background: t.col, marginRight: '6px' } }), t.name), el('span', null, `${t.w}`), el('span', null, `${t.l}`), el('span', null, `${t.pf - t.pa >= 0 ? '+' : ''}${t.pf - t.pa}`))));
+  standings(G).forEach((t, i) => tb.append(el('div', { style: { display: 'grid', gridTemplateColumns: '22px 1fr 28px 28px 36px 36px 34px 50px', gap: '4px', padding: '2px 0', borderBottom: '1px solid rgba(255,255,255,.05)', fontWeight: t.shares?.[you] ? '700' : '' } }, el('span', null, String(i + 1)), el('span', null, el('span', { style: { display: 'inline-block', width: '8px', height: '8px', borderRadius: '2px', background: t.col, marginRight: '6px' } }), t.name), el('span', null, `${t.w}`), el('span', null, `${t.l}`), el('span', null, `${t.pf}`), el('span', null, `${t.pa}`), el('span', null, streakOf(t)), el('span', { style: { opacity: 0.75, letterSpacing: '1px' } }, (t.form || []).join('')))));
   b.append(tb);
   // the players: everyone's numbers this far, sortable by what you care about
   { const all = T.flatMap((t) => roster(G, t).map((p) => ({ p, t }))).filter((x) => x.p.st?.mp);
@@ -448,16 +529,38 @@ export function leagueView(G, b, redraw) {
         mine ? el('button', { class: 'btn small', onclick: () => { s.cash = (s.cash || 0) + Math.round(price * 0.97); t.shares[you] = mine - 10; if (!t.shares[you]) delete t.shares[you]; const buyer = t.owner || 'the supporters\u2019 trust'; t.shares[buyer] = (t.shares[buyer] || 0) + 10; G.career.log(`You sold a tenth of the ${t.name} for ${fmt(price * 0.97)}.`, 'money'); redraw?.(); } }, 'Sell 10%') : null)));
   }
   if (L.champ.length) b.append(head('Champions'), el('div', { style: { fontSize: '13px' } }, L.champ.map((c) => `Season ${c.season}: ${T[c.id].name}`).join(' \u00b7 ')));
+  if (L.awards?.length) { b.append(head('Season honours')); for (const a of L.awards.slice(0, 4)) b.append(el('div', { style: { fontSize: '12.5px', padding: '2px 0' } }, `Season ${a.season}: ${a.champion}${a.mvp ? ` \u00b7 player of the season ${a.mvp}` : ''}${a.scorer ? ` \u00b7 top scorer ${a.scorer}` : ''}`)); }
+  for (const t of T.filter((t) => control(G, t))) { b.append(head(`Your lineup: ${t.name}`));
+    const row = el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } });
+    for (const p of [...roster(G, t), null]) row.append(el('button', { class: 'btn small' + ((p?.name || undefined) === t.lineup ? ' primary' : ''), onclick: () => { if (p) t.lineup = p.name; else delete t.lineup; redraw?.(); } }, p ? `Start ${p.name}${p.form?.length ? ' ' + p.form.join('') : ''}` : 'Take turns'));
+    b.append(row); }
+  classicBlock(G, L, b, head, redraw);
 }
 
+const streakOf = (t) => { const f = t.form || []; if (!f.length) return '\u2014'; let n = 0; while (n < f.length && f[f.length - 1 - n] === f.at(-1)) n++; return f.at(-1) + n; };
+// the two academies and their Classic, on the League page
+function classicBlock(G, L, b, head, redraw) {
+  const N = navalOf(G), s = G.career.s, line = (t) => el('div', { style: { fontSize: '12.5px', padding: '2px 0' } }, t);
+  b.append(head('The Pong Classic \u00b7 the Military College v the Naval Academy'), line(seriesLine(G) + '.'));
+  const C = L.classic;
+  if (C && C.d === s.day && !C.done) b.append(line(`Today at the Kings Bend Ground, ${fmtM(C.at)}: ${C.pa} v ${C.pb}`), el('button', { class: 'btn small', onclick: () => watchMatch(G, { ...C, live: true }) }, 'Watch'));
+  else if (C?.done) b.append(line(`Day ${C.d}: ${C.pa} v ${C.pb}, ${C.out.sc.join('\u2013')}`), el('button', { class: 'btn small', onclick: () => watchMatch(G, C.out) }, 'Replay'));
+  b.append(line('Played at mid-season, and again the afternoon before the League final.'));
+  for (const k of ['college', 'naval']) b.append(line(`${UNIFORMS[k].name}: ${UNIFORMS[k].dress}.`));
+  b.append(line(`The Naval Academy: ${N.superintendent.rank} ${N.superintendent.name}, superintendent \u00b7 ${N.roll} midshipmen${N.scholar && !N.scholar.done ? ` \u00b7 your midshipman, ${N.scholar.name}` : ''}`));
+  if (!N.scholar || N.scholar.done) b.append(el('button', { class: 'btn small', disabled: (s.cash || 0) < BURSARY ? true : null, onclick: () => { G.ui?.toast?.(endowMidshipman(G)); redraw?.(); } }, `Endow a midshipman\u2019s bursary \u00b7 ${fmt(BURSARY)}`));
+}
 // for the Kings Bend Ground: tonight's match with the Kings in it, its two sides as they play it, and the pace of
 // the clock (null on a night the Kings do not play). The last one finished today, for the board after full time.
 export function groundMatch(G) {
   const s = G.career.s, L = s.league, N = L?.tonight?.d === s.day ? L.tonight : null, T = L?.teams || [];
+  const C = L?.classic;
+  if (C && C.d === s.day && !C.done) { const CT = classicTeams(G, C.season), A0 = CT.college, B0 = CT.naval, PA = pl(A0, C.pa), PB = pl(B0, C.pb);
+    return { N: { d: C.d, season: C.season, phase: 'classic' }, M: C, A0, B0, PA, PB, A: side(A0, PA), B: side(B0, PB), rate: RATE, kings: 0, rank: 1, teams: 2, classic: true }; }
   const M = N?.m?.find((x) => [T[x.a]?.st, T[x.b]?.st].includes('Nieuw Oranje'));
   if (!M || !M.at) return null;
   const A0 = T[M.a], B0 = T[M.b], PA = pl(A0, M.pa), PB = pl(B0, M.pb);
-  return { N, M, A0, B0, PA, PB, A: PA ? side(A0, PA) : A0, B: PB ? side(B0, PB) : B0, rate: RATE, kings: A0.st === 'Nieuw Oranje' ? 0 : 1, rank: standings(G).findIndex((x) => x.st === 'Nieuw Oranje') + 1, teams: T.length };
+  return { N, M, A0, B0, PA, PB, A: PA ? side(A0, PA, M.fa || 0) : A0, B: PB ? side(B0, PB, M.fb || 0) : B0, rate: RATE, kings: A0.st === 'Nieuw Oranje' ? 0 : 1, rank: standings(G).findIndex((x) => x.st === 'Nieuw Oranje') + 1, teams: T.length };
 }
 export function startLeague(G) {
   import('./ground.js').then((m) => m.startGround(G)).catch((e) => console.warn('ground', e));
@@ -466,6 +569,7 @@ export function startLeague(G) {
   (G.tickers ||= []).push(() => {
     const s = G.career.s, m = ((G.clock.minute % 1440) + 1440) % 1440;
     const L = s.league;
+    if (L) try { classicTick(G, L, m); } catch (err) { console.warn('classic', err); }
     if (m >= DAY0 && lastDay !== s.day && s.leagueDay !== s.day) { lastDay = s.day; s.leagueDay = s.day; try { kickoff(G); } catch (e) { console.warn('league', e); } }
     const N = L?.tonight;
     // tell the town what is on: off-duty people may choose to watch it
@@ -491,6 +595,9 @@ export async function tvScene(G) {
   const N = L.tonight?.d === G.career.s.day ? L.tonight : null;
   const now = N ? N.m.filter((x) => isLive(x, m)) : [], soon = N ? N.m.filter((x) => !x.done && m < x.at).slice(0, 3) : [];
   const ch = now.map((x) => ({ t: `${T[x.a].name} v ${T[x.b].name}`, sub: `\u25cf LIVE \u00b7 ${x.pa} v ${x.pb}`, r: { ...x, d: N.d, season: N.season, phase: N.phase, round: N.round, live: true } }));
+  const CL = L.classic?.d === G.career.s.day ? L.classic : null;
+  if (CL && !CL.done && isLive(CL, m)) ch.unshift({ t: 'The Pong Classic: Cadets v Midshipmen', sub: `\u25cf LIVE \u00b7 ${CL.pa} v ${CL.pb}`, r: { ...CL, live: true } });
+  else if (L.classic?.done && G.career.s.day - L.classic.d <= 2) ch.unshift({ t: 'Replay the Pong Classic', sub: `${L.classic.pa} v ${L.classic.pb}`, r: L.classic.out });
   const done = L.results.filter((x) => x.d === L.results[0]?.d);
   const choices = [...ch.slice(0, 6), ...(done.length ? [{ t: 'Replays of finished matches', sub: done.length + ' this round' }] : []), { t: 'The League on the phone', sub: 'The table and tonight\u2019s times' }, { t: 'Turn it off' }];
   const line = now.length ? `Live now: ${now.length === 1 ? 'one match' : now.length + ' matches'}. Pick one and you join it as it stands.`

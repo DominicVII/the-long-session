@@ -47,7 +47,7 @@ export class UI {
       if (typeof r === 'number' || r == null) return r;
       // no time limit: the answer streams in as it comes, and you can stop waiting whenever you like
       const stopP = this.sayRaw({ name: o.name, role: o.role, rel: o.rel, you: `You: ${r.text}`, line: '\u2026', choices: [{ t: 'Stop waiting' }] }).then(() => { try { this.stopTalk?.(); } catch (e) { /* */ } return null; });
-      const reply = await Promise.race([this.freeTalk(o, r.text).catch(() => null), stopP]);
+      const reply = await Promise.race([this.freeTalk(cur, r.text).catch(() => null), stopP]);
       cur = { ...o, you: `You: ${r.text}`, line: reply || '(You let it go.)' };
       try { this.onLine?.(cur); } catch (e) { /* */ }
     }
@@ -118,7 +118,7 @@ export class UI {
     bus.emit('ui-pick');
     res?.(i);
   }
-  endTalk() { clearInterval(this._tw); this.dEl.classList.add('hide'); clear(this.dEl); this.choices = null; this.close('dialog'); }
+  endTalk() { if (this._rec) { try { this._rec.onend = null; this._rec.stop(); } catch (e) { } this._rec = null; } this._listen = null; clearInterval(this._tw); this.dEl.classList.add('hide'); clear(this.dEl); this.choices = null; this.close('dialog'); }
 
   // a paper (or dark) sheet: build(doc, done) fills it; resolves with what done() was given
   sheet(build, { dark = false, closable = true } = {}) {
