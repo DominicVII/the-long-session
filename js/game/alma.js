@@ -141,6 +141,16 @@ export function almaView(G, b, redraw, opt = {}) {
     b.append(el('div', { class: 'item' }, el('div', { class: 'h' }, `Schooled ${at(me)}`), S.note ? el('div', { style: { fontSize: '13px', opacity: 0.85, marginTop: '2px' } }, S.k === 'common' || S.k === 'provincial' ? S.note : `${S.t.replace(/^./, (c) => c.toUpperCase())}, ${S.where}. ${S.note}`) : null,
       el('div', { style: { fontSize: '12.5px', marginTop: '6px', opacity: 0.8 } }, A.n ? `Of the same school in the House: ${A.list.map((x) => `${x.name} (${x.party}, ${x.state})`).join(', ')}${A.n > A.list.length ? `, and ${A.n - A.list.length} more` : ''}.` : 'Nobody else in the House came up through it.'),
       el('div', { style: { fontSize: '12px', marginTop: '6px', opacity: 0.6 } }, 'Printed in the Directory of the Congress. It stays as it is.')));
+    // a service school: its ribbons, as the cadets and midshipmen wear them, so the racks on the square can be read
+    if (me.k === 'college' || me.k === 'naval') {
+      const leg = el('div', { class: 'item' }); b.append(leg);
+      import('./ribbons.js').then((RB) => {
+        const svc = me.k === 'naval' ? 'navy' : 'army';
+        leg.append(el('div', { class: 'h' }, me.k === 'naval' ? 'The Academy\u2019s ribbons' : 'The College\u2019s ribbons'),
+          el('div', { style: { fontSize: '12.5px', opacity: 0.8, margin: '2px 0 4px' } }, me.k === 'naval' ? 'Worn over the left breast in rows of three, the most senior at the top. A midshipman earns them at sea and at the examinations; an officer\u2019s lace is on the cuff.' : 'Worn over the left breast in rows of three, the most senior at the top. A cadet has the College ribbon from the day they are sworn in, and one more for each course as they pass its examination; passes are read out on the Friday.'));
+        for (const k of RB.legend(svc).filter((k) => RB.RIBBONS[k].svc === svc)) leg.append(el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', padding: '3px 0' } }, RB.bar(k, 11), el('span', { style: { fontSize: '12.5px' } }, el('b', null, RB.RIBBONS[k].t), ' \u00b7 ', RB.RIBBONS[k].why)));
+      }).catch(() => leg.remove());
+    }
     return;
   }
   const box = el('div', { class: 'item' }, el('div', { class: 'h' }, 'Where were you schooled?'),
