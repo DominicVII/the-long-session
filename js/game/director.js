@@ -360,11 +360,14 @@ export class Director {
   async dayEnd(why) {
     if (this.ending) return; this.ending = true;
     const G = this.G, C = G.career, s = C.s, ui = G.ui;
+    const day0 = s.day; let slept = false;
+    const safe = (what, f) => { try { return f(); } catch (e) { console.warn('dayEnd', what, e); G.errors?.push(`dayEnd ${what}: ${e?.message || e}`); } };
     try {
-      if (!s.whip.result && !this.rolling && voteToday(s)) { const res = C.house.roll(); s.whip.result = { aye: res.aye, no: res.no, passed: res.passed, senate: res.senate, at: this.min(), sDone: 1 }; C.log(`The House ${res.passed ? 'passed' : 'rejected'} the ${s.bill.title}, ${res.aye} to ${res.no}, while you slept.`, 'vote'); if (res.passed) C.done('vote'); C.keep('bill', res.passed); }
-      for (const e of s.events) if (e.state === 'pending' || e.state === 'active') this.missed(e);
-      C.settle();
-      if (G.car?.driving) G.car.exit(true);
+      safe('vote', () => { if (!s.whip.result && !this.rolling && voteToday(s)) { const res = C.house.roll(); s.whip.result = { aye: res.aye, no: res.no, passed: res.passed, senate: res.senate, at: this.min(), sDone: 1 }; C.log(`The House ${res.passed ? 'passed' : 'rejected'} the ${s.bill.title}, ${res.aye} to ${res.no}, while you slept.`, 'vote'); if (res.passed) C.done('vote'); C.keep('bill', res.passed); } });
+      safe('missed', () => { for (const e of s.events) if (e.state === 'pending' || e.state === 'active') this.missed(e); });
+      safe('settle', () => C.settle());
+      safe('car', () => { if (G.car?.driving) { if (G.car.exit) G.car.exit(true); else G.exitCar?.(true); } });
+      safe('tv', () => { G._tvHold = false; });
       await ui.fade(true, 800);
       G.clock.paused = true;
       const d0 = s.dayStart || { approval: s.approval, mood: s.mood, cash: s.cash, standing: s.standing };
@@ -385,7 +388,8 @@ export class Director {
         doc.append(acts(btn(`Sleep · day ${s.day + 1}`, () => done(), 'primary')));
       }, { closable: false });
       if (s.election && s.day >= s.election.day) await CA.electionNight(G);
-      C.newDay();
+      try { C.newDay(); } catch (e) { console.warn('dayEnd newDay', e); G.errors?.push(`dayEnd newDay: ${e?.message || e}`); if (s.day === day0) s.day = day0 + 1; s.minute = 8 * 60 + 5; }
+      slept = true;
       s.dayStart = { approval: s.approval, mood: s.mood, cash: s.cash, standing: s.standing };
       G.clock.day = s.day; G.clock.minute = s.minute; this.last = s.minute; G.clock.paused = false;
       const wx = weatherOn(G, s.day);
@@ -403,6 +407,22 @@ export class Director {
       await ui.fade(false, 1000);
       { const dd = dateOf(s.day, G.seed.clock.year0 || 1812); ui.toast(`Day ${s.day} · ${dd.full}${dd.holiday?.k === 'taylor' ? '. The flags are up for the First Consul.' : ''}`, 'gold', 6000); }
       bus.emit('notify', { from: 'Pieter Kuiper', text: `Good morning, sir. Today: the ${s.bill.title} at five${s.events.map(e => `, ${lc1(e.t.replace(/^Travel: /, 'a trip: '))} at ${fmtTime(e.hour * 60)}`).join('')}. The car is at the residence when you want it.` });
-    } finally { this.ending = false; }
+    } catch (e) {
+      console.warn('dayEnd', e); G.errors?.push(`dayEnd: ${e?.stack || e}`);
+    } finally {
+      // whatever went wrong, the night ends: morning on the clock, time running, you on your feet, no shot or television held, the screen lit
+      try {
+        if (!slept && s.day === day0) { try { C.newDay(); } catch (e2) { console.warn('dayEnd newDay', e2); if (s.day === day0) s.day = day0 + 1; } }
+        if (!Number.isFinite(s.minute) || s.minute >= 22 * 60 || s.minute < 0) s.minute = 8 * 60 + 5;
+        G.clock.day = s.day; G.clock.minute = s.minute; this.last = s.minute;
+      } catch (e3) { console.warn('dayEnd recover', e3); G.clock.minute = 8 * 60 + 5; }
+      G.clock.paused = false;
+      try { const P = G.player; if (P && P.state !== 'walk') { if ((P.state === 'seat' || P.state === 'kneel') && P.stand) P.stand(); P.state = 'walk'; } } catch (e4) { if (G.player) G.player.state = 'walk'; }
+      try { if (G.camRig?.mode === 'shot') G.camRig.clearShot(0.01); } catch (e5) { /* no shot to clear */ }
+      G._tvHold = false;
+      try { ui.closeAll?.(); } catch (e6) { /* nothing open */ }
+      try { await ui.fade(false, 600); } catch (e7) { /* the fade layer is gone */ }
+      this.ending = false;
+    }
   }
 }
