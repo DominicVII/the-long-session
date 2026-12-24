@@ -5,7 +5,9 @@
 //  - Each town keeps its own opinion of you. Shopkeepers charge by it; strangers greet you by it.
 //  - What you do travels: the town where it happened knows at once, the rest hear of it a day or more later,
 //    by how far off they are, and they say so.
+import * as THREE from 'three';
 import { bus, clamp, rng, sleep } from '../util.js';
+import { buildCharacter, randomLook } from '../actors/rig.js';
 
 const FIRST_M = ['Bram', 'Cornelis', 'Dirk', 'Elias', 'Frans', 'Gerrit', 'Hal', 'Isaak', 'Jan', 'Klaas', 'Lou', 'Maarten', 'Ned', 'Otto', 'Piet', 'Rufus', 'Silas', 'Teun', 'Walt', 'Abe'];
 const FIRST_F = ['Anke', 'Betje', 'Cora', 'Dora', 'Elsje', 'Fenna', 'Grietje', 'Hattie', 'Ida', 'Jo', 'Klara', 'Lena', 'Mae', 'Nell', 'Ola', 'Pearl', 'Roos', 'Sanne', 'Tilly', 'Willa'];
@@ -168,7 +170,81 @@ function spawn(G, town) {
     return;
   }
 }
+
+// ------------------------------------------------------------------ Uniformed Republic Police Officers on the beat
+function startPolicePatrols(G) {
+  if (!G?.scene || G._policeBeatStarted || typeof document === 'undefined') return;
+  G._policeBeatStarted = true;
+  const grp = new THREE.Group(); grp.name = 'republic-police-patrols'; G.scene.add(grp);
+  const badgeMat = new THREE.MeshStandardMaterial({ color: 0xe6c14a, roughness: 0.25, metalness: 0.85 });
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.5 });
+  const beats = [
+    { name: 'Ofc. H. Van Pelt',   x0: 0,   z0: -18, x1: 0,   z1: 28,  speed: 1.35, fem: false }, // Main Street North-South
+    { name: 'Ofc. M. De Vries',   x0: -26, z0: 6,   x1: 28,  z1: 6,   speed: 1.25, fem: true  }, // Capitol Plaza Crosswalk
+    { name: 'Sgt. R. Schuyler',   x0: -16, z0: -32, x1: 18,  z1: -32, speed: 1.15, fem: false }, // Capitol Steps Beat
+    { name: 'Ofc. C. Kip',        x0: 54,  z0: -14, x1: 54,  z1: 32,  speed: 1.30, fem: false }, // Commercial Row
+    { name: 'Ofc. E. Hasbrouck',  x0: -52, z0: -20, x1: -52, z1: 26,  speed: 1.28, fem: true  }, // West Avenue / Waterfront
+    { name: 'Ofc. T. Bogardus',   x0: 604, z0: 14,  x1: 604, z1: 48,  speed: 1.32, fem: false }, // Kings Bend Stadium Gate
+    { name: 'Ofc. W. Ten Broeck', x0: 668, z0: 12,  x1: 668, z1: 48,  speed: 1.22, fem: false }, // Stadium East Plaza
+    { name: 'Sgt. L. Wynkoop',    x0: -14, z0: 46,  x1: 32,  z1: 46,  speed: 1.18, fem: true  }, // South Promenade
+  ];
+  const officers = beats.map((bt, idx) => {
+    const look = randomLook('police:' + bt.name + ':' + idx, { fem: bt.fem });
+    look[1] = 0x132038; // crisp dark navy police tunic
+    look[2] = 0x1b3054; // police shirt
+    look[11] = 1;
+    look[20] = 0x0f182a; // dark navy patrol trousers
+    look[22] = 1;        // peaked police cap
+    look[24] = 0x132038; // navy cap crown
+    look[23] = 0xd4af37; // gold cap band
+    look[29] = 0;
+    const rig = buildCharacter(look, { detail: 0 });
+    if (rig.bones?.chest) {
+      const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.008, 6), badgeMat);
+      badge.rotation.x = Math.PI / 2; badge.position.set(0.068, 0.08, 0.145);
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.038, 0.22), beltMat);
+      belt.position.set(0, -0.18, 0);
+      rig.bones.chest.add(badge, belt);
+    }
+    rig.mesh.position.set(bt.x0, 0.02, bt.z0);
+    grp.add(rig.mesh);
+    return { bt, rig, phase: idx * 1.15 };
+  });
+  let lastT = performance.now() / 1000;
+  const tick = () => {
+    const now = performance.now() / 1000;
+    const dt = Math.min(0.1, now - lastT); lastT = now;
+    const inDistrict = !G.room?.key || G.room.key === 'district';
+    grp.visible = inDistrict;
+    if (inDistrict) {
+      for (const o of officers) {
+        const { bt, rig } = o;
+        const len = Math.max(1, Math.hypot(bt.x1 - bt.x0, bt.z1 - bt.z0));
+        const cyc = ((now * bt.speed / len) + o.phase) % 2;
+        const u = cyc <= 1 ? cyc : 2 - cyc;
+        const dir = cyc <= 1 ? 1 : -1;
+        const x = bt.x0 + (bt.x1 - bt.x0) * u;
+        const z = bt.z0 + (bt.z1 - bt.z0) * u;
+        const y = typeof G.city?.surf === 'function' ? G.city.surf(x, z) : 0.02;
+        rig.mesh.position.set(x, y, z);
+        rig.mesh.rotation.y = Math.atan2((bt.x1 - bt.x0) * dir, (bt.z1 - bt.z0) * dir);
+        const a = Math.sin(now * 5.8 + o.phase) * 0.42;
+        const b = rig.bones || {};
+        if (b.thighL) b.thighL.rotation.x = a;
+        if (b.thighR) b.thighR.rotation.x = -a;
+        if (b.shinL) b.shinL.rotation.x = Math.max(0, -a * 0.6);
+        if (b.shinR) b.shinR.rotation.x = Math.max(0, a * 0.6);
+        if (b.upperArmL) b.upperArmL.rotation.x = -a * 0.55;
+        if (b.upperArmR) b.upperArmR.rotation.x = a * 0.55;
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(tick);
+}
+
 export function startStreetLife(G) {
+  try { startPolicePatrols(G); } catch (e) { console.warn('police patrols', e); }
   let last = 0, nextGap = 35 + Math.floor(Math.random() * 55);
   setInterval(() => {
     try {

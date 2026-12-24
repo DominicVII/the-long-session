@@ -1399,8 +1399,17 @@ export function buildCharacter(lookArr, opts = {}) {
     vx.fillStyle = '#c85a14'; vx.fillRect(0, 0, 256, 96);
     vx.fillStyle = '#d4af37'; vx.fillRect(0, 0, 256, 12); vx.fillRect(0, 84, 256, 12);
     vx.fillRect(0, 0, 14, 96); vx.fillRect(242, 0, 14, 96);
-    vx.fillStyle = '#fff9e6'; vx.textAlign = 'center'; vx.textBaseline = 'middle';
-    vx.font = '900 58px Georgia, serif'; vx.fillText('VII', 128, 50);
+    // Draw crisp geometric Roman V I I with wide V-angle (V as in Victor, never looks like a 7)
+    vx.strokeStyle = '#fff9e6'; vx.lineWidth = 11; vx.lineCap = 'square'; vx.lineJoin = 'miter';
+    // Wide, unmistakable letter V
+    vx.beginPath(); vx.moveTo(64, 24); vx.lineTo(94, 74); vx.lineTo(124, 24); vx.stroke();
+    // Crisp Roman I + I with top/bottom serif bars
+    for (const ix of [154, 186]) {
+      vx.beginPath(); vx.moveTo(ix, 24); vx.lineTo(ix, 74); vx.stroke();
+      vx.lineWidth = 7;
+      vx.beginPath(); vx.moveTo(ix - 10, 24); vx.lineTo(ix + 10, 24); vx.moveTo(ix - 10, 74); vx.lineTo(ix + 10, 74); vx.stroke();
+      vx.lineWidth = 11;
+    }
     const vt = new THREE.CanvasTexture(vc); vt.colorSpace = THREE.SRGBColorSpace;
     const vm = new THREE.MeshStandardMaterial({ map: vt, roughness: 0.35, metalness: 0.25, polygonOffset: true, polygonOffsetFactor: -4 });
     const vRib = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.022, 0.005), vm);

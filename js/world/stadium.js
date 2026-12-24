@@ -129,7 +129,7 @@ export function buildStadium(G) {
   const S = G.city?.stadium; if (!S || G._stadiumBuilt || typeof document === 'undefined') return null;
   G._stadiumBuilt = true;
   const T = textures(), grp = new THREE.Group(); grp.name = 'grand-stadium'; G.scene.add(grp);
-  const { x0, x1, z0, z1, cx, cz } = S, W = x1 - x0, D = z1 - z0, hw = W / 2, hd = D / 2, mx0 = (x0 + x1) / 2, gm = (z0 + z1) / 2;
+  const EXP = 14, x0 = S.x0 - EXP, x1 = S.x1 + EXP, z0 = S.z0 - EXP, z1 = S.z1 + EXP, cx = S.cx, cz = S.cz, W = x1 - x0, D = z1 - z0, hw = W / 2, hd = D / 2, mx0 = (x0 + x1) / 2, gm = (z0 + z1) / 2;
   const stone = new THREE.MeshStandardMaterial({ map: T.stone, color: 0xf3ecdd, roughness: 0.85 });
   const stoneDark = new THREE.MeshStandardMaterial({ map: T.stone, color: 0xb9ad97, roughness: 0.9 });
   const concrete = new THREE.MeshStandardMaterial({ color: 0xa9a49a, roughness: 0.92 });
@@ -293,7 +293,7 @@ export function buildStadium(G) {
   const RIM = UP0 + ROWS * RISE;
 
   // ---------------- the canopy
-  const CAN0 = RIM + 3.4, CAN1 = CAN0 + 2.4, OCIN = Math.min(hw, hd) - 3.2;
+  const CAN0 = RIM + 3.8, CAN1 = CAN0 + 2.6, OCIN = Math.min(hw, hd) - 5.2;
   {
     const rO = ring(0.8), rJ = ring(OCIN);
     add(annulus(rJ, rO, CAN0, CAN1), new THREE.MeshStandardMaterial({ map: T.membrane, roughness: 0.7, side: THREE.DoubleSide }), true);
