@@ -212,7 +212,8 @@ export function buildCity(B, M, seed = null) {
   // driveway from the plaza to the ring
   road(132, -6, RX1 - RW, 6); walk(132, -10, RX1 - RW, -6); walk(132, 6, RX1 - RW, 10);
   // avenue east to Esopus
-  road(RX1, -6, 1240, 6); line(RX1, -0.05, CANAL.x0, 0.05, 'gold'); line(CANAL.x1, -0.05, 1240, 0.05, 'gold');
+  // the avenue east: Main Street stops at the wharf and picks up again on the east bank; King's Bridge carries it over the Esopus
+  road(RX1, -6, 1086, 6); road(1112, -6, 1240, 6); line(RX1, -0.05, CANAL.x0, 0.05, 'gold'); line(CANAL.x1, -0.05, 1086, 0.05, 'gold'); line(1112, -0.05, 1240, 0.05, 'gold');
   walk(RX1, -10, CANAL.x0, -6); walk(RX1, 6, CANAL.x0, 10); walk(CANAL.x1, -10, 330, -6); walk(CANAL.x1, 6, 330, 10);
   // traffic loop (clockwise, keep right) and the avenue
   const ringPath = [[RX0 + 3, RZ1 - 3], [RX0 + 3, RZ0 + 3], [RX1 - 3, RZ0 + 3], [RX1 - 3, RZ1 - 3]];
@@ -438,6 +439,7 @@ export function buildCity(B, M, seed = null) {
       facade(x0, x1, side, h, front, awnI++, true, 'z', { open: true });
       const sgn = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(8, x1 - x0 - 0.8), 1.0), new THREE.MeshStandardMaterial({ map: signTexture([name, sub || ''].filter(Boolean), { w: 1024, h: 150, size: 64, bg: '#2a2016', fg: '#f0dfb5' }), roughness: 0.6 }));
       sgn.position.set((x0 + x1) / 2, 3.8, front + (side < 0 ? 0.22 : -0.22)); if (side > 0) sgn.rotation.y = Math.PI; B.extra.push(sgn);
+      (B.shopfronts ||= []).push({ name, town: 'Esopus', x: (x0 + x1) / 2, y: 3.8, z: front + (side < 0 ? 0.22 : -0.22), ry: side > 0 ? Math.PI : 0, w: Math.min(8, x1 - x0 - 0.8), h: 1.0, mesh: sgn, sub });
     };
     // ---- inside every shop: a ground floor you can walk into, lined and lit, furnished for its trade; the storeys
     // above stay solid. u runs along the street, w is depth from the front wall inward
@@ -555,6 +557,7 @@ export function buildCity(B, M, seed = null) {
       if (key !== 'parish') facade(x0, x1, side, h, front, awnI++, true, 'z', { open: true }); else for (let x = x0 + 2; x < x1 - 1.5; x += 3.2) if (Math.abs(x - (x0 + x1) / 2) > 1.8) B.box(x - 0.8, 1.0, front + side * -0.04, x + 0.8, 3.0, front + side * 0.04, 'window', { collide: false, cast: false });
       const sgn = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(10, x1 - x0 - 1), 1.2), new THREE.MeshStandardMaterial({ map: signTexture([name, sub || ''].filter(Boolean), { w: 1024, h: 150, size: 64, bg: '#2a2016', fg: '#f0dfb5' }), roughness: 0.6 }));
       sgn.position.set((x0 + x1) / 2, 3.8, front + side * -0.24); if (side < 0) sgn.rotation.y = 0; else sgn.rotation.y = Math.PI; B.extra.push(sgn);
+      (B.shopfronts ||= []).push({ name, town: 'Esopus', key, x: (x0 + x1) / 2, y: 3.8, z: front + side * -0.24, ry: side < 0 ? 0 : Math.PI, w: Math.min(10, x1 - x0 - 1), h: 1.2, mesh: sgn, sub });
       const door = { x: (x0 + x1) / 2, z: front + side * -0.8 };
       out.blocks.push({ key, name, x: door.x, z: door.z });
       B.spot({ kind: 'block', key, x: door.x, y: 1.1, z: front + side * -0.6, r: 2.4, room: 'district', label: name });
@@ -564,7 +567,7 @@ export function buildCity(B, M, seed = null) {
     // steeple
     B.box(906, 9, -34, 914, 17, -26, 'ashlar'); { const g = new THREE.ConeGeometry(5.6, 12, 4); g.rotateY(Math.PI / 4); g.translate(910, 23, -30); B.addGeo(g, 'roofSlate'); }
     shop(928, 950, -1, 8, 'brick', 'Kings Bend Union Hall', 'Local 7', 'union');
-    shop(956, 972, -1, 7, 'plasterRed', (seed?.you?.name ? lastName(seed.you.name).toUpperCase() + ' — Esopus' : 'Esopus'), 'Your counter. Open.', 'counter');
+    shop(956, 972, -1, 7, 'plasterRed', (seed?.you?.name ? lastName(seed.you.name).toUpperCase() + ' — Esopus' : 'Esopus'), 'District office', 'counter');
     shop(978, 998, -1, 9, 'brick', 'Campaign Block', 'Volunteers welcome', 'campaign');
     shop(900, 935, 1, 6, 'facadeGrey', 'Market Row', 'Bread · Fish · Cloth', 'market');
     shop(941, 962, 1, 10, 'ashlar', 'Esopus Town Hall', 'County of Nieuw Oranje', 'townhall');
@@ -640,6 +643,26 @@ export function buildCity(B, M, seed = null) {
         B.box(Math.min(X(11), X(13.4)), Y, z + 2.4, Math.max(X(11), X(13.4)), Y + 0.55, z + 4.5, 'fabricBlue'); B.box(Math.min(X(13.2), X(13.5)), Y, z + 2.4, Math.max(X(13.2), X(13.5)), Y + 1.1, z + 4.5, 'woodDark', { collide: false });   // the bed
         B.instance('frame', G.frame, 'gold', X(4), Y + 1.3, z - 4.55, 0); B.instance('canvas', G.canvas, 'paint', X(4), Y + 1.3, z - 4.57, 0);
         B.light(X(4.5), Y + 2.7, z, 0xffd6a0, 10, 9, rk); }
+      // showcase interior: a panelled wainscot with a chair rail, a picture rail, ceiling beams, a chandelier, curtains at
+      // the windows, a dresser of china, a writing desk, a grandfather clock, a hearth rug and lamps
+      { const inw = side < 0 ? -1 : 1, X = (d) => fxw + inw * d, bw = side < 0 ? x0 : x1;
+        const dep = (d0, d1, za, zb, y0, y1, mat) => B.box(Math.min(X(d0), X(d1)), y0, za, Math.max(X(d0), X(d1)), y1, zb, mat, { collide: false, cast: false });
+        dep(13.5, 13.56, z - 4.56, z + 4.56, Y, Y + 1.0, 'woodPanel'); dep(13.46, 13.58, z - 4.56, z + 4.56, Y + 1.0, Y + 1.08, 'walnut');
+        for (const sz of [-1, 1]) { const zz = z + sz * 4.56; B.box(x0 + 0.44, Y, Math.min(zz, zz - sz * 0.06), x1 - 0.44, Y + 1.0, Math.max(zz, zz - sz * 0.06), 'woodPanel', { collide: false, cast: false }); B.box(x0 + 0.44, Y + 1.0, Math.min(zz, zz - sz * 0.08), x1 - 0.44, Y + 1.08, Math.max(zz, zz - sz * 0.08), 'walnut', { collide: false, cast: false });
+          B.box(x0 + 0.44, Y + 2.55, Math.min(zz, zz - sz * 0.06), x1 - 0.44, Y + 2.62, Math.max(zz, zz - sz * 0.06), 'creamWall', { collide: false, cast: false }); }
+        for (const d of [1.2, 4.2, 7.2, 10.2, 12.6]) B.box(Math.min(X(d - 0.12), X(d + 0.12)), Y + 2.86, z - 4.56, Math.max(X(d - 0.12), X(d + 0.12)), Y + 3.08, z + 4.56, 'walnut', { collide: false, cast: false });
+        // chandelier
+        B.instance('chFrame', G.chandelierFrame, 'brass', X(4.5), Y + 1.9, z, 0, 0.55, 0.55, 0.55, false); B.instance('chBulbs', G.chandelierBulbs, 'lampGlow', X(4.5), Y + 1.9, z, 0, 0.55, 0.55, 0.55, false);
+        // curtains either side of the front windows
+        for (const dz of [-3, 3]) for (const sz of [-1, 1]) dep(0.42, 0.56, z + dz + sz * 0.92, z + dz + sz * 1.22, Y + 1.25, Y + 3.05, ['velvetRed', 'damaskGreen', 'velvetBlue'][i % 3]);
+        // dresser with plates, grandfather clock, writing desk with a lamp
+        dep(1.0, 1.5, z + 3.9 - 4.4, z + 4.4 - 4.4, Y, Y + 0.9, 'walnut');
+        B.instance('shelf', G.shelf, 'walnut', X(1.25), Y + 0.9, z - 4.3, Math.PI / 2 * inw);
+        dep(6.4, 6.95, z + 3.95, z + 4.5, Y, Y + 2.35, 'walnut'); dep(6.5, 6.9, z + 3.9, z + 3.95, Y + 1.75, Y + 2.15, 'white'); B.instance('ci:pend', () => new THREE.CylinderGeometry(0.03, 0.03, 0.3, 6), 'brass', X(6.67), Y + 1.2, z + 3.93, 0, 1, 1, 1, false);
+        dep(9.6, 10.4, z + 4.0, z + 4.5, Y, Y + 0.78, 'walnut'); B.instance('lampBase', () => new THREE.CylinderGeometry(0.05, 0.09, 0.3, 8).translate(0, 0.15, 0), 'brass', X(10), Y + 0.78, z + 4.25, 0, 1, 1, 1, false);
+        B.light(X(10), Y + 1.1, z + 4.2, 0xffd0a0, 3, 4, rk);
+        B.box(Math.min(X(2.4), X(5.8)), Y + 0.025, z - 1.6, Math.max(X(2.4), X(5.8)), Y + 0.035, z + 1.6, 'carpetRed', { collide: false, cast: false });
+      }
       const g = new THREE.CylinderGeometry(0, 8.6, 3.8, 4, 1); g.rotateY(Math.PI / 4); g.scale(1, 1, 0.8); g.translate((x0 + x1) / 2, 8.4, z); B.addGeo(g, 'roofSlate');
       const fx = side < 0 ? x1 : x0;
       B.box(fx + (side < 0 ? 0 : -2.6), 0.15, z - 2.5, fx + (side < 0 ? 2.6 : 0), 0.45, z + 2.5, 'woodDark', { tag: 'porch' });
@@ -649,6 +672,59 @@ export function buildCity(B, M, seed = null) {
       out.houses.push({ i, x: door.x, z: door.z, side });
       B.spot({ kind: 'house', i, x: door.x, y: 1.2, z, r: 2.3, room: 'district', label: 'Knock' });
       if (i % 2 === 0) tree(side < 0 ? x0 - 3 : x1 + 3, z - 4, 1.0);
+      // showcase: a stone plinth, corner quoins, a moulded cornice under the eaves, shuttered and curtained windows on
+      // every face, upper-floor windows, a fanlight and panelled door in a pilastered case, a proper porch with turned
+      // posts, balustrade and a hipped roof, a dormer facing the street, a brick chimney, window boxes and a garden gate
+      { const out2 = side < 0 ? 1 : -1, X = (d) => fx + out2 * d;
+        const face = (d0, d1, za, zb, y0, y1, mat, o = { collide: false, cast: false }) => B.box(Math.min(X(d0), X(d1)), y0, za, Math.max(X(d0), X(d1)), y1, zb, mat, o);
+        const trim = i % 3 === 1 ? 'white' : 'creamWall';
+        B.box(x0 - 0.12, 0, z - 5.12, x1 + 0.12, 0.62, z + 5.12, 'ashlar', { collide: false, cast: false });
+        for (const qx of [x0 - 0.06, x1 + 0.06]) for (const qz of [z - 5.06, z + 5.06]) for (let y = 0.62; y < 6.3; y += 0.62) B.box(qx - 0.22, y, qz - 0.22, qx + 0.22, y + 0.32, qz + 0.22, 'ashlar', { collide: false, cast: false });
+        B.box(x0 - 0.45, 6.3, z - 5.45, x1 + 0.45, 6.62, z + 5.45, trim, { collide: false });
+        B.box(x0 - 0.3, 6.12, z - 5.3, x1 + 0.3, 6.3, z + 5.3, trim, { collide: false, cast: false });
+        B.box(x0 - 0.52, 6.62, z - 5.52, x1 + 0.52, 6.74, z + 5.52, 'roofSlate', { collide: false, cast: false });
+        // the belt course between the floors, all round
+        B.box(x0 - 0.08, 3.42, z - 5.08, x1 + 0.08, 3.58, z + 5.08, trim, { collide: false, cast: false });
+        const shut = ['paint', 'fabricBlue', 'woodDark'][i % 3];
+        const win = (d, zc, y, w = 1.5, h = 1.7, sideFace = false) => {
+          if (!sideFace) {
+            face(-0.02, 0.05, zc - w / 2 - 0.12, zc + w / 2 + 0.12, y - h / 2 - 0.12, y + h / 2 + 0.12, trim);
+            face(0.05, 0.07, zc - w / 2, zc + w / 2, y - h / 2, y + h / 2, 'window');
+            face(0.07, 0.09, zc - 0.025, zc + 0.025, y - h / 2, y + h / 2, trim); face(0.07, 0.09, zc - w / 2, zc + w / 2, y - 0.025, y + 0.025, trim);
+            face(-0.04, 0.16, zc - w / 2 - 0.2, zc + w / 2 + 0.2, y - h / 2 - 0.2, y - h / 2 - 0.08, 'ashlar');
+            face(0.0, 0.14, zc - w / 2 - 0.22, zc + w / 2 + 0.22, y + h / 2 + 0.12, y + h / 2 + 0.26, trim);
+            for (const sz of [-1, 1]) face(0.03, 0.08, zc + sz * (w / 2 + 0.14), zc + sz * (w / 2 + 0.5), y - h / 2, y + h / 2, shut);
+            if (i % 2 === 0) { face(0.1, 0.42, zc - w / 2 - 0.08, zc + w / 2 + 0.08, y - h / 2 - 0.38, y - h / 2 - 0.12, 'woodDark'); for (let k = -2; k <= 2; k++) B.box(X(0.26) - 0.1, y - h / 2 - 0.12, zc + k * 0.22 - 0.08, X(0.26) + 0.1, y - h / 2 + 0.08, zc + k * 0.22 + 0.08, k % 2 ? 'bloomRed' : 'bloomWhite', { collide: false, cast: false }); }
+          }
+        };
+        // upper windows over the porch and beside it; side walls get their own windows
+        for (const dz of [-3, 0, 3]) win(0, z + dz, 4.95, dz === 0 ? 1.2 : 1.5, 1.6);
+        for (const dz of [-3, 3]) { face(-0.02, 0.05, z + dz - 0.87, z + dz + 0.87, 1.28, 3.12, trim); for (const sz of [-1, 1]) face(0.03, 0.08, z + dz + sz * 0.9, z + dz + sz * 1.26, 1.4, 3.0, shut); face(-0.04, 0.16, z + dz - 0.95, z + dz + 0.95, 1.2, 1.32, 'ashlar'); }
+        for (const sz of [-1, 1]) { const zz = z + sz * 5; for (const dx of [3.5, 10.5]) for (const y of [2.2, 4.95]) { const xa = x0 + dx; B.box(xa - 0.85, y - 0.95, Math.min(zz, zz + sz * 0.05), xa + 0.85, y + 0.95, Math.max(zz, zz + sz * 0.05), trim, { collide: false, cast: false }); B.box(xa - 0.72, y - 0.82, Math.min(zz + sz * 0.05, zz + sz * 0.07), xa + 0.72, y + 0.82, Math.max(zz + sz * 0.05, zz + sz * 0.07), 'window', { collide: false, cast: false }); B.box(xa - 0.03, y - 0.82, Math.min(zz + sz * 0.07, zz + sz * 0.09), xa + 0.03, y + 0.82, Math.max(zz + sz * 0.07, zz + sz * 0.09), trim, { collide: false, cast: false }); B.box(xa - 0.95, y - 1.06, Math.min(zz - sz * 0.02, zz + sz * 0.18), xa + 0.95, y - 0.95, Math.max(zz - sz * 0.02, zz + sz * 0.18), 'ashlar', { collide: false, cast: false }); } }
+        // the door: panelled, in a pilastered case with a fanlight
+        face(0.0, 0.06, z - 0.62, z + 0.62, 0.45, 2.75, ['fabricRed', 'paint', 'woodDark'][i % 3]);
+        for (const py of [0.75, 1.62]) for (const pz of [-0.27, 0.27]) face(0.06, 0.08, z + pz - 0.2, z + pz + 0.2, py, py + 0.62, trim);
+        face(0.06, 0.12, z + 0.42, z + 0.5, 1.55, 1.63, 'brass');
+        for (const pz of [-0.86, 0.86]) face(0, 0.12, z + pz - 0.12, z + pz + 0.12, 0.45, 3.05, trim);
+        face(0, 0.14, z - 0.98, z + 0.98, 3.05, 3.2, trim);
+        face(0.0, 0.05, z - 0.6, z + 0.6, 2.8, 3.02, 'window');
+        // the porch: turned posts on plinths, a balustrade, a hipped roof with a cornice, two steps and a lamp
+        for (const pz of [-2.25, 2.25]) { face(2.25, 2.55, z + pz - 0.15, z + pz + 0.15, 0.45, 0.8, 'ashlar'); face(2.3, 2.5, z + pz - 0.1, z + pz + 0.1, 0.8, 3.2, trim); face(2.22, 2.58, z + pz - 0.18, z + pz + 0.18, 3.1, 3.22, trim); }
+        face(2.3, 2.46, z - 2.25, z + 2.25, 1.32, 1.42, trim);
+        for (const pz of [-1.9, -1.55, 1.55, 1.9]) face(2.34, 2.42, z + pz - 0.03, z + pz + 0.03, 0.45, 1.32, trim);
+        face(0, 2.85, z - 2.8, z + 2.8, 3.22, 3.4, trim); face(-0.1, 2.6, z - 2.6, z + 2.6, 3.4, 3.62, 'roofSlate');
+        face(2.6, 3.1, z - 1.2, z + 1.2, 0.0, 0.15, 'ashlar');
+        face(1.9, 2.0, z - 2.2, z - 2.05, 2.3, 2.6, 'brass'); face(1.85, 2.05, z - 2.22, z - 2.03, 2.05, 2.3, 'lampGlow');
+        // a street dormer and a chimney
+        { const g = new THREE.BoxGeometry(1.6, 1.5, 1.4); const cx = X(-1.3); B.box(cx - 0.8, 7.0, z - 0.8, cx + 0.8, 8.3, z + 0.8, mat, { collide: false }); face(-1.32, -1.26, z - 0.5, z + 0.5, 7.15, 8.1, trim); face(-1.27, -1.22, z - 0.42, z + 0.42, 7.2, 8.05, 'window');
+          const dg = new THREE.CylinderGeometry(0, 1.3, 0.9, 4, 1); dg.rotateY(Math.PI / 4); dg.translate(cx, 8.7, z); B.addGeo(dg, 'roofSlate'); }
+        B.box(x0 + 2.2, 8.4, z - 3.6, x0 + 3.2, 10.6, z - 2.6, 'brick', { collide: false }); B.box(x0 + 2.05, 10.6, z - 3.75, x0 + 3.35, 10.8, z - 2.45, 'ashlar', { collide: false });
+        // the front garden: a low fence with a gate, a path to the steps
+        const gx = X(6.2); if (Math.abs(gx - 1024) > 5.2) {
+          for (const seg of [[z - 6.5, z - 0.8], [z + 0.8, z + 6.5]]) { B.box(gx - 0.05, 0.85, seg[0], gx + 0.05, 0.95, seg[1], trim, { collide: false, cast: false }); for (let zz = seg[0]; zz <= seg[1]; zz += 0.45) B.box(gx - 0.04, 0.15, zz - 0.04, gx + 0.04, 1.05, zz + 0.04, trim, { collide: false, cast: false }); }
+          for (const pz of [-0.85, 0.85]) B.box(gx - 0.1, 0.15, z + pz - 0.1, gx + 0.1, 1.3, z + pz + 0.1, trim, { collide: false });
+          B.box(Math.min(gx, X(3.1)), 0.15, z - 0.7, Math.max(gx, X(3.1)), 0.19, z + 0.7, 'pavers', { collide: false, cast: false }); }
+      }
       lamp(side < 0 ? 1016 : 1032, z + 8);
     }
     // the river and the wharf
@@ -675,6 +751,96 @@ export function buildCity(B, M, seed = null) {
     // the footbridge at Bleeker Street
     B.box(E.river0, -0.2, 147, E.river1, 0.15, 153, 'woodDark', { tag: 'walk' }); for (const z of [146.9, 153]) B.box(E.river0, 0.15, z, E.river1, 1.2, z + 0.1, 'iron', { tag: 'rail' });
     for (let x = E.river0 + 4; x < E.river1; x += 8) B.box(x - 0.3, -5, 147.5, x + 0.3, -0.2, 152.5, 'woodDark');
+    // ---- King's Bridge: Main Street carried straight over the Esopus on a stone-and-iron bridge ----
+    // The old crossing was the avenue's asphalt laid flat across the river, a hand above the water. Now a stone deck
+    // stands well above the river on two piers with cutwaters, under three segmental arches, with iron balustrades,
+    // lamp standards and a carved nameplate on each parapet, and stepped stone approaches at both ends.
+    {
+      const KB = { x0: 1084.6, x1: 1113.6, z0: -7.6, z1: 7.6, deck: 1.3 };
+      const plate = (z, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.62), new THREE.MeshStandardMaterial({ map: signTexture(["KING'S BRIDGE", 'ESOPUS  \u00b7  MAIN STREET'], { w: 1024, h: 140, size: 62, bg: '#d8cfba', fg: '#2a2218' }), roughness: 0.8 })); m.position.set((E.river0 + E.river1) / 2, 2.05, z); m.rotation.y = ry; m.userData.zone = 'out'; B.extra.push(m); };
+      B.box(KB.x0, 0.62, KB.z0, KB.x1, KB.deck, KB.z1, 'ashlar', { tag: 'bridge' });
+      B.box(KB.x0, KB.deck, -4.6, KB.x1, KB.deck + 0.03, 4.6, 'pavers', { tag: 'bridge', cast: false });
+      B.box(KB.x0, KB.deck, KB.z0, KB.x1, KB.deck + 0.16, -4.6, 'ashlar', { tag: 'bridge', cast: false });
+      B.box(KB.x0, KB.deck, 4.6, KB.x1, KB.deck + 0.16, KB.z1, 'ashlar', { tag: 'bridge', cast: false });
+      B.addGeo(new THREE.BoxGeometry(KB.x1 - KB.x0, 0.006, 0.14).translate((KB.x0 + KB.x1) / 2, KB.deck + 0.036, 0), 'gold', false);
+      for (const z of [KB.z0 - 0.12, KB.z1]) B.box(KB.x0, 0.5, z, KB.x1, 0.66, z + 0.12, 'marbleWall', { collide: false, cast: false });
+      const piers = [E.river0 + 10.6, E.river0 + 21.4];
+      for (const x of piers) {
+        B.box(x - 1.2, -5, KB.z0 - 0.4, x + 1.2, 0.66, KB.z1 + 0.4, 'ashlar', { collide: false });
+        for (const [zc, dir] of [[KB.z1 + 0.4, 1], [KB.z0 - 0.4, -1]]) { const c = new THREE.CylinderGeometry(1.2, 1.35, 5.66, 3, 1); c.rotateY(dir > 0 ? 0 : Math.PI); c.scale(1, 1, 1.5); c.translate(x, -2.17, zc + dir * 0.9); B.addGeo(c, 'ashlar', true); }
+        for (const z of [KB.z0 - 0.1, KB.z1 - 0.25]) B.box(x - 1.45, 0.6, z, x + 1.45, 0.78, z + 0.35, 'marbleWall', { collide: false });
+      }
+      const arch = (xa, xb, zf, dir) => {
+        const c = (xa + xb) / 2, half = (xb - xa) / 2, R = half + 0.55, cy = -1.55, n = 13;
+        for (let k = 0; k < n; k++) { const t = Math.PI * (k + 0.5) / n; const px = c - R * Math.cos(t), py = cy + R * Math.sin(t) * 0.62;
+          const g = new THREE.BoxGeometry((Math.PI * R / n) * 1.05, 0.62, 0.34); g.rotateZ(Math.atan2(Math.cos(t) * 0.62, Math.sin(t))); g.translate(px, py, zf + dir * 0.17); B.addGeo(g, 'marbleWall', true); }
+        for (let k = 0; k < 9; k++) { const a = xa + (xb - xa) * k / 9, b = xa + (xb - xa) * (k + 1) / 9, m = (a + b) / 2; const u = Math.max(-1, Math.min(1, (m - c) / R)); const top = cy + R * 0.62 * Math.sqrt(1 - u * u) + 0.3;
+          if (0.62 > top) B.box(a, top, Math.min(zf, zf + dir * 0.3), b, 0.64, Math.max(zf, zf + dir * 0.3), 'ashlar', { collide: false }); }
+      };
+      const spans = [[E.river0 + 0.2, piers[0] - 1.2], [piers[0] + 1.2, piers[1] - 1.2], [piers[1] + 1.2, E.river1 - 0.2]];
+      for (const [a, b] of spans) { arch(a, b, KB.z1, 1); arch(a, b, KB.z0, -1); }
+      B.box(KB.x0 - 0.2, -3.5, KB.z0 - 0.3, E.river0 + 0.3, 0.64, KB.z1 + 0.3, 'ashlar', { collide: false });
+      B.box(E.river1 - 0.3, -3.5, KB.z0 - 0.3, KB.x1 + 0.2, 0.64, KB.z1 + 0.3, 'ashlar', { collide: false });
+      for (const z of [KB.z0, KB.z1 - 0.32]) {
+        B.box(KB.x0, KB.deck, z, KB.x1, KB.deck + 0.28, z + 0.32, 'ashlar', { tag: 'rail' });
+        B.box(KB.x0, KB.deck + 1.22, z + 0.04, KB.x1, KB.deck + 1.32, z + 0.28, 'iron', { collide: false });
+        B.box(KB.x0, KB.deck + 0.42, z + 0.08, KB.x1, KB.deck + 0.48, z + 0.24, 'iron', { collide: false });
+        for (let x = KB.x0; x <= KB.x1 + 0.01; x += 1.45) B.box(x - 0.05, KB.deck + 0.28, z + 0.1, x + 0.05, KB.deck + 1.24, z + 0.22, 'iron', { collide: false, cast: false });
+        const cx = (E.river0 + E.river1) / 2;
+        B.box(cx - 2.5, KB.deck + 0.28, z - 0.06, cx + 2.5, KB.deck + 1.12, z + 0.38, 'ashlar', { collide: false });
+        B.box(cx - 2.6, KB.deck + 1.12, z - 0.08, cx + 2.6, KB.deck + 1.24, z + 0.4, 'marbleWall', { collide: false });
+      }
+      plate(KB.z1 + 0.07, 0); plate(KB.z0 - 0.07, Math.PI);
+      for (const x of [KB.x0 + 0.3, ...piers, KB.x1 - 0.3]) for (const z of [KB.z0 + 0.16, KB.z1 - 0.16]) {
+        B.box(x - 0.28, KB.deck + 0.28, z - 0.28, x + 0.28, KB.deck + 0.6, z + 0.28, 'ashlar', { collide: false });
+        B.column(x, z, KB.deck + 0.6, 3.2, 0.08, 'iron', false);
+        B.instance('kb:lamp', () => new THREE.SphereGeometry(0.26, 12, 10), 'lampGlow', x, KB.deck + 3.85, z, 0, 1, 1.25, 1, false);
+        B.light(x, KB.deck + 3.8, z, 0xffcf8a, 14, 14, 'street');
+      }
+      B.box(1082.6, 0.15, KB.z0, KB.x0, 0.95, KB.z1, 'ashlar', { tag: 'bridge' });
+      B.box(KB.x1, -0.3, KB.z0, 1115.4, 0.46, KB.z1, 'ashlar', { tag: 'bridge' });
+      B.box(1115.4, -0.3, KB.z0, 1117.0, 0.03, KB.z1, 'ashlar', { tag: 'bridge' });
+      for (const z of [KB.z0, KB.z1 - 0.32]) { B.box(1082.6, 0.95, z, KB.x0, 1.9, z + 0.32, 'ashlar', { tag: 'rail' }); B.box(KB.x1, 0.46, z, 1117.0, 1.2, z + 0.32, 'ashlar', { tag: 'rail' }); }
+      for (const x of [1082.4, 1117.2]) for (const z of [KB.z0 + 0.16, KB.z1 - 0.16]) { const yb = x < 1100 ? 0.95 : 0.46;
+        B.box(x - 0.45, yb, z - 0.45, x + 0.45, yb + 2.1, z + 0.45, 'ashlar', { tag: 'rail' }); B.box(x - 0.55, yb + 2.1, z - 0.55, x + 0.55, yb + 2.25, z + 0.55, 'marbleWall', { collide: false });
+        B.instance('kb:gl', () => new THREE.SphereGeometry(0.24, 12, 10), 'lampGlow', x, yb + 2.5, z, 0, 1, 1.2, 1, false); }
+      out.kingsBridge = { x: (E.river0 + E.river1) / 2, y: KB.deck, z: 0 };
+    }
+    // ---- the Esopus Waterfront: a promenade along the riverbank on both sides ----
+    {
+      const bollard = (x, z, y) => { B.column(x, z, y, 0.75, 0.15, 'iron', false); B.instance('wf:bcap', () => new THREE.SphereGeometry(0.18, 10, 8), 'iron', x, y + 0.78, z, 0, 1, 0.8, 1, false); P.addCyl(x, z, 0.18, y, y + 0.8, 'post'); };
+      const bench = (x, z, ry, y) => { B.instance('bench', G.bench, 'woodDark', x, y, z, ry); P.addBox(x - 1, y, z - 0.3, x + 1, y + 0.9, z + 0.3, 'bench'); };
+      const skiff = (x, z, ry, len = 4.6, col = 'woodDark') => {
+        const hull = new THREE.CylinderGeometry(0.78, 0.5, len, 10, 1); hull.rotateZ(Math.PI / 2); hull.scale(1, 1, 0.55); hull.rotateY(ry); hull.translate(x, -1.12, z); B.addGeo(hull, col, true);
+        const ins = new THREE.BoxGeometry(len * 0.78, 0.06, 0.9); ins.rotateY(ry); ins.translate(x, -1.02, z); B.addGeo(ins, 'wood', false);
+        for (const t of [-0.18, 0.18]) { const th = new THREE.BoxGeometry(0.28, 0.05, 1.05); th.rotateY(ry); th.translate(x + Math.cos(ry) * len * t, -0.96, z - Math.sin(ry) * len * t); B.addGeo(th, 'wood', false); }
+        const oar = new THREE.BoxGeometry(len * 0.6, 0.04, 0.07); oar.rotateY(ry + 0.3); oar.translate(x, -0.95, z); B.addGeo(oar, 'wood', false);
+      };
+      for (const [za, zb] of [[-96, -15.5], [15.5, 40], [60, 146], [154, 200]]) {
+        B.box(1074.6, 0.15, za, 1077.9, 0.24, zb, 'wood', { tag: 'walk', cast: false });
+        for (let z = za + 3; z < zb - 1; z += 7) bollard(1077.4, z, 0.24);
+        for (let z = za + 6; z < zb - 2; z += 14) bench(1075.4, z, Math.PI / 2, 0.24);
+        for (let z = za + 10; z < zb - 2; z += 24) lamp(1074.9, z, 0.24);
+      }
+      for (const [z, ry, len, col] of [[-22, 0.05, 4.8, 'woodDark'], [-30, -0.04, 4.2, 'wood'], [-52, 0.02, 5.2, 'plasterRed'], [-70, 0.06, 4.4, 'woodDark'], [24, 0, 4.6, 'wood'], [32, 0.03, 5.0, 'woodDark'], [72, -0.05, 4.4, 'wood'], [96, 0.02, 5.4, 'plasterBlue'], [120, 0, 4.2, 'woodDark'], [170, 0.04, 4.8, 'wood']]) {
+        skiff(1081.6, z, ry, len, col); B.box(1079.9, -1.3, z - 0.06, 1081.2, -1.24, z + 0.06, 'burlap', { collide: false, cast: false });
+        B.column(1079.2, z + len / 2 + 0.6, -3.5, 3.4, 0.14, 'bark', false);
+      }
+      for (const [za, zb] of [[-200, 40], [60, 146], [154, 200]]) {
+        B.box(1114.1, 0.15, za, 1117.2, 0.24, zb, 'wood', { tag: 'walk', cast: false });
+        for (let z = za + 3; z < zb - 1; z += 7) bollard(1114.5, z, 0.24);
+        for (let z = za + 6; z < zb - 2; z += 14) bench(1116.4, z, -Math.PI / 2, 0.24);
+        for (let z = za + 12; z < zb - 2; z += 24) lamp(1116.9, z, 0.24);
+      }
+      for (const [z, ry, len, col] of [[-20, 0.03, 4.8, 'woodDark'], [-44, -0.02, 5.2, 'wood'], [20, 0.04, 4.4, 'plasterRed'], [80, 0, 4.6, 'woodDark'], [112, 0.05, 5.0, 'wood'], [176, 0, 4.4, 'woodDark']]) {
+        skiff(1110.4, z, ry, len, col); B.column(1112.8, z + len / 2 + 0.6, -3.5, 3.4, 0.14, 'bark', false);
+      }
+      B.box(1066, 0.15, -24, 1074.6, 0.2, -15.5, 'pavers', { tag: 'walk', cast: false });
+      B.box(1066, 0.15, 15.5, 1074.6, 0.2, 24, 'pavers', { tag: 'walk', cast: false });
+      for (const z of [-20, 20]) { bench(1070, z, z < 0 ? 0 : Math.PI, 0.2); }
+      for (const [x, z] of [[1067.5, -22.5], [1067.5, 22.5]]) { B.box(x - 0.8, 0.2, z - 0.8, x + 0.8, 0.75, z + 0.8, 'ashlar', { collide: true }); const lf = new THREE.IcosahedronGeometry(0.9, 1); lf.scale(1, 0.8, 1); lf.translate(x, 1.3, z); B.addGeo(lf, 'leaf'); }
+      B.spot({ kind: 'view', key: 'kingsbridge', x: 1078, y: 1.2, z: -10.5, r: 2.2, room: 'district', label: "King's Bridge and the Esopus Waterfront" });
+    }
     // the east bank promenade
     B.box(E.river1 + 2, -0.3, -300, 1121, 0.15, 300, 'pavers', { tag: 'walk', cast: false });
     out.wharf = { x: E.river0 - 4, z: 0 };

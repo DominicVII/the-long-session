@@ -258,7 +258,7 @@ function greeting(G, kind, name) {
     courier: 'The Esopus Courier. Presses at the back, a reporter at every desk, and one of them already standing up.',
     kiosk: 'The press kiosk. Today’s papers, damp at the edges, and a vendor who knows every reporter in town.',
     campaign: `The campaign block. Phones, a kettle, maps of the precincts on the wall, and volunteers who still believe it. The war chest stands at ${fmt(s.funds || 0)}.`,
-    counter: 'Your counter. People waiting with letters, and the sign-up sheet by the door.',
+    counter: `${(G.seed?.you?.name || '').trim().split(/\s+/).pop() || 'The'} District Office, Esopus. People waiting with letters, and the sign-up sheet by the door.`,
     townhall: 'Esopus Town Hall. The county clerk has a list of roads out and a pencil behind one ear.',
     parish: 'Klein Oranje Parish. The back pews are stacked with sandbags.',
     union: 'Kings Bend Union Hall, Local 7. Tonight it is a shelter: cots, a kettle, a radio.',
