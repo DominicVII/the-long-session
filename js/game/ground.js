@@ -135,7 +135,8 @@ function fillCrowd(gm) {
     K.head.setMatrixAt(i, mx); K.head.setColorAt(i, c.set(skins[Math.floor(r() * skins.length)]));
     K.who.push({ i, s, q: q.clone(), side }); i++;
   }
-  K.body.count = K.head.count = K.hair.count = i;
+  // Legacy instanced cylinder-head blobs removed — real buildCharacter Republic citizens populate the full stadium bowl via stadiumlife.js
+  K.body.count = K.head.count = K.hair.count = 0;
   for (const m of [K.body, K.head, K.hair]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   K.jump.clear();
   return Math.round(i * 4 + 600 * f);   // the gate, as the Courier will give it

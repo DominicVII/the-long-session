@@ -37,21 +37,35 @@ function crowdGeometry() {
 }
 
 function buildCrowd() {
-  const seats = ST.seats, r = rng('stadium-crowd');
+  const seats = ST.seats || [], r = rng('stadium-crowd');
   const grp = new THREE.Group(); grp.name = 'stadium-crowd'; G0.scene.add(grp); CROWD.grp = grp;
   CROWD.who = []; CROWD.rigs = [];
-  // Zero faceless background NPCs: seat real buildCharacter Republic citizens with real sculpted faces, clothes, and citizen identities across every tier
-  const citizens = (G0?.people || G0?.career?.s?.people || []);
-  const step = Math.max(1, Math.floor(seats.length / 72));
+  // Zero faceless background NPCs: seat 180 real named Republic citizens (from G.seed.npcs & G.cast.list) across Lower Bowl, Club Deck, and Upper Grandstand with real sculpted faces & seated posture
+  const pool = [...(G0?.seed?.npcs || []), ...(G0?.cast?.list || []), ...(G0?.people || [])].filter((c) => c && c.name);
+  const lower = seats.filter((s) => s.tier === 0);
+  const club = seats.filter((s) => s.tier === 1);
+  const upper = seats.filter((s) => s.tier >= 2);
+  const pickRows = (arr, cap) => {
+    if (!arr.length || cap <= 0) return [];
+    const stp = Math.max(1, Math.floor(arr.length / cap)), out = [];
+    for (let i = 0; i < arr.length && out.length < cap; i += stp) out.push(arr[i]);
+    return out;
+  };
+  const chosen = [...pickRows(lower, 96), ...pickRows(club, 36), ...pickRows(upper, 48)];
   let idx = 0;
-  for (let si = 0; si < seats.length && idx < 72; si += step) {
-    const s = seats[si];
-    const cit = citizens.length ? citizens[(idx * 7) % citizens.length] : null;
-    const look = cit?.look ? [...cit.look] : randomLook('stad-cit:' + idx, { fem: idx % 2 === 1 });
-    const det = s.tier <= 1 ? 1 : 2;
+  for (const s of chosen) {
+    const cit = pool.length ? pool[(idx * 5) % pool.length] : null;
+    const look = cit?.look ? [...cit.look] : randomLook(cit?.name || ('stad-citizen-' + idx), { fem: idx % 2 === 1 });
+    const det = s.tier <= 1 ? 0 : 1;
     const rig = buildCharacter(look, { detail: det });
     rig.mesh.position.set(s.x, s.y, s.z);
     rig.mesh.rotation.y = s.yaw;
+    const b = rig.bones || {};
+    if (b.hips) b.hips.position.y = (rig.dims?.hipY ?? 0.92) - 0.30;
+    if (b.thighL) b.thighL.rotation.x = -1.42;
+    if (b.thighR) b.thighR.rotation.x = -1.42;
+    if (b.shinL) b.shinL.rotation.x = 1.38;
+    if (b.shinR) b.shinR.rotation.x = 1.38;
     grp.add(rig.mesh);
     CROWD.rigs.push({ rig, s, phase: r() * Math.PI * 2, name: cit?.name || ('Citizen #' + (idx + 1)) });
     idx++;

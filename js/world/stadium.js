@@ -439,6 +439,7 @@ export function buildStadium(G) {
           if (aisleAt(p) || (p[0] > x1 - 5.5 && Math.abs(p[1] - gm) < 4.5)) continue;
           const ry = Math.atan2(-p[2], -p[3]);
           lbSeats.add(p[0], y + 0.22, p[1], 0.52, 0.36, 0.44, ry, 0, 0, r % 2 ? 0xd8681a : 0x1a2234);
+          crowdSpots.push({ x: p[0], y, z: p[1], yaw: Math.atan2(cx - p[0], cz - p[1]), tier: 0, row: r });
         }
       }
       lbSeats.done(grp);
@@ -992,5 +993,55 @@ export function buildHostStadium(G, id, at) {
   box(-6.3, base + 9.3, -HD + 9.6, 6.3, base + 15.7, -HD + 10.1, M.iron);
   for (const bx of [-4.5, 4.5]) box(bx - 0.2, base + 3, -HD + 9.7, bx + 0.2, base + 9.3, -HD + 10.0, M.steel);
   grp.userData = { st: id.st, style: st, ground: id.ground };
-  return { group: grp, id, at, style: st, gate: { x: at.cx, z: at.cz + HD + 2.5 }, meshes: grp.children.length };
+  // Full Grand Stadium propagation to EVERY city stadium across the Republic: net-height fence, Admissions booths & ushers, detail:0 production crew, and dynamic live-matchup 6-man team benches
+  {
+    const fxW = 9.8, fzD = 5.8, fh = 0.88, fy0 = base + 0.18;
+    const fMat = new THREE.MeshStandardMaterial({ color: 0xc8d2dc, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
+    for (const [xa, za, xb, zb] of [[-fxW, -fzD, fxW, -fzD], [-fxW, fzD, fxW, fzD], [-fxW, -fzD, -fxW, fzD], [fxW, -fzD, fxW, fzD]]) {
+      const len = Math.hypot(xb - xa, zb - za);
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(len, fh), fMat);
+      p.position.set((xa + xb) / 2, fy0 + fh / 2, (za + zb) / 2);
+      p.rotation.y = Math.atan2(xb - xa, zb - za) + Math.PI / 2; grp.add(p);
+    }
+    for (const sx of [-1, 1]) {
+      box(sx * (GW + 1.8) - 1.2, base, HD + 0.5, sx * (GW + 1.8) + 1.2, base + 2.8, HD + 2.5, M.trim);
+      const ush = buildCharacter(randomLook('town-usher-' + id.st + '-' + sx, { suit: 0x16223c, shirt: 0xf4f2ec }), { detail: 0 });
+      ush.mesh.position.set(sx * (GW + 0.8), base + 0.15, HD + 1.2); grp.add(ush.mesh);
+    }
+    const spRig = buildCharacter(randomLook('town-sound-' + id.st, { suit: 0x1c2230, shirt: 0xe8721c }), { detail: 0 });
+    spRig.mesh.position.set(3.5, base + 0.16, -7.2); grp.add(spRig.mesh);
+    for (const [ox, oz, ry, tag] of [[-11.0, -1.5, Math.PI / 2, 'cam-w'], [11.0, 1.5, -Math.PI / 2, 'cam-e'], [-9.8, -4.8, Math.PI / 4, 'ball-1'], [9.8, 4.8, -Math.PI * 0.75, 'ball-2']]) {
+      const cr = buildCharacter(randomLook('town-' + id.st + '-' + tag, { suit: 0x20252e, shirt: 0xf4f2ec }), { detail: 0 });
+      cr.mesh.position.set(ox, base + 0.16, oz); cr.mesh.rotation.y = ry; grp.add(cr.mesh);
+    }
+  }
+  const townBenchGrp = new THREE.Group(); grp.add(townBenchGrp);
+  const refreshBenches = (homeClub, awayClub, homeStarter = '', awayStarter = '') => {
+    while (townBenchGrp.children.length) townBenchGrp.remove(townBenchGrp.children[0]);
+    const hCol = typeof homeClub?.col === 'string' ? parseInt(homeClub.col.replace('#', ''), 16) : (homeClub?.col || pc);
+    const aCol = typeof awayClub?.col === 'string' ? parseInt(awayClub.col.replace('#', ''), 16) : (awayClub?.col || sc2);
+    const hList = (homeClub?.players || []).filter((p) => p.name !== homeStarter).slice(0, 5);
+    const aList = (awayClub?.players || []).filter((p) => p.name !== awayStarter).slice(0, 5);
+    for (const [bx0, colHex, tag, rList] of [[-4.8, hCol, homeClub?.name || (id.st + '-home'), hList], [4.8, aCol, awayClub?.name || (id.st + '-away'), aList]]) {
+      const mkB = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.4, 0.6), M.trim);
+      mkB.position.set(bx0, base + 0.36, 7.0); townBenchGrp.add(mkB);
+      [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].forEach((dx, idx) => {
+        const seedStr = idx === 0 ? (tag + '-coach') : (rList[idx - 1]?.name || (tag + '-' + idx));
+        const lk = randomLook(seedStr, { suit: idx === 0 ? 0x151922 : colHex, shirt: 0xf4f2ec });
+        lk[11] = idx === 0 ? 1 : 6; lk[22] = 0; lk[29] = 0;
+        const bc = buildCharacter(lk, { detail: 0 });
+        bc.mesh.position.set(bx0 + dx, base + 0.16, idx === 0 ? 6.4 : 7.0); bc.mesh.rotation.y = Math.PI;
+        if (idx > 0 && bc.bones) {
+          if (bc.bones.hips) bc.bones.hips.position.y = (bc.dims?.hipY ?? 0.92) - 0.28;
+          if (bc.bones.thighL) bc.bones.thighL.rotation.x = -1.42;
+          if (bc.bones.thighR) bc.bones.thighR.rotation.x = -1.42;
+          if (bc.bones.shinL) bc.bones.shinL.rotation.x = 1.38;
+          if (bc.bones.shinR) bc.bones.shinR.rotation.x = 1.38;
+        }
+        townBenchGrp.add(bc.mesh);
+      });
+    }
+  };
+  refreshBenches({ name: id.st, col: pc, players: [] }, { name: 'Visiting Club', col: sc2, players: [] });
+  return { group: grp, id, at, style: st, gate: { x: at.cx, z: at.cz + HD + 2.5 }, refreshBenches, meshes: grp.children.length };
 }
