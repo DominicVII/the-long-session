@@ -82,7 +82,7 @@ function buildCrowd() {
     for (let i = 0; out.length < cap && Math.floor(i) < arr.length; i += stp) out.push(arr[Math.floor(i)]);
     return out;
   };
-  const chosen = [...pickSpread(lower, 180), ...pickSpread(club, 56), ...pickSpread(upper, 84)];
+  const chosen = [...pickSpread(lower, 36), ...pickSpread(club, 12), ...pickSpread(upper, 16)];
   let idx = 0;
   for (const s of chosen) {
     const cit = pool[idx];
@@ -105,8 +105,12 @@ function buildCrowd() {
   CROWD.n = idx;
 }
 const MX = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), SC = new THREE.Vector3(1, 1, 1), QA = new THREE.Quaternion();
+let _crowdAnimT = -1;
 function animateCrowd(t) {
-  if (!CROWD.rigs?.length) return;
+  if (CROWD.grp) CROWD.grp.visible = !!G0?._inArena;
+  if (!CROWD.rigs?.length || !G0?._inArena) return;
+  if (t - _crowdAnimT < 0.066 && t >= _crowdAnimT) return;
+  _crowdAnimT = t;
   const cheer = CROWD.mode === 'cheer' || CROWD.mode === 'roar';
   for (const w of CROWD.rigs) {
     const b = w.rig.bones || {};
@@ -444,29 +448,30 @@ function ui() {
   Object.assign(xHint.style, { alignSelf: 'center', font: '600 11px var(--sans,system-ui)', color: '#e8c46a', opacity: '0.88', paddingLeft: '6px', letterSpacing: '.3px' });
   const adBtn = document.createElement('button'); adBtn.textContent = 'Ad Auction'; adBtn.title = 'Bid on boards at any ground (the Center Net stays in home colours)';
   adBtn.style.cssText = 'background:rgba(212,175,55,.22);color:#f7dfa0;border:1px solid rgba(212,175,55,.55);border-radius:4px;padding:4px 9px;font-size:11px;cursor:pointer;font-weight:600;';
-  adBtn.onclick = () => G.adAuction?.open('kingsbend');
+  adBtn.onclick = (e) => { e.stopPropagation(); G0?.adAuction?.open('kingsbend'); };
   const refBtn = document.createElement('button'); refBtn.textContent = 'Ref Commission'; refBtn.title = 'Review referee accuracy % and dismiss crooked officials';
   refBtn.style.cssText = 'background:rgba(255,255,255,.12);color:#f3ead8;border:1px solid rgba(255,255,255,.32);border-radius:4px;padding:4px 9px;font-size:11px;cursor:pointer;font-weight:600;';
-  refBtn.onclick = () => openRefCommissionModal();
+  refBtn.onclick = (e) => { e.stopPropagation(); openRefCommissionModal(); };
   const showBtn = document.createElement('button'); showBtn.textContent = '⭐ Players'; showBtn.title = 'Official Jersey & Player Showcase';
   showBtn.style.cssText = 'background:rgba(251,191,36,.24);color:#fde68a;border:1px solid rgba(251,191,36,.6);border-radius:4px;padding:4px 9px;font-size:11px;cursor:pointer;font-weight:700;';
-  showBtn.onclick = () => openPlayerShowcase(G);
+  showBtn.onclick = (e) => { e.stopPropagation(); openPlayerShowcase(G0); };
   const jeBtn = document.createElement('button'); jeBtn.textContent = '🎨 Jerseys'; jeBtn.title = 'Owner Team & Jersey Editor';
   jeBtn.style.cssText = showBtn.style.cssText;
-  jeBtn.onclick = () => openJerseyEditorModal(G);
+  jeBtn.onclick = (e) => { e.stopPropagation(); openJerseyEditorModal(G0); };
   // a bar button in a given colour (the pickup game's own; it was called before it was ever defined)
   const mkArenaBtn = (label, col) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.style.cssText = `background:${col}55;color:#f3ead8;border:1px solid ${col};border-radius:4px;padding:4px 9px;font-size:11px;cursor:pointer;font-weight:600;`; return b; };
   const pickupBtn = mkArenaBtn('Open Court Pickup', '#1f7a4c');
-  pickupBtn.onclick = async () => {
+  pickupBtn.onclick = async (e) => {
+    e.stopPropagation();
     setArenaMenu(false);
     try {
       const CP = await import('./courtplay.js');
-      const you = G.seed?.you?.name || 'You';
-      const folk = (G.seed?.npcs || []).filter(n => n?.name && n.name !== you);
+      const you = G0?.seed?.you?.name || 'You';
+      const folk = (G0?.seed?.npcs || []).filter(n => n?.name && n.name !== you);
       const opp = folk.length ? folk[Math.floor(Math.random() * folk.length)].name : 'City Challenger';
       const plan = { comp: 'pickup', youSide: 0, A0: { id: 'openA', name: 'Open Court · Home', col: '#d8681a', st: 'Kings Bend' }, B0: { id: 'openB', name: 'Open Court · Challengers', col: '#1c4f8a', st: 'Esopus' }, PA: { name: you, ovr: 82 }, PB: { name: opp, ovr: 76 }, M: { key: 'pickup-' + Date.now(), pickup: true }, pickup: true };
-      CP.playOnCourt(G, plan, { pickup: true });
-    } catch (e) { G?.ui?.toast?.('Open Court ready — step onto the court to start a pickup rally!', 'gold', 3200); }
+      CP.playOnCourt(G0, plan, { pickup: true });
+    } catch (err) { G0?.ui?.toast?.('Open Court ready — step onto the court to start a pickup rally!', 'gold', 3200); }
   };
   bar.append(adBtn, refBtn, showBtn, jeBtn, pickupBtn, xHint);
   const minBtn = document.createElement('button'); minBtn.id = 'stadiumminbtn'; minBtn.type = 'button'; minBtn.textContent = '\u2014'; minBtn.title = 'Minimize Arena Bar (click ▲ Arena Bar or press X/Y to restore)';
