@@ -255,11 +255,17 @@ export function buildStadium(G) {
     walls.done(grp); boxes.done(grp); trim.done(grp);
   }
   const crowdSpots = [];
-  const seatGeo = mergeGeometries([new THREE.BoxGeometry(0.46, 0.08, 0.42).translate(0, 0.4, 0.02), new THREE.BoxGeometry(0.46, 0.46, 0.07).translate(0, 0.64, -0.2)]);
+  const seatGeo = mergeGeometries([
+    new THREE.BoxGeometry(0.14, 0.38, 0.16).translate(0, 0.19, -0.02),
+    new THREE.BoxGeometry(0.50, 0.08, 0.44).translate(0, 0.41, 0.02),
+    new THREE.BoxGeometry(0.50, 0.48, 0.08).translate(0, 0.67, -0.19),
+    new THREE.BoxGeometry(0.05, 0.22, 0.38).translate(-0.24, 0.53, -0.01),
+    new THREE.BoxGeometry(0.05, 0.22, 0.38).translate(0.24, 0.53, -0.01),
+  ]);
   const seats = new Batch(seatGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }), 24000);
   const rails = new Batch(UNIT(), steel, 4000);
   for (const ins of [5.5, 4.8]) {
-    for (const p of ring(ins, 0.62)) {
+    for (const p of ring(ins, 0.68)) {
       if (aisleAt(p)) continue;
       const yaw = Math.atan2(cx - p[0], cz - p[1]);
       seats.add(p[0], CLUB, p[1], 1, 1, 1, yaw, 0, 0, Math.floor(p[4] / 7) % 2 ? 0xd8681a : 0x1b1e26);
@@ -279,16 +285,16 @@ export function buildStadium(G) {
   }
 
   // ---------------- upper grandstand
-  const UP0 = 8.9, ROWS = 11, RISE = 0.8, RUN = 0.78, IN0 = 5.2;
+  const UP0 = 8.9, ROWS = 8, RISE = 0.64, RUN = 0.58, IN0 = 5.4;
   for (let r = 0; r < ROWS; r++) {
     const ins = IN0 - r * RUN, y = UP0 + r * RISE, rr = ring(ins);
     add(strip(rr, 0, y - RISE, 0, y, false, 3), r % 4 === 3 ? stoneDark : concrete, true);
     add(annulus(ring(ins + RUN), rr, y), concrete, false);
-    for (const p of ring(ins, 0.6)) {
+    for (const p of ring(ins, 0.66)) {
       if (aisleAt(p)) continue;
       const yaw = Math.atan2(cx - p[0], cz - p[1]);
-      seats.add(p[0] - p[2] * 0.34, y, p[1] - p[3] * 0.34, 1, 1, 1, yaw, 0, 0, r >= ROWS - 3 ? 0x1b1e26 : Math.floor(p[4] / 9) % 2 ? 0xd8681a : 0x1b1e26);
-      crowdSpots.push({ x: p[0] - p[2] * 0.34, y, z: p[1] - p[3] * 0.34, yaw, tier: 2, row: r });
+      seats.add(p[0] - p[2] * (RUN * 0.48), y, p[1] - p[3] * (RUN * 0.48), 1, 1, 1, yaw, 0, 0, r >= ROWS - 3 ? 0x1b1e26 : Math.floor(p[4] / 9) % 2 ? 0xd8681a : 0x1b1e26);
+      crowdSpots.push({ x: p[0] - p[2] * (RUN * 0.48), y, z: p[1] - p[3] * (RUN * 0.48), yaw, tier: 2, row: r });
     }
     if (r % 2 === 0) for (const p of ring(ins, 0.7)) if (aisleAt(p)) rails.add(p[0], y + 0.5, p[1], 0.05, 1.0, 0.05);
   }
@@ -494,7 +500,7 @@ export function buildStadium(G) {
       const LB_IN0 = Math.max(2.2, Math.min(6.25, maxIn - 3.0));
       const LB_ROWS = Math.max(3, Math.min(5, Math.round((maxIn - LB_IN0) / 0.78)));
       const LB_RUN = (maxIn - LB_IN0) / LB_ROWS;
-      const LB_RISE = (CLUB - 0.55) / LB_ROWS;
+      const LB_RISE = Math.min(0.58, (CLUB - 0.55) / LB_ROWS);
       const lbSeats = new Batch(seatGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }), 20000);
       // Sleek courtside front dasher wall with gold coping framing row 0 right beside the court apron
       const rFront = ring(maxIn);
