@@ -493,22 +493,132 @@ export function watchNews(G) {
   // the studio itself, the way a sitting is watched; the old picture-in-a-frame only if the studio cannot be built
   goLive(G).catch((e) => { console.warn('studio', e); G.errors?.push(String(e?.stack || e)); ST && (ST.live = false); document.body.classList.remove('onair', 'watching'); if (G.player.state === 'locked') G.player.state = 'walk'; if (G.camRig.mode === 'shot') G.camRig.clearShot(0.01); G.ui.fade?.(false, 200); watch2D(G); });
 }
+const TV_CHANNELS = [
+  { id: 'news', ch: 'CH 1', name: 'Evening News', badge: 'THE EVENING REPORT · LIVE', accent: '#c9a45c' },
+  { id: 'league', ch: 'CH 2', name: 'Nieuw Oranje League', badge: 'NIEUW ORANJE HOCKEY/PONG NETWORK · LIVE', accent: '#d97706' },
+  { id: 'football', ch: 'CH 3', name: 'Republic Football', badge: 'REPUBLIC FOOTBALL NETWORK · LIVE', accent: '#2563eb' },
+  { id: 'baseball', ch: 'CH 4', name: 'Republic Baseball', badge: 'REPUBLIC DIAMOND NETWORK · LIVE', accent: '#16a34a' },
+  { id: 'basketball', ch: 'CH 5', name: 'Republic Basketball', badge: 'REPUBLIC HARDWOOD NETWORK · LIVE', accent: '#ea580c' },
+  { id: 'collegiate', ch: 'CH 6', name: 'Collegiate Sports', badge: 'MILITARY & PUBLIC UNIVERSITY NETWORK · LIVE', accent: '#7c3aed' },
+];
+let tvChan = 'news';
+
+function renderSportsChannel(G, chDef, screenEl) {
+  const s = G.career?.s, L = s?.league, T = L?.teams || [], day = s?.day || 1;
+  const wrap = el('div', { style: { width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '22px 26px', boxSizing: 'border-box', background: 'radial-gradient(ellipse at top, rgba(24,32,52,.98), rgba(8,11,18,.99))', color: '#f3ebd8', fontFamily: 'system-ui, sans-serif' } });
+  const top = el('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '2px solid ' + chDef.accent, paddingBottom: '10px' } },
+    el('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } },
+      el('span', { style: { background: '#dc2626', color: '#fff', fontWeight: 800, fontSize: '11px', letterSpacing: '.1em', padding: '3px 8px', borderRadius: '4px' } }, '● LIVE'),
+      el('span', { style: { fontWeight: 800, fontSize: '16px', letterSpacing: '.08em', color: chDef.accent } }, chDef.ch + ' · ' + chDef.name.toUpperCase())),
+    el('div', { style: { fontSize: '12px', color: '#cbd5e1', letterSpacing: '.08em' } }, 'DAY ' + day + ' · REPUBLIC SPORTS BROADCAST'));
+
+  const mid = el('div', { style: { flex: 1, display: 'grid', gridTemplateColumns: '1.35fr 1fr', gap: '18px', padding: '16px 0', overflow: 'hidden' } });
+  const left = el('div', { style: { background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.12)', borderRadius: '10px', padding: '14px 16px', overflowY: 'auto' } });
+  const right = el('div', { style: { background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.12)', borderRadius: '10px', padding: '14px 16px', overflowY: 'auto' } });
+
+  if (chDef.id === 'league') {
+    const air = G.broadcast?.onAir?.() || { live: [], soon: [], done: [] };
+    const cardList = [...air.live, ...air.soon.slice(0, 4), ...air.done.slice(0, 4)];
+    left.append(el('div', { style: { fontSize: '11px', letterSpacing: '.12em', color: chDef.accent, fontWeight: 700, marginBottom: '10px' } }, 'TONIGHT ON THE NIEUW ORANJE LEAGUE'));
+    if (cardList.length) {
+      for (const x of cardList.slice(0, 6)) {
+        const isLv = air.live.includes(x);
+        const row = el('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', marginBottom: '6px', borderRadius: '7px', background: isLv ? 'rgba(217,119,6,.18)' : 'rgba(255,255,255,.03)', border: '1px solid ' + (isLv ? 'rgba(217,119,6,.55)' : 'rgba(255,255,255,.08)') } },
+          el('div', null,
+            el('div', { style: { fontWeight: 700, fontSize: '14px' } }, (x.classic ? 'The Pong Classic' : (x.a?.name + ' vs ' + x.b?.name))),
+            el('div', { style: { fontSize: '11px', color: '#cbd5e1' } }, isLv ? '● LIVE NOW ON COURT' : (x.M.done ? 'FINAL' : 'UPCOMING TONIGHT'))),
+          el('button', { type: 'button', class: 'btn small primary', onclick: () => import('./pong.js').then((m) => { stopNews(G); m.watchMatch(G, { ...x.M, d: x.d, season: x.season, phase: x.phase, round: x.round, live: isLv }); }) }, isLv ? 'Watch Live' : 'Watch'));
+        left.append(row);
+      }
+    } else {
+      left.append(el('div', { style: { fontSize: '13px', opacity: 0.85 } }, 'Studio desk live from Esopus. Evening League matches tip off at 6:00 PM — all courts, live referees, and standings broadcast right here on CH 2.'));
+    }
+    right.append(el('div', { style: { fontSize: '11px', letterSpacing: '.12em', color: chDef.accent, fontWeight: 700, marginBottom: '10px' } }, 'LEAGUE STANDINGS'));
+    const sorted = [...T].sort((a, b) => (b.w - b.l) - (a.w - a.l));
+    for (const tm of sorted.slice(0, 8)) {
+      right.append(el('div', { style: { display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px solid rgba(255,255,255,.06)', fontSize: '13px' } },
+        el('span', { style: { fontWeight: 600 } }, tm.name),
+        el('span', { style: { color: '#e8c46a', fontWeight: 700 } }, (tm.w || 0) + '–' + (tm.l || 0))));
+    }
+  } else {
+    const sportMeta = {
+      football: {
+        title: 'REPUBLIC FOOTBALL LEAGUE · LIVE SCOREBOARD',
+        games: [['Esopus Monarchs', 'Vara Ironclads', 'Q3 · 21–17'], ['Holt Guardians', 'Sefet Corsairs', 'Q2 · 14–10'], ['Winterkirk Frost', 'Lowbridge Miners', 'FINAL · 28–24']],
+        officials: 'Republic Football Officials Commission · Head Referee Crew Active (96% call accuracy)',
+      },
+      baseball: {
+        title: 'REPUBLIC BASEBALL LEAGUE · LIVE DIAMOND FEED',
+        games: [['Esopus Royals', 'Culm Mariners', 'TOP 7TH · 4–3'], ['Vara Harvesters', 'Holt Timbermen', 'BOT 5TH · 2–2'], ['Sefet Pilots', 'Winterkirk Pines', 'FINAL · 6–4']],
+        officials: 'Republic Umpires Commission · 4-Umpire Crew Active (95% strike-zone accuracy)',
+      },
+      basketball: {
+        title: 'REPUBLIC BASKETBALL LEAGUE · LIVE COURT FEED',
+        games: [['Esopus Crowns', 'Lowbridge Sparks', 'Q4 3:12 · 88–84'], ['Holt Stags', 'Sefet Sailors', 'HALF · 49–46'], ['Vara Sentinels', 'Culm Tide', 'FINAL · 102–95']],
+        officials: 'Republic Hardwood Officials Commission · 3-Referee Crew Active (97% call accuracy)',
+      },
+      collegiate: {
+        title: 'MILITARY LEAGUE & PUBLIC UNIVERSITY CONFERENCE',
+        games: [['Naval Academy Admirals (5-Star)', 'Military College Generals', '● LIVE · RIVALRY CLASSIC'], ['Air Force Academy Bombers', 'Vara Military Institute', 'UPCOMING · 7:00 PM'], ['Esopus University', 'Holt State University', 'FINAL · PUBLIC CONF']],
+        officials: 'Collegiate Athletic & Referee Commission · Joint Military & Public Conference Board',
+      },
+    }[chDef.id];
+    left.append(el('div', { style: { fontSize: '11px', letterSpacing: '.12em', color: chDef.accent, fontWeight: 700, marginBottom: '10px' } }, sportMeta.title));
+    for (const [a, b, st] of sportMeta.games) {
+      left.append(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', marginBottom: '8px', borderRadius: '8px', background: 'rgba(255,255,255,.05)', borderLeft: '4px solid ' + chDef.accent } },
+        el('div', { style: { fontWeight: 700, fontSize: '14px' } }, a + ' vs ' + b),
+        el('div', { style: { fontSize: '12px', fontWeight: 700, color: '#e8c46a' } }, st)));
+    }
+    right.append(
+      el('div', { style: { fontSize: '11px', letterSpacing: '.12em', color: chDef.accent, fontWeight: 700, marginBottom: '10px' } }, 'COMMISSION & BROADCAST DESK'),
+      el('div', { style: { fontSize: '13px', lineHeight: 1.5, color: '#e2e8f0', marginBottom: '12px' } }, sportMeta.officials),
+      el('div', { style: { fontSize: '12px', color: '#94a3b8', lineHeight: 1.45 } }, 'Dedicated television channel — switch channels right from the TV bar below without leaving the broadcast or opening your phone.'));
+  }
+
+  mid.append(left, right);
+  const ticker = el('div', { style: { borderTop: '1px solid rgba(255,255,255,.15)', paddingTop: '8px', fontSize: '12px', color: '#e8c46a', letterSpacing: '.04em', display: 'flex', justifyContent: 'space-between' } },
+    el('span', null, chDef.badge),
+    el('span', { style: { color: '#94a3b8' } }, 'USE CHANNEL BUTTONS BELOW TO FLIP CHANNELS'));
+  wrap.append(top, mid, ticker);
+  screenEl.replaceChildren(wrap);
+}
+
 function watch2D(G) {
   if (box) return; canvas(); G._tvHold = true; G.input?.releaseLock?.();
-  G.ui.open('sheet'); B.watching = true;
+  G.ui.open('sheet'); B.watching = true; tvChan = 'news';
   if (!B.seg) nextSegment(G); else if (B.line) G.voices?.say({ id: 'tv:' + B.line.sp.k, name: B.line.sp.name, fem: B.line.sp.fem }, B.line.text, { interrupt: true });
-  box = el('div', { id: 'tvwatch', role: 'dialog', 'aria-label': 'The evening news', style: { position: 'fixed', inset: '0', zIndex: 58, background: 'radial-gradient(ellipse at center, rgba(20,16,10,.7), rgba(0,0,0,.92))', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '12px' } });
-  const tv = el('div', { style: { width: 'min(96vw, 160vh)', aspectRatio: '16/9', maxHeight: '78vh', background: '#000', border: '14px solid #121214', borderRadius: '10px', boxShadow: '0 30px 80px #000, inset 0 0 0 1px #2a2a2e', overflow: 'hidden' } });
-  cv.style.cssText = 'width:100%;height:100%;display:block'; tv.append(cv);
-  const cap = el('div', { 'aria-live': 'polite', style: { minHeight: '52px', maxWidth: 'min(96vw, 160vh)', width: '100%', color: '#f0e6d2', font: '16px/1.4 Georgia, serif', textAlign: 'center' } });
+  box = el('div', { id: 'tvwatch', role: 'dialog', 'aria-label': 'Republic Television', style: { position: 'fixed', inset: '0', zIndex: 58, background: 'radial-gradient(ellipse at center, rgba(20,16,10,.7), rgba(0,0,0,.92))', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '12px' } });
+  const tv = el('div', { style: { width: 'min(96vw, 160vh)', aspectRatio: '16/9', maxHeight: '74vh', background: '#000', border: '14px solid #121214', borderRadius: '10px', boxShadow: '0 30px 80px #000, inset 0 0 0 1px #2a2a2e', overflow: 'hidden', position: 'relative' } });
+  cv.style.cssText = 'width:100%;height:100%;display:block';
+  const sportScreen = el('div', { style: { width: '100%', height: '100%', display: 'none' } });
+  tv.append(cv, sportScreen);
+  const cap = el('div', { 'aria-live': 'polite', style: { minHeight: '44px', maxWidth: 'min(96vw, 160vh)', width: '100%', color: '#f0e6d2', font: '15px/1.4 Georgia, serif', textAlign: 'center' } });
+
+  const chRow = el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'center', maxWidth: 'min(96vw, 160vh)' } });
+  const chBtns = new Map();
+  const selectChannel = (id) => {
+    tvChan = id;
+    for (const [k, btn] of chBtns) btn.className = 'btn small' + (k === id ? ' primary' : '');
+    if (id === 'news') {
+      cv.style.display = 'block'; sportScreen.style.display = 'none'; cap.style.display = 'block';
+    } else {
+      G.voices?.stop?.();
+      cv.style.display = 'none'; sportScreen.style.display = 'block'; cap.style.display = 'none';
+      const def = TV_CHANNELS.find((c) => c.id === id);
+      if (def) renderSportsChannel(G, def, sportScreen);
+    }
+  };
+  for (const c of TV_CHANNELS) {
+    const b = el('button', { type: 'button', class: 'btn small' + (c.id === 'news' ? ' primary' : ''), onclick: () => selectChannel(c.id) }, c.ch + ' · ' + c.name);
+    chBtns.set(c.id, b); chRow.append(b);
+  }
+
   const bar = el('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' } },
-    el('div', { style: { font: '600 11px system-ui', letterSpacing: '.14em', color: '#c9a45c', alignSelf: 'center', marginRight: '8px' } }, 'THE EVENING REPORT \u00b7 LIVE'),
-    el('button', { type: 'button', class: 'btn small', onclick: () => { G.voices?.stop?.(); nextSegment(G); } }, 'Next story'),
+    el('button', { type: 'button', class: 'btn small', onclick: () => { if (tvChan !== 'news') selectChannel('news'); G.voices?.stop?.(); nextSegment(G); } }, 'Next story'),
     el('button', { type: 'button', class: 'btn small', onclick: () => import('../ui/papers.js').then((m) => { stopNews(G); m.openPapers(G); }) }, 'The papers (N)'),
-    el('button', { type: 'button', class: 'btn small', onclick: () => import('./pong.js').then((m) => { stopNews(G); m.tvScene(G); }) }, 'The League channel'),
     el('button', { type: 'button', class: 'btn small', onclick: () => import('./docket.js').then((m) => m.toggleDocket(G, 'committee')) }, 'Docket (J)'),
     el('button', { type: 'button', class: 'btn small', onclick: () => stopNews(G) }, 'Leave (Esc)'));
-  box.append(tv, cap, bar); document.body.append(box);
+  box.append(tv, cap, chRow, bar); document.body.append(box);
   box.tabIndex = -1; box.focus();
   box.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') stopNews(G); });
   B.cap = cap;

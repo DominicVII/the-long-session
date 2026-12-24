@@ -16,7 +16,7 @@ const first = (p) => (p?.name || '').split(' ')[0];
 const pick = (seed, arr) => arr[Math.abs(Math.floor(seed)) % arr.length];
 
 let KEPT = null;
-let G0 = null, PG = null, panel = null, open = false, listen = true, chosen = null, lastSpoken = '', lastSpeakAt = 0, userClosed = -1;
+let G0 = null, PG = null, panel = null, open = false, minimized = false, listen = true, chosen = null, lastSpoken = '', lastSpeakAt = 0, userClosed = -1;
 const SIMS = new Map();   // key -> simulation state
 
 // ---- the evening's card
@@ -129,12 +129,24 @@ function crestImg(st, size = 34) { const u = crestURL(st, 64); return u ? el('im
 function render(G) {
   const P = ensurePanel(), air = onAir(G);
   P.innerHTML = '';
+  const list0 = [...air.live, ...air.soon.slice(0, 1), ...(!air.live.length && !air.soon.length ? air.done.slice(-1) : [])];
+  const x0 = list0.find((y) => y.M.key === chosen) || air.live[0] || list0[0];
+  let miniScore = 'The League channel \u00b7 ' + fmtM(air.m);
+  if (minimized && x0) {
+    try {
+      const F0 = feed(G, x0);
+      miniScore = (x0.classic ? F0.A.name : nick(F0.A)) + ' ' + (F0.before ? 'v' : (F0.S.sc[0] + '\u2013' + F0.S.sc[1])) + ' ' + (x0.classic ? F0.B.name : nick(F0.B));
+    } catch (_) {}
+  }
+  P.style.width = minimized ? 'auto' : '340px';
   const head = el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '7px 10px', background: 'rgba(232,196,106,.12)', font: '600 12px var(--sans,system-ui)', letterSpacing: '.06em' } },
     el('span', { style: { color: air.live.length ? '#ff5a4a' : '#cfc6b4' } }, air.live.length ? '\u25cf LIVE' : 'LEAGUE CHANNEL'),
-    el('span', { style: { opacity: 0.8, fontWeight: 400 } }, 'The League channel \u00b7 ' + fmtM(air.m)),
+    el('span', { style: { opacity: 0.85, fontWeight: 400, cursor: minimized ? 'pointer' : 'default' }, title: minimized ? 'Expand League channel' : '', onclick: () => { if (minimized) { minimized = false; render(G); } } }, miniScore),
     el('button', { class: 'btn small', style: { marginLeft: 'auto', padding: '1px 7px' }, title: listen ? 'Mute the commentators' : 'Hear the commentators', onclick: () => { listen = !listen; if (!listen) G.voices?.stop?.(); render(G); } }, listen ? '\ud83d\udd0a' : '\ud83d\udd07'),
-    el('button', { class: 'btn small', style: { padding: '1px 7px' }, onclick: () => closePanel(G) }, '\u2715'));
+    el('button', { class: 'btn small', style: { padding: '1px 7px' }, title: minimized ? 'Restore League channel' : 'Minimize to bar', onclick: () => { minimized = !minimized; render(G); } }, minimized ? '\u25a1' : '\u2014'),
+    el('button', { class: 'btn small', style: { padding: '1px 7px' }, title: 'Close', onclick: () => closePanel(G) }, '\u2715'));
   P.append(head);
+  if (minimized) return;
   const body = el('div', { style: { padding: '8px 10px' } }); P.append(body);
   const list = [...air.live, ...air.soon.slice(0, 1), ...(!air.live.length && !air.soon.length ? air.done.slice(-1) : [])];
   if (!list.length) { body.append(el('div', { style: { opacity: 0.8 } }, air.evening ? 'No League match on the card tonight.' : 'The League plays every evening from six. The channel comes on at half past five.')); return; }
@@ -157,7 +169,7 @@ function render(G) {
     if (now - lastSpeakAt > 3500 && !document.getElementById('pongtv')) { lastSpoken = last.text; lastSpeakAt = now; try { G.voices?.say?.(last.who, last.text, { interrupt: false }); } catch (e) { /* no voice */ } }
   }
 }
-export function openPanel(G, key = null) { G = G || G0; open = true; if (key) chosen = key; ensurePanel().style.display = 'block'; render(G); }
+export function openPanel(G, key = null) { G = G || G0; open = true; minimized = false; if (key) chosen = key; ensurePanel().style.display = 'block'; render(G); }
 export function closePanel(G) { G = G || G0; open = false; userClosed = G.career?.s?.day ?? -1; if (panel) panel.style.display = 'none'; }
 export const panelState = () => (panel && open ? panel._state || null : null);
 
