@@ -3,6 +3,7 @@
 // exhibition athletes in soccer kits on days with no match, and the seated spectator's Speak Aloud / Chant / Cheer /
 // Clap controls. Driven from ground.js, which owns the match itself.
 import * as THREE from 'three';
+import { buildCharacter, randomLook } from '../actors/rig.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildStadium } from '../world/stadium.js';
 import { makeAthlete } from './jerseys.js';
@@ -87,6 +88,23 @@ function buildCrowd() {
   }
   for (const m of [CROWD.body, CROWD.head, CROWD.hair, CROWD.arms]) { m.count = i; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   CROWD.n = i;
+  // Place 16 real everyday street-character spectators (buildCharacter) along the front Club Deck & Sovereign's Box rows
+  try {
+    const vipSpots = [
+      [636 - 4.5, 6.22, 30 - 20.5, 0], [636 - 2.2, 6.22, 30 - 20.5, 0], [636 + 2.2, 6.22, 30 - 20.5, 0], [636 + 4.5, 6.22, 30 - 20.5, 0],
+      [636 - 7.5, 6.22, 30 - 19.6, 0.15], [636 + 7.5, 6.22, 30 - 19.6, -0.15],
+      [636 - 11.5, 6.22, 30 - 17.8, 0.35], [636 + 11.5, 6.22, 30 - 17.8, -0.35],
+      [636 - 18.2, 6.22, 30 - 4.5, Math.PI / 2], [636 - 18.2, 6.22, 30 + 4.5, Math.PI / 2],
+      [636 + 18.2, 6.22, 30 - 4.5, -Math.PI / 2], [636 + 18.2, 6.22, 30 + 4.5, -Math.PI / 2],
+      [636 - 5.5, 6.22, 30 + 20.2, Math.PI], [636 - 1.8, 6.22, 30 + 20.2, Math.PI], [636 + 1.8, 6.22, 30 + 20.2, Math.PI], [636 + 5.5, 6.22, 30 + 20.2, Math.PI],
+    ];
+    vipSpots.forEach(([vx, vy, vz, yaw], idx) => {
+      const rig = buildCharacter(randomLook('stad-vip:' + idx, { fem: idx % 2 === 1 }), { detail: 1 });
+      rig.mesh.position.set(vx, vy, vz);
+      rig.mesh.rotation.y = yaw;
+      grp.add(rig.mesh);
+    });
+  } catch (e) { console.warn('vip spectators', e); }
 }
 
 const MX = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), SC = new THREE.Vector3(1, 1, 1), QA = new THREE.Quaternion();
@@ -294,6 +312,11 @@ function tickStadiumAdAuction(now) {
   drawStadiumAds();
 }
 function openAdAuctionModal() {
+  const _air = G0?.broadcast?.onAir?.();
+  if (_air?.live?.length) {
+    G0?.ui?.toast?.('Ad Auction is closed during live play — bidding reopens at intermission and pre-game.', 'gold', 3800);
+    return;
+  }
   const ads = ensureStadiumAds(); if (!ads) return;
   let m = document.getElementById('stadadmodal'); if (m) { m.remove(); return; }
   m = document.createElement('div'); m.id = 'stadadmodal';

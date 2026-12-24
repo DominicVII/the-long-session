@@ -52,8 +52,8 @@ export class Sound {
     const c = this.ctx; if (!c || c.state !== 'running') return;
     this.t -= dt; if (this.t > 0) return; this.t = 0.1;
     const G = this.G, sky = G.sky, indoor = G.camIndoor, rain = sky.w.rain;
-    this.set(this.rain.g.gain, rain * (indoor ? 0.07 : 0.32));
-    this.set(this.rain.fl.frequency, indoor ? 700 : 5200);
+    this.set(this.rain.g.gain, rain * (indoor ? 0.012 : 0.32));
+    this.set(this.rain.fl.frequency, indoor ? 380 : 5200);
     this.set(this.wind.g.gain, (indoor ? 0.01 : 0.05 + 0.12 * (sky.wind || 0)));
     this.set(this.wind.fl.frequency, 220 + 220 * Math.sin(performance.now() / 2300) ** 2);
     // a full room hums
