@@ -9,6 +9,8 @@
 //  - Drill order: for the square, the ranges and the courses. The College's drab drill blouse and trousers, the web
 //    belt with its buckle centred and the field cap; the Academy's working blues.
 //  - PT kit: at first light. A white vest, shorts in the academy's colour, white socks and trainers.
+//  - Greatcoats: the service's greatcoat, double-breasted and closed to the throat, its skirts to mid-thigh, over the
+//    service dress trousers, with the service cap and brown leather gloves (rig.js look[29] 10).
 // Each comes from the same look of the person (rig.js look[29] is the uniform drawn): nothing here is random.
 import { uniformLook } from './academies.js';
 import * as RB from './ribbons.js';
@@ -52,15 +54,21 @@ export function cadetLook(acad, seed, fem, order = 'service', o = {}) {
     L[29] = acad === 'naval' ? (white ? 1 : 2) : 7; L[35] = 0;
     return L;
   }
-  // service dress, or greatcoats over it (no ribbons on a greatcoat)
+  // service dress, or the greatcoat over it (no ribbons on a greatcoat)
   const coat = order === 'coat';
-  return RB.dress(uniformLook(acad, seed, fem, { ...base, cap: o.cap ?? true, coat }), svc, coat ? [] : rack, { rank: o.rank });
+  const L = RB.dress(uniformLook(acad, seed, fem, { ...base, cap: o.cap ?? true, coat }), svc, coat ? [] : rack, { rank: o.rank, coat });
+  return coat ? greatcoat(L, svc) : L;
 }
+// the greatcoat over a look in service dress: look[29] 10, over the service's own trousers (look[20])
+const greatcoat = (L, svc) => { L[20] = (RB.SERVICES[svc] || RB.SERVICES.army).coat; L[29] = 10; L[35] = 0; return L; };
 // An officer or instructor of an academy in an order of dress, with the ribbons of their service (none on a
 // greatcoat or in drill order). rank 1 junior, 2 field, 3 general or flag; 0 a sergeant or petty officer.
 export function staffLook(acad, seed, fem, order = 'service', o = {}) {
   const svc = o.svc || (acad === 'naval' ? 'navy' : 'army'), rank = o.rank ?? 1;
   const rack = order === 'coat' || order === 'drill' || order === 'pt' ? [] : RB.serviceRack(svc, seed, { rank, kind: rank ? 'officer' : 'nco', instructor: true });
-  if (svc === 'air') return RB.dress(uniformLook('college', seed, fem, { age: o.age, officer: true, cap: o.cap ?? true, coat: order === 'coat' }), 'air', rack, { rank });
+  if (svc === 'air') {
+    const L = RB.dress(uniformLook('college', seed, fem, { age: o.age, officer: true, cap: o.cap ?? true, coat: order === 'coat' }), 'air', rack, { rank, coat: order === 'coat' });
+    return order === 'coat' ? greatcoat(L, 'air') : L;
+  }
   return cadetLook(acad, seed, fem, order, { ...o, officer: rank > 0 || o.officer, rack, rank });
 }
