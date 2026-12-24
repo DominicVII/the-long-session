@@ -299,7 +299,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223ej'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223ek'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -764,6 +764,7 @@ async function boot() {
   import('./game/betting.js').then((m) => { G.betting = m; try { m.startBetting(G); } catch (e) { console.warn('betting', e); } }).catch((e) => console.warn(e));
   import('./game/taxi.js').then((m) => { G.taxi = m; try { m.startTaxi(G); } catch (e) { console.warn('taxi', e); } }).catch((e) => console.warn(e));
   import('./game/pong.js').then((m) => { G.league = m; try { m.startLeague(G); } catch (e) { console.warn('league', e); } }).catch((e) => console.warn(e));
+  import('./game/broadcast.js').then((m) => { try { m.startBroadcast(G); } catch (e) { console.warn('broadcast', e); } }).catch((e) => console.warn(e));
   import('./game/ties.js').then((m) => { G.ties = m; setTimeout(() => { try { m.startTies(G); } catch (e) { console.warn('ties', e); } }, 1500); }).catch((e) => console.warn(e));
   bus.on('newday', () => { if (!car.driving) car.place(city.carHome.x, city.carHome.y, city.carHome.z, city.carHome.yaw); clock.speed = 1; props.tidy(); saver.save('morning'); });
   bus.on('goal', () => { goalKey = ''; });
