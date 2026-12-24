@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng, bus, clamp } from '../util.js';
 import { randomLook } from '../actors/rig.js';
 import * as PG from './pong.js';
+import { UNIFORMS, uniformLook } from './academies.js';
 
 const ground = (G) => G.city?.stadium || null;
 const mins = (G) => ((G.clock.minute % 1440) + 1440) % 1440;
@@ -103,11 +104,12 @@ function build(G, S) {
 // ---- the crowd for one match: how full, who wears what, where the visitors sit
 function fillCrowd(gm) {
   const S = K.S, r = rng('gate:' + gm.M.key), home = gm.kings === 0 ? gm.A0 : gm.B0, away = gm.kings === 0 ? gm.B0 : gm.A0;
-  const big = gm.N.phase === 'final' ? 0.35 : gm.N.phase === 'semi' ? 0.22 : 0;
+  const big = gm.classic ? 0.4 : gm.N.phase === 'final' ? 0.35 : gm.N.phase === 'semi' ? 0.22 : 0;
   const f = clamp(0.5 + big + 0.18 * (1 - (gm.rank - 1) / Math.max(1, gm.teams - 1)) + (r() - 0.5) * 0.1, 0.35, 0.97);
   const coats = [0x2a2d33, 0x3a3f47, 0x4a3b2e, 0x2e3a4a, 0x5a5e66, 0x6b5a48, 0x1d2330, 0x7a6a55, 0x8a8f96, 0x31402f];
   const skins = [0xecc9b0, 0xe2b694, 0xd29c74, 0xbb845c, 0x9c6644, 0x7a4d32, 0x583624, 0xe8c0a2], hairs = [0x1a1410, 0x3a2a20, 0x5b3d26, 0x8a6a45, 0x6e6e6e, 0xa8a8a8, 0x2b1d14, 0xb9925e];
-  const hc = new THREE.Color(hex(home.col)), ac = new THREE.Color(hex(away.col)), c = new THREE.Color(), mx = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+  // at the Classic the two academies sit in their own stands in their own dress: olive with crimson caps, navy with gold
+  const hc = new THREE.Color(gm.classic ? UNIFORMS.college.coat : hex(home.col)), ac = new THREE.Color(gm.classic ? UNIFORMS.naval.coat : hex(away.col)), c = new THREE.Color(), mx = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
   K.who = []; let i = 0;
   for (const s of K.seats) {
     if (s.real) continue;   // the middle of the north stand is for real people
@@ -116,7 +118,7 @@ function fillCrowd(gm) {
     const roll = r(), side = visitors ? (roll < 0.68 ? 1 : -1) : roll < 0.5 ? 0 : roll < 0.57 ? 1 : -1;
     c.set(side === 0 ? hc : side === 1 ? ac : coats[Math.floor(r() * coats.length)]).multiplyScalar(0.85 + r() * 0.3);
     q.setFromAxisAngle(Y, s.yaw + (r() - 0.5) * 0.3); mx.compose(new THREE.Vector3(s.x + (r() - 0.5) * 0.08, s.y, s.z), q, one);
-    K.body.setMatrixAt(i, mx); K.body.setColorAt(i, c); K.hair.setMatrixAt(i, mx); K.hair.setColorAt(i, r() < 0.22 ? c.clone().multiplyScalar(0.7) : new THREE.Color(hairs[Math.floor(r() * hairs.length)]));
+    K.body.setMatrixAt(i, mx); K.body.setColorAt(i, c); K.hair.setMatrixAt(i, mx); K.hair.setColorAt(i, gm.classic && side >= 0 ? new THREE.Color(side === 0 ? UNIFORMS.college.facing : UNIFORMS.naval.white) : r() < 0.22 ? c.clone().multiplyScalar(0.7) : new THREE.Color(hairs[Math.floor(r() * hairs.length)]));
     K.head.setMatrixAt(i, mx); K.head.setColorAt(i, c.set(skins[Math.floor(r() * skins.length)]));
     K.who.push({ i, s, q: q.clone(), side }); i++;
   }
@@ -146,7 +148,8 @@ function drawBoard(note) {
   const { cv, cx, tex } = K.board, gm = R.gm, S2 = [gm.A0, gm.B0], P = [gm.PA, gm.PB], sc = R.sc;
   cx.fillStyle = '#0c0e11'; cx.fillRect(0, 0, 1024, 384);
   cx.strokeStyle = '#3a3226'; cx.lineWidth = 6; cx.strokeRect(8, 8, 1008, 368);
-  cx.textAlign = 'center'; cx.fillStyle = '#e8c46a'; cx.font = '600 34px Georgia, serif'; cx.fillText('KINGS BEND GROUND', 512, 54);
+  cx.textAlign = 'center'; cx.fillStyle = '#e8c46a'; cx.font = '600 34px Georgia, serif'; cx.fillText(gm.classic ? 'THE PONG CLASSIC' : 'KINGS BEND GROUND', 512, 54);
+  if (gm.classic) [gm.A0, gm.B0].forEach((t, k) => PG.drawUniform(cx, k ? 940 : 84, 62, t.acad));
   for (const k of [0, 1]) {
     const y = 150 + k * 112, t = S2[k];
     cx.fillStyle = t.col; cx.fillRect(40, y - 52, 26, 72);
@@ -178,7 +181,8 @@ function start(G, S, gm) {
       if (!p) return; const t = k ? gm.B0 : gm.A0, sd = 9100 + (p.name.length * 37 + k * 11 + (M.key.length % 50));
       try {
         const x = toX(S, k ? 97 : 3) + (k ? 0.95 : -0.95), z = S.cz, g = { type: 'spot', key: 'ground:pl:' + k, x, y: 0.21, z, yaw: k ? -Math.PI / 2 : Math.PI / 2 };
-        const n = cast.spawn({ id: 'ground:pl:' + k, name: p.name, title: `${t.name}, on court`, role: 'town', seed: sd, look: randomLook(sd, { suit: hex(t.col) }), tie: 0xf2efe6, x, y: 0.21, z });
+        const look = t.acad ? uniformLook(t.acad, sd, false, { cap: true, white: true }) : randomLook(sd, { suit: hex(t.col) });
+        const n = cast.spawn({ id: 'ground:pl:' + k, name: p.name, title: `${t.name}, on court`, role: 'town', seed: sd, look, tie: t.acad ? UNIFORMS[t.acad].tie : 0xf2efe6, x, y: 0.21, z });
         n.noTalk = true; n.doing = `playing for the ${t.name}`; cast.summon(n, g); n.placeAt(g); R.P[k] = { n, g };
       } catch (e) { console.warn('ground player', e); }
     });
