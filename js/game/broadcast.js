@@ -94,6 +94,38 @@ function pointCall(S, x, p, i) {
   if (Math.max(...p.sc) >= 10 && Math.min(...p.sc) < 10 && lead > 0) t += ((p.sets?.[k] || 0) >= 1 ? ' Match point to the ' : ' Set point to the ') + nick(W) + '.';
   void Ls; return t;
 }
+function colorAnalysis(S, x, p, i) {
+  const { A, B, PA, PB } = names(S, x);
+  const wT = p.k === 0 ? A : B, lT = p.k === 0 ? B : A;
+  const wP = p.k === 0 ? PA : PB, lP = p.k === 0 ? PB : PA;
+  const wNm = wP?.name || wT.name, lNm = lP?.name || lT.name;
+  const coachW = wT?.coach?.name ? ('Coach ' + wT.coach.name) : (wT.name + ' coaching staff');
+  const coachL = lT?.coach?.name ? ('Coach ' + lT.coach.name) : (lT.name + ' bench');
+  const recA = (A.w != null && A.l != null) ? `${A.w}–${A.l}` : '';
+  const recB = (B.w != null && B.l != null) ? `${B.w}–${B.l}` : '';
+  if (p.run >= 3) return pick(i, [
+    `That is ${p.run} straight for ${wT.name}, and honestly ${coachL} has to slow this pace down right now before the set gets away.`,
+    `Look at the body language on ${wNm} — completely dictating the tempo. ${coachW} drew up that exact cross-court pattern all week and it is paying off.`,
+    `When a club rips off ${p.run} in a row under these lights, it is not luck — ${wNm} is reading every serve two beats early.`,
+  ]);
+  if (Math.max(...p.sc) >= 9 && Math.abs(p.sc[0] - p.sc[1]) <= 2) return pick(i, [
+    `This is where championship habits show up. ${p.sc[0]} to ${p.sc[1]} late in the set — neither side is blinking.`,
+    `You can feel the tension across the lower bowl. Every single shot from ${wNm} and ${lNm} carries the weight of the whole season${recA && recB ? ` (${A.name} at ${recA}, ${B.name} at ${recB})` : ''}.`,
+    `In my view, the difference right here is footwork and nerve. ${wNm} stayed patient on the baseline instead of forcing the winner.`,
+  ]);
+  if (p.setEnd) return pick(i, [
+    `What a statement set from ${wT.name}. ${coachW} has to love the discipline down the stretch, while ${coachL} is already gesturing to the bench for adjustments.`,
+    `That set swung on two big defensive saves by ${wNm}. If ${lT.name} wants back in this match, they have to tighten up their return game immediately.`,
+  ]);
+  return pick(i, [
+    `Look at the angle ${wNm} opened up there — forcing ${lNm} wide and taking away the middle of the court. Textbook execution.`,
+    `${wT.name}${recA && p.k === 0 ? ` (${recA})` : recB && p.k === 1 ? ` (${recB})` : ''} came in tonight needing a sharp performance, and ${coachW} clearly had them prepared.`,
+    `I love the poise from ${wNm} on that exchange. Most players rush that ball; ${wNm} waited half a beat and picked the open corner.`,
+    `Credit to ${lNm} for fighting to stay in the rally, but ${wNm} just had too much pace on the finishing stroke.`,
+    `You can hear the fans in Esopus reacting to the momentum shift — this crowd knows good sport when they see it.`,
+  ]);
+}
+
 function crowdLine(S, x, p) {
   const { A, B } = names(S, x), H = A, crowd = (H.fans || 2000);
   if (!p) return 'The ground is filling up.';
@@ -108,6 +140,7 @@ export function feed(G, x) {
   const venue = x.classic ? 'Kings Bend Ground' : teamIdentity(A.st).ground;
   const lines = [];
   lines.push({ who: CALL, kind: 'open', text: 'Good evening, and welcome to the League channel, live from ' + venue + ' in ' + (x.classic ? 'Esopus' : A.st) + '. ' + A.name + ' against ' + B.name + (S.PA ? ', ' + S.PA.name + ' against ' + S.PB.name : '') + '. Best of three sets.' });
+    if (p.run >= 2 || p.setEnd || i % 3 === 0) lines.push({ who: COL, kind: 'color', text: colorAnalysis(S, x, p, i) });
   if (!x.classic) lines.push({ who: COL, kind: 'venue', text: A.name + ' at home: ' + teamIdentity(A.st).lore });
   const before = m < x.M.at;
   const pts = S.points;

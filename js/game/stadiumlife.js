@@ -781,6 +781,94 @@ export function playStadiumCue(kind = 'between', label = '') {
   }
 }
 
+
+// ---- Live Two-Man Stadium Broadcast Booth (Play-by-Play + Color Commentary with Analysis, Standings Context, Coach Callouts & Opinions)
+let _boothOn = true, _boothLastAt = 0, _boothColorIdx = 0, _boothBar = null;
+function showBoothBanner(who, role, text) {
+  if (typeof document === 'undefined') return;
+  if (!_boothBar) {
+    _boothBar = document.createElement('div'); _boothBar.id = 'booth-commentary-bar';
+    Object.assign(_boothBar.style, {
+      position: 'fixed', left: '50%', top: '62px', transform: 'translateX(-50%)', zIndex: 37,
+      maxWidth: '680px', padding: '8px 16px', borderRadius: '10px',
+      border: '1px solid rgba(212,175,55,.8)', background: 'rgba(14,18,28,.88)',
+      color: '#f6efe0', font: '500 13px/1.4 var(--sans,system-ui)', textAlign: 'center',
+      boxShadow: '0 6px 22px rgba(0,0,0,.45)', pointerEvents: 'none', transition: 'opacity .35s', opacity: '0',
+    });
+    document.body.appendChild(_boothBar);
+  }
+  _boothBar.innerHTML = `<span style="color:#e8a838;font-weight:700;letter-spacing:.4px;">🎙️ ${who}</span> <span style="color:#9fb0c8;font-size:11px;text-transform:uppercase;">(${role})</span> — ${text}`;
+  _boothBar.style.opacity = '1';
+  clearTimeout(_boothBar._t);
+  _boothBar._t = setTimeout(() => { if (_boothBar) _boothBar.style.opacity = '0'; }, 7500);
+}
+function speakBoothLine(role, who, text) {
+  if (!_boothOn || !text) return;
+  showBoothBanner(who, role, text);
+  try {
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      const u = new SpeechSynthesisUtterance(text);
+      const vs = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const en = vs.filter((v) => /en/i.test(v.lang));
+      if (en.length >= 2) u.voice = role === 'Color' ? en[1] : en[0];
+      else if (en.length === 1) u.voice = en[0];
+      u.pitch = role === 'Color' ? 0.88 : 1.06;
+      u.rate = role === 'Color' ? 0.98 : 1.05;
+      u.volume = 0.95;
+      window.speechSynthesis.speak(u);
+      return;
+    }
+  } catch (e) { }
+  try { G0?.voices?.say?.({ id: 'booth:' + who, name: who }, text, { interrupt: false }); } catch (e) { }
+}
+function liveBoothCommentary(G, gm, reason = 'play') {
+  if (!_boothOn || !G?._inArena || !gm) return;
+  const now = Date.now();
+  if (reason !== 'final' && now - _boothLastAt < 8500) return;
+  _boothLastAt = now;
+  const L = G.career?.s?.league;
+  const ta = (L?.teams || [])[gm.M?.a] || gm.A0 || { name: 'Home Club', w: 0, l: 0 };
+  const tb = (L?.teams || [])[gm.M?.b] || gm.B0 || { name: 'Visiting Club', w: 0, l: 0 };
+  const pA = gm.PA?.name || ta.players?.[0]?.name || ta.name;
+  const pB = gm.PB?.name || tb.players?.[0]?.name || tb.name;
+  const cA = ta.coach?.name ? ('Coach ' + ta.coach.name) : (ta.name + ' staff');
+  const cB = tb.coach?.name ? ('Coach ' + tb.coach.name) : (tb.name + ' staff');
+  const pa = gm.pa ?? 0, pb = gm.pb ?? 0, sa = gm.sa ?? 0, sb = gm.sb ?? 0;
+  const booth = G.pong?.leagueBooth ? G.pong.leagueBooth(G) : [{ name: 'Arthur Vance' }, { name: 'Marcus Sterling' }];
+  const pbpName = booth[0]?.name || 'Arthur Vance', colName = booth[1]?.name || 'Marcus Sterling';
+  const recStr = (ta.w != null && tb.w != null) ? `${ta.name} at ${ta.w} and ${ta.l} against ${tb.name} at ${tb.w} and ${tb.l}` : `${ta.name} versus ${tb.name}`;
+  if (reason === 'final') {
+    const winT = sa >= sb ? ta : tb, loseT = sa >= sb ? tb : ta;
+    speakBoothLine('Play-by-Play', pbpName, `Match over! ${winT.name} take it ${Math.max(sa, sb)} sets to ${Math.min(sa, sb)} over ${loseT.name}!`);
+    setTimeout(() => {
+      speakBoothLine('Color', colName, `And you have to tip your cap to ${winT.coach?.name ? 'Coach ' + winT.coach.name : winT.name}. They controlled the tempo when it mattered most, and this win is going to echo across the standings.`);
+    }, 3600);
+    return;
+  }
+  if (reason === 'set') {
+    speakBoothLine('Color', colName, `Between sets here at the Grand Stadium, ${sa} to ${sb} in sets. Look at the bench: ${cA} and ${cB} are both making tactical adjustments — whoever wins the first three points of this next set takes the crowd right with them.`);
+    return;
+  }
+  const leadT = pa >= pb ? ta : tb, trailT = pa >= pb ? tb : ta;
+  const leadP = pa >= pb ? pA : pB, trailP = pa >= pb ? pB : pA;
+  const leadC = pa >= pb ? cA : cB, trailC = pa >= pb ? cB : cA;
+  const colorLines = [
+    `Look at how ${leadP} is dictating the baseline right now — ${leadC} has clearly told them to push the pace and force ${trailP} to hit off the back foot.`,
+    `When you zoom out on the season, ${recStr}, every single set here has real table consequences. You can feel how much this crowd wants a statement night.`,
+    `I really like the composure from ${leadP} at ${pa} to ${pb}. That is veteran discipline — not chasing the flashy shot, just taking the high-percentage angle.`,
+    `If I am ${trailC} on that sideline right now, I am telling ${trailP} to slow down between serves and take the rhythm away from ${leadT.name}.`,
+    `Listen to the energy inside the bowl tonight. ${leadT.name} are feeding straight off the fans, and ${trailT.name} have to weather this storm if they want to steal one on the road.`,
+    `What stands out to me is the conditioning and footwork. ${leadP} is getting to balls that would have been outright winners two seasons ago.`,
+  ];
+  const line = colorLines[_boothColorIdx++ % colorLines.length];
+  if (_boothColorIdx % 2 === 1) {
+    speakBoothLine('Play-by-Play', pbpName, `${pa} to ${pb} in the set — ${ta.name} and ${tb.name} trading heavy shots!`);
+    setTimeout(() => speakBoothLine('Color', colName, line), 3200);
+  } else {
+    speakBoothLine('Color', colName, line);
+  }
+}
+
 export function initStadiumLife(G) {
   if (G0 === G) return; G0 = G;
   try { ST = buildStadium(G); } catch (e) { console.warn('stadium', e); }
@@ -803,11 +891,14 @@ export function initStadiumLife(G) {
       const gm = G.ground.gm;
       const sig = `${gm.sa ?? 0}-${gm.sb ?? 0}:${gm.pa ?? 0}-${gm.pb ?? 0}:${gm.done ? 1 : 0}`;
       if (_lastScoreSig && sig !== _lastScoreSig) {
-        if (gm.done) playStadiumCue('horn', '🚨 Match Final — Arena Horn & Organ Fanfare!');
-        else if ((gm.pa ?? 0) === 0 && (gm.pb ?? 0) === 0 && ((gm.sa ?? 0) + (gm.sb ?? 0)) > 0) playStadiumCue('between', '🎹 Between-set Stadium Organ Riff!');
+        if (gm.done) { playStadiumCue('horn', '🚨 Match Final — Arena Horn & Organ Fanfare!'); liveBoothCommentary(G, gm, 'final'); }
+        else if ((gm.pa ?? 0) === 0 && (gm.pb ?? 0) === 0 && ((gm.sa ?? 0) + (gm.sb ?? 0)) > 0) { playStadiumCue('between', '🎹 Between-set Stadium Organ Riff!'); liveBoothCommentary(G, gm, 'set'); }
         else if (((gm.pa ?? 0) + (gm.pb ?? 0)) % 6 === 0 && (Date.now() - _lastRallyAt) > 18000) {
           _lastRallyAt = Date.now();
           playStadiumCue(((gm.pa ?? 0) + (gm.pb ?? 0)) % 12 === 0 ? 'charge' : 'rally');
+        }
+        if (((gm.pa ?? 0) + (gm.pb ?? 0)) % 3 === 1) liveBoothCommentary(G, gm, 'play');
+        if (false) {
         }
       }
       _lastScoreSig = sig;
