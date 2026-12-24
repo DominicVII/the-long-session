@@ -225,8 +225,8 @@ export function buildStadium(G) {
   const aisleAt = (p) => (p[0] > mx0 && Math.abs(p[1] - gm) < 1.9) || Math.abs(p[0] - mx0) < 1.2;
   add(strip(ring(0.9), 0, CLUB, 0, 8.4, true), stoneDark, false);
   add(annulus(ring(6.2), ring(0.9), CLUB), new THREE.MeshStandardMaterial({ color: 0x6e675c, roughness: 0.9, side: THREE.DoubleSide }), false);
-  add(strip(ring(5.0), 0, 3.95, 0, CLUB, false), orange, false);
-  add(strip(ring(5.0), -0.03, CLUB - 0.18, -0.03, CLUB, false), gold, false);
+  add(strip(ring(6.22), 0, 3.95, 0, CLUB, false), orange, false);
+  add(strip(ring(6.22), -0.03, CLUB - 0.18, -0.03, CLUB, false), gold, false);
   {
     const sm = ring(1.7, 3.4);
     const glass = new THREE.MeshStandardMaterial({ color: 0x2a2218, emissive: 0xffb464, emissiveIntensity: 0.6, roughness: 0.12, metalness: 0.6 });
@@ -318,6 +318,12 @@ export function buildStadium(G) {
     const pr = ring(OCIN, 1.0); for (let i = 0; i < pr.length; i++) { const a = pr[i], b = pr[(i + 1) % pr.length]; beam(tr, new THREE.Vector3(a[0], CAN0 - 0.9, a[1]), new THREE.Vector3(b[0], CAN0 - 0.9, b[1]), 0.16); }
     const pr2 = ring(0.8, 1.0); for (let i = 0; i < pr2.length; i++) { const a = pr2[i], b = pr2[(i + 1) % pr2.length]; beam(tr, new THREE.Vector3(a[0], CAN1 - 1.7, a[1]), new THREE.Vector3(b[0], CAN1 - 1.7, b[1]), 0.16); }
     tr.done(grp);
+    // Weatherproof translucent architectural skylight glass roof sealing the oculus so rain never enters the stadium
+    const skyGlass = new THREE.Mesh(
+      new THREE.PlaneGeometry(Math.max(12, (hw - OCIN) * 2 + 2.5), Math.max(12, (hd - OCIN) * 2 + 2.5)),
+      new THREE.MeshStandardMaterial({ color: 0xd8ecff, transparent: true, opacity: 0.16, roughness: 0.12, metalness: 0.25, side: THREE.DoubleSide })
+    );
+    skyGlass.rotation.x = -Math.PI / 2; skyGlass.position.set(mx0, CAN0 + 0.08, gm); grp.add(skyGlass);
     const rl = ring(OCIN - 0.4, 2.4), ringL = new Batch(UNIT(), lampMat, 400);
     for (const p of rl) ringL.add(p[0], CAN0 - 1.05, p[1], 0.5, 0.18, 0.3, Math.atan2(p[2], p[3]));
     ringL.done(grp);
@@ -365,7 +371,7 @@ export function buildStadium(G) {
     box(mx0 - 5.1, py2 - 3.0, pz - 0.3, mx0 + 5.1, py2 + 3.0, pz + 0.3, dark);
     box(mx0 - 5.2, py2 + 3.0, pz - 0.36, mx0 + 5.2, py2 + 3.22, pz + 0.36, gold);
   }
-  for (const [ins, y] of [[5.0, 4.35], [IN0 + RUN, UP0 - RISE - 0.85]]) {
+  for (const [ins, y] of [[6.28, 4.35], [IN0 + RUN + 0.14, UP0 - RISE - 0.85]]) {
     const rr = ring(ins), rb = mkScreen(4096, 160); ribbons.push(rb);
     rb.t.wrapS = THREE.RepeatWrapping; rb.t.repeat.x = Math.max(2, Math.round(rr.total / 26));
     add(strip(rr, -0.06, y - 0.42, -0.06, y + 0.42, true, 1), new THREE.MeshBasicMaterial({ map: rb.t, toneMapped: false }), false);
@@ -407,9 +413,9 @@ export function buildStadium(G) {
     const ix0 = x0 + 9, ix1 = x1 - 9, iz0 = z0 + 8, iz1 = z1 - 8;
     const plane = (w, d, m, y, x = cx, z = cz) => { const me = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); me.rotation.x = -Math.PI / 2; me.position.set(x, y, z); me.receiveShadow = true; grp.add(me); return me; };
     plane(ix1 - ix0, iz1 - iz0, new THREE.MeshStandardMaterial({ map: T.turf, roughness: 0.95 }), 0.205);
-    plane(24.6, 15.6, new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.5 }), 0.209);
-    plane(24, 15, new THREE.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.6 }), 0.212);
-    plane(18, 10, new THREE.MeshStandardMaterial({ map: T.court, roughness: 0.28, metalness: 0.05 }), 0.236);
+    plane(32.6, 20.6, new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.5 }), 0.209);
+    plane(32.0, 20.0, new THREE.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.6 }), 0.212);
+    plane(22.0, 12.6, new THREE.MeshStandardMaterial({ map: T.court, roughness: 0.28, metalness: 0.05 }), 0.236);
     const line = new THREE.MeshStandardMaterial({ color: 0xfbf8f0, roughness: 0.4 });
     const ln = (ax0, az0, ax1, az1) => box(ax0, 0.238, az0, ax1, 0.244, az1, line).castShadow = false;
     ln(cx - 9, cz - 5, cx + 9, cz - 4.88); ln(cx - 9, cz + 4.88, cx + 9, cz + 5); ln(cx - 9, cz - 5, cx - 8.88, cz + 5); ln(cx + 8.88, cz - 5, cx + 9, cz + 5);
@@ -465,10 +471,12 @@ export function buildStadium(G) {
     // Dedicated LED Live Player Stats Sheet Scoreboard mounted on the East Arena Wall facing the court & Sovereign's Box
     var statsBoard = mkScreen(1024, 512);
     {
+      const sbx = cx + Math.min(24.0, hw - 10.5), sby = 13.4;
       const sbFrame = new THREE.Mesh(new THREE.BoxGeometry(0.45, 6.2, 13.4), new THREE.MeshStandardMaterial({ color: 0x101319, roughness: 0.5, metalness: 0.4 }));
-      sbFrame.position.set(x1 - 2.4, CLUB + 4.4, cz); grp.add(sbFrame);
+      sbFrame.position.set(sbx, sby, cz); grp.add(sbFrame);
       const sbFace = new THREE.Mesh(new THREE.PlaneGeometry(12.8, 5.7), new THREE.MeshBasicMaterial({ map: statsBoard.t, toneMapped: false }));
-      sbFace.position.set(x1 - 2.66, CLUB + 4.4, cz); sbFace.rotation.y = -Math.PI / 2; grp.add(sbFace);
+      sbFace.position.set(sbx - 0.26, sby, cz); sbFace.rotation.y = -Math.PI / 2; grp.add(sbFace);
+      for (const dz of [-4.8, 4.8]) box(sbx - 0.12, sby + 3.1, cz + dz - 0.12, sbx + 0.12, CAN0 - 0.6, cz + dz + 0.12, steel);
     }
     box(cx - 0.012, 1.1, cz - 5.2, cx + 0.012, 1.15, cz + 5.2, new THREE.MeshStandardMaterial({ color: 0xeeeae0 }));
     for (const sz of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.0, 8), steel); post.position.set(cx, 0.74, cz + sz * 5.2); grp.add(post); }

@@ -301,7 +301,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223ga'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223gb'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => { if (v?.build && v.build !== BUILD) { tag.style.opacity = '1'; tag.style.color = '#f0c96a'; tag.textContent = `Build ${BUILD} — a newer one (${v.build}) is out. Press Ctrl+F5 (or clear this site\u2019s data) to load it.`; } }).catch(() => {}); }
   const go = () => {
     if (G.running) return;
@@ -526,7 +526,7 @@ async function boot() {
     const camRoom = B.roomAt(camera.position.x, camera.position.y, camera.position.z);
     G.camIndoor = camRoom ? camRoom.indoor : false;
     const camIn = insideCapitol(camera.position.x, camera.position.y, camera.position.z);
-    const _inArena = Math.hypot(camera.position.x - 636, camera.position.z - 30) < 62 || /stadium|arena|ground/i.test(camRoom?.key || room?.key || '');
+    const _st = G.city?.stadium; const _inArena = (_st && Math.hypot(camera.position.x - _st.cx, camera.position.z - _st.cz) < 92) || Math.hypot(camera.position.x - 636, camera.position.z - 30) < 92 || /stadium|arena|ground/i.test(camRoom?.key || room?.key || '');
     if (camIn || _inArena) { G.camIndoor = true; if (_inArena) player.indoor = true; }
     const doorOpen = mainDoor && mainDoor.open > 0.02;
     const nearDoor = (camera.position.x - 34) ** 2 + camera.position.z ** 2 < 90 * 90;
@@ -552,6 +552,7 @@ async function boot() {
     // ---- the world ticks on
     sky.shadowEvery = R.qualityName === 'ultra' || car.driving ? 1 : 2;   // moving fast, the shadows keep up every frame
     const flash = sky.update(dt, ((clock.minute % 1440) + 1440) % 1440, player.body.pos, t, G.camIndoor);
+    if (_inArena) { if (sky.rain) sky.rain.visible = false; if (sky.rainU?.uAmt) sky.rainU.uAmt.value = 0; }
     STREAM.update(camera.position, scene.fog?.density ?? 0.002);
     CHAR_LIGHT.uKeyI.value = 0.2 + 0.4 * sky.indoor;
     R.grade.uniforms.uFlash.value = flash * (G.camIndoor ? 0.25 : 1);
