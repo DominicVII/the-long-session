@@ -76,6 +76,7 @@ export function buildSuite(G, Builder) {
   const gilt = 'gold';
   // ---------------- the imperial office shell
   B.box(O.x0 - 0.4, -0.4, O.z0 - 0.4, O.x1 + 0.4, 0, O.z1 + 0.4, 'marble', { tag: 'floor', cast: false });
+  B.box(O.x0 - 0.4, 0, O.z0 - 0.4, O.x1 + 0.4, 0.12, O.z1 + 0.4, 'marble', { tag: 'floor', cast: false });   // JAP-60: solid floor slab above the ground plane
   B.box(O.x0 - 0.4, O.h, O.z0 - 0.4, O.x1 + 0.4, O.h + 0.4, O.z1 + 0.4, 'ceiling', { cast: false });
   B.box(O.x0 - 0.4, 0, O.z0 - 0.4, O.x1 + 0.4, O.h, O.z0, 'marbleWall', { tag: 'wall' });
   B.box(O.x0 - 0.4, 0, O.z0, O.x0, O.h, O.z1, 'marbleWall', { tag: 'wall' });
@@ -89,10 +90,11 @@ export function buildSuite(G, Builder) {
   for (let z = O.z0 + 2.75; z < O.z1; z += 2.75) B.box(O.x0, O.h - 0.32, z - 0.14, O.x1, O.h, z + 0.14, gilt, ncn);
   for (let x = O.x0 + 1.5; x < O.x1; x += 3) for (let z = O.z0 + 1.4; z < O.z1; z += 2.75) { const g = new THREE.SphereGeometry(0.22, 10, 6); g.scale(1, 0.35, 1); g.translate(x, O.h - 0.08, z); B.addGeo(g, gilt, false); }
   // marble columns
-  for (const x of [O.x0 + 6, O.x1 - 6]) for (const z of [O.z0 + 4.5, O.z0 + 9, O.z0 + 13.5, O.z0 + 18]) B.column(x, z, 0, O.h - 0.3, 0.55, 'marbleWall');
+  // JAP-60: columns that would stand inside the war-map table are left out
+  for (const x of [O.x0 + 6, O.x1 - 6]) for (const z of [O.z0 + 4.5, O.z0 + 9, O.z0 + 13.5, O.z0 + 18]) { if (Math.abs(x - (S.x - 10.5)) < 2.55 + 0.55 && Math.abs(z - (O.z0 + 12)) < 1.65 + 0.55) continue; B.column(x, z, 0, O.h - 0.3, 0.55, 'marbleWall'); }
   // carpet runner
-  B.box(S.x - 2.6, 0.005, O.z0 + 5.5, S.x + 2.6, 0.02, O.z1, crimson, ncn);
-  for (const sx of [-1, 1]) { B.box(S.x + sx * 2.6 - 0.08, 0.005, O.z0 + 5.5, S.x + sx * 2.6 + 0.08, 0.024, O.z1, orange, ncn); B.box(S.x + sx * 2.85 - 0.05, 0.005, O.z0 + 5.5, S.x + sx * 2.85 + 0.05, 0.024, O.z1, gilt, ncn); }
+  B.box(S.x - 2.6, 0.125, O.z0 + 5.5, S.x + 2.6, 0.14, O.z1, crimson, ncn);   // JAP-60: on the raised floor
+  for (const sx of [-1, 1]) { B.box(S.x + sx * 2.6 - 0.08, 0.125, O.z0 + 5.5, S.x + sx * 2.6 + 0.08, 0.144, O.z1, orange, ncn); B.box(S.x + sx * 2.85 - 0.05, 0.125, O.z0 + 5.5, S.x + sx * 2.85 + 0.05, 0.144, O.z1, gilt, ncn); }   // JAP-60: on the raised floor
   // banners
   const nn = G.seed?.nation?.name || '';
   const bc = bannerTex('crimson', nn), bo = bannerTex('orange', nn);
@@ -156,6 +158,7 @@ export function buildSuite(G, Builder) {
 
   // ---------------- the vestibule and the corridor
   B.box(V.x0 - 0.3, -0.4, V.z0, V.x1 + 0.3, 0, V.z1, 'marble', { tag: 'floor', cast: false });
+  B.box(V.x0 - 0.3, 0.12, V.z0, V.x1 + 0.3, 0, V.z1, 'marble', { tag: 'floor', cast: false });   // JAP-60 raised slab
   B.box(V.x0 - 0.3, V.h, V.z0, V.x1 + 0.3, V.h + 0.3, V.z1, 'ceiling', { cast: false });
   B.wallZ(V.z0, V.z1, V.x0 - 0.15, 0, V.h, 0.3, 'panel');
   B.wallZ(V.z0, V.z1, V.x1 + 0.15, 0, V.h, 0.3, 'panel');
@@ -169,6 +172,7 @@ export function buildSuite(G, Builder) {
   plane(B, signTexture(['SCHOOL HALLS', '\u2191'], { w: 512, h: 200, bg: '#2a2116', fg: '#e8cf96', size: 60 }), 1.8, 0.7, S.x, 4.1, V.z1 + 0.32, 0, { zone: 'in' });
 
   B.box(C.x0 - 0.3, -0.4, C.z0, C.x1 + 0.3, 0, C.z1 + 0.3, 'woodFloor', { tag: 'floor', cast: false });
+  B.box(C.x0 - 0.3, 0.12, C.z0, C.x1 + 0.3, 0, C.z1 + 0.3, 'woodFloor', { tag: 'floor', cast: false });   // JAP-60 raised slab
   B.box(C.x0 - 0.3, C.h, C.z0, C.x1 + 0.3, C.h + 0.3, C.z1 + 0.3, 'ceiling', { cast: false });
   B.wallZ(C.z0, C.z1, C.x0 - 0.15, 0, C.h, 0.3, 'plaster', [{ at: -2990, w: 2.2, h: 3.2 }, { at: -2974, w: 2.2, h: 3.2 }]);
   B.wallZ(C.z0, C.z1, C.x1 + 0.15, 0, C.h, 0.3, 'plaster', [{ at: -2990, w: 2.2, h: 3.2 }, { at: -2974, w: 2.2, h: 3.2 }]);
@@ -183,6 +187,7 @@ export function buildSuite(G, Builder) {
   for (const Hh of HALLS) {
     const west = Hh.x1 < S.x, fx = west ? Hh.x0 : Hh.x1, o = west ? 1 : -1;
     B.box(Hh.x0 - 0.3, -0.4, Hh.z0 - 0.3, Hh.x1 + 0.3, 0, Hh.z1 + 0.3, 'woodFloor', { tag: 'floor', cast: false });
+    B.box(Hh.x0 - 0.3, 0, Hh.z0 - 0.3, Hh.x1 + 0.3, 0.12, Hh.z1 + 0.3, 'woodFloor', { tag: 'floor', cast: false });   // JAP-60 raised slab
     B.box(Hh.x0 - 0.3, 5, Hh.z0 - 0.3, Hh.x1 + 0.3, 5.3, Hh.z1 + 0.3, 'ceiling', { cast: false });
     B.box(Hh.x0 - 0.3, 0, Hh.z0 - 0.3, Hh.x1 + 0.3, 5, Hh.z0, 'plaster', { tag: 'wall' });
     B.box(Hh.x0 - 0.3, 0, Hh.z1, Hh.x1 + 0.3, 5, Hh.z1 + 0.3, 'plaster', { tag: 'wall' });
@@ -285,11 +290,11 @@ export function buildCollegeAnnex(B, out, K) {
 
   // ---------------- north gate and the Collegiate Stadium
   const T = STAD;
-  B.box(gx - 3.5, -0.3, T.z1, gx + 3.5, 0.03, K.z0 + 1, 'gravel', { tag: 'walk', cast: false });
-  for (const sx of [-1, 1]) { const x = gx + sx * 4.2; B.box(x - 0.6, 0, K.z0 - 0.7, x + 0.6, 4.6, K.z0 + 0.7, 'ashlar', { tag: 'wall' }); B.box(x - 0.8, 4.6, K.z0 - 0.9, x + 0.8, 5.0, K.z0 + 0.9, 'ashlar', ncn); }
-  B.box(gx - 4.8, 4.9, K.z0 - 0.5, gx + 4.8, 5.6, K.z0 + 0.5, 'ashlar', ncn);
-  plane(B, signTexture(['COLLEGIATE STADIUM'], { w: 1024, h: 120, bg: '#cfc4ab', fg: '#2a2116', size: 70 }), 8.4, 0.62, gx, 5.25, K.z0 - 0.52, Math.PI);
-  plane(B, signTexture(['COLLEGIATE STADIUM'], { w: 1024, h: 120, bg: '#cfc4ab', fg: '#2a2116', size: 70 }), 8.4, 0.62, gx, 5.25, K.z0 + 0.52, 0);
+  B.box(gx - 3.5, -0.3, T.z1 + 1, gx + 3.5, 0.03, K.z0 + 1, 'gravel', { tag: 'walk', cast: false });
+  for (const sx of [-1, 1]) { const x = gx + sx * 4.2; B.box(x - 0.6, 0, K.z0 - 0.7, x + 0.6, 8.4, K.z0 + 0.7, 'ashlar', { tag: 'wall' }); B.box(x - 0.8, 8.4, K.z0 - 0.9, x + 0.8, 8.8, K.z0 + 0.9, 'ashlar', ncn); }
+  B.box(gx - 4.8, 7.8, K.z0 - 0.5, gx + 4.8, 8.5, K.z0 + 0.5, 'ashlar', ncn);
+  plane(B, signTexture(['COLLEGIATE STADIUM'], { w: 1024, h: 120, bg: '#cfc4ab', fg: '#2a2116', size: 70 }), 8.4, 0.62, gx, 8.15, K.z0 - 0.52, Math.PI);
+  plane(B, signTexture(['COLLEGIATE STADIUM'], { w: 1024, h: 120, bg: '#cfc4ab', fg: '#2a2116', size: 70 }), 8.4, 0.62, gx, 8.15, K.z0 + 0.52, 0);
   const ow = (x0, z0, x1, z1) => { B.box(x0, 0, z0, x1, 4.2, z1, 'brick', { tag: 'wall' }); };
   ow(T.x0, T.z0, T.x1, T.z0 + 0.5); ow(T.x0, T.z0, T.x0 + 0.5, T.z1); ow(T.x1 - 0.5, T.z0, T.x1, T.z1);
   ow(T.x0, T.z1 - 0.5, gx - 4.2, T.z1); ow(gx + 4.2, T.z1 - 0.5, T.x1, T.z1);
@@ -348,16 +353,39 @@ export const CMD_HALLS = [
 const cmdClearBox = (x, z) => (x > 653.5 && x < 691.2 && z > -173.6 && z < -139.6) || (x > 665.2 && x < 691.2 && z > -201.2 && z < -170.5);
 
 // Capitol-style swinging double doors (they swing open for anyone near; the collider drops while open)
-function swingingDoors(B, cx, cz, w, h, axis, mat, y0 = 0) {
-  const leaf = (hx, hz, ww, ry) => { const g = new THREE.BoxGeometry(ww, h, 0.12); g.translate(ww / 2, h / 2, 0);
-    const m = new THREE.Mesh(g, B.m[mat] || B.m.woodDark); m.position.set(hx, y0, hz); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; m.userData.zone = 'out'; B.extra.push(m); return m; };
-  const hw = w / 2; let a, b;
-  if (axis === 'x') { a = leaf(cx - hw, cz, hw, 0); b = leaf(cx + hw, cz, hw, Math.PI); }
-  else { a = leaf(cx, cz + hw, hw, Math.PI / 2); b = leaf(cx, cz - hw, hw, -Math.PI / 2); }
-  const col = axis === 'x' ? B.phys.addBox(cx - hw, y0, cz - 0.1, cx + hw, y0 + h, cz + 0.1, 'door') : B.phys.addBox(cx - 0.1, y0, cz - hw, cx + 0.1, y0 + h, cz + hw, 'door');
-  const d = { x: cx, z: cz, y: y0 + 1, leaves: [a, b], base: [a.rotation.y, b.rotation.y], open: 0, target: 0, swing: 1.35, col, axis };
-  (B.doors ||= []).push(d); return d;
+
+// JAP-60: every academy doorway is an open, walk-through archway: no door leaves, no square inlay, no collider in the opening.
+// Imperial framing: stepped walnut and marbleWall architraves, slender side pilasters with plinth bases and capitals,
+// a cornice entablature with gilt molding, and a flush brass threshold.
+function imperialFrame(B, cx, cz, w, h, axis, y0 = 0) {
+  const hw = w / 2, nc2 = { collide: false, cast: false }, wood = 'walnut', stone = 'marbleWall';
+  const piece = (a0, a1, yb, yt, d0, d1, m) => {   // a = along the wall, d = across the wall thickness
+    if (axis === 'x') B.box(cx + a0, y0 + yb, cz + d0, cx + a1, y0 + yt, cz + d1, m, nc2);
+    else B.box(cx + d0, y0 + yb, cz + a0, cx + d1, y0 + yt, cz + a1, m, nc2);
+  };
+  for (const s of [-1, 1]) {
+    const e = s * hw;                                  // edge of the opening
+    const q = (u0, u1) => s > 0 ? [e + u0, e + u1] : [-(e * s) - u1, -(e * s) - u0];
+    // stepped architrave: inner wood band, outer stone band
+    let [a0, a1] = q(0.0, 0.12); piece(a0, a1, 0, h + 0.12, -0.27, 0.27, wood);
+    [a0, a1] = q(0.12, 0.22); piece(a0, a1, 0, h + 0.22, -0.29, 0.29, stone);
+    // pilaster with plinth and capital
+    [a0, a1] = q(0.22, 0.56); piece(a0, a1, 0.0, 0.28, -0.34, 0.34, stone);
+    piece(a0, a1, 0.28, h - 0.1, -0.31, 0.31, wood);
+    piece(a0, a1, h - 0.1, h + 0.12, -0.36, 0.36, stone);
+    [a0, a1] = q(0.26, 0.52); piece(a0, a1, h - 0.02, h + 0.04, -0.37, 0.37, 'gold');
+  }
+  // header: stepped lintel, then cornice entablature with gilt molding
+  piece(-hw - 0.22, hw + 0.22, h, h + 0.14, -0.27, 0.27, wood);
+  piece(-hw - 0.3, hw + 0.3, h + 0.14, h + 0.26, -0.29, 0.29, stone);
+  piece(-hw - 0.72, hw + 0.72, h + 0.26, h + 0.34, -0.4, 0.4, stone);
+  piece(-hw - 0.72, hw + 0.72, h + 0.34, h + 0.38, -0.41, 0.41, 'gold');
+  piece(-hw - 0.6, hw + 0.6, h + 0.38, h + 0.62, -0.36, 0.36, stone);
+  piece(-hw - 0.78, hw + 0.78, h + 0.62, h + 0.72, -0.44, 0.44, stone);
+  // flush brass threshold
+  piece(-hw, hw, 0.0, 0.012, -0.3, 0.3, 'brass');
 }
+function swingingDoors(B, cx, cz, w, h, axis, mat, y0 = 0) { imperialFrame(B, cx, cz, w, h, axis, y0); return null; }
 // a framed picture / plaque hung on a wall. face: 'n'|'s'|'e'|'w' = the direction the picture looks
 function framed(B, tex, w, h, x, y, z, face, frame = 'gold') {
   const t = 0.05, f = 0.12;
@@ -431,7 +459,7 @@ export function buildCommandBuilding(B, out, K) {
   // south wing south (front) wall: grand front double doors
   B.wallX(S.x0, S.x1, S.z1 - T / 2, 0, WH, T, 'marbleWall', [{ at: cx, w: 3.4, h: 4.2 }]);
   B.wallZ(S.z0, S.z1, S.x0 + T / 2, 0, WH, T, 'marbleWall');
-  B.wallZ(S.z0, S.z1, S.x1 - T / 2, 0, WH, T, 'marbleWall', [{ at: -150.0, w: 2.4, h: 3.4 }]);   // side exit, east
+  B.wallZ(S.z0, S.z1, S.x1 - T / 2, 0, WH, T, 'marbleWall');   // JAP-60: no exit in the east classroom's front lecture wall; classrooms leave by their corridor doors
   // south wing north wall, only west of the north wing; the join to the office is open through the vestibule
   B.wallX(S.x0, N.x0, S.z0 + T / 2, 0, WH, T, 'marbleWall');
   // north wing walls
@@ -449,10 +477,12 @@ export function buildCommandBuilding(B, out, K) {
   // vestibule side walls (north part of corridor) up to the office: the corridor walls already run there
   swingingDoors(B, cx, S.z1 - T / 2, 3.3, 4.1, 'x', 'woodDark');
   swingingDoors(B, cx, N.z1 - T / 2, 3.1, 4.3, 'x', 'woodDark');
-  swingingDoors(B, S.x1 - T / 2, -150.0, 2.3, 3.3, 'z', 'woodDark');
+  // JAP-60: the east side exit through the Strategy Hall (senior) front wall is removed
   swingingDoors(B, 678.2, N.z0 + T / 2, 2.3, 3.3, 'x', 'woodDark');
   swingingDoors(B, N.x0 + T / 2, -186.0, 2.3, 3.3, 'z', 'woodDark');
   for (const Hh of CMD_HALLS) swingingDoors(B, Hh.x1 < cx ? C.x0 - 0.15 : C.x1 + 0.15, Hh.door, 2.1, 3.1, 'z', 'woodDark');
+  // JAP-60: each classroom's exit is its doorway onto the School Halls corridor
+  for (const Hh of CMD_HALLS) { const west = Hh.x1 < cx; const dxw = west ? C.x0 - 0.32 : C.x1 + 0.32; plane(B, exitSignTex('TO THE SCHOOL HALLS CORRIDOR'), 2.2, 0.62, dxw, 3.75, Hh.door, west ? Math.PI / 2 : -Math.PI / 2, { glow: true }); }
 
   // ---------------- front steps, plinth, portico, pediment, columns
   B.box(S.x0 - 0.3, 0, S.z0 - 0.3, S.x1 + 0.3, 0.0, S.z1 + 0.0, 'marbleWall', { tag: 'floor', cast: false });
@@ -477,7 +507,6 @@ export function buildCommandBuilding(B, out, K) {
   for (const x of [670.5, 673.5, 683.5, 686.5]) win(x, N.z0, 'n', 2.0, 6.6);
   for (const x of [658, 663, 668, 676.5, 681, 686]) B.box(x - 0.35, 0, S.z1, x + 0.35, WH, S.z1 + 0.18, 'marbleWall', ncn);
   // exterior exit signs over the side and rear doors
-  plane(B, exitSignTex('TO MILITARY COLLEGE CAMPUS'), 2.8, 0.82, S.x1 + 0.03, 4.0, -150.0, Math.PI / 2, { glow: true });
   plane(B, exitSignTex('TO MILITARY COLLEGE CAMPUS'), 2.8, 0.82, 678.2, 4.0, N.z0 - 0.03, Math.PI, { glow: true });
   plane(B, exitSignTex('TO MILITARY COLLEGE CAMPUS'), 2.8, 0.82, N.x0 - 0.03, 4.0, -186.0, -Math.PI / 2, { glow: true });
   // cornice bands
@@ -491,9 +520,10 @@ export function buildCommandBuilding(B, out, K) {
   B.box(O.x0, O.h - 0.6, O.z0, O.x0 + 0.12, O.h - 0.35, O.z1, gilt, ncn); B.box(O.x1 - 0.12, O.h - 0.6, O.z0, O.x1, O.h - 0.35, O.z1, gilt, ncn);
   for (let x = O.x0 + 3; x < O.x1; x += 3) B.box(x - 0.14, O.h - 0.32, O.z0, x + 0.14, O.h, O.z1, gilt, ncn);
   for (let z = O.z0 + 2.75; z < O.z1; z += 2.75) B.box(O.x0, O.h - 0.32, z - 0.14, O.x1, O.h, z + 0.14, gilt, ncn);
-  for (const x of [O.x0 + 4.5, O.x1 - 4.5]) for (const z of [O.z0 + 5, O.z0 + 11, O.z0 + 17]) B.column(x, z, 0, O.h - 0.3, 0.5, 'marbleWall');
-  B.box(cx - 2.4, 0.005, O.z0 + 6, cx + 2.4, 0.02, O.z1, crimson, ncn);
-  for (const sx of [-1, 1]) B.box(cx + sx * 2.4 - 0.06, 0.005, O.z0 + 6, cx + sx * 2.4 + 0.06, 0.024, O.z1, gilt, ncn);
+  // JAP-60: no column stands in the War Planning Table's footprint (the west column at z0+11 stood inside the table)
+  for (const x of [O.x0 + 4.5, O.x1 - 4.5]) for (const z of [O.z0 + 5, O.z0 + 11, O.z0 + 17]) { if (x < O.x0 + 5 && Math.abs(z - (O.z0 + 12.5)) < 2.35 + 0.5) continue; if (x < O.x0 + 5 && Math.abs(z - (O.z0 + 5)) < 0.01) continue;   /* JAP-60: the west column at z0+5 stood inside the Commander-in-Chief's desk */ B.column(x, z, 0, O.h - 0.3, 0.5, 'marbleWall'); }
+  B.box(cx - 2.4, 0.105, O.z0 + 6, cx + 2.4, 0.12, O.z1, crimson, ncn);   // JAP-60 on raised floor
+  for (const sx of [-1, 1]) B.box(cx + sx * 2.4 - 0.06, 0.105, O.z0 + 6, cx + sx * 2.4 + 0.06, 0.124, O.z1, gilt, ncn);
   // banners on the side walls
   for (let i = 0; i < 3; i++) { const z = O.z0 + 4 + i * 6.5;
     plane(B, i % 2 ? bo : bc, 1.8, 4.6, O.x0 + 0.1, 5.0, z, Math.PI / 2);
@@ -501,7 +531,8 @@ export function buildCommandBuilding(B, out, K) {
   for (const sx of [-1, 1]) plane(B, sx < 0 ? bc : bo, 2.0, 5.0, cx + sx * 7.2, 4.8, O.z0 + 0.1, 0);
   framed(B, plaqueTex(["COMMANDER-IN-CHIEF'S OFFICE"], { w: 1536, h: 300, bg: '#2a1618', fg: '#f3e3b0', size: 80, mono: true }), 6.0, 1.2, cx, 7.0, O.z0 + 0.12, 's');
   // eagle standards
-  for (const sx of [-1, 1]) { const x = cx + sx * 5.4, z = O.z0 + 4.0;
+  // JAP-60: the east standard stood at x 677.8, straight in the line from the desk to the rear door (x 678.2) into the Command Gallery
+  for (const sx of [-1, 1]) { const x = cx + sx * 7.6, z = O.z0 + 4.0;
     B.box(x - 0.45, 0, z - 0.45, x + 0.45, 0.3, z + 0.45, 'marbleWall', nc);
     const p = new THREE.CylinderGeometry(0.05, 0.06, 3.6, 10); p.translate(x, 2.1, z); B.addGeo(p, 'bronze', true);
     eagle(B, x, 3.75, z, 0, 1.1); B.phys.addCyl(x, z, 0.45, 0, 3.6, 'prop'); }
@@ -549,7 +580,7 @@ export function buildCommandBuilding(B, out, K) {
   B.box(V.x0, 5.2, V.z0, V.x1, 5.5, S.z1, 'ceiling', ncn);
   for (const xx of [C.x0 + 0.02, C.x1 - 0.02]) { const o = xx < cx ? 1 : -1; B.box(Math.min(xx, xx + o * 0.05), 0, S.z0, Math.max(xx, xx + o * 0.05), 1.2, S.z1 - T, 'woodDark', ncn);
     B.box(Math.min(xx, xx + o * 0.05), 4.7, S.z0, Math.max(xx, xx + o * 0.05), 4.85, S.z1 - T, gilt, ncn); }
-  B.box(C.x0, 0.003, S.z0, C.x1, 0.015, S.z1, crimson, ncn);
+  B.box(C.x0, 0.103, S.z0, C.x1, 0.115, S.z1, crimson, ncn);   // JAP-60 on raised floor
   for (const Hh of CMD_HALLS) { const west = Hh.x1 < cx; const t = signTexture([(Hh.key === 'strategy2' ? 'STRATEGY HALL \u00b7 SENIOR' : Hh.name.toUpperCase())], { w: 1024, h: 128, bg: '#2a2116', fg: '#e8cf96', size: 60 });
     plane(B, t, 3.0, 0.4, west ? C.x0 + 0.02 : C.x1 - 0.02, 3.6, Hh.door, west ? Math.PI / 2 : -Math.PI / 2); }
   // corridor walls dressed between the doors
@@ -561,7 +592,6 @@ export function buildCommandBuilding(B, out, K) {
   framed(B, muralTex('land'), 2.4, 1.5, cx - 5.6, 2.8, S.z1 - T - 0.03, 'n', 'walnut');
   framed(B, honorsTex('CADET HONORS', ['Honor', 'Duty', 'Country'], {}), 2.0, 1.6, cx + 5.6, 2.8, S.z1 - T - 0.03, 'n', 'walnut');
   plane(B, exitSignTex('TO MILITARY COLLEGE CAMPUS'), 3.6, 1.05, cx, 4.75, S.z1 - T - 0.04, Math.PI, { glow: true });
-  plane(B, exitSignTex('TO MILITARY COLLEGE CAMPUS'), 2.8, 0.82, S.x1 - T - 0.03, 4.0, -150.0, -Math.PI / 2, { glow: true });
   for (const z of [-170.0, -164.0, -158.0, -152.0, -146.5]) { sconceAt(B, C.x0 + 0.03, 3.0, z + 2.6 > -145 ? z : z, 'e'); B.light(cx, 4.8, z, 0xffe2b8, 12, 10, 'co:corr'); }
   for (const z of [-167.0, -153.0]) sconceAt(B, C.x1 - 0.03, 3.0, z, 'w');
   B.room('co:corr', 'The School Halls', 'The Military College \u00b7 the Command Building corridor', C.x0, S.z0, C.x1, S.z1, -1, 5.5, { indoor: true, reverb: 0.5, surface: 'wood', pri: 4 });

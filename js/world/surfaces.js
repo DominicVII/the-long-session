@@ -95,7 +95,7 @@ export function loadSurfaces(R, base = 'assets/surfaces/') {
     const um = mat.userData.uvm || [mat.userData.uv || 1, mat.userData.uv || 1];
     const rep = info.fit ? new THREE.Vector2(1, 1) : new THREE.Vector2(um[0] / info.size[0], um[1] / info.size[1]);
     const clone = (t) => { const c = t.clone(); c.repeat.copy(rep); return c; };
-    const arm = clone(S.a);
+    const arm = clone(S.a); arm.channel = 0;   // JAP-60: aoMap reads its UV channel; an undefined channel compiles as uvundefined and fails the shader
     if (!o.relief) {
       // the designed colour and sheen, on average: the painted texture's mean times the material's colour
       const pm = mat.map ? canvasMean(mat.map, false) : [1, 1, 1];

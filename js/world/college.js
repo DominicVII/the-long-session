@@ -16,7 +16,7 @@ export const COLLEGE = {
   hall: { x0: 579, x1: 651, z0: -162, z1: -140 },
   tower: { x0: 609, x1: 621, z0: -149.5, z1: -137.5 },
   landing: { x0: 608.5, x1: 621.5, z0: -137.5, z1: -134.4, y: 0.9 },
-  course: { x0: 565, x1: 665, z0: -228, z1: -172 },
+  course: { x0: 565, x1: 665, z0: -234, z1: -178 },   // JAP-60: shifted 6 m north, clear of the Command Building south wing (north face z -172.5) and of the stadium wall (z -238)
 };
 // what to keep clear of trees and hay when the fields are sown (with a margin), and the drive down to the road
 export const collegeClear = (x, z) => collegeAnnexClear(x, z) || (x > COLLEGE.x0 - 5 && x < COLLEGE.x1 + 5 && z > COLLEGE.z0 - 5 && z < COLLEGE.z1 + 5) || (x > 603 && x < 627 && z > -64 && z < -6);
@@ -40,7 +40,34 @@ export function buildCollege(B, out, { tree, lamp }) {
     else { B.box(x0 - t, 0, z0, x0 + t, 1.6, z1, 'brick'); B.box(x0 - t - 0.06, 1.6, z0, x0 + t + 0.06, 1.72, z1, 'ashlar', nc); for (let z = z0; z <= z1 + 0.01; z += 6) B.box(x0 - 0.35, 0, z - 0.35, x0 + 0.35, 1.95, z + 0.35, 'brick', nc); }
   };
   wallSeg(K.x0, K.z1, gx - 8, K.z1); wallSeg(gx + 8, K.z1, K.x1, K.z1);
-  wallSeg(K.x0, K.z0, K.x1, K.z0); wallSeg(K.x0, K.z0, K.x0, K.z1); wallSeg(K.x1, K.z0, K.x1, K.z1);
+  // JAP-60: the north wall is split for a grand open archway from the college grounds into the Collegiate Stadium
+  { const G0 = gx - 4.2, G1 = gx + 4.2, t = 0.25, ncA = { collide: false };
+    wallSeg(K.x0, K.z0, G0, K.z0); wallSeg(G1, K.z0, K.x1, K.z0);
+    const zc = K.z0, spring = 3.4, r = 4.2, top = 8.6;   // JAP-60: crown (spring + r = 7.6) must stay below top, or the outline crosses itself and the opening is filled
+    const sh = new THREE.Shape(); sh.moveTo(G0 - 0.6, 0); sh.lineTo(G0, 0); sh.lineTo(G0, spring); sh.absarc(gx, spring, r, Math.PI, 0, true); sh.lineTo(G1, 0); sh.lineTo(G1 + 0.6, 0); sh.lineTo(G1 + 0.6, top); sh.lineTo(G0 - 0.6, top); sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 2 * t + 0.3, bevelEnabled: false, curveSegments: 24 });
+    const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.5, uv.getY(i) * 0.5);
+    g.translate(0, 0, zc - t - 0.15); B.addGeo(g, 'brick', true);
+    // stone archivolt ring and keystone around the arch, on both faces
+    for (const sz of [-1, 1]) { const zf = zc + sz * (t + 0.16);
+      const ring = new THREE.Shape(); ring.moveTo(gx - r - 0.45, spring); ring.absarc(gx, spring, r + 0.45, Math.PI, 0, true); ring.lineTo(gx + r, spring); ring.absarc(gx, spring, r, 0, Math.PI, false); ring.closePath();
+      const rg = new THREE.ExtrudeGeometry(ring, { depth: 0.08, bevelEnabled: false, curveSegments: 24 }); rg.translate(0, 0, sz > 0 ? zf : zf - 0.08); B.addGeo(rg, 'ashlar', false);
+      for (const sx of [-1, 1]) B.box(gx + sx * (r + 0.22) - 0.3, 0, zf - (sz > 0 ? 0 : 0.08), gx + sx * (r + 0.22) + 0.3, spring + 0.05, zf + (sz > 0 ? 0.08 : 0), 'ashlar', ncA);
+      B.box(gx - 0.4, spring + r - 0.1, zf - (sz > 0 ? 0 : 0.1), gx + 0.4, spring + r + 0.75, zf + (sz > 0 ? 0.1 : 0), 'ashlar', ncA);
+    }
+    // brick piers with stone plinths and caps flanking the passage
+    for (const sx of [-1, 1]) { const px = gx + sx * (r + 1.05);
+      B.box(px - 0.55, 0, zc - 0.6, px + 0.55, 0.5, zc + 0.6, 'ashlar', ncA);
+      B.box(px - 0.45, 0.5, zc - 0.5, px + 0.45, top - 0.2, zc + 0.5, 'brick', ncA);
+      B.box(px - 0.62, top - 0.2, zc - 0.66, px + 0.62, top + 0.15, zc + 0.66, 'ashlar', ncA); }
+    // stone lintel band and cornice over the arch
+    B.box(G0 - 1.9, top, zc - 0.45, G1 + 1.9, top + 0.32, zc + 0.45, 'ashlar', ncA);
+    B.box(G0 - 2.1, top + 0.32, zc - 0.55, G1 + 2.1, top + 0.5, zc + 0.55, 'ashlar', ncA);
+    // collision only on the wall above the arch and the piers outside the opening: the passage itself is open
+    P.addBox(G0 - 0.6, spring + r, zc - t - 0.15, G1 + 0.6, top, zc + t + 0.15, 'wall');
+    for (const sx of [-1, 1]) { const px = gx + sx * (r + 1.05); P.addBox(px - 0.62, 0, zc - 0.66, px + 0.62, top + 0.15, zc + 0.66, 'pier'); }
+  }
+  wallSeg(K.x0, K.z0, K.x0, K.z1); wallSeg(K.x1, K.z0, K.x1, K.z1);
 
   // ---------------- the gatehouse: a round arch in dressed stone, a cornice, and the name over it
   {
@@ -227,7 +254,7 @@ export function buildCollege(B, out, { tree, lamp }) {
     { const x0 = 645, x1 = 652; for (const x of [x0, x1]) for (const dz of [-1, 1]) B.box(x - 0.06, 0, zN + dz - 0.06, x + 0.06, 2.4, zN + dz + 0.06, 'iron', nc);
       B.box(x0, 2.3, zN - 1.06, x1, 2.4, zN - 0.94, 'iron', nc); B.box(x0, 2.3, zN + 0.94, x1, 2.4, zN + 1.06, 'iron', nc); for (let x = x0 + 0.4; x < x1; x += 0.4) B.box(x - 0.02, 2.33, zN - 1, x + 0.02, 2.37, zN + 1, 'iron', ncn); }
     // 6: the cargo net on its frame, up one side and down the other (the climb is a stair under the net)
-    { const z = -195, x = xE, hT = 3.6, half = 3.4;
+    { const z = -201, x = xE, hT = 3.6, half = 3.4;
       for (const dx of [-tw / 2, tw / 2]) { B.box(x + dx - 0.1, 0, z - 0.1, x + dx + 0.1, hT + 0.4, z + 0.1, 'bark', nc); }
       B.box(x - tw / 2, hT, z - 0.12, x + tw / 2, hT + 0.16, z + 0.12, 'bark', nc);
       const net = netMat(); for (const sz of [-1, 1]) { const len = Math.hypot(half, hT), g = new THREE.PlaneGeometry(tw, len); g.rotateX(-Math.PI / 2 + sz * Math.atan2(hT, half)); g.translate(x, hT / 2, z + sz * half / 2); const m = new THREE.Mesh(g, net); m.userData.zone = 'out'; B.extra.push(m); }
@@ -236,12 +263,12 @@ export function buildCollege(B, out, { tree, lamp }) {
     // 7: three hurdles across the south leg (jump them)
     for (const x of [628, 633, 638]) { B.box(x - 0.06, 0.38, zS - tw / 2, x + 0.06, 0.58, zS + tw / 2, 'white', nc); P.addBox(x - 0.08, 0, zS - tw / 2, x + 0.08, 0.58, zS + tw / 2, 'hurdle'); for (const dz of [-tw / 2 + 0.1, 0, tw / 2 - 0.1]) B.box(x - 0.05, 0, zS + dz - 0.05, x + 0.05, 0.4, zS + dz + 0.05, 'wood', ncn); railsX(x, zS); }
     // 8: the tyres, laid flat in two rows
-    { for (let k = 0; k < 10; k++) for (const dx of [-0.7, 0.7]) { const g = new THREE.TorusGeometry(0.36, 0.12, 6, 14); g.rotateX(Math.PI / 2); g.translate(xW + dx, 0.12, -215 + k * 0.85 + (dx > 0 ? 0.4 : 0)); B.addGeo(g, 'black', true); } }
+    { for (let k = 0; k < 10; k++) for (const dx of [-0.7, 0.7]) { const g = new THREE.TorusGeometry(0.36, 0.12, 6, 14); g.rotateX(Math.PI / 2); g.translate(xW + dx, 0.12, -221 + k * 0.85 + (dx > 0 ? 0.4 : 0)); B.addGeo(g, 'black', true); } }
     // the start, with a post and a board
     B.box(Cc.x0 + 0.4, 0, zN - 2.6, Cc.x0 + 0.55, 2.2, zN - 2.45, 'wood', nc);
     const sgn = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), new THREE.MeshStandardMaterial({ map: signTexture(['ASSAULT COURSE', 'Start · finish'], { w: 512, h: 256, size: 64, bg: '#2a2a22', fg: '#f2ead2' }), roughness: 0.8 }));
     sgn.position.set(Cc.x0 + 0.48, 1.9, zN - 2.0); sgn.rotation.y = Math.PI / 2; B.extra.push(sgn);
-    out.collegeCourse = { start: { x: Cc.x0 + 2, z: zN }, gates: [{ x: 580, z: zN }, { x: 596, z: zN }, { x: 613, z: zN }, { x: 632, z: zN }, { x: 648.5, z: zN }, { x: xE, z: -195 }, { x: 633, z: zS }, { x: xW, z: -211 }] };
+    out.collegeCourse = { start: { x: Cc.x0 + 2, z: zN }, gates: [{ x: 580, z: zN }, { x: 596, z: zN }, { x: 613, z: zN }, { x: 632, z: zN }, { x: 648.5, z: zN }, { x: xE, z: -195 }, { x: 633, z: zS }, { x: xW, z: -217 }] };
     B.spot({ kind: 'collegecourse', x: Cc.x0 + 2.2, y: 1.1, z: zN, r: 2.0, room: 'college', label: 'The assault course: run it against the clock' });
   }
 
