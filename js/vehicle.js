@@ -411,6 +411,9 @@ export class Traffic {
       // round the corners instead of snapping
       t.yaw = dampAngle(t.yaw, yaw, 4, dt);
       t.m.rotation.y = t.yaw;
+      // a street closed for a parade: cars on that stretch are not seen (their round goes on)
+      const c = this.closed;
+      if (c) t.m.visible = !(t.pos.x > c.x0 && t.pos.x < c.x1 && t.pos.z > c.z0 && t.pos.z < c.z1);
     }
   }
 }

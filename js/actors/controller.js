@@ -33,6 +33,7 @@ export class Player {
       const clear = (x, z) => { const gy = this.phys.groundAt(x, z, s.y + 0.6, 0); if (!(gy > -1e8) || Math.abs(gy - fy) > 0.6) return false;
         for (const c of this.phys.query(x - 0.3, z - 0.3, x + 0.3, z + 0.3, tmp)) { if (c.y1 < gy + 0.3 || c.y0 > gy + 1.7) continue; if (c.t === 1 ? Math.hypot(x - c.cx, z - c.cz) < c.r + 0.28 : true) return false; } return true; };
       const tries = [[lx * 0.8, lz * 0.8], [-lx * 0.8, -lz * 0.8], [lx * 1.1 - fx * 0.2, lz * 1.1 - fz * 0.2], [-lx * 1.1 - fx * 0.2, -lz * 1.1 - fz * 0.2], [fx * 0.75, fz * 0.75], [-fx * 0.8, -fz * 0.8]];
+      if (s.level) tries.unshift([fx * 0.48, fz * 0.48]);   // on a stand, you rise into the row in front of your own bench
       let x = this._seatFrom.x, z = this._seatFrom.z;
       for (const [dx, dz] of tries) if (clear(s.x + dx, s.z + dz)) { x = s.x + dx; z = s.z + dz; break; }
       this.body.pos.set(x, this.phys.groundAt(x, z, s.y + 0.6, 0), z);

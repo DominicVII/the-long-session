@@ -12,7 +12,7 @@
 //  - Greatcoats: the service's greatcoat, double-breasted and closed to the throat, its skirts to mid-thigh, over the
 //    service dress trousers, with the service cap and brown leather gloves (rig.js look[29] 10).
 // Each comes from the same look of the person (rig.js look[29] is the uniform drawn): nothing here is random.
-import { uniformLook } from './academies.js';
+import { uniformLook, UNIFORMS } from './academies.js';
 import * as RB from './ribbons.js';
 import { termOf } from './terms.js';
 
@@ -34,29 +34,38 @@ export const summerTerm = (day) => { try { return termOf(Math.max(1, day | 0)).k
 // the colour of each academy's PT shorts
 const SHORTS = { college: 0x7a1a24, naval: 0x14213d };
 
+// the look a cadet is dressed on: their own, when o.base is a citizen's look already put in the academy's cloth
+// (paradeplan.js cadetFields: their face, hair and figure kept), or else one drawn for them from the seed
+function baseLook(acad, seed, fem, o = {}) {
+  if (!o.base) return uniformLook(acad, seed, fem, o);
+  const U = UNIFORMS[acad] || UNIFORMS.college, L = o.base.slice();
+  L[1] = o.coat ? U.greatcoat : o.white && U.white ? U.white : U.coat; L[2] = U.shirt; L[10] = 0;
+  L[22] = o.cap ? 1 : 0; L[23] = o.officer ? U.rank : U.facing; L[24] = U.coat;   // the cap: the service cloth's
+  return L;
+}
 // A cadet's (acad 'college') or midshipman's ('naval') look in an order of dress. o {day, rack (ribbon keys), rank,
-// age, officer}: officers keep their rank's cap band; a rack is worn in service and full dress only.
+// age, officer, base}: officers keep their rank's cap band; a rack is worn in service and full dress only.
 export function cadetLook(acad, seed, fem, order = 'service', o = {}) {
-  const svc = acad === 'naval' ? 'navy' : 'army', rack = o.rack || [], base = { age: o.age, officer: o.officer };
+  const svc = acad === 'naval' ? 'navy' : 'army', rack = o.rack || [], base = { age: o.age, officer: o.officer, base: o.base };
   if (order === 'pt') {
-    const L = uniformLook(acad, seed, fem, base);
+    const L = baseLook(acad, seed, fem, base);
     L[29] = 9; L[20] = SHORTS[acad] ?? SHORTS.college; L[22] = 0; L[35] = 1; L[30] = 0; L[32] = []; L[33] = 0;
     return L;
   }
   if (order === 'drill') {
-    const L = RB.dress(uniformLook(acad, seed, fem, { ...base, cap: true }), svc, [], { rank: o.rank });
+    const L = RB.dress(baseLook(acad, seed, fem, { ...base, cap: true }), svc, [], { rank: o.rank });
     L[29] = acad === 'naval' ? 3 : 8; L[35] = 0;
     return L;
   }
   if (order === 'full') {
     const white = acad === 'naval' && summerTerm(o.day);
-    const L = RB.dress(uniformLook(acad, seed, fem, { ...base, cap: true, white }), svc, rack, { rank: o.rank, white });
+    const L = RB.dress(baseLook(acad, seed, fem, { ...base, cap: true, white }), svc, rack, { rank: o.rank, white });
     L[29] = acad === 'naval' ? (white ? 1 : 2) : 7; L[35] = 0;
     return L;
   }
   // service dress, or the greatcoat over it (no ribbons on a greatcoat)
   const coat = order === 'coat';
-  const L = RB.dress(uniformLook(acad, seed, fem, { ...base, cap: o.cap ?? true, coat }), svc, coat ? [] : rack, { rank: o.rank, coat });
+  const L = RB.dress(baseLook(acad, seed, fem, { ...base, cap: o.cap ?? true, coat }), svc, coat ? [] : rack, { rank: o.rank, coat });
   return coat ? greatcoat(L, svc) : L;
 }
 // the greatcoat over a look in service dress: look[29] 10, over the service's own trousers (look[20])

@@ -258,6 +258,7 @@ class NPC {
     const ctx = this.ctx;
     ctx.sit = 0; ctx.seatTop = null; ctx.desk = false; ctx.write = 0; ctx.talk = 0; ctx.mouth = 0; ctx.look = null; ctx.wave = 0; ctx.point = 0; ctx.clap = 0; ctx.hand = 0;
     if (this.state === 'gone') return;
+    if (this.cheer) ctx[this.cheer] = 1;   // a crowd cheering a parade
     if (this.handUp > 0) { this.handUp = Math.max(0, this.handUp - dt); ctx.hand = 1; } // a hand up for a question
     if (this.state === 'walk') this.follow(dt, C);
     else if (this.state === 'drill') { if (this.drill) this.drill(this, dt); }   // moved by its squad on the square (in step, in its file), not by a path
