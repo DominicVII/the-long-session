@@ -38,7 +38,41 @@ function buildCrowd() {
   const seats = ST.seats, r = rng('stadium-crowd'), n = seats.length;
   const geo = crowdGeometry(), grp = ST.group;
   const mk = (g) => { const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, vertexColors: true }), n); m.frustumCulled = false; m.castShadow = false; grp.add(m); return m; };
-  CROWD.body = mk(geo.body); CROWD.head = mk(geo.skinG); CROWD.hair = mk(geo.hairG);
+  // paint a clean procedural human face texture onto the instanced crowd heads (tinted per-person by skin instanceColor)
+  const fc = document.createElement('canvas'); fc.width = 256; fc.height = 128; const fx = fc.getContext('2d');
+  fx.fillStyle = '#ffffff'; fx.fillRect(0, 0, 256, 128);
+  // SphereGeometry UV: +z front of face sits at u = 0.25 (x = 64), equator at v = 0.5 (y = 64)
+  const drawFaceAt = (cx) => {
+    // soft cheek & brow shading
+    fx.fillStyle = 'rgba(180,95,85,0.22)';
+    fx.beginPath(); fx.ellipse(cx - 18, 72, 10, 6, 0, 0, Math.PI * 2); fx.fill();
+    fx.beginPath(); fx.ellipse(cx + 18, 72, 10, 6, 0, 0, Math.PI * 2); fx.fill();
+    // eyebrows
+    fx.strokeStyle = '#2a1d14'; fx.lineWidth = 3.2; fx.lineCap = 'round';
+    fx.beginPath(); fx.moveTo(cx - 22, 48); fx.quadraticCurveTo(cx - 14, 44, cx - 6, 48); fx.stroke();
+    fx.beginPath(); fx.moveTo(cx + 6, 48); fx.quadraticCurveTo(cx + 14, 44, cx + 22, 48); fx.stroke();
+    // eyes (white sclera + dark iris + bright catchlight)
+    for (const dx of [-14, 14]) {
+      fx.fillStyle = '#f8f6f2'; fx.beginPath(); fx.ellipse(cx + dx, 58, 6.5, 4.2, 0, 0, Math.PI * 2); fx.fill();
+      fx.fillStyle = '#263445'; fx.beginPath(); fx.arc(cx + dx, 58, 3.2, 0, Math.PI * 2); fx.fill();
+      fx.fillStyle = '#090b10'; fx.beginPath(); fx.arc(cx + dx, 58, 1.7, 0, Math.PI * 2); fx.fill();
+      fx.fillStyle = '#ffffff'; fx.beginPath(); fx.arc(cx + dx - 1.1, 56.8, 0.9, 0, Math.PI * 2); fx.fill();
+    }
+    // nose bridge & tip
+    fx.strokeStyle = 'rgba(90,55,40,0.45)'; fx.lineWidth = 2.2;
+    fx.beginPath(); fx.moveTo(cx, 56); fx.lineTo(cx - 2, 70); fx.lineTo(cx + 3, 71); fx.stroke();
+    // mouth / lips
+    fx.strokeStyle = '#8b4540'; fx.lineWidth = 3;
+    fx.beginPath(); fx.moveTo(cx - 10, 82); fx.quadraticCurveTo(cx, 86, cx + 10, 82); fx.stroke();
+  };
+  drawFaceAt(64);
+  const faceTex = new THREE.CanvasTexture(fc); faceTex.colorSpace = THREE.SRGBColorSpace;
+  CROWD.body = mk(geo.body);
+  {
+    const hm = new THREE.InstancedMesh(geo.skinG, new THREE.MeshStandardMaterial({ color: 0xffffff, map: faceTex, roughness: 0.72 }), n);
+    hm.frustumCulled = false; hm.castShadow = false; grp.add(hm); CROWD.head = hm;
+  }
+  CROWD.hair = mk(geo.hairG);
   const am = new THREE.InstancedMesh(geo.arms, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 }), n); am.frustumCulled = false; grp.add(am); CROWD.arms = am;
   const coats = [0xe8721c, 0xe8721c, 0xd8681a, 0xf08a34, 0x1b1e26, 0x2a2d33, 0x3a3f47, 0x4a3b2e, 0x2e3a4a, 0x5a5e66, 0xd4af37, 0x7a6a55, 0x8a8f96, 0x31402f, 0xf1ece0, 0x6a1f2b];
   const skins = [0xecc9b0, 0xe2b694, 0xd29c74, 0xbb845c, 0x9c6644, 0x7a4d32, 0x583624, 0xe8c0a2], hairs = [0x1a1410, 0x3a2a20, 0x5b3d26, 0x8a6a45, 0x6e6e6e, 0xa8a8a8, 0x2b1d14, 0xb9925e];
