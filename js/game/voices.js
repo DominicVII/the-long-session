@@ -1,6 +1,7 @@
 // Spoken voices: people say their lines aloud through the browser's own speech, each with a voice, pitch and
 // pace of their own that stays theirs. Nothing is recorded and nothing leaves the machine.
 import { hashStr } from '../util.js';
+import { accentOf } from './origins.js';
 
 export function chunks(t, max = 180) {
   const sents = t.match(/[^.!?;:]+[.!?;:]*["')\]]*\s*/g) || [t], out = []; let cur = '';
@@ -90,9 +91,10 @@ export class Voices {
     const L = pool.length ? pool : unknown.length ? unknown : base;
     const shift = pool.length ? 0 : (fem ? 0.35 : -0.3);
     const a = age > 2 ? (age - 45) / 400 : (age - 0.45) * 0.25;
+    let acc = { pace: 0, pitch: 0 }; try { if (this.G?.career && n) acc = accentOf(this.G, n); } catch (e) { /* no origin */ }
     return { voice: L.length ? L[h % L.length] : null,
-      pitch: Math.max(0.3, Math.min(1.9, 1 + shift + ((h >> 4) % 100) / 100 * 0.24 - 0.12 - a + (kid ? 0.32 : 0))),
-      rate: Math.max(0.6, Math.min(1.5, (0.94 + ((h >> 9) % 100) / 100 * 0.2) * this.rate)),
+      pitch: Math.max(0.3, Math.min(1.9, 1 + shift + ((h >> 4) % 100) / 100 * 0.24 - 0.12 - a + (kid ? 0.32 : 0) + (acc.pitch || 0))),
+      rate: Math.max(0.6, Math.min(1.5, (0.94 + ((h >> 9) % 100) / 100 * 0.2) * this.rate * (1 + (acc.pace || 0)))),
       volume: Math.max(0, Math.min(1, (this.G.sound?.volume ?? 0.7) + 0.2)) };
   }
   _utt(t, st) { const u = new SpeechSynthesisUtterance(t); if (st.voice) u.voice = st.voice; u.pitch = st.pitch; u.rate = st.rate; u.volume = st.volume; return u; }

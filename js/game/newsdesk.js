@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { recentMilestones, pulseLine } from './pulse.js';
 import { rng, clamp, el, bus, lastName, fmtTime } from '../util.js';
+import * as OR from './origins.js';
 import { Builder } from '../world/kit.js';
 import { G as FURN } from '../world/furniture.js';
 import { randomLook } from '../actors/rig.js';
@@ -37,7 +38,7 @@ const STAKES = {
   vox: ['they are paid by how many people listen, and a fight brings more', 'they were taken off the air once for a story that turned out false', 'they want a show of their own on the evening channel'],
 };
 export function stakeOf(G, p) {
-  const r = rng('stake:' + p.k + ':' + p.name), st = (G.seed.states || [])[Math.floor(r() * (G.seed.states || []).length)]?.n || 'the capital';
+  const r = rng('stake:' + p.k + ':' + p.name), st = (() => { try { const o = OR.originOf(G, p.name); return o.birth.realm || o.birth.state; } catch (e) { return (G.seed.states || [])[Math.floor(r() * (G.seed.states || []).length)]?.n || 'the capital'; } })();
   const others = panelOf0(G).filter((o) => o.k !== p.k), foe = others[Math.floor(r() * others.length)];
   return { home: st, own: STAKES[p.k][Math.floor(r() * 3)], foe: foe?.name, grudge: pick(r, ['who called their last scoop a fabrication', 'who took their old job', 'who laughed at them on air last month', 'whose paper ran a cartoon of them']) };
 }
@@ -165,7 +166,7 @@ function advance(G) {
       _ctx: `You are live on the evening news panel, at the desk with the other commentators (${panelOf(G).filter((p) => p.k !== sp.k).map((p) => p.name + ' of ' + p.outlet).join(', ')}), arguing about the news. You talk over each other; it is heated but you are professionals. You speak to one another and to the audience at home, never to ${refOf(G)} directly: never call them \"you\"; speak of them in the third person, as ${refOf(G)}.` };
     const fb = tn.text;
     const k = stakeOf(G, sp);
-    L.line(n, `The topic: ${S.topic.title}. What is known: ${S.topic.facts}\n${prevT}\nWHAT YOU HAVE RIDING ON IT: you are from ${k.home}; ${k.own}. You have a history with ${k.foe}, ${k.grudge}. You are not a neutral analyst: you argue for your side and your own interest, the way a person with something to lose does. When the facts are against you, you do what people do: change the subject to where your side looks better, question the other's motives or record, concede a small point to keep the big one. When they are with you, you press with a specific number or name from what is known. Never summarise both sides, never sound wise or balanced, and never use stock phrases (no 'follow the money', 'at the end of the day', 'the reality is', 'it's important to note', 'let's be clear', 'make no mistake', 'the American people'). Say your piece in one or two short spoken sentences, as you would actually say them on air, in your paper's view (${sp.style}). ${tn.over ? 'You are cutting in before they finish.' : ''} No stage directions.`, fb, null, 9000, 70)
+    L.line(n, `The topic: ${S.topic.title}. What is known: ${S.topic.facts}\n${prevT}\nWHAT YOU HAVE RIDING ON IT: you are from ${k.home}; ${k.own}. You have a history with ${k.foe}, ${k.grudge}. ${OR.originPrompt(G, sp.name)} You are not a neutral analyst: you argue for your side and your own interest, the way a person with something to lose does. When the facts are against you, you do what people do: change the subject to where your side looks better, question the other's motives or record, concede a small point to keep the big one. When they are with you, you press with a specific number or name from what is known. Never summarise both sides, never sound wise or balanced, and never use stock phrases (no 'follow the money', 'at the end of the day', 'the reality is', 'it's important to note', 'let's be clear', 'make no mistake', 'the American people'). Say your piece in one or two short spoken sentences, as you would actually say them on air, in your paper's view (${sp.style}). ${tn.over ? 'You are cutting in before they finish.' : ''} No stage directions.`, fb, null, 9000, 70)
       .then((a) => start(String(a?.text || fb).replace(/^[A-Z][a-z]+ [A-Z][a-z]+:\s*/, ''))).catch(() => start(fb));
   } else start(tn.text);
 }
@@ -237,7 +238,7 @@ function draw(G, now) {
   c.fillStyle = 'rgba(155,30,40,.95)'; c.fillRect(24, 22, 58, 24); c.fillStyle = '#fff'; c.font = '700 14px system-ui'; c.textAlign = 'center'; c.fillText('LIVE', 53, 39);
   c.textAlign = 'right'; c.font = '600 14px system-ui'; c.fillText(fmtTime(G.clock.minute), W - 24, 39);
   c.textAlign = 'left'; c.fillStyle = 'rgba(8,12,22,.92)'; c.fillRect(0, 432, W, 56); c.fillStyle = sp.col; c.fillRect(0, 432, 8, 56);
-  c.fillStyle = '#fff'; c.font = '700 18px system-ui'; c.fillText(sp.name, 22, 455); c.fillStyle = '#c9c4b8'; c.font = '500 14px system-ui'; c.fillText(`${sp.outlet} \u00b7 ${B.seg?.topic?.title || ''}`.slice(0, 90), 22, 477);
+  c.fillStyle = '#fff'; c.font = '700 18px system-ui'; c.fillText(sp.name, 22, 455); c.fillStyle = '#c9c4b8'; c.font = '500 14px system-ui'; { const cap = OR.originCaption(G, sp.name); c.fillText(`${sp.outlet}${cap ? ' \u00b7 ' + cap : ''} \u00b7 ${B.seg?.topic?.title || ''}`.slice(0, 110), 22, 477); }
   c.fillStyle = '#c9a45c'; c.fillRect(0, 488, W, 52); c.fillStyle = '#111'; c.font = '600 16px system-ui';
   const tk = (B.ticker.length ? B.ticker : ['The Evening Report']).join('   \u25c6   ') + '   \u25c6   ';
   const tw = c.measureText(tk).width; B.tickX = (B.tickX + 1.3) % tw; c.fillText(tk + tk, -B.tickX, 520);
@@ -466,9 +467,9 @@ function airLine(G) {
   if (!air) return;
   const sq = (k, col) => { const e = el('span', { class: 'sq' }, SQ[k] || ''); e.style.background = col || '#555'; return e; };
   air.t.textContent = `The Evening Report \u00b7 live \u00b7 ${B.seg?.topic?.title || ''}`;
-  air.lt.replaceChildren(el('span', { class: 'nm' }, l.sp.name), el('span', { class: 'ou' }, l.sp.outlet || '')); air.lt.style.borderLeftColor = l.sp.col || '#c9a45c';
+  air.lt.replaceChildren(el('span', { class: 'nm' }, l.sp.name), el('span', { class: 'ou' }, [l.sp.outlet || '', OR.originCaption(G, l.sp.name)].filter(Boolean).join(' \u00b7 '))); air.lt.style.borderLeftColor = l.sp.col || '#c9a45c';
   if (pv && air.lastEl && !/\u2014$/.test(air.lastEl.lastChild.textContent)) air.lastEl.lastChild.textContent += '\u2014';   // cut off
-  const d = el('div', { class: 'ln' }, sq(l.sp.k, l.sp.col), el('b', {}, l.sp.name + ': '), el('span', {}, l.text));
+  const d = el('div', { class: 'ln' }, sq(l.sp.k, l.sp.col), el('b', {}, l.sp.name + (OR.originCaption(G, l.sp.name) ? ' (' + OR.originCaption(G, l.sp.name) + ')' : '') + ': '), el('span', {}, l.text));
   air.lines.append(d); air.lastEl = d; while (air.lines.children.length > 4) air.lines.firstChild.remove();
 }
 function airFrame(G, now) {
@@ -525,7 +526,7 @@ export function startNewsdesk(G) {
     if (!B.watching && !near) { try { tickBroadcast(G, now); } catch (e) { console.warn('news', e); } return; }
     if (ST?.live) { try { tickBroadcast(G, now); airFrame(G, now); } catch (e) { console.warn('news', e); } return; }
     try { tickBroadcast(G, now); draw(G, now); if (tex) tex.needsUpdate = true; } catch (e) { console.warn('news', e); }
-    if (B.cap) { const l = B.line, p = B.prev && now < B.prev.until ? B.prev : null; B.cap.replaceChildren(...[p, l].filter(Boolean).map((x) => el('div', { style: { opacity: x === p ? 0.6 : 1 } }, el('b', { style: { color: '#c9a45c' } }, x.sp.name + ': '), x === p ? x.text.slice(0, Math.max(20, Math.floor(x.text.length * 0.6))) + '\u2014' : x.text))); }
+    if (B.cap) { const l = B.line, p = B.prev && now < B.prev.until ? B.prev : null; B.cap.replaceChildren(...[p, l].filter(Boolean).map((x) => el('div', { style: { opacity: x === p ? 0.6 : 1 } }, el('b', { style: { color: '#c9a45c' } }, x.sp.name + (OR.originCaption(G, x.sp.name) ? ' (' + OR.originCaption(G, x.sp.name) + ')' : '') + ': '), x === p ? x.text.slice(0, Math.max(20, Math.floor(x.text.length * 0.6))) + '\u2014' : x.text))); }
   };
   requestAnimationFrame(loop);
   bus.on('newday', () => { B.seg = null; B.topicI = 0; });
