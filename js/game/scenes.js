@@ -52,6 +52,7 @@ export async function deskScene(G) {
       const row = (t, sub, k, primary) => col.append(el('button', { class: 'btn' + (primary ? ' primary' : ''), style: { textAlign: 'left' }, onclick: () => done(k) }, t, el('div', { style: { fontSize: '12px', opacity: '.75', marginTop: '2px' } }, sub)));
       if (s.desk.length) row(`Read and sign or veto: ${s.desk[0].title}`, 'The text, the votes it passed by, and what each choice does.', 'sign', true);
       if (G.isHead) row('The business of the office', 'Your cabinet and its nominations, the High Court, clemency, a treaty, a call to a foreign capital, your party called in, orders and war.', 'exec', !s.desk.length);
+      row('The ceremonies of state', 'The State of the Union, the State Balls and the Military Parades: what is coming, and calling one.', 'ceremonies');
       row('Read the bills', `The ${s.bill.title}, ${stageText(s)}.${s.senateBill ? ` In the Senate: the ${s.senateBill.title}, vote on day ${s.senateBill.voteDay}.` : ''} Then what is coming.`, 'bills');
       row('Wake the desk computer', 'Inbox, bills, schedule, the wire, polls, money, the parties, your staff, the lore, the statute book and your journal.', 'pc');
       { let st = ''; try { st = localStorage.getItem('onu.officeStyle') || ''; } catch (e) { }
@@ -66,6 +67,7 @@ export async function deskScene(G) {
     if (pick === 'sign') { while (s.desk.length) { const r = await actSheet(G, s.desk[0]); if (!r) break; } if (!s.desk.length) C.done('desk'); }
     else if (pick === 'exec') { const m = await import('./executive.js'); await m.execDesk(G); }
     else if (pick === 'bills') await deskComputer(G, 'bills');
+    else if (pick === 'ceremonies') { const m = await import('./ceremonies.js'); await m.deskCeremonies(G); }
     else if (pick === 'pc') await deskComputer(G, 'inbox');
     else if (pick === 'deco') { let st = ''; try { st = localStorage.getItem('onu.officeStyle') || ''; localStorage.setItem('onu.officeStyle', st === 'engine' ? 'palace' : 'engine'); } catch (e) { }
       C.log(st === 'engine' ? 'You had the office put back as the palace had it.' : 'You had the office redone as the Engine drew it.', 'office');

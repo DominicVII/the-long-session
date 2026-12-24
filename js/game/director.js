@@ -152,6 +152,7 @@ export class Director {
     if (sp.kind === 'statehouse') return `Go in: ${sp.label.replace(/^The /, 'the ')}`;
     if (sp.kind === 'passer') return 'Stop and talk';
     if (sp.kind === 'event') return sp.label;
+    if (sp.kind === 'ceremony') return this.G.ceremonies?.label?.(sp) || sp.label;
     if (sp.kind === 'tshop') return `Go into ${sp.label}`;
     if (sp.kind === 'shopc') return 'Step up to the counter';
     if (sp.kind === 'shopg') return `Look over ${sp.where}`;
@@ -228,6 +229,7 @@ export class Director {
       case 'rite': return SC.riteScene(G);
       case 'relic': return SC.relicScene(G, sp);
       case 'presser': return SC.presserScene(G);
+      case 'ceremony': return import('./ceremonies.js').then((m) => m.startCeremonies && G.ceremonies?.scene(sp));
       case 'homegood': return HH.useGood(G, sp);
     }
   }
@@ -243,6 +245,7 @@ export class Director {
     if (this.ending) return;
     // events
     for (const e of s.events) {
+      if (String(e.key || '').startsWith('ceremony:')) continue;   // the ceremonies of state keep their own hours (ceremonies.js)
       const t0 = e.hour * 60;
       if (e.state === 'pending' && m >= t0 - 30 && !e.warned) { e.warned = 1; bus.emit('notify', { from: e.by || 'The Chief of Staff', text: `${e.t} — at ${fmtTime(t0)}. ${e.d || ''}` }); }
       if (e.state === 'pending' && m >= t0) { e.state = 'active'; ui.toast(e.t, 'gold'); if (e.key === 'reach') this.delegation(e); }
