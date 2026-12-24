@@ -157,6 +157,7 @@ export function buildNavalSuite(G, Builder) {
 
   // ---------------- the main office shell: mahogany paneling, brass trim
   B.box(O.x0 - 0.4, -0.4, O.z0 - 0.4, O.x1 + 0.4, 0, O.z1 + 0.4, 'woodFloor', { tag: 'floor', cast: false });
+  B.box(O.x0 - 0.4, 0, O.z0 - 0.4, O.x1 + 0.4, 0.12, O.z1 + 0.4, 'woodFloor', { tag: 'floor', cast: false });   // JAP-60: solid floor slab above the ground plane
   B.box(O.x0 - 0.4, O.h, O.z0 - 0.4, O.x1 + 0.4, O.h + 0.4, O.z1 + 0.4, 'ceiling', { cast: false });
   B.box(O.x0 - 0.4, 0, O.z0 - 0.4, O.x1 + 0.4, O.h, O.z0, mahog, { tag: 'wall' });
   B.box(O.x0 - 0.4, 0, O.z0, O.x0, O.h, O.z1, mahog, { tag: 'wall' });
@@ -188,10 +189,10 @@ export function buildNavalSuite(G, Builder) {
 
   // the inlaid brass compass rose in the floor
   { const m = new THREE.Mesh(new THREE.CircleGeometry(3.1, 64), new THREE.MeshStandardMaterial({ map: compassTex(), transparent: true, roughness: 0.35, metalness: 0.7 }));
-    m.rotation.x = -Math.PI / 2; m.position.set(S.x, 0.012, O.z0 + 12.2); m.userData.zone = 'in'; B.extra.push(m); }
+    m.rotation.x = -Math.PI / 2; m.position.set(S.x, 0.132, O.z0 + 12.2);   m.userData.zone = 'in'; B.extra.push(m); }
   // navy carpet runner from the vestibule to the compass rose
-  B.box(S.x - 2.2, 0.004, O.z0 + 15.3, S.x + 2.2, 0.018, O.z1, navy, ncn);
-  for (const sx of [-1, 1]) B.box(S.x + sx * 2.2 - 0.06, 0.004, O.z0 + 15.3, S.x + sx * 2.2 + 0.06, 0.022, O.z1, brass, ncn);
+  B.box(S.x - 2.2, 0.124, O.z0 + 15.3, S.x + 2.2, 0.138, O.z1, navy, ncn);   // JAP-60: on the raised floor
+  for (const sx of [-1, 1]) B.box(S.x + sx * 2.2 - 0.06, 0.124, O.z0 + 15.3, S.x + sx * 2.2 + 0.06, 0.142, O.z1, brass, ncn);
 
   // Seven-Star Admiral banners and the gold Roman VII crest
   const BT = bannerTex(G.seed?.nation?.name || '');
@@ -291,6 +292,7 @@ export function buildNavalSuite(G, Builder) {
 
   // ---------------- the vestibule
   B.box(V.x0 - 0.3, -0.4, V.z0, V.x1 + 0.3, 0, V.z1, 'woodFloor', { tag: 'floor', cast: false });
+  B.box(V.x0 - 0.3, 0, V.z0, V.x1 + 0.3, 0.12, V.z1, 'woodFloor', { tag: 'floor', cast: false });   // JAP-60
   B.box(V.x0 - 0.3, V.h, V.z0, V.x1 + 0.3, V.h + 0.3, V.z1, 'ceiling', { cast: false });
   B.wallZ(V.z0, V.z1, V.x0 - 0.15, 0, V.h, 0.3, mahog);
   B.wallZ(V.z0, V.z1, V.x1 + 0.15, 0, V.h, 0.3, mahog, [{ at: V.z0 + 3.2, w: 2.2, h: 3.3 }]);
@@ -342,17 +344,39 @@ export const ADM = {
   front: { x: 780.0, y: 0.1, z: -152.4, yaw: 0 },
 };
 
-function navalDoors(B, cx, cz, w, h, axis, mat = 'walnut') {
-  const leaf = (hx, hz, ww, ry) => { const g = new THREE.BoxGeometry(ww, h, 0.12); g.translate(ww / 2, h / 2, 0);
-    const m = new THREE.Mesh(g, B.m[mat] || B.m.woodDark); m.position.set(hx, y0Of(), hz); m.rotation.y = ry; m.castShadow = true; m.userData.zone = 'out'; B.extra.push(m); return m; };
-  const y0Of = () => 0;
-  const hw = w / 2; let a, b;
-  if (axis === 'x') { a = leaf(cx - hw, cz, hw, 0); b = leaf(cx + hw, cz, hw, Math.PI); }
-  else { a = leaf(cx, cz + hw, hw, Math.PI / 2); b = leaf(cx, cz - hw, hw, -Math.PI / 2); }
-  for (const l of [a, b]) { const p = new THREE.BoxGeometry(hw * 0.6, h * 0.3, 0.02); p.translate(0, 0, 0); }
-  const col = axis === 'x' ? B.phys.addBox(cx - hw, 0, cz - 0.1, cx + hw, h, cz + 0.1, 'door') : B.phys.addBox(cx - 0.1, 0, cz - hw, cx + 0.1, h, cz + hw, 'door');
-  (B.doors ||= []).push({ x: cx, z: cz, y: 1, leaves: [a, b], base: [a.rotation.y, b.rotation.y], open: 0, target: 0, swing: 1.35, col, axis });
+
+// JAP-60: every academy doorway is an open, walk-through archway: no door leaves, no square inlay, no collider in the opening.
+// Imperial framing: stepped mahog and ashlar architraves, slender side pilasters with plinth bases and capitals,
+// a cornice entablature with gilt molding, and a flush brass threshold.
+function imperialFrame(B, cx, cz, w, h, axis, y0 = 0) {
+  const hw = w / 2, nc2 = { collide: false, cast: false }, wood = 'walnut', stone = 'ashlar';
+  const piece = (a0, a1, yb, yt, d0, d1, m) => {   // a = along the wall, d = across the wall thickness
+    if (axis === 'x') B.box(cx + a0, y0 + yb, cz + d0, cx + a1, y0 + yt, cz + d1, m, nc2);
+    else B.box(cx + d0, y0 + yb, cz + a0, cx + d1, y0 + yt, cz + a1, m, nc2);
+  };
+  for (const s of [-1, 1]) {
+    const e = s * hw;                                  // edge of the opening
+    const q = (u0, u1) => s > 0 ? [e + u0, e + u1] : [-(e * s) - u1, -(e * s) - u0];
+    // stepped architrave: inner wood band, outer stone band
+    let [a0, a1] = q(0.0, 0.12); piece(a0, a1, 0, h + 0.12, -0.27, 0.27, wood);
+    [a0, a1] = q(0.12, 0.22); piece(a0, a1, 0, h + 0.22, -0.29, 0.29, stone);
+    // pilaster with plinth and capital
+    [a0, a1] = q(0.22, 0.56); piece(a0, a1, 0.0, 0.28, -0.34, 0.34, stone);
+    piece(a0, a1, 0.28, h - 0.1, -0.31, 0.31, wood);
+    piece(a0, a1, h - 0.1, h + 0.12, -0.36, 0.36, stone);
+    [a0, a1] = q(0.26, 0.52); piece(a0, a1, h - 0.02, h + 0.04, -0.37, 0.37, 'gold');
+  }
+  // header: stepped lintel, then cornice entablature with gilt molding
+  piece(-hw - 0.22, hw + 0.22, h, h + 0.14, -0.27, 0.27, wood);
+  piece(-hw - 0.3, hw + 0.3, h + 0.14, h + 0.26, -0.29, 0.29, stone);
+  piece(-hw - 0.72, hw + 0.72, h + 0.26, h + 0.34, -0.4, 0.4, stone);
+  piece(-hw - 0.72, hw + 0.72, h + 0.34, h + 0.38, -0.41, 0.41, 'gold');
+  piece(-hw - 0.6, hw + 0.6, h + 0.38, h + 0.62, -0.36, 0.36, stone);
+  piece(-hw - 0.78, hw + 0.78, h + 0.62, h + 0.72, -0.44, 0.44, stone);
+  // flush brass threshold
+  piece(-hw, hw, 0.0, 0.012, -0.3, 0.3, 'brass');
 }
+function navalDoors(B, cx, cz, w, h, axis, mat, y0 = 0) { imperialFrame(B, cx, cz, w, h, axis, y0); return null; }
 function nframed(B, tex, w, h, x, y, z, face, frame = 'brass') {
   const t = 0.05, f = 0.1;
   if (face === 'n' || face === 's') { const o = face === 'n' ? 1 : -1;
