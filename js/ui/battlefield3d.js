@@ -966,9 +966,10 @@ export function createBattlefield(container, getSim, opts = {}) {
   let sndBudget = 0, sndT = 0;
   function sound(kind, p) {
     const S = opts.sound; if (!S || !S.ctx || !world) return;
-    const d = camera.position.distanceTo(p), near = clamp(40 / Math.max(1, d), 0.015, 1);
+    const d = camera.position.distanceTo(p); if (!Number.isFinite(d)) return;
+    const near = clamp(40 / Math.max(1, d), 0.015, 1);
     const pace = opts.pace ? opts.pace() : 0.25, delay = pace <= 0.5 ? Math.min(2.5, d / 343) : 0;
-    const v = new THREE.Vector3().copy(p).project(camera), pan = clamp(v.x, -0.85, 0.85);
+    const v = new THREE.Vector3().copy(p).project(camera), pan = Number.isFinite(v.x) ? clamp(v.x, -0.85, 0.85) : 0;
     if (kind === 'rifle') { if (sndBudget > 10) return; sndBudget++; S.burst(0.09, 'bandpass', 1500 + d * 0.5, 0.8, 0.16 * near, { delay, pan, decay: 0.12, verb: 0.15 }); return; }
     if (kind === 'mg') { for (let i = 0; i < 4; i++) S.burst(0.06, 'bandpass', 1100, 0.9, 0.1 * near, { delay: delay + i * 0.07, pan, decay: 0.08 }); return; }
     if (kind === 'gun' || kind === 'tank') { S.burst(1.4, 'lowpass', kind === 'gun' ? 160 : 240, 0.7, 0.55 * Math.sqrt(near), { delay, pan, decay: 1.4, verb: 0.4 }); S.burst(0.12, 'bandpass', 900, 0.7, 0.2 * near, { delay, pan }); return; }
@@ -1015,9 +1016,10 @@ export function createBattlefield(container, getSim, opts = {}) {
   function camPos(c, out) { const cp = Math.cos(c.pitch); return out.set(c.tx + c.dist * cp * Math.sin(c.yaw), c.ty + c.dist * Math.sin(c.pitch), c.tz + c.dist * cp * Math.cos(c.yaw)); }
   const _cp = V(), _ct = V();
   function updateCamera(dtR) {
-    if (followFn) { const f = followFn(); if (f) { cam.tx = f.x; cam.ty = f.y; cam.tz = f.z; if (f.yaw != null) cam.yaw = f.yaw; } }
+    if (followFn) { const f = followFn(); if (f && Number.isFinite(f.x + f.y + f.z)) { cam.tx = f.x; cam.ty = f.y; cam.tz = f.z; if (Number.isFinite(f.yaw)) cam.yaw = f.yaw; } }
+    for (const key of ['tx', 'ty', 'tz', 'dist', 'yaw', 'pitch', 'fov']) { if (!Number.isFinite(cam[key])) cam[key] = Number.isFinite(cur[key]) ? cur[key] : key === 'fov' ? 42 : key === 'dist' ? 300 : key === 'pitch' ? 0.6 : 0; if (!Number.isFinite(cur[key])) cur[key] = cam[key]; }
     if (drift) { cam.yaw += (drift.yaw || 0) * dtR; cam.dist *= Math.exp((drift.dist || 0) * dtR); cam.pitch += (drift.pitch || 0) * dtR; }
-    if (cam.mode === 'director' && (losT += dtR) > 0.4) { losT = 0; const p = clearPitch(cam); if (p > cam.pitch) cam.pitch = p; }
+    if (cam.mode === 'director' && (losT += dtR) > 0.4) { losT = 0; const y = clearYaw(cam); if (y !== cam.yaw) cam.yaw = y; const p = clearPitch(cam); if (p > cam.pitch) cam.pitch = p; }
     cam.dist = clamp(cam.dist, 3, 2600); cam.pitch = clamp(cam.pitch, 0.02, 1.5);
     const k = cam.cut ? 1 : 1 - Math.exp(-dtR * (cam.mode === 'free' ? 9 : 2.6));
     cam.cut = false;
@@ -1030,6 +1032,28 @@ export function createBattlefield(container, getSim, opts = {}) {
     sky.position.copy(camera.position);
     // the sun's shadows cover what the camera is looking at
     if (Q.shadow) { const S = clamp(cur.dist * 0.85, 30, 650); const c = sun.shadow.camera; c.left = -S; c.right = S; c.top = S; c.bottom = -S; c.updateProjectionMatrix(); sun.target.position.set(cur.tx, cur.ty, cur.tz); sun.position.copy(SUN).multiplyScalar(900).add(sun.target.position); }
+  }
+  // is this point inside a tree's crown or a house? (trees are the small obstacles: their crowns spread about three times the trunk's clearance)
+  function obstHit(x, y, z) {
+    if (!world) return false;
+    const cx = Math.floor(x / 16), cz = Math.floor(z / 16), g = world.H(x, z);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const L2 = world.obst.get((cx + a) + ',' + (cz + b)); if (!L2) continue;
+      for (const [ox, oz, r] of L2) { const tree = r < 2, R = tree ? r * 3.4 : r + 0.8, top = tree ? 11 : 9; if (y < g + top && (ox - x) ** 2 + (oz - z) ** 2 < R * R) return true; }
+    }
+    return false;
+  }
+  // does anything stand between a close camera and what it watches? (the last stretch of the line, nearest the camera)
+  function blockedNear(c) {
+    const cp = Math.cos(c.pitch), ex = c.tx + c.dist * cp * Math.sin(c.yaw), ey = c.ty + c.dist * Math.sin(c.pitch), ez = c.tz + c.dist * cp * Math.cos(c.yaw);
+    for (const f of [0.35, 0.6, 0.8, 1]) if (obstHit(c.tx + (ex - c.tx) * f, c.ty + (ey - c.ty) * f, c.tz + (ez - c.tz) * f)) return true;
+    return false;
+  }
+  function clearYaw(c) {
+    if (c.dist > 60 || !blockedNear(c)) return c.yaw;
+    const y0 = c.yaw;
+    for (const d of [0.45, -0.45, 0.9, -0.9, 1.4, -1.4, 2.0, -2.0, Math.PI]) { c.yaw = y0 + d; if (!blockedNear(c)) { const y = c.yaw; c.yaw = y0; return y; } }
+    c.yaw = y0; return y0;
   }
   // the lowest pitch from which the camera sees its target over the ground between them
   function clearPitch(c) {
@@ -1048,9 +1072,9 @@ export function createBattlefield(container, getSim, opts = {}) {
   function shot(o) {
     cam.mode = 'director';
     for (const k of ['tx', 'ty', 'tz', 'dist', 'yaw', 'pitch', 'fov']) if (o[k] != null) cam[k] = o[k];
-    cam.pitch = clearPitch(cam);
+    cam.yaw = clearYaw(cam); cam.pitch = clearPitch(cam);
     drift = o.drift || null; followFn = o.follow || null;
-    if (o.cut) { cam.cut = true; if (followFn) { const f = followFn(); if (f) { cam.tx = f.x; cam.ty = f.y; cam.tz = f.z; if (f.yaw != null) cam.yaw = f.yaw; } } }
+    if (o.cut) { cam.cut = true; if (followFn) { const f = followFn(); if (f && Number.isFinite(f.x + f.y + f.z)) { cam.tx = f.x; cam.ty = f.y; cam.tz = f.z; if (Number.isFinite(f.yaw)) cam.yaw = f.yaw; } } }
   }
   function freeCam() { cam.mode = 'free'; drift = null; followFn = null; }
 
@@ -1143,12 +1167,14 @@ export function createBattlefield(container, getSim, opts = {}) {
   function info(id) {
     const e = world?.ents.get(id); if (!e) return null;
     const c = centreOf(e);
-    let hero = null;
-    if (e.men) { const live = e.men.filter((s) => !s.dead && !s.gone && s.kit === 'rifle'); const firing = live.filter((s) => s.fireT > 0 || s.act.endsWith('aim')); hero = (firing[0] || live[Math.floor(live.length / 2)] || null); if (hero) hero = { x: hero.x, y: hero.y, z: hero.z, yaw: hero.yaw, act: hero.act }; }
-    if (e.tanks) { const t = e.tanks.find((q) => q.alive); if (t) hero = { x: t.x, y: world.H(t.x, t.z), z: t.z, yaw: Math.PI / 2 - t.hd, act: 'tank' }; }
-    if (e.guns) { const g = e.guns.find((q) => q.alive); if (g) hero = { x: g.x, y: world.H(g.x, g.z), z: g.z, yaw: Math.PI / 2 - g.hd, act: 'gun' }; }
-    if (e.planes) { const p = e.planes.find((q) => q.alive && !q.gone); if (p) hero = { x: p.x, y: p.y, z: p.z, yaw: Math.PI / 2 - p.hd, act: 'plane' }; }
-    return { id, kind: e.kind, side: e.side, x: c.x, y: c.y, z: c.z, face: e.face, yaw: Math.PI / 2 - e.face, hero, dead: e.dead, u: e.u };
+    // the one man, tank, gun or aircraft a close shot is about (ref is the live object itself, to follow)
+    let hero = null, ref = null, rk = 'ground';
+    if (e.men?.length) { rk = 'man'; const live = e.men.filter((s) => !s.dead && !s.gone && s.kit === 'rifle'); const firing = live.filter((s) => s.fireT > 0 || s.act.endsWith('aim')); ref = firing[Math.floor(firing.length / 2)] || live[Math.floor(live.length / 2)] || null; if (ref) hero = { x: ref.x, y: ref.y, z: ref.z, yaw: ref.yaw, act: ref.act }; }
+    if (e.tanks?.length) { const t = e.tanks.find((q) => q.alive); if (t) { ref = t; rk = 'ground'; hero = { x: t.x, y: world.H(t.x, t.z), z: t.z, yaw: Math.PI / 2 - t.hd, act: 'tank' }; } }
+    if (e.guns?.length) { const g = e.guns.find((q) => q.alive); if (g) { ref = g; rk = 'ground'; hero = { x: g.x, y: world.H(g.x, g.z), z: g.z, yaw: Math.PI / 2 - g.hd, act: 'gun' }; } }
+    if (e.planes?.length) { const p = e.planes.find((q) => q.alive && !q.gone); if (p) { ref = p; rk = 'air'; hero = { x: p.x, y: p.y, z: p.z, yaw: Math.PI / 2 - p.hd, act: 'plane' }; } }
+    const track = ref ? (dy = 0) => { if (ref.dead || ref.gone || ref.alive === false) return null; const y = (rk === 'ground' || !Number.isFinite(ref.y) ? world.H(ref.x, ref.z) : ref.y) + dy; return Number.isFinite(ref.x + y + ref.z) ? { x: ref.x, y, z: ref.z } : null; } : null;
+    return { id, kind: e.kind, side: e.side, x: c.x, y: c.y, z: c.z, face: e.face, yaw: Math.PI / 2 - e.face, hero, track, dead: e.dead, u: e.u };
   }
   return {
     render, dispose, select, shot, freeCam, clearPitch,

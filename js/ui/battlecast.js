@@ -66,7 +66,7 @@ export function createBattleCast(G, stage, view, getSim, o = {}) {
   const bug = div('position:absolute;right:10px;top:10px;padding:4px 9px;background:rgba(10,12,16,.74);border-right:3px solid #c9a24a;border-radius:3px;font-size:12px;max-width:min(42%,420px);text-align:right');
   const lower = div('position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(720px,92%);background:rgba(10,12,16,.86);border-radius:6px;padding:8px 14px 9px;box-shadow:0 2px 12px rgba(0,0,0,.5);opacity:0;transition:opacity .4s;border-left:4px solid #c9a24a');
   const credit = div('display:none');
-  const ctl = div('position:absolute;right:12px;bottom:16px;display:flex;gap:6px;pointer-events:auto');
+  const ctl = div('position:absolute;right:10px;top:10px;display:flex;gap:6px;pointer-events:auto');   // where the LIVE caption sits while the broadcast runs
   const backBtn = document.createElement('button'); backBtn.className = 'btn small'; backBtn.textContent = '\u25b6 Back to the broadcast'; backBtn.style.display = 'none';
   backBtn.onclick = () => setOn(true);
   ctl.append(backBtn);
@@ -327,18 +327,24 @@ export function createBattleCast(G, stage, view, getSim, o = {}) {
           const score = p2 + (hashStr(u.id + ':' + shotN + ':' + da) % 100) / 2000;
           if (!best || score < best.score) best = { c, score };
         }
-        sh = { ...best.c, fov: 38, drift: { yaw: 0.012 }, cut: true }; len = 7;
+        // the camera keeps with the two lines as they move
+        const tid = tg?.id;
+        const follow = () => { const a = sim.units.find((x) => x.id === u.id), b = tid && near ? sim.units.find((x) => x.id === tid) : null; if (!a || a.state === 'destroyed') return null; const mx = b && b.state !== 'destroyed' ? (a.x + b.x) / 2 : a.x + Math.cos(along) * 15, mz = b && b.state !== 'destroyed' ? (a.y + b.y) / 2 : a.y + Math.sin(along) * 15; return { x: mx, y: H(mx, mz) + 2, z: mz }; };
+        sh = { ...best.c, fov: 38, drift: { yaw: 0.012 }, follow, cut: true }; len = 7;
         if (tg) cap = named + ' against ' + unitName(tg) + ' of ' + sim.names[tg.side];
-      } else if (kind === 'line' && hero) {
-        const fx = Math.cos(f), fz = Math.sin(f);
-        sh = { tx: hero.x + fx * 26, ty: hero.y + 1.0, tz: hero.z + fz * 26, dist: 34, pitch: 0.07, yaw: yawFrom(f + Math.PI + 0.22), fov: 44, drift: { dist: -0.01 }, cut: true }; len = 6;
-      } else if (kind === 'soldier' && hero) {
-        sh = { tx: hero.x, ty: hero.y + 1.15, tz: hero.z, dist: 4.6, pitch: 0.05, yaw: yawFrom(Math.PI / 2 - hero.yaw + 0.75), fov: 30, drift: { yaw: 0.02 }, cut: true }; len = 5;
+      } else if (kind === 'line' && hero && I.track) {
+        // over the line's shoulder, looking where it shoots; the camera keeps pace with the man it is behind
+        const fx = Math.cos(f), fz = Math.sin(f), tr = I.track;
+        sh = { tx: hero.x + fx * 26, ty: hero.y + 1.0, tz: hero.z + fz * 26, dist: 34, pitch: 0.07, yaw: yawFrom(f + Math.PI + 0.22), fov: 44, follow: () => { const p = tr(1.0); return p ? { x: p.x + fx * 26, y: p.y, z: p.z + fz * 26 } : null; }, cut: true }; len = 6;
+      } else if (kind === 'soldier' && hero && I.track) {
+        const tr = I.track;
+        sh = { tx: hero.x, ty: hero.y + 1.15, tz: hero.z, dist: 4.6, pitch: 0.05, yaw: yawFrom(Math.PI / 2 - hero.yaw + 0.75), fov: 30, drift: { yaw: 0.02 }, follow: () => tr(1.15), cut: true }; len = 5;
       } else if (kind === 'tank' && hero) {
         const id = s.id;
         sh = { tx: hero.x, ty: hero.y + 1.6, tz: hero.z, dist: 19, pitch: 0.1, yaw: yawFrom(Math.PI / 2 - hero.yaw + 0.6), fov: 40, follow: () => { const J = view.info(id); return J?.hero ? { x: J.hero.x, y: J.hero.y + 1.6, z: J.hero.z } : null; }, cut: true }; len = 6;
-      } else if (kind === 'battery' && hero) {
-        sh = { tx: hero.x, ty: hero.y + 1.2, tz: hero.z, dist: 13, pitch: 0.14, yaw: yawFrom(Math.PI / 2 - hero.yaw + 2.2), fov: 40, drift: { yaw: 0.02 }, cut: true }; len = 6;
+      } else if (kind === 'battery' && hero && I.track) {
+        const tr = I.track;
+        sh = { tx: hero.x, ty: hero.y + 1.2, tz: hero.z, dist: 13, pitch: 0.14, yaw: yawFrom(Math.PI / 2 - hero.yaw + 2.2), fov: 40, drift: { yaw: 0.02 }, follow: () => tr(1.2), cut: true }; len = 6;
       } else if (kind === 'impact' && tg) {
         const back = Math.atan2(u.y - tg.y, u.x - tg.x);
         sh = { tx: tg.x, ty: H(tg.x, tg.y) + 2, tz: tg.y, dist: 120, pitch: 0.3, yaw: yawFrom(back + 0.35), fov: 36, drift: { yaw: 0.01 }, cut: true }; len = 6;
