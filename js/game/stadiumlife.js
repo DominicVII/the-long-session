@@ -529,6 +529,7 @@ export const exhibitionFigs = () => EX?.figs || [];
 
 // ---- seated spectator controls
 let bar = null;
+const mkArenaBtn = (label, fn, title) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title || label; Object.assign(b.style, { padding: '8px 12px', borderRadius: '9px', border: '1px solid rgba(232,114,28,.8)', background: 'rgba(232,114,28,.18)', color: '#f6efe0', font: '600 13px var(--sans,system-ui)', cursor: 'pointer' }); b.onclick = (e) => { e.stopPropagation(); fn(); }; return b; };
 function ui() {
   if (bar || typeof document === 'undefined') return;
   bar = document.createElement('div'); bar.id = 'standcrowd';
