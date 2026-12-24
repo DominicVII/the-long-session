@@ -823,7 +823,9 @@ function organCtx() {
   if (_orgCtx && _orgCtx.state === 'suspended') _orgCtx.resume().catch(() => {});
   return _orgCtx;
 }
+function _cueScale() { const v = window.__onu?.sound?.volume; return (Number.isFinite(v) ? v : 0.7) * 0.42; }
 function organNote(ctx, freq, start, dur, vol = 0.08) {
+  vol *= _cueScale(); if (vol < 0.0005) return;
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, start);
   g.gain.linearRampToValueAtTime(vol, start + 0.018);
@@ -840,6 +842,7 @@ function organNote(ctx, freq, start, dur, vol = 0.08) {
   }
 }
 function clapBurst(ctx, start, vol = 0.06) {
+  vol *= _cueScale(); if (vol < 0.0005) return;
   const len = Math.floor(ctx.sampleRate * 0.09);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const data = buf.getChannelData(0);
@@ -851,6 +854,7 @@ function clapBurst(ctx, start, vol = 0.06) {
   src.start(start);
 }
 export function playStadiumCue(kind = 'between', label = '') {
+  if (!window.__onu?._inArena || _cueScale() < 0.001) return;
   const ctx = organCtx();
   if (!ctx) return;
   const t0 = ctx.currentTime + 0.03;
@@ -891,8 +895,8 @@ export function playStadiumCue(kind = 'between', label = '') {
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t0);
       const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 620;
-      g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.065, t0 + 0.06);
-      g.gain.setValueAtTime(0.06, t0 + 1.05); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.35);
+      g.gain.setValueAtTime(0.0001, t0); const hv = 0.045 * _cueScale(); g.gain.linearRampToValueAtTime(Math.max(0.0002, hv), t0 + 0.06);
+      g.gain.setValueAtTime(Math.max(0.0002, hv * 0.9), t0 + 1.05); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.35);
       o.connect(flt); flt.connect(g); g.connect(ctx.destination);
       o.start(t0); o.stop(t0 + 1.4);
     }

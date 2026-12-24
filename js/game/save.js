@@ -58,6 +58,18 @@ async function idbDel(key) {
 }
 // localStorage when it has room; when the quota is hit, a slimmed copy (without the heavy nets that are rebuilt),
 // marked as slim so the full copy in IndexedDB is preferred when both are there
+function safeStringify(obj) {
+  const seen = new WeakSet();
+  return JSON.stringify(obj, (k, v) => {
+    if (typeof v === 'bigint') return Number(v);
+    if (v && typeof v === 'object') {
+      if (v.isObject3D || v.isMesh || v.isTexture || v.isMaterial || v.isBufferGeometry || (typeof HTMLElement !== 'undefined' && v instanceof HTMLElement)) return undefined;
+      if (seen.has(v)) return undefined;
+      seen.add(v);
+    }
+    return v;
+  });
+}
 function tryLsSet(key, snap, json) {
   try { localStorage.setItem(key, json); return true; } catch (e) {
     try {
@@ -67,9 +79,19 @@ function tryLsSet(key, snap, json) {
       localStorage.setItem(key, JSON.stringify(slim));
       return true;
     } catch (e2) {
-      // take the older copy away, so it can never shadow the newer one in IndexedDB
-      try { localStorage.removeItem(key); } catch (e3) { /* */ }
-      return false;
+      try {
+        const slim2 = JSON.parse(json);
+        if (slim2?.career) {
+          for (const k of ['minds', 'talkLog', 'engMind', 'academy', 'vox', 'psy', 'talkMem', 'concepts', 'ties', 'folk', 'formerList', 'reg']) delete slim2.career[k];
+        }
+        slim2.slim = true;
+        localStorage.setItem(key, JSON.stringify(slim2));
+        return true;
+      } catch (e3) {
+        // take the older copy away, so it can never shadow the newer one in IndexedDB
+        try { localStorage.removeItem(key); } catch (e4) { /* */ }
+        return false;
+      }
     }
   }
 }
@@ -202,7 +224,7 @@ export class Saver {
     if ((G.director?.ending && reason !== 'morning' && reason !== 'manual') || G.director?.rolling) return false;
     const snap = this.snapshot(); if (!snap) return false;
     let json;
-    try { json = JSON.stringify(snap); } catch (e) { return false; }
+    try { json = safeStringify(snap); } catch (e) { console.warn('save serialize failed', e); return false; }
     const lsOk = tryLsSet(LS, snap, json);
     const idbOk = await idbSet(LS, json).catch(() => false);
     if (!lsOk && !idbOk) { bus.emit('save-status', 'failed', 'Browser storage full'); return false; }

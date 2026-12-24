@@ -114,7 +114,7 @@ export class Sound {
   }
   thunder(indoor) {
     if (!this.ctx) return;
-    const d = 0.25 + Math.random() * 1.6, g = indoor ? 0.22 : 0.55;
+    const d = 0.25 + Math.random() * 1.6, g = indoor ? 0.14 : 0.28;
     const b = this.burst(4.5, 'lowpass', indoor ? 180 : 320, 0.7, g, { delay: d, decay: 4.5 });
     if (b) { const t = this.now + d; b.g.gain.setValueAtTime(g, t + 0.05); for (let i = 1; i < 5; i++) b.g.gain.linearRampToValueAtTime(g * (0.35 + Math.random() * 0.65) * (1 - i / 6), t + i * 0.6); b.g.gain.exponentialRampToValueAtTime(0.0008, t + 4.4); }
     this.burst(0.25, 'bandpass', 1400, 0.6, indoor ? 0.03 : 0.12, { delay: d });
