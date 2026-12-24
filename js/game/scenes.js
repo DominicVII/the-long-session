@@ -128,20 +128,56 @@ function decide(G, a, kind, need) {
   }
 }
 
+// JAP-60: the cabinet meeting seats the Sovereign's real appointed Cabinet Secretaries (executive.js), each as their own citizen
+const CAB_POST_FOR = { chief: 'Chief of Staff', polit: 'Secretary of Commerce', econ: 'Secretary of the Treasury', legal: 'Attorney General', foreign: 'Secretary of State', press: 'Postmaster General' };
+const CAB_ORDER = ['Chief of Staff', 'Secretary of State', 'Secretary of the Treasury', 'Secretary of War', 'Secretary of the Navy', 'Attorney General', 'Secretary of the Interior', 'Secretary of Commerce', 'Secretary of Labour', 'Secretary of Agriculture', 'Postmaster General'];
+async function cabinetBench(G, staff) {
+  const EX = await import('./executive.js'), { cast } = G;
+  try { EX.execOf(G); } catch (e) { /* */ }
+  const seated = [], speakers = {};
+  for (const post of CAB_ORDER) {
+    let h = null; try { h = EX.holder(G, post); } catch (e) { h = null; }
+    if (!h) continue;
+    let n = cast.byId?.get(h.id) || cast.list.find((x) => x.id === h.id || (x.p && x.p.id === h.id)) || cast.list.find((x) => x.name === h.name && x.role !== 'staff');
+    if (!n) { try { n = cast.spawn({ id: 'cab:' + h.id, p: h, name: h.name, title: post, role: 'cabinet', look: h.look, gait: h.gait ?? 0.5, seed: (h.id * 7919) % 100003, party: h.party || 'IND', x: -31.6, y: 3, z: -7.6 }); } catch (e) { console.warn('cabinet secretary', e); n = null; } }
+    if (!n) continue;
+    if (n.state === 'gone') { try { n.show?.(true); n.state = 'idle'; } catch (e) { /* */ } }
+    n.title = post; n._cabPost = post;
+    if (!seated.includes(n)) seated.push(n);
+    speakers[post] = n;
+  }
+  for (const [k, post] of Object.entries(CAB_POST_FOR)) {
+    if (speakers[post]) { speakers[k] = speakers[post]; continue; }
+    const stf = staff.find((x) => x.staff?.k === k);   // only a genuinely vacant post is covered by a staffer
+    if (stf) { speakers[k] = stf; if (!seated.includes(stf)) seated.push(stf); }
+  }
+  return { seated, speakers };
+}
+function cabPolicy(n) {
+  const p = n?.p; if (!p) return '';
+  const AXN = [['', 'a market left to itself', 'the state steering the market'], ['', 'order first', 'the citizen left alone'], ['', 'a small army and talk', 'a strong army'], ['', 'people looking after their own', 'relief for those who need it']];
+  const out = []; (p.pos || []).forEach((v, i) => { if (Math.abs(v) >= 22 && AXN[i]) out.push(v > 0 ? AXN[i][2] : AXN[i][1]); });
+  const t = p.traits || {};
+  const temper = t.temper > 65 ? ' I will say it plainly, even if the table disagrees.' : t.conviction > 65 ? ' I hold to that.' : '';
+  return (p.bg ? 'Speaking as ' + p.bg + ': ' : '') + (out.length ? 'I stand for ' + out.join(' and ') + '.' : 'I weigh each case on its merits.') + temper;
+}
+
 // ------------------------------------------------------------------ the cabinet
 export async function cabinetScene(G, opt = {}) {
   const { ui, player, career: C, cast, cap } = G, s = C.s;
   // already met today: you can still take your chair and sit with them while they work through the rest of the day
   if (C.goal('cabinet')?.done && !opt.again) { ui.toast('The cabinet has met today. From the gallery you can sit in your chair while they work.'); return; }
   if (opt.again) return sitAtHead(G);
-  const staff = cast.list.filter(n => n.role === 'staff' && n.state !== 'gone');
+  const staffAides = cast.list.filter(n => n.role === 'staff' && n.state !== 'gone');
+  const BENCH = await cabinetBench(G, staffAides);
+  const staff = BENCH.seated.length >= 3 ? BENCH.seated : staffAides;
   if (staff.length < 3) { ui.toast('Your staff have gone home.'); return; }
   const seatedHere0 = player.state === 'seat' && player.seat === cap.cabinetHead;
   if (!seatedHere0) await ui.fade(true);
   ui.bars(true);
   const chairs = (cap.seats.cabinet || []).filter(x => x.kind === 'cab');
   const order = ['chief', 'polit', 'econ', 'legal', 'foreign', 'press'];
-  staff.sort((a, b) => order.indexOf(a.staff?.k) - order.indexOf(b.staff?.k));
+  if (staff === staffAides) staff.sort((a, b) => order.indexOf(a.staff?.k) - order.indexOf(b.staff?.k));
   staff.forEach((n, i) => { let seat = chairs[i < 3 ? i * 2 : (i - 3) * 2 + 1] || chairs[i]; if (seat && seat.taken && seat.taken !== n && seat.taken !== 'you') seat = chairs.find((c) => c !== seat && (!c.taken || c.taken === n) && !cast.list.some((o) => o !== n && o.state === 'sit' && o.seat === c)) || null; if (seat) { if (seat.taken === n || !seat.taken) seat.taken = null; if (n.seat && n.seat !== seat && n.seat.taken === n) n.seat.taken = null; const g = { type: 'seat', key: 'cab:' + i, seat }; cast.summon(n, g); n.placeAt(g); } });
   const seatedHere = player.state === 'seat' && player.seat === cap.cabinetHead;
   if (!seatedHere) { player.place(cap.cabinetHead.x + 0.6, Y, cap.cabinetHead.z, Math.PI / 2); player.sitOn(cap.cabinetHead); }
@@ -170,8 +206,8 @@ export async function cabinetScene(G, opt = {}) {
   window.addEventListener('keydown', vkey, true); window.addEventListener('keyup', vkey, true); mouse.setFlip(flip);   // the controller's view button does what V does
   const turnTo = (n) => { if (!n?.head || mouse.looking) return; const h = n.head; G.camRig.setShot({ pos: mouse.pos, look: { x: h.x, y: h.y - 0.3, z: h.z }, fov: eyes ? 34 : 26 }, 0.8); };
   const aside = async () => { while (asked) { const n = asked; asked = null; ui.endTalk(); const TK = await import('./talk.js'); n._ctx = 'The cabinet is sitting at the long table, and the head of the table has turned to you between items. Answer as a member of the cabinet, on the business of the government.'; await TK.talkTo(G, n, { afar: { pos: mouse.pos, done: () => {} } }); n._ctx = null; } };
-  const who = (k) => { const n = staff.find(x => x.staff?.k === k); return n ? { name: n.name, role: n.title || n.staff.title, npc: n } : null; };
-  const say = async (k, line, choices) => { const w = who(k); if (!w) return 0; turnTo(w.npc); w.npc.speak(Math.min(5, 0.8 + line.length * 0.04)); const r = await ui.say({ name: w.name, role: w.role, line, choices: choices || [{ t: 'Go on' }] }); await aside(); return r; };
+  const who = (k) => { const n = (staff === BENCH.seated && BENCH.speakers[k]) || staff.find(x => x.staff?.k === k) || staff[0]; return n ? { name: n.p?.name || n.name, role: n._cabPost || n.title || n.staff?.title, npc: n } : null; };
+  const say = async (k, line, choices) => { const w0 = who(k); if (w0?.npc?._cabPost && !choices && !/adjourned/.test(line)) line = line + ' ' + cabPolicy(w0.npc); const w = who(k); if (!w) return 0; turnTo(w.npc); w.npc.speak(Math.min(5, 0.8 + line.length * 0.04)); const r = await ui.say({ name: w.name, role: w.role, line, choices: choices || [{ t: 'Go on' }] }); await aside(); return r; };
   try {
   await say('chief', `The cabinet is in session, ${G.address || 'sir'}. ${nextThing(G)}`);
   if (!s.whip.result) {
@@ -206,6 +242,7 @@ export async function cabinetScene(G, opt = {}) {
   C.done('cabinet'); C.note('The cabinet stands adjourned.'); C.log('You convened the cabinet.', 'cabinet');
   await ui.fade(true);
   for (const n of staff) cast.summon(n, null);
+  for (const n of staffAides) if (!staff.includes(n)) cast.summon(n, null);
   player.stand(); unshot(G); ui.bars(false);
   await sleep(200); await ui.fade(false);
 }
@@ -560,7 +597,8 @@ export function pressQuestions(G) {
 }
 
 const pickLine = (round, G) => [`${G.address}! Over here!`, 'Hands everywhere. Somebody at the back is standing.', `${G.address}, a follow-up!`, 'They are all on their feet now.', `${G.address}! One more!`][round % 5];
-export async function presserScene(G) {
+export async function presserScene(G, opt = {}) {
+  const VEN = opt.venue || null;   // JAP-60: an academy Press Briefing Room holds the briefing where you stand
   const { ui, player, career: C, cast, cap } = G, s = C.s;
   if (s.flags.presser) { ui.toast('You have taken their questions today. They will want more tomorrow.'); return; }
   const h = G.director.min() / 60;
@@ -568,8 +606,8 @@ export async function presserScene(G) {
   if (!s.whip.result && voteToday(s) && h >= s.bill.voteHour - 0.6 && h < s.bill.voteHour + 0.3) { ui.toast('Not now. The House is about to vote.'); return; }
   const named = cast.list.filter(n => n.role === 'press' && n.p?.outlet && n.state !== 'gone' && !n.held);
   if (named.length < 2) { ui.toast('The seats are empty. The press corps is elsewhere.'); return; }
-  const lec = cap.lectern;
-  const seats = (cap.seats.press || []).filter(st => !st.taken || named.includes(st.taken));
+  const lec = VEN ? { x: VEN.lec.x, y: VEN.lec.y ?? 0.1, z: VEN.lec.z, yaw: VEN.yaw ?? 0 } : cap.lectern;
+  const seats = VEN ? VEN.seats.filter(st => !st.taken) : (cap.seats.press || []).filter(st => !st.taken || named.includes(st.taken));
   seats.sort((a, b) => b.z - a.z || Math.abs(a.x - lec.x) - Math.abs(b.x - lec.x));
   const corps = named.slice(0, Math.min(6, seats.length));
   const Q = pressQuestions(G), heads = [], made = [];
@@ -579,7 +617,8 @@ export async function presserScene(G) {
   corps.forEach((n, i) => { const g = { type: 'seat', key: 'presser:' + i, seat: seats[i] }; cast.summon(n, g); n.placeAt(g); });
   const sec = cast.list.find(n => n.role === 'staff' && n.staff?.k === 'press' && n.state !== 'gone' && !n.held);
   if (sec) { const g = { type: 'spot', key: 'presser:sec', x: lec.x + 2.3, y: lec.y, z: lec.z + 0.5, yaw: Math.PI + 0.4 }; cast.summon(sec, g); sec.placeAt(g); }
-  shot(G, V(lec.x, Y + 2.7, 6.4), V(lec.x, Y + 1.5, 20), 48, 0.01);
+  if (VEN) { const fy = Math.sin(lec.yaw), fz = Math.cos(lec.yaw); shot(G, V(lec.x + fy * 6.5, lec.y + 2.6, lec.z + fz * 6.5), V(lec.x, lec.y + 1.5, lec.z), 48, 0.01); }
+  else shot(G, V(lec.x, Y + 2.7, 6.4), V(lec.x, Y + 1.5, 20), 48, 0.01);
   await sleep(300); await ui.fade(false, 600);
   bus.emit('sfx', 'gavel');
   if (sec) { sec.speak(2.4); await ui.say({ name: sec.name, role: sec.staff.title, line: `The ${G.title || 'President'} will take your questions.`, choices: [{ t: 'Go on' }] }); }
