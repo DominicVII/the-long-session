@@ -100,7 +100,8 @@ function build(G, kind) {
   // a clock, and pictures
   B.instance('si:clock', () => mergeGeometries([cyl(0.32, 0.32, 0.06, 24).rotateX(Math.PI / 2), cyl(0.36, 0.36, 0.04, 24).rotateX(Math.PI / 2).translate(0, 0, -0.02)]), 'giltSoft', O.x - 3, 3.4, z1 - 0.1, 0, 1, 1, 1, false);
   B.instance('si:face', () => cyl(0.3, 0.3, 0.01, 24).rotateX(Math.PI / 2).translate(0, 0, 0.035), 'white', O.x - 3, 3.4, z1 - 0.1, 0, 1, 1, 1, false);
-  for (const z of [O.z + 4, O.z + 9]) { B.instance('frame', F.frame, 'giltSoft', x0 + 0.08, 2.4, z, Math.PI / 2, 0.8, 0.8, 1, false); B.instance('canvas', F.canvas, 'paper', x0 + 0.08, 2.4, z, Math.PI / 2, 0.8, 0.8, 1, false); }
+  for (const z of [O.z + 4, O.z + 9]) { B.instance('frame', F.frame, 'giltSoft', x0 + 0.036, 2.4, z, Math.PI / 2, 0.8, 0.8, 1, false); B.instance('canvas', F.canvas, 'paper', x0 + 0.036, 2.4, z, Math.PI / 2, 0.8, 0.8, 1, false);   // back of the frame (0.045 deep, scaled 0.8) against the wall
+  }
   const browse = [];
   // ---- the trade
   if (kind === 'grocer' || kind === 'general') {
@@ -294,6 +295,7 @@ export async function waresScene(G, sp) {
       if (kind === 'tonic') { s.tired = Math.max(0, (s.tired || 0) - 0.15); }
       (s.bought ||= []).unshift({ d: s.day, t: it.t, where: visit.name, p: it.p }); if (s.bought.length > 40) s.bought.length = 40;
       if (kind === 'book') { (s.shelf ||= []).unshift({ d: s.day, t: it.t, from: visit.name }); }
+      if (kind === 'wear' && it.k !== 'cut' && it.k !== 'shave') { const W = (s.wardrobe ||= { wear: [], suit: [], shirt: [], tie: [] }); (W.bought ||= []).unshift({ d: s.day, k: it.k, t: it.t, where: visit.name }); if (W.bought.length > 40) W.bought.length = 40; G.career.log(`${it.t} from ${titleCase(visit.name)} is in your wardrobe at home.`, 'town'); }
       G.career.log(`Bought ${it.t.replace(/^(A|An) /, 'a ').toLowerCase()} at ${titleCase(visit.name)}, ƒ${it.p} (${it.word}).`, 'town');
       line = `${keeper} wraps it in brown paper and takes your ƒ${it.p}. ${it.word === 'dear' ? '“I know. It came in dear.”' : it.word === 'cheap' ? '“You caught it on a good day.”' : '“Thank you kindly.”'}${kind === 'food' ? ' It goes in the larder at home.' : kind === 'eat' ? ' You eat it standing.' : kind === 'book' ? ' It will go on the shelf at home.' : ''}`;
     }
@@ -301,6 +303,9 @@ export async function waresScene(G, sp) {
 }
 export async function counterScene(G) {
   if (!visit) return;
+  // every trade opens its own counter (the bank and the general store keep the town counter)
+  const key = { grocer: 'grocer', butcher: 'grocer', bakery: 'bakery', cafe: 'cafe', barber: 'barber', cloth: 'tailor', chemist: 'apothecary', hardware: 'iron', books: 'courier' }[visit.S?.kind];
+  if (key) { const SH = await import('../game/shops.js'); await SH.storeScene(G, { key, label: visit.name, town: visit.town }); return; }
   const C = await import('../game/cities.js');
   await C.townShopScene(G, { ...visit.sp, name: visit.name, state: visit.town });
 }

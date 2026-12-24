@@ -253,7 +253,10 @@ export function buildTown(B, M, o) {
         B.box(x0 + 1 + o2 * 0, y - 0.55, z0 + 1 + 6 - o2 - 1.6, x1 - 1, y, z0 + 1 + 6 - o2, 'ashlar', { tag: 'stand' });   // north stand
         B.box(x0 + 1, y - 0.55, z1 - 1 - 6 + o2, x1 - 1, y, z1 - 1 - 6 + o2 + 1.6, 'ashlar', { tag: 'stand' });           // south stand
         B.box(x0 + 1 + 7 - o2 - 1.6, y - 0.55, iz0, x0 + 1 + 7 - o2, y, iz1, 'ashlar', { tag: 'stand' });                 // west stand
-        B.box(x1 - 1 - 7 + o2, y - 0.55, iz0, x1 - 1 - 7 + o2 + 1.6, y, iz1, 'ashlar', { tag: 'stand' });                 // east stand
+        // the east stand is broken by the aisle from the gate to the pitch (the seats leave it clear too), or the way in is a wall
+        const ea0 = x1 - 1 - 7 + o2, ea1 = ea0 + 1.6, gz0 = (z0 + z1) / 2 - 1.7, gz1 = (z0 + z1) / 2 + 1.7;
+        B.box(ea0, y - 0.55, iz0, ea1, y, gz0, 'ashlar', { tag: 'stand' });                                              // east stand, north of the aisle
+        B.box(ea0, y - 0.55, gz1, ea1, y, iz1, 'ashlar', { tag: 'stand' });                                              // east stand, south of the aisle
       }
       B.box(x0, 0.15, z0, x1, 3.0, z0 + 0.6, 'brick', { tag: 'building' }); B.box(x0, 0.15, z1 - 0.6, x1, 3.0, z1, 'brick', { tag: 'building' }); B.box(x0, 0.15, z0, x0 + 0.6, 3.0, z1, 'brick', { tag: 'building' });
       // the gate: the street side is open in the middle

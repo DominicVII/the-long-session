@@ -287,7 +287,7 @@ export function furnishResidence(B, Y0) {
   // the sitting room: a second armchair to the fire, lamps by the sofa, a mirror and a clock on the mantel, two chandeliers
   B.instance('armchair', G.armchair, 'leather', 229.1, Y0, -28.2, Math.PI / 2); P.addCyl(229.1, -28.2, 0.5, Y0, Y0 + 0.9, 'chair');
   lampTable(230.3, -30.3); lampTable(233.7, -30.3);
-  B.box(241.5, 2.0, -31.1, 241.56, 3.3, -28.9, 'giltSoft', { collide: false, cast: false }); B.box(241.44, 2.08, -31.0, 241.5, 3.22, -29.0, 'mirror', { collide: false, cast: false });
+  B.box(241.54, 2.0, -31.1, 241.6, 3.3, -28.9, 'giltSoft', { collide: false, cast: false }); B.box(241.48, 2.08, -31.0, 241.54, 3.22, -29.0, 'mirror', { collide: false, cast: false });   // hung on the east wall (its face at 241.6), not 4 cm off it
   B.box(240.95, 1.62, -30.2, 241.15, 1.92, -29.8, 'walnut', { collide: false }); B.box(240.93, 1.72, -30.08, 240.95, 1.86, -29.92, 'white', { collide: false, cast: false });
   for (const [x, z] of [[225, -27.5], [232, -28.6]]) { B.instance('chFrame', G.chandelierFrame, 'brass', x, Y0 + 4.2 - 0.84, z, 0, 0.6, 0.6, 0.6, false); B.instance('chBulbs', G.chandelierBulbs, 'lampGlow', x, Y0 + 4.2 - 0.84, z, 0, 0.6, 0.6, 0.6, false); }
   // a runner from the door, a coat stand and umbrellas, palms at the windows
