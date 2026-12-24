@@ -27,7 +27,7 @@ function crowdGeometry() {
     tone(new THREE.BoxGeometry(0.09, 0.06, 0.2).translate(sx * 0.1, -0.43, 0.43), 0.12));
   // arms: shoulders at y 0.5, hanging; raised by rotating the instance about x
   const armParts = [];
-  for (const sx of [-1, 1]) armParts.push(tone(cyl(0.05, 0.042, 0.52, 6).translate(sx * 0.21, 0.26, 0), 1));
+  for (const sx of [-1, 1]) armParts.push(tone(cyl(0.05, 0.042, 0.52, 6).translate(sx * 0.21, -0.26, 0), 1));
   const arms = mergeGeometries(armParts); arms.translate(0, 0, 0);
   const skinG = mergeGeometries([new THREE.SphereGeometry(0.1, 8, 6).scale(0.92, 1.1, 1).translate(0, 0.73, -0.03), cyl(0.048, 0.055, 0.1).translate(0, 0.61, -0.04)]);
   const hairG = new THREE.SphereGeometry(0.106, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(0.95, 1.05, 1.03).translate(0, 0.75, -0.045);
@@ -71,15 +71,15 @@ function animateCrowd(t) {
     else { sway = Math.sin(t * 0.9 + ph) * 0.025; armUp = 0.35 + Math.sin(t * 1.3 + ph) * 0.08; if (((t * 0.35 + ph) % 23) < 0.9) { armUp = 2.4; dy = 0.08; } }   // idle: now and then someone waves
     void stand;
     E.set(lean, s.yaw, sway, 'YXZ'); Q.setFromEuler(E);
-    P.set(s.x + Math.sin(s.yaw) * lean * 0.0, s.y + dy, s.z); MX.compose(P, Q, SC);
+    const seatY = s.y + 0.44;
+    P.set(s.x, seatY + dy, s.z); MX.compose(P, Q, SC);
     CROWD.body.setMatrixAt(w.i, MX); CROWD.head.setMatrixAt(w.i, MX); CROWD.hair.setMatrixAt(w.i, MX);
     // clamp raised arms beneath overhead decks so hands never poke through the Club or Upper deck floor
-    const clubY = ST?.CLUB ?? 4.8, upY = ST?.UP0 ?? 9.2;
-    if ((s.y < clubY && s.y + 1.55 > clubY) || (s.y < upY && s.y + 1.55 > upY)) { armUp = Math.min(armUp, 0.85); dy = Math.min(dy, 0.05); }
-    // arms: pivot at the shoulder
+    const clubY = ST?.CLUB ?? 4.8, upY = ST?.UP0 ?? 8.9;
+    if ((seatY < clubY && seatY + 1.25 > clubY) || (seatY < upY && seatY + 1.25 > upY)) { armUp = Math.min(armUp, 0.7); dy = Math.min(dy, 0.04); }
+    // arms: hang from shoulder (-0.26); rotating by -armUp raises them UP cleanly into the air, never through the floor
     E.set(-armUp + lean, s.yaw, sway, 'YXZ'); QA.setFromEuler(E);
-    const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
-    P.set(s.x - sy * 0.0, s.y + dy + 0.5, s.z - cy * 0.0); MX.compose(P, QA, SC);
+    P.set(s.x, seatY + dy + 0.5, s.z); MX.compose(P, QA, SC);
     CROWD.arms.setMatrixAt(w.i, MX);
   }
   for (const m of [CROWD.body, CROWD.head, CROWD.hair, CROWD.arms]) m.instanceMatrix.needsUpdate = true;
@@ -108,6 +108,13 @@ function ensureRefCommission() {
       dismissed: [],
       log: ['Referee Commission seated: 3 active court officials on duty.'],
       nextRep: 0,
+      rules: [
+        { id: 'replay', name: 'Instant Replay & Challenge Desk', on: true },
+        { id: 'floor92', name: 'Mandatory 92% Referee Accuracy Floor', on: false },
+        { id: 'audit', name: 'Independent Commission Box-Score Audit', on: true },
+        { id: 'sudden', name: 'Sudden-Death Overtime Rules', on: false },
+        { id: 'cap', name: 'League Competitive Payroll Cap', on: false },
+      ],
     };
   }
   return G0.world.refCommission;
@@ -136,6 +143,10 @@ function openRefCommissionModal() {
     m.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div style="font:700 15px Georgia,serif;color:#f4c65d">Republic Referee Commission</div><button id="refcommclose" style="background:transparent;color:#ccc;border:1px solid rgba(255,255,255,.25);border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></div>
       <div style="font-size:12px;opacity:.88;margin-bottom:8px">Active Crew Accuracy: <b>${avgAcc}%</b> · Low-accuracy refs blow close calls until the Committee removes them and appoints clean replacements.</div>
       ${rows}
+      <div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(212,175,55,.3)">
+        <div style="font:700 13px Georgia,serif;color:#f4c65d;margin-bottom:6px">League Committee Rules</div>
+        ${(rc.rules ||= []).map((rl) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;font-size:12px;"><span>${rl.name}</span><button data-rule="${rl.id}" style="background:${rl.on ? '#265a3e' : 'rgba(255,255,255,.12)'};color:#fff;border:0;border-radius:4px;padding:3px 9px;cursor:pointer;font-size:11px;font-weight:600">${rl.on ? 'ENACTED' : 'PROPOSE'}</button></div>`).join('')}
+      </div>
       <div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,.12);font-size:11px;opacity:.75">${(rc.log || []).slice(-3).join('<br>')}</div>`;
     m.querySelector('#refcommclose').onclick = () => m.remove();
     m.querySelectorAll('[data-assign]').forEach((b) => {
@@ -146,6 +157,17 @@ function openRefCommissionModal() {
         t.active = true; t.role = worst?.role === 'Head Referee' ? 'Head Referee' : 'Line Judge';
         rc.log.push('Commission promoted ' + t.name + ' (' + t.acc + '% accuracy) to active court duty.');
         render(); G0?.note?.(t.name + ' assigned to the court crew (' + t.acc + '% accuracy).');
+      };
+    });
+    m.querySelectorAll('[data-rule]').forEach((b) => {
+      b.onclick = () => {
+        const rl = (rc.rules || []).find((x) => x.id === b.dataset.rule); if (!rl) return;
+        rl.on = !rl.on;
+        if (rl.id === 'floor92' && rl.on) {
+          rc.refs.forEach((r) => { if (r.active && r.acc < 92) { r.acc = 94; r.blown = Math.max(0, Math.floor(r.calls * 0.05)); } });
+        }
+        rc.log.push('League Committee ' + (rl.on ? 'enacted: ' : 'repealed: ') + rl.name + '.');
+        render(); G0?.note?.('League Committee ' + (rl.on ? 'enacted ' : 'repealed ') + rl.name + '.');
       };
     });
     m.querySelectorAll('[data-fire]').forEach((b) => {

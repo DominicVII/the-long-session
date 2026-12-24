@@ -223,7 +223,7 @@ export function buildStadium(G) {
   const CLUB = 4.8;
   const aisleAt = (p) => (p[0] > mx0 && Math.abs(p[1] - gm) < 1.9) || Math.abs(p[0] - mx0) < 1.2;
   add(strip(ring(0.9), 0, CLUB, 0, 8.4, true), stoneDark, false);
-  add(annulus(ring(5.0), ring(0.9), CLUB), new THREE.MeshStandardMaterial({ color: 0x6e675c, roughness: 0.9, side: THREE.DoubleSide }), false);
+  add(annulus(ring(6.2), ring(0.9), CLUB), new THREE.MeshStandardMaterial({ color: 0x6e675c, roughness: 0.9, side: THREE.DoubleSide }), false);
   add(strip(ring(5.0), 0, 3.95, 0, CLUB, false), orange, false);
   add(strip(ring(5.0), -0.03, CLUB - 0.18, -0.03, CLUB, false), gold, false);
   {
@@ -513,7 +513,8 @@ export function buildStadium(G) {
       addRingWalk(0.4, 6.4, CLUB);          // Floor 2: full Club Deck & seat rows
       ph.addBox(x0 + 1.6, CLUB - 0.1, cz - 4.4, x0 + 6.5, CLUB + 0.25, cz + 4.4, 'floor'); // Sovereign's Box raised platform
       addRingGuard(6.35, CLUB);
-      addRingWalk(0.8, 9.2, UP0);           // Floor 3: full Upper Grandstand & seats
+      addRingWalk(0.8, 9.2, UP0);           // Floor 3: Upper Grandstand front concourse
+      for (let r = 0; r < ROWS; r++) addRingWalk(Math.max(0.4, IN0 - r * RUN - 0.15), IN0 - r * RUN + RUN + 0.15, UP0 + r * RISE); // stepped walkable rows
       addRingGuard(9.15, UP0);
       addRingWalk(OCIN - 2.6, OCIN + 0.4, OH);  // Floor 4: Overhead Broadcast Catwalk
       addRingGuard(OCIN + 0.25, OH);
