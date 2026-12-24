@@ -9,6 +9,9 @@ anyway, with thanks.
 - **System assets.** Skins, eyes, eyebrows, eyelashes, teeth, tongue, hair (`short01`, `short02`, `short04`,
   `long01`, `ponytail01`, `afro01`) and clothes (`female_elegantsuit01`, `male_casualsuit03`, `shoes04`,
   `shoes05`). From the `makehuman_system_assets` pack. CC0.
+- **Low-poly whole bodies for crowds.** The proxy meshes `male1591` and `female1605`, from the `proxymeshes`
+  folder of the same `makehuman_system_assets` pack. CC0. The soldiers of the battlefield are made from these
+  (`proxies.json`, `w_m1591.bin.gz`, `w_f1605.bin.gz`), converted by this project's own `tools/people/proxy.py`.
 - **Community asset packs.** All are the CC0 editions of the packs from the MakeHuman asset downloads:
   - `suits01`: `toigo_male_suit_3`, `toigo_female_suit`, `toigo_female_suit_2`, by Toigo.
   - `shirts01`: `toigo_fisherman_sweater` by Toigo, `elvs_crude_t-shirt_male` by elvs, and

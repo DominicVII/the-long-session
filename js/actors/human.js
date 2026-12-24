@@ -1347,3 +1347,34 @@ function coverHair(g, L, sc, J) {
   g.attributes.position.needsUpdate = true;
   g.userData.coverHair = { moved, limit }; console.warn('COVER', moved, limit, rimLo, capTop, capV.length);
 }
+
+// ------------------------------------------------------------------ the crowds' bodies (the battlefield, the parade ground)
+// MakeHuman's CC0 low-poly whole bodies (assets/people/proxies.json, built by tools/people/proxy.py), bound to the body as
+// a garment is. Fetched only when a crowd needs them, after the people themselves.
+let PROXIES = null;
+export function loadProxies() {
+  if (PROXIES) return PROXIES;
+  PROXIES = (async () => {
+    if (!HUMAN.loading || !(await HUMAN.loading)) return null;
+    const r = await fetch(BASE + 'proxies.json' + (VER ? '?v=' + VER : ''));
+    if (!r.ok) throw new Error('proxies ' + r.status);
+    const man = await r.json(), out = {};
+    for (const [k, w] of Object.entries(man.wear)) { const a = arrs(await bin(w.bin), w.arrays); out[k] = { ...w, ...a, bw: wearWeights(a.refs, a.w, w.n) }; }
+    return out;
+  })().catch((e) => { console.warn('proxies', e); PROXIES = null; return null; });
+  return PROXIES;
+}
+// One of those bodies shaped for a look (sex, age, build, people, face) and fitted onto the game's skeleton in its bind
+// pose: positions and normals per binding vertex (metres, at the person's own height), the render mesh over them (rv,
+// uv, t), each binding vertex's four bones and weights on the game's 25 bones, and the skin's texture (light and shade
+// only, as everyone's: the person's own colour is applied by whoever draws them).
+export function proxyFigure(W, L, J, sc, opts = {}) {
+  if (!HUMAN.ready || !W || !J?.eyeL) return null;
+  const par = bodyParams(L, opts), P = morph(par), T = fitBones(P, J);
+  const n = W.n, G = wearOn(W, P), pos = new Float32Array(n * 3);
+  skinInto(T, G, W.bw.wi, W.bw.ww, n, pos, sc);
+  const nrm = weldNormals(pos, n, W.rv, W.t, null);
+  const age = par.mAge < 0.64 ? 'young' : par.mAge < 0.8 ? 'middleage' : 'old';
+  const skin = MAN.skins[`${par.people}_${par.sex}_${age}`] || MAN.skins[`caucasian_${par.sex}_${age}`] || MAN.skins[`caucasian_${par.sex}_middleage`];
+  return { n, pos, nrm, rv: W.rv, uv: W.uv, t: W.t, wi: W.bw.wi, ww: W.bw.ww, skin, skinURL: BASE + skin + (VER ? '?v=' + VER : ''), people: par.people, sex: par.sex };
+}

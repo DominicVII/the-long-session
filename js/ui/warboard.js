@@ -58,8 +58,10 @@ export async function openWarBoard(G, mode) { return openRealtimeBoard(G, mode |
 
 
 // ------------------------------------------------------------------ real-time Army War Table and Naval War Chart
-// Both run the second-by-second simulation in js/game/realtimewar.js and show it in the 3D human-scale view
-// (js/ui/warboard3d.js): zoom from the whole table down to the soldiers and sailors themselves.
+// Both run the second-by-second simulation in js/game/realtimewar.js. The army's battle is shown on a real
+// battlefield (js/ui/battlefield3d.js: soldiers, tanks, guns and aircraft at true scale) and covered as a broadcast
+// (js/ui/battlecast.js: a director's cuts, a scoreboard, a named correspondent and the Military College's analyst),
+// at a quarter pace by default, which is real time on the field. The naval chart keeps its 3D view (js/ui/warboard3d.js).
 const RT_COL = ['#2f5fa8', '#b23a2e'];
 async function openRealtimeBoard(G, mode0) {
   if (document.getElementById('warboard')) return;
@@ -75,10 +77,22 @@ async function openRealtimeBoard(G, mode0) {
   const stage = el('div', { style: { flex: '1', minWidth: '0', position: 'relative', background: '#101820', overflow: 'hidden' } });
   const cv = el('canvas', { width: String(MW), height: String(MH), style: { position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: 'contain', background: '#101820' } });
   const view3d = el('div', { style: { position: 'absolute', inset: '0' } });
+  const view3dA = el('div', { style: { position: 'absolute', inset: '0', display: 'none' } });
   const tip = el('div', { style: { position: 'fixed', pointerEvents: 'none', background: 'rgba(10,12,16,0.92)', border: '1px solid #b8a67a', padding: '6px 8px', fontSize: '12.5px', display: 'none', zIndex: '95', maxWidth: '280px' } });
   const side = el('div', { style: { width: '340px', overflow: 'auto', padding: '10px 12px', borderLeft: '1px solid #3a3f4a', background: '#12161d' } });
   const foot = el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', padding: '6px 14px', borderTop: '1px solid #3a3f4a', fontSize: '13px', flexWrap: 'wrap' } });
-  stage.append(cv, view3d); body.append(stage, side); root.append(head, body, foot, tip); document.body.append(root);
+  stage.append(cv, view3d, view3dA); body.append(stage, side); root.append(head, body, foot, tip); document.body.append(root);
+  // a phone held upright: the field on top, the orders and dispatches beneath it; the panel can be folded away
+  let sideHidden = false;
+  const layout = () => {
+    const narrow = window.innerWidth < 760, short = window.innerHeight < 500;
+    body.style.flexDirection = narrow ? 'column' : 'row';
+    Object.assign(side.style, narrow ? { width: 'auto', maxHeight: '36%', borderLeft: 'none', borderTop: '1px solid #3a3f4a' } : { width: short ? '280px' : '340px', maxHeight: 'none', borderLeft: '1px solid #3a3f4a', borderTop: 'none' });
+    side.style.display = sideHidden ? 'none' : 'block';
+    title.style.fontSize = narrow ? '14px' : '18px'; title.textContent = narrow ? 'Situation Room \u00b7 War Table' : 'The Situation Room \u00b7 Tactical War & Military Games Board';
+    head.style.padding = narrow ? '6px 10px' : '8px 14px';
+  };
+  window.addEventListener('resize', layout); layout();
   try { document.exitPointerLock?.(); } catch (e) { }
   const ctx = cv.getContext('2d');
   let relief = null, reliefKey = '', playing = true, speed = 1, phase = 0, raf = 0, last = performance.now(), anim = new Map(), dispatches = [], dayTick = 0;
@@ -88,19 +102,31 @@ async function openRealtimeBoard(G, mode0) {
   let RT = null, rtMode = null;
   try { RT = await import('../game/realtimewar.js'); } catch (e) { console.warn('realtime war', e); }
   const sims = { army: null, naval: null };
-  let view = null, viewFailed = false, cmdSide = 0, selected = null, hover = null, seedBump = 0;
-  const rtPlaying = { army: true, naval: true }, rtSpeed = { army: 1, naval: 1 };
+  root.__rt = { sims, get view() { return view; }, get cast() { return cast; } };   // for checking what the board shows
+  let view = null, viewN = null, viewA = null, cast = null, viewFailed = false, viewFailedA = false, cmdSide = 0, selected = null, hover = null, seedBump = 0;
+  const rtPlaying = { army: true, naval: true }, rtSpeed = { army: 0.25, naval: 1 };
+  const SPEEDS = [0.25, 0.5, 1, 2, 4], paceName = (v) => (v === 0.25 ? '\u00bc (real time)' : v === 0.5 ? '\u00bd' : '\u00d7' + v);
   function makeSim(m) {
     const bump = seedBump ? { seed: (Date.now() % 100000) + seedBump } : {};
     sims[m] = m === 'army' ? RT.createArmySim(G, bump) : RT.createNavalSim(G, bump);
     selected = null; view?.select(null, false);
   }
+  const hooks = { onSelect: (id) => { selected = id; drawSideRT(); }, onHover: (id, x, y) => { hover = id; showTip(id, x, y); } };
   async function ensure3d() {
-    if (view || viewFailed) return;
-    try { const m = await import('./warboard3d.js'); view = m.createBattleView(view3d, () => (mode === 'campaign' ? null : sims[mode]), {
-      onSelect: (id) => { selected = id; drawSideRT(); },
-      onHover: (id, x, y) => { hover = id; showTip(id, x, y); },
-    }); } catch (e) { viewFailed = true; console.warn('3D battle view', e); view3d.append(el('div', { style: { position: 'absolute', inset: '0', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, 'The 3D view could not start on this device.')); }
+    // the army's battlefield and its broadcast
+    if (mode === 'army' && !viewA && !viewFailedA) {
+      try {
+        const m = await import('./battlefield3d.js');
+        viewA = m.createBattlefield(view3dA, () => (mode === 'army' ? sims.army : null), { ...hooks, quality: G.R?.qualityName, build: G.build || '', sound: G.sound, pace: () => rtSpeed.army, onUserCamera: () => { cast?.free(); drawFoot(); } });
+        try { const c = await import('./battlecast.js'); cast = c.createBattleCast(G, view3dA, viewA, () => (mode === 'army' ? sims.army : null), { pace: () => rtSpeed.army, playing: () => rtPlaying.army, onMode: () => drawFoot() }); } catch (e) { console.warn('battle broadcast', e); }
+      } catch (e) { viewFailedA = true; viewA = null; console.warn('battlefield', e); }
+    }
+    if (mode === 'army' && viewA) { view = viewA; return; }
+    if (!viewN && !viewFailed) {
+      try { const m = await import('./warboard3d.js'); viewN = m.createBattleView(view3d, () => (mode === 'campaign' ? null : sims[mode]), hooks); }
+      catch (e) { viewFailed = true; console.warn('3D battle view', e); view3d.append(el('div', { style: { position: 'absolute', inset: '0', display: 'flex', alignItems: 'center', justifyContent: 'center' } }, 'The 3D view could not start on this device.')); }
+    }
+    view = viewN;
   }
   const fmt = (n) => Math.round(n).toLocaleString();
   const unitById = (id) => { const sim = sims[mode]; if (!sim || !id) return null; return (sim.kind === 'army' ? sim.units : sim.ships).find((u) => u.id === id) || null; };
@@ -110,7 +136,7 @@ async function openRealtimeBoard(G, mode0) {
   }
   function showTip(id, x, y) { const sim = sims[mode], u = unitById(id); if (!u || mode === 'campaign') { tip.style.display = 'none'; return; } tip.replaceChildren(...unitText(sim, u).map((t, i) => el('div', { style: i ? null : { fontWeight: 'bold', color: RT_COL[u.side] } }, t))); tip.style.display = 'block'; tip.style.left = (x + 14) + 'px'; tip.style.top = (y + 14) + 'px'; }
 
-  const close = () => { cancelAnimationFrame(raf); view?.dispose(); root.remove(); window.removeEventListener('keydown', onKey, true); G._noMenuOnUnlock = false; };
+  const close = () => { cancelAnimationFrame(raf); window.removeEventListener('resize', layout); cast?.dispose(); viewA?.dispose(); viewN?.dispose(); root.remove(); window.removeEventListener('keydown', onKey, true); G._noMenuOnUnlock = false; };
   const onKey = (e) => { if (e.code === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
   window.addEventListener('keydown', onKey, true); G._noMenuOnUnlock = true;
 
@@ -133,21 +159,35 @@ async function openRealtimeBoard(G, mode0) {
   const campFoot = [playBtn, spd, nextDay, el('span', { style: { opacity: '0.75' } }, 'Anyone may watch. Counters: \u2715 infantry \u00b7 \u25ad oval armor \u00b7 \u25cf artillery \u00b7 hull naval squadron \u00b7 aircraft air wing. Blue is the western side, red the eastern.')];
   // real-time footer controls
   const rtPlay = btn('Pause', () => { rtPlaying[mode] = !rtPlaying[mode]; drawFoot(); });
-  const rtSpd = btn('Speed \u00d71', () => { rtSpeed[mode] = rtSpeed[mode] === 1 ? 2 : rtSpeed[mode] === 2 ? 4 : 1; drawFoot(); });
+  const rtSpd = btn('Pace', () => { const i = SPEEDS.indexOf(rtSpeed[mode]); rtSpeed[mode] = SPEEDS[(i + 1) % SPEEDS.length]; drawFoot(); });
+  const rtCast = btn('Free camera', () => { if (!cast) return; cast.setOn(!cast.on); drawFoot(); });
+  const rtPanel = btn('Hide panel', () => { sideHidden = !sideHidden; layout(); drawFoot(); });
   const rtReset = btn('Reset / New Engagement', () => { seedBump++; makeSim(mode); drawSideRT(); });
   const camOver = btn('Overview', () => view?.overview());
   const camOrbit = btn('Orbit angle', () => { const on = view?.toggleOrbit(); camOrbit.textContent = on ? 'Top-down' : 'Orbit angle'; });
   const camIn = btn('Zoom +', () => view?.zoom(1 / 1.4));
   const camOut = btn('Zoom \u2212', () => view?.zoom(1.4));
   const camClose = btn('Watch unit close-up', () => { if (selected) view?.select(selected, true); else G.ui?.toast?.('Click a unit or ship first.', 2500); });
-  const rtFoot = [rtPlay, rtSpd, rtReset, camOver, camOrbit, camIn, camOut, camClose, el('span', { style: { opacity: '0.75' } }, 'Wheel or +/\u2212 zooms from the whole table down to the soldiers and sailors \u00b7 drag to pan \u00b7 Shift-drag or right-drag to orbit \u00b7 click a unit to follow it.')];
-  function drawFoot() { foot.replaceChildren(); if (mode === 'campaign') foot.append(...campFoot); else { rtPlay.textContent = rtPlaying[mode] ? 'Pause' : 'Play'; rtSpd.textContent = 'Speed \u00d7' + rtSpeed[mode]; foot.append(...rtFoot); } }
+  const rtHelp = el('span', { style: { opacity: '0.75' } });
+  const rtFoot = [rtPlay, rtSpd, rtCast, rtPanel, rtReset, camOver, camOrbit, camIn, camOut, camClose, rtHelp];
+  function drawFoot() {
+    foot.replaceChildren();
+    if (mode === 'campaign') { foot.append(...campFoot); return; }
+    rtPlay.textContent = rtPlaying[mode] ? 'Pause' : 'Play'; rtSpd.textContent = 'Pace ' + paceName(rtSpeed[mode]);
+    const bc = mode === 'army' && view === viewA && cast;
+    rtCast.style.display = bc ? '' : 'none'; rtCast.textContent = cast?.on ? 'Free camera' : '\u25b6 Broadcast camera';
+    rtPanel.textContent = sideHidden ? 'Show panel' : 'Hide panel'; rtHelp.style.display = window.innerWidth < 760 ? 'none' : '';
+    for (const b of [camOrbit, camIn, camOut]) b.style.display = bc && cast.on ? 'none' : '';
+    rtHelp.textContent = bc ? (cast.on ? 'The broadcast follows the fighting. Drag, pinch or wheel to fly the camera yourself; tap a unit to follow it.' : 'Wheel or pinch zooms from the whole field down to one man \u00b7 drag to pan \u00b7 Shift-drag, right-drag or twist to orbit \u00b7 tap a unit to follow it.') : 'Wheel or +/\u2212 zooms from the whole table down to the soldiers and sailors \u00b7 drag to pan \u00b7 Shift-drag or right-drag to orbit \u00b7 click a unit to follow it.';
+    foot.append(...rtFoot);
+  }
 
   async function setMode(m) {
     mode = m; tip.style.display = 'none';
     const rt = m !== 'campaign';
-    cv.style.display = rt ? 'none' : 'block'; view3d.style.display = rt ? 'block' : 'none';
+    cv.style.display = rt ? 'none' : 'block'; view3d.style.display = 'none'; view3dA.style.display = 'none';
     if (rt && RT) { if (!sims[m]) makeSim(m); await ensure3d(); }
+    if (rt) { if (view && view === viewA) view3dA.style.display = 'block'; else view3d.style.display = 'block'; }
     drawModes(); drawTabs(); drawFoot(); if (rt) drawSideRT(); else drawSide();
   }
 
@@ -204,7 +244,11 @@ async function openRealtimeBoard(G, mode0) {
     const sim = sims[mode]; side.replaceChildren();
     if (!sim) { side.append(el('p', null, 'The real-time simulation could not be loaded.')); return; }
     const army = mode === 'army';
-    const t = sim.t, mm = String(Math.floor(t / 60)).padStart(2, '0'), ss = String(Math.floor(t % 60)).padStart(2, '0');
+    // on the battlefield the clock is the field's own (the simulation runs four times faster than the men on it)
+    const per = army && view && view === viewA ? viewA.perSim || 1 : 1;
+    const hms = (t) => { const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, q = Math.floor(t % 60); return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(q).padStart(2, '0'); };
+    const t = sim.t * per, [mm, ss] = [hms(t).replace(/:\d\d$/, ''), hms(t).slice(-2)];
+    const logT = (lt) => { if (per === 1) return lt; const m = /^(\d+):(\d\d)$/.exec(lt); return m ? hms((+m[1] * 60 + +m[2]) * per) : lt; };
     side.append(el('div', { style: { fontSize: '17px' } }, (army ? 'Army War Table' : 'Naval War Games Chart') + ' \u00b7 ' + sim.names[0] + ' v ' + sim.names[1]));
     side.append(el('div', { style: { fontSize: '12.5px', opacity: '0.8' } }, 'Real-time engagement, ' + mm + ':' + ss + ' elapsed' + (rtPlaying[mode] ? '' : ' \u00b7 paused') + (sim.over ? ' \u00b7 over: ' + (sim.winner == null ? 'no victor' : sim.names[sim.winner] + ' holds ' + (army ? 'the field' : 'the sea')) : '') + '.'));
     if (!army) side.append(el('div', { style: { fontSize: '12.5px' } }, 'Wind ' + Math.round(sim.wind.kn) + ' kn \u00b7 sea state ' + sim.sea.toFixed(1) + (sim.blockade.some(Boolean) ? ' \u00b7 blockade: ' + sim.blockade.map((b, i) => b ? sim.names[i] : null).filter(Boolean).join(', ') : '') + '.'));
@@ -232,7 +276,7 @@ async function openRealtimeBoard(G, mode0) {
     if (u) { const box = el('div', { style: { borderLeft: '4px solid ' + RT_COL[u.side], padding: '2px 8px', fontSize: '12.5px' } }, ...unitText(sim, u).map((t) => el('div', null, t))); side.append(box, btn('Watch close-up', () => view?.select(u.id, true))); }
     else side.append(el('div', { style: { fontSize: '12.5px', opacity: '0.8' } }, 'Click a ' + (army ? 'unit' : 'ship') + ' on the table to select it and follow it close up.'));
     side.append(H('Dispatches'));
-    for (const l of sim.log.slice(0, 18)) side.append(el('div', { style: { fontSize: '12.5px', padding: '2px 0', borderBottom: '1px dotted #333' } }, l.t + ' \u00b7 ' + l.m));
+    for (const l of sim.log.slice(0, 18)) side.append(el('div', { style: { fontSize: '12.5px', padding: '2px 0', borderBottom: '1px dotted #333' } }, logT(l.t) + ' \u00b7 ' + l.m));
     sideKey = rtKey(sim);
   }
   const rtKey = (sim) => [Math.floor(sim.t), sim.log.length, selected, cmdSide, sim.over, rtPlaying[mode]].join('|');
@@ -260,6 +304,7 @@ async function openRealtimeBoard(G, mode0) {
       if (sim && RT && rtPlaying[mode]) { let left = dt * rtSpeed[mode]; while (left > 1e-4) { const h = Math.min(1 / 30, left); if (mode === 'army') RT.stepArmySim(sim, h); else RT.stepNavalSim(sim, h); left -= h; } }
       if (sim && rtKey(sim) !== sideKey) drawSideRT();
       view?.render();
+      if (mode === 'army' && view && view === viewA) cast?.update(dt);
       return;
     }
     if (playing) { phase += dt * speed * 0.12; if (phase >= 1) { phase = 0; stepDay(); } }
