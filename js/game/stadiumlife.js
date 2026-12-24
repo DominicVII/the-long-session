@@ -541,7 +541,7 @@ function ui() {
   mk('\u2190 Clap', () => spectator('clap'), 'D-pad Left: Applaud with the crowd');
   const benchBtn = document.createElement('button'); benchBtn.id = 'ownerbenchbtn'; benchBtn.type = 'button'; benchBtn.textContent = 'Team Bench (Owner)'; benchBtn.title = 'Sit court-side on the team bench looking straight onto the court'; Object.assign(benchBtn.style, { padding: '8px 12px', borderRadius: '9px', border: '1px solid rgba(212,175,55,.95)', background: 'rgba(212,175,55,.24)', color: '#fff3d2', font: '600 13px var(--sans,system-ui)', cursor: 'pointer', display: 'none' }); benchBtn.onclick = (e) => { e.stopPropagation(); const p = G0?.player; if (p?.seat?.ownerBench) G0?.takeGroundSeat?.(); else G0?.takeOwnerBench?.(); }; bar.append(benchBtn);
   const flWrap = document.createElement('span'); flWrap.id = 'stadiumfloors'; Object.assign(flWrap.style, { display: 'inline-flex', gap: '4px', marginLeft: '4px', paddingLeft: '8px', borderLeft: '1px solid rgba(255,255,255,.18)' });
-  const flLabels = [['Court', 0], ['Club', 1], ['Upper', 2], ['Overhead', 3]];
+  const flLabels = [['Courtside', 0], ['Lower', 1], ['Sovereign', 2], ['Club', 3], ['Upper', 4], ['Catwalk', 5]];
   for (const [lb, idx] of flLabels) {
     const fb = document.createElement('button'); fb.type = 'button'; fb.dataset.fl = String(idx); fb.textContent = `${idx + 1}\u00b7${lb}`; fb.title = `Go to floor ${idx + 1}: ${lb} (LB / RB on controller)`;
     Object.assign(fb.style, { padding: '6px 8px', borderRadius: '7px', border: '1px solid rgba(255,255,255,.25)', background: 'rgba(255,255,255,.08)', color: '#ece7da', font: '600 12px var(--sans,system-ui)', cursor: 'pointer' });
@@ -630,7 +630,11 @@ export function goFloor(idx) {
   const f = fls[i];
   try { if (G.player?.seat) G.player.stand?.(); } catch (e) { }
   G.teleport(f.x, f.y, f.z, f.yaw);
-  say(G, `Stadium \u2014 ${f.label}`);
+  // the player sits with sitOn (there is no sit); the seat is taken until they stand
+  if (f.seat && (G.player?.sitOn || G.player?.sit)) {
+    try { (G.player.sitOn || G.player.sit).call(G.player, f.seat); } catch (e) { console.warn('stadium seat', e); }
+  }
+  say(G, `Seated \u2014 ${f.label}`);
 }
 let arenaMenu = false;
 function isInStands() {
@@ -681,7 +685,7 @@ function pollStadiumPad() {
   if (hit(4)) { goFloor(curFloor - 1); return; }
   if (hit(5)) { goFloor(curFloor + 1); return; }
   // X (2) toggles full Arena Menu focus mode
-  if (hit(2)) { setArenaMenu(!arenaMenu); padFocusIdx = 0; paintPadFocus(); return; }
+  if (hit(2) || hit(3)) { setArenaMenu(!arenaMenu); padFocusIdx = 0; paintPadFocus(); return; }
   if (arenaMenu) {
     const btns = getBarButtons();
     if (hit(1)) { setArenaMenu(false); paintPadFocus(); return; }
@@ -707,11 +711,11 @@ function seatedBar() {
   else {
     bar.style.display = 'flex';
     const xh = document.getElementById('stadiumxhint');
-    if (xh) xh.textContent = arenaMenu ? 'D-Pad ◀▶ · A Select · B Close' : 'LB/RB or 1-5: Pick Seat · X: Arena Menu';
+    if (xh) xh.textContent = arenaMenu ? 'D-Pad ◀▶ · A Sit Here · B Close' : 'LB/RB or 1-6: Sit in Crowd · X/Y: Seat Bar';
   }
   if (inStands && !busy && ST?.floors) {
     const py = p.body.pos.y; let best = 0, bd = 1e9;
-    ST.floors.forEach((f, idx) => { const d = Math.abs(py - f.y); if (d < bd) { bd = d; best = idx; } });
+    ST.floors.forEach((f, idx) => { const d = Math.hypot(px - f.x, (py - f.y) * 3, pz - f.z); if (d < bd) { bd = d; best = idx; } });
     curFloor = best;
     bar.querySelectorAll('#stadiumfloors button').forEach((b) => { const on = Number(b.dataset.fl) === best; b.style.background = on ? 'rgba(232,114,28,.42)' : 'rgba(255,255,255,.08)'; b.style.borderColor = on ? 'rgba(232,114,28,.95)' : 'rgba(255,255,255,.25)'; });
   }

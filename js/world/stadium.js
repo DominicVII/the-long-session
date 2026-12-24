@@ -129,7 +129,7 @@ export function buildStadium(G) {
   const S = G.city?.stadium; if (!S || G._stadiumBuilt || typeof document === 'undefined') return null;
   G._stadiumBuilt = true;
   const T = textures(), grp = new THREE.Group(); grp.name = 'grand-stadium'; G.scene.add(grp);
-  const EXP = 14, x0 = S.x0 - EXP, x1 = S.x1 + EXP, z0 = S.z0 - EXP, z1 = S.z1 + EXP, cx = S.cx, cz = S.cz, W = x1 - x0, D = z1 - z0, hw = W / 2, hd = D / 2, mx0 = (x0 + x1) / 2, gm = (z0 + z1) / 2;
+  const EXP = 0, x0 = S.x0, x1 = S.x1, z0 = S.z0, z1 = S.z1, cx = S.cx, cz = S.cz, W = x1 - x0, D = z1 - z0, hw = W / 2, hd = D / 2, mx0 = (x0 + x1) / 2, gm = (z0 + z1) / 2;
   const stone = new THREE.MeshStandardMaterial({ map: T.stone, color: 0xf3ecdd, roughness: 0.85 });
   const stoneDark = new THREE.MeshStandardMaterial({ map: T.stone, color: 0xb9ad97, roughness: 0.9 });
   const concrete = new THREE.MeshStandardMaterial({ color: 0xa9a49a, roughness: 0.92 });
@@ -430,8 +430,8 @@ export function buildStadium(G) {
     // Tight, coherent pro-arena Lower Bowl hugging the court apron and climbing seamlessly to the Club Deck
     {
       const LB_IN0 = 6.25;
-      const maxIn = Math.max(LB_IN0 + 8.5, Math.min(hw - 17.4, hd - 11.4));
-      const LB_ROWS = 10;
+      const maxIn = Math.max(LB_IN0 + 4.2, Math.min(hw - 16.4, hd - 10.6));
+      const LB_ROWS = 6;
       const LB_RUN = (maxIn - LB_IN0) / LB_ROWS;
       const LB_RISE = (CLUB - 0.55) / LB_ROWS;
       const lbSeats = new Batch(seatGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }), 20000);
@@ -787,7 +787,35 @@ export function buildStadium(G) {
     { key: 'overhead', label: '6 · Overhead Catwalk', x: cx, y: OH + 0.05, z: z0 + OCIN - 1.1, yaw: 0 },
   ];
 
-  G.stadium = { group: grp, seats: crowdSpots, screens, ribbons, cones, adSpots, statsBoard, refreshBenches, announcers, S, RIM, CAN0, CLUB, UP0, OH, floors };
+  // Register real interactive crowd seats in G.city.seats so the player can sit directly in the crowd (Courtside, Lower Bowl, Club Deck, Sovereign's Box, Upper Grandstand)
+  const interactiveCrowdSeats = [];
+  if (G.city) {
+    G.city.seats ||= [];
+    const addSit = (label, x, y, z, yaw, tier) => {
+      const seatObj = { x, y: y + 0.42, z, yaw, room: 'stadium', kind: 'stand', label, ground: true, tier };
+      G.city.seats.push(seatObj);
+      interactiveCrowdSeats.push(seatObj);
+    };
+    const lb0 = crowdSpots.filter((s) => s.tier === 0);
+    const lbMid = lb0[Math.floor(lb0.length * 0.25)] || { x: cx, y: 0.9, z: cz + 11.2, yaw: Math.PI };
+    const lbNorth = lb0.find((s) => s.z < cz - 8 && Math.abs(s.x - cx) < 4) || { x: cx, y: 1.4, z: cz - 11.5, yaw: 0 };
+    const clubSpot = crowdSpots.find((s) => s.tier === 1 && s.z < cz - 8 && Math.abs(s.x - cx) < 4) || { x: cx, y: CLUB, z: z0 + 5.2, yaw: 0 };
+    const upSpot = crowdSpots.find((s) => s.tier === 2 && s.z < cz - 8 && Math.abs(s.x - cx) < 4) || { x: cx, y: UP0 + 0.8, z: z0 + 5.2, yaw: 0 };
+    addSit('Courtside Lower Bowl', lbMid.x, lbMid.y, lbMid.z, lbMid.yaw, 0);
+    addSit('North Lower Stand', lbNorth.x, lbNorth.y, lbNorth.z, lbNorth.yaw, 0);
+    addSit("Sovereign's Box", x0 + 4.2, CLUB + 0.25, cz, Math.PI / 2, 1);
+    addSit('Club Deck Seat', clubSpot.x, clubSpot.y, clubSpot.z, clubSpot.yaw, 1);
+    addSit('Upper Grandstand Seat', upSpot.x, upSpot.y, upSpot.z, upSpot.yaw, 2);
+  }
+  const floorsWithSeats = [
+    { key: 'court', label: '1 · Courtside Seat', x: interactiveCrowdSeats[0]?.x ?? cx, y: (interactiveCrowdSeats[0]?.y ?? 0.9) - 0.42, z: interactiveCrowdSeats[0]?.z ?? (cz + 11.2), yaw: interactiveCrowdSeats[0]?.yaw ?? Math.PI, seat: interactiveCrowdSeats[0] },
+    { key: 'north', label: '2 · North Lower Bowl', x: interactiveCrowdSeats[1]?.x ?? cx, y: (interactiveCrowdSeats[1]?.y ?? 1.4) - 0.42, z: interactiveCrowdSeats[1]?.z ?? (cz - 11.5), yaw: interactiveCrowdSeats[1]?.yaw ?? 0, seat: interactiveCrowdSeats[1] },
+    { key: 'sovereign', label: "3 · Sovereign's Box", x: x0 + 4.2, y: CLUB + 0.25, z: cz, yaw: Math.PI / 2, seat: interactiveCrowdSeats[2] },
+    { key: 'club', label: '4 · Club Deck', x: interactiveCrowdSeats[3]?.x ?? cx, y: (interactiveCrowdSeats[3]?.y ?? CLUB) - 0.42, z: interactiveCrowdSeats[3]?.z ?? (z0 + 5.2), yaw: interactiveCrowdSeats[3]?.yaw ?? 0, seat: interactiveCrowdSeats[3] },
+    { key: 'upper', label: '5 · Upper Grandstand', x: interactiveCrowdSeats[4]?.x ?? cx, y: (interactiveCrowdSeats[4]?.y ?? UP0) - 0.42, z: interactiveCrowdSeats[4]?.z ?? (z0 + 5.2), yaw: interactiveCrowdSeats[4]?.yaw ?? 0, seat: interactiveCrowdSeats[4] },
+    { key: 'overhead', label: '6 · Overhead Catwalk', x: cx, y: OH + 0.05, z: z0 + OCIN - 1.1, yaw: 0, seat: null },
+  ];
+  G.stadium = { group: grp, seats: crowdSpots, crowdSeats: interactiveCrowdSeats, screens, ribbons, cones, adSpots, statsBoard, refreshBenches, announcers, S, RIM, CAN0, CLUB, UP0, OH, floors: floorsWithSeats };
   return G.stadium;
 }
 
