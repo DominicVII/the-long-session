@@ -122,18 +122,48 @@ export function buildTown(B, M, o) {
     const g = new THREE.PlaneGeometry(9000, 9000, 30, 30); g.rotateX(-Math.PI / 2); g.translate((X0 + X1) / 2, -0.6, (Z0 + Z1) / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 750, uv.getY(i) * 750);
     const far = new THREE.Mesh(g, M.field); far.receiveShadow = true; far.userData.zone = 'out'; B.extra.push(far);
     for (const [a, b, c, d] of [[X0 - 170, Z0 - 170, X1 + 170, Z0 - 160], [X0 - 170, Z1 + 160, X1 + 170, Z1 + 170], [X0 - 170, Z0 - 170, X0 - 160, Z1 + 170], [X1 + 160, Z0 - 170, X1 + 170, Z1 + 170]]) B.box(a, 0, b, c, 8, d, 'white', { visible: false, tag: 'wall' }); }
+  const civic = new Map((o.civic || []).map((c) => [c.block, c]));
+  const stadExcl = [];
+  for (const [k, cv] of civic.entries()) {
+    if (cv.kind === 'stadium') {
+      const [ci, ri] = String(k).split(',').map(Number);
+      if (xs[ci] != null && xs[ci + 1] != null && zs[ri] != null && zs[ri + 1] != null) {
+        stadExcl.push([xs[ci] + rd + wk - 17, xs[ci + 1] - rd - wk + 17, zs[ri] + rd + wk - 17, zs[ri + 1] - rd - wk + 17]);
+      }
+    }
+  }
+  const inStadExcl = (ax0, ax1, az0, az1) => stadExcl.some(([ex0, ex1, ez0, ez1]) => ax1 > ex0 && ax0 < ex1 && az1 > ez0 && az0 < ez1);
+  // Clip any horizontal/vertical strip cleanly around stadExcl so zero Esopus road/walk/centerline geometry enters the stadium!
+  const emitClipped = (x0, z0, x1, z1, fn) => {
+    let rects = [[x0, z0, x1, z1]];
+    for (const [ex0, ex1, ez0, ez1] of stadExcl) {
+      const next = [];
+      for (const [a0, b0, a1, b1] of rects) {
+        if (a1 <= ex0 || a0 >= ex1 || b1 <= ez0 || b0 >= ez1) { next.push([a0, b0, a1, b1]); continue; }
+        if (a0 < ex0) next.push([a0, b0, ex0, b1]);
+        if (a1 > ex1) next.push([ex1, b0, a1, b1]);
+        const cx0 = Math.max(a0, ex0), cx1 = Math.min(a1, ex1);
+        if (cx1 > cx0) {
+          if (b0 < ez0) next.push([cx0, b0, cx1, ez0]);
+          if (b1 > ez1) next.push([cx0, ez1, cx1, b1]);
+        }
+      }
+      rects = next;
+    }
+    for (const [a0, b0, a1, b1] of rects) if (a1 - a0 > 0.1 && b1 - b0 > 0.1) fn(a0, b0, a1, b1);
+  };
   // ---- streets
-  const road = (x0, z0, x1, z1) => B.box(x0, -0.3, z0, x1, 0.02, z1, 'asphalt', { tag: 'road', cast: false });
-  const walk = (x0, z0, x1, z1) => B.box(x0, -0.3, z0, x1, 0.15, z1, 'concrete', { tag: 'walk', cast: false });
+  const road = (x0, z0, x1, z1) => emitClipped(x0, z0, x1, z1, (a0, b0, a1, b1) => B.box(a0, -0.3, b0, a1, 0.02, b1, 'asphalt', { tag: 'road', cast: false }));
+  const walk = (x0, z0, x1, z1) => emitClipped(x0, z0, x1, z1, (a0, b0, a1, b1) => B.box(a0, -0.3, b0, a1, 0.15, b1, 'concrete', { tag: 'walk', cast: false }));
   const xa = xs[0] - rd - wk, xb = xs[xs.length - 1] + rd + wk, za = zs[0] - rd - wk, zb = zs[zs.length - 1] + rd + wk;
   // the pavements stop at every crossing street, so the crossings are road (and the zebras show)
   const cut = (cs, lo, hi) => { const segs = []; let a = lo; for (const c of [...cs, hi + rd + 99]) { const b = Math.min(c - rd, hi); if (b - a > 0.3) segs.push([a, b]); a = Math.max(a, c + rd); } return segs; };
   for (const z of zs) { road(xa, z - rd, xb, z + rd); for (const [a, b] of cut(xs, xa, xb)) { walk(a, z - rd - wk, b, z - rd); walk(a, z + rd, b, z + rd + wk); } out.lanes.push([xa, z - rd - 2, xb, z - rd - 2], [xa, z + rd + 2, xb, z + rd + 2]);
     for (let x = xa + 6; x < xb; x += 22) { lampAt(x, z - rd - 0.6); lampAt(x + 11, z + rd + 0.6); } }
   for (const x of xs) { road(x - rd, za, x + rd, zb); for (const [a, b] of cut(zs, za, zb)) { walk(x - rd - wk, a, x - rd, b); walk(x + rd, a, x + rd + wk, b); } out.lanes.push([x - rd - 2, za, x - rd - 2, zb], [x + rd + 2, za, x + rd + 2, zb]); }
-  function lampAt(x, z) { B.instance('lampPost', F.lampPost, 'iron', x, 0.15, z, 0); B.instance('lampHead', F.lampHead, 'lampGlow', x, 0.15, z, 0, 1, 1, 1, false); B.phys.addCyl(x, z, 0.16, 0, 4, 'post'); out.lamps.push({ x, z }); }
+  function lampAt(x, z) { if (inStadExcl(x - 0.8, x + 0.8, z - 0.8, z + 0.8)) return; B.instance('lampPost', F.lampPost, 'iron', x, 0.15, z, 0); B.instance('lampHead', F.lampHead, 'lampGlow', x, 0.15, z, 0, 1, 1, 1, false); B.phys.addCyl(x, z, 0.16, 0, 4, 'post'); out.lamps.push({ x, z }); }
   // painted centre lines
-  { const parts = []; for (const z of zs) parts.push(new THREE.BoxGeometry(xb - xa, 0.006, 0.14).translate((xa + xb) / 2, 0.025, z)); for (const x of xs) parts.push(new THREE.BoxGeometry(0.14, 0.006, zb - za).translate(x, 0.026, (za + zb) / 2)); B.addGeo(mergeGeometries(parts), 'white', false); }
+  { const parts = []; for (const z of zs) emitClipped(xa, z - 0.07, xb, z + 0.07, (a0, b0, a1, b1) => parts.push(new THREE.BoxGeometry(a1 - a0, 0.006, 0.14).translate((a0 + a1) / 2, 0.025, z))); for (const x of xs) emitClipped(x - 0.07, za, x + 0.07, zb, (a0, b0, a1, b1) => parts.push(new THREE.BoxGeometry(0.14, 0.006, b1 - b0).translate(x, 0.026, (b0 + b1) / 2))); if (parts.length) B.addGeo(mergeGeometries(parts), 'white', false); }
   // traffic: a loop round every other pair of blocks, and the length of the high street
   for (let i = 0; i + 1 < xs.length; i += 2) for (let j = 0; j + 1 < zs.length; j += 2) { const a = xs[i] + 1.8, b = xs[i + 1] - 1.8, c = zs[j] + 1.8, d = zs[j + 1] - 1.8; out.traffic.push({ loop: true, pts: [[a, c], [a, d], [b, d], [b, c]].map(([x, z]) => new THREE.Vector3(x, 0.02, z)) }); }
   if (o.main != null) out.traffic.push({ loop: true, pts: [[xa + 4, o.main + 1.8], [xb - 4, o.main + 1.8], [xb - 4, o.main - 1.8], [xa + 4, o.main - 1.8]].map(([x, z]) => new THREE.Vector3(x, 0.02, z)) });
@@ -143,22 +173,12 @@ export function buildTown(B, M, o) {
   const nextName = () => { if (names.length >= 104) return Math.floor(R() * 60); let n = pool.pop(); if (!n || used.has(n)) n = R.pick(OWNERS) + (R() < 0.5 ? "'S " : ' ') + R.pick(TRADES); if (used.has(n)) n = R.pick(OWNERS) + ' & SONS'; used.add(n); names.push(n); return names.length - 1; };
   const signs = [], blds = [], doors = [], squares = [], WK = windowKinds(M);
   // ---- the buildings
-  const civic = new Map((o.civic || []).map((c) => [c.block, c]));
-  const stadExcl = [];
-  for (const [k, cv] of civic.entries()) {
-    if (cv.kind === 'stadium') {
-      const [ci, ri] = String(k).split(',').map(Number);
-      if (xs[ci] != null && xs[ci + 1] != null && zs[ri] != null && zs[ri + 1] != null) {
-        stadExcl.push([xs[ci] + rd + wk - 16, xs[ci + 1] - rd - wk + 16, zs[ri] + rd + wk - 16, zs[ri + 1] - rd - wk + 16]);
-      }
-    }
-  }
-  const inStadExcl = (ax0, ax1, az0, az1) => stadExcl.some(([ex0, ex1, ez0, ez1]) => ax1 > ex0 && ax0 < ex1 && az1 > ez0 && az0 < ez1);
+  // civic & stadExcl hoisted above streets
   let bi = 0;
   for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < zs.length; j++) {
     const bx0 = xs[i] + rd + wk, bx1 = xs[i + 1] - rd - wk, bz0 = zs[j] + rd + wk, bz1 = zs[j + 1] - rd - wk, id = i + ',' + j;
     if (o.skip?.({ i, j, x0: bx0, x1: bx1, z0: bz0, z1: bz1 })) continue;
-    B.box(bx0, -0.3, bz0, bx1, 0.15, bz1, 'pavers', { tag: 'walk', cast: false });
+    emitClipped(bx0, bz0, bx1, bz1, (a0, b0, a1, b1) => B.box(a0, -0.3, b0, a1, 0.15, b1, 'pavers', { tag: 'walk', cast: false }));
     const cv = civic.get(id); if (cv) { civicBuilding(cv, bx0, bz0, bx1, bz1); continue; }
     const nearMain = o.main == null ? 9 : Math.min(Math.abs(zs[j] - o.main), Math.abs(zs[j + 1] - o.main)), commercial = nearMain < 1 || (nearMain < 60 && R() < 0.6) || o.allShops;
     const fl = commercial ? o.floors || [3, 5] : [2, 3], depth = Math.min(15, (bz1 - bz0) / 2 - 1);

@@ -1,3 +1,4 @@
+import { teamIdentity } from './leagueid.js';
 // Life in the grand Kings Bend Ground: the dense instanced crowd across the club deck and upper grandstand and its
 // reactions (idle sway, tense hush, standing roar, rhythmic chant), the idle jumbo screens and LED ribbons, the
 // exhibition athletes in soccer kits on days with no match, and the seated spectator's Speak Aloud / Chant / Cheer /
@@ -653,6 +654,19 @@ export function initStadiumLife(G) {
     if (d > 420) { if (CA?.on) CA.setOn(false); exhibition(false); if (bar) bar.style.display = 'none'; return; }
     animateCrowd(now);
     tickStadiumAdAuction(now);
+    if (ST?.refreshBenches && G.ground?.gm?.M) {
+      const _gm = G.ground.gm, _m = _gm.M, _T = G.career?.s?.league?.teams || [];
+      const _tA = (typeof _m.a === 'number' ? _T[_m.a] : null) || _gm.A0 || _T.find((t) => t.name === _m.ha || t.st === _m.ha);
+      const _tB = (typeof _m.b === 'number' ? _T[_m.b] : null) || _gm.B0 || _T.find((t) => t.name === _m.hb || t.st === _m.hb);
+      const _cA = _tA?.st ? (teamIdentity(_tA.st)?.cols?.[0] || '#e07a2e') : (_gm.A?.col || '#e07a2e');
+      const _cB = _tB?.st ? (teamIdentity(_tB.st)?.cols?.[0] || '#232832') : (_gm.B?.col || '#232832');
+      ST.refreshBenches(
+        { name: _tA?.name || _gm.A0?.name || 'Home', col: _cA, players: _tA?.players || [] },
+        { name: _tB?.name || _gm.B0?.name || 'Away', col: _cB, players: _tB?.players || [] },
+        _gm.PA?.name || _m.pa || '',
+        _gm.PB?.name || _m.pb || ''
+      );
+    }
     idle = !G._groundMatchOn;
     exhibition(idle && !(G.rallyLive));
     if (EX) EX.figs.forEach((f, i) => f.update(now + i, 'ready'));

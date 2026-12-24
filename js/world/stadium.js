@@ -593,7 +593,7 @@ export function buildStadium(G) {
         buildSide(cx - 5.2, cz + 7.65, Math.PI, hColHex, homeClub?.name || 'home-kings', hList);
         buildSide(cx + 5.2, cz + 7.65, Math.PI, aColHex, awayClub?.name || 'away-club', aList);
       };
-      refreshBenches({ name: 'Nieuw Oranje Kings', col: '#e07a2e', players: [] }, { name: 'Visiting Club', col: '#2f6db3', players: [] });
+      refreshBenches({ name: 'Nieuw Oranje Kings', col: '#e07a2e', players: [] }, { name: 'Visiting Club', col: '#232832', players: [] });
 
       // Live Stadium Production Crew (all full detail:0 real sculpted-face citizens!)
       // 1. Live Sound Producer / DJ at illuminated mixer console beside the Press Desk

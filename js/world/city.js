@@ -858,7 +858,7 @@ export function buildCity(B, M, seed = null) {
         { block: '0,5', kind: 'square', label: 'Kings Bend Square' },
         { block: '3,4', kind: 'church', key: 'church:willibrord', label: "St. Willibrord's", sign: "ST. WILLIBRORD'S", face: 1, sub: 'Mass at seven and at noon' },
         { block: '1,6', kind: 'stadium', key: 'stadium:esopus', label: 'Kings Bend Ground', sign: 'KINGS BEND GROUND', face: 1, sub: 'The home of the Nieuw Oranje Kings; rallies and meetings when the League is away' },
-        { block: '2,6', kind: 'cinema', key: 'cinema:rex', label: 'Cinema Rex', sign: 'CINEMA REX', face: 1, sub: 'Kings Bend Pictures: a new picture every week' },
+        { block: '3,6', kind: 'cinema', key: 'cinema:rex', label: 'Cinema Rex', sign: 'CINEMA REX', face: 1, sub: 'Kings Bend Pictures: a new picture every week' },
         { block: '3,5', kind: 'station', key: 'station:esopus', label: 'Esopus Union Station', sign: 'UNION STATION', face: -1, sub: 'Trains to every state capital in the Republic' },
       ];
       const T = [
