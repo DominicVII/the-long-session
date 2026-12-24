@@ -241,6 +241,7 @@ export class Director {
       case 'house': return SC.houseScene(G, sp);
       case 'rite': return SC.riteScene(G);
       case 'relic': return SC.relicScene(G, sp);
+      case 'agiwork': return import('../world/agiworks.js').then((m) => m.readWork(G, sp.id));
       case 'presser': return SC.presserScene(G);
       case 'ceremony': return import('./ceremonies.js').then((m) => m.startCeremonies && G.ceremonies?.scene(sp));
       case 'homegood': return HH.useGood(G, sp);

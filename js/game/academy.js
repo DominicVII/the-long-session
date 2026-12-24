@@ -6,6 +6,7 @@
 import { el, bus, clamp, rng } from '../util.js';
 import { FIELDS, NODES, OPEN } from './academydata.js';
 import { engineOf } from './engine.js';
+import { agiView } from './agi.js';
 import { randomLook } from '../actors/rig.js';
 import { CALC, byId as calcById, run as benchRun, summary as benchSummary, STATUS, METHOD } from './bench.js';
 
@@ -55,7 +56,7 @@ export function step(G, silent = false, dayNo = null) {
   const A = G.career.s.academy, s = G.career.s, C = counts(G), { E, p, st } = engPow(G), nDone = Object.keys(A.done).length, accel = 1 + 0.004 * nDone;
   for (const f of Object.keys(FIELDS)) {
     const fu = !silent && A.fund[f] && s.day <= A.fund[f].until ? A.fund[f].lvl : 0;
-    const P = (1 + Math.pow(C[f], 0.75)) * (0.6 + fu) * (1 + (E ? 0.1 * st : 0)) * accel * ((f === 'cs' || f === 'eng') && E ? 1 + Math.min(p, 90) / 45 : 1);   // machines help build the next machines
+    const P = (1 + Math.pow(C[f], 0.75)) * (0.6 + fu) * (1 + (E ? 0.1 * st : 0)) * accel * ((f === 'cs' || f === 'eng') && E ? 1 + 2 * Math.log1p(p / 45) / Math.log(3) : 1);   // machines help build the next machines
     frontier(G, f).slice(0, 2).forEach((n, i) => {
       A.prog[n.id] = (A.prog[n.id] || 0) + P * (i ? 0.45 : 1) * 0.05 / Math.pow(n.effort, 1.05);
       try { hooks.progress?.(G, n, A.prog[n.id], 'field', silent, dayNo); } catch (e) { }
@@ -64,7 +65,7 @@ export function step(G, silent = false, dayNo = null) {
   }
   // the Engine works the open frontier too, in proportion to what it can do, and without a ceiling
   // it grows with what it can do, and what it can do grows with what is found
-  if (E && st >= 2) { const pw = Math.min(0.6, (p / 40) * (Math.min(st, 5) / 5) * 0.03 * (1 + Math.log10(1 + p / 100))); A.gen.filter((n) => !A.done[n.id] && ready(A, n)).sort((a, b) => (b.beyond ? 1 : 0) - (a.beyond ? 1 : 0)).slice(0, 4 + Math.min(4, Math.floor(p / 150))).forEach((n) => { A.prog[n.id] = (A.prog[n.id] || 0) + pw / Math.pow(n.effort, 0.9); try { hooks.progress?.(G, n, A.prog[n.id], 'engine', silent, dayNo); } catch (e) { } if (A.prog[n.id] >= 1) { A.done[n.id] = silent ? (dayNo || 1) : s.day; delete A.prog[n.id]; discovered(G, n, silent); } }); }
+  if (E && st >= 2) { const raw = (p / 40) * (st / 5) * 0.03 * (1 + Math.log10(1 + p / 100)), pw = raw <= 0.6 ? raw : 0.6 * (1 + Math.log(raw / 0.6));   /* diminishing returns, no ceiling */ A.gen.filter((n) => !A.done[n.id] && ready(A, n)).sort((a, b) => (b.beyond ? 1 : 0) - (a.beyond ? 1 : 0)).slice(0, 4 + Math.min(4, Math.floor(p / 150))).forEach((n) => { A.prog[n.id] = (A.prog[n.id] || 0) + pw / Math.pow(n.effort, 0.9); try { hooks.progress?.(G, n, A.prog[n.id], 'engine', silent, dayNo); } catch (e) { } if (A.prog[n.id] >= 1) { A.done[n.id] = silent ? (dayNo || 1) : s.day; delete A.prog[n.id]; discovered(G, n, silent); } }); }
   genDay(G, silent ? (dayNo || 1) : s.day);
 }
 
@@ -119,14 +120,14 @@ const FX = {
   b7: (G) => G.career.nudge('approval', 0.4, 0, 100),
 };
 const GEN_FX = {
-  energy: (G, sc, E) => { if (E) E.p = Math.min(E.p + 0.5 * sc, 1e6); const s = G.career.s; s.bread = clamp((s.bread ?? 2) - 0.006 * sc, 0.7, 2.6); },
+  energy: (G, sc, E) => { if (E) E.p += 0.5 * sc; const s = G.career.s; s.bread = clamp((s.bread ?? 2) - 0.006 * sc, 0.7, 2.6); },
   food: (G, sc) => { const s = G.career.s; s.bread = clamp((s.bread ?? 2) - 0.025 * sc, 0.7, 2.6); },
   climate: (G, sc) => G.career.nudge('approval', 0.2 * sc, 0, 100),
   health: (G, sc) => G.career.nudge('approval', 0.3 * sc, 0, 100),
-  materials: (G, sc, E) => { if (E) E.p = Math.min(E.p + 0.3 * sc, 1e6); },
-  info: (G, sc, E) => { if (E) E.p = Math.min(E.p + 0.2 * sc, 1e6); },
+  materials: (G, sc, E) => { if (E) E.p += 0.3 * sc; },
+  info: (G, sc, E) => { if (E) E.p += 0.2 * sc; },
   safety: (G, sc, E) => { if (E) E.safety = Math.min(100, E.safety + 1.2 * sc); },
-  mind: (G, sc, E) => { if (E) E.p = Math.min(E.p + 0.4 * sc, 1e6); },
+  mind: (G, sc, E) => { if (E) E.p += 0.4 * sc; },
   soc: (G, sc) => G.career.nudge('approval', 0.15 * sc, 0, 100),
   none: () => {},
 };
@@ -211,6 +212,7 @@ export function academyView(G, body, opt = {}) {
     }
   }
   benchView(G, body, { ...(opt.bench || {}), close: opt.close, redraw: (b) => { body.innerHTML = ''; academyView(G, body, { ...opt, bench: b }); } });
+  { const box = el('div'); const again = () => { box.replaceChildren(); agiView(G, box, again); }; body.append(head('General minds: the Academy and the Engine')); again(); body.append(box); }
   if (A.log.length) { body.append(head('Lately settled')); for (const x of A.log.slice(0, 8)) body.append(el('div', { style: { fontSize: '13px', margin: '2px 0' } }, el('b', null, `Day ${x.d} `), x.name || BY[x.id]?.name || x.id, x.right ? el('span', { style: { opacity: '.7' } }, ` \u2014 it turned out ${x.right}${x.won?.length ? ` (as ${x.won.slice(0, 2).join(' and ')} said)` : ''}.`) : null)); }
 }
 export function academySheet(G) {
