@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { bus, clamp, rng } from '../util.js';
 import { buildCharacter } from '../actors/rig.js';
 import { TRADES, bizOf } from './business.js';
+import { buildCost } from './timber.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -204,11 +205,11 @@ export function lease(G, who, id) {
   return res(true, `${who} leased ${u.name} at ${fmt(rent)} a day.`);
 }
 export function endLease(G, who, id) { const u = unitById(G, id); if (!u?.lease || (u.lease.tenant !== who && u.owner !== who)) return res(false, 'Not your lease.'); const t = u.lease.tenant; u.lease = null; if (!u.owner) u.listed = { by: 'town', ask: askingOf(G, u), d: G.career.s.day, why: 'lease ended' }; note(G, who, `ended the lease on ${u.name}`, `${t} gives the keys back`); return res(true, 'The lease is ended.'); }
-export function renovateCost(u) { return 250 * u.level; }
+export function renovateCost(u, G) { return G ? buildCost(G, 250 * u.level, 'fit') : 250 * u.level; }   // fittings are joinery: they follow lumber
 export function renovate(G, who, id) {
   const u = unitById(G, id); if (!u || operatorOf(u) !== who) return res(false, 'Only whoever runs it can renovate.');
   if (u.level >= 4) return res(false, 'It is fitted out to the highest grade.');
-  const c = renovateCost(u); if (capitalOf(G, who) < c) return res(false, `It costs ${fmt(c)}.`);
+  const c = renovateCost(u, G); if (capitalOf(G, who) < c) return res(false, `It costs ${fmt(c)}.`);
   pay(G, who, c); u.level++;
   const pb = isPlayer(G, u.owner) && playerBiz(G, u); if (pb) pb.level = Math.max(pb.level, u.level);
   note(G, who, `renovated ${u.name} to grade ${u.level} for ${fmt(c)}`, 'better fittings raise quality and how many hands the shop can use');
@@ -412,7 +413,7 @@ function ambitionDay(G) {
       // stadium boards when a shop is doing well and the League draws crowds
       if (net > 120 && cap > 900 && !activeAds(G, u.id).some((a) => a.ch === 'stadium')) { const r = buyAd(G, who, u.id, 'stadium'); if (r.ok) { acted = true; continue; } }
       // reinvest: renovate when the shop earns back the cost within a season
-      if (u.level < 4 && net * 30 > renovateCost(u) && cap > renovateCost(u) + 300) { renovate(G, who, u.id); acted = true; continue; }
+      if (u.level < 4 && net * 30 > renovateCost(u, G) && cap > renovateCost(u, G) + 300) { renovate(G, who, u.id); acted = true; continue; }
       // a shop losing money week after week is listed
       if (u.owner === who && !u.listed && u.days.length >= 7 && u.days.slice(0, 7).every((x) => x.net < 0)) { listForSale(G, who, u.id, valueOf(G, u)); acted = true; }
     }
@@ -484,7 +485,7 @@ export function audit(G, who) {
     if (r.stock < 0.7) recs.push({ act: 'stock', id: r.id, t: `Restock ${r.name}`, why: `shelves are ${Math.round(r.stock * 100)}% full, so customers are turned away` });
     if (r.hands.length + 1 < r.level + 1 && r.net > r.wage * 1.5) recs.push({ act: 'hire', id: r.id, t: `Take on a hand at ${r.name}`, why: `it keeps ${fmt(r.net)} a day with ${r.hands.length + 1} at the counter; a shop of grade ${r.level} can use ${r.level + 1}` });
     if (!r.ads.length && r.net > 15) recs.push({ act: 'ad', id: r.id, ch: r.net > 90 ? 'billboard' : 'plaza', t: `Advertise ${r.name} on ${r.net > 90 ? 'a city billboard' : 'a plaza sign'}`, why: `it earns ${fmt(r.net)} a day and runs no campaign; advertising reach brings more of the town's shoppers` });
-    if (r.level < 4 && r.net * 30 > renovateCost({ level: r.level })) recs.push({ act: 'renovate', id: r.id, t: `Renovate ${r.name} to grade ${r.level + 1}`, why: `${fmt(renovateCost({ level: r.level }))} is earned back in about ${Math.max(1, Math.round(renovateCost({ level: r.level }) / Math.max(1, r.net)))} days of its profit` });
+    if (r.level < 4 && r.net * 30 > renovateCost({ level: r.level }, G)) recs.push({ act: 'renovate', id: r.id, t: `Renovate ${r.name} to grade ${r.level + 1}`, why: `${fmt(renovateCost({ level: r.level }))} is earned back in about ${Math.max(1, Math.round(renovateCost({ level: r.level }) / Math.max(1, r.net)))} days of its profit` });
     if (r.days >= 7 && r.net < 0) recs.push({ act: 'price', id: r.id, t: `Rethink prices or sell ${r.name}`, why: `it has lost money, averaging ${fmt(r.net)} a day` });
   }
   const idle = cash - rows.length * 300;
@@ -645,7 +646,7 @@ export function financeView(G, b, redraw) {
     const last = u.days[0];
     const row = item(el('b', null, `${displayOf(G, u)} \u00b7 ${u.town}`), el('div', { class: 'm' }, `${u.owner === me ? 'owned' : 'leased from ' + (u.owner || 'the town')} \u00b7 grade ${u.level} \u00b7 stock ${Math.round(u.stock * 100)}% \u00b7 ${PRICE_WORD[u.price]} prices \u00b7 hands: ${u.hands.join(', ') || 'none'} at ${fmt(u.wage)} \u00b7 till ${fmt(u.till)}${last ? ` \u00b7 yesterday ${fmt(last.net)} on ${fmt(last.rev)}` : ''}${u.listed ? ` \u00b7 listed at ${fmt(u.listed.ask)}` : ''}`));
     const acts = el('div', null);
-    acts.append(btn(`Renovate (${fmt(renovateCost(u))})`, () => renovate(G, me, u.id)), btn(`Stock (${fmt(stockCost(G, u))})`, () => stock(G, me, u.id)));
+    acts.append(btn(`Renovate (${fmt(renovateCost(u, G))})`, () => renovate(G, me, u.id)), btn(`Stock (${fmt(stockCost(G, u))})`, () => stock(G, me, u.id)));
     for (const p of PRICE_STEPS) if (p !== u.price) acts.append(btn(PRICE_WORD[p], () => setPrice(G, me, u.id, p)));
     acts.append(btn('Hire a hand', () => hire(G, me, u.id)), btn('Offer going wage', () => setWage(G, me, u.id, goingWage(G))));
     if (u.hands.length) acts.append(btn('Let a hand go', () => fire(G, me, u.id)));

@@ -21,6 +21,7 @@ import { graph } from './market.js';
 import * as GEO from './geopolitics.js';
 import { SCHOOLS_BASE, mountFinance } from './school_finance.js';
 import * as ORD from './ordnance.js';
+import { timberDay, buildIndex, mountTimber, SEV_BASE } from './timber.js';
 const TOWN = {}; import('./town.js').then((m) => { TOWN.view = m.townView; }).catch(() => { });
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
@@ -78,6 +79,7 @@ export function ecoOf(G) {
 function fiscalDefaults(E, s) {
   // the schools' standing appropriation was carried inside the offices of state; it now has its own line and lever
   E.schools ??= SCHOOLS_BASE; if (E.stat) E.stat.schools ??= SCHOOLS_BASE;
+  E.sevTax ??= SEV_BASE; E.forestRule ??= 0; if (E.stat) { E.stat.sevTax ??= SEV_BASE; E.stat.forestRule ??= 0; }
   if (E.fisc) return;
   E.fisc = 1; E.excise = E.excise ?? 0; E.dole = E.dole ?? 0; E.cover = E.cover || 'bonds';
   E.debt = E.debt || 0; E.yield = E.yield || 0.035; E.interest = 0; E.mintGap = 0;
@@ -161,7 +163,7 @@ function settle(G, E, r, first) {
   // 7. public works: every hundred guilders a day puts hands to work
   // hands are hired and let go over weeks, not by the day's weather
   const hire = (x, target) => { x.jobs = first ? target : x.jobs + (target - x.jobs) * 0.18; };
-  hire(S.works, E.works * 0.25); S.works.out = E.works ? 1 : 0;
+  hire(S.works, E.works * 0.25 / buildIndex(G, 'works')); S.works.out = E.works ? 1 : 0;   // dear lumber: the same money builds less, with fewer hands
 
   // jobs: a trade working below its capacity lays people off; above it, it hires
   let jobs = 0, wageBill = 0, value = 0;
@@ -198,6 +200,8 @@ function settle(G, E, r, first) {
   // above a fifth of a wage, more of it is hidden from the collector
   const comply = 1 - Math.max(0, E.tax - 0.18) * 1.6;
   E.revBy = { tax: income * E.tax * comply, tariff: S.dock.out * 900 * E.tariff * clamp(1 - E.tariff * 1.5, 0.4, 1), excise: spend * priceLevel * 1.12 * (E.excise || 0) * 0.6, duties: value * 0.02 };
+  // the timber trade works its day: severance and stumpage come out of the camps' reserves into the treasury
+  if (!first) try { const tb = timberDay(G); E.revBy.timber = tb.tax; if (tb.cause) cause.push(tb.cause); } catch (e) { console.warn('timber day', e); }
   E.rev = Object.values(E.revBy).reduce((a, b) => a + b, 0);
   // the bond houses: they lend at a rate that climbs with the debt against a year's output, with prices, with doubt
   const yearOut = Math.max(1, E.gdp * 365), ratio = (E.debt || 0) / yearOut, H0 = E.hist[Math.max(0, E.hist.length - 30)];
@@ -307,13 +311,15 @@ export const LEVERS = {
   army: { t: 'The army, a day', lo: 20, hi: 400, step: 20, show: fmt, what: 'Keeps the frontier. Feeds the ordnance works. Every guilder of it is a guilder not spent at home.' },
   excise: { t: 'Excise on goods (spirits, sugar, tobacco)', lo: 0, hi: 0.2, step: 0.02, show: (v) => Math.round(v * 100) + '%', what: 'Raised from what Main Street buys. Dearer goods within a fortnight, and fewer of them sold; it weighs most where wages are low.' },
   dole: { t: 'Out-of-work pay, a day per thousand idle', lo: 0, hi: 1.5, step: 0.25, show: (v) => '\u0192' + v.toFixed(2), what: 'Paid to whoever has lost their work, so it grows by itself in a slump and shrinks when work returns. It holds up Main Street when the trades let people go.' },
+  sevTax: { t: 'Severance tax on timber', lo: 0, hi: 0.3, step: 0.02, show: (v) => Math.round(v * 100) + '%', what: 'Taken from the logging camps on every load cut. Higher fills the treasury, raises the price of logs and lumber, and makes building dearer.' },
+  forestRule: { t: 'Forest rule (cut no more than grows)', lo: 0, hi: 1, step: 1, show: (v) => (v >= 0.5 ? 'in force' : 'none'), what: 'Holds every camp to the forest’s regrowth and replants behind them. The woods last; lumber is scarcer at first.' },
   schools: { t: 'Schools and universities, a day', lo: 10, hi: 120, step: 5, show: fmt, what: 'The common schools, the colleges, the medical college and the academies. More lowers public tuition and widens grants; less raises what students and families pay.' },
   breadAid: { t: 'Bread held at the ration price', lo: 0, hi: 0.5, step: 0.05, show: (v) => Math.round(v * 100) + '% off', what: 'Cheaper bread at once; it costs the treasury six hundred a day for every hundred percent.' },
 };
 
 // The Treasury's forecast: the same economy run forward four weeks in a sandbox, once as it stands and once with
 // the draft budget, under ordinary weather, so the difference is the budget's doing and nothing else's.
-const FC_KEYS = ['eco', 'bread', 'realms', 'money', 'mood', 'approval', 'flood', 'day', 'weather', 'bill', 'whip'];
+const FC_KEYS = ['timber', 'cash', 'eco', 'bread', 'realms', 'money', 'mood', 'approval', 'flood', 'day', 'weather', 'bill', 'whip'];
 export function forecast(G, patch = null, days = 28) {
   const s0 = G.career.s; const pick = {}; for (const k of FC_KEYS) if (s0[k] !== undefined) pick[k] = s0[k];
   const s = structuredClone(pick);
@@ -351,6 +357,7 @@ export function economyView(G, b, redraw) {
     row('Prices, over the last month', ((E.inflM || 0) >= 0 ? '+' : '') + ((E.inflM || 0) * 100).toFixed(1) + '%', null),
     row('A deficit is met by', E.cover === 'mint' ? 'the mint (no debt; prices rise)' : 'bonds (debt and interest)', null));
   b.append(head('In, a day'), row('Income tax' + (E.tax > 0.18 ? ` (${Math.round((1 - (1 - Math.max(0, E.tax - 0.18) * 1.6)) * 100)}% hidden from the collector)` : ''), fmt(RB.tax || 0), null), row('Tariffs at the docks', fmt(RB.tariff || 0), null), row('Excise', fmt(RB.excise || 0), null), row('Trade duties', fmt(RB.duties || 0), null), row('All in', fmt(E.rev), null));
+  if (RB.timber != null) b.append(row('Timber severance and stumpage', fmt(RB.timber), null));
   b.append(head('Out, a day'), row('The offices of state', fmt(SB.offices || 0), null), SB.schools != null ? row('Schools and universities', fmt(SB.schools), null) : '', row('Public works', fmt(SB.works || 0), null), row('Relief', fmt(SB.relief || 0), null), row(`Out-of-work pay (${Math.round(E.unemp * LABOUR)}k idle)`, fmt(SB.dole || 0), null), row('The army', fmt(SB.army || 0), null), row('Bread aid', fmt(SB.aid || 0), null), row('Subsidy', fmt(SB.subsidy || 0), null), row('Interest on the bonds', fmt(SB.interest || 0), null), row('All out', fmt(E.spend), null),
     row('Each day', fmt(E.rev - E.spend), E.rev - E.spend));
   if (H.length > 2) { const gbox = el('div', { style: { margin: '8px 0' } }); b.append(head('The last weeks, day by day'), gbox);
@@ -449,6 +456,7 @@ export function economyView(G, b, redraw) {
   }
   { const jb = el('div', { 'data-jobs-host': '1' }); b.append(jb); import('./jobmerit.js').then((m) => { try { jb.replaceChildren(...m.jobsBlock(G)); } catch (e) { console.warn('jobmerit', e); } }); }
   { const sf = el('div', { 'data-schoolfin-host': '1' }); b.append(sf); mountFinance(G, sf); }
+  { const tb = el('div', { 'data-timber-host': '1' }); b.append(tb); try { mountTimber(G, tb, redraw); } catch (e) { console.warn('timber', e); } }
   { const ib = el('div', { 'data-inst-host': '1' }); b.append(ib); import('./institutions.js').then((m) => { try { ib.replaceChildren(...m.institutionsBlock(G, () => redraw())); } catch (e) { console.warn('institutions', e); } }); }
 }
 
