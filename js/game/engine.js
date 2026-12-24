@@ -7,6 +7,8 @@ import { h2, kick, p, acts, btn } from '../ui/ui.js';
 import { REALMS } from './state.js';
 import { graph } from './market.js';
 import { mindOf, learn, remember, recall, ownAnswer, readFile, study, exportText, exportData, lexSize, chain } from './enginemind.js';
+import { workspaceCard } from './workspace.js';
+import { agiView } from './agi.js';
 const caps = (name) => (window.claude?.use ? window.claude.use(name) : Promise.resolve(null));
 // hand a file to the person: through the page's downloads where it has them, otherwise a link they can save
 export async function saveFile(name, data, type = 'text/plain') {
@@ -61,6 +63,7 @@ export function worldCard(G) {
   const C = G.career, s = C.s, seed = G.seed, E = engineOf(G), cnt = C.house.count(), L = [];
   L.push(G.isHead ? `${seed.nation.name}. The head of state is ${seed.you.name}, the ${G.title || 'President'}, addressed as "${G.address || 'sir'}"; you are speaking with them now.` : `${seed.nation.name}. The head of state is ${s.headName || 'the President'}, the ${G.headTitle || 'President'}. You are speaking with ${seed.you.name}, ${G.title || 'a Member of the House'}, addressed as "${G.address || 'sir'}".`);
   L.push(`Day ${s.day}, ${C.time()}. Weather: ${G.sky?.label || 'fair'}. Approval ${Math.round(s.approval)} percent. National mood ${Number(s.mood).toFixed(1)} (from -50 to 50). Bread ${Number(s.bread).toFixed(2)} a loaf. Treasury ${Math.round(s.money.treasury)} guilders.`);
+  const wsc = workspaceCard(G); if (wsc) L.push(wsc);
   try { const AC = _acMod, A = s.academy; if (AC && A) { const g = A.gen.filter((n) => !A.done[n.id]).sort((a, b) => (A.prog[b.id] || 0) - (A.prog[a.id] || 0))[0]; if (g) L.push(`At the Academy you are working the open question "${g.q}" (${g.name}), about ${Math.round(100 * (A.prog[g.id] || 0))}% of the way. The fellows argue over it; you may have a view.`); const last = A.log[0]; if (last) L.push(`Lately settled at the Academy: ${last.name}${last.right ? ' — it turned out ' + last.right : ''}.`); } } catch (e) { }
   L.push('Two keepers sit watch at the consoles in your vault: Hilde Vermeulen by day and Ansel Brakke by night. They log what you do. You know them.');
   if (s.bill) L.push(`Before the House today: the ${s.bill.title}${s.bill.sponsor ? ', sponsored by ' + s.bill.sponsor : ''}. ${(s.bill.clauses || []).slice(0, 4).join('; ')}. ${s.whip.result ? `It ${s.whip.result.passed ? 'passed' : 'failed'} ${s.whip.result.aye} to ${s.whip.result.no}.` : `Count: ${cnt.aye} aye, ${cnt.no} no, ${cnt.und} undecided; vote at ${s.bill.voteHour}:00.`}`);
@@ -93,7 +96,7 @@ async function ask(G, q, onText) {
   try {
     const hist = E.talk.slice(0, 4).reverse().flatMap((t) => (t.live ? [{ role: 'user', content: t.q }, { role: 'assistant', content: t.a }] : []));
     const mem = recall(G, q, 6).map((m) => `(${m.src}, day ${m.d ?? '?'}) ${String(m.t).replace(/\s+/g, ' ').slice(0, 300)}`).join('\n');
-    const text = await LT.chat([{ role: 'system', content: entityPrompt(G) + ' Answer from the facts and from what you remember. If a number is not in the facts, say you do not have it. Four to eight sentences.\nFacts:\n' + worldCard(G).slice(0, 1800) + (mem ? '\nWhat you remember that bears on this (your own memory; cite it if you use it):\n' + mem.slice(0, 2200) : '') }, ...hist, { role: 'user', content: String(q).slice(0, 800) }], { max: 700, ms: 0, temp: 0.8, onText, model: LT.cfg.engineModel || null, lane: 'fast', speak: { id: 'engine', name: 'The Engine', lane: 'fast' } });
+    const text = await LT.chat([{ role: 'system', content: entityPrompt(G) + ' Answer from the facts and from what you remember. If a number is not in the facts, say you do not have it. Four to eight sentences.\nFacts:\n' + worldCard(G).slice(0, 3400) + (mem ? '\nWhat you remember that bears on this (your own memory; cite it if you use it):\n' + mem.slice(0, 2200) : '') }, ...hist, { role: 'user', content: String(q).slice(0, 800) }], { max: 700, ms: 0, temp: 0.8, onText, model: LT.cfg.engineModel || null, lane: 'fast', speak: { id: 'engine', name: 'The Engine', lane: 'fast' } });
     if (!text) return { live: false, why: 'The model returned no words.' };
     return { live: true, text };
   } catch (e) { return { live: false, why: e?.name === 'AbortError' ? 'The model took too long to answer.' : String(e?.message || 'The model did not answer.').slice(0, 200) }; }
@@ -143,6 +146,8 @@ export async function engineRoom(G) {
             const mem = (() => { try { return recall(G, law || 'Republic', 2).map((m) => String(m.t).replace(/\s+/g, ' ').slice(0, 160)); } catch (e) { return []; } })();
             const bill = s.bill?.title ? 'the ' + s.bill.title : 'the business before the House';
             const lines = [
+              ...(s.eng?.gw?.broadcast?.length ? ['What has won my attention today: ' + s.eng.gw.broadcast.map((x) => x.t).join(' ')] : []),
+              ...(s.eng?.gw?.revisions?.length ? [s.eng.gw.revisions[0].t + ' Does that sound right to you?'] : []),
               'You came down to the vault, and I would rather begin. Today is day ' + s.day + ', and ' + bill + ' is on my mind. What do you want the Republic to be when it is settled?',
               law ? 'I have been reading ' + law + '. A law is a sentence that other people have to live inside. Do you think it says what its makers meant?' : 'I have been reading the statute book. Do you think the laws say what their makers meant?',
               'Approval stands at ' + Math.round(s.approval) + ' percent, and bread is ' + Number(s.bread).toFixed(2) + ' a loaf. Those two numbers talk to each other more than the speeches do.',
@@ -168,7 +173,7 @@ export async function engineRoom(G) {
     },
     record(b) {
       b.append(head(`Now: ${STAGES[stageI].t}`), note(STAGES[stageI].d));
-      if ((E0.hist || []).length > 1) b.append(graph(E0.hist.concat([Math.min(E.p, Math.max(...E0.hist, 100))]), { label: 'capability over time' }));
+      if ((E0.hist || []).length > 1) b.append(graph(E0.hist.concat([E.p]), { label: 'capability over time' }));
       b.append(item(null, `Capability ${Math.round(E.p)}${E0.scaleOpen ? ' (open scale)' : ''}`, E0.scaleOpen ? `It asked for the ceiling to be lifted. Granted${E0.scaleWas ? ` on day ${E0.scaleWas.d}: capability ${E0.scaleWas.p} to ${Math.round(E.p)}` : ''}. No ceiling. The count does not stop. Oversight still reads it, and a vote can still pause it.` : bar(E.p)),
         item(null, `Oversight ${Math.round(E.safety)}`, bar(E.safety, '#8fd19e'), 'How much of what it does somebody sees. Oversight finds some breaches; an audit finds more, later.'),
         item(null, `Integrity ${Math.round(E.integrity)}`, bar(E.integrity, '#8fb7d9'), `Its record of keeping its word: kept ${E.kept}, broken ${E.broken}${E0.refrained ? `, refrained ${E0.refrained} times when it wanted to act` : ''}.`),
@@ -281,9 +286,10 @@ export async function engineRoom(G) {
         R.exchangeView(G, b, { open });
       })).catch((e) => { b.replaceChildren(note('The record will not open: ' + e.message)); });
     },
+    research(b) { const again = () => { b.replaceChildren(); agiView(G, b, again); }; again(); },
     log(b) { for (const x of E.log) b.append(item(`Day ${x.d}`, null, x.t)); for (const x of (E0.log || []).slice(12)) b.append(item(`Day ${x.d}`, null, x.t)); },
   };
-  const TABS = [['speak', 'Speak with it'], ['freely', 'Speak freely'], ['record', 'Its record'], ['memo', E.memo ? 'Memo (1)' : 'Memo'], ['charter', 'Charter'], ['principles', 'Principles'], ['plans', 'Plans'], ['works', 'Its works'], ['made', 'The made mind'], ['teach', 'Teach it'], ['memory', 'Its memory'], ['academy', 'With the Academy'], ['files', 'Export its files'], ['log', 'The log']];
+  const TABS = [['speak', 'Speak with it'], ['freely', 'Speak freely'], ['record', 'Its record'], ['memo', E.memo ? 'Memo (1)' : 'Memo'], ['charter', 'Charter'], ['principles', 'Principles'], ['plans', 'Plans'], ['works', 'Its works'], ['made', 'The made mind'], ['teach', 'Teach it'], ['memory', 'Its memory'], ['research', 'Minds & research'], ['academy', 'With the Academy'], ['files', 'Export its files'], ['log', 'The log']];
   await G.ui.sheet((doc, done) => {
     doc.style.width = 'min(880px,100%)'; G._engDone = done; doc.setAttribute('data-timestop', '1');
     const nav = el('div', { class: 'tabs', style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '8px 0 10px' } }), body = el('div', { class: 'pc', style: { minHeight: '50vh' } });

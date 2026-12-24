@@ -118,7 +118,7 @@ export function applyTitle(G) {
 // what the day asks of whoever you are
 export function officeGoals(G, s) {
   const bill = s.bill?.title || 'the bill', ev = s.events || [];
-  const keep = (k) => ev.filter((e) => k.includes(e.key));
+  const keep = (k) => ev.filter((e) => k.includes(e.key) || String(e.key || '').startsWith('pongclassic:'));
   if (s.office === 'sov') return;   // the head of state's day is the one the game was built on
   if (s.office !== 'sov') s.events = keep(['visit', 'esopus']);          // delegations call on the head of state, not on you
   const G0 = [];

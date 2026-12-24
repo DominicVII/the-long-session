@@ -68,13 +68,19 @@ export function startChatter(G) {
     const k = n.knot; n.speak?.(0); if (k) { k.speaker = n; k.t = 1.2 + text.length * 0.06; }
     bus.emit('bark', { npc: n, name: n.p?.name || n.name, text, why: 'chat' });
   };
+  // everyone else in the knot hears the line, and it carries weight with them (minds.peerHear)
+  const heard = (k, n, text, subj) => {
+    const M = G.minds; if (!M?.peerHear || !text) return;
+    let prev = null; try { prev = clamp(lean(G, n, subj || 'bill'), -1, 1); } catch (e) { }
+    for (const m of k.members) { if (m === n || !m.shown) continue; try { M.peerHear(m, n, text, { surface: 'chatter', subj, prev }); } catch (e) { console.warn('peer chat', e); } }
+  };
   const step = (k, cv) => {
     const here = [...k.members].filter((m) => (m.state === 'idle' || m.state === 'sit') && m.shown); const S0 = townish(here) ? TOWN_SUBJ : SUBJ;
     if (here.length < 2) { convs.delete(k); return; }
     const r = rng('chat:' + cv.seed + ':' + cv.turn + ':' + cv.used.size);
     const prev = cv.last, n = here.filter((m) => m !== prev)[Math.floor(r() * (here.length - (prev ? 1 : 0)))] || here[0];
     // at the Ground on a League night, they talk about the match in front of them
-    if (n.watching && G._groundChat) { let t = null; for (let i = 0; i < 5 && (!t || cv.used.has(t)); i++) t = G._groundChat(n, prev, r); if (t && !cv.used.has(t)) { cv.used.add(t); cv.heard.push(`${n.p?.name || n.name}: ${t}`); cv.last = n; cv.turn++; cv.at = performance.now() + 1400 + t.length * 62; say(n, t); return; } }
+    if (n.watching && G._groundChat) { let t = null; for (let i = 0; i < 5 && (!t || cv.used.has(t)); i++) t = G._groundChat(n, prev, r); if (t && !cv.used.has(t)) { cv.used.add(t); cv.heard.push(`${n.p?.name || n.name}: ${t}`); cv.last = n; cv.turn++; cv.at = performance.now() + 1400 + t.length * 62; say(n, t); heard(k, n, t, 'league'); return; } }
     let text = cv.turn === 0 ? opener(G, n, cv.subj, r) : reply(G, n, prev, cv.subj, r);
     for (let tries = 0; text && cv.used.has(text) && tries < 6; tries++) text = r() < 0.5 ? reply(G, n, prev || n, cv.subj, r) : own(G, n, r);
     if (cv.turn > 0 && r() < 0.18) text = own(G, n, r) || text;
@@ -83,7 +89,7 @@ export function startChatter(G) {
     if (text && cv.used.has(text)) { cv.turn = 0; cv.subj = pickR(r, S0.filter((x) => x !== cv.subj)); text = opener(G, n, cv.subj, r); }
     for (let k2 = 0; !text && k2 < 4; k2++) { cv.subj = pickR(r, S0); text = opener(G, n, cv.subj, r); } if (!text) text = own(G, n, r) || 'Long day.';
     const Lt = G.livetalk;
-    const go = (t) => { cv.used.add(t); cv.heard.push(`${n.p?.name || n.name}: ${t}`); cv.last = n; cv.turn++; cv.at = performance.now() + 1400 + t.length * 62; say(n, t); };
+    const go = (t) => { cv.used.add(t); cv.heard.push(`${n.p?.name || n.name}: ${t}`); cv.last = n; cv.turn++; cv.at = performance.now() + 1400 + t.length * 62; say(n, t); heard(k, n, t, cv.subj); };
     if (Lt?.up && !Lt.busy && n.p && cv.turn > 0) { cv.at = performance.now() + 14000; Lt.line(n, `You are talking with colleagues, standing together. Not with ${G.seed.you.name}. The conversation so far:\n${cv.heard.slice(-4).join('\n')}\nAnswer ${prev ? (prev.p?.name || prev.name) : 'them'} in one or two sentences, in your own voice and from your own views, the way people really talk.`, text).then((a) => go(a?.text || text)).catch(() => go(text)); }
     else go(text);
     if (cv.turn > 5 + Math.floor(r() * 4)) { cv.turn = 0; cv.subj = pickR(r, S0); }

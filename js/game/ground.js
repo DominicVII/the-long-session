@@ -107,9 +107,11 @@ function build(G, S) {
   for (const m of [body, head, hair]) { m.count = 0; m.frustumCulled = false; grp.add(m); }
   // your seat, and the seats around it, are real ones: sit down anywhere near the middle of the north stand
   const mine = [];
-  for (const q of seats) if (q.st === 'N' && Math.abs(q.x - S.cx) < 6.3) { const st = { x: q.x, y: q.y, z: q.z, yaw: 0, foot: q.y - 0.46, room: null, kind: 'bench', id: null, taken: null, auto: true, ground: true, t: q.t }; mine.push(st); q.real = st; }
+  // the built lower bowl (stadium.js), middle of the north side; the flat-tier layout above no longer matches it
+  const bowl = (G.stadium?.seats || []).filter((c) => c.tier === 0 && c.z < S.cz - 8 && Math.abs(c.x - S.cx) < 6.3).map((c) => ({ x: c.x, y: c.y + 0.46, z: c.z, st: 'N', t: c.row }));
+  for (const q of bowl.length ? bowl : seats) if (q.st === 'N' && Math.abs(q.x - S.cx) < 6.3) { const st = { x: q.x, y: q.y, z: q.z, yaw: 0, foot: q.y - 0.46, room: null, kind: 'bench', id: null, taken: null, auto: true, ground: true, t: q.t }; mine.push(st); q.real = st; }
   (G.B.autoSeats ||= []).push(...mine);
-  const mySeat = mine.filter((q) => q.t === 2).sort((a, b) => Math.abs(a.x - S.cx) - Math.abs(b.x - S.cx))[0] || mine[0];
+  const mySeat = mine.filter((q) => q.t === 0).sort((a, b) => Math.abs(a.x - S.cx) - Math.abs(b.x - S.cx))[0] || mine[0];
   const ownerBench = { x: S.cx - 5.2, y: 0.74, z: S.cz - 6.55, yaw: 0, foot: 0.24, room: null, kind: 'bench', id: 'owner-bench', taken: null, auto: true, ground: true, ownerBench: true, label: "Team bench (Owner's seat)" };
   (G.B.autoSeats ||= []).push(ownerBench);
   K = { grp, ball, trail, hist: [], pads, board: { cv, cx, tex }, lamps, glow, seats, body, head, hair, who: [], jump: new Map(), mine, mySeat, ownerBench, S };

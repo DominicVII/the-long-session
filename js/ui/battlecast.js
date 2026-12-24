@@ -234,7 +234,8 @@ export function createBattleCast(G, stage, view, getSim, o = {}) {
   function onFlank(sim, u) {
     const by = culprit(sim, u); if (!by) return;
     const asp = attackAspect(u, by.x, by.y) === 'rear' ? 'rear' : 'flank';
-    say(caller, cap1(unitName(by)) + ' of ' + sim.names[by.side] + ' is into the ' + asp + ' of ' + unitName(u) + ' of ' + sim.names[u.side] + ', ' + placeOf(sim.terrain, u.x, u.y) + '!', 3);
+    const verb = by.t === 'art' ? ' is shelling the ' : by.t === 'air' ? ' is strafing the ' : ' is into the ';
+    say(caller, cap1(unitName(by)) + ' of ' + sim.names[by.side] + verb + asp + ' of ' + unitName(u) + ' of ' + sim.names[u.side] + ', ' + placeOf(sim.terrain, u.x, u.y) + '!', 3);
     if (!flags['why' + asp]) { flags['why' + asp] = true; say(analyst, asp === 'rear' ? 'From behind, fire tells nearly twice as hard, and the shock of it is more than twice that of a blow from the front.' : 'From the flank every volley counts half again, and shakes men nearly twice as badly as fire from the front.', 3); }
     focus(by.id, 'front', 3);
   }

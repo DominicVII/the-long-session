@@ -142,6 +142,7 @@ function build(G, kind) {
     { kind: 'civicdesk', civic: kind, x: S.counter.x, y: 1.1, z: S.counter.z, r: 1.9, room: key, label: 'At the counter' },
     { kind: 'civicboard', civic: kind, x: x0 + 0.9, y: 1.1, z: z0 + 6.2, r: 1.6, room: key, label: 'The notice board' },
   ];
+  if (kind === 'county') spots.push({ kind: 'hospital', key: 'hospital:oranje-clinic', x: x1 - 1.2, y: 1.1, z: z0 + 8.6, r: 1.6, room: key, label: 'The county clinic' });
   G.director?.spots.push(...spots);
   BUILT.set(kind, S); return S;
 }

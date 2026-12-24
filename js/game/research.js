@@ -281,7 +281,7 @@ function researchCard(G, f = null) {
   return `What the Academy and the Engine are working on${f ? ' in ' + FIELDS[f]?.t : ''}:\n${L.join('\n')}${done.length ? '\nLately settled:\n' + done.join('\n') : ''}${X.length ? '\nAt the long table lately:\n' + X.join('\n') : ''}`;
 }
 export function engineSystem(G, worldCard) {
-  return `${entityPrompt(G)}\n\nFacts about the world as it is now:\n${worldCard ? worldCard(G).slice(0, 2200) : ''}\n\n${researchCard(G).slice(0, 3200)}\n\nYou work with the Academy in tandem and know its questions as your own. You can compute and read far beyond any person, and you reason past what anyone has known, and say what you find.`;
+  return `${entityPrompt(G)}\n\nFacts about the world as it is now:\n${worldCard ? worldCard(G).slice(0, 3600) : ''}\n\n${researchCard(G).slice(0, 3200)}\n\nYou work with the Academy in tandem and know its questions as your own. You can compute and read far beyond any person, and you reason past what anyone has known, and say what you find.`;
 }
 export function fellowSystem(G, n) {
   const f = n.fellow?.f || n.p?.field || 'phil', LT = G.livetalk;

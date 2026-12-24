@@ -270,7 +270,11 @@ export function startProceedings(G) {
   const LT = () => G.livetalk;
   const line = (P, part, text) => {
     const n = who(P, part); if (!n) return false;
-    const say = (t) => { n.speak?.(Math.min(6, 1 + t.length * 0.045)); bus.emit('bark', { npc: n, name: n.p?.name || n.name, text: t, why: 'work' }); S.heard.push(`${n.p?.name || n.name}: ${t}`); if (S.heard.length > 6) S.heard.shift(); S.next = performance.now() + 1000 + t.length * 40; };
+    const say = (t) => { n.speak?.(Math.min(6, 1 + t.length * 0.045)); bus.emit('bark', { npc: n, name: n.p?.name || n.name, text: t, why: 'work' }); S.heard.push(`${n.p?.name || n.name}: ${t}`); if (S.heard.length > 6) S.heard.shift(); S.next = performance.now() + 1000 + t.length * 40;
+      // the seated members hear it, and on the floor or in committee it can move them (minds.peerHear)
+      if ((S.room === 'floor' || S.room === 'senate' || S.room === 'committee') && G.minds?.peerHear) { try { const M = G.minds, sp = n.p || n; let k = 0;
+        for (const m of P.member || []) { if (m === n || !m.p || m.p === sp) continue; if (k++ >= 40) break; M.peerHear(m, n, t, { surface: S.room === 'committee' ? 'committee' : 'floor', bill: true }); }
+        } catch (e) { console.warn('peer floor', e); } } };
     // in their own words when the model is free, but held to the beat
     const L = LT();
     if (L?.up && !L.busy && n.p && Math.random() < 0.5) {

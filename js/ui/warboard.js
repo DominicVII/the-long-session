@@ -4,6 +4,7 @@
 // time: movement, bombardments, blockades, counterattacks, with casualty, morale and supply readouts and dispatches.
 import { el } from '../util.js';
 import { nameOf, geoOf } from '../game/geopolitics.js';
+import { ordnanceRows } from '../game/ordnance.js';
 import { wgOf, boardList, forcesOf, tacticalDay, newTheater, TYPES, TYPE_NAME, SECTORS, occupation, warScoreOf, EXERCISES, defenceSpend } from '../game/wargames.js';
 
 const COL = ['#2f5fa8', '#b23a2e'];
@@ -220,6 +221,7 @@ async function openRealtimeBoard(G, mode0) {
     }
     const Gm = wgOf(G).games; if (Gm.next) side.append(el('div', { style: { fontSize: '12px', opacity: '0.8', marginTop: '4px' } }, 'Next games: ' + Gm.next.t + ', day ' + Gm.next.d + ' (' + Gm.next.field.map((k) => nameOf(G, k)).join(', ') + ').'));
     side.append(H('Forces, funding and industry'));
+    try { const rows = ordnanceRows(G); if (rows.length) { side.append(H('Ordnance and national defence')); for (const [k, v] of rows) side.append(el('div', { style: { fontSize: '12.5px', display: 'flex', justifyContent: 'space-between', gap: '8px' } }, el('span', null, k), el('b', null, String(v)))); } } catch (e) { }
     for (const k of [T.a, T.b]) {
       const F = forcesOf(G, k), i = k === T.a ? 0 : 1, S = T.side[i];
       const box = el('div', { style: { borderLeft: '4px solid ' + COL[i], padding: '2px 8px', margin: '6px 0', fontSize: '12.5px' } });

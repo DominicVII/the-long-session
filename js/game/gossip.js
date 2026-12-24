@@ -155,6 +155,8 @@ function spread(G, steps) {
     const b = scored[0].b;
     it.k[keyOf(b)] = [keyOf(a), now, (it.k[keyOf(a)]?.[2] || 0) + 1];
     it.h = Math.min(3, it.h + 0.05); moved++;
+    // b hears a's telling, coloured by a's own side, and weighs it: it can move b's mind and the tie between them
+    try { G.minds?.peerHear?.(b, a, `${it.t}${/[.!?…”]$/.test(it.t) ? '' : '.'}${partyColour(G, a, it)}`, { surface: 'gossip', subj: it.k0 }); } catch (e) { console.warn('peer gossip', e); }
   }
   return moved;
 }
@@ -280,6 +282,8 @@ function ambient(G) {
     cv.nextR = rt + (2600 + Math.random() * 2600) * (ph.gap / 3.4);
     try { speaker.speak?.(Math.min(4, 0.8 + L.text.length * 0.04)); } catch (e) { }
     stats.lines++; stats.pairsSeen.add(key); stats.byPhase[ph.k] = (stats.byPhase[ph.k] || 0) + 1;
+    // the others standing with them hear the line, and it carries weight (minds.peerHear)
+    if (G.minds?.peerHear) for (const m of talkers) { if (m === speaker) continue; try { G.minds.peerHear(m, speaker, L.text, { surface: 'gossip', subj: L.it?.k0 }); } catch (e) { console.warn('peer gossip', e); } }
     cv.log = (cv.log || []).concat([{ who: nm(speaker), to: nm(cv.last && cv.last !== speaker ? cv.last : listener), text: L.text, gossip: L.it ? L.it.k0 : null, item: L.it?.t || null, phase: ph.k, day, minute: Math.round(G.clock.minute % 1440) }]).slice(-6);
     if (cv.turn > 7) { cv.turn = 0; cv.said.clear(); }
   }

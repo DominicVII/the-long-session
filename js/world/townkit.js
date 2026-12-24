@@ -128,7 +128,7 @@ export function buildTown(B, M, o) {
     if (cv.kind === 'stadium') {
       const [ci, ri] = String(k).split(',').map(Number);
       if (xs[ci] != null && xs[ci + 1] != null && zs[ri] != null && zs[ri + 1] != null) {
-        stadExcl.push([xs[ci] + rd + wk - 17, xs[ci + 1] - rd - wk + 17, zs[ri] + rd + wk - 17, zs[ri + 1] - rd - wk + 17]);
+        stadExcl.push([xs[ci] + rd + wk, xs[ci + 1] - rd - wk, zs[ri] + rd + wk, zs[ri + 1] - rd - wk]);   // the Ground's own footprint: the streets round it stay
       }
     }
   }
@@ -301,7 +301,7 @@ export function buildTown(B, M, o) {
     }
     if (cv.kind === 'stadium') {   // Grand Stadium footprint reserved cleanly for buildStadium() — zero old brick ring or stub tiers
       const cxx = (x0 + x1) / 2, czz = (z0 + z1) / 2;
-      const gx = x1 + 14 + 3.5;
+      const gx = x1 + 3.5;
       const s2 = { kind: 'stadium', key: cv.key, label: cv.label, sub: cv.sub, x: gx, y: 1.1, z: czz, r: 3.4, town: o.name }; out.spots.push(s2); out.pois[cv.key] = { x: gx, y: 0.15, z: czz, label: cv.label };
       out.stadium = { x0, x1, z0, z1, cx: cxx, cz: czz, gate: { x: gx, z: czz }, stand: { x: x0 - 10, y: 4.8, z: czz } };
       return;
@@ -370,6 +370,7 @@ export function buildTown(B, M, o) {
       fc.slab(cx - 8.4, cx + 8.4, 0.15, 0.6, 0, 4.4, 'ashlar', { collide: true, cast: false }); fc.slab(cx - 8.4, cx + 8.4, h - 1.2, h - 0.4, 0, 4.0, 'ashlar');
       const [dx, dz] = fc.at(cx, -9); B.instance('tk:drum', () => new THREE.CylinderGeometry(5.4, 5.4, 5, 24).translate(0, 2.5, 0), 'ashlar', dx, h, dz, 0, 1, 1, 1, true); B.instance('tk:dome', () => new THREE.SphereGeometry(5.6, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), 'roofCopper', dx, h + 5, dz, 0, 1, 1, 1, true);
     }
+    if (cv.kind === 'hospital') { const red = mc.paint(0xb3201c, 0.6); fc.slab(cx - 0.28, cx + 0.28, 5.7, 7.5, 0, 0.12, red, { collide: false, cast: false }); fc.slab(cx - 0.9, cx + 0.9, 6.32, 6.88, 0, 0.13, red, { collide: false, cast: false }); }
     if (cv.kind === 'church') { const [tx, tz] = fc.at(x0 + 5, -4); B.box(tx - 3, 0, tz - 3, tx + 3, h + 12, tz + 3, 'ashlar', { tag: 'building' }); B.instance('tk:spire', () => new THREE.ConeGeometry(3.6, 12, 4).rotateY(Math.PI / 4).translate(0, 6, 0), roofK, tx, h + 12, tz, 0, 1, 1, 1, true); }
     if (cv.kind === 'cinema') { fc.slab(cx - 6, cx + 6, 3.9, 4.5, 0, 3.2, 'iron', { collide: false, cast: true }); fc.slab(cx - 6, cx + 6, 4.5, 5.6, 3.0, 3.25, 'plaster', { collide: false, cast: false }); for (const a of [cx - 5.6, cx + 5.6]) fc.inst('tk:post', P.post, 'iron', a, 0.15, 3.0, 1, 3.8, 1); }
     if (cv.kind === 'station') { fc.slab(x0 + 1, x1 - 1, 4.6, 4.9, 0, 5.5, roofK, { collide: false, cast: true }); for (let a = x0 + 3; a < x1 - 2; a += 5) fc.inst('tk:post', P.post, 'iron', a, 0.15, 5.2, 1.4, 4.5, 1.4); }
@@ -384,7 +385,7 @@ export function buildTown(B, M, o) {
     if (i < 0) { if (names.length >= 127) return; names.push(street ? '\u2192' + nm.toUpperCase() : nm); i = names.length - 1; }
     B.instance('td:board', () => new THREE.BoxGeometry(1, 0.2, 0.03), street ? mc.paint(0x1d3550, 0.5) : darkK, x, y, z, axis === 'x' ? 0 : Math.PI / 2, w, w * 0.125 / 0.2 + 0.02, 1, false);
     signs.push({ i, free: true, x, y, z, axis, w }); };
-  try { dressTown({ B, M, R, mc, out, xs, zs, rd, wk, main: o.main, blds, doors, squares, streetName, addSign }); } catch (e) { console.warn('town detail', e); }
+  try { dressTown({ B, M, R, mc, out, xs, zs, rd, wk, stadFoot: stadExcl, main: o.main, blds, doors, squares, streetName, addSign }); } catch (e) { console.warn('town detail', e); }
   // ---- signs: one mesh for the whole town
   if (signs.length) {
     const A = signAtlas(names, o.style), parts = [];

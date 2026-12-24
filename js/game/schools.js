@@ -21,6 +21,7 @@ import { ONUM_CONTINENTS } from './atlasdata.js';
 import { rng, clamp, el, bus, sleep, dateOf, hashStr } from '../util.js';
 import { V3, headOf, faceTo, paintChalk, runLesson, stopLesson, lessonOn } from './lessonrun.js';
 import * as TM from './terms.js';
+import { commonSchoolLine } from './school_finance.js';
 
 const CO = { x: -4600, z: -3000 }, W = 11, D = 14, H = 4.3, DAIS = 0.18;
 const X0 = CO.x - W / 2, X1 = CO.x + W / 2, Z0 = CO.z - D / 2, Z1 = CO.z + D / 2;
@@ -475,7 +476,7 @@ export async function headScene(G) {
       const ch = [{ t: 'How is the school?', sub: 'The roll, the rooms, the teachers' }];
       if (!sch.roof && !sch.roofDue) ch.push({ t: `Pay for the roof yourself \u00b7 ${fmt(roofCost)}`, sub: 'Slates and a roofer this week; the bucket goes', dis: (s.cash || 0) < roofCost, k: 'roof' }, { t: 'Take the roof to the county school board', sub: 'The County Building; it may be weeks', k: 'county' });
       if (sch.books < 1) ch.push({ t: `A reader for every child \u00b7 ${fmt(bookCost)}`, sub: `${sch.roll} readers; no more sharing`, dis: (s.cash || 0) < bookCost, k: 'books' });
-      ch.push({ t: 'What do the children learn here?' }, { t: 'Thank you. Goodbye' });
+      ch.push({ t: 'What does the school cost to run?', sub: 'Fees, wages and the Republic\u2019s share', k: 'money' }, { t: 'What do the children learn here?' }, { t: 'Thank you. Goodbye' });
       const i = await G.ui.say({ name: t?.name || 'The teacher', role: `Teaches at the ${bare(visit.name)}`, line, choices: ch, npc: t });
       if (i == null || typeof i === 'object' || i >= ch.length - 1) break;
       const c = ch[i];
@@ -483,6 +484,7 @@ export async function headScene(G) {
       else if (c.k === 'roof') { s.cash = +((s.cash || 0) - roofCost).toFixed(1); sch.roof = 1; bus.emit('sfx', 'coin'); dress(G); C.log(`Paid ${fmt(roofCost)} from your own purse for the roof of the ${bare(visit.name)}.`, 'town'); C.nudge('approval', 0.2, 0, 100); line = `\u201cThat is\u2026 thank you. The children will tell their parents, and the parents will tell everyone.\u201d The roofer comes on Thursday; the bucket is taken away now.`; }
       else if (c.k === 'county') { sch.roofDue = s.day + 4 + Math.floor(rng('cty' + s.day)() * 6); sch.roofOk = rng('cty2' + s.day)() < 0.6; C.note(`Took the roof of the ${bare(visit.name)} to the county school board.`); line = `\u201cThe school board sits in the County Building. If you press them they may move. They have not moved for us.\u201d (The board will answer by day ${sch.roofDue}.)`; }
       else if (c.k === 'books') { s.cash = +((s.cash || 0) - bookCost).toFixed(1); sch.books = 1; bus.emit('sfx', 'coin'); dress(G); C.log(`Bought a reader for every child at the ${bare(visit.name)}, ${fmt(bookCost)}.`, 'town'); C.nudge('approval', 0.15, 0, 100); line = `\u201cA reader each. They will not believe it.\u201d The crate comes from the bookseller in the afternoon; you can see them on the desks.`; }
+      else if (c.k === 'money') line = commonSchoolLine(G, sch);
       else line = `\u201cReading and writing first thing, at nine. Sums at ten. The natural world at eleven. After dinner, the country: how it is governed, at one; and its geography at two. They go home at three.\u201d`;
     }
   } finally { G.ui.endTalk(); } });

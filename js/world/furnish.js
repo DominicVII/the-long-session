@@ -191,16 +191,29 @@ export function furnishCapitol(B, { Y, YB, ROYAL, chand, portrait }) {
   }
 
   // ---- the Situation Room: a row of clocks over the screens, one for each foreign capital and one for home, kept to the hour
-  if (YB != null) { const cities = [['HOLT', -2], ['LOWBRIDGE', -1], ['WINTERKIRK', 0], ['ESOPUS', 0], ['SEFET', 0], ['CULM', 1], ['VARA', 2]];
+  if (YB != null) { const cities = [['HOLT', -2], ['LOWBRIDGE', -1], ['WINTERKIRK', 0], ['NIEUW ORANJE', 0], ['SEFET', 0], ['CULM', 1], ['VARA', 2]];
     B.worldClocks = [];
     const hg = new THREE.BoxGeometry(0.018, 0.1, 0.008).translate(0, 0.045, 0.045), mg = new THREE.BoxGeometry(0.012, 0.15, 0.008).translate(0, 0.07, 0.05);
     const hm = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 });
     cities.forEach(([name, off], i) => { const x = -48.3 + i * 2.1, y = YB + 3.72, z = -26.31;
-      I('clockRim', 'brass', x, y, z, 0, 0.45, false); I('clockFace', name === 'ESOPUS' ? 'paper' : 'white', x, y, z, 0, 0.45, false);
+      I('clockRim', 'brass', x, y, z, 0, 0.45, false); I('clockFace', name === 'NIEUW ORANJE' ? 'paper' : 'white', x, y, z, 0, 0.45, false);
       const h = new THREE.Mesh(hg, hm), m = new THREE.Mesh(mg, hm); for (const k of [h, m]) { k.position.set(x, y, z); B.extra.push(k); }
-      B.worldClocks.push({ h, m, off });
-      const c = document.createElement('canvas'); c.width = 256; c.height = 48; const g = c.getContext('2d'); g.fillStyle = '#0b1218'; g.fillRect(0, 0, 256, 48); g.fillStyle = name === 'ESOPUS' ? '#ffd27a' : '#cfe6f2'; g.font = 'bold 30px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, 128, 26);
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.17), new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); lab.position.set(x, YB + 3.4, z + 0.01); lab.matrixAutoUpdate = false; lab.updateMatrix(); B.extra.push(lab); });
+      // the plaque under each clock: the capital's name and its live digital local time, day or night
+      const home = name === 'NIEUW ORANJE', ink = home ? '#ffd27a' : '#cfe6f2';
+      const c = document.createElement('canvas'); c.width = 512; c.height = 106; const g = c.getContext('2d'); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      const plaque = { last: '' , paint(mn) {
+        const tot = Math.round(mn + off * 60), lt = ((tot % 1440) + 1440) % 1440, hh = Math.floor(lt / 60), mm = lt % 60;
+        const key = hh * 60 + mm; if (plaque.last === key) return; plaque.last = key;
+        const day = hh >= 6 && hh < 20;
+        g.fillStyle = '#0b1218'; g.fillRect(0, 0, 512, 106); g.strokeStyle = home ? '#c9a24a' : '#34506a'; g.lineWidth = 4; g.strokeRect(2, 2, 508, 102);
+        g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = ink; g.font = 'bold ' + (name.length > 9 ? 34 : 40) + 'px monospace'; g.fillText(name, 256, 28);
+        g.fillStyle = day ? '#f4f7ea' : '#9fc4ff'; g.font = 'bold 50px monospace'; g.fillText(String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'), 236, 76);
+        if (day) { g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(372, 76, 14, 0, Math.PI * 2); g.fill(); }
+        else { g.fillStyle = '#dfe6f2'; g.beginPath(); g.arc(372, 76, 14, 0, Math.PI * 2); g.fill(); g.fillStyle = '#0b1218'; g.beginPath(); g.arc(378, 70, 12, 0, Math.PI * 2); g.fill(); }
+        t.needsUpdate = true; } };
+      plaque.paint(0);
+      B.worldClocks.push({ h, m, off, plaque });
+      const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.19), new THREE.MeshBasicMaterial({ map: t, toneMapped: false })); lab.position.set(x, YB + 3.395, z + 0.015); lab.matrixAutoUpdate = false; lab.updateMatrix(); B.extra.push(lab); });
   }
 }
 

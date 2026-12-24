@@ -583,7 +583,7 @@ function renderSportsChannel(G, chDef, screenEl) {
       },
     }[chDef.id];
     left.append(el('div', { style: { fontSize: '11px', letterSpacing: '.12em', color: chDef.accent, fontWeight: 700, marginBottom: '10px' } }, sportMeta.title));
-    for (const [a, b, st] of sportMeta.games) {
+    for (const [a, b, st] of G.attendance?.tvGames(chDef.id) || sportMeta.games) {
       left.append(el('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', marginBottom: '8px', borderRadius: '8px', background: 'rgba(255,255,255,.05)', borderLeft: '4px solid ' + chDef.accent } },
         el('div', { style: { fontWeight: 700, fontSize: '14px' } }, a + ' vs ' + b),
         el('div', { style: { fontSize: '12px', fontWeight: 700, color: '#e8c46a' } }, st)));

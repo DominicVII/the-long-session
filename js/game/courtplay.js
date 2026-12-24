@@ -440,7 +440,8 @@ export function courtBlock(G, b, redraw) {
   }
   b.append(el('div', { class: 'acts', style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' } },
     el('button', { class: 'btn small', onclick: () => courtDesk(G).then(refresh) }, 'The court desk'),
-    el('button', { class: 'btn small', style: GOLD, onclick: () => ownerPanel(G).then(refresh) }, '\u265b Owner\u2019s Override')));
+    el('button', { class: 'btn small', style: GOLD, onclick: () => ownerPanel(G).then(refresh) }, '\u265b Owner\u2019s Override'),
+    el('button', { class: 'btn small', style: GOLD, 'data-ownerdesk': true, onclick: () => G.franchiseEcon?.openOwnerDesk().then(refresh) }, 'Owner\u2019s Desk \u00b7 franchise books')));
   if (C.log.length) { b.append(hd('Played on court')); for (const r of C.log.slice(0, 6)) b.append(note(`Day ${r.d}: ${r.a} ${r.sc[0]}\u2013${r.sc[1]} ${r.b} \u00b7 ${r.pa} v ${r.pb}${r.kind === 'exhibition' ? ' \u00b7 exhibition' : ''}${r.forfeit ? ' \u00b7 forfeit' : ''}`)); }
 }
 
@@ -511,6 +512,7 @@ export function ownerPanel(G) {
     const draw = () => {
       body.innerHTML = ''; const C = court(G), you = youName(G);
       body.append(el('p', { class: 'note' }, 'As owner you may waive every entry fee, put yourself or anyone in the world on any side of the Pong League or the Academies, take players off or move them, and start a match on court at once.'));
+      body.append(el('button', { class: 'btn small', style: GOLD, 'data-ownerdesk': true, onclick: () => { close(); G.franchiseEcon?.openOwnerDesk('ledger', comp === 'league' && team != null ? 'pong:' + team : null); } }, 'Owner\u2019s Desk \u00b7 valuations, payroll, prices, arena'));
       const cs = sel([['league', 'The Pong League'], ['acad', 'The Academies (Pong Classic)']], comp); cs.onchange = () => { comp = cs.value; team = null; draw(); };
       body.append(hd(`Entry fees \u00b7 ${compName(comp)}`));
       const tog = el('button', { class: 'btn small' + (C.bypass ? ' primary' : ''), onclick: () => { setBypass(G, !C.bypass); last = C.bypass ? 'Every entry fee is waived.' : 'Entry fees are charged again.'; draw(); } }, C.bypass ? 'Entry fees: BYPASSED (click to charge fees again)' : 'Bypass all entry fees');

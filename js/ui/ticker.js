@@ -107,7 +107,7 @@ export function startTicker(G) {
   const step = (d) => { if (!spans.length) return; at = (at + d) % spans.length; run.style.transform = `translateX(${-spans[at].offsetLeft}px)`; };
   G.tickers.push((dt) => {
     if (!G.running) return;
-    box.style.display = G.talking || G.ui?.choices ? 'none' : '';
+    { const bd = G.talking || G.ui?.choices ? 'none' : ''; if (box._d !== bd) { box._d = bd; box.style.display = bd; } }   // JAP-72: write only on change
     t += dt; if (hover) return;
     if (performance.now() - painted > 45000) paint();
     if (t > 6.5) { t = 0; step(1); }

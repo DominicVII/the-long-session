@@ -10,6 +10,8 @@ import { startLives } from './game/topics.js';
 import { startAcademy } from './game/academy.js';
 import { startPlaces } from './game/places.js';
 import { startResearch } from './game/research.js';
+import { agiDay } from './game/agi.js';
+import { startAgiWorks } from './world/agiworks.js';
 import { startProceedings } from './game/proceedings.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Renderer } from './render/renderer.js';
@@ -250,7 +252,7 @@ async function boot() {
   const ui = G.ui = new UI(input);
   G.talkHead = new THREE.Vector3();
   const director = G.director = new Director(G);
-  import('./game/benefactors.js').then((m) => m.startBenefactors(G)).catch((e) => console.warn('benefactors', e)); import('./game/jobmerit.js').then((m) => m.startJobMerit(G)).catch((e) => console.warn('jobmerit', e)); import('./game/institutions.js').then((m) => m.startInstitutions(G)).catch((e) => console.warn('institutions', e)); import('./game/geopolitics.js').then((m) => m.startGeopolitics(G)).then(() => import('./game/wargames.js')).then((m) => m.startWarGames(G)).catch((e) => console.warn('geopolitics', e)); bus.on('newday', () => { import('./game/regime.js').then((m) => m.regimeTick(G)).catch((e) => console.warn(e)); });
+  import('./game/benefactors.js').then((m) => m.startBenefactors(G)).catch((e) => console.warn('benefactors', e)); import('./game/jobmerit.js').then((m) => m.startJobMerit(G)).catch((e) => console.warn('jobmerit', e)); import('./game/institutions.js').then((m) => m.startInstitutions(G)).catch((e) => console.warn('institutions', e)); import('./game/school_finance.js').then((m) => m.startSchoolFinance(G)).catch((e) => console.warn('schoolfinance', e)); import('./world/hospital.js').then((m) => m.startHospitals(G)).catch((e) => console.warn('hospitals', e)); import('./game/geopolitics.js').then((m) => m.startGeopolitics(G)).then(() => import('./game/wargames.js')).then((m) => m.startWarGames(G)).catch((e) => console.warn('geopolitics', e)); bus.on('newday', () => { import('./game/regime.js').then((m) => m.regimeTick(G)).catch((e) => console.warn(e)); });
   import('./game/statecraft.js').then((m) => m.startStatecraft(G)).catch((e) => console.warn(e)); import('./game/interests.js').then((m) => m.startInterests(G)).catch((e) => console.warn(e)); import('./ui/reader.js').then((m) => m.startReader(G)).catch((e) => console.warn(e)); import('./game/duties.js').then((m) => m.startDuties(G)).catch((e) => console.warn(e)); import('./ui/papers.js').then((m) => m.startPapers(G)).catch((e) => console.warn(e)); import('./ui/polls.js').then((m) => m.startPolls(G)).catch((e) => console.warn(e)); import('./game/newsdesk.js').then((m) => m.startNewsdesk(G)).catch((e) => console.warn(e)); import('./ui/ticker.js').then((m) => m.startTicker(G)).catch((e) => console.warn('ticker', e));   // the Wire along the bottom, the organizations, the seven o'clock broadcast
   import('./game/casework.js').then((m) => { m.startCasework(G); m.casesOf(G); }).catch((e) => console.warn(e)); import('./game/economy.js').then((e) => e.startEconomy(G)).then(() => import('./game/town.js')).then((t) => t.startTown(G)).then(() => import('./game/diplomacy.js')).then((d) => d.startDiplomacy(G)).then(() => import('./game/treaties.js')).then((t) => t.startTreaties(G)).then(() => import('./world/shopinterior.js')).then((m) => m.startBoards(G)).catch((e) => console.warn(e)).then(() => import('./game/whoever.js')).then((w) => w.startCallings(G)).then(() => import('./game/streetlife.js')).then((m) => m.startStreetLife(G)).then(() => import('./game/business.js')).then((m) => m.startBusiness(G)).then(() => import('./game/shoptrade.js')).then((m) => m.startShopTrade(G)).then(() => import('./game/branding.js')).then((m) => { G._brandMod = m; m.startBranding(G); }).then(() => import('./game/storefronts.js')).then((m) => m.startStorefronts(G)).catch((e) => console.warn(e)); import('./game/executive.js').then((m) => m.startExecutive(G)).catch((e) => console.warn(e)); import('./game/sitroom.js').then((m) => m.startSitroom(G)).catch((e) => console.warn(e));
   const sound = G.sound = new Sound(G);
@@ -316,7 +318,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223ht-1'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223ie-1'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -557,7 +559,12 @@ async function boot() {
     const camRoom = B.roomAt(camera.position.x, camera.position.y, camera.position.z);
     G.camIndoor = camRoom ? camRoom.indoor : false;
     const camIn = insideCapitol(camera.position.x, camera.position.y, camera.position.z);
-    const _st = G.city?.stadium; const _inArena = (_st && Math.hypot(camera.position.x - _st.cx, camera.position.z - _st.cz) < 92) || Math.hypot(camera.position.x - 636, camera.position.z - 30) < 92 || /stadium|arena|ground/i.test(camRoom?.key || room?.key || '');
+    // only the Kings Bend Ground is roofed over (canopy and skylight): seal its own footprint, not the streets round it.
+    // The Collegiate Stadium and the other League grounds are open to the sky.
+    const _st = G.city?.stadium; const _inArena = !!_st && camera.position.x > _st.x0 && camera.position.x < _st.x1 && camera.position.z > _st.z0 && camera.position.z < _st.z1 && camera.position.y < (G.stadium?.CAN0 ?? 17.8) + 0.5;
+    G._rainSealed = _inArena;
+    // the booth, organ and PA cues (stadiumlife.js) read G._inArena: inside the roofed Kings Bend bowl, or at a live field-sport match you are attending
+    G._inArena = _inArena || !!G._sportsFloor;
     if (camIn || _inArena) { G.camIndoor = true; if (_inArena) player.indoor = true; }
     const doorOpen = mainDoor && mainDoor.open > 0.02;
     const nearDoor = (camera.position.x - 34) ** 2 + camera.position.z ** 2 < 90 * 90;
@@ -594,7 +601,7 @@ async function boot() {
     townNight(sky.night ?? 0);
     smoke.update(dt, camera.position, sky, ((clock.minute % 1440) + 1440) % 1440);
     streetBits.update(dt, ((clock.minute % 1440) + 1440) % 1440, sky.night ?? 0);
-    if (B.worldClocks && !((G._wcN = (G._wcN | 0) + 1) & 7)) { const mn = ((clock.minute % 1440) + 1440) % 1440; for (const c of B.worldClocks) { const t = mn + c.off * 60; c.m.rotation.z = -(t % 60) / 60 * Math.PI * 2; c.h.rotation.z = -((t / 60) % 12) / 12 * Math.PI * 2; c.m.updateMatrix(); c.h.updateMatrix(); } }
+    if (B.worldClocks && !((G._wcN = (G._wcN | 0) + 1) & 7)) { const mn = ((clock.minute % 1440) + 1440) % 1440; for (const c of B.worldClocks) { const t = mn + c.off * 60; c.m.rotation.z = -(t % 60) / 60 * Math.PI * 2; c.h.rotation.z = -((t / 60) % 12) / 12 * Math.PI * 2; c.m.updateMatrix(); c.h.updateMatrix(); if (c.plaque) c.plaque.paint(clock.minute); } }
     spray.update(dt, camera.position);
     actorsNear.length = 0; actorsNear.push(player.body.pos); cast.doorActors(actorsNear, camera.position);
     updateDoors(B.doors, dt, actorsNear);
@@ -734,7 +741,7 @@ async function boot() {
     try { return LT?.offline(n, text) || 'I hear you.'; } catch (e) { return 'I hear you. Let us finish this first.'; }
   };
   import('./game/chatter.js').then((m) => m.startChatter(G)).catch((e) => console.warn(e));
-  import('./game/worldsports.js').then((m) => m.startWorldSports(G)).catch((e) => console.warn('worldsports', e)); import('./game/lore.js').then((m) => m.startLore(G)).catch((e) => console.warn('lore', e));   // world sport, the Olympics, the networks, and the living lore
+  import('./game/worldsports.js').then((m) => m.startWorldSports(G)).catch((e) => console.warn('worldsports', e)); import('./game/attendance.js').then((m) => m.initAttendance(G)).catch((e) => console.warn('attendance', e)); import('./game/lore.js').then((m) => m.startLore(G)).catch((e) => console.warn('lore', e));   // world sport, the Olympics, the networks, and the living lore
   import('./game/gossip.js').then((m) => m.startGossip(G)).catch((e) => console.warn('gossip', e));   // ambient NPC-to-NPC talk and organic gossip
   if (city.college) import('./game/college.js').then((m) => m.init(G, { ...city.college, clock: city.collegeClock || [], course: city.collegeCourse })).catch((e) => console.warn(e));
   cast.live = (n, why, fb) => { const LT = G.livetalk; if (!LT?.up || LT.busy) return Promise.resolve(fb); return LT.line(n, `${G.seed.you.name} (${G.address}) is walking past you. Say one short sentence to them, as you would in passing, in your own voice: about what is on your mind, the day, or them.`, fb, null, 8000, 45).then((r) => r.text); };
@@ -756,6 +763,9 @@ async function boot() {
   try { startAcademy(G); } catch (e) { console.warn('academy', e); }
   try { startPlaces(G); } catch (e) { console.warn('places', e); }
   try { startResearch(G); } catch (e) { console.warn('research', e); }
+  // the research into general minds: a day of it each morning, and what it builds standing in the world
+  bus.on('newday', (d) => { try { agiDay(G, d ?? G.career.s.day); } catch (e) { console.warn('research day', e); } });
+  try { startAgiWorks(G); } catch (e) { console.warn('research works', e); }
   try { startCabinetGaze(G); } catch (e) { console.warn('cabinet gaze', e); }
   try { startOrigins(G); } catch (e) { console.warn('origins', e); }
   try { startRegalia(G); } catch (e) { console.warn('regalia', e); }
@@ -830,19 +840,19 @@ async function boot() {
     if (o && G.running && !ui.busy && o.d > 4) {
       camera.getWorldDirection(camDir);
       const rel = wrapAngle(Math.atan2(o.x - camera.position.x, o.z - camera.position.z) - Math.atan2(camDir.x, camDir.z));
-      wpArrow.style.transform = `rotate(${(-rel).toFixed(3)}rad)`;
+      const wrot = `rotate(${(-rel).toFixed(3)}rad)`; if (wpArrow._t !== wrot) { wpArrow._t = wrot; wpArrow.style.transform = wrot; }   // JAP-72: write only on change
       const dd = o.d > 1000 ? (o.d / 1000).toFixed(1) + ' km' : Math.round(o.d) + ' m';
       const txt = `${o.label} · ${dd}`; if (wpText.textContent !== txt) wpText.textContent = txt;
-      wpEl.classList.remove('hide');
-    } else wpEl.classList.add('hide');
-    reticle.classList.toggle('hide', camRig.mode !== 'first' || ui.busy);
+      if (wpEl._h !== false) { wpEl._h = false; wpEl.classList.remove('hide'); }
+    } else if (wpEl._h !== true) { wpEl._h = true; wpEl.classList.add('hide'); }
+    { const rh = camRig.mode !== 'first' || ui.busy; if (reticle._h !== rh) { reticle._h = rh; reticle.classList.toggle('hide', rh); } }
     hudT -= dt; if (hudT > 0) return; hudT = 0.25;
     const s = G.career.s;
     const m = ((clock.minute % 1440) + 1440) % 1440;
-    hTime.textContent = fmtTime(m);
-    { const dd = dateOf(clock.day, seed.clock.year0 || 1812); hDate.textContent = `Day ${clock.day} · ${dd.holiday ? dd.holiday.name + ', ' + dd.dom + ' ' + dd.month : dd.short} · ${dd.season} · ${G.congressName()}`; hDate.title = `Day ${clock.day} of your time in office, ${dd.text}`; if (G.festive) G.festive.set(dd.holiday); }
-    hWx.textContent = `${sky.label} · ${seed.wx?.t ?? 75}°`;
-    hSpd.textContent = clock.speed > 1 ? `×${clock.speed}` : '';
+    { const ht = fmtTime(m); if (hTime._t !== ht) { hTime._t = ht; hTime.textContent = ht; } }
+    { const dd = dateOf(clock.day, seed.clock.year0 || 1812); const hdt = `Day ${clock.day} · ${dd.holiday ? dd.holiday.name + ', ' + dd.dom + ' ' + dd.month : dd.short} · ${dd.season} · ${G.congressName()}`; if (hDate._t !== hdt) { hDate._t = hdt; hDate.textContent = hdt; } const htt = `Day ${clock.day} of your time in office, ${dd.text}`; if (hDate._tt !== htt) { hDate._tt = htt; hDate.title = htt; } if (G.festive) G.festive.set(dd.holiday); }
+    { const hw = `${sky.label} · ${seed.wx?.t ?? 75}°`; if (hWx._t !== hw) { hWx._t = hw; hWx.textContent = hw; } }
+    { const hs = clock.speed > 1 ? `×${clock.speed}` : ''; if (hSpd._t !== hs) { hSpd._t = hs; hSpd.textContent = hs; } }
     // what you are doing now, and where your bill stands: always in view
     { let now = '';
       const W = G.proceedings?.watching, rn = G.room?.name;

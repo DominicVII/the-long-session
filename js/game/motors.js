@@ -338,7 +338,7 @@ export async function taxiDestinations(G) {
   const add = (name, x, z, kind) => { if (!Number.isFinite(x) || !Number.isFinite(z)) return; const i = list.findIndex((d) => d.name.toLowerCase() === name.toLowerCase()); if (i >= 0) list.splice(i, 1); list.unshift({ name, x, z, kind }); };
   add('River Road Gas & Service Station', (STATION.x0 + STATION.x1) / 2, 13.5, 'motor');
   add('The Esopus Motor Showroom', SHOWROOM.door.x, 15.5, 'motor');
-  const sh = G.city?.stadium; if (sh) add('Kings Bend Ground (the Stadium)', sh.door?.x ?? sh.x ?? 1242, (sh.door?.z ?? sh.z ?? 0), 'stadium');
+  const sh = G.city?.stadium; if (sh) add('Kings Bend Ground (the Stadium)', sh.gate.x, sh.gate.z, 'stadium');
   add('The Capitol (the East Plaza)', 92, 0, 'landmark');
   add('Esopus Main Street', 980, -12, 'district');
   const cg = G.city?.college?.gate; if (cg) add('The Military College', cg.x, cg.z + 4, 'landmark');

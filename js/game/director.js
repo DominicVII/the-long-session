@@ -146,6 +146,10 @@ export class Director {
     if (sp.kind === 'civicx') return 'Go back out to the street';
     if (sp.kind === 'civicdesk') return sp.civic === 'labour' ? 'Step up to the jobs window' : sp.civic === 'statehouse' ? "The governor's office: speak with the secretary" : 'Step up to the counter';
     if (sp.kind === 'civicboard') return sp.civic === 'labour' ? 'Read the jobs board' : 'Read the notice board';
+    if (sp.kind === 'hospital') return `Go in: ${sp.label}`;
+    if (sp.kind === 'hospx') return 'Go back out to the street';
+    if (sp.kind === 'hospdesk') return 'Reception: see a doctor';
+    if (sp.kind === 'hospledger') return 'Read the hospital and medical school ledger';
     if (sp.kind === 'station') return `${sp.label}: the timetable`;
     if (sp.kind === 'stadium') return `${sp.label}: what is on`;
     if (sp.kind === 'cinema') return `Go into ${sp.label}`;
@@ -223,6 +227,10 @@ export class Director {
       case 'civicx': return import('../world/civicinterior.js').then((m) => m.exitCivic(G));
       case 'civicdesk': return import('../world/civicinterior.js').then((m) => m.counterScene(G));
       case 'civicboard': return import('../world/civicinterior.js').then((m) => m.boardScene(G));
+      case 'hospital': return import('../world/hospital.js').then((m) => m.enterHospital(G, sp));
+      case 'hospx': return import('../world/hospital.js').then((m) => m.exitHospital(G));
+      case 'hospdesk': return import('../world/hospital.js').then((m) => m.deskScene(G));
+      case 'hospledger': return import('../world/hospital.js').then((m) => m.ledgerScene(G));
       case 'station': return import('./cities.js').then((m) => m.stationScene(G, sp));
       case 'stadium': return import('./rallies.js').then((m) => m.stadiumScene(G, sp));
       case 'hostground': return import('./broadcast.js').then((m) => m.hostGroundScene(G, sp));
@@ -241,6 +249,7 @@ export class Director {
       case 'house': return SC.houseScene(G, sp);
       case 'rite': return SC.riteScene(G);
       case 'relic': return SC.relicScene(G, sp);
+      case 'agiwork': return import('../world/agiworks.js').then((m) => m.readWork(G, sp.id));
       case 'presser': return SC.presserScene(G);
       case 'ceremony': return import('./ceremonies.js').then((m) => m.startCeremonies && G.ceremonies?.scene(sp));
       case 'homegood': return HH.useGood(G, sp);

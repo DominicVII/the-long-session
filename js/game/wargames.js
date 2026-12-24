@@ -84,7 +84,9 @@ export function forcesOf(G, k) {
   const wars = g.war.filter((w) => w.a === k || w.b === k).length;
   const training = clamp(35 + D.doctrine * 0.45 + Math.min(15, spend / 10) - wars * 4, 5, 100);
   const reserve = Math.max(1, Math.round(n.inf * (0.25 + tre * 0.2)));
-  const readiness = clamp(training * 0.45 + D.doctrine * 0.3 + clamp(ind * 50, 10, 90) * 0.15 + tre * 10 - wars * 5, 5, 100);
+  let readiness = clamp(training * 0.45 + D.doctrine * 0.3 + clamp(ind * 50, 10, 90) * 0.15 + tre * 10 - wars * 5, 5, 100);
+  // our readiness also rests on the magazines: short of ordnance, the army cannot keep its readiness up
+  if (k === 'us') { const O = G.career.s.eco?.ord; if (O && O.target > 0) readiness = clamp(readiness * clamp(0.75 + 0.25 * O.stock / O.target, 0.7, 1.05), 5, 100); }
   const strength = TYPES.reduce((a, t) => a + n[t] * COST[t], 0);
   return { k, spend: r1(spend), paid: r1(paid), industry: r2(ind), treasury: r2(tre), n, reserve, men, training: r1(training), doctrine: D.doctrine, school: D.school, readiness: r1(readiness), strength: r1(strength) };
 }

@@ -5,29 +5,31 @@
 // the spending within a margin of what the law appropriates and cannot touch a rate at all; nobody else may move any.
 import { clamp, rng } from '../util.js';
 
-export const RATES = new Set(['tax', 'tariff', 'excise']);
-const STEP = { tax: 0.01, tariff: 0.01, excise: 0.01, works: 50, relief: 25, army: 20, dole: 0.25, breadAid: 0.05 };
-const BAND = { works: 100, relief: 50, army: 40, dole: 0.25, breadAid: 0.1 };   // a president's margin either side of the law
-export const WORD = { tax: 'the rate of the income tax', tariff: 'the general rate of duty at the ports of entry', excise: 'the excise on spirits, sugar and tobacco', works: 'the daily appropriation for public works', relief: 'the daily appropriation for relief to families', army: 'the daily appropriation for the army', dole: 'out-of-work pay, a day for each thousand idle', breadAid: 'the share of the price of the standard loaf borne by the Treasury' };
+export const RATES = new Set(['tax', 'tariff', 'excise', 'sevTax']);
+const STEP = { tax: 0.01, tariff: 0.01, excise: 0.01, works: 50, relief: 25, army: 20, dole: 0.25, breadAid: 0.05, schools: 5, health: 5, sevTax: 0.01, forestRule: 1 };
+const BAND = { works: 100, relief: 50, army: 40, dole: 0.25, breadAid: 0.1, schools: 10, health: 10 };   // a president's margin either side of the law
+export const WORD = { tax: 'the rate of the income tax', tariff: 'the general rate of duty at the ports of entry', excise: 'the excise on spirits, sugar and tobacco', sevTax: 'the severance tax on timber', forestRule: 'the rule that no forest be cut faster than it grows', works: 'the daily appropriation for public works', relief: 'the daily appropriation for relief to families', army: 'the daily appropriation for the army', dole: 'out-of-work pay, a day for each thousand idle', breadAid: 'the share of the price of the standard loaf borne by the Treasury', health: 'the daily appropriation for hospitals and public health', schools: 'the daily appropriation for the schools and universities' };
 
 // what each kind of bill does to the levers: drawn once, when the bill is drafted
 const FOR = {
   works: (r) => ({ works: 100 + 50 * Math.floor(r() * 4) }),
   levee: (r) => ({ works: 50 + 50 * Math.floor(r() * 3) }),
   tariff: (r) => ({ tariff: 0.02 + 0.01 * Math.floor(r() * 4) }),
+  timber: (r) => ({ sevTax: 0.02 + 0.01 * Math.floor(r() * 3), forestRule: 1 }),
   treaty: (r) => ({ tariff: -(0.01 + 0.01 * Math.floor(r() * 2)) }),
   incomeTax: (r) => ({ tax: 0.02 + 0.01 * Math.floor(r() * 3) }),
   army: (r) => ({ army: 20 + 20 * Math.floor(r() * 3) }),
   breadPrice: (r) => ({ breadAid: 0.1 + 0.05 * Math.floor(r() * 3) }),
   pensions: (r) => ({ relief: 25 + 25 * Math.floor(r() * 2) }),
-  health: () => ({ relief: 10 }),
+  health: () => ({ relief: 10, health: 5 }),
+  schools: (r) => ({ schools: 5 + 5 * Math.floor(r() * 3) }),
 };
 export function fiscFor(kind, r) { return FOR[kind] ? FOR[kind](r) : null; }
 // the gov keys an older lawbook entry already applies, which a schedule replaces
 export const SUPERSEDES = { breadAid: 'breadAid', relief: 'relief', army: 'army' };
 
 let LV = null; const levers = async () => (LV ||= (await import('./economy.js')).LEVERS);
-export const show = (k, v) => (RATES.has(k) || k === 'breadAid' ? Math.round(v * 100) + ' percent' : k === 'dole' ? '\u0192' + Number(v).toFixed(2) : '\u0192' + Math.round(v).toLocaleString('en-US'));
+export const show = (k, v) => (k === 'forestRule' ? (v >= 0.5 ? 'in force' : 'not in force') : RATES.has(k) || k === 'breadAid' ? Math.round(v * 100) + ' percent' : k === 'dole' ? '\u0192' + Number(v).toFixed(2) : '\u0192' + Math.round(v).toLocaleString('en-US'));
 
 // the levels the law sets: whatever stood when this was first read, then each act's schedule
 export function statOf(E) { if (!E.stat) { E.stat = {}; for (const k of Object.keys(STEP)) E.stat[k] = E[k] ?? 0; } return E.stat; }
@@ -38,6 +40,7 @@ export function powerOver(G, k) {
   const form = String(G.seed.nation?.form || ''), absolute = /absolute|autocra|empire|dictator/i.test(form), crown = absolute || /monarch|crown|king/i.test(form) || !!G.crown;
   // an absolute ruler governs the purse by decree; a crown with a Congress, or a president, does not set a rate alone
   if (absolute) return { can: true, lo: -Infinity, hi: Infinity, why: 'By decree.' };
+  if (k === 'forestRule') return { can: false, why: 'Only an act of Congress makes or repeals the forest rule.' };
   if (RATES.has(k)) return { can: false, why: `Rates are set by act of Congress, ${crown ? 'Crown or no Crown' : 'not by the President'}. Send Congress a bill.` };
   const E = s.eco, st = statOf(E)[k] ?? E[k] ?? 0, b = (BAND[k] ?? 0) * (crown ? 2 : 1);
   return { can: true, lo: st - b, hi: st + b, why: `${crown ? 'The Crown may' : 'You may'} move it within ${show(k, b)} of what the law appropriates (${show(k, st)}). Beyond that, Congress must vote it.` };
@@ -46,9 +49,9 @@ export function powerOver(G, k) {
 // the schedule as sections of the bill: "the rate … is amended by striking 12 percent and inserting 14 percent"
 export function sections(G, b) {
   const E = G.career?.s?.eco; if (!b.fisc || !E) return [];
-  return Object.entries(b.fisc).map(([k, d]) => {
+  return Object.entries(b.fisc).filter(([k, d]) => !(k === 'forestRule' && d > 0 && (b.fiscFrom?.[k] ?? E[k] ?? 0) >= 0.5)).map(([k, d]) => {   // a rule already in force is not re-enacted
     const from = b.fiscFrom?.[k] ?? E[k] ?? 0, to = from + d;
-    return { head: RATES.has(k) ? `Amendment of rates: ${k === 'tax' ? 'income tax' : k === 'tariff' ? 'duties' : 'excise'}` : 'Appropriations', t: `${WORD[k].charAt(0).toUpperCase() + WORD[k].slice(1)} is amended by striking \u201c${show(k, from)}\u201d and inserting \u201c${show(k, to)}\u201d, with effect from the first day after the date of enactment of this Act.` };
+    return { head: k === 'forestRule' ? 'Forest reserve' : RATES.has(k) ? `Amendment of rates: ${k === 'tax' ? 'income tax' : k === 'tariff' ? 'duties' : k === 'sevTax' ? 'timber' : 'excise'}` : 'Appropriations', t: `${WORD[k].charAt(0).toUpperCase() + WORD[k].slice(1)} is amended by striking \u201c${show(k, from)}\u201d and inserting \u201c${show(k, to)}\u201d, with effect from the first day after the date of enactment of this Act.` };
   });
 }
 

@@ -285,7 +285,7 @@ export function buildCollegeAnnex(B, out, K) {
 
   // ---------------- north gate and the Collegiate Stadium
   const T = STAD;
-  B.box(gx - 3.5, -0.3, T.z1 + 1, gx + 3.5, 0.03, K.z0 + 1, 'gravel', { tag: 'walk', cast: false });
+  B.box(gx - 3.5, -0.3, T.z1, gx + 3.5, 0.03, K.z0 + 1, 'gravel', { tag: 'walk', cast: false });
   for (const sx of [-1, 1]) { const x = gx + sx * 4.2; B.box(x - 0.6, 0, K.z0 - 0.7, x + 0.6, 4.6, K.z0 + 0.7, 'ashlar', { tag: 'wall' }); B.box(x - 0.8, 4.6, K.z0 - 0.9, x + 0.8, 5.0, K.z0 + 0.9, 'ashlar', ncn); }
   B.box(gx - 4.8, 4.9, K.z0 - 0.5, gx + 4.8, 5.6, K.z0 + 0.5, 'ashlar', ncn);
   plane(B, signTexture(['COLLEGIATE STADIUM'], { w: 1024, h: 120, bg: '#cfc4ab', fg: '#2a2116', size: 70 }), 8.4, 0.62, gx, 5.25, K.z0 - 0.52, Math.PI);
@@ -299,20 +299,21 @@ export function buildCollegeAnnex(B, out, K) {
   const ln = (x0, z0, x1, z1) => B.box(x0, 0.05, z0, x1, 0.058, z1, 'white', ncn);
   ln(cx - cw, cz - cl, cx + cw, cz - cl + 0.08); ln(cx - cw, cz + cl - 0.08, cx + cw, cz + cl); ln(cx - cw, cz - cl, cx - cw + 0.08, cz + cl); ln(cx + cw - 0.08, cz - cl, cx + cw, cz + cl);
   ln(cx - cw, cz - 0.04, cx + cw, cz + 0.04); ln(cx - 0.04, cz - cl, cx + 0.04, cz + cl);
-  for (const sz of [-1, 1]) B.box(cx - 0.06, 0.05, cz + sz * (cl + 0.6) - 0.06, cx + 0.06, 1.0, cz + sz * (cl + 0.6) + 0.06, 'iron', nc);
-  B.box(cx - 0.02, 0.9, cz - cl - 0.6, cx + 0.02, 1.0, cz + cl + 0.6, 'white', ncn);
+  // the net and its posts are their own meshes, so another sport can take them down (game/attendance.js)
+  const netPart = (w, h, d, color, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: 0.6 })); m.position.set(x, y, z); m.castShadow = true; m.userData.zone = 'out'; B.extra.push(m); return m; };
+  out.collegeNet = [netPart(0.12, 0.95, 0.12, 0x2a2d31, cx, 0.525, cz - cl - 0.6), netPart(0.12, 0.95, 0.12, 0x2a2d31, cx, 0.525, cz + cl + 0.6), netPart(0.04, 0.1, 2 * cl + 1.2, 0xf2f0e8, cx, 0.95, cz)];
   mat(M, 'co:orange', { color: 0xe8721c, roughness: 0.8 });
   const stand = (side) => { const base = side < 0 ? cx - cw - 4 : cx + cw + 4;
     for (let r = 0; r < 6; r++) { const a = base + side * r * 1.1, y = 0.5 + r * 0.55;
       B.box(side < 0 ? a - 1.1 : a, 0, cz - 18, side < 0 ? a : a + 1.1, y, cz + 18, 'concrete', { tag: 'stair' });
       B.box(side < 0 ? a - 1.0 : a + 0.15, y, cz - 17.5, side < 0 ? a - 0.15 : a + 1.0, y + 0.42, cz + 17.5, r % 2 ? 'co:orange' : 'fabricBlue', ncn); }
-    const back = base + side * 6.6; B.box(side < 0 ? back - 0.3 : back, 0, cz - 18.3, side < 0 ? back : back + 0.3, 5.2, cz + 18.3, 'brick', { tag: 'wall' });
+    const back = base + side * 6.6; B.box(side < 0 ? back - 0.3 : back, 0, cz - 18.3, side < 0 ? back : back + 0.3, 6.6, cz + 18.3, 'brick', { tag: 'wall' });   // to the roof: it carries the roof and the college board
     B.box(side < 0 ? back - 0.3 : base - 1.5, 6.6, cz - 18.3, side < 0 ? base + 1.5 : back + 0.3, 6.85, cz + 18.3, 'roofSlate', ncn);
-    for (const z of [cz - 17, cz, cz + 17]) B.box(side < 0 ? base + 1.2 : base - 1.4, 0, z - 0.1, side < 0 ? base + 1.4 : base - 1.2, 6.6, z + 0.1, 'iron', nc);
+    for (const z of [cz - 17.8, cz + 17.8]) B.box(side < 0 ? base + 1.2 : base - 1.4, 0, z - 0.1, side < 0 ? base + 1.4 : base - 1.2, 6.6, z + 0.1, 'iron', nc);
   };
   stand(-1); stand(1);
-  plane(B, signTexture(['MILITARY COLLEGE', 'GENERALS'], { w: 1024, h: 300, bg: '#9b2335', fg: '#f3e3b0', size: 96 }), 10, 2.9, cx - cw - 4 - 6.25, 4.2, cz, Math.PI / 2);
-  plane(B, signTexture(['NAVAL ACADEMY', 'ADMIRALS'], { w: 1024, h: 300, bg: '#1f3a6e', fg: '#f4f1e6', size: 96 }), 10, 2.9, cx + cw + 4 + 6.25, 4.2, cz, -Math.PI / 2);
+  plane(B, signTexture(['MILITARY COLLEGE', 'GENERALS'], { w: 1024, h: 300, bg: '#9b2335', fg: '#f3e3b0', size: 96 }), 10, 2.6, cx - cw - 4 - 6.58, 5.15, cz, Math.PI / 2);
+  plane(B, signTexture(['NAVAL ACADEMY', 'ADMIRALS'], { w: 1024, h: 300, bg: '#1f3a6e', fg: '#f4f1e6', size: 96 }), 10, 2.6, cx + cw + 4 + 6.58, 5.15, cz, -Math.PI / 2);
   const SB = canvasTex(1024, 560); out.collegeStadBoard = SB;
   B.box(cx - 5.2, 0, T.z0 + 1.2, cx + 5.2, 7.4, T.z0 + 1.6, 'iron', { tag: 'wall' });
   plane(B, SB.tex, 10, 5.5, cx, 4.3, T.z0 + 1.62, 0, { glow: true });
