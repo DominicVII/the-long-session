@@ -521,7 +521,7 @@ function hudButton(G) {
 
 // ------------------------------------------------------------------ the seats: the King's Seat, and a member's chair
 const SPOTS = {
-  committee: { king: [14.2, -15.2, Math.PI], member: [14.2, -11.9, Math.PI] },
+  committee: { king: [14.4, -15.2, Math.PI / 2], member: [14.2, -11.9, Math.PI / 2] },
   court: { king: [-35.5, -47.5, Math.PI / 2], member: [-35.5, -42.5, Math.PI / 2] },
   senate: { king: [-2.5, -35, Math.PI], member: [20.5, -35, Math.PI] },
   floor: { king: [-20.5, 29.5, 0], member: [24.5, 29.5, 0] },
