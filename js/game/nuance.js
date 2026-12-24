@@ -161,10 +161,13 @@ function classify(pre, post, c) {
   if (/^\s*hours?\b/.test(P)) return 'hours';
   if (/^\s*(?:,000\s+)?(?:thousand\s+)?acres?\b/.test(P)) return /\b(?:each|per|a holding|any family|every family|settlers?)\b/.test(C) && !/^\s*,000/.test(P) ? 'area' : /reserve|set aside|forest|watershed/.test(C) ? 'reserve' : /settle|settlement|homestead|opened to/.test(C) ? 'tract' : 'spend';
   const money = /^\s*(?:hundred\s+|thousand\s+)?(?:guilders?|cents?|coppers?)\b/.test(P);
+  if (/(?:more than|over)\s*$/.test(Q) && /^\s*counties\b/.test(P)) return 'cap';
   if (CMP.test(Q) && !NOCMP.test(Q)) return 'threshold';
   if (money) {
     if (/licen|fee\b|fine\b|duty|levy|tax|toll|stamp|bond|an acre|a mile|ton-mile|in rates|stall|renewed|sold at|fares?\b|ticket|on pain|penalt/.test(near)) return 'charge';
-    return /\b(?:wage|salary)\b/.test(C) || (/^\s*(?:thousand\s+)?guilders?\s+(?:a|an|per)\s+(?:day|week|month|year)\b/.test(P) && /\b(?:cadets|regiments|teachers|judges|men of|men taken|rangers|constables)\b/.test(C)) ? 'wage' : 'spend';
+    const paid = /\b(?:wage|salary)\b/.test(C) || (/^\s*(?:thousand\s+)?guilders?\s+(?:a|an|per)\s+(?:day|week|month|year)\b/.test(P) && /\b(?:cadets|regiments|teachers|judges|men of|men taken|rangers|constables)\b/.test(C));
+    // a public post's salary is argued as one: the bench and the schoolroom are not the harvest
+    return !paid ? 'spend' : /\b(?:judges?|teachers?|inspectors?|constables?|surgeons?|magistrates?|clerks?|officers?|rangers?)\b/.test(C) ? 'salary' : 'wage';
   }
   if (/^\s*feet\b/.test(P) && /rais|high|levee|bank/.test(C)) return 'height';
   if (/^\s*(?:miles?|yards?|feet|fathoms|inches)\b/.test(P)) return /within\s*$/.test(Q) ? 'zone' : 'length';
@@ -190,7 +193,7 @@ export function figuresOf(b) {
   });
   return out;
 }
-const WEIGHT = { term: 2, tract: 2.6, reserve: 2.4, wage: 3, minage: 2.2, spend: 3, area: 3, count: 2.5, charge: 2.5, rate: 2.5, age: 2, height: 2, zone: 1.8, hours: 2.2, pct: 1.6, years: 1.6, threshold: 1.6, length: 1.6, freq: 1.2, months: 1.2, days: 0.8 };
+const WEIGHT = { salary: 3, cap: 1.8, term: 2, tract: 2.6, reserve: 2.4, wage: 3, minage: 2.2, spend: 3, area: 3, count: 2.5, charge: 2.5, rate: 2.5, age: 2, height: 2, zone: 1.8, hours: 2.2, pct: 1.6, years: 1.6, threshold: 1.6, length: 1.6, freq: 1.2, months: 1.2, days: 0.8 };
 function chooseFig(F, r, avoid) {
   const pool = F.filter((f) => !avoid?.has(f.i + ':' + f.raw)); if (!pool.length) return null;
   let t = r() * pool.reduce((a, f) => a + (WEIGHT[f.cat] || 1), 0);
@@ -244,6 +247,9 @@ const WANT = {
   zone: { up: ['Make it {m}. At {n} the next flood takes the houses just outside the line.'], down: ['{n} takes half of somebody\u2019s town. {m} would do.'] },
   tract: { up: ['{n} will not settle the families already waiting for land. Make it {m}.'], down: ['{n} is more than the Republic can survey and keep in one act. Make it {m}, and do it properly.'] },
   reserve: { up: ['Make it {m}. At {n} the high ground above {p} is left open to the cutters.'], down: ['{n} locks up timber the mills in {state} need. Make it {m}.'] },
+  salary: { up: ['At {n} the posts go to whoever cannot get better work. {m}, and they go to the best.', 'Nobody good leaves a practice for {n}. Make it {m}.'],
+    down: ['{n} for a public post, when the counties pay their own people less? Make it {m}.', '{n} is more than the post needs to be filled well. {m} is plenty.'] },
+  cap: { up: ['At {n} a circuit there is a courthouse in every other town and a judge with nothing to do. Make it {m}.'], down: ['{n} is more than one judge can ride in a season; the far end of every circuit waits a year. Make it {m}.'] },
   term: { up: ['At {n} the payments break a family in the first bad harvest. Spread them over {m}.', '{n} asks a young family to pay for the land before the first child is grown. {m} is a term people can keep.'],
     down: ['Make it {m}, not {n}. The Republic should not wait a generation for its money.', 'Nobody in this room will see {n} paid off. {m}, and the money comes back while it can still be spent.'] },
   hours: { up: ['{n} is not a shift anybody can earn a living in. {m}.'], down: ['{n} is too long for anybody to work safely. {m}.'] },
@@ -268,6 +274,8 @@ const SAYS = {
   zone: { up: 'At {m} the line takes more houses than the department can pay for. {n} is where the last flood reached.', down: 'At {m}, the houses between the two lines flood with the next high water, and the Republic pays for them twice.' },
   tract: { up: 'At {m} the survey runs past ground anyone has walked, and the cost runs with it: {more}. {n} is what the department has surveyed.', down: 'At {m}, {fewer} families get land under this act, and the rest wait for the next one.' },
   reserve: { up: 'At {m} the reserve takes in land the mills are already cutting, and they will say so. {n} keeps the watershed and leaves them the lower slopes.', down: 'At {m} you keep the timber and lose the watershed. If it must be smaller, take it from the lower slopes, not the high ground.' },
+  salary: { up: 'At {m} the salaries cost {more}. The department would get better people for it, and the counties would ask why their own are paid less.', down: 'At {m} the department fills the posts more slowly, and with whoever will take them. {n} is what the same work is paid elsewhere.' },
+  cap: { up: 'At {m} the judge rides further and the outer counties wait longer for their day in court. {n} is what one judge can keep up with.', down: 'At {m} the Republic needs {morePay} circuits, and the judges and the courthouses to go with them. The judges can be found; the courthouses are another matter.' },
   term: { up: 'At {m} the payments are smaller and more families keep up with them. The Treasury waits longer for its money, and a little more of it never comes.', down: 'At {m} each payment is {morePay}. The families who can meet it are not, by and large, the families this act was written for.' },
   hours: { up: 'At {m}, the accidents come in the last hour, as they always have; {n} is from the inspectors\u2019 own records.', down: 'At {m} the pits need another shift, and the owners will say they cannot find the men. They can.' },
   pct: { up: '{m} is safer on paper and harder in practice. The department chose {n} as what can be kept.', down: 'At {m} it holds in a good year and fails in a bad one.' },
@@ -276,7 +284,7 @@ const fill = (t, o) => t.replace(/\{(\w+)\}/g, (_, k) => (o[k] != null ? o[k] : 
 // the stance a member brings to the number: those who want the bill bigger push one way, the careful the other
 function dirFor(f, n, r) {
   const party = n?.p?.party || 'IND', thrift = { FED: 0.72, OWN: 0.58, COM: 0.3, IND: 0.5 }[party] ?? 0.5;
-  if (['spend', 'wage', 'count', 'area', 'tract', 'length'].includes(f.cat)) return r() < thrift ? -1 : 1;
+  if (['spend', 'wage', 'salary', 'count', 'area', 'tract', 'length'].includes(f.cat)) return r() < thrift ? -1 : 1;
   if (['charge', 'rate', 'term'].includes(f.cat)) return r() < thrift ? -1 : 1;
   return r() < 0.5 ? -1 : 1;
 }
@@ -296,25 +304,26 @@ export function exchange(G, b, n, v, r, used, wN = 'the witness', A = 'Member') 
   if (!b || b.oversight) return null;
   const asks = asksOf(b, G?.career).filter((a) => !used?.has('ask:' + a.t)), F = figuresOf(b);
   const useAsk = asks.length && (!F.length || r() < 0.5);
-  const state = n?.p?.state || 'my state', W = cap(wN);
+  const state = n?.p?.state || 'my state', named = !!wN && !/^the witness$/i.test(wN), W = named ? wN : '', V = (t) => (named ? `${wN}, ${t}` : cap(t)), at = named ? `, ${wN}` : '';
+  const land1 = (arr) => { const f = arr.filter((x) => !used?.has('land:' + x)), t = pick(r, f.length ? f : arr); used?.add('land:' + t); return t; };
   if (useAsk) {
     const a = pick(r, asks); used?.add('ask:' + a.t);
-    const q = v === 'n' ? pick(r, [`I am against this bill as it stands, ${wN}. Write in ${a.t}, and I would look at it again. Would the department live with that?`, `${W}, what would it cost the department to accept ${a.t}? Because without it, ${state} is a no.`])
-      : v === 'y' ? pick(r, [`${W}, I am for this bill, and I want it to work in ${state}. Would the department take ${a.t}?`, `I will vote for it. I want to know whether ${a.t} would break it, ${wN}.`])
-      : pick(r, [`I could vote for this with ${a.t}, ${wN}. Without it, I do not know. What does it do to the bill?`, `Say the committee writes in ${a.t}. What breaks, ${wN}?`]);
-    const land = v === 'n' ? pick(r, ['Then offer it, Chair, and we will see who is serious. I yield back.', 'Closer. Not close enough. I yield back.'])
-      : v === 'y' ? pick(r, ['Then I will offer it in the markup, and vote for the bill either way. I yield back.', 'The department\u2019s middle is near enough to mine. I yield back.'])
-      : pick(r, ['Write that middle into the bill and I am a yes. Leave it out and I am still listening. I yield back.', 'That is the first straight answer I have had on it. My vote waits on the markup. I yield back.']);
+    const q = v === 'n' ? pick(r, [`I am against this bill as it stands${at}. Write in ${a.t}, and I would look at it again. Would the department live with that?`, V(`what would it cost the department to accept ${a.t}? Because without it, ${state} is a no.`)])
+      : v === 'y' ? pick(r, [V(`I am for this bill, and I want it to work in ${state}. Would the department take ${a.t}?`), `I will vote for it. I want to know whether ${a.t} would break it${at}.`])
+      : pick(r, [`I could vote for this with ${a.t}${at}. Without it, I do not know. What does it do to the bill?`, `Say the committee writes in ${a.t}. What breaks${at}?`]);
+    const land = v === 'n' ? land1(['Then offer it, Chair, and we will see who is serious. I yield back.', 'Closer. Not close enough. I yield back.', 'I have heard what the department can live with. I have not heard what my county can. I yield back.', 'Put that in writing and send it to my office. Until then, no. I yield back.'])
+      : v === 'y' ? land1(['Then I will offer it in the markup, and vote for the bill either way. I yield back.', 'The department\u2019s middle is near enough to mine. I yield back.', 'That is what I wanted on the record. I yield back.', 'Good. Then the markup has something to work with. I yield back.'])
+      : land1(['Write that middle into the bill and I am a yes. Leave it out and I am still listening. I yield back.', 'That is the first straight answer I have had on it. My vote waits on the markup. I yield back.', 'Then it comes down to the markup. I yield back.', 'I will take that home to my district and see what they make of it. I yield back.']);
     return { kind: 'ask', ask: a.t, lines: [['m', q], ['w', answerAsk(G, b, a, A)], ['m', land]] };
   }
   const f = chooseFig(F, r, used); if (!f) return null;
   used?.add(f.i + ':' + f.raw);
-  const dir = v === 'n' && ['spend', 'wage', 'count', 'area', 'tract', 'length'].includes(f.cat) ? -1 : dirFor(f, n, r), L = figLines(G, b, f, n, dir, r, A);
+  const dir = v === 'n' && ['spend', 'wage', 'salary', 'count', 'area', 'tract', 'length'].includes(f.cat) ? -1 : dirFor(f, n, r), L = figLines(G, b, f, n, dir, r, A);
   const again = used?.has('sec:' + f.i); used?.add('sec:' + f.i);
-  const q = again ? `${W}, back to ${sectionOf(f).toLowerCase()}, and the ${L.o.n} in it. ${L.want}` : `${W}, ${sectionOf(f).toLowerCase()}: ${f.clause}. ${L.want}`;
-  const land = v === 'n' ? `At ${L.o.m} I could vote for it. At ${L.o.n} I cannot. I yield back.`
-    : v === 'y' ? pick(r, [`I can live with ${L.o.n} if I have to. I would rather ${L.o.m}, and I will move it. I yield back.`, `Then I will move ${L.o.m} in the markup, and vote for the bill either way. I yield back.`])
-    : `Make it ${L.o.m} and I am a yes. Leave it at ${L.o.n} and I am still listening. I yield back.`;
+  const q = again ? V(`back to ${sectionOf(f).toLowerCase()}, and the ${L.o.n} in it. ${L.want}`) : V(`${sectionOf(f).toLowerCase()}: ${f.clause}. ${L.want}`);
+  const land = v === 'n' ? land1([`At ${L.o.m} I could vote for it. At ${L.o.n} I cannot. I yield back.`, `${cap(L.o.n)} is a no from me. ${cap(L.o.m)} is a conversation. I yield back.`])
+    : v === 'y' ? land1([`I can live with ${L.o.n} if I have to. I would rather ${L.o.m}, and I will move it. I yield back.`, `Then I will move ${L.o.m} in the markup, and vote for the bill either way. I yield back.`, `Either way I am a yes. But I will move ${L.o.m}. I yield back.`])
+    : land1([`Make it ${L.o.m} and I am a yes. Leave it at ${L.o.n} and I am still listening. I yield back.`, `${cap(L.o.m)}, and I am with you. I yield back.`]);
   return { kind: 'fig', fig: f, dir, m: L.m, o: L.o, lines: [['m', q], ['w', L.says], ['m', land]] };
 }
 // a second member takes the other end of the same figure: the committee hears both sides of the middle
@@ -334,7 +343,7 @@ export function floorLine(G, b, n, yes, r, A = 'Speaker') {
   const asks = asksOf(b, G?.career), F = figuresOf(b), state = n?.p?.state || 'my state';
   if (!yes) {
     const f = chooseFig(F, r);
-    if (f && (!asks.length || r() < 0.6)) { const L = figLines(G, b, f, n, ['spend', 'wage', 'count', 'area', 'tract', 'length'].includes(f.cat) ? -1 : dirFor(f, n, r), r, 'Member');
+    if (f && (!asks.length || r() < 0.6)) { const L = figLines(G, b, f, n, ['spend', 'wage', 'salary', 'count', 'area', 'tract', 'length'].includes(f.cat) ? -1 : dirFor(f, n, r), r, 'Member');
       return `${A}, I oppose the bill as written, and I will say exactly why. ${sectionOf(f)}: ${f.clause}. ${L.want} Change that, and I will vote for it.`; }
     if (asks.length) { const a = pick(r, asks); return `${A}, nobody here doubts what this bill is for. I cannot vote for it without ${a.t}. Offer it, and ${state} is with you.`; }
     return null;

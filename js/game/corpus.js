@@ -197,7 +197,8 @@ const nameOf = (e) => (e.code || e.hr) + ', the ' + e.title;
 const RELW = { amends: 3, expands: 2.2, builds: 2, carves: 1.6, repeals: 1.2 };
 
 function chooseRelation(R, r, kind) {
-  const laws = R.entries.filter((e) => isLaw(e) && !e.superseded), lost = R.entries.filter((e) => e.status === 'defeated' && !e.superseded);
+  // an ordinary act does not amend, fund or carve an exemption from the Charter: amendments to it are left out of the pool
+  const laws = R.entries.filter((e) => isLaw(e) && !e.superseded && e.kind !== 'amendment' && e.domain !== 'constitution'), lost = R.entries.filter((e) => e.status === 'defeated' && !e.superseded);
   if (!laws.length && !lost.length) return { rel: 'new' };
   const opts = [];
   if (laws.length) for (const k of Object.keys(RELW)) opts.push([k, RELW[k]]);
@@ -303,9 +304,10 @@ export function enliven(C, b, r, opt = {}) {
 // again as a living bill when its turn comes, unless it is one of your own or a declaration of war
 export function enlivenWaiting(C, b, r) {
   if (!b || b.living || b.mine || b.war || b.oversight) return b;
-  // a bill on the floor or beyond keeps the text it was heard on; one still in committee may be written again as a living
-  // bill, unless it has been amended there: the amendments were made to its text, and that text is kept with them
-  if (b === C.s.bill && b.stage && (b.stage !== 'committee' || b.amended?.length || b.orig)) return b;
+  // an amended bill keeps its text, wherever it is: the amendments were made to that text, and it is kept with them
+  if (b.amended?.length || b.orig) return b;
+  // a bill on the floor or beyond keeps the text it was heard on; one still in committee may be written again as a living bill
+  if (b === C.s.bill && b.stage && b.stage !== 'committee') return b;
   const R = registry(C); const e = findEntry(R, b);
   // every waiting bill from before the corpus is written again as a living bill
   const id = b.id;

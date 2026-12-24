@@ -106,7 +106,7 @@ function committeeBeats(G, people, k) {
     B.push(['chair', `The committee will also hear ${iw.map((x) => { const w = people[x][0]._iw; return `${w.name}, ${w.role}, for ${IN.nameOf(w.org)}`; }).join('; and ')}.`]);
     for (const x of iw) B.push([x, IN.statement(G, people[x][0]._iw, b)]);
   }
-  const usedN = new Set();
+  const usedN = new Set(), wA = W ? `${W.look?.[6] ? 'Ms.' : 'Mr.'} ${lastName(wN)}` : 'the witness';   // how a member addresses the witness
   for (let i = 0; i < Math.min(3, mem.length || 2); i++) {
     const m = mem[i], v = m ? st(m) : null, hostile = v === 'n' || (v == null && r() < 0.5), key = `m${i}`;
     if (i === 1 && iw.length) {   // the second member takes the interest on the other side of the question
@@ -117,7 +117,7 @@ function committeeBeats(G, people, k) {
     B.push(['chair', `The Chair recognizes ${where(m)} for five minutes.`]);
     // the in-between: members who want the bill, and members who could be brought round, argue the figure, the place and
     // the terms; the witness says what each change would do
-    const ex = b.oversight ? null : NU.exchange(G, b, m, v || (hostile ? 'n' : 'u'), r, usedN, wN);
+    const ex = b.oversight ? null : NU.exchange(G, b, m, v || (hostile ? 'n' : 'u'), r, usedN, wA);
     if (ex && (!hostile || r() < 0.7)) {
       for (const [w, t] of ex.lines) B.push([w === 'm' ? key : 'witness', t]);
       const j = mem.findIndex((x, jj) => jj !== i && x && x !== m);
