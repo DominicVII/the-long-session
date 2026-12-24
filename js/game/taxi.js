@@ -81,6 +81,8 @@ export function destinations(G) {
   const out = [], seen = new Set();
   const add = (name, x, z, kind) => { const k = String(name || '').toLowerCase(); if (!name || seen.has(k) || !Number.isFinite(x) || !Number.isFinite(z)) return; seen.add(k); out.push({ name, x, z, kind }); };
   const home = G.city?.homeBed; if (home) add('Your residence', home.x, home.z, 'residence');
+  const st = G.city?.stadium?.gate; if (st) add('Pong Stadium (Kings Bend Ground)', st.x, st.z, 'landmark');
+  add('Military Academy (Military College)', 615, -51.5, 'landmark');
   for (const sp of G.B?.spots || []) {
     if (!sp.label || /^(Knock|Sit |Take the lift|Turn |Use )/.test(sp.label)) continue;
     if (['bed', 'wardrobe', 'pantry', 'tv', 'desk'].includes(sp.kind)) continue;
