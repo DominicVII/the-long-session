@@ -15,6 +15,9 @@ import { billFold } from './billtext.js';
 import * as AMD from './amend.js';
 import * as PS from './psyche.js';
 
+// a bill's cost in guilders; a bill that raises money says so
+const costText = (c) => (c == null || c === '' ? null : typeof c === 'number' ? (c < 0 ? `\u0192${Math.round(-c).toLocaleString('en-US')} a year raised` : `\u0192${Math.round(c).toLocaleString('en-US')}`) : String(c));
+
 const Y = 3;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -664,7 +667,7 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
     const cnt = today && !s.whip.result ? C.house.count() : null;
     return item(`${b.domain || 'A bill'}${b.sponsor ? ' · ' + b.sponsor : ''}${b.state ? ' of ' + b.state : ''}${b.town ? ' (' + b.town + ')' : ''}`, b.title,
       b.why || null, b.clauses?.length ? el('ol', { style: { margin: '6px 0', paddingLeft: '20px' } }, ...b.clauses.map((c) => el('li', null, c))) : null, billFold(G, b, { dark: true }),
-      `${b.stakes ? 'Stakes: ' + b.stakes + '. ' : ''}${b.cost != null ? 'Cost: ' + b.cost + '. ' : ''}${today ? 'Called at ' + fmtTime(b.voteHour * 60) + '.' : ''}`,
+      `${b.stakes ? 'Stakes: ' + b.stakes + '. ' : ''}${costText(b.cost) ? 'Cost: ' + costText(b.cost) + '. ' : ''}${today ? 'Called at ' + fmtTime(b.voteHour * 60) + '.' : ''}`,
       cnt ? `The count now: ${cnt.aye} aye, ${cnt.no} no, ${cnt.und} undecided. ${cnt.aye > cnt.no + cnt.und ? 'It carries as it stands.' : 'It turns on the undecided: speak to them before the roll.'}` : today && s.whip.result ? `It ${s.whip.result.passed ? 'passed' : 'failed'}, ${s.whip.result.aye} to ${s.whip.result.no}.` : null);
   };
   if (!Number.isFinite(s.influence)) s.influence = Math.round(seed.you.influence ?? 40);
@@ -759,6 +762,7 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
       campaignBlock(G, b, () => redrawPc());
       { const pb = el('div'); b.append(pb); import('../ui/polls.js').then((m) => m.pollsView(G, pb)).catch(() => {}); }
       b.append(head(`${seed.you.name} · ${G.title} of ${seed.nation.name}`), item(null, null, `Day ${s.day}${seed.clock.congress ? ' of the ' + seed.clock.congress + 'th Congress' : ''}${seed.clock.term ? ' · term ' + seed.clock.term : ''}. ${(seed.lawCount || 0) + s.statute.filter((x) => x.fate === 'signed').length} laws carry your signature.`));
+      { const ab = el('div'); b.append(ab); import('./alma.js').then((m) => m.almaView(G, ab, () => redrawPc(), { head })).catch((e) => console.warn('alma', e)); }
       if ((seed.career || []).length) { b.append(head('The ladder')); for (const c of seed.career) b.append(item(`Term ${c.term}`, c.post, c.note)); }
       if ((seed.races || []).length) { b.append(head('Your races')); for (const r of seed.races.slice().reverse()) b.append(item(`Day ${r.d} · Congress ${r.congress}`, `${r.seeking === 'pres' ? 'For the chair itself' : 'The midterm'}: ${r.won ? 'won' : 'lost'} by ${r.margin}`, `Polled at ${r.poll} in ${r.paper || 'the papers'}; approval ${r.approval}; swing ${r.swing > 0 ? '+' : ''}${r.swing}.`)); }
       if ((seed.raceBook || []).length) { b.append(head('The race book')); for (const r of seed.raceBook.slice().reverse()) b.append(item(`Congress ${r.c} · day ${r.d}`, null, `${{ pres: 'The chair', house: 'House', gov: 'Governor', senate: 'Senate' }[r.k] || r.k}${r.st ? ' · ' + r.st : ''}: ${r.w} (${seed.parties?.[r.p]?.name || r.p}) by ${r.m}.`)); }

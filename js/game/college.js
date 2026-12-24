@@ -25,6 +25,7 @@ import { COLLEGE as K } from '../world/college.js';
 import { rng, clamp, el, bus, sleep, dateOf, hashStr } from '../util.js';
 import { V3, headOf, faceTo, paintChalk, runLesson, stopLesson, lessonOn } from './lessonrun.js';
 import * as TM from './terms.js';
+import * as AL from './alma.js';
 import { UNIFORMS, uniformLook as acadLook, navalOf, classicTeams, seriesLine, rivalryBeat, endowMidshipman, BURSARY } from './academies.js';
 import { REALMS } from './state.js';
 
@@ -422,7 +423,9 @@ async function sentryScene(G, n) {
 }
 async function commandantScene(G, n) {
   const C = G.career, s = C.s, c = collegeOf(G), you = callYou(G), hrs = hoursNow(G);
-  let line = `${n.call} returns your greeting. \u201c${capFirst(you)}, you are welcome at the College. You find us at drill. What can I show you?\u201d`, after = null;
+  // the College knows its own, and the Classic's other side
+  const ours = AL.mine(G)?.k;
+  let line = `${n.call} returns your greeting. \u201c${capFirst(you)}, ${ours === 'college' ? 'welcome back to the College. One of ours: the cadets will want to see you' : ours === 'naval' ? 'you are welcome at the College, Academy hand or not. The cadets will mind their manners' : 'you are welcome at the College'}. You find us at drill. What can I show you?\u201d`, after = null;
   await faceTo(G, n, async (mouth) => { try {
     for (let g = 0; g < 9; g++) {
       mouth(line);

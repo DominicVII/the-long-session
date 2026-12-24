@@ -4,6 +4,7 @@
 // choose where to spend the evening by who they want to see. And they carry secrets, which travel the way secrets
 // do: to a friend, who has a friend.
 import { rng, bus, clamp } from '../util.js';
+import { shared as sameSchool } from './alma.js';
 
 const idOf = (n) => String(n.id ?? n.name);
 const key = (a, b) => { const x = idOf(a), y = idOf(b); return x < y ? x + '|' + y : y + '|' + x; };
@@ -14,7 +15,7 @@ export function tieOf(G, a, b) {
   const T = (G.career.s.ties ||= {}), k = key(a, b);
   if (!T[k]) {
     const r = rng('tie:' + k), pa = a.p || {}, pb = b.p || {};
-    const w = (a.job?.hmI != null && a.job.hmI === b.job?.hmI ? 22 : 0) + (a.job?.place && a.job.place === b.job?.place ? 14 : 0) + (pa.party && pa.party === pb.party ? 6 : 0) + (pa.state && pa.state === pb.state ? 5 : 0) + Math.round((r() - 0.5) * 30);
+    const w = (a.job?.hmI != null && a.job.hmI === b.job?.hmI ? 22 : 0) + (a.job?.place && a.job.place === b.job?.place ? 14 : 0) + (pa.party && pa.party === pb.party ? 6 : 0) + (pa.state && pa.state === pb.state ? 5 : 0) + (sameSchool(G, a, b) ? 5 : 0) + Math.round((r() - 0.5) * 30);
     T[k] = { w: clamp(w, -60, 70), mem: [], since: G.career.s.day };
   }
   return T[k];

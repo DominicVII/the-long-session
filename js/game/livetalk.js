@@ -10,6 +10,7 @@ import { caseFor, argsOf } from './lawbook.js';
 import { rng } from '../util.js';
 import * as PE from './peoples.js';
 import { recentMilestones, pulseLine } from './pulse.js';
+import * as AL from './alma.js';
 
 // Two lanes to the model. The fast lane answers the Engine, Dominic's Academy and the long conversations with them;
 // the population lane answers everyone else in the world, so background talk never holds up the fast lane.
@@ -302,6 +303,7 @@ export class LiveTalk {
       const job = n.job?.trade ? `${n.job.trade} at ${n.job.place}` : (p.role || n.title || '');
       if (home) out.push(`Your stake: you are from ${home}${st?.note ? ` (${st.note})` : ''}${st ? `; it is ${st.unrest > 30 ? 'restless' : st.unrest > 15 ? 'uneasy' : 'settled'} and leans ${st.lean > 10 ? 'toward the Federation' : st.lean < -10 ? 'against the capital' : 'neither way'}` : ''}. ${job ? `Your living: ${job}. ` : ''}${p.kin?.kids ? 'You have children to think of. ' : ''}Every question touches you through these: your state's trades and towns, your work, your family. When you speak for anyone it is for ${home}, your own people and yourself. You never claim to come from, or to speak for, any other state or town.`); }
     if (p.creed) out.push(`Creed: ${p.creed}.`);
+    try { for (const l of AL.liveLines(G, n, you)) out.push(l); } catch (e) { }
     try { for (const l of G.ties?.linesFor?.(G, n) || []) out.push(l); } catch (e) { }
     if (p.bg) out.push(`Background: ${p.bg}.`);
     for (const [k, lab] of [['bio', 'About you'], ['i', 'How you see yourself'], ['now', 'On your mind now'], ['want', 'What you want'], ['hope', 'What you hope for'], ['good', 'What you think is good'], ['wound', 'An old hurt'], ['say', 'A thing you say']]) if (L[k]) out.push(`${lab}: ${L[k]}`);

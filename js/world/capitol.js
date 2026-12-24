@@ -153,7 +153,7 @@ export function buildCapitol(B, M, seed, opt = {}) {
     for (const x of [16, 23, 30]) windowPanel(x - 1.2, Y + 1.4, -23.62, x + 1.2, Y + 4.8, -23.58);
     chand(19, Y + 6, -15, 'committee', 1, 30, 14); chand(27, Y + 6, -15, 'committee', 1, 30, 14);
     portrait(14.5, Y + 3.4, -18, Math.PI / 2, 11); portrait(31.6, Y + 3.4, -18, -Math.PI / 2, 12);
-    B.room('committee', 'Committee on Armed Services', 'Hearing room', CX0, -24, CX1, -5, Y, Y + 6);
+    B.room('committee', 'The Committee Hearing Room', 'Hearing room', CX0, -24, CX1, -5, Y, Y + 6);
     B.node('cm', 18, Y, -8.5); B.node('cm2', 23, Y, -15.5); B.node('cm3', 28, Y, -8.5); B.link('cmD', 'cm', 'cm2', 'cm3', 'cm');
     out.flagCommittee = { x: 32.8, y: Y, z: -22.6 };
   }

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { buildCharacter, randomLook } from '../actors/rig.js';
 import { Animator } from '../actors/anim.js';
 import { clamp } from '../util.js';
+import { choices as almaChoices, labelFor as almaLabel } from '../game/alma.js';
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
 export const SKINS = [0xf3d9c5, 0xe9c3a3, 0xd9a47c, 0xc08a62, 0xa06a46, 0x7b4f33, 0x5a3825, 0xf0cdb0];
@@ -261,6 +262,9 @@ export function openCreator(G, { states = [], creeds = {}, nameFor = null, done 
       sr.append(H('i', null, 'Seat'), sel, H('span', 'note', ' district '), di); R.append(sr);
       const stD = states.find((x) => x.n === M.state); if (stD?.note) R.append(H('p', 'note', stD.note));
       const cr = H('div', 'row'); const cs = H('select'); for (const [k, c] of Object.entries(creeds)) { if (k === 'consul') continue; const o = H('option', null, (c.t || c.name || k).replace(/^./, (x) => x.toUpperCase())); o.value = k; if (k === M.creed) o.selected = true; cs.append(o); } cs.onchange = () => { M.creed = cs.value; }; cr.append(H('i', null, 'Faith'), cs); R.append(cr);
+      // where you were schooled: named here, like your faith, and printed in the Directory of the Congress; it stays
+      const ar = H('div', 'row'); const as = H('select'); { const o0 = H('option', null, 'Name your school'); o0.value = ''; if (!M.alma) o0.selected = true; as.append(o0); } for (const S of almaChoices()) { const o = H('option', null, almaLabel(S, M.state)); o.value = S.k; if (S.k === M.alma) o.selected = true; o.title = S.note; as.append(o); } as.onchange = () => { M.alma = as.value || null; draw(); }; ar.append(H('i', null, 'Alma mater'), as); R.append(ar);
+      { const S = almaChoices().find((x) => x.k === M.alma); R.append(H('p', 'note', S ? `${S.note} Once you are sworn in it is printed, and it stays.` : 'Where you came up through. Once you are sworn in it is printed, and it stays.')); }
       const g = H('div', 'grp'); g.append(H('b', null, 'The body'));
       g.append(opts('Frame', [[0, 'Masculine'], [1, 'Feminine']], fem ? 1 : 0, (x) => { L[6] = x; if (x) { L[10] = 0; L[4] = Math.min(L[4], 1.74); if (L[7] === 2) L[7] = 1; } else { L[4] = Math.max(L[4], 1.66); if (L[7] === 2) L[7] = 1; } draw(); }));
       g.append(swatches('Skin', SKINS, L[0], (x) => set(0, x)));
@@ -299,7 +303,7 @@ export function openCreator(G, { states = [], creeds = {}, nameFor = null, done 
       R.append(H('p', 'note', AXES.map(([k, lo, hi]) => `${(pos[k] >= 0 ? hi : lo).toLowerCase()} ${Math.abs(pos[k])}`).join(' \u00b7 ')));
       R.append(H('p', null, far ? 'You are a long way from both benches. You can still take a ticket and live with it.' : 'You could take their ticket. You could also take the other one; plenty do, and some of them last longer.'));
       R.append(H('p', 'note', `${M.name}, Representative-elect for ${M.state}, district ${M.dist}.`));
-      const finish = (party) => { F.close(); done?.({ name: M.name.trim(), party, state: M.state, dist: M.dist, creed: M.creed, look: M.look.slice(), tie: M.tie, answers: M.answers.slice(), pos }); };
+      const finish = (party) => { F.close(); done?.({ name: M.name.trim(), party, state: M.state, dist: M.dist, creed: M.creed, alma: M.alma || null, look: M.look.slice(), tie: M.tie, answers: M.answers.slice(), pos }); };
       R.append(actions([['Back', () => { step = 'quiz'; draw(); }, 'x'], ['Take the Federalist ticket', () => finish('FED'), near === 'FED' ? '' : 'x'], ['Take the Commonwealth ticket', () => finish('COM'), near === 'COM' ? '' : 'x']]));
     }
   };

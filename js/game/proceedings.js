@@ -284,6 +284,8 @@ export function startProceedings(G) {
     if (!G.ready || !G.player || G.talking || G.ui?.busy || S.paused) return;
     const P0 = G.player.body?.pos; if (!P0) return;
     const room = G.B?.roomAt(P0.x, P0.y + 0.6, P0.z)?.key || null;
+    // the hearing room is every committee's: its name is whichever committee is sitting in it
+    if (room === 'committee') { const R = G.B.roomAt(P0.x, P0.y + 0.6, P0.z), C0 = CM.now(G), nm = C0 ? `The Committee on ${C0.c.t}` : 'The Committee Hearing Room'; if (R && R.name !== nm) R.name = nm; }
     // the parts for the people in every sitting room, so that if you speak to one, they answer from their work
     for (const n of G.cast?.list || []) { const rk = n.roomKey; n._work = rk && SIT[rk] && sitting(G, rk) && (n.role !== 'worker' || n.workRoom) ? (BUILD_ABOUT[rk] || null) : null; }
     try { tidyCommittee(G); tidySeats(G); } catch (e) { console.warn('tidy', e); }
