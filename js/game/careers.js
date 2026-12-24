@@ -15,7 +15,7 @@ export const OFF = {
   house: { term: 1, t: 'the House', seek: 'a seat in the House', need: {} },
   gov: { term: 2, t: 'the Governor\u2019s chair', seek: 'the governorship', need: { approval: 56, funds: 60 } },
   senate: { term: 3, t: 'the Senate', seek: 'a seat in the Senate', need: { standing: 48, approval: 52, terms: 2 } },
-  sov: { term: 2, t: 'the chair', seek: 'the chair itself', need: { standing: 62, approval: 60, funds: 150, terms: 3 } },
+  sov: { term: 4, t: 'the chair', seek: 'the chair itself', need: { standing: 62, approval: 60, funds: 150, terms: 3 } },
 };
 export const OFFICES = { sov: 'the head of state', house: 'the House', senate: 'the Senate', gov: 'a governor\u2019s chair', none: 'no office' };
 const LIM = { sov: 'pres', house: 'house', senate: 'senate', gov: 'gov' };
@@ -47,6 +47,7 @@ export function careerOf(G) {
   const s = G.career.s, seed = G.seed;
   if (!s.election) { const T = TL(G); let d = (seed.lastRace?.d ?? seed.clock.day) + T; while (d <= s.day) d += T; s.election = { day: d, congress: (seed.clock.congress || 1) + 1 }; }
   if (!s.law) s.law = JSON.parse(JSON.stringify(seed.law || { limits: { house: 0, senate: 2, gov: 2, pres: 2, bench: 0 }, amended: [] }));
+  if ((s.law.amended || []).includes('limits') && s.law.limits) s.law.limits.pres = 0;
   if (!s.office) {
     const k = youKey(G); s.office = k ? kindOf(k) : FROM_SAVE[String(seed.you.office || 'house').toLowerCase()] || 'house'; s.seatKey = k || seatFor(G, s.office, seed.you.state);
     s.officeState = s.office === 'sov' ? seed.you.state : (s.seatKey.split(':')[1] || seed.you.state).replace(/ \d+$/, '');
@@ -56,21 +57,24 @@ export function careerOf(G) {
     s.termsServed = seed.youTerms || 1; s.funds = seed.youFunds ?? 100;
   }
   if (s.office && s.office !== 'none' && !s.seatKey) s.seatKey = seatFor(G, s.office, s.officeState || seed.you.state);
+  if (s.termsServed == null && seed.youTerms != null) s.termsServed = seed.youTerms;
   if (s.running && !s.running.key && s.running.office) s.running.key = seatFor(G, s.running.office, s.running.state || s.officeState || seed.you.state);
   if (s.running === undefined || (s.running === null && s.office === 'sov' && !s._steppedDown && isUp(G, 'pres'))) s.running = defaultRun(G);
   if (!s.camp) s.camp = { spent: 0, rallies: 0, doors: 0, posts: 0, ads: 0 };
   return s;
 }
-const termLimited = (G, office) => { const s = G.career.s, lim = s.law?.limits?.[LIM[office]] || 0; return lim > 0 && (s.offTerms?.[office] || 0) >= lim && s.office === office; };
+const termLimited = (G, office) => { const s = G.career.s; if (office === 'sov' && (s.law?.amended || []).includes('limits')) return false; const lim = s.law?.limits?.[LIM[office]] || 0; return lim > 0 && (s.offTerms?.[office] || 0) >= lim && s.office === office; };
 function defaultRun(G) { const s = G.career.s; if (s.office === 'none' || !s.seatKey) return null; if (!isUp(G, s.seatKey) || termLimited(G, s.office)) return null; return { office: s.office, state: s.officeState, key: s.seatKey }; }
 export const midterm = (G) => { const s = careerOf(G); return s.office !== 'none' && s.seatKey && !isUp(G, s.seatKey); };
 // can you stand for it? (what the original asked)
 export function eligible(G, office, state) {
   const s = careerOf(G), n = OFF[office].need, funds = (s.funds || 0) + (s.camp?.spent || 0) / 10, why = [];
   if (termLimited(G, office)) why.push(`term-limited (${s.law.limits[LIM[office]]} terms)`);
-  if (n.approval && s.approval < n.approval) why.push(`approval ${n.approval}`); if (n.standing && s.standing < n.standing) why.push(`standing ${n.standing}`);
-  if (n.funds && funds < n.funds) why.push(`funds ${n.funds}`); if (n.terms && (s.termsServed || 0) < n.terms) why.push(`${n.terms} terms served`);
-  const key = seatFor(G, office, state); if (office !== 'house' && !isUp(G, key) && key !== s.seatKey) why.push('not up this time');
+  const key = seatFor(G, office, state), incSelf = s.office === office && key === s.seatKey;
+  if (!incSelf) {
+    if (n.approval && s.approval < n.approval) why.push(`approval ${n.approval}`); if (n.standing && s.standing < n.standing) why.push(`standing ${n.standing}`);
+    if (n.funds && funds < n.funds) why.push(`funds ${n.funds}`); if (n.terms && (s.termsServed || 0) < n.terms) why.push(`${n.terms} terms served`);
+  } if (office !== 'house' && !isUp(G, key) && key !== s.seatKey) why.push('not up this time');
   if (office !== 'house' && key === s.seatKey && !isUp(G, key)) why.push('your own term is not out');
   return { ok: !why.length, why, key };
 }
@@ -201,7 +205,7 @@ export function campaignBlock(G, b, redraw) {
   const k = s.office, ts = s.seatKey ? termStart(G, s.seatKey) : null, len = OFF[k]?.term || 1;
   b.append(head(`You hold ${k === 'none' ? 'no office' : G.title}`));
   if (k !== 'none') b.append(item(null, `Your term: the ${ts}th Congress to the end of the ${ts + len - 1}th`, `${k === 'sov' ? 'The chair' : OFF[k].t} sits ${len === 1 ? 'one Congress' : len + ' Congresses'} to a term. You have held it ${s.offTerms?.[k] || 1} term${(s.offTerms?.[k] || 1) === 1 ? '' : 's'}${s.law.limits[LIM[k]] ? `, of a limit of ${s.law.limits[LIM[k]]}` : ', and the law sets no limit'}. ${midterm(G) ? `You are not on the ballot on day ${s.election.day}: it is your midterm.` : `Your term is out on day ${s.election.day}.`}`));
-  b.append(item(null, `The election: day ${s.election.day}, ${left <= 0 ? 'tonight' : left === 1 ? 'tomorrow' : 'in ' + left + ' days'}`, 'Every seat whose term is out is decided: the House every Congress, governors and the chair every second, the Senate every third. Filing closes two days before.'));
+  b.append(item(null, `The election: day ${s.election.day}, ${left <= 0 ? 'tonight' : left === 1 ? 'tomorrow' : 'in ' + left + ' days'}`, 'Every seat whose term is out is decided: the House every Congress, governors every second, the Senate every third, and the chair every fourth. New filings close two days before.'));
   const pr = projection(G);
   b.append(item(null, run ? `You stand for ${seatTitle(G, run.key)}` : 'You are not on the ballot', run ? `Where you stand: about ${Math.round(pr)} percent.${holderOf(G, run.key) && holderOf(G, run.key).n !== seed.you.name ? ' Against the sitting holder, ' + holderOf(G, run.key).n + '.' : ''}` : midterm(G) ? 'Your term runs on. You may still stand for another office; if you lose it, you keep the one you hold.' : 'File below to stand.'));
   if (left > 2) {
@@ -210,7 +214,9 @@ export function campaignBlock(G, b, redraw) {
     const draw = () => { box.replaceChildren(); for (const o of ['house', 'senate', 'gov', 'sov']) { const e = eligible(G, o, stSel.value), title = seatTitle(G, e.key), h = holderOf(G, e.key); box.append(el('div', { class: 'item' }, el('div', { class: 'acts' }, el('button', { class: 'btn small' + (run?.key === e.key ? ' primary' : ''), disabled: e.ok ? null : true, onclick: () => { s.running = { office: o, state: o === 'sov' ? s.officeState : stSel.value, key: e.key }; C.note(`Filed to stand for ${title}.`); C.wire(`${seed.you.name} files for ${title}`); redraw(); } }, `Stand for ${title}`)), el('div', { class: 'm' }, `${h ? 'Held by ' + h.n + '. ' : ''}${e.ok ? (isUp(G, e.key) ? 'Up this time.' : '') : 'Not open to you: ' + e.why.join(', ') + '.'}`))); } };
     stSel.addEventListener('change', draw); draw();
     b.append(item('File for an office (for a seat or a governorship, choose the state)', null, stSel, box, run ? el('div', { class: 'acts' }, el('button', { class: 'btn small', onclick: () => { s.running = null; C.note('Withdrew from the race.'); redraw(); } }, 'Withdraw')) : null));
-  } else b.append(item(null, null, 'Filing has closed.'));
+  } else if (s.office === 'sov' && isUp(G, 'pres') && run?.key === 'pres') b.append(item(null, null, 'New filings have closed (within two days of election). You are locked in on the ballot as incumbent ' + G.headTitle + '.'));
+  else if (s.office === 'sov' && isUp(G, 'pres') && !s._steppedDown) b.append(item(null, null, 'New filings have closed (within two days of election).', el('div', { class: 'acts' }, el('button', { class: 'btn small primary', onclick: () => { s.running = { office: 'sov', state: s.officeState || seed.you.state, key: 'pres' }; C.note('Locked in incumbent candidacy for the chair.'); redraw(); } }, 'Lock in incumbent ' + G.headTitle + ' candidacy'))));
+  else b.append(item(null, null, 'Filing has closed (within two days of election).'));
   if (run) {
     const c = s.camp, h = ((G.clock.minute % 1440) + 1440) % 1440 / 60;
     b.append(head(`The campaign · spent \u0192${Math.round(c.spent)} · ${c.rallies} rallies · ${c.doors} doors · ${c.ads} papers`));
