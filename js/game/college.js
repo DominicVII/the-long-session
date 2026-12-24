@@ -266,7 +266,7 @@ function citizenCadet(G, c, o = {}) {
   const l = Array.isArray(c.look) ? c.look.slice() : randomLook(hashStr('cit:' + c.name) % 100000);
   fitLook(l, c.name);
   const seed = hashStr(c.name) % 100000;
-  return DO.cadetLook('college', seed, !!l[6], o.coat ? 'coat' : o.order || 'service', { base: cadetFields(l, UNIFORMS.college, !!o.coat), day: G.career.s.day, rack: RB.cadetRack(G.career.s.day, seed), cap: o.cap ?? true });
+  return DO.cadetLook('college', seed, !!l[6], o.coat ? 'coat' : o.order || 'service', { base: cadetFields(l, UNIFORMS.college, !!o.coat), years: c.age, day: G.career.s.day, rack: RB.cadetRack(G.career.s.day, seed), cap: o.cap ?? true });
 }
 const surnameOf = (nm) => String(nm).trim().split(/\s+/).slice(-1)[0];
 const callYou = (G) => G.address || 'sir';

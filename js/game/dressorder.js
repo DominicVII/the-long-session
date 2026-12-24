@@ -41,12 +41,17 @@ function baseLook(acad, seed, fem, o = {}) {
   const U = UNIFORMS[acad] || UNIFORMS.college, L = o.base.slice();
   L[1] = o.coat ? U.greatcoat : o.white && U.white ? U.white : U.coat; L[2] = U.shirt; L[10] = 0;
   L[22] = o.cap ? 1 : 0; L[23] = o.officer ? U.rank : U.facing; L[24] = U.coat;   // the cap: the service cloth's
+  // hair dressed to regulation: worn up off the collar (a crop stays a crop), and no long hair on a man
+  if (L[6]) { if (L[7] !== 3) L[7] = 2; L[19] = 2; } else if (L[7] === 4) L[7] = 0;
+  // as old as the roll says they are (o.years), and no grey heads among the young
+  if (Number.isFinite(o.years)) L[18] = Math.max(0, Math.min(0.9, (o.years - 18) / 62));
+  if (L[18] < 0.3 && (L[3] === 0x6e6e6e || L[3] === 0xa8a8a8)) L[3] = [0x1a1410, 0x3a2a20, 0x5b3d26, 0x8a6a45][Math.abs(seed) % 4];
   return L;
 }
 // A cadet's (acad 'college') or midshipman's ('naval') look in an order of dress. o {day, rack (ribbon keys), rank,
-// age, officer, base}: officers keep their rank's cap band; a rack is worn in service and full dress only.
+// age, officer, base, years}: officers keep their rank's cap band; a rack is worn in service and full dress only.
 export function cadetLook(acad, seed, fem, order = 'service', o = {}) {
-  const svc = acad === 'naval' ? 'navy' : 'army', rack = o.rack || [], base = { age: o.age, officer: o.officer, base: o.base };
+  const svc = acad === 'naval' ? 'navy' : 'army', rack = o.rack || [], base = { age: o.age, officer: o.officer, base: o.base, years: o.years };
   if (order === 'pt') {
     const L = baseLook(acad, seed, fem, base);
     L[29] = 9; L[20] = SHORTS[acad] ?? SHORTS.college; L[22] = 0; L[35] = 1; L[30] = 0; L[32] = []; L[33] = 0;

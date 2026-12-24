@@ -207,7 +207,7 @@ export function characterGeometry(lookArr, opts = {}) {
   const ROBE = L.uniform === 5 || L.uniform === 6;
   if (ROBE) { L.suit = 0x121214; L.trou = 0x121214; L.shirt = 0x121214; }
   if (UNI) { L.suit = UNI.coat; L.trou = UNI.trou; L.shirt = L.uniform === 3 ? 0x141d38 : 0xf4f3ee; }
-  if (L.uniform === 8 || L.uniform === 10) L.shirt = UNI.coat;   // drill order: the blouse closes over the throat
+  if (L.uniform === 7 || L.uniform === 8 || L.uniform === 10) L.shirt = UNI.coat;   // full dress, drill order and the greatcoat close over the throat (as the realistic body's do)
   if (L.uniform === 9) { L.suit = 0xf2f1ea; L.shirt = 0xf2f1ea; L.trou = L.trou ?? 0x7a1a24; }   // PT kit: a white vest, shorts in the academy's colour
   const skin = C(L.skin), suit = C(L.wear === 'shirt_vest' || L.wear === 'shirt_sleeves' ? L.shirt : L.suit), shirt = C(L.shirt), trou = C(casual || L.wear === 'blouse_skirt' || UNI ? (L.trou ?? L.suit) : L.suit);
   let hair = C(L.hair); hair = mixC(hair, C(0xb9b6b0), smooth(0.5, 0.95, L.age) * 0.85);
