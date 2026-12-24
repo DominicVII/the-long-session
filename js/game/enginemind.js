@@ -4,6 +4,7 @@
 // what it answers, from lessons, from files you hand it, from what happens each day. It can be asked to export
 // everything as files you can read.
 import { bus } from '../util.js';
+import { reason } from './workspace.js';
 
 const STOP = new Set('the a an and or but of to in on at by for with from as is are was were be been being it its this that these those i you he she they we me my your our their his her them us not no do does did have has had will would shall should can could may might must so if then than there here what which who whom whose when where why how all any each every some such only own same too very just also into over under again further once about above below between through during before after up down out off s t don now'.split(' '));
 const words = (t) => String(t || '').toLowerCase().match(/[a-z][a-z'\-]{1,24}/g) || [];
@@ -83,6 +84,9 @@ export function chain(G, seedWord, len = 16) {
 
 // when the model is not there, it answers as the original did: a search of its own lines
 export function ownAnswer(G, q) {
+  // first what it can reason out from its own ledger and causal graph; stitched words only before the ledger has begun
+  const reasoned = reason(G, q);
+  if (reasoned) { const mem = recall(G, q, 2).map((h) => `From ${h.src}, day ${h.d ?? '?'}: \u201c${String(h.t).replace(/\s+/g, ' ').slice(0, 220)}\u201d`); return [reasoned, ...mem].join('\n\n'); }
   const hits = recall(G, q, 3), qs = words(q).filter((w) => !STOP.has(w) && w.length > 3).sort((a, b) => lexOf(G, a) - lexOf(G, b));
   const start = qs.find((w) => (G.seed.engineMind?.bi?.[w]) || mindOf(G).L.biAdd[w]);
   const parts = ['I do not have a clean answer. What I can source is this.'];

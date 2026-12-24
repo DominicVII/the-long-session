@@ -6,6 +6,7 @@
 import { voxThread } from './livetalk.js';
 import { clamp, rng, hashStr, lastName, bus } from '../util.js';
 import { fit } from './state.js';
+import { focalHour } from './focal.js';
 
 const NET_IN = 14, NET_H = 11, NET_OUT = 6;
 export const NET_NAMES = ['agree', 'warmth', 'heat', 'attend', 'vote', 'speak'];
@@ -282,6 +283,6 @@ export class Minds {
     const s = this.s, hour = Math.floor(s.day * 24 + (this.G.clock.minute % 1440) / 60);
     this.voxT = (this.voxT ?? 4) - dtMin; if (this.voxT <= 0) { this.voxT = 5 + Math.random() * 8; try { this.voxTick(); } catch (e) { console.warn('vox', e); } }
     this.autoT -= dtMin; if (this.autoT <= 0) { this.autoT = 18 + Math.random() * 26; try { this.autonomy(); } catch (e) { console.warn('autonomy', e); } }
-    if (hour !== this.hour) { this.hour = hour; for (const p of this.people) this.anomalous(p, hour); if (hour % 24 === 22) for (const p of this.members) this.ruminate(p); this.bias(); }
+    if (hour !== this.hour) { this.hour = hour; for (const p of this.people) this.anomalous(p, hour); try { focalHour(this, hour); } catch (e) { console.warn('focal minds', e); } if (hour % 24 === 22) for (const p of this.members) this.ruminate(p); this.bias(); }
   }
 }
