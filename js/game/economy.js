@@ -20,6 +20,7 @@ import { el, clamp, rng, bus } from '../util.js';
 import { graph } from './market.js';
 import * as GEO from './geopolitics.js';
 import { SCHOOLS_BASE, mountFinance } from './school_finance.js';
+import * as ORD from './ordnance.js';
 const TOWN = {}; import('./town.js').then((m) => { TOWN.view = m.townView; }).catch(() => { });
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
@@ -146,14 +147,15 @@ function settle(G, E, r, first) {
   S.dock.out = S.dock.cap * (0.35 * S.ship.out + 0.25 * S.farm.out + 0.2 * S.coal.out + 0.2 * trade) * noise();
   try { GEO.applyRipple(G, E, cause); } catch (e) { /* the world abroad is optional */ }   // pacts, sanctions and wars between nations move trade and prices
   // 5. the border: a hot frontier and an army budget fill the ordnance works; fear buys silver
-  S.arms.out = S.arms.cap * clamp(0.6 + Math.max(0, -rMin) * 0.8 + E.army / 200, 0.3, 2) * noise();
+  // ordnance follows national defence exactly (js/game/ordnance.js): appropriation, readiness, magazines, border, treaties, war
+  try { ORD.settleOrdnance(G, E, first, cause); } catch (e) { S.arms.out = S.arms.cap * clamp(0.6 + Math.max(0, -rMin) * 0.8 + E.army / 200, 0.3, 2); }
   const fear = clamp(0.5 - rMin * 0.5 + (W.storm ? 0.1 : 0) - (s.mood || 0) / 200, 0, 1.5);
   S.mine.out = S.mine.cap * (0.8 + fear * 0.4) * noise();
   // 6. the papers sell on news: a close vote, a bad mood
   S.print.out = S.print.cap * (0.9 + Math.abs(s.mood || 0) / 100 + (s.bill && !s.whip?.result ? 0.1 : 0)) * noise();
   // 6b. the tariff: home trades that compete with foreign goods are sheltered, the ships carry less
   const tp = (E.tariff - 0.06);
-  for (const k of ['mill', 'coal', 'arms']) S[k].out *= clamp(1 + tp * 0.6, 0.85, 1.2);
+  for (const k of ['mill', 'coal']) S[k].out *= clamp(1 + tp * 0.6, 0.85, 1.2);   // the ordnance works take the tariff inside their own defence settlement
   S.ship.out *= clamp(1 - tp * 0.8, 0.7, 1.1); S.dock.out *= clamp(1 - tp * 0.6, 0.75, 1.05);
   if (!first && E.tariff > 0.1 && s.realms) { const d = (E.tariff - 0.1) * 3; for (const k of Object.keys(s.realms)) s.realms[k] = clamp(s.realms[k] - d, -100, 100); if (r() < 0.25) cause.push(`the realms answer the ${Math.round(E.tariff * 100)}% tariff with duties of their own`); }
   // 7. public works: every hundred guilders a day puts hands to work
@@ -370,6 +372,7 @@ export function economyView(G, b, redraw) {
     b.append(row(`${d.t} · ${Math.round(x.jobs)}k hands`, `${Math.round(x.out * 100)}% of normal \u00b7 ${tr > 0.01 ? 'picking up' : tr < -0.01 ? 'slipping' : 'steady'}`, tr));
   }
   try { TOWN.view?.(G, b, el, head, row); } catch (e) { }
+  ORD.ordnanceBlock(G, b, el, head, row);
   b.append(head('How it moves'), el('p', { style: { opacity: 0.8, fontSize: '13px', lineHeight: 1.45 } }, 'The weather makes the harvest, the harvest makes the grain, the grain makes the price of bread. The realms fill or empty the ships, the docks and the fleet; the frost burns coal; a hot border fills the ordnance works. Every trade hires or lays off, wages follow, households spend on Main Street, and your own shops with it. Taxes and tariffs come back to the treasury; works, relief, the army and the bread aid go out of it. Each law you pass changes the trade it touches for good. Jobs and bread move the country\u2019s mood, your approval and the unrest in each state, and each company\u2019s profit moves its stock.'));
   b.append(head('What happened'));
   for (const w of E.why.slice(0, 8)) b.append(el('div', { style: { fontSize: '13px', padding: '3px 0', opacity: 0.85 } }, `Day ${w.d}. ${w.t}`));
