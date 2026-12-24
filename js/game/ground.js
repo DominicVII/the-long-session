@@ -8,6 +8,8 @@ import { rng, bus, clamp } from '../util.js';
 import { randomLook } from '../actors/rig.js';
 import * as PG from './pong.js';
 import { UNIFORMS, uniformLook } from './academies.js';
+import { initStadiumLife, react as crowdReact, drawScreens } from './stadiumlife.js';
+import { makeAthlete } from './jerseys.js';
 
 const ground = (G) => G.city?.stadium || null;
 const mins = (G) => ((G.clock.minute % 1440) + 1440) % 1440;
@@ -159,6 +161,7 @@ function drawBoard(note) {
   }
   cx.textAlign = 'center'; cx.fillStyle = note.live ? '#ff6b5a' : '#c9c1b0'; cx.font = '600 28px Georgia, serif'; cx.fillText(note.t, 512, 362);
   tex.needsUpdate = true;
+  try { drawScreens((x, W, H) => { x.fillStyle = '#0c0e11'; x.fillRect(0, 0, W, H); x.drawImage(cv, 0, 0, W, H); x.fillStyle = '#e8721c'; x.fillRect(0, 0, W, 10); x.fillStyle = '#d4af37'; x.fillRect(0, H - 10, W, 10); }); } catch (e) { }
 }
 const boardNote = () => (R.over ? { t: 'FULL TIME' } : R.started ? { t: `\u25cf LIVE  \u00b7  first to eleven${R.hits > 6 ? `  \u00b7  rally ${R.hits}` : ''}`, live: true } : { t: `TONIGHT  \u00b7  FIRST SERVE ${fmtM(R.gm.M.at).toUpperCase()}` });
 
@@ -183,12 +186,15 @@ function start(G, S, gm) {
         const x = toX(S, k ? 97 : 3) + (k ? 0.95 : -0.95), z = S.cz, g = { type: 'spot', key: 'ground:pl:' + k, x, y: 0.21, z, yaw: k ? -Math.PI / 2 : Math.PI / 2 };
         const look = t.acad ? uniformLook(t.acad, sd, false, { cap: true, white: true }) : randomLook(sd, { suit: hex(t.col) });
         const n = cast.spawn({ id: 'ground:pl:' + k, name: p.name, title: `${t.name}, on court`, role: 'town', seed: sd, look, tie: t.acad ? UNIFORMS[t.acad].tie : 0xf2efe6, x, y: 0.21, z });
-        n.noTalk = true; n.doing = `playing for the ${t.name}`; cast.summon(n, g); n.placeAt(g); R.P[k] = { n, g };
+        n.noTalk = true; n.doing = `playing for the ${t.name}`; cast.summon(n, g); n.placeAt(g);
+        let fig = null;
+        try { fig = makeAthlete(T0, p, sd); fig.group.position.set(x, 0.24, z); fig.group.rotation.y = g.yaw; K.grp.add(fig.group); } catch (e) { console.warn('jersey', e); }
+        R.P[k] = { n, g, fig };
       } catch (e) { console.warn('ground player', e); }
     });
   }
   K.pads.forEach((pd, k) => { const t = k ? gm.B : gm.A, T0 = k ? gm.B0 : gm.A0; pd.mat.color.set(hex(T0.col)); pd.mat.emissive.set(hex(T0.col)); pd.board.scale.z = 2 * (t.reach || 1); });
-  K.grp.visible = true; K.hist.length = 0;
+  K.grp.visible = true; K.hist.length = 0; G._groundMatchOn = true; R.streak = 0;
   drawBoard(boardNote());
 }
 function stop(G) {
@@ -197,6 +203,7 @@ function stop(G) {
   for (const p of R.P) if (p?.n) { try { G.cast.remove(p.n); } catch (e) { } }
   if (G.player?.seat?.ground) { /* you stay where you sat; the seat is still a seat */ }
   if (/^At the Kings Bend Ground/.test(G.activity || '')) G.activity = null;
+  G._groundMatchOn = false; crowdReact('unhush');
   if (K) { K.grp.visible = false; K.body.count = K.head.count = K.hair.count = 0; K.jump.clear(); glowOn(G, false); }
   R = null;
 }
@@ -205,9 +212,20 @@ function stop(G) {
 const near = (G) => { const S = ground(G), p = G.player?.body?.pos; return S && p ? Math.hypot(p.x - S.cx, p.z - S.cz) : 1e9; };
 function call(G, text) { if (near(G) < HEAR) bus.emit('bark', { name: 'The Ground announcer', text, why: 'ground' }); }
 function onPoint(G, e, quiet) {
-  R.sc = [...e.sc]; R.hits = 0;
+  R.sc = [...e.sc]; R.hits = 0; R.scorer = e.k; R.scoredAt = performance.now() / 1000;
   const gm = R.gm, S2 = [gm.A0, gm.B0], k = e.k, d = near(G);
   if (!quiet && d < HEAR + 40) { cheer(k, performance.now() / 1000); bus.emit('sfx', k === gm.kings ? 'cheer' : 'groan'); }
+  if (!quiet) {
+    const [a2, b2] = R.sc, tot = a2 + b2, long = (e.hits || 0) >= 10, close = Math.abs(a2 - b2) <= 1 && Math.max(a2, b2) >= 8;
+    const energy = Math.min(1, 0.35 + tot / 22 + (long ? 0.2 : 0));
+    if (long || (k === gm.kings && close)) crowdReact('roar', { k: long ? 1.3 : 1, energy });
+    else if ((e.hits || 0) >= 6 && k !== gm.kings) crowdReact('gasp', { energy });
+    else if (k !== gm.kings && (e.hits || 0) <= 2) crowdReact('gasp', { k: 0.7, energy });
+    else crowdReact('clap', { dur: 1.8, energy });
+    const streak = (R.streak = R.streakK === k ? (R.streak || 0) + 1 : 1); R.streakK = k;
+    if (streak === 3) { const P = k ? gm.PB : gm.PA; crowdReact('chant', { name: (P?.name || nick(S2[k])).split(' ').pop(), energy }); }
+  }
+  crowdReact(Math.max(...R.sc) >= 10 && R.sc[0] !== R.sc[1] ? 'hush' : 'unhush');
   if (!quiet) {
     const [a, b] = R.sc, lead = a === b ? 'level' : `${a > b ? nick(S2[0]) : nick(S2[1])} lead`;
     const big = e.hits >= 14 ? ` after a rally of ${e.hits}` : '';
@@ -218,8 +236,9 @@ function onPoint(G, e, quiet) {
   drawBoard(boardNote());
 }
 function onEnd(G, quiet) {
-  R.over = true; const gm = R.gm, [a, b] = R.sc, w = a > b ? 0 : 1, W = w ? gm.B0 : gm.A0, Lo = w ? gm.A0 : gm.B0, P = w ? gm.PB : gm.PA;
+  R.over = true; const gm = R.gm, [a, b] = R.sc, w = a > b ? 0 : 1; R.winner = w; const W = w ? gm.B0 : gm.A0, Lo = w ? gm.A0 : gm.B0, P = w ? gm.PB : gm.PA;
   drawBoard(boardNote()); seatedNow(G);
+  crowdReact('unhush'); if (!quiet) crowdReact(w === gm.kings ? 'roar' : 'clap', { k: 1.6, dur: 5, energy: 1 });
   if (quiet) return;
   bus.emit('sfx', 'whistle'); if (near(G) < HEAR + 40) { setTimeout(() => bus.emit('sfx', w === gm.kings ? 'cheer' : 'groan'), 400); cheer(w, performance.now() / 1000 + 0.3); }
   call(G, `Full time at the Kings Bend Ground: the ${W.name} beat the ${Lo.name}, ${Math.max(a, b)}\u2013${Math.min(a, b)}. ${P?.name || 'The winner'} takes it. About ${R.gate.toLocaleString('en-US')} here tonight; mind the steps on the way out.`);
@@ -263,6 +282,12 @@ function pose(G, S) {
     if (!P?.n) continue; const pg = K.pads[k].g.position, x = pg.x + (k ? 0.95 : -0.95), z = pg.z;
     P.g.x = x; P.g.z = z; P.n.pos.set(x, 0.21, z); P.n.yaw = P.g.yaw; P.n.vel.set(0, 0, 0);
     if (P.n.rig) { P.n.rig.mesh.position.copy(P.n.pos); P.n.rig.mesh.rotation.y = P.n.yaw; }
+    if (P.fig) {   // the kit: the suited rig stays hidden while the athlete is on court
+      if (P.n.rig) P.n.rig.mesh.visible = false;
+      P.fig.group.position.set(x, 0.24, z); P.fig.group.rotation.y = P.g.yaw;
+      const now = performance.now() / 1000, scored = R.scorer === k && now < (R.scoredAt || 0) + 2.2;
+      P.fig.update(now + k, R.over ? (R.winner === k ? 'cheer' : 'ready') : scored ? 'cheer' : R.started && !R.over ? 'play' : 'ready');
+    }
   }
 }
 function glowOn(G, on) {
@@ -321,6 +346,7 @@ export function groundScene(G) {
 
 export function startGround(G) {
   if (G._ground) return; G._ground = true; G.groundScene = () => groundScene(G);
+  try { initStadiumLife(G); } catch (e) { console.warn('stadium life', e); }
   // what the people round you in the stand say: their side, the score, the rally, the players
   G._groundChat = (n, prev, r) => {
     if (!R || n.watching !== R.key) return null;
