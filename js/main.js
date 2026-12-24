@@ -318,7 +318,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261223ia'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261223ib'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -840,19 +840,19 @@ async function boot() {
     if (o && G.running && !ui.busy && o.d > 4) {
       camera.getWorldDirection(camDir);
       const rel = wrapAngle(Math.atan2(o.x - camera.position.x, o.z - camera.position.z) - Math.atan2(camDir.x, camDir.z));
-      wpArrow.style.transform = `rotate(${(-rel).toFixed(3)}rad)`;
+      const wrot = `rotate(${(-rel).toFixed(3)}rad)`; if (wpArrow._t !== wrot) { wpArrow._t = wrot; wpArrow.style.transform = wrot; }   // JAP-72: write only on change
       const dd = o.d > 1000 ? (o.d / 1000).toFixed(1) + ' km' : Math.round(o.d) + ' m';
       const txt = `${o.label} · ${dd}`; if (wpText.textContent !== txt) wpText.textContent = txt;
-      wpEl.classList.remove('hide');
-    } else wpEl.classList.add('hide');
-    reticle.classList.toggle('hide', camRig.mode !== 'first' || ui.busy);
+      if (wpEl._h !== false) { wpEl._h = false; wpEl.classList.remove('hide'); }
+    } else if (wpEl._h !== true) { wpEl._h = true; wpEl.classList.add('hide'); }
+    { const rh = camRig.mode !== 'first' || ui.busy; if (reticle._h !== rh) { reticle._h = rh; reticle.classList.toggle('hide', rh); } }
     hudT -= dt; if (hudT > 0) return; hudT = 0.25;
     const s = G.career.s;
     const m = ((clock.minute % 1440) + 1440) % 1440;
-    hTime.textContent = fmtTime(m);
-    { const dd = dateOf(clock.day, seed.clock.year0 || 1812); hDate.textContent = `Day ${clock.day} · ${dd.holiday ? dd.holiday.name + ', ' + dd.dom + ' ' + dd.month : dd.short} · ${dd.season} · ${G.congressName()}`; hDate.title = `Day ${clock.day} of your time in office, ${dd.text}`; if (G.festive) G.festive.set(dd.holiday); }
-    hWx.textContent = `${sky.label} · ${seed.wx?.t ?? 75}°`;
-    hSpd.textContent = clock.speed > 1 ? `×${clock.speed}` : '';
+    { const ht = fmtTime(m); if (hTime._t !== ht) { hTime._t = ht; hTime.textContent = ht; } }
+    { const dd = dateOf(clock.day, seed.clock.year0 || 1812); const hdt = `Day ${clock.day} · ${dd.holiday ? dd.holiday.name + ', ' + dd.dom + ' ' + dd.month : dd.short} · ${dd.season} · ${G.congressName()}`; if (hDate._t !== hdt) { hDate._t = hdt; hDate.textContent = hdt; } const htt = `Day ${clock.day} of your time in office, ${dd.text}`; if (hDate._tt !== htt) { hDate._tt = htt; hDate.title = htt; } if (G.festive) G.festive.set(dd.holiday); }
+    { const hw = `${sky.label} · ${seed.wx?.t ?? 75}°`; if (hWx._t !== hw) { hWx._t = hw; hWx.textContent = hw; } }
+    { const hs = clock.speed > 1 ? `×${clock.speed}` : ''; if (hSpd._t !== hs) { hSpd._t = hs; hSpd.textContent = hs; } }
     // what you are doing now, and where your bill stands: always in view
     { let now = '';
       const W = G.proceedings?.watching, rn = G.room?.name;
