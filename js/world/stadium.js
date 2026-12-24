@@ -210,6 +210,18 @@ export function buildStadium(G) {
     const fr = new THREE.Mesh(new THREE.PlaneGeometry(12.4, 1.8), new THREE.MeshStandardMaterial({ map: label('KINGS BEND GROUND', 12.4, 1.8), roughness: 0.6 })); fr.position.set(fx + 1.03, 13.9, gm); fr.rotation.y = Math.PI / 2; grp.add(fr);
     const fr2 = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 1.2), new THREE.MeshStandardMaterial({ map: label('THE NATIONAL GROUND  \u00b7  EST. 1846', 6.2, 1.2, { fg: '#e9dfc6' }), roughness: 0.6 })); fr2.position.set(fx + 1.32, 19.55, gm); fr2.rotation.y = Math.PI / 2; grp.add(fr2);
     for (let i = 0; i < 3; i++) box(fx + 3.0 + i * 0.0, 0, gm - 5.2, fx + 3.0 + (3 - i) * 0.8, 0.15 * (i + 1), gm + 5.2, stoneDark);
+    // Stadium Admissions Ticket Booths & Brass Turnstiles flanking the Grand Entrance
+    for (const sz of [-1, 1]) {
+      const bz = gm + sz * 6.4;
+      box(fx + 1.8, 0, bz - 1.5, fx + 4.4, 3.1, bz + 1.5, stoneDark);
+      box(fx + 1.6, 3.1, bz - 1.7, fx + 4.6, 3.45, bz + 1.7, gold);
+      box(fx + 4.35, 1.15, bz - 0.95, fx + 4.48, 2.35, bz + 0.95, new THREE.MeshStandardMaterial({ color: 0x182334, emissive: 0xffd28a, emissiveIntensity: 0.45, roughness: 0.15 }));
+      const admSign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.55), new THREE.MeshStandardMaterial({ map: label('ADMISSIONS · TICKETS', 2.6, 0.55, { bg: '#161a22', fg: '#f3d37a' }), roughness: 0.5 }));
+      admSign.position.set(fx + 4.5, 2.75, bz); admSign.rotation.y = Math.PI / 2; grp.add(admSign);
+    }
+    for (let ti = -2; ti <= 2; ti++) {
+      box(fx + 0.4, 0, gm + ti * 1.15 - 0.08, fx + 1.1, 1.02, gm + ti * 1.15 + 0.08, gold);
+    }
     const globe = new THREE.MeshStandardMaterial({ color: 0xffe6b0, emissive: 0xffc978, emissiveIntensity: 2.2, roughness: 0.4 });
     for (const zz of [gm - 8.4, gm + 8.4]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 4.6, 10), dark); post.position.set(fx + 4.6, 2.3, zz); post.castShadow = true; grp.add(post);
@@ -412,7 +424,25 @@ export function buildStadium(G) {
   {
     const ix0 = x0 + 9, ix1 = x1 - 9, iz0 = z0 + 8, iz1 = z1 - 8;
     const plane = (w, d, m, y, x = cx, z = cz) => { const me = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); me.rotation.x = -Math.PI / 2; me.position.set(x, y, z); me.receiveShadow = true; grp.add(me); return me; };
-    plane(ix1 - ix0, iz1 - iz0, new THREE.MeshStandardMaterial({ map: T.turf, roughness: 0.95 }), 0.205);
+    // Full expanded stadium interior concourse floor slab (prevents any street or outside grass bleed inside the expanded bowl)
+    plane(W - 1.2, D - 1.2, new THREE.MeshStandardMaterial({ color: 0x262930, roughness: 0.88 }), 0.198, mx0, gm);
+    plane(W - 14.0, D - 14.0, new THREE.MeshStandardMaterial({ map: T.turf, roughness: 0.95 }), 0.205, mx0, gm);
+    // Expanded lower-bowl stepped seating tiers properly fitted to the enlarged stadium bowl
+    {
+      const LB_ROWS = 4, LB_RISE = 0.52, LB_RUN = 1.05, LB_IN0 = 6.35;
+      const lbSeats = new Batch(UNIT(), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), 1400);
+      for (let r = 0; r < LB_ROWS; r++) {
+        const ins = LB_IN0 + (LB_ROWS - 1 - r) * LB_RUN, y = 0.45 + r * LB_RISE;
+        add(annulus(ring(ins + LB_RUN), ring(ins), y), concrete, false);
+        add(strip(ring(ins + LB_RUN), 0, y - LB_RISE, 0, y, false), stoneDark, false);
+        for (const p of ring(ins + LB_RUN * 0.5, 0.95)) {
+          if (aisleAt(p) || (p[0] > x1 - 5.5 && Math.abs(p[1] - gm) < 4.5)) continue;
+          const ry = Math.atan2(-p[2], -p[3]);
+          lbSeats.add(p[0], y + 0.22, p[1], 0.52, 0.36, 0.44, ry, 0, 0, r % 2 ? 0xd8681a : 0x1a2234);
+        }
+      }
+      lbSeats.done(grp);
+    }
     plane(32.6, 20.6, new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.5 }), 0.209);
     plane(32.0, 20.0, new THREE.MeshStandardMaterial({ color: 0x1a1c22, roughness: 0.6 }), 0.212);
     plane(22.0, 12.6, new THREE.MeshStandardMaterial({ map: T.court, roughness: 0.28, metalness: 0.05 }), 0.236);
@@ -441,7 +471,7 @@ export function buildStadium(G) {
       const meshTex = tex(fc, true);
       meshTex.repeat.set(18, 1.0);
       const meshMat = new THREE.MeshStandardMaterial({ map: meshTex, transparent: true, side: THREE.DoubleSide, roughness: 0.45, metalness: 0.55 });
-      const fxW = 11.8, fzD = 6.9, fh = 0.88, fy0 = 0.24;
+      const fxW = 11.2, fzD = 6.45, fh = 0.88, fy0 = 0.24;
       const addFenceRun = (xA, zA, xB, zB) => {
         const len = Math.hypot(xB - xA, zB - zA), mx = (xA + xB) / 2, mz = (zA + zB) / 2, ang = Math.atan2(xB - xA, zB - zA);
         const panel = new THREE.Mesh(new THREE.PlaneGeometry(len, fh), meshMat);
@@ -515,25 +545,27 @@ export function buildStadium(G) {
       add(strip(ring(6.32), 0, 0.24, 0, 1.15, false), orange, false);
       add(strip(ring(6.34), -0.02, 1.08, -0.02, 1.16, false), gold, false);
 
-      // Sideline Team Benches (Home South & Away North) with 1 Head Coach + 5 real buildCharacter bench players each (6-man rosters!)
-      const addTeamBench = (bz, ry, teamCol, sideTag) => {
-        box(cx - 5.2, 0.24, bz - 0.34, cx + 5.2, 0.72, bz + 0.34, new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.6 }));
-        box(cx - 5.25, 0.70, bz - 0.36, cx + 5.25, 0.76, bz + 0.36, gold);
-        const backZ = bz + (ry === 0 ? -0.32 : 0.32);
-        box(cx - 5.2, 0.72, backZ - 0.05, cx + 5.2, 1.24, backZ + 0.05, new THREE.MeshStandardMaterial({ color: teamCol, roughness: 0.55 }));
-        const slots = [-4.2, -2.5, -0.8, 0.9, 2.6, 4.3];
+      // Sideline Team Benches (Home South-West & Away South-East, opposite Press Desk) with 1 Head Coach + 5 full-detail (detail:0) seated roster teammates each
+      const addTeamBench = (bx0, bz, ry, teamCol, sideTag) => {
+        box(bx0 - 3.6, 0.24, bz - 0.32, bx0 + 3.6, 0.64, bz + 0.32, new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.6 }));
+        box(bx0 - 3.65, 0.62, bz - 0.34, bx0 + 3.65, 0.68, bz + 0.34, gold);
+        const backZ = bz + (ry === 0 ? -0.30 : 0.30);
+        box(bx0 - 3.6, 0.64, backZ - 0.05, bx0 + 3.6, 1.22, backZ + 0.05, new THREE.MeshStandardMaterial({ color: teamCol, roughness: 0.55 }));
+        const slots = [-3.0, -1.8, -0.6, 0.6, 1.8, 3.0];
         slots.forEach((dx, idx) => {
           const isCoach = idx === 0;
           const lk = randomLook(sideTag + '-roster-' + idx, { suit: isCoach ? 0x151922 : teamCol, shirt: 0xf4f2ec });
-          lk[11] = isCoach ? 1 : 6;
-          const bc = buildCharacter(lk, { detail: 2, seed: sideTag + '-bench-' + idx, tie: teamCol });
-          bc.mesh.position.set(cx + dx, isCoach ? 0.24 : 0.42, bz + (isCoach ? (ry === 0 ? 0.55 : -0.55) : 0));
+          lk[11] = isCoach ? 1 : 6; lk[22] = 0; lk[29] = 0;
+          const bc = buildCharacter(lk, { detail: 0 });
+          bc.mesh.position.set(bx0 + dx, 0.24, isCoach ? bz + (ry === 0 ? 0.55 : -0.55) : bz - 0.04);
           bc.mesh.rotation.y = ry;
+          const b = bc.bones || {};
           if (!isCoach) {
-            if (bc.bones.thighL) bc.bones.thighL.rotation.x = -1.35;
-            if (bc.bones.thighR) bc.bones.thighR.rotation.x = -1.35;
-            if (bc.bones.shinL) bc.bones.shinL.rotation.x = 1.35;
-            if (bc.bones.shinR) bc.bones.shinR.rotation.x = 1.35;
+            if (b.hips) b.hips.position.y = (bc.dims?.hipY ?? 0.92) - 0.28;
+            if (b.thighL) b.thighL.rotation.x = -1.42;
+            if (b.thighR) b.thighR.rotation.x = -1.42;
+            if (b.shinL) b.shinL.rotation.x = 1.38;
+            if (b.shinR) b.shinR.rotation.x = 1.38;
           } else {
             const cb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.32, 0.02), new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.6 }));
             cb.position.set(0.22, 1.12, 0.24); cb.rotation.x = -0.6; bc.mesh.add(cb);
@@ -541,17 +573,8 @@ export function buildStadium(G) {
           grp.add(bc.mesh);
         });
       };
-      addTeamBench(cz + 8.3, Math.PI, 0xd8681a, 'home-kings');
-      addTeamBench(cz - 8.3, 0, 0x1c4f8a, 'away-club');
-    }
-    const benchM = new THREE.MeshStandardMaterial({ color: 0x24304a, roughness: 0.6 });
-    for (const sz of [-1, 1]) for (const sx of [-1, 1]) {
-      const bx = cx + sx * 5.2, bz = cz + sz * 6.6;
-      box(bx - 2.1, 0.6, bz - 0.27, bx + 2.1, 0.72, bz + 0.27, benchM);
-      box(bx - 2.1, 0.72, bz + sz * 0.24, bx + 2.1, 1.3, bz + sz * 0.32, benchM);
-      for (const dx of [-1.9, 1.9]) box(bx + dx - 0.05, 0.21, bz - 0.25, bx + dx + 0.05, 0.6, bz + 0.25, steel);
-      // sleek open-top court-side team bench with gold trim rail (unobstructed sightline from the north stand)
-      box(bx - 2.15, 1.3, bz + sz * 0.24, bx + 2.15, 1.38, bz + sz * 0.34, gold);
+      addTeamBench(cx - 5.2, cz + 7.65, Math.PI, 0xd8681a, 'home-kings');
+      addTeamBench(cx + 5.2, cz + 7.65, Math.PI, 0x1c4f8a, 'away-club');
     }
     box(cx - 3, 0.93, cz - 7.45, cx + 3, 1.03, cz - 6.55, new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.5 }));
     box(cx - 3, 0.22, cz - 7.45, cx + 3, 0.94, cz - 7.39, navy);

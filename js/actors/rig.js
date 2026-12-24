@@ -824,7 +824,29 @@ export function characterGeometry(lookArr, opts = {}) {
         for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = p0 + i * (NV + 1) + j, b = a + NV + 1, c2 = a + 1, d = b + 1;
           if (side === 0) m.I.push(a, b, c2, b, d, c2); else m.I.push(a, c2, b, b, c2, d); }
       } }
-    { const g = new THREE.CircleGeometry(0.012, R(12, 8, 6)); g.scale(1, 1.2, 1); m.geo(g, new THREE.Matrix4().makeTranslation(0, (yb0 + yb1) / 2, cz + rz + 0.0025), badge, w, 0.3); }
+    {
+      const by = (yb0 + yb1) / 2, bz = cz + rz + 0.003;
+      if (UNI && L.eggs && D < 2) {
+        // Sovereign VII Cover Crest: dark navy & gold oval backing with crisp raised gold Roman numeral V I I (V as in Victor)
+        const rim = new THREE.CircleGeometry(0.017, 14); rim.scale(1.18, 1.05, 1);
+        m.geo(rim, new THREE.Matrix4().makeTranslation(0, by, bz), C(0xe8c454), w, 0.22);
+        const fld = new THREE.CircleGeometry(0.0145, 14); fld.scale(1.15, 1.02, 1);
+        m.geo(fld, new THREE.Matrix4().makeTranslation(0, by, bz + 0.0012), C(0x111829), w, 0.45);
+        const gCol = C(0xfff0b0), vz = bz + 0.0028;
+        // 'V' — two cleanly angled strokes meeting at a sharp bottom apex (unmistakably the letter V)
+        const vL = new THREE.BoxGeometry(0.0026, 0.0145, 0.0022);
+        m.geo(vL, new THREE.Matrix4().makeTranslation(-0.0076, by, vz).multiply(new THREE.Matrix4().makeRotationZ(0.28)), gCol, w, 0.18);
+        const vR = new THREE.BoxGeometry(0.0026, 0.0145, 0.0022);
+        m.geo(vR, new THREE.Matrix4().makeTranslation(-0.0036, by, vz).multiply(new THREE.Matrix4().makeRotationZ(-0.28)), gCol, w, 0.18);
+        // 'I' and 'I' with crisp top/bottom serifs
+        for (const ix of [0.0032, 0.0086]) {
+          m.geo(new THREE.BoxGeometry(0.0025, 0.014, 0.0022), new THREE.Matrix4().makeTranslation(ix, by, vz), gCol, w, 0.18);
+          for (const sy of [-0.0065, 0.0065]) m.geo(new THREE.BoxGeometry(0.0046, 0.0018, 0.0022), new THREE.Matrix4().makeTranslation(ix, by + sy, vz), gCol, w, 0.18);
+        }
+      } else {
+        const g = new THREE.CircleGeometry(0.012, R(12, 8, 6)); g.scale(1, 1.2, 1); m.geo(g, new THREE.Matrix4().makeTranslation(0, by, bz), badge, w, 0.3);
+      }
+    }
     // Commander-in-Chief "scrambled eggs": gold oak-leaf embroidery along the visor, either side of the badge strap,
     // for a head of state who served (look[31]); the golden laurel, worn round the brow below, sits clear of it
     if (UNI && L.eggs && D < 2) {
@@ -1168,16 +1190,16 @@ export function characterGeometry(lookArr, opts = {}) {
         m.geo(topG, topM, eggs ? C(0xe8c45a) : gold, W(['clav' + sd, 0.5], ['chest', 0.5]), 0.24);
         if (D < 2) {
           if (eggs) {
-            // Seven-Star Supreme Commander shoulder plate: 7 gleaming stars in a regal 2-3-2 constellation (Seven-Star Admiral & Seven-Star General)
+            // Seven-Star Supreme Commander shoulder plate: 7 bold, clearly separated gleaming stars in a wide 2-3-2 diamond constellation
             const starPos = [
-              [-0.28, -0.011], [-0.28, 0.011],
-              [0.0,   -0.014], [0.0,   0.0],   [0.0,   0.014],
-              [0.28,  -0.011], [0.28,  0.011],
+              [-0.36, -0.0135], [-0.36, 0.0135],
+              [0.0,   -0.0165], [0.0,   0.0],    [0.0,   0.0165],
+              [0.36,  -0.0135], [0.36,  0.0135],
             ];
             for (const [fx, fz] of starPos) {
-              const st = new THREE.CylinderGeometry(0.0052, 0.0052, 0.004, 5);
-              const stM = tilt.clone().multiply(new THREE.Matrix4().makeTranslation(sg * (len * fx), 0.0155, fz));
-              m.geo(st, stM, C(0xfff7dc), W(['clav' + sd, 0.5], ['chest', 0.5]), 0.16);
+              const st = new THREE.CylinderGeometry(0.0058, 0.0062, 0.0052, 5);
+              const stM = tilt.clone().multiply(new THREE.Matrix4().makeTranslation(sg * (len * fx), 0.0168, fz));
+              m.geo(st, stM, C(0xffffff), W(['clav' + sd, 0.5], ['chest', 0.5]), 0.12);
             }
           } else {
             const st = new THREE.SphereGeometry(0.0065, 6, 4); st.scale(1, 0.45, 1);
@@ -1197,9 +1219,20 @@ export function characterGeometry(lookArr, opts = {}) {
         const g = new THREE.BoxGeometry(rw - 0.0008, rh, 0.0022);
         m.geo(g, new THREE.Matrix4().makeTranslation(x + rw / 2, y, torsoZ(x + rw / 2, y) + 0.0052), C(RIB[(j * 3 + i) % RIB.length]), torsoW(y, x), 0.45);
       }
-      if (eggs) {   // the Commander-in-Chief's badge above the ribbons
-        const y = 1.372 + 0.014, x = 0.052 + 1.5 * rw, g = new THREE.CylinderGeometry(0.0085, 0.0085, 0.002, 14); g.rotateX(Math.PI / 2);
-        m.geo(g, new THREE.Matrix4().makeTranslation(x, y, torsoZ(x, y) + 0.0052), gold, torsoW(y, x), 0.25);
+      if (eggs) {
+        // Sovereign VII Supreme Command Ribbon Bar (Royal Orange, Gold & Obsidian with unmistakable raised gold Roman V I I)
+        const rx = 0.052 + 1.5 * rw, ry = 1.372 + 0.0125, rz = torsoZ(rx, ry) + 0.0068, rW = torsoW(ry, rx);
+        m.geo(new THREE.BoxGeometry(0.036, 0.0115, 0.0026), new THREE.Matrix4().makeTranslation(rx, ry, rz), C(0xd4af45), rW, 0.22);
+        m.geo(new THREE.BoxGeometry(0.033, 0.0092, 0.0028), new THREE.Matrix4().makeTranslation(rx, ry, rz + 0.0006), C(0xe8721c), rW, 0.42);
+        m.geo(new THREE.BoxGeometry(0.019, 0.0094, 0.0030), new THREE.Matrix4().makeTranslation(rx, ry, rz + 0.0009), C(0x131a2c), rW, 0.42);
+        const vg = C(0xfff4c2), vz = rz + 0.0028;
+        // Letter 'V' (as in Victor)
+        m.geo(new THREE.BoxGeometry(0.0018, 0.0076, 0.0016), new THREE.Matrix4().makeTranslation(rx - 0.0048, ry, vz).multiply(new THREE.Matrix4().makeRotationZ(0.28)), vg, rW, 0.16);
+        m.geo(new THREE.BoxGeometry(0.0018, 0.0076, 0.0016), new THREE.Matrix4().makeTranslation(rx - 0.0022, ry, vz).multiply(new THREE.Matrix4().makeRotationZ(-0.28)), vg, rW, 0.16);
+        // 'I' and 'I'
+        for (const ix of [0.0018, 0.0054]) {
+          m.geo(new THREE.BoxGeometry(0.0017, 0.0074, 0.0016), new THREE.Matrix4().makeTranslation(rx + ix, ry, vz), vg, rW, 0.16);
+        }
       }
       // Full Dress Regalia: suspended full-size medals below the ribbon rack, eight-pointed breast star, golden braided aiguillette, and ceremonial sword belt
       if (U === 1 || U === 2 || eggs) {

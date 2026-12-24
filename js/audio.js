@@ -52,7 +52,7 @@ export class Sound {
     const c = this.ctx; if (!c || c.state !== 'running') return;
     this.t -= dt; if (this.t > 0) return; this.t = 0.1;
     const G = this.G, sky = G.sky, indoor = G.camIndoor, rain = sky.w.rain;
-    this.set(this.rain.g.gain, rain * (indoor ? 0.012 : 0.32));
+    this.set(this.rain.g.gain, G._inArena ? 0 : rain * (indoor ? 0.012 : 0.32));
     this.set(this.rain.fl.frequency, indoor ? 380 : 5200);
     this.set(this.wind.g.gain, (indoor ? 0.01 : 0.05 + 0.12 * (sky.wind || 0)));
     this.set(this.wind.fl.frequency, 220 + 220 * Math.sin(performance.now() / 2300) ** 2);
@@ -143,7 +143,42 @@ export class Sound {
       case 'ring': for (const t of [0, 0.45]) { this.tone(440, 0.35, 0.03, { delay: t }); this.tone(480, 0.35, 0.03, { delay: t }); } break;
       case 'chime': this.chime(); break;
       case 'strike': this.tone(523, 1.8, 0.05, { verb: 0.35 }); this.tone(1046, 1.1, 0.014, { verb: 0.35 }); this.tone(1568, 0.6, 0.006, { verb: 0.3 }); break;   // the long-case clock
-      case 'record': { const N = [392, 494, 587, 494, 440, 523, 659, 523, 392, 494, 587, 784, 698, 587, 523, 494]; N.forEach((f, i) => { this.tone(f, 0.5, 0.018, { delay: i * 0.4, type: 'triangle', verb: 0.25 }); if (i % 3 === 0) this.tone(f / 2, 0.9, 0.012, { delay: i * 0.4, verb: 0.25 }); }); break; }
+      case 'record': {
+        // Continuous Record Player: plays full multi-bar compositions indefinitely until the user clicks again to stop
+        if (this._recordTimer) {
+          clearInterval(this._recordTimer); this._recordTimer = null; this._recordPlaying = false;
+          this.tone(240, 0.14, 0.025, { type: 'sine', verb: 0.1 });
+          break;
+        }
+        const TRACKS = [
+          { tempo: 0.36, mel: [392,494,587,659, 587,523,494,440, 392,440,494,587, 784,698,659,587, 523,587,659,784, 659,587,523,494, 440,494,523,587, 494,440,392,392], bass: [196,196,220,220, 196,196,247,262, 262,262,220,220, 196,220,196,196] },
+          { tempo: 0.42, mel: [330,392,440,523, 494,440,392,330, 294,330,392,440, 523,494,440,392, 440,523,587,659, 587,523,494,440, 392,440,494,440, 392,330,294,330], bass: [165,165,196,196, 147,147,165,165, 220,220,196,196, 165,147,165,165] },
+          { tempo: 0.34, mel: [262,330,392,523, 494,392,330,294, 330,392,440,523, 587,523,494,392, 523,587,659,784, 698,659,587,523, 440,494,523,440, 392,330,294,262], bass: [131,131,165,165, 175,175,196,196, 131,131,175,175, 196,196,131,131] },
+        ];
+        this._recordIdx = ((this._recordIdx || 0) + 1) % TRACKS.length;
+        this._recordPlaying = true;
+        let step = 0;
+        const playBar = () => {
+          if (!this._recordPlaying) return;
+          const tr = TRACKS[this._recordIdx];
+          for (let k = 0; k < 4; k++) {
+            const idx = (step + k) % tr.mel.length;
+            const f = tr.mel[idx];
+            const d = k * tr.tempo;
+            this.tone(f, tr.tempo * 1.15, 0.026, { delay: d, type: 'triangle', verb: 0.32 });
+            if (k % 2 === 0) {
+              const bf = tr.bass[Math.floor(idx / 2) % tr.bass.length];
+              this.tone(bf, tr.tempo * 2.1, 0.020, { delay: d, type: 'sine', verb: 0.25 });
+              this.tone(bf * 1.5, tr.tempo * 1.8, 0.011, { delay: d + 0.02, type: 'triangle', verb: 0.28 });
+            }
+          }
+          step = (step + 4) % tr.mel.length;
+          if (step === 0) this._recordIdx = (this._recordIdx + 1) % TRACKS.length;
+        };
+        playBar();
+        this._recordTimer = setInterval(playBar, Math.round(TRACKS[this._recordIdx].tempo * 4000));
+        break;
+      }
       case 'bell': for (const [f, t] of [[2637, 0], [3136, 0.11], [2637, 0.24]]) this.tone(f, 0.9, 0.05, { delay: t, verb: 0.2 }); break;   // the bell over a shop door
       case 'schoolbell': for (let i = 0; i < 9; i++) { const t = i * 0.19 + (i % 2) * 0.02; this.tone(1180, 0.5, 0.032, { delay: t, verb: 0.25 }); this.tone(2950, 0.3, 0.012, { delay: t, verb: 0.2 }); this.tone(1770, 0.4, 0.014, { delay: t }); } break;   // a hand bell, rung in the passage
       case 'drip': this.tone(1500, 0.07, 0.018, { to: 700 }); this.tone(2300, 0.05, 0.006, { delay: 0.01 }); break;   // a drop into the bucket

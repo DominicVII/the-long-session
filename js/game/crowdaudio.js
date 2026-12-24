@@ -15,7 +15,7 @@ export class CrowdAudio {
     this.out = c.createGain(); this.out.gain.value = this.on ? 1 : 0; this.out.connect(s.master);
     const noise = (type, f, q) => { const src = c.createBufferSource(); src.buffer = s.noise; src.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; src.connect(fl).connect(g); try { src.start(0, Math.random()); } catch (e) { } return { src, fl, g }; };
     // ambient bed: low murmur + mid chatter + a slow swell from an LFO
-    this.bedLo = noise('bandpass', 380, 0.7); this.bedMid = noise('bandpass', 900, 0.9); this.bedHi = noise('bandpass', 1800, 1.2);
+    this.bedLo = noise('bandpass', 210, 1.4); this.bedMid = noise('bandpass', 480, 2.2); this.bedHi = noise('bandpass', 900, 3.0);
     this.bedLo.g.connect(this.out); this.bedMid.g.connect(this.out); this.bedHi.g.connect(this.out);
     const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 0.11; lg.gain.value = 0.25; lfo.connect(lg); lg.connect(this.bedMid.g.gain); try { lfo.start(); } catch (e) { }
     this.send = c.createGain(); this.send.gain.value = 0.5; if (s.verbIn) this.send.connect(s.verbIn);
@@ -35,7 +35,7 @@ export class CrowdAudio {
     if (!this.built || !this.ready()) return;
     const t = this.c.currentTime, L = hush ? 0.08 : 0.35 + this.level * 0.65, tc = hush ? 0.35 : 0.75;
     if (this.on && this.out.gain.value < 0.02) this.out.gain.setTargetAtTime(1, t, 0.6);
-    this.bedLo.g.gain.setTargetAtTime(0.28 * L, t, tc); this.bedMid.g.gain.setTargetAtTime(0.20 * L, t, tc); this.bedHi.g.gain.setTargetAtTime(0.075 * L * L, t, tc);
+    this.bedLo.g.gain.setTargetAtTime(0.045 * L, t, tc); this.bedMid.g.gain.setTargetAtTime(0.022 * L, t, tc); this.bedHi.g.gain.setTargetAtTime(0, t, tc);
   }
   burst(dur, type, f, q, gain, delay = 0, attack = 0.15, pan = 0) {
     const c = this.c, t0 = c.currentTime + delay, src = c.createBufferSource(); src.buffer = this.snd().noise; src.loop = true;
