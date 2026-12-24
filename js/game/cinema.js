@@ -112,3 +112,6 @@ export async function cinemaScene(G, sp) {
 
 export function startCinema(G) { bus.on('newday', () => { try { make(G); } catch (e) { } }); setTimeout(() => { try { make(G); } catch (e) { } }, 2500); }
 export const nowShowing = (G) => films(G)[0] || null;
+// for the walk-in Cinema Rex (js/world/cinemarex.js): this week's pictures and the painted silent-film frames
+export const filmsOf = (G) => { const F = films(G); if (!F.length) { try { make(G); } catch (e) { } } return F; };
+export { scene as paintScene, card as paintCard, STUDIO as STUDIO_NAME };

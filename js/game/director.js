@@ -148,7 +148,10 @@ export class Director {
     if (sp.kind === 'civicboard') return sp.civic === 'labour' ? 'Read the jobs board' : 'Read the notice board';
     if (sp.kind === 'station') return `${sp.label}: the timetable`;
     if (sp.kind === 'stadium') return `${sp.label}: what is on`;
-    if (sp.kind === 'cinema') return `${sp.label}: what is showing`;
+    if (sp.kind === 'cinema') return `Go into ${sp.label}`;
+    if (sp.kind === 'rexticket') return 'The ticket booth: buy a ticket';
+    if (sp.kind === 'rexsnack') return 'The concession stand: popcorn and drinks';
+    if (sp.kind === 'rexx') return 'Go back out to the street';
     if (sp.kind === 'chess') return 'The chess table: play a game';
     if (sp.kind === 'statehouse') return `Go in: ${sp.label.replace(/^The /, 'the ')}`;
     if (sp.kind === 'passer') return 'Stop and talk';
@@ -223,7 +226,10 @@ export class Director {
       case 'station': return import('./cities.js').then((m) => m.stationScene(G, sp));
       case 'stadium': return import('./rallies.js').then((m) => m.stadiumScene(G, sp));
       case 'hostground': return import('./broadcast.js').then((m) => m.hostGroundScene(G, sp));
-      case 'cinema': return import('./cinema.js').then((m) => m.cinemaScene(G, sp));
+      case 'cinema': return import('../world/cinemarex.js').then((m) => m.enterCinema(G, sp));
+      case 'rexticket': return import('../world/cinemarex.js').then((m) => m.ticketScene(G));
+      case 'rexsnack': return import('../world/cinemarex.js').then((m) => m.concessionScene(G));
+      case 'rexx': return import('../world/cinemarex.js').then((m) => m.exitCinema(G));
       case 'chess': return import('./chess.js').then((m) => m.chessScene(G, sp));
       case 'motorcar': return import('./motors.js').then((m) => m.showroomSheet(G, sp.car));
       case 'motordesk': return import('./motors.js').then((m) => m.showroomSheet(G));
@@ -410,14 +416,7 @@ export class Director {
         if (open.length) doc.append(p('Left undone: ' + open.join('; ') + '.', { fontSize: '14px', opacity: '0.8' }));
         doc.append(acts(btn(`Sleep · day ${s.day + 1}`, () => done(), 'primary')));
       }, { closable: false });
-      // election night: a failure there is recorded, and never stops the night or leaves the election due
-      let electionDue = false;
-      try { CA.repairElection(G); electionDue = !!(s.election && s.day >= s.election.day); } catch (e) { console.warn('dayEnd election check', e); }
-      if (electionDue) {
-        try { await CA.electionNight(G); } catch (e) { console.warn('dayEnd electionNight', e); G.errors?.push(`dayEnd electionNight: ${e?.stack || e?.message || e}`); }
-        // if the night did not move the election on (it failed, or the record was stale), set the next one strictly past tomorrow
-        try { if (!(s.election && s.election.day > s.day + 1)) s.election = CA.nextElection(G, s.day); } catch (e) { console.warn('dayEnd election advance', e); const T = G.seed?.termLength || 52; let d = s.day + 1 + T; s.election = { day: d, congress: (+s.election?.congress || 1) + 1 }; }
-      }
+      if (s.election && s.day >= s.election.day) await CA.electionNight(G);
       try { C.newDay(); } catch (e) { console.warn('dayEnd newDay', e); G.errors?.push(`dayEnd newDay: ${e?.message || e}`); if (s.day === day0) s.day = day0 + 1; s.minute = 8 * 60 + 5; }
       slept = true;
       s.dayStart = { approval: s.approval, mood: s.mood, cash: s.cash, standing: s.standing };
