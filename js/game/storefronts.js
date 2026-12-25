@@ -304,7 +304,7 @@ function tradeDay(G, u, all) {
   }
   const hands = u.hands.length + 1;   // the keeper works the counter too
   const staffed = 0.6 + 0.4 * Math.min(1, hands / (u.level + 1));
-  const quality = 0.9 + 0.05 * u.level;
+  const quality = (0.9 + 0.05 * u.level) * (G._supplyFactor ? G._supplyFactor(u.name) : 1);   // JAP-110: supply health from the delivery routes
   const stockF = 0.55 + 0.45 * clamp(u.stock, 0, 1);
   const wages = u.hands.reduce((a, h) => a + u.wage * (u.wagePaid?.[h] ?? 1), 0);
   const volume = spend(G) * quality * stockF * weatherF(G) * Math.pow(u.price, -1.6) * staffed * competition(G, u, all) * (1 + lift);

@@ -95,8 +95,9 @@ export function priceOf(G, sh, item) {
   const base = c[2], tgt = TARGET(sh.k);
   const scar = clamp(1 + (tgt - (sh.stock[item] ?? tgt)) / tgt * 0.35, 0.9, 1.4);
   const dem = clamp(sh.dm || 1, 0.85, 1.3);
+  const sup = G._supplyPressure ? G._supplyPressure(sh.n, sh.t) : 1;   // JAP-110: thin stock after late or missed deliveries presses the price up
   const wc = wholesale(G, item, base) / (base * 0.55);
-  const p = Math.max(0.3, base * cpiF(G) * scar * dem * Math.pow(wc, 0.5));
+  const p = Math.max(0.3, base * cpiF(G) * scar * dem * sup * Math.pow(wc, 0.5));
   const usual = base * cpiF(G);
   return { p: r2(p), usual: r2(usual), word: p < usual * 0.92 ? 'cheap' : p > usual * 1.1 ? 'dear' : 'fair' };
 }
@@ -200,7 +201,8 @@ export function stepBackground(G, dtMin) {
     }
   }
   for (const sh of Object.values(t.shops)) {
-    deliver(G, sh, dtMin);
+    // JAP-110: while the supply routes run, restock orders wait for the delivery run that brings them in
+    if (G._supplyLive) { for (const o of sh.on) o.eta = Math.max(o.eta, 1); } else deliver(G, sh, dtMin);
     if (sh.k !== 'barber') for (const [k] of CATALOG[sh.k] || []) if ((sh.stock[k] || 0) <= LOW(sh.k)) order(G, sh, k);
   }
   dAcc += dtMin;

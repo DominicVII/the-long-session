@@ -43,7 +43,7 @@ function trade(G, sh, r) {
   const cap = sh.level + 1, staffed = 0.55 + 0.45 * Math.min(1, sh.hands / cap);
   // quality of the fittings, stock that can get through (the flood holds up the carts), and the regulars: people who
   // come back to a fair, well-staffed shop, and remember who lent a hand behind the counter
-  const quality = 0.95 + 0.05 * sh.level, stock = 1 - Math.min(0.2, (s.flood || 0) * 0.2);
+  const quality = 0.95 + 0.05 * sh.level, stock = (1 - Math.min(0.2, (s.flood || 0) * 0.2)) * (G._supplyFactor ? G._supplyFactor(sh.name) : 1);   // JAP-110: supply health from the delivery routes
   sh.regulars = clamp((sh.regulars ?? 8) + (sh.price <= 1 && sh.hands >= sh.level ? 1 : sh.price > 1 || !sh.hands ? -1 : 0), 0, 40);
   const known = 0.96 + sh.regulars * 0.002 + Math.min(10, s.shopHelp?.[sh.name] || 0) * 0.006;
   const demand = spendIndex(G) * quality * stock * known * wet * (0.82 + r() * 0.36);
