@@ -4,6 +4,7 @@
 // graphics card plays back hundreds of soldiers at once; the view only says, for each soldier, where he is, which
 // way he faces, what he is doing and how far into it he is. Nothing moves here on its own.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { HUMAN, loadProxies, proxyFigure } from '../actors/human.js';
 import { characterGeometry, randomLook } from '../actors/rig.js';
 import { lookFor } from '../game/peoples.js';
@@ -189,7 +190,7 @@ function webbing(fig, S, U, info) {
   const onBelt = (ang, w, h, dep, uv, dy = 0) => {
     const a = ang * Math.PI / 180, dir = V(Math.sin(a), 0, Math.cos(a)), hit = cast(V(0, yb + dy, cz), dir);
     const p = (hit ? hit.p : V(dir.x * 0.15, yb, cz + dir.z * 0.11)).addScaledVector(dir, 0.013 + dep / 2);
-    const g = new THREE.BoxGeometry(w, h, dep).toNonIndexed(), P = g.attributes.position, N = g.attributes.normal, q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), dir), base = out.p.length / 3;
+    const g = new RoundedBoxGeometry(w, h, dep, 2, Math.min(w, h, dep) * 0.32).toNonIndexed(), P = g.attributes.position, N = g.attributes.normal, q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), dir), base = out.p.length / 3;
     for (let i = 0; i < P.count; i++) { const v = V(P.getX(i), P.getY(i), P.getZ(i)).applyQuaternion(q).add(p); push(v, V(N.getX(i), N.getY(i), N.getZ(i)).applyQuaternion(q), uv); out.i.push(base + i); }
     g.dispose();
   };
@@ -479,8 +480,8 @@ function propsGeo(info, S, U, fig) {
   // the pack high on the back, a rolled blanket on top
   const back = (() => { let bz = 9; for (let j = 0; j < fig.n; j++) { const y = fig.pos[j * 3 + 1]; if (y > S.d.shoulderY - 0.36 && y < S.d.shoulderY - 0.05 && Math.abs(fig.pos[j * 3]) < 0.1) bz = Math.min(bz, fig.pos[j * 3 + 2]); } return bz; })();
   const py = S.d.shoulderY - 0.22, ps = slot('pack');
-  m.add(box(0.3, 0.32, 0.12), M4(0, py, back - 0.07), U.pack, ps);
-  m.add(box(0.27, 0.12, 0.012), M4(0, py + 0.1, back - 0.134), lin(U.pack).multiplyScalar(0.8), ps);
+  m.add(new RoundedBoxGeometry(0.3, 0.32, 0.12, 3, 0.04), M4(0, py, back - 0.07), U.pack, ps);   // a filled canvas pack, rounded by what is in it
+  m.add(new RoundedBoxGeometry(0.27, 0.12, 0.016, 2, 0.007), M4(0, py + 0.1, back - 0.134), lin(U.pack).multiplyScalar(0.8), ps);
   m.add(cyl(0.06, 0.06, 0.42, 10), M4(0, py + 0.215, back - 0.075, 0, 0, Math.PI / 2), lin(U.pack).lerp(lin(0x6b6a5a), 0.5), ps);
   // the spade
   const ss = slot('shovel');

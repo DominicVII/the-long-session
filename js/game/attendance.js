@@ -291,7 +291,7 @@ function clearFloor(v) {
     box.setFromObject(o); if (box.isEmpty()) continue; box.getSize(size); box.getCenter(c);
     if (Math.abs(c.x - v.cx) < 18 && Math.abs(c.z - v.cz) < 12 && size.x <= 36 && size.z <= 36 && box.max.y < v.y + 3.6) hide(o);
   }
-  if (v.id === 'collegiate') for (const o of G.city?.collegeNet || []) hide(o);
+  { const nets = { collegiate: G.city?.collegeNet, 'naval-field': G.city?.navalNet, 'air-field': G.city?.airNet }[v.id]; for (const o of nets || []) hide(o); }   // each academy's own court net comes down for the other sports
   // the court itself is laid straight on the ground: its floor, lines and net come up too
   G.scene.updateMatrixWorld();
   G.scene.traverseVisible((o) => {
