@@ -272,7 +272,7 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
   { const C = N.commodore;
     B.box(C.x0, 0, C.z0, C.x1, 10, C.z1, 'ashlar'); B.box(C.x0 - 0.1, 0, C.z0 - 0.1, C.x1 + 0.1, 1.0, C.z1 + 0.1, 'granite', nc);
     B.box(C.x0 - 0.3, 10, C.z0 - 0.3, C.x1 + 0.3, 10.6, C.z1 + 0.3, 'white', nc);
-    { const sh = new THREE.Shape([new THREE.Vector2(-(C.x1 - C.x0) / 2, 0), new THREE.Vector2((C.x1 - C.x0) / 2, 0), new THREE.Vector2(0, 3)]); const g = new THREE.ExtrudeGeometry(sh, { depth: C.z1 - C.z0, bevelEnabled: false }); g.rotateY(Math.PI / 2); g.translate(C.x0, 10.6, C.z1); B.addGeo(g, 'roofSlate', true); }
+    { const sh = new THREE.Shape([new THREE.Vector2(-(C.x1 - C.x0) / 2, 0), new THREE.Vector2((C.x1 - C.x0) / 2, 0), new THREE.Vector2(0, 3)]); const g = new THREE.ExtrudeGeometry(sh, { depth: C.z1 - C.z0, bevelEnabled: false }); g.translate((C.x0 + C.x1) / 2, 10.6, C.z0);   /* the gable spans the hall's width and runs its length */ B.addGeo(g, 'roofSlate', true); }
     for (let z = C.z0 + 3; z < C.z1 - 2; z += 4.2) for (const y0 of [1.6, 6.0]) { B.box(C.x1, y0, z - 0.75, C.x1 + 0.03, y0 + 2.6, z + 0.75, 'window', ncn); B.box(C.x1, y0 + 2.6, z - 0.95, C.x1 + 0.14, y0 + 2.9, z + 0.95, 'white', ncn); }
     const mz = (C.z0 + C.z1) / 2;
     B.box(C.x1, 0.2, mz - 1.1, C.x1 + 0.06, 4.2, mz + 1.1, 'carpetBlue', ncn);
@@ -301,7 +301,7 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
     // the boathouse: white weatherboard over stone, a wide boat door to the water, a small cupola
     const Bh = N.boat;
     B.box(Bh.x0, 0, Bh.z0, Bh.x1, 6.5, Bh.z1, 'white'); B.box(Bh.x0 - 0.1, 0, Bh.z0 - 0.1, Bh.x1 + 0.1, 0.8, Bh.z1 + 0.1, 'ashlar', nc);
-    { const sh = new THREE.Shape([new THREE.Vector2(-(Bh.x1 - Bh.x0) / 2 - 0.4, 0), new THREE.Vector2((Bh.x1 - Bh.x0) / 2 + 0.4, 0), new THREE.Vector2(0, 2.8)]); const g = new THREE.ExtrudeGeometry(sh, { depth: Bh.z1 - Bh.z0 + 0.8, bevelEnabled: false }); g.rotateY(Math.PI / 2); g.translate(Bh.x0 - 0.4, 6.5, Bh.z1 + 0.4); B.addGeo(g, 'roofSlate', true); }
+    { const sh = new THREE.Shape([new THREE.Vector2(-(Bh.x1 - Bh.x0) / 2 - 0.4, 0), new THREE.Vector2((Bh.x1 - Bh.x0) / 2 + 0.4, 0), new THREE.Vector2(0, 2.8)]); const g = new THREE.ExtrudeGeometry(sh, { depth: Bh.z1 - Bh.z0 + 0.8, bevelEnabled: false }); g.translate((Bh.x0 + Bh.x1) / 2, 6.5, Bh.z0 - 0.4); B.addGeo(g, 'roofSlate', true); }
     B.box(Bh.x1, 0.3, -188, Bh.x1 + 0.05, 4.6, -178, 'carpetBlue', ncn);
     for (const z of [-192, -174]) B.box(Bh.x1, 2.2, z - 1.2, Bh.x1 + 0.03, 4.6, z + 1.2, 'window', ncn);
     const cp = new THREE.CylinderGeometry(1.0, 1.0, 1.4, 8); cp.translate((Bh.x0 + Bh.x1) / 2, 9.6, (Bh.z0 + Bh.z1) / 2); B.addGeo(cp, 'white', true);

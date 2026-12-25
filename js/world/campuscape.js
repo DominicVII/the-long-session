@@ -52,7 +52,9 @@ function gallery(B, axis, a0, a1, c, w, style, o = {}) {
   // slate roof, shallow double pitch, with end gable caps
   const rw = hw + 0.35, rh = o.rh ?? 1.15;
   for (const s of [-1, 1]) {
-    const g = new THREE.BoxGeometry(a1 - a0 + 0.5, 0.16, Math.hypot(rw, rh) + 0.1);
+    const L = a1 - a0 + 0.5, S = Math.hypot(rw, rh) + 0.1;
+    // the slab runs along the gallery and slopes across it, whichever way the gallery points
+    const g = axis === 'x' ? new THREE.BoxGeometry(L, 0.16, S) : new THREE.BoxGeometry(S, 0.16, L);
     const ang = Math.atan2(rh, rw);
     if (axis === 'x') { g.rotateX(s * ang); g.translate((a0 + a1) / 2, H + rh / 2, c + s * rw / 2); }
     else { g.rotateZ(-s * ang); g.translate(c + s * rw / 2, H + rh / 2, (a0 + a1) / 2); }
