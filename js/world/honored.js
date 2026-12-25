@@ -27,7 +27,7 @@ function sculptedHead(variant) {
   const g = new THREE.Group();
   const M = marble(), M2 = new THREE.MeshStandardMaterial({ color: 0xdcd5c7, roughness: 0.5 });
   const fem = variant % 3 === 2;
-  const add = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, ry, rz); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+  const add = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, ry, rz); m.castShadow = false; m.receiveShadow = true; g.add(m); return m; };   // JAP-107: busts are small indoor marble, no shadow pass
   const S = (r, w = 20, h = 14) => new THREE.SphereGeometry(r, w, h);
   // cranium and face
   add(S(0.128), M, 0, 0, 0, 0.92, 1.16, 1.0);
@@ -313,6 +313,12 @@ export function installHonored(G, { scene, cap }) {
   try { G.corridorHonors = dressStatuaryCorridor(G, scene, cap); } catch (e) { console.warn('corridor honors', e); }
   try { addPortraitPlates(G, scene); } catch (e) { console.warn('portrait plates', e); }
   try { actualizeAnneliese(G); } catch (e) { console.warn('anneliese', e); }
-  G.honoredTick = () => { try { actualizeAnneliese(G); } catch (e) {} };
+  // JAP-107: hide the Rotunda busts, corridor honors and brass plates when the player is far from them (they were drawn even 1000 m away)
+  G.honoredCull = () => {
+    const p = G.player?.body?.pos; if (!p) return;
+    const near = (g, d) => { if (!g) return; let cx = 0, cz = 0, n = 0; if (!g.userData._cullC) { g.updateMatrixWorld(true); const v = new THREE.Vector3(); g.traverse((o) => { if (o.isMesh) { o.getWorldPosition(v); cx += v.x; cz += v.z; n++; } }); g.userData._cullC = n ? [cx / n, cz / n] : [g.position.x, g.position.z]; } const c = g.userData._cullC; g.visible = (p.x - c[0]) ** 2 + (p.z - c[1]) ** 2 < d * d; };
+    near(G.rotundaBusts, 180); near(G.corridorHonors, 180); near(G.portraitPlates?.group, 180);
+  };
+  G.honoredTick = () => { try { actualizeAnneliese(G); } catch (e) {} try { G.honoredCull(); } catch (e) {} };
   return true;
 }

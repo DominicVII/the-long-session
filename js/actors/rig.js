@@ -1920,7 +1920,7 @@ function buildCutlass(sc) {
   const leather = new THREE.MeshStandardMaterial({ color: 0x1b120d, roughness: 0.48, metalness: 0.05 });
   const brass = new THREE.MeshStandardMaterial({ color: 0xc9a14a, roughness: 0.28, metalness: 0.85 });
   const gripM = new THREE.MeshStandardMaterial({ color: 0x231a14, roughness: 0.6, metalness: 0.05 });
-  const add = (geo, mat, x, y, z, rx = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = true; g.add(m); return m; };
+  const add = (geo, mat, x, y, z, rx = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = false; g.add(m); return m; };   // JAP-107: tiny decorative cutlass parts skip the shadow pass
   // the scabbard: a slim curved sheath, the curve sweeping back toward the tip
   const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -0.27, -0.012), new THREE.Vector3(0, -0.53, -0.075));
   const sheath = new THREE.TubeGeometry(curve, 14, 0.017, 8, false); sheath.scale(0.62, 1, 1);

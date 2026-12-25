@@ -212,7 +212,17 @@ export function startChainWalls(G) {
   }
 
   let tick = 0, heroTries = 0;
+  // JAP-107: the chain walls are flat wall decor; keep them out of the shadow pass and hide them when the player is far away
+  let cullT = -1e9;
+  function cull(dt) {
+    const now = performance.now(); if (now - cullT < 500) return; cullT = now;   // wall clock, so slow frames still cull on time
+    group.traverse((o) => { if (o.isMesh && o.castShadow) o.castShadow = false; });
+    const p = G.player?.body?.pos; if (!p || !state.built) return;
+    let best = Infinity; for (const W of CHAIN_WALLS) best = Math.min(best, (p.x - W.cx) ** 2 + (p.z - W.z) ** 2);
+    group.visible = best < 180 * 180;
+  }
   function update(dt) {
+    cull(dt);
     if (!G.career?.s) return;
     tick -= dt; if (tick > 0) return; tick = 1.0;
     if (!state.built) build();
