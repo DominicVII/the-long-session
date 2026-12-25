@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { hashStr, bus } from '../util.js';
 import { ensureWorldCitizens } from './stadiumlife.js';
 import { registerTrack } from '../ui/phone_music.js';
+import { cadetLook } from './dressorder.js';
 
 export const FIELD = { x0: 576, x1: 654, z0: -131, z1: -78 };   // the Military College parade ground (world/college.js)
 FIELD.cx = (FIELD.x0 + FIELD.x1) / 2; FIELD.cz = (FIELD.z0 + FIELD.z1) / 2;
@@ -203,6 +204,17 @@ export function startShow(G, { bands = BANDS, members = 48 } = {}) {
   return S;
 }
 
+// bandsmen in full dress: the College band in the College's parade dress, the Naval Academy's corps in naval full dress
+// (whites in the summer term), the civic bands in the same cut in their own colours, every one with a shako or cap
+const CIVIC = { 'The Capital City Marching Band': [0x7c1820, 0xe9e2d0], 'The Esopus Valley Marching Band': [0x1d4a34, 0xe8dcc0] };
+function bandLook(band, c) {
+  const seed = hashStr(band + c.name) % 90000 + 1000, fem = !!(Array.isArray(c.look) && c.look[6]);
+  const acad = /Naval/.test(band) ? 'naval' : 'college';
+  let L;
+  try { L = cadetLook(acad, seed, fem, 'full', { cap: true }); } catch (e) { return Array.isArray(c.look) ? c.look.slice() : undefined; }
+  const civ = CIVIC[band]; if (civ) { L[1] = civ[0]; L[23] = civ[1]; }
+  return L;
+}
 function openBand(G, S) {
   closeBand(G, S);
   const band = S.bands[S.bi];
@@ -214,7 +226,7 @@ function openBand(G, S) {
     let n = null;
     const [x, z] = S.forms[0][i];
     try {
-      n = G.cast.spawn({ id: 'band:' + S.day + ':' + S.bi + ':' + i, name: c.name, title: band, role: 'public', seed: hashStr(band + c.name) % 90000 + 1000, look: Array.isArray(c.look) ? c.look.slice() : undefined });
+      n = G.cast.spawn({ id: 'band:' + S.day + ':' + S.bi + ':' + i, name: c.name, title: band, role: 'public', seed: hashStr(band + c.name) % 90000 + 1000, look: bandLook(band, c) });
       const g = { type: 'spot', key: 'band:' + i, x: FIELD.cx + x, y: 0.05, z: FIELD.cz + z, yaw: 0 };
       G.cast.summon(n, g); n.placeAt?.(g); n.state = 'drill'; n._cerMarch = 1; n.noTalk = true; n.doing = 'marching in the field show with ' + band;
       const mm = { n, i, name: c.name };

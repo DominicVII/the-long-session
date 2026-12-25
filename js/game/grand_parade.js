@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { hashStr, bus } from '../util.js';
 import * as PP from './paradeplan.js';
+import { CORDONS } from '../actors/npc.js';
 import { ensureWorldCitizens } from './stadiumlife.js';
 
 export const BRIDGE = { x0: 192, x1: 216, deck: 0.15 };   // the canal bridge on the Capital Avenue (world/city.js: ashlar deck top 0.15)
@@ -305,6 +306,8 @@ function tick(G, dt) {
 
 export function startGrandParade(G) {
   if (!G || G._grandParade) return G?._grandParade || null;
+  // while the column is on the avenue, townspeople keep to the pavements, not the roadway it marches down
+  CORDONS.push({ x0: PP.ROUTE.x0 - 4, x1: PP.ROUTE.x1 + 4, z0: -6.2, z1: 6.2, on: () => !!shows.get(G) });
   const api = G._grandParade = {
     show: () => shows.get(G) || null,
     record: () => recordOf(G),
