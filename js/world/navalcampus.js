@@ -15,6 +15,7 @@ import { COLLEGE } from './college.js';
 import { buildNavalOfficeDoor, navalOfficeClear } from './navaloffice.js';
 import { collegeAnnexClear, buildNavalStadium } from './collegeoffice.js';
 import { buildIntelHQ } from './intelhq.js';
+import { buildAirForceAcademy } from './afacademy.js';
 import { chapelClear } from './collegechapel.js';
 import { hallsClear } from './collegehalls.js';
 
@@ -357,5 +358,6 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
   try { buildNavalOfficeDoor(B, out); } catch (e) { console.warn('naval office door', e); }
   try { buildNavalStadium(B, out); } catch (e) { console.warn('naval stadium', e); }
   try { buildIntelHQ(B, out); } catch (e) { console.warn('intel hq', e); }
+  try { buildAirForceAcademy(B, out); } catch (e) { console.warn('air force academy', e); }
   out.naval = { gate: { x: gx, z: -60 }, sq: N.sq, base: { x: gx, y: 1.2, z: N.hall.z1 + 4.6 }, stand: N.stand, hall: N.hall, range: N.range, seamanship: N.seamanship, wharf: { x: N.basin.x0 + 2, z: -176 } };
 }
