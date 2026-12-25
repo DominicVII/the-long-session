@@ -123,7 +123,7 @@ const say = (G, g, line, ch = 'Good.') => G.ui.say({ name: g.t.replace(/^(A|An) 
 const once = (G, id) => { const h = H(G.career.s); if (h.used[id] === G.career.s.day) return false; h.used[id] = G.career.s.day; return true; };
 const rest = (G, tired, mood) => { const s = G.career.s; s.tired = Math.max(0, (s.tired || 0) - tired); if (mood) G.career.nudge?.('mood', mood, -100, 100); };
 const RECORDS = ['\u201cThe Canal Waltz\u201d, strings and a slow piano', '\u201cLanterns on the Water\u201d, a dance band from the capital', '\u201cHarvest Two-Step\u201d, fiddles and a caller', '\u201cRain on the Levee\u201d, a clarinet that takes its time', '\u201cThe Esopus Rag\u201d, all elbows', '\u201cNight Ferry\u201d, a singer and a guitar'];
-const WX = { clear: ['Fair', 'a clear day tomorrow'], cloudy: ['Change', 'cloud tomorrow, and little rain'], rain: ['Rain', 'rain tomorrow; take a coat'], storm: ['Stormy', 'a storm tomorrow; keep off the river'], fog: ['Change', 'fog by morning, lifting late'] };
+const WX = { clear: ['Fair', 'a clear day tomorrow'], cloudy: ['Change', 'cloud tomorrow, and little rain'], rain: ['Rain', 'rain tomorrow; take a coat'], storm: ['Stormy', 'a storm tomorrow; keep off the river'], snow: ['Snow', 'snow tomorrow; mind the steps'], fog: ['Change', 'fog by morning, lifting late'] };
 export const tomorrow = (G) => { const w = G.weatherOn?.(G.career.s.day + 1); return w ? WX[w] || WX.cloudy : null; };
 
 export async function useGood(G, sp) {
@@ -288,7 +288,7 @@ export function tick(G, dt) {
   const t = performance.now() / 1000;
   if (pend) pend.rotation.z = Math.sin(t * Math.PI) * 0.12;
   for (const c of group.children) { const u = c.userData; if (u.hands) { const m = ((G.clock.minute % 720) + 720) % 720; u.hands[0].rotation.z = -m / 720 * Math.PI * 2; u.hands[1].rotation.z = -(m % 60) / 60 * Math.PI * 2; } if (u.globe) u.globe.rotation.y += dt * 0.05;
-    if (u.needle) { const w = G.weatherOn?.(s.day + 1); u.needle.rotation.z = w === 'clear' ? -0.85 : w === 'rain' ? 0.85 : w === 'storm' ? 1.2 : 0; } }
+    if (u.needle) { const w = G.weatherOn?.(s.day + 1); u.needle.rotation.z = w === 'clear' ? -0.85 : w === 'rain' ? 0.85 : w === 'storm' ? 1.2 : w === 'snow' ? 0.85 : 0; } }
   // the clock strikes the hour when you are in the house or the garden
   const hr = Math.floor(((G.clock.minute % 1440) + 1440) % 1440 / 60);
   if (hr !== lastHour) { const first = lastHour < 0; lastHour = hr; if (!first && has(G, 'clock') && p && Math.hypot(p.x - HOME.x, p.z - HOME.z) < 22) { const n = hr % 12 || 12; for (let i = 0; i < n; i++) setTimeout(() => bus.emit('sfx', 'strike'), i * 1300); } }

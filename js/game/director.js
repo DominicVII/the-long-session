@@ -15,8 +15,9 @@ import * as HH from './household.js';
 
 const Y = 3;
 // the day's weather is fixed by the day: the barometer in the hall can read tomorrow's
-export function weatherOn(G, day) { const season = G.seed.wx?.s || 'summer', wl = WEATHER[season] || WEATHER.summer; return wl[Math.floor(rng('wx' + day)() * wl.length)]; }
-const WEATHER = { summer: ['clear', 'clear', 'cloudy', 'rain', 'storm'], autumn: ['cloudy', 'rain', 'clear', 'fog'], winter: ['cloudy', 'fog', 'clear', 'rain'], spring: ['clear', 'rain', 'cloudy'] };
+// JAP-95: the day's weather is the natural atmosphere's dominant daytime condition for that calendar day
+// (season from the calendar, never the fixed lore season, never mood or story).
+export function weatherOn(G, day) { try { if (G.naturalWeather) return G.naturalWeather.dayKey(day); } catch (e) { /* */ } return 'cloudy'; }
 
 import * as AMD from './amend.js';
 // whoever holds a staff post in this world sends the message under their own name, from the world's own staff list
@@ -439,7 +440,10 @@ export class Director {
       s.dayStart = { approval: s.approval, mood: s.mood, cash: s.cash, standing: s.standing };
       G.clock.day = s.day; G.clock.minute = s.minute; this.last = s.minute; G.clock.paused = false;
       const wx = weatherOn(G, s.day);
-      G.sky.setWeather(wx, true); G.cast.wet = wx === 'rain' || wx === 'storm';
+      // JAP-95: a new morning does not jump the sky to a preset; the atmosphere carries on continuously
+      if (G.naturalWeather) { G.naturalWeather.override = null; G.naturalWeather.apply(0.016); }
+      else G.sky.setWeather(wx, true);
+      G.cast.wet = wx === 'rain' || wx === 'storm' || wx === 'snow';
       try { HH.morning(G, why); } catch (e) { console.warn('household', e); }
       s.flood = wx === 'storm' ? 1 : (s.flood ?? 1) * (wx === 'rain' ? 0.85 : 0.45); if (s.flood < 0.1) s.flood = 0;
       G.city?.flood?.set(s.flood);
