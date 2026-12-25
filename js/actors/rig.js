@@ -1399,6 +1399,13 @@ export function characterGeometry(lookArr, opts = {}) {
         for (const sx of [1, -1]) { const g = new THREE.BoxGeometry(0.011, 0.03, 0.003); m.geo(g, new THREE.Matrix4().makeTranslation(sx * 0.03, 1.474, 0.047), gold, W(['chest', 1]), 0.28); }
       }
       if (AR.tier === 4 && D < 2) for (const sx of [1, -1]) armyStar(sx * 0.03, 1.474, 0.051, 0.0055, C(0xf4f1e6), W(['chest', 1]));
+      if (AR.tier === 5 && D < 2) {   // the Sovereign's standing collar: Prussian double lace bars (Litzen) on each side, each ending in a small button, and a gold lace edge along the top
+        for (const sx of [1, -1]) for (const dy of [-0.0065, 0.0065]) {
+          m.geo(new THREE.BoxGeometry(0.026, 0.0034, 0.003), new THREE.Matrix4().makeTranslation(sx * 0.034, 1.474 + dy, 0.0475).multiply(new THREE.Matrix4().makeRotationY(sx * 0.5)), C(0xf0cf66), W(['chest', 1]), 0.24);
+          const kb = new THREE.SphereGeometry(0.0026, 6, 4); m.geo(kb, new THREE.Matrix4().makeTranslation(sx * 0.047, 1.474 + dy, 0.040), C(0xf2d274), W(['chest', 1]), 0.2);
+        }
+        for (let q = 0; q < 24; q++) { const t = -1.2 + 2.4 * q / 23, g = new THREE.BoxGeometry(0.0095, 0.0032, 0.003); m.geo(g, new THREE.Matrix4().makeTranslation(Math.sin(t) * 0.066, 1.489, -0.01 + Math.cos(t) * 0.063).multiply(new THREE.Matrix4().makeRotationY(t)), C(0xe8c454), W(['neck', 0.5], ['chest', 0.5]), 0.26); }
+      }
       // one vertical row of gleaming gold buttons down the centre front (five, as in the reference portrait)
       m.cls = 0;
       if (D < 2) for (const by of [1.39, 1.325, 1.26, 1.195, 1.13]) { const g = new THREE.SphereGeometry(0.0076, 10, 6); g.scale(1, 1, 0.5); m.geo(g, new THREE.Matrix4().makeTranslation(0, by, torsoZ(0, by) + 0.0046), C(0xe0b84a), torsoW(by, 0), 0.18); }
@@ -1434,6 +1441,13 @@ export function characterGeometry(lookArr, opts = {}) {
           // generals / marshals / the Commander-in-Chief: the large gold fringed bullion epaulettes of the reference portrait:
           // a wide oval gold bullion pad over the shoulder, a raised crescent at its outer edge, and hanging gold fringe
           const yc = yy + 0.012;
+          if (AR.tier === 5) {   // the Sovereign: a stiff gold shoulder board (Prussian/Austrian style, square at the sleeve, pointed at the collar), buttoned, for the black stars
+            m.geo(new THREE.BoxGeometry(len + 0.006, 0.009, 0.056), tilt.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.006, 0)), C(0xd9b24a), w, 0.24);
+            for (const ez of [-0.026, 0.026]) m.geo(new THREE.BoxGeometry(len + 0.006, 0.0035, 0.004), tilt.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.0105, ez)), C(0xf2d274), w, 0.2);   // twisted cord edge
+            const bt = new THREE.SphereGeometry(0.0058, 8, 5); bt.scale(1, 0.5, 1);
+            m.geo(bt, tilt.clone().multiply(new THREE.Matrix4().makeTranslation(-sg * len * 0.42, 0.012, 0)), C(0xf2d274), w, 0.2);
+            m.cls = 2; continue;
+          }
           const pad = new THREE.SphereGeometry(1, R(20, 12, 8), R(10, 6, 4));
           pad.scale(len * 0.6, 0.02, 0.05);
           m.geo(pad, new THREE.Matrix4().makeTranslation(mx + sg * len * 0.04, yc, mz), C(0xdcb54c), w, 0.3);
@@ -1460,7 +1474,7 @@ export function characterGeometry(lookArr, opts = {}) {
           const A = J['upperArm' + sd], sg = sd === 'L' ? 1 : -1, x0 = sg * 0.07, x1 = A[0] - sg * 0.002, len = Math.abs(x1 - x0), mx = (x0 + x1) / 2;
           const w = W(['clav' + sd, 0.5], ['chest', 0.5]);
           for (const [fx, fz] of [[-0.2, -0.013], [-0.2, 0.013], [0.06, -0.016], [0.06, 0], [0.06, 0.016], [0.32, -0.013], [0.32, 0.013]]) {
-            armyStar(mx + sg * len * (fx + 0.04), 1.474 + 0.033, -0.012 + fz, 0.0054, C(0xf6f4ec), w);
+            armyStar(mx + sg * len * (fx + 0.04), 1.474 + 0.0205, -0.012 + fz, 0.0054, C(0x0b0b0d), w, 0.4);   // black stars on the gold board
           }
         }
       } else if (AR.tier === 4 && D < 2) {
@@ -1476,6 +1490,16 @@ export function characterGeometry(lookArr, opts = {}) {
         const rr = lerp(0.043, 0.036, u) * Math.sqrt(bw) + 0.0035, h = AR.tier === 2 ? 0.004 : AR.tier === 3 ? 0.014 : 0.03;
         const g = new THREE.CylinderGeometry(rr, rr * 0.98, h, R(16, 10, 6), 1, true);
         m.cls = 0; m.geo(g, new THREE.Matrix4().makeTranslation(px, py, pz), gold, W(['foreArm' + sd, 1]), 0.28); m.cls = 2;
+      }
+      if (D < 2 && AR.tier === 5) for (const sd of ['L', 'R']) {   // Austrian knots: the gold trefoil braid climbing the outer forearm above the cuff
+        const E = J['foreArm' + sd], H = J['hand' + sd], s2 = sd === 'L' ? 1 : -1;
+        for (const kt of [{ u: 0.56, r: 0.013, dz: 0 }, { u: 0.5, r: 0.011, dz: -0.011 }, { u: 0.5, r: 0.011, dz: 0.011 }, { u: 0.43, r: 0.014, dz: 0 }, { u: 0.36, r: 0.011, dz: -0.01 }, { u: 0.36, r: 0.011, dz: 0.01 }, { u: 0.29, r: 0.012, dz: 0 }]) {
+          const kx = lerp(E[0], H[0], kt.u), ky = lerp(E[1], H[1], kt.u), kz = lerp(E[2], H[2], kt.u), armR = lerp(0.045, 0.036, kt.u) * Math.sqrt(bw) + 0.0038;
+          const loop = new THREE.TorusGeometry(kt.r, 0.0024, 6, 14); loop.rotateY(Math.PI / 2);
+          m.cls = 0; m.geo(loop, new THREE.Matrix4().makeTranslation(kx + s2 * armR, ky, kz + kt.dz), C(0xf0ce66), W(['foreArm' + sd, 1]), 0.2);
+        }
+        const sx0 = lerp(E[0], H[0], 0.44), sy0 = lerp(E[1], H[1], 0.44), sz0 = lerp(E[2], H[2], 0.44);
+        m.geo(new THREE.CylinderGeometry(0.0024, 0.0024, 0.095, 6), new THREE.Matrix4().makeTranslation(sx0 + s2 * (0.042 * Math.sqrt(bw) + 0.0032), sy0, sz0), C(0xf0ce66), W(['foreArm' + sd, 1]), 0.2); m.cls = 2;
       }
       armyChevrons(AR.chev, AR.rock, AR.star, C(0xe0b84a), C(0x3a0a0e));
       if (AR.tier === 3) tunicBelt(C(0x14111a), C(0xe0b84a), { ya: 1.036, yb: 1.07, plateW: 0.04, rough: 0.45, lift: 0.003 });   // officers' dress belt
