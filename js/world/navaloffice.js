@@ -559,6 +559,9 @@ export function buildAdmiraltyBuilding(B, out) {
   B.spot({ kind: 'no:chart', x: WX + 1.8, y: FY + 1.1, z: WZ, r: 2.2, label: 'The nautical chart table: fleet review and inspection orders' });
   B.spot({ kind: 'no:regalia', x: RX - 1.0, y: FY + 1.1, z: RZ, r: 1.8, label: 'The uniform and regalia stand' });
   B.spot({ kind: 'no:door', x: cx, y: FY + 1.1, z: A.z1 + 1.8, r: 2.4, room: 'naval', label: "The Admiralty Building: the Supreme Admiral's Office" });
+  // the way out: inside the front doors of the Hall of the Fleet, and by the office door, as at the Military College
+  B.spot({ kind: 'no:exit', x: cx, y: FY + 1.1, z: A.z1 - 1.6, r: 2.2, label: 'Out to the Naval Academy' });
+  B.spot({ kind: 'no:exit', x: cx + 2.4, y: FY + 1.1, z: MID + 1.6, r: 1.4, label: 'Out to the Naval Academy' });
   out.navalOfficeDoor = { x: A.entry.x, y: A.entry.y, z: A.entry.z };
   out.admiralty = { entry: { ...A.entry }, front: { ...A.front }, chair: CH, desk: { x: cx, z: DZ }, fy: FY };
   return { chair: CH };
