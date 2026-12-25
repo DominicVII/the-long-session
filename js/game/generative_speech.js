@@ -910,6 +910,19 @@ export function hasSomethingToSay(npc, ctx = {}) {
   if (P.doing && /late|urgent|rush|deadline|hurry/i.test(P.doing)) { score += 0.2; reasons.push('urgent work'); }
   // a meaningful bond with the person right beside them
   if (ctx.other) { const b = tiesBond(G, npc, ctx.other); if (b >= 0.35) { score += 0.25 + Math.min(0.2, b * 0.2); reasons.push('bond'); } }
+  // company: people who share a room, a table, a unit or a post talk because they are together, the way they would with
+  // anyone who walked up to them; more over a meal or in a break, less in the middle of work or a lecture
+  if (ctx.other) {
+    const o = ctx.other, same = (k) => npc[k] && npc[k] === o[k];
+    let c = 0;
+    if (same('college') || same('acad') || same('unit') || same('wset') || same('workplace')) c += 0.22;
+    try { const B = G.B, ra = B?.roomAt?.(npc.pos.x, npc.pos.y, npc.pos.z), rb = B?.roomAt?.(o.pos.x, o.pos.y, o.pos.z); if (ra && ra === rb) c += 0.16; } catch (e) { /* */ }
+    if (npc.state === 'sit' && o.state === 'sit') c += 0.08;
+    const h = ((((G.clock?.minute ?? 720) % 1440) + 1440) % 1440) / 60;
+    if ((h >= 6.3 && h < 7.2) || (h >= 12 && h < 13.2) || (h >= 18 && h < 19.3)) c += 0.14;          // meals
+    else if ((h >= 16.3 && h < 18) || (h >= 21 && h < 22.5)) c += 0.1;                               // free time, the evening
+    if (c > 0) { score += c; reasons.push('company'); }
+  }
   // temperament: talkative people need a little less cause; discreet people more
   const threshold = 0.42 + P.discretion * 0.18 - (1 - P.discretion) * 0.06 - P.verbosity * 0.05;
   // they do not keep talking: a citizen who has just spoken needs a fresh reason, and nobody chatters endlessly in a day

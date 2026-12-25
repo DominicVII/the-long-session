@@ -347,7 +347,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261225im-18'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261225im-19'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -524,7 +524,7 @@ async function boot() {
 
         else if (input.hit('pause')) menu.open();
         if (input.hit('wave') && player.state === 'walk') { player.waveT = 1.4; const n = cast.facing(player.body.pos, player.yaw, 9); if (n) cast.bark(n, 'pass', true); }
-        if ((input.down.has('KeyZ') || (input._pad && input._pad('salute', true))) && !input._zHeld && player.state === 'walk' && !ui.busy && !G.talking) { input._zHeld = true; player.saluteT = 2.0; const pp = player.body.pos, fx = Math.sin(player.yaw), fz = Math.cos(player.yaw); let ret = 0; for (const n of (cast.list || [])) { const d = Math.hypot(n.x - pp.x, n.z - pp.z); if (d < 16 && ((n.x - pp.x) * fx + (n.z - pp.z) * fz) / (d || 1) > 0.25) { n.saluteT = 2.2; if (n.ctx) n.ctx.salute = 1; ret++; if (ret === 1) cast.bark(n, 'pass', true); } } }
+        if ((input.down.has('KeyZ') || (input._pad && input._pad('salute', true))) && !input._zHeld && player.state === 'walk' && !ui.busy && !G.talking) { input._zHeld = true; player.saluteT = 2.0; const pp = player.body.pos, fx = Math.sin(player.yaw), fz = Math.cos(player.yaw); let ret = 0; for (const n of (cast.list || [])) { const d = Math.hypot(n.x - pp.x, n.z - pp.z); if (d < 24 && (() => { const ny = n.yaw ?? 0, tx = pp.x - n.x, tz = pp.z - n.z; return (Math.sin(ny) * tx + Math.cos(ny) * tz) / (d || 1) > -0.35; })() && Math.abs((n.pos?.y ?? 0) - pp.y) < 3) {   /* anyone near who can see you, or turn their head and see you */ n.saluteT = n.saluteT0 = 2.2; n._G = G; ret++; if (ret === 1) cast.bark(n, 'pass', true); } } }
         if (!input.down.has('KeyZ')) input._zHeld = false;
         if (input.hit('horn') && car.driving) bus.emit('horn', car.body.pos, true);
         // the A button: a press acts on what is in front of you; held down, you speak aloud (as with V)
