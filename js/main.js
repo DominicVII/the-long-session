@@ -347,7 +347,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261225im-8'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261225im-9'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -817,6 +817,7 @@ async function boot() {
   try { startCabinetGaze(G); } catch (e) { console.warn('cabinet gaze', e); }
   try { startOrigins(G); } catch (e) { console.warn('origins', e); }
   try { startRegalia(G); } catch (e) { console.warn('regalia', e); }
+  import('./game/energy.js').then((m) => { m.startEnergy(G); setInterval(() => { try { if (G.running) G._energy.tick(); } catch (e) { /* */ } }, 500); }).catch((e) => console.warn('energy', e));   // energy and fitness (game/energy.js)
   import('./game/academy_stay.js').then((m) => m.initAcademyStay(G)).catch((e) => console.warn('academy stay', e));   // JAP-111: Military Academy Full-Schedule Stay Mode
   import('./game/academylife.js').then((m) => m.initAcademyLife(G)).catch((e) => console.warn('academylife', e));   // academy registration, grades, campus residence, curriculum calendar and Graduation Day
   import('./game/real_schools.js').then((m) => m.initRealSchools(G, { bus })).catch((e) => console.warn('real schools', e));   // JAP-92: real functioning school curriculums, transcripts, classrooms, drop-in study and campus movement
@@ -880,6 +881,13 @@ async function boot() {
 
   const hTime = $('#h-time'), hDate = $('#h-date'), hWx = $('#h-wx'), hSpd = $('#h-spd'), placeN = $('#place-n'), placeS = $('#place-s');
   const hNow = $('#h-now'), trEl = $('#hud-tr'), goalEl = $('#goal-list'), wpEl = $('#waypoint'), wpArrow = $('#wp-arrow'), wpText = $('#wp-text'), speedo = $('#speedo'), reticle = $('#reticle');
+  // tap Energy for a cup of coffee where there is one to be had: a café, a bakery, a hotel, the mess, a cloakroom or an office
+  trEl?.addEventListener('click', (e) => {
+    const t = e.target; if (!t || !/Energy/.test(t.textContent + (t.previousElementSibling?.textContent || ''))) return;
+    let room = null; try { room = B.roomAt(G.player.body.pos.x, G.player.body.pos.y + 0.5, G.player.body.pos.z); } catch (er) { room = null; } const nm = String(room?.name || room?.id || '') + ' ' + String(G.room?.name || '');
+    if (!/caf|coffee|bak|hotel|mess|cloak|kitchen|office|canteen|tavern|inn|wardroom/i.test(nm)) { ui.toast('No coffee here. A café, the mess or an office will have some.', '', 2600); return; }
+    ui.toast(G._energy?.coffee() || '', 'gold', 2600);
+  });
   // the Today list sits under the clock panel, however tall the Now and bill lines make it: it never covers them
   { const tl = $('#hud-tl'), gl = $('#goals'); if (tl && gl && window.ResizeObserver) { const place = () => { const r = tl.getBoundingClientRect(); if (r.height) gl.style.top = Math.round(r.bottom + 8) + 'px'; }; new ResizeObserver(place).observe(tl); addEventListener('resize', place); place(); } }
   let lastRoom = null, hudT = 0, goalKey = '', statKey = '';
@@ -929,7 +937,7 @@ async function boot() {
     if (rk !== lastRoom) { lastRoom = rk; placeN.textContent = G.room?.name || ''; placeS.textContent = G.room?.sub || ''; const pl = $('#place'); pl.classList.remove('show'); void pl.offsetWidth; if (G.room) pl.classList.add('show'); }
     // the numbers that matter
     const c = G.career.house.count();
-    const stats = [['Approval', Math.round(s.approval) + '%'], ['The country', (s.mood > 0 ? '+' : '') + s.mood.toFixed(1)], ['Standing', Math.round(s.standing)], s.whip.result ? ['The vote', `${s.whip.result.aye}–${s.whip.result.no}`] : ['Whip', `${c.aye} / ${c.need}`], ['Purse', 'ƒ' + Math.round(s.cash).toLocaleString('en-US'), 'wide'], ['Bread', s.bread.toFixed(2), 'wide']];
+    const stats = [['Approval', Math.round(s.approval) + '%'], ['The country', (s.mood > 0 ? '+' : '') + s.mood.toFixed(1)], ['Standing', Math.round(s.standing)], s.whip.result ? ['The vote', `${s.whip.result.aye}–${s.whip.result.no}`] : ['Whip', `${c.aye} / ${c.need}`], ['Purse', 'ƒ' + Math.round(s.cash).toLocaleString('en-US'), 'wide'], ['Bread', s.bread.toFixed(2), 'wide'], ...(G._energy?.me() ? [['Energy', Math.round(G._energy.me().energy) + ' / ' + (70 + Math.round(60 * G._energy.me().fitness)), 'wide']] : [])];
     const sk = JSON.stringify(stats);
     if (sk !== statKey) { statKey = sk; clear(trEl); for (const [k, v, cls] of stats) trEl.append(el('span', { class: cls || null }, k), el('b', { class: cls || null }, String(v))); }
     // today
