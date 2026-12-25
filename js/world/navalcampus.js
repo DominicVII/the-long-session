@@ -15,6 +15,7 @@ import { COLLEGE } from './college.js';
 import { buildNavalOfficeDoor, navalOfficeClear } from './navaloffice.js';
 import { collegeAnnexClear, buildNavalStadium } from './collegeoffice.js';
 import { buildIntelHQ } from './intelhq.js';
+import { lectureHall } from './academyshowcase.js';
 import { buildAirForceAcademy } from './afacademy.js';
 import { chapelClear } from './collegechapel.js';
 import { hallsClear } from './collegehalls.js';
@@ -239,7 +240,28 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
 
   // the maritime academic hall: white stone, a columned portico, and a domed cupola with the clock
   { const H = N.hall, hH = 15, zf = H.z1;
-    B.box(H.x0, 0, H.z0, H.x1, hH, zf, 'ashlar');
+    // a walk-in hall laid out as the Military College's School Halls: stone shell, a central corridor from the
+    // portico doors, and a tiered lecture hall either side (every seat sittable); the dome and clock stay above
+    { const T = 0.5, FYn = 0.12, top = hH - 0.6, mid = (H.z0 + zf) / 2;
+      B.box(H.x0, -0.4, H.z0, H.x1, FYn, zf, 'woodFloor', { tag: 'floor', cast: false });
+      B.box(H.x0, top - 0.3, H.z0, H.x1, top, zf, 'ceiling', ncn);
+      B.wallX(H.x0, H.x1, H.z0 + T / 2, 0, top, T, 'ashlar');
+      B.wallX(H.x0, H.x1, zf - T / 2, 0, top, T, 'ashlar', [{ at: gx, w: 3.2, h: 5.4 }]);
+      B.wallZ(H.z0, zf, H.x0 + T / 2, 0, top, T, 'ashlar');
+      B.wallZ(H.z0, zf, H.x1 - T / 2, 0, top, T, 'ashlar');
+      // steps down inside the doors, from the portico floor (1.2) to the hall floor
+      for (let i = 0; i < 4; i++) B.box(gx - 1.6, 0, zf - T - 0.5 * (i + 1), gx + 1.6, 1.2 - i * 0.27, zf - T - 0.5 * i, 'ashlar', { tag: 'floor' });
+      // the corridor: plastered walls with a door to each lecture hall at mid-depth
+      const c0 = gx - 2.4, c1 = gx + 2.4;
+      B.wallZ(H.z0 + T, zf - T, c0, 0, top, 0.3, 'plaster', [{ at: mid, w: 2.0, h: 3.0 }]);
+      B.wallZ(H.z0 + T, zf - T, c1, 0, top, 0.3, 'plaster', [{ at: mid, w: 2.0, h: 3.0 }]);
+      B.light(gx, top - 1, mid, 0xffe2b8, 14, 18, null);
+      B.room('na:ahall', 'The Academic Hall', 'The Naval Academy \u00b7 the corridor of the School Halls', c0, H.z0, c1, zf, -1, top, { indoor: true, reverb: 0.55, surface: 'stone', pri: 5 });
+      try {
+        lectureHall(B, { x0: H.x0 + T, x1: c0 - 0.15, z0: H.z0 + T, z1: zf - T, h: 6.2 }, 'w', { seed: 23, sea: true, roomKey: 'na:ahw', name: 'The Seamanship Lecture Hall', sub: 'The Naval Academy \u00b7 the Academic Hall, west', board: ['SEAMANSHIP', 'Rules of the road', 'Lights and shapes', 'Questions at the end'] });
+        lectureHall(B, { x0: c1 + 0.15, x1: H.x1 - T, z0: H.z0 + T, z1: zf - T, h: 6.2 }, 'e', { seed: 29, sea: true, roomKey: 'na:ahe', name: 'The Engineering Lecture Hall', sub: 'The Naval Academy \u00b7 the Academic Hall, east', board: ['MARINE ENGINEERING', 'Boilers and the steam cycle', 'Hull strength', 'Questions at the end'] });
+      } catch (e) { console.warn('naval academic hall', e); }
+    }
     B.box(H.x0 - 0.15, 0, H.z0 - 0.15, H.x1 + 0.15, 1.2, zf + 0.15, 'granite', nc);
     for (const y of [5.0, 9.8]) B.box(H.x0 - 0.1, y, H.z0 - 0.1, H.x1 + 0.1, y + 0.25, zf + 0.1, 'white', ncn);
     B.box(H.x0 - 0.4, hH - 0.6, H.z0 - 0.4, H.x1 + 0.4, hH, zf + 0.4, 'white', ncn);
@@ -257,7 +279,6 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
       const tm = new THREE.Mesh(new THREE.CircleGeometry(0.9, 32), new THREE.MeshStandardMaterial({ color: 0xc9a45c, metalness: 0.8, roughness: 0.3 })); tm.position.set(gx, 13.9, pz + 0.62); B.extra.push(tm); }
     for (let i = 0; i < 4; i++) B.box(px0 - 0.5 - i * 0.4, 0, pz, px1 + 0.5 + i * 0.4, 1.2 - i * 0.3, pz + 0.45 * (i + 1), 'ashlar', { tag: 'floor' });
     B.box(px0, 0, zf, px1, 1.2, pz, 'ashlar', { tag: 'floor' });
-    B.box(gx - 1.6, 1.2, zf, gx + 1.6, 5.4, zf + 0.12, 'woodDark', ncn); B.box(gx - 0.03, 1.2, zf + 0.12, gx + 0.03, 5.4, zf + 0.14, 'brass', ncn);
     plaque(B, ['ACADEMIC HALL', 'EX SCIENTIA TRIDENS'], gx, 6.6, zf + 0.14, 0, 3.2, 0.8);
     // the drum and the domed cupola, clock on the drum's face
     const cx = gx, cz = (H.z0 + zf) / 2;

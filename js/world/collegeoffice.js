@@ -391,6 +391,11 @@ function buildAthleticComplex(B, out, T, gx, K) {
       bx(d, d + 1.1, 4.3, y, cz - 18.3, cz + 18.3, 'concrete');
       bx(d + 0.1, d + 0.95, y, y + 0.42, cz - 17.9, cz + 17.9, r % 2 ? seatB : seatA); }
     for (const za of aisles) for (let r = 0; r < 8; r++) { const d = 22.4 + r * 1.1, y = 4.75 + r * 0.55; bx(d, d + 1.1, y - 0.02, y + 0.015, za - 0.6, za + 0.6, 'cac:lime'); }
+    // every place in both tiers is a seat you can take: one a metre along each row, clear of the stair aisles, facing the field
+    { const seats = (B.autoSeats ||= []), yaw = -side * Math.PI / 2;
+      const rowSeats = (d, y, half) => { for (let z = cz - half + 0.5; z <= cz + half - 0.5; z += 1.0) { if (aisles.some((za) => Math.abs(z - za) < 0.9)) continue; seats.push({ x: X(d + 0.5), y: y + 0.42, z, yaw, room: null, kind: 'bench', id: null, taken: null, auto: true }); } };
+      for (let r = 0; r < 6; r++) rowSeats(15 + r * 1.1, 0.5 + r * 0.55, 17.5);
+      for (let r = 0; r < 8; r++) rowSeats(22.4 + r * 1.1, 4.75 + r * 0.55, 17.9); }
     // upper front rail and the tier fascia facing the field
     bx(22.0, 22.08, 4.3, 5.4, cz - 18.6, cz + 18.6, 'cac:steel');
     bx(21.92, 22.02, 2.9, 4.3, cz - 18.6, cz + 18.6, home ? 'cac:crimson' : 'cac:navy');
