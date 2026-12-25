@@ -14,7 +14,7 @@ const r2 = (x) => Math.round(x * 100) / 100;
 const r1 = (x) => Math.round(x * 10) / 10;
 const pk = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
 export const TYPES = ['inf', 'arm', 'art', 'nav', 'air'];
-export const TYPE_NAME = { inf: 'Infantry', arm: 'Armor', art: 'Artillery', nav: 'Naval squadron', air: 'Air wing' };
+export const TYPE_NAME = { inf: 'Infantry', arm: 'Armor and vehicles', art: 'Artillery', nav: 'Naval squadron', air: 'Air wing' };
 export const SECTORS = ['Northern coast', 'North ridge', 'River valley', 'Central plain', 'Rail junction', 'Southern hills', 'Southern coast'];
 export const EXERCISES = [
   { k: 'amphib', t: 'Joint Amphibious Landing', w: { nav: 0.34, inf: 0.3, air: 0.18, art: 0.12, arm: 0.06 } },
@@ -25,6 +25,20 @@ export const EXERCISES = [
 const COST = { inf: 1, arm: 3.2, art: 1.8, nav: 6, air: 4.5 };          // daily upkeep units per formation
 const MEN = { inf: 12000, arm: 3500, art: 1800, nav: 2200, air: 1400 };   // men (and crews) per formation
 const DOCTRINE = { arms: 'offensive', trade: 'maneuver', science: 'technical', balance: 'combined-arms' };
+export const PRICE = { inf: 900, arm: 2900, art: 1600, nav: 5400, air: 4000 };   // guilders to raise one formation outright
+export const upkeepOf = (B) => TYPES.reduce((a, t) => a + (B?.[t] || 0) * COST[t] * 12, 0);   // guilders a day
+export function buyFormation(G, t) { const s = G.career.s, p = PRICE[t]; if (!p) return { ok: false, why: 'No such arm.' }; s.money = s.money || {}; if ((s.money.treasury || 0) < p) return { ok: false, why: 'The treasury is short.' }; const before = s.money.treasury; s.money.treasury = Math.round(s.money.treasury - p); (s.forceBought ||= {})[t] = (s.forceBought[t] || 0) + 1; try { G.career.wire?.('The Republic raises a new ' + TYPE_NAME[t].toLowerCase() + ' formation.', 'The Capitol Ledger'); } catch (e) { }
+  // the sovereign may buy what the Republic needs; a heavy week of spending, or one purchase that drains the treasury, is taken up by Congress
+  const W = (s.forceWeek ||= { from: s.day, spent: 0 }); if (s.day - W.from >= 7) { W.from = s.day; W.spent = 0; } W.spent += p;
+  let congress = null;
+  if (p > before * 0.25 || W.spent > 12000) {
+    const fav = (s.approval || 50) * 0.5 + (s.standing || 50) * 0.3 + (s.whip?.aye && s.whip?.need ? (s.whip.aye >= s.whip.need ? 15 : -10) : 0);
+    congress = fav >= 45 ? 'approves' : 'censures';
+    if (congress === 'censures') { s.approval = Math.max(0, (s.approval || 50) - 2); s.standing = Math.max(0, (s.standing || 50) - 1.5); }
+    try { G.career.wire?.(congress === 'approves' ? 'Congress takes up the Sovereign’s arms purchases and lets them stand.' : 'Congress takes up the Sovereign’s arms purchases and votes a censure of the spending.', 'The Capitol Ledger'); } catch (e) { }
+    W.spent = 0;
+  }
+  return { ok: true, congress }; }
 export const yearOf = (day) => Math.floor((day - 1) / 365) + 1;
 
 export function wgOf(G) {
@@ -82,7 +96,8 @@ export function forcesOf(G, k) {
   // our own forces are built to the head of state's plan: the share of the defence budget each arm receives
   if (k === 'us') { const FP = G.career.s.forcePlan; if (FP) { const tot = TYPES.reduce((x, t) => x + Math.max(0, FP[t] || 0), 0); if (tot > 0) for (const t of TYPES) sh[t] = Math.max(0, FP[t] || 0) / tot; } }
   const n = {}; let men = 0;
-  for (const t of TYPES) { n[t] = Math.max(t === 'inf' ? 2 : 0, Math.round(pts * Math.max(0.02, sh[t]) / COST[t])); men += n[t] * MEN[t]; }
+  const bought = k === 'us' ? (G.career.s.forceBought || {}) : {};   // formations bought outright from the treasury (ui/executive.js)
+  for (const t of TYPES) { n[t] = Math.max(t === 'inf' ? 2 : 0, Math.round(pts * Math.max(0.02, sh[t]) / COST[t])) + (bought[t] || 0); men += n[t] * MEN[t]; }
   const wars = g.war.filter((w) => w.a === k || w.b === k).length;
   const training = clamp(35 + D.doctrine * 0.45 + Math.min(15, spend / 10) - wars * 4, 5, 100);
   const reserve = Math.max(1, Math.round(n.inf * (0.25 + tre * 0.2)));
@@ -221,6 +236,8 @@ function endTheater(G, T, why, winner, day, kind) {
 }
 export function warGamesDay(G, day, silent) {
   const g = geoOf(G), w = wgOf(G), s = G.career.s;
+  // formations bought outright are paid for every day from the treasury; if it cannot pay, the newest is stood down
+  if (s.forceBought && w.upkeepDay !== day) { w.upkeepDay = day; const up = upkeepOf(s.forceBought); s.money = s.money || {}; if ((s.money.treasury || 0) >= up) s.money.treasury = Math.round(s.money.treasury - up); else { const t = TYPES.slice().reverse().find((x) => (s.forceBought[x] || 0) > 0); if (t) { s.forceBought[t]--; if (!silent) note(G, 'The treasury cannot pay for it: one ' + TYPE_NAME[t].toLowerCase() + ' formation is stood down.'); } } }
   // a declaration of war from the Situation Room table is a real war in the world, fought the same way
   const C = s.conflict;
   if (C?.war && C.k && g.n[C.k] && !g.n[C.k].dead && !g.war.some((x) => pk(x.a, x.b) === pk('us', C.k))) { g.war.push({ a: 'us', b: C.k, since: day, la: 0, lb: 0, sit: 1 }); if (!silent) { note(G, 'The Situation Room records a state of war with ' + nameOf(G, C.k) + '.', day); } }

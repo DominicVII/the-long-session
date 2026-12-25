@@ -3,7 +3,7 @@
 import { el } from '../util.js';
 
 const fmt = (n) => '\u0192' + Math.round(n || 0).toLocaleString('en-US');
-const TYPE = { inf: ['Infantry', 'divisions'], arm: ['Armour', 'brigades'], art: ['Artillery', 'batteries'], nav: ['Navy', 'squadrons'], air: ['Air', 'wings'] };
+const TYPE = { inf: ['Infantry', 'divisions'], arm: ['Vehicles', 'armoured brigades'], art: ['Artillery', 'batteries'], nav: ['Navy', 'squadrons'], air: ['Air', 'wings'] };
 const COSTN = { inf: 1, arm: 3.2, art: 1.8, nav: 6, air: 4.5 };
 const DEFAULT_PLAN = { inf: 46, arm: 14, art: 16, nav: 12, air: 12 };
 
@@ -17,7 +17,7 @@ const css = `
 .exq .tile i{display:block;font-style:normal;font-size:17px;color:var(--gold,#c9a24a)}
 .exq .tile:hover,.exq .tile:focus{border-color:var(--gold,#c9a24a);outline:none}
 .exq h4{margin:4px 2px 0;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold,#c9a24a)}
-.exq .frow{display:grid;grid-template-columns:5.5em 1fr 2.2em 2.2em 2.6em;gap:4px;align-items:center;font-size:12px}
+.exq .frow{display:grid;grid-template-columns:5.5em 1fr 2.2em 2.2em 2.6em 5.6em;gap:4px;align-items:center;font-size:12px}
 .exq .frow .bar{height:7px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}.exq .frow .bar>div{height:100%;background:var(--gold,#c9a24a)}
 .exq .frow button{padding:1px 0;font-size:13px}
 .exq .mapbox{max-height:300px;overflow:auto;border-radius:9px;background:#f7f3ea;color:#222;padding:4px 6px}
@@ -58,7 +58,8 @@ export function executiveView(G, root, phone) {
         const bump = (d) => { const P = (s.forcePlan ||= { ...DEFAULT_PLAN }); P[t] = Math.max(0, Math.min(80, (P[t] || 0) + d)); draw(); };
         box.append(el('div', { class: 'frow' }, el('span', null, TYPE[t][0]), el('div', { class: 'bar' }, el('div', { style: { width: pct + '%' } })),
           el('button', { class: 'btn small ghost', 'aria-label': 'Less ' + TYPE[t][0], onclick: () => bump(-4) }, '\u2212'), el('button', { class: 'btn small ghost', 'aria-label': 'More ' + TYPE[t][0], onclick: () => bump(4) }, '+'),
-          el('b', { title: TYPE[t][1] }, String(F.n[t] || 0))));
+          el('b', { title: TYPE[t][1] }, String(F.n[t] || 0)),
+          el('button', { class: 'btn small', title: 'Buy one now: ' + fmt(W.PRICE[t]) + ', then ' + fmt(COSTN[t] * 12) + ' a day', onclick: () => { const r = W.buyFormation(G, t); if (!r.ok) G.ui?.toast?.(r.why, '', 2400); else G.ui?.toast?.('One ' + TYPE[t][0].toLowerCase() + ' formation raised for ' + fmt(W.PRICE[t]) + '.' + (r.congress ? ' Congress took it up and ' + (r.congress === 'approves' ? 'let it stand.' : 'censured the spending.') : ''), r.congress === 'censures' ? '' : 'gold', 3600); draw(); } }, 'Buy ' + fmt(W.PRICE[t]))));
       }
       const spend = Number.isFinite(E.army) ? E.army : 60;
       const setSpend = (d) => { if (!s.eco) return; s.eco.army = Math.max(20, Math.min(400, (s.eco.army ?? 60) + d)); draw(); };
@@ -66,7 +67,7 @@ export function executiveView(G, root, phone) {
         el('button', { class: 'btn small ghost', 'aria-label': 'Cut the defence budget', onclick: () => setSpend(-10) }, '\u2212'), el('button', { class: 'btn small ghost', 'aria-label': 'Raise the defence budget', onclick: () => setSpend(10) }, '+')));
       box.append(el('div', { class: 'muted', style: { fontSize: '11px' } },
         `${F.men.toLocaleString('en-US')} under arms \u00b7 training ${Math.round(F.training)} \u00b7 readiness ${Math.round(F.readiness)}. The budget buys formations; the bars say how it is split. ` +
-        `An air wing costs ${COSTN.air}\u00d7 a division, a squadron ${COSTN.nav}\u00d7: with too little money the dear arms round down to none. Industry and the treasury decide how much of the budget is real.`));
+        `An air wing costs ${COSTN.air}\u00d7 a division, a squadron ${COSTN.nav}\u00d7: with too little money the dear arms round down to none. Industry and the treasury decide how much of the budget is real. Buy puts one formation in service at once, paid from the treasury, then its keep every day.` + (s.forceBought ? ' Bought so far: ' + Object.entries(s.forceBought).filter(([, v]) => v).map(([k, v]) => v + ' ' + TYPE[k][1]).join(', ') + ', costing ' + fmt(W.upkeepOf(s.forceBought)) + ' a day.' : '')));
     }
     root.append(box);
   };
