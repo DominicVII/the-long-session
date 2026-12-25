@@ -35,7 +35,7 @@ const spqrSeal = (G) => {
 };
 
 const APPS = [
-  ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['alma', 'Alma mater', '⚜'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['finance', 'Finance', 'ƒ'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
+  ['exec', 'The Executive', '✪'], ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['alma', 'Alma mater', '⚜'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['finance', 'Finance', 'ƒ'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
   ['household', 'Your house', '⌂'], ['classes', 'Classes', '✎'], ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['service', 'Service & Watch', '⚓'], ['registrar', 'Academy Registrar', '🎓'],
   ['research', 'Research Archive', '⚗'],
@@ -44,7 +44,7 @@ const APPS = [
 // the home screen: the car, the house and the bill first; then the day's own row; then folders
 const TOP = ['car', 'house', 'bill'], ROW2 = ['diplomacy', 'mail', 'calls', 'schedule'];
 const FOLDERS = [
-  ['gov', 'Government', '⚖', ['advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor', 'service', 'registrar', 'research']],
+  ['gov', 'Government', '⚖', ['exec', 'advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor', 'service', 'registrar', 'research']],
   ['money', 'Markets', '≋', ['finance', 'market', 'forbes', 'economy', 'wire', 'orgs', 'papers']],
   ['life', 'Life & town', '⌂', ['work', 'craft', 'household', 'gatherings', 'faith', 'alma', 'law', 'library', 'travel', 'map', 'league', 'stadium', 'worldsport', 'bets', 'taxi', 'vox', 'journal']],
   ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
@@ -151,7 +151,8 @@ export class Phone {
     const icon = (k) => { const [, name, glyph] = appOf(k) || [k, k, '·']; const badge = k === 'mail' && unread ? el('span', { class: 'badge' }, String(unread)) : null;
       return el('button', { class: 'app', onclick: () => this.launch(k) }, el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name), badge); };
     const row = (ks, mt) => { const g = el('div', { class: 'apps', style: { marginTop: mt } }); for (const k of ks) g.append(icon(k)); return g; };
-    b.append(row(TOP, '12px'), row(ROW2, '8px'));
+    const head = s.office === 'sov' || this.G.isHead;   // the head of state's own tab sits before the House
+    b.append(row(head ? ['car', 'exec', 'house', 'bill'] : TOP, '12px'), row(ROW2, '8px'));
     const fg = el('div', { class: 'apps', style: { marginTop: '8px' } });
     for (const [k, name, glyph, ks] of FOLDERS) fg.append(el('button', { class: 'app', title: ks.map((x) => appOf(x)?.[1]).join(', '), onclick: () => this.go('folder', k), style: { background: 'rgba(255,255,255,.07)' } },
       el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name), el('span', { style: { fontSize: '10px', opacity: 0.6 } }, `${ks.length} inside`)));
@@ -617,6 +618,7 @@ export class Phone {
   }
 
   // ------------------------------------------------------------- the map
+  app_exec(b) { import('./executive.js').then((m) => { if (b.isConnected) m.executiveView(this.G, b, this); }).catch((e) => console.warn('executive', e)); }
   app_gov(b) { this.close(); import('../game/offices.js').then((m) => m.govCard(this.G)); }
   app_atlas(b) { this.close(); import('./atlas.js').then((m) => m.openAtlas(this.G)); }
 
