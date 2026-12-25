@@ -35,7 +35,7 @@ const spqrSeal = (G) => {
 };
 
 const APPS = [
-  ['exec', 'The Executive', '✪'], ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['alma', 'Alma mater', '⚜'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['finance', 'Finance', 'ƒ'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
+  ['exec', 'The Executive', '✪'], ['give', 'Giving', '❦'], ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['alma', 'Alma mater', '⚜'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['finance', 'Finance', 'ƒ'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
   ['household', 'Your house', '⌂'], ['classes', 'Classes', '✎'], ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['service', 'Service & Watch', '⚓'], ['registrar', 'Academy Registrar', '🎓'],
   ['research', 'Research Archive', '⚗'],
@@ -44,7 +44,7 @@ const APPS = [
 // the home screen: the car, the house and the bill first; then the day's own row; then folders
 const TOP = ['car', 'house', 'bill'], ROW2 = ['diplomacy', 'mail', 'calls', 'schedule'];
 const FOLDERS = [
-  ['gov', 'Government', '⚖', ['exec', 'advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor', 'service', 'registrar', 'research']],
+  ['gov', 'Government', '⚖', ['exec', 'give', 'advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor', 'service', 'registrar', 'research']],
   ['money', 'Markets', '≋', ['finance', 'market', 'forbes', 'economy', 'wire', 'orgs', 'papers']],
   ['life', 'Life & town', '⌂', ['work', 'craft', 'household', 'gatherings', 'faith', 'alma', 'law', 'library', 'travel', 'map', 'league', 'stadium', 'worldsport', 'bets', 'taxi', 'vox', 'journal']],
   ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
@@ -110,7 +110,9 @@ export class Phone {
 
   // ------------------------------------------------------------- frame
   render() {
-    const E = this.el, oldBody = E.querySelector(':scope > .body'); if (oldBody) oldBody._top = oldBody.scrollTop; clear(E);
+    const E = this.el, oldBody = E.querySelector(':scope > .body'); const keepTop = oldBody && this._lastApp === (this.app + '|' + (this.sub || '')) ? oldBody.scrollTop : 0; this._lastApp = this.app + '|' + (this.sub || ''); clear(E);
+    // a click that redraws the same app keeps the reader's place; opening another app starts at its top
+    if (keepTop) { const put = () => { const b = E.querySelector(':scope > .body'); if (b) b.scrollTop = keepTop; }; queueMicrotask(put); requestAnimationFrame(put); setTimeout(put, 120); }
     const title = this.app === 'folder' ? (FOLDERS.find((f) => f[0] === this.sub)?.[1] || '') : this.app ? (APPS.find(a => a[0] === this.app)?.[1] || '') : 'Phone';
     const bar = el('div', { class: 'bar' },
       this.app ? el('button', { class: 'btn small', 'aria-label': 'Back', onclick: () => this.back() }, '‹') : el('span', { class: 'clock' }, fmtTime(((this.G.clock.minute % 1440) + 1440) % 1440)),
@@ -618,6 +620,8 @@ export class Phone {
   }
 
   // ------------------------------------------------------------- the map
+  // Giving: its own app. Campaigns (your own first), the treasury, schools, the Hospitals' Fund and the charities
+  app_give(b) { import('../game/giving.js').then((m) => { if (!b.isConnected) return; const draw = () => { const top = b.scrollTop; b.replaceChildren(...m.givingBlock(this.G, draw)); b.scrollTop = top; }; draw(); }).catch((e) => console.warn('giving', e)); }
   app_exec(b) { import('./executive.js').then((m) => { if (b.isConnected) m.executiveView(this.G, b, this); }).catch((e) => console.warn('executive', e)); }
   app_gov(b) { this.close(); import('../game/offices.js').then((m) => m.govCard(this.G)); }
   app_atlas(b) { this.close(); import('./atlas.js').then((m) => m.openAtlas(this.G)); }

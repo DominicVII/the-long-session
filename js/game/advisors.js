@@ -133,7 +133,20 @@ export async function advise(G, k) {
     }
     case 'chief': default: {
       const { nextThing } = await import('./talk.js');
-      const read = nextThing(G);
+      // the chief weighs today against yesterday and picks one thing that matters most, and says why
+      const E = s.eco || {}, prev = (s._chiefSeen ||= {}), worry = [];
+      const dA = (s.approval ?? 50) - (prev.approval ?? s.approval ?? 50), dM = (s.mood || 0) - (prev.mood ?? s.mood ?? 0);
+      const daily = (E.rev || 0) - (E.spend || 0);
+      if (dA <= -2) worry.push([3 - dA, `approval fell ${Math.abs(dA).toFixed(0)} since I last briefed you, so the first job is to find out why before the papers decide for us`]);
+      if ((s.mood || 0) < -10) worry.push([-(s.mood) / 5, `the country is sour (mood ${(s.mood).toFixed(0)})${dM < 0 ? ' and getting worse' : ''}; I would put you in front of people today, not behind a desk`]);
+      if (daily < 0) worry.push([Math.min(6, -daily / 400), `the treasury is losing ${Math.round(-daily)} a day; it is not a crisis yet, but every day we wait the bond houses notice`]);
+      if ((E.inflM || 0) > 0.04) worry.push([E.inflM * 80, `prices rose ${Math.round(E.inflM * 100)}% this month; wages will not keep up, and that is the thing people remember at the polls`]);
+      if ((E.unemp || 0) > 0.07) worry.push([E.unemp * 60, `${(E.unemp * 100).toFixed(1)} in a hundred are out of work`]);
+      if (s.bill?.title) worry.push([2, `the ${s.bill.title} is the business on the floor; the count decides whether today is a win or a story`]);
+      worry.sort((a, b) => b[0] - a[0]);
+      prev.approval = s.approval; prev.mood = s.mood; prev.day = s.day;
+      const head1 = worry.length ? `My read: ${worry[0][1]}.` + (worry[1] ? ` After that, ${worry[1][1]}.` : '') : 'My read: a quiet day, which is the time to get ahead of next week, not to rest.';
+      const read = head1 + ' On the diary: ' + nextThing(G);
       const left = (s.goals || []).filter((g) => !g.done).slice(0, 2);
       for (const g of left) recs.push({ t: g.t, effect: 'Still open today.', act: null });
       return { read, recs };

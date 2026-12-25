@@ -202,7 +202,20 @@ export class Career {
     out.push({ id: id++, from: `The mission of ${REALMS[realm]}`, subject: `Cable — ${REALMS[realm]}`, body: `Overnight, by their clock. They note the weather, the grain price and the border, in that order. They would like an answer by the end of the week.`, day: this.s.day, at: at(6, 15), kind: 'cable', read: false, answered: false, options: ['Acknowledge it', 'Pass it to the Foreign advisor'], realm });
     const hh = this.seed.town?.hh || [];
     if (false && hh.length) { const h = r.pick(hh); out.push({ id: id++, from: `${h.people[0]}, ${h.street}, Esopus`, subject: 'From home', body: `Writing about ${h.need}. ${h.kid} ${h.kidNews}. We are managing.`, day: this.s.day, at: at(6, 50), kind: 'home', read: false, answered: false, options: ['Have the counter look into it', 'Write back yourself'] }); }
-    return out;
+    // people write when they have something new to say: no one repeats a letter they have sent, nobody writes twice inside
+    // a few days, and the press asks again only when the bill on the desk has changed
+    const said = (this.s.mailSaid ||= {}), day = this.s.day;
+    const keyOf = (m) => String(m.fromId ?? m.from);
+    const sig = (m) => (m.subject + '|' + String(m.body || '').slice(0, 160)).toLowerCase();
+    const kept = out.filter((m) => {
+      const k = keyOf(m), last = said[k];
+      const gap = /^The mission of/.test(m.from) ? 3 : 5;
+      if (last && (last.sig === sig(m) || day - last.d < gap)) return false;
+      said[k] = { sig: sig(m), d: day };
+      return true;
+    });
+    const ks = Object.keys(said); if (ks.length > 400) for (const k of ks.slice(0, ks.length - 400)) delete said[k];
+    return kept;
   }
 
   serialize() { return this.s; }

@@ -348,6 +348,8 @@ function rollSheet(G, acad) {
   });
 }
 export function useSpot(G, sp) {
+  // one press opens the sheet once: a held button or a second tap while it is opening or just after it closed does nothing
+  const now = performance.now(); if (G.ui?.busy || now - (G._acadSpotT || 0) < 1500) return; G._acadSpotT = now;
   if (sp.sheet === 'orders') return ordersSheet(G);
   const acad = sp.acad || (String(sp.kind).startsWith('naval') ? 'naval' : 'college');
   if (sp.kind === 'acadboot' || sp.kind === 'navalgrad') return ceremonySheet(G, acad, 'boot');

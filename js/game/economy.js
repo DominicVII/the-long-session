@@ -86,6 +86,8 @@ function fiscalDefaults(E, s) {
   if (E.fisc) return;
   E.fisc = 1; E.excise = E.excise ?? 0; E.dole = E.dole ?? 0; E.cover = E.cover || 'bonds';
   E.debt = E.debt || 0; E.yield = E.yield || 0.035; E.interest = 0; E.mintGap = 0;
+  // the Reserve (game/reserve.js): its rate and its vault of coin and bullion that backs the guilder
+  E.rrate = E.rrate ?? 0.04; E.vault = E.vault ?? 6000; E.minted = E.minted || 0;
   E.pxA = E.pxT = 1 + ((E.tariff ?? 0.06) - 0.06) * 0.5 + (E.excise || 0) * 0.6;
   E.seen = { tax: E.tax, excise: E.excise, tariff: E.tariff };
   E.revBy = {}; E.spendBy = {};
@@ -194,7 +196,9 @@ function settle(G, E, r, first) {
   // dearer goods from the tariff and the excise reach the shelves over a week or two
   E.pxT = 1 + (E.tariff - 0.06) * 0.5 + (E.excise || 0) * 0.6; const pxStep = Math.pow(E.pxT / (E.pxA || E.pxT), 0.2); E.pxA = (E.pxA || E.pxT) * pxStep;
   // money from the mint chases the same goods
-  const mintPush = (E.mintGap || 0) * 0.002; E.mintGap = (E.mintGap || 0) * 0.9;
+  // guilders the vault does not back chase the goods harder; a dear Reserve rate cools prices, a cheap one warms them
+  const backing = clamp((E.minted || 0) / Math.max(500, E.vault ?? 6000), 0.3, 3);
+  const mintPush = (E.mintGap || 0) * 0.002 * backing + ((E.rrate ?? 0.04) - 0.04) * -0.004; E.mintGap = (E.mintGap || 0) * 0.9;
   E.cpi = clamp(E.cpi * pxStep * (1 + mintPush), 60, 400);
   // wages catch up with prices, but only part of the way and late: dear prices make poorer households
   E.wage = clamp(E.wage * (1 + (E.cpi / prev.cpi - 1) * 0.4), 0.6, 3);
@@ -213,7 +217,7 @@ function settle(G, E, r, first) {
   // prices over the last month (or as much of it as has passed)
   const span = E.hist.length - Math.max(0, E.hist.length - 30);
   E.inflM = H0 && span >= 7 ? clamp((E.cpi / H0.cpi - 1) * 30 / span, -0.3, 2) : 0;
-  const yT = clamp(0.03 + Math.max(0, ratio - 0.25) * 0.12 + Math.max(0, E.inflM - 0.02) * 0.6 + (0.5 - E.conf) * 0.03, 0.02, 0.2);
+  const yT = clamp(0.03 + ((E.rrate ?? 0.04) - 0.04) * 0.7 + Math.max(0, ratio - 0.25) * 0.12 + Math.max(0, E.inflM - 0.02) * 0.6 + (0.5 - E.conf) * 0.03, 0.02, 0.2);
   E.yield = first ? yT : E.yield + (yT - E.yield) * 0.12; E.ratio = ratio;
   E.interest = (E.debt || 0) * E.yield / 365;
   E.shut = ratio > 0.9 || E.yield > 0.14;   // no one will lend: what cannot be borrowed is minted

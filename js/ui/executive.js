@@ -31,7 +31,12 @@ export function executiveView(G, root, phone) {
     const W = await import('../game/wargames.js');
     let F = null; try { F = W.forcesOf(G, 'us'); } catch (e) { F = null; }
     const E = s.eco || {};
+    // keep the reader's place: every scrolling ancestor keeps its offset across the redraw
+    const keep = []; for (let n = root; n; n = n.parentElement) if (n.scrollTop) keep.push([n, n.scrollTop]);
+    root.style.minHeight = root.offsetHeight + 'px';
     root.replaceChildren();
+    queueMicrotask(() => {});
+    root._keep = keep;
     const box = el('div', { class: 'exq' });
     // 1. how it stands
     box.append(el('div', { class: 'strip' },
@@ -69,7 +74,12 @@ export function executiveView(G, root, phone) {
         `${F.men.toLocaleString('en-US')} under arms \u00b7 training ${Math.round(F.training)} \u00b7 readiness ${Math.round(F.readiness)}. The budget buys formations; the bars say how it is split. ` +
         `An air wing costs ${COSTN.air}\u00d7 a division, a squadron ${COSTN.nav}\u00d7: with too little money the dear arms round down to none. Industry and the treasury decide how much of the budget is real. Buy puts one formation in service at once, paid from the treasury, then its keep every day.` + (s.forceBought ? ' Bought so far: ' + Object.entries(s.forceBought).filter(([, v]) => v).map(([k, v]) => v + ' ' + TYPE[k][1]).join(', ') + ', costing ' + fmt(W.upkeepOf(s.forceBought)) + ' a day.' : '')));
     }
+    // 5. the Reserve, bonds and the mint
+    box.append(el('h4', null, 'The Reserve, bonds and the mint'));
+    try { const R = await import('../game/reserve.js'); box.append(...R.reserveBlock(G, draw)); } catch (e) { box.append(el('div', { class: 'muted' }, 'The Reserve\u2019s books are closed.')); }
     root.append(box);
+    root.style.minHeight = '';
+    for (const [n, t] of root._keep || []) n.scrollTop = t;
   };
   draw();
 }
