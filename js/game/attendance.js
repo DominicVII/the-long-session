@@ -337,6 +337,7 @@ function close() {
   if (A.v.id === 'collegiate') G._sportsHoldCollege = false;
   holdMouse(false);
   if (!G._groundMatchOn) G._watchingMatch = false;
+  document.body.classList.remove('watching-game');
   G._sportsFloor = null; crowd?.setOn(false);
   try { if (A.spoke && window.speechSynthesis?.speaking) window.speechSynthesis.cancel(); } catch (e) { /* */ }
   A = null;
@@ -585,6 +586,7 @@ function frame(dt) {
   if (!A && v && free && !frozen && dismissed !== v.id && !leagueHasIt(v)) { const f = currentFixture(v.id); if (f) open(v, f.sport); }
   if (A) {
     G._watchingMatch = true;   // the city's day slows while a match is being watched
+    document.body.classList.add('watching-game');   // the clock, the day's list, the numbers and the map step aside so the field is clear
     if (A.m.fixture) A.m.sim += step;
     // the next window's game takes the floor when its time comes
     const f = currentFixture(A.v.id), want = A.follow && f ? f.sport : A.sport;
@@ -614,9 +616,12 @@ function frame(dt) {
 }
 
 export function initAttendance(game) {
+  if (!document.getElementById('watching-game-css')) { const st = document.createElement('style'); st.id = 'watching-game-css'; st.textContent = 'body.watching-game #hud-tl,body.watching-game #hud-tr,body.watching-game #goals,body.watching-game #minimap,body.watching-game #speedo,body.watching-game #place,body.watching-game #clockpill,body.watching-game .hud-clock,body.watching-game #wire,body.watching-game .wire,body.watching-game #tick,body.watching-game #pk-dock,body.watching-game #tronf1chip,body.watching-game #groundcourt,body.watching-game #ltpill{display:none !important}'; document.head.append(st); }
   if (G === game) return;
   G = game;
-  G.attendance = { skip: (s) => { SIM += s; SKIP += s; if (A?.m.fixture) A.m.sim += s; }, pick, take, stand: () => stand(), leave: () => { if (A) dismissed = A.v.id; close(); }, setCamera, tvGames, matchFor, venueById, pa, fixtureAt, currentFixture, playOut,
+  // the season table for a field sport, best first: wins, then fewer losses
+  const fieldTable = (sport) => Object.entries(worldRecord(G).fieldTable || {}).filter(([, v]) => v[sport]).map(([name, v]) => ({ name, w: v[sport][0], l: v[sport][1], t: v[sport][2] })).sort((x, y) => y.w - x.w || x.l - y.l || x.name.localeCompare(y.name));
+  G.attendance = { fieldTable, skip: (s) => { SIM += s; SKIP += s; if (A?.m.fixture) A.m.sim += s; }, pick, take, stand: () => stand(), leave: () => { if (A) dismissed = A.v.id; close(); }, setCamera, tvGames, matchFor, venueById, pa, fixtureAt, currentFixture, playOut,
     records: () => worldRecord(G).slate?.results || [], panel: () => panelOpen,
     log: () => [...(G._attendanceLog || [])], state: () => A && ({ venue: A.v.id, sport: A.sport, scheduled: !!A.m.fixture, seated: A.seated, camera: A.cam, score: [...A.m.M.score], clock: clockText(A.m.M), say: A.m.M.say, line: situation(A.m.M), cues: [...A.cues] }), match: () => A?.m.M, scene: () => A?.field };
   let warned = false;

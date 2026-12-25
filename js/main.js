@@ -3,7 +3,7 @@
 // browsers can hold the frame rate it needs. Kept as a note, not built: see NEXT-GEN.md, "Notes for later".
 import * as THREE from 'three';
 import { nightly } from './game/enginemind.js';
-import { standSheet, standDue } from './game/stance.js';
+import { founderLookOf } from './game/founder.js';
 import { startClassic, keepOriginal } from './game/classic.js';
 import { startOffices } from './game/offices.js';
 import { startLives } from './game/topics.js';
@@ -177,7 +177,7 @@ async function boot() {
   G.flags = buildFlags(scene, M, seed.nation.flag, city.flags, cap, Object.fromEntries(Object.entries(seed.parties).map(([k, v]) => [k, v.color])), seed.nation.form);
   try { G.festive = buildFestive(scene, M, city.lamps || [], cap.bronze, seed.nation.form); } catch (e) { console.warn('festive', e); }
   await step(0.78, 'Casting the bronze…');
-  G.bronze = buildBronze(scene, seed.founder?.look || seed.you.look, cap.bronze);
+  G.bronze = buildBronze(scene, founderLookOf(seed), cap.bronze);   // the founder's likeness (game/founder.js), never the player's
   // JAP-85: the First Consul, in the Army dress uniform under the golden laurel: the Capitol statue (in place of the
   // bronze) and one in the middle of every military school courtyard
   try {
@@ -347,7 +347,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261224o'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261225im-5'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -499,6 +499,8 @@ async function boot() {
     // from a seat in a meeting or a sitting the stick, a finger or a drag turns your head, with the talk still on screen
     if (G._seatLook && !phone.isOpen && !ui.layers.has('menu') && !ui.layers.has('sheet')) { if (look.x || look.y) G._seatLook(look.x, look.y); }
     else if (live) camRig.addLook(look.x, look.y);
+    // at a match with the phone up, the right stick still turns your head so the game stays in view
+    else if (phone.isOpen && G._watchingMatch && G.running && !ui.layers.has('menu') && (look.x || look.y)) { if (G._seatLook) G._seatLook(look.x, look.y); else camRig.addLook(look.x, look.y); }
     const wheel = input.consumeWheel(); if (wheel && live) camRig.distWant = clamp(camRig.distWant + wheel * 0.4, 1.4, 7);
 
     // ---- buttons
@@ -519,7 +521,7 @@ async function boot() {
         if (input.hit('phone')) phone.open();
         else if (input.hit('map') && !ui.busy) import('./ui/atlas.js').then((m) => m.openAtlas(G));
         else if (input.hit('panels') && !car.driving && !ui.busy && !G.talking) housePanels(G);
-        else if (G.running && !G.testing && !ui.busy && !G.talking && !car.driving && standDue(G)) { G.career.s.standAsked = G.career.s.day; standSheet(G, { auto: true }); }
+
         else if (input.hit('pause')) menu.open();
         if (input.hit('wave') && player.state === 'walk') { player.waveT = 1.4; const n = cast.facing(player.body.pos, player.yaw, 9); if (n) cast.bark(n, 'pass', true); }
         if (input.down.has('KeyZ') && !input._zHeld && player.state === 'walk' && !ui.busy && !G.talking) { input._zHeld = true; player.saluteT = 2.0; const pp = player.body.pos, fx = Math.sin(player.yaw), fz = Math.cos(player.yaw); let ret = 0; for (const n of (cast.list || [])) { const d = Math.hypot(n.x - pp.x, n.z - pp.z); if (d < 16 && ((n.x - pp.x) * fx + (n.z - pp.z) * fz) / (d || 1) > 0.25) { n.saluteT = 2.2; if (n.ctx) n.ctx.salute = 1; ret++; if (ret === 1) cast.bark(n, 'pass', true); } } }

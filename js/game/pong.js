@@ -738,10 +738,26 @@ export function leagueView(G, b, redraw) {
     const pair = ([x, y], tag) => el('div', { style: { padding: '3px 0', borderBottom: '1px solid rgba(255,255,255,.06)', fontSize: '12.5px' } }, `${tag}: ${T[x].name} v ${T[y].name}`);
     (L.semi || []).forEach((p, i) => { const r = L.results.find((q) => q.season === L.season && q.phase === 'semi' && q.a === p[0] && q.b === p[1]); b.append(pair(p, 'Semi-final ' + (i + 1) + (r ? ` (${r.sc.join('\u2013')})` : ''))); });
     b.append(L.phase === 'final' ? pair(L.final, 'Championship final') : el('div', { style: { padding: '3px 0', fontSize: '12.5px', opacity: 0.7 } }, 'Championship final: the two semi-final winners')); }
+  // the same place shows every sport's table: pick a sport and its season standings appear here
+  const sportNow = G._tableSport || 'pong', tabs = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px', margin: '8px 0 2px' } });
+  for (const [k, lb] of [['pong', 'Pong'], ['football', 'Football'], ['baseball', 'Baseball'], ['basketball', 'Basketball'], ['hockey', 'Hockey']]) {
+    const t = el('button', { style: { padding: '3px 8px', borderRadius: '6px', border: '1px solid rgba(232,114,28,.7)', background: k === sportNow ? 'rgba(232,114,28,.55)' : 'rgba(232,114,28,.12)', color: '#f6efe0', font: '600 11.5px var(--sans,system-ui)', cursor: 'pointer' } }, lb);
+    t.type = 'button'; t.onclick = (e) => { e.stopPropagation(); G._tableSport = k; redraw?.(); }; tabs.append(t);
+  }
+  b.append(tabs);
+  if (sportNow !== 'pong') {
+    const ft = G.attendance?.fieldTable?.(sportNow) || [];
+    b.append(head('The ' + sportNow + ' table \u00b7 W, L, T, games'));
+    const tf = el('div', { style: { fontSize: '12.5px' } });
+    if (!ft.length) tf.append(el('div', { style: { opacity: 0.75 } }, 'No ' + sportNow + ' games played yet this season.'));
+    ft.forEach((r, i) => tf.append(el('div', { style: { display: 'grid', gridTemplateColumns: '22px 1fr 28px 28px 28px 34px', gap: '4px', padding: '2px 0', borderBottom: '1px solid rgba(255,255,255,.05)' } }, [String(i + 1), r.name, String(r.w), String(r.l), String(r.t), String(r.w + r.l + r.t)].map((c) => el('span', null, c)))));
+    b.append(tf);
+  } else {
   b.append(head('The table \u00b7 W, L, points for, against, streak, form'));
   const tb = el('div', { style: { fontSize: '12.5px' } });
   standings(G).forEach((t, i) => tb.append(el('div', { style: { display: 'grid', gridTemplateColumns: '22px 1fr 28px 28px 36px 36px 34px 50px', gap: '4px', padding: '2px 0', borderBottom: '1px solid rgba(255,255,255,.05)', fontWeight: t.shares?.[you] ? '700' : '' } }, el('span', null, String(i + 1)), el('span', null, el('span', { style: { display: 'inline-block', width: '8px', height: '8px', borderRadius: '2px', background: t.col, marginRight: '6px' } }), t.name), el('span', null, `${t.w}`), el('span', null, `${t.l}`), el('span', null, `${t.pf}`), el('span', null, `${t.pa}`), el('span', null, streakOf(t)), el('span', { style: { opacity: 0.75, letterSpacing: '1px' } }, (t.form || []).join('')), el('span', { style: { gridColumn: '2 / -1', fontSize: '11px', opacity: 0.7, fontWeight: 400 } }, squadLine(G, t)))));
   b.append(tb);
+  }
   // the players: everyone's numbers this far, sortable by what you care about
   { const all = T.flatMap((t) => roster(G, t).map((p) => ({ p, t }))).filter((x) => x.p.st?.mp);
     if (all.length) {

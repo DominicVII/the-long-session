@@ -58,7 +58,7 @@ export function startPadNav(G) {
     } else if (hit(0)) pressA();
     if (hit(1)) back(L);
     if (hit(4) || hit(5)) { if (!bump(L, hit(5) ? 1 : -1)) move(L, hit(5) ? 1 : -1); }
-    const ry = g.axes[3] || 0; if (Math.abs(ry) > 0.25) scroller(L).scrollTop += ry * 22;
+    const ry = g.axes[3] || 0; if (Math.abs(ry) > 0.25 && !(L.id === 'phone' && G._watchingMatch)) scroller(L).scrollTop += ry * 22;   // at a match the right stick looks at the game instead
     prev = now;
   };
   requestAnimationFrame(tick);

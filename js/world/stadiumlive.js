@@ -503,17 +503,24 @@ export function buildMatch(G, M, frame, teams, squadNames, staff) {
       // coaches pace and gesture; the bench sits until something happens
       for (const S of side) {
         const m = S.rig.mesh, coach = S.kind === 'coach';
-        if (coach) move(S, S.home[0] + Math.sin(clock * 0.22 + S.phase) * (S.role === 'Head Coach' ? 1.7 : 0.6), S.home[1], dt, 1.3); else m.position.set(S.home[0], 0, S.home[1]);
+        // a coach walks a few steps along the sideline, stops, stands and watches a while, then moves again: no chasing a sliding mark
+        if (coach) {
+          if (!S.goal || ((S.wait -= dt) <= 0 && !S.walking)) { const r = S.role === 'Head Coach' ? 1.8 : 0.7, h = Math.sin(S.phase * 7.13 + clock * 0.37); S.goal = [S.home[0] + h * r, S.home[1]]; S.walking = true; }
+          const p0 = m.position, gd = S.placed ? Math.hypot(S.goal[0] - p0.x, S.goal[1] - p0.z) : 0;
+          if (S.walking && gd > 0.12) move(S, S.goal[0], S.goal[1], dt, 0.95);
+          else { if (S.walking) { S.walking = false; S.wait = 3.5 + ((S.phase * 13.7) % 1) * 5; } if (!S.placed) move(S, S.home[0], S.home[1], dt, 0.95); S.vel.set(0, 0, 0); }
+        } else m.position.set(S.home[0], 0, S.home[1]);
         const sp = Math.hypot(S.vel.x, S.vel.z);
-        m.rotation.y = coach && sp > 0.55 ? Math.atan2(S.vel.x, S.vel.z) : S.face;
+        // turn smoothly toward where they walk, and back to the field when they stop
+        { const want = coach && S.walking && sp > 0.2 ? Math.atan2(S.vel.x, S.vel.z) : S.face; let dy = want - m.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); m.rotation.y += dy * Math.min(1, dt * 4.5); }
         S.anim.ik = false; S.anim.update(dt, { vel: coach ? S.vel : still, grounded: true, ground: () => 0 });
         const b = S.rig.bones;
         S.fist = Math.max(0, S.fist - dt); S.sad = Math.max(0, S.sad - dt); S.jump = Math.max(0, S.jump - dt);
         if (!coach && !S.jump && b.thighL) { b.hips.position.y = (S.rig.dims?.hipY ?? 0.92) - 0.42; b.thighL.rotation.x = b.thighR.rotation.x = -1.45; b.shinL.rotation.x = b.shinR.rotation.x = 1.42; arms(b, -0.15, -0.8, 0.05); }
         if (!coach && S.jump) { m.position.y = Math.max(0, Math.sin(clock * 10 + S.phase)) * 0.28; arms(b, -2.7, -0.3, 0.3); }
-        else if (coach && S.fist && b.upperArmR) { b.upperArmR.rotation.set(-2.1 + Math.sin(clock * 13) * 0.45, 0, -0.15); b.foreArmR.rotation.x = -1.3; }
+        else if (coach && S.fist && b.upperArmR) { b.upperArmR.rotation.set(-2.1 + Math.sin(clock * 5.5) * 0.3, 0, -0.15); b.foreArmR.rotation.x = -1.3; }
         else if (S.sad && b.upperArmL) { arms(b, -2.55, -1.85, 0.55); if (b.spine) b.spine.rotation.x = -0.08; }
-        else if (coach && sp < 0.3 && b.upperArmL) { b.upperArmL.rotation.set(-0.5, 0, 0.05); b.foreArmL.rotation.x = -1.25; if (Math.sin(clock * 0.7 + S.phase) > 0.6) { b.upperArmR.rotation.set(-1.4, 0, -0.1); b.foreArmR.rotation.x = -0.35; } }
+        else if (coach && !S.walking && b.upperArmL) { b.upperArmL.rotation.set(-0.5, 0, 0.05); b.foreArmL.rotation.x = -1.25; if (Math.sin(clock * 0.7 + S.phase) > 0.6) { b.upperArmR.rotation.set(-1.4, 0, -0.1); b.foreArmR.rotation.x = -0.35; } }
         m.updateMatrixWorld();
       }
       // the officials keep pace a few yards off the play
