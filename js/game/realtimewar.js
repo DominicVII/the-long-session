@@ -189,6 +189,9 @@ function moveArmy(sim, u, dt) {
   else if (u.target && alive(u.target)) u.heading = Math.atan2(u.target.y - u.y, u.target.x - u.x);
 }
 
+// a soldier on foot (the player, or anyone who takes the field) hits a man of an enemy formation: one casualty, by the
+// same rules as every other loss, and a little of that formation's nerve with it
+export function soldierHit(sim, tgt, byLabel) { return hurt(sim, tgt, 1, 0.08, byLabel ? { label: byLabel } : null, false); }
 function hurt(sim, tgt, cas, moraleLoss, by, flank) {
   if (!alive(tgt)) return 0;
   cas = Math.min(tgt.men, Math.max(0, cas));
