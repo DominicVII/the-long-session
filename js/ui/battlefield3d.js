@@ -384,6 +384,8 @@ export function createBattlefield(container, getSim, opts = {}) {
     for (const P of L.roads) group.add(new THREE.Mesh(ribbon(P, 2.8, G0.H, 0.05), roadMat));
     for (const P of L.rails) group.add(new THREE.Mesh(ribbon(P.filter(([x, z]) => Math.abs(z - T.riverY(x)) > 15), 2.2, railH, 0.07), ballastMat));
     const W0 = { sim, T, L, railH, H: G0.H, wl: G0.wl, normalAt: G0.normalAt, group, obst: new Map(), ents: new Map(), wt: 0, simT: sim.t, seen: new WeakSet(), pending: [], bodies: [], works: [], wrecks: [], labels: new Map(), killed: 0, events: [], river: wmat };
+    // a man the player's own shot struck: he falls now, where he stands
+    W0.killMan = (e, man) => { killOne(W0, e, null, man); e.lastAimedKill = W0.wt; };
     W0.fx = createFX(scene, fxOpts(W0));
     // obstacles men walk around (houses, trees): a coarse grid
     const addObst = (x, z, r) => { const key = Math.floor(x / 16) + ',' + Math.floor(z / 16); if (!W0.obst.has(key)) W0.obst.set(key, []); W0.obst.get(key).push([x, z, r]); };

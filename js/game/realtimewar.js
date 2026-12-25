@@ -124,7 +124,7 @@ function mkArmyUnit(sim, s, t, x, y, men, j, each) {
     targetX: x, targetY: y, men, maxMen: men, figs: each, morale: sim.side[s].morale, supply: 90, range: C.range, fireCooldown: sim.rnd() * C.rate,
     state: 'advancing', order: 'advance', entrenched: 0, reserve: false, airPhase: 0, airTX: x, airTY: y, target: null, flankHitT: -9, lastFire: -9, label: C.name + (each > 1.01 ? ' (\u00d7' + (Math.round(each * 10) / 10) + ')' : '') };
 }
-function armyLog(sim, t) { sim.log.unshift({ t: fmtT(sim.t), m: t }); if (sim.log.length > 60) sim.log.length = 60; }
+function armyLog(sim, t) { sim.log.unshift({ t: fmtT(sim.t), m: t }); if (sim.log.length > 60) sim.log.length = 60; (sim.hist ||= []).push({ s: sim.t, t: fmtT(sim.t), m: t, cas: [sim.side?.[0]?.cas || 0, sim.side?.[1]?.cas || 0] }); if (sim.hist.length > 600) sim.hist.shift(); }
 const fmtT = (t) => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 const alive = (u) => u.state !== 'destroyed';
 const fighting = (u) => u.state !== 'destroyed' && u.state !== 'routing';
