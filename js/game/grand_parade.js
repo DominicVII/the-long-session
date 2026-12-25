@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { hashStr, bus } from '../util.js';
 import * as PP from './paradeplan.js';
 import { CORDONS } from '../actors/npc.js';
+import { compose, playScore } from './marching_band.js';
 import { ensureWorldCitizens } from './stadiumlife.js';
 
 export const BRIDGE = { x0: 192, x1: 216, deck: 0.15 };   // the canal bridge on the Capital Avenue (world/city.js: ashlar deck top 0.15)
@@ -275,6 +276,7 @@ function fixBoots(G, L) {
 }
 
 function end(G, S) {
+  try { S.music?.stop(); } catch (e) { } S.music = null;
   for (const n of S.extras) { try { G.cast.remove(n); } catch (e) { } }
   for (const o of S.props) { try { G.scene.remove(o); o.traverse?.((q) => { q.geometry?.dispose?.(); }); } catch (e) { } }
   shows.delete(G);
@@ -293,6 +295,17 @@ function tick(G, dt) {
   for (const m of S.marchers) stepExtra(G, S, m);
   if (S.flags) for (const c of S.flags.userData.cloths) waveCloth(c, S.t, c.userData.phase);
   if (S.confetti) confettiTick(S.confetti, S.t, d);
+  // the bands in the column play the whole way down the avenue: one march after another, heard as you near the column
+  try {
+    const snd = G.sound, ctx = snd?.ctx;
+    if (ctx && (snd.volume ?? 1) > 0) {
+      if (!S.music || ctx.currentTime > S.music.end - 0.2) { try { S.music?.stop(); } catch (e) { } const sc = compose('parade:' + S.id + ':' + (S.tune = (S.tune || 0) + 1)); S.music = playScore(ctx, snd.master || ctx.destination, sc, { gain: 0.0001 }); }
+      const p = G.player?.body?.pos, cx = PP.marchX ? PP.marchX(S.progress, 0) : (PP.ROUTE.x0 + PP.ROUTE.x1) / 2;
+      const dist = p ? Math.hypot(p.x - cx, p.z) : 999, inside = !!(G.player?.indoor || G.camIndoor);
+      const lv = inside ? 0 : Math.max(0, Math.min(1, 1 - (dist - 15) / 110)) * 0.5;
+      S.music.gain.gain.setTargetAtTime(Math.max(0.0001, lv), ctx.currentTime, 0.25);
+    }
+  } catch (e) { /* the parade goes on without music */ }
   // the announcer
   S.annT -= d;
   if (S.annT <= 0 && S.annI < S.script.length) {
