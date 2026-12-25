@@ -60,7 +60,7 @@ export function isFem(n) {
 
 export class Voices {
   constructor(G) {
-    this.G = G; this.on = G.store.get('voices', true); this.rate = G.store.get('voiceRate2', 1.3);   // people speak briskly by default; the settings slider goes up to twice that this.cloud = !!G.store.get('voiceCloud', false); this.list = []; this._streams = new Set();
+    this.G = G; this.on = G.store.get('voices', true); this.rate = G.store.get('voiceRate2', 1.3);   /* people speak briskly by default; the settings slider goes up to twice that */ this.cloud = !!G.store.get('voiceCloud', false); this.list = []; this._streams = new Set();
     const load = () => { try { this.list = (window.speechSynthesis?.getVoices() || []).filter((v) => /^en/i.test(v.lang)); if (!this.list.length) this.list = window.speechSynthesis?.getVoices() || []; } catch (e) { this.list = []; } };
     load(); try { window.speechSynthesis?.addEventListener('voiceschanged', load); } catch (e) { /* none */ }
   }
@@ -69,7 +69,7 @@ export class Voices {
   // cloud voices (Edge's "Online (Natural)" voices) wait on the network before they speak: off unless allowed
   setCloud(on) { this.cloud = !!on; this.G.store.set('voiceCloud', this.cloud); }
   // stop whoever is speaking and every sentence stream still being written
-  stop() { for (const st of [...this._streams]) st.cancel(); this._streams.clear(); try { window.speechSynthesis?.cancel(); } catch (e) { /* */ } }
+  stop() { for (const st of [...(this._streams ||= new Set())]) { try { st.cancel(); } catch (e) { /* */ } } this._streams.clear(); try { window.speechSynthesis?.cancel(); } catch (e) { /* */ } }
   // the voices a person may be given: local (on this machine) voices first; cloud voices only if allowed, or if the
   // machine has no local voice at all
   pool() {

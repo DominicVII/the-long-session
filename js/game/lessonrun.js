@@ -154,7 +154,8 @@ export async function runLesson(G, o) {
 export function stopLesson(G, quiet, done) {
   if (!L) return;
   const l = L; l.stop = true; L = null; clearInterval(l.watch);
-  G.voices?.stop?.();
+  // leaving must always work: nothing that fails to hush the room may keep you in the seat
+  try { G.voices?.stop?.(); } catch (e) { console.warn('lesson stop voices', e); }
   window.removeEventListener('keydown', l.key, true); l.box?.remove();
   document.body.classList.remove('inclass', 'watching');
   if (G._seatLook || G._seatFlip) { G._seatLook = null; G._seatFlip = null; }
