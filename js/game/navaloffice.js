@@ -100,9 +100,10 @@ async function deskScene(G) {
   const s = G.career.s, HT = headT(G);
   // JAP-112: anyone at the desk may take up the Naval Academy schedule
   if (!isSovereign(G)) {
-    const i = await G.ui.say({ name: "The Supreme Admiral's Desk", role: 'The Naval Academy', line: 'This is the office of the Sovereign Supreme Admiral, ' + headT(G) + ' ' + (G.career.s.headName || '') + '. The flag lieutenant keeps it for whoever holds that office. The Commodore commands the Academy; the Supreme Admiral commands the Commodore.', choices: [{ t: 'Very well.' }, { t: 'Follow Naval Academy Schedule \u00b7 Academy Residence Mode' }] });
+    const i = await G.ui.say({ name: "The Supreme Admiral's Desk", role: 'The Naval Academy', line: 'This is the office of the Sovereign Supreme Admiral, ' + headT(G) + ' ' + (G.career.s.headName || '') + '. The flag lieutenant keeps it for whoever holds that office. The Commodore commands the Academy; the Supreme Admiral commands the Commodore.', choices: [{ t: 'Work at my own desk here: my own office, mail and schedule' }, { t: 'Very well.' }, { t: 'Follow Naval Academy Schedule \u00b7 Academy Residence Mode' }] });
     G.ui.endTalk();
-    if (i === 1) { const m = await import('./academy_stay.js'); await m.openStaySheet(G, 'naval'); }
+    if (i === 0) { const CA = await import('./careers.js'); await CA.officeDesk(G); }   // the same desk as the player's own office
+    if (i === 2) { const m = await import('./academy_stay.js'); await m.openStaySheet(G, 'naval'); }
     return;
   }
   sitAtDesk(G);
@@ -111,6 +112,7 @@ async function deskScene(G) {
     const pick = await menu(G, "The Supreme Admiral's Desk \u00b7 the Naval Academy", 'The desk of the Sovereign Supreme Admiral, ' + HT + '.',
       'As ' + HT + ' you outrank ' + commodore(G) + ', Commodore of the Naval Academy, by right of office. Fleet orders, inspection and the business of the realm can all be done from this desk.',
       [
+        ['Your desk \u00b7 the same as at the Capitol', 'Your own mail, schedule, staff and every duty of the office, exactly as at the Executive Wing desk.', 'capdesk', true],
         // JAP-58: bill signing at the Supreme Admiral's Desk, the same signing desk as the Capitol Executive Wing
         ['Sign pending bills · Review & sign legislation', s.desk.length ? (s.desk.length + (s.desk.length > 1 ? ' acts' : ' act') + ' passed by the chambers wait for your signature or veto: ' + s.desk.map((a) => a.title).slice(0, 3).join('; ')) : 'Nothing waits on your signature right now. Open the signing desk to see the bills before the chambers.', 'signbills', !!s.desk.length],
         ['Fleet review and inspection orders', 'Order a fleet review on the basin, an inspection of the midshipmen, or a parade of the squadron.', 'fleet', true],
@@ -127,7 +129,8 @@ async function deskScene(G) {
       ]);
     if (!pick || pick === 'stand') break;
     try {
-      if (pick === 'signbills') { const SC = await import('./scenes.js'); if (s.desk.length) { while (s.desk.length) { const r = await SC.actSheet(G, s.desk[0]); if (!r) break; } if (!s.desk.length) G.career.done?.('desk'); } else { G.ui.toast('No act waits for your signature. The bills before the chambers are on the desk computer.', 4500); await SC.deskComputer(G, 'bills'); } }
+      if (pick === 'capdesk') { const SC = await import('./scenes.js'); await SC.deskScene(G); }
+      else if (pick === 'signbills') { const SC = await import('./scenes.js'); if (s.desk.length) { while (s.desk.length) { const r = await SC.actSheet(G, s.desk[0]); if (!r) break; } if (!s.desk.length) G.career.done?.('desk'); } else { G.ui.toast('No act waits for your signature. The bills before the chambers are on the desk computer.', 4500); await SC.deskComputer(G, 'bills'); } }
       else if (pick === 'fleet') await chartScene(G, true);
       else if (pick === 'brief') await briefing(G);
       else if (pick === 'dress') await regaliaScene(G);

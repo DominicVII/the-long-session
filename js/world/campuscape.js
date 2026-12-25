@@ -105,13 +105,23 @@ export function buildAssaultGround(B, out) {
   B.box(F.x0, -0.02, F.z0, F.x1, 0.018, Cc.z0, 'soil', { tag: 'walk', cast: false });
   B.box(F.x0, -0.02, Cc.z1, F.x1, 0.018, F.z1, 'soil', { tag: 'walk', cast: false });
   // perimeter post-and-rail fence, open at the south-west gate (from the Hall side) and the east gate
-  postRailFence(B, F.x0, F.z0, F.x1, F.z1, [[F.x0 + 9, F.z1 - 0.5, F.x0 + 15, F.z1 + 0.5], [F.x1 - 0.5, -206, F.x1 + 0.5, -200]]);
-  B.phys.addBox(F.x0, 0, F.z0 - 0.1, F.x1, 1.2, F.z0 + 0.1, 'fence');
-  B.phys.addBox(F.x0 - 0.1, 0, F.z0, F.x0 + 0.1, 1.2, F.z1, 'fence');
-  B.phys.addBox(F.x0, 0, F.z1 - 0.1, F.x0 + 9, 1.2, F.z1 + 0.1, 'fence'); B.phys.addBox(F.x0 + 15, 0, F.z1 - 0.1, F.x1, 1.2, F.z1 + 0.1, 'fence');
-  B.phys.addBox(F.x1 - 0.1, 0, F.z0, F.x1 + 0.1, 1.2, -206, 'fence'); B.phys.addBox(F.x1 - 0.1, 0, -200, F.x1 + 0.1, 1.2, F.z1, 'fence');
-  // gate posts
-  for (const x of [F.x0 + 9, F.x0 + 15]) B.box(x - 0.16, 0, F.z1 - 0.16, x + 0.16, 2.3, F.z1 + 0.16, 'woodDark', nc);
+  // a gate in every side, so the ground can be entered from wherever you come at it: the south-west gate from the
+  // Hall, the middle of the south side, the back (north) side, the west side and the east gate by the Command Building
+  const W = 6, xm = (F.x0 + F.x1) / 2, zm = -203;
+  const gx = { s: [[F.x0 + 9, F.x0 + 15], [xm - W / 2, xm + W / 2]], n: [[xm - W / 2, xm + W / 2]] }, gz = { w: [[zm - W / 2, zm + W / 2]], e: [[-206, -200]] };
+  const gaps = [...gx.s.map(([a, b]) => [a, F.z1 - 0.5, b, F.z1 + 0.5]), ...gx.n.map(([a, b]) => [a, F.z0 - 0.5, b, F.z0 + 0.5]),
+    ...gz.w.map(([a, b]) => [F.x0 - 0.5, a, F.x0 + 0.5, b]), ...gz.e.map(([a, b]) => [F.x1 - 0.5, a, F.x1 + 0.5, b])];
+  postRailFence(B, F.x0, F.z0, F.x1, F.z1, gaps);
+  // the solid line of the fence, broken at each gate
+  const runs = (lo, hi, gs) => { const out = []; let at = lo; for (const [a, b] of gs.slice().sort((p, q) => p[0] - q[0])) { if (a > at) out.push([at, a]); at = Math.max(at, b); } if (at < hi) out.push([at, hi]); return out; };
+  for (const [a, b] of runs(F.x0, F.x1, gx.n)) B.phys.addBox(a, 0, F.z0 - 0.1, b, 1.2, F.z0 + 0.1, 'fence');
+  for (const [a, b] of runs(F.x0, F.x1, gx.s)) B.phys.addBox(a, 0, F.z1 - 0.1, b, 1.2, F.z1 + 0.1, 'fence');
+  for (const [a, b] of runs(F.z0, F.z1, gz.w)) B.phys.addBox(F.x0 - 0.1, 0, a, F.x0 + 0.1, 1.2, b, 'fence');
+  for (const [a, b] of runs(F.z0, F.z1, gz.e)) B.phys.addBox(F.x1 - 0.1, 0, a, F.x1 + 0.1, 1.2, b, 'fence');
+  // gate posts at every opening
+  for (const [a, b] of gx.s) for (const x of [a, b]) B.box(x - 0.16, 0, F.z1 - 0.16, x + 0.16, 2.3, F.z1 + 0.16, 'woodDark', nc);
+  for (const [a, b] of gx.n) for (const x of [a, b]) B.box(x - 0.16, 0, F.z0 - 0.16, x + 0.16, 2.3, F.z0 + 0.16, 'woodDark', nc);
+  for (const [a, b] of gz.w) for (const z of [a, b]) B.box(F.x0 - 0.16, 0, z - 0.16, F.x0 + 0.16, 2.3, z + 0.16, 'woodDark', nc);
 
   // timber observation stand on the south edge: three tiered benches on posts, open underneath
   { const x0 = 590, x1 = 604, z1 = F.z0 + 0.6;

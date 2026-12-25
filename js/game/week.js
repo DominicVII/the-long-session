@@ -72,6 +72,9 @@ export function startWeek(G) {
       if (x.done || m < x.h * 60 - 10 || m >= x.h * 60) continue; x.done = true;
       const R = ROOMS[x.room], pp = G.player?.body?.pos; if (!R) continue;
       if (pp && Math.hypot(pp.x - R.at[0], pp.z - R.at[2]) < 14) { G.ui?.toast?.(`${x.t} at ${fmtTime(Math.round(x.h * 60))}. You are here in good time.`); continue; }
+      // at work in a military office (the Military College Command Building or the Admiralty): the office is a seat of
+      // the same government, so stay at the desk; the way to the room is marked if you choose to go
+      if (/^(co|no):/.test(G.room?.key || '')) { G.waypoint = { x: R.at[0], y: R.at[1], z: R.at[2], label: R.name }; G.ui?.toast?.(`${x.t} at ${fmtTime(Math.round(x.h * 60))} in ${R.name}. You are working from the military office: the business can be done from this desk, and the way is marked if you go.`, 7000); continue; }
       if (G.car?.driving) { G.waypoint = { x: R.at[0], y: R.at[1], z: R.at[2], label: R.name }; G.ui?.toast?.(`${x.t} in ten minutes. The way is marked.`); continue; }
       (async () => { try { await G.ui?.fade?.(true, 450); G.teleport(...R.at); await new Promise((q) => setTimeout(q, 250)); await G.ui?.fade?.(false, 600); } catch (e) { }
         G.ui?.toast?.(`${x.t} at ${fmtTime(Math.round(x.h * 60))}. You have ten minutes: find your place when you are ready.`); })();

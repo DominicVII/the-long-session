@@ -15,7 +15,7 @@ const SURN = ['de Wit', 'van Dam', 'Brouwer', 'Hendriks', 'Jansen', 'de Groot', 
 const nameOf = (seed, fem) => (fem ? FIRST.f : FIRST.m)[hashStr('cf' + seed) % (fem ? FIRST.f : FIRST.m).length] + ' ' + SURN[hashStr('cs' + seed) % SURN.length];
 const tfmt = (sec) => Math.floor(sec / 60) + ':' + (sec % 60).toFixed(1).padStart(4, '0');
 // whoever holds the Sovereign office: never a hardcoded person
-const isSovereign = (G) => !!G.isHead;
+const isSovereign = (G) => { const s = G.career?.s; return !!s && (s.office === 'sov' || !!G.isHead); };   // the same test as the Admiralty: the sovereign's own office, wherever it is held
 const headT = (G) => G.headTitle || 'Sovereign';
 
 export function coOf(G) {
@@ -125,8 +125,9 @@ async function exitSuite(G) {
 async function deskScene(G) {
   const s = G.career.s, HT = headT(G);
   if (!isSovereign(G)) {
-    const i = await G.ui.say({ name: "The Commander-in-Chief's Desk", role: 'The Military College', line: 'This is the desk of the Commander-in-Chief, ' + HT + ' ' + (s.headName || '') + '. The duty officer keeps it for whoever holds that office.', choices: [{ t: 'Very well.' }, { t: 'Follow Academy Schedule \u00b7 Academy Residence Mode' }] });   // JAP-111
+    const i = await G.ui.say({ name: "The Commander-in-Chief's Desk", role: 'The Military College', line: 'This is the desk of the Commander-in-Chief, ' + HT + ' ' + (s.headName || '') + '. The duty officer will clear a corner of it for your own papers.', choices: [{ t: 'Work at my own desk here: my own office, mail and schedule' }, { t: 'Follow Academy Schedule \u00b7 Academy Residence Mode' }, { t: 'Very well.' }] });   // JAP-111
     G.ui.endTalk();
+    if (i === 0) { const CA = await import('./careers.js'); await CA.officeDesk(G); }   // the same desk as the player's own office
     if (i === 1) { const m = await import('./academy_stay.js'); await m.openStaySheet(G, 'military'); }   // JAP-112
     return;
   }
@@ -137,6 +138,7 @@ async function deskScene(G) {
       doc.append(el('p', 'note', 'Every duty of the ' + HT + "'s office can be done from this desk, with the same force as from the desk at the Capitol. Only meetings that must be held in person on the Capitol floor stay there."));
       const col = el('div'); col.style.cssText = 'display:flex;flex-direction:column;gap:8px;margin-top:14px';
       const row = (t, sub, k, primary) => { const b = el('button', 'btn' + (primary ? ' primary' : ''), t); b.type = 'button'; b.style.textAlign = 'left'; b.append(el('div', 'note', sub)); b.onclick = () => done(k); col.append(b); };
+      row('Your desk \u00b7 the same as at the Capitol', 'Your own mail, schedule, staff and every duty of the office, exactly as at the Executive Wing desk.', 'capdesk', true);
       if (s.desk.length) row('Read and sign or veto: ' + s.desk[0].title, 'The text, the votes it passed by, and what each choice does.', 'sign', true);
       // JAP-58: bill signing at the Commander-in-Chief's Desk, the same signing desk as the Capitol Executive Wing
       row('Sign pending bills · Review & sign legislation', s.desk.length ? (s.desk.length + (s.desk.length > 1 ? ' acts' : ' act') + ' passed by the chambers wait for your signature or veto: ' + s.desk.map((a) => a.title).slice(0, 3).join('; ')) : 'Nothing waits on your signature right now. Open the signing desk to see the bills before the chambers.', 'signbills', false);
@@ -156,7 +158,8 @@ async function deskScene(G) {
     });
     if (!pick || pick === 'stand') return;
     try {
-      if (pick === 'signbills') { const SC = await import('./scenes.js'); if (s.desk.length) { while (s.desk.length) { const r = await SC.actSheet(G, s.desk[0]); if (!r) break; } if (!s.desk.length) G.career.done?.('desk'); } else { G.ui.toast('No act waits for your signature. The bills before the chambers are on the desk computer.', 4500); await SC.deskComputer(G, 'bills'); } }
+      if (pick === 'capdesk') { const SC = await import('./scenes.js'); await SC.deskScene(G); }
+      else if (pick === 'signbills') { const SC = await import('./scenes.js'); if (s.desk.length) { while (s.desk.length) { const r = await SC.actSheet(G, s.desk[0]); if (!r) break; } if (!s.desk.length) G.career.done?.('desk'); } else { G.ui.toast('No act waits for your signature. The bills before the chambers are on the desk computer.', 4500); await SC.deskComputer(G, 'bills'); } }
       else if (pick === 'sign') { const SC = await import('./scenes.js'); while (s.desk.length) { const r = await SC.actSheet(G, s.desk[0]); if (!r) break; } if (!s.desk.length) G.career.done?.('desk'); }
       else if (pick === 'exec') { const m = await import('./executive.js'); await m.execDesk(G); }
       else if (pick === 'orders') { const m = await import('./offices.js'); await m.officesSheet(G, 'mine'); }
