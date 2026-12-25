@@ -347,7 +347,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261225im-35'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261225im-36'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -788,6 +788,7 @@ async function boot() {
     try { const GS = await import('./game/generative_speech.js'); return GS.replyTo(G, n, text); } catch (e) { return ''; }   // JAP-88: generated words only, never a canned line
   };
   import('./game/chatter.js').then((m) => m.startChatter(G)).catch((e) => console.warn(e));
+  import('./game/intel.js').then((m) => m.startIntel(G)).catch((e) => console.warn('intel', e));
   import('./game/worldsports.js').then((m) => m.startWorldSports(G)).catch((e) => console.warn('worldsports', e)); import('./game/attendance.js').then((m) => m.initAttendance(G)).catch((e) => console.warn('attendance', e)); import('./game/lore.js').then((m) => m.startLore(G)).catch((e) => console.warn('lore', e));   // world sport, the Olympics, the networks, and the living lore
   import('./game/tronf1.js').then((mod) => mod.initTronF1(G)).catch((e) => console.warn('tronf1', e));
   import('./game/gossip.js').then((m) => m.startGossip(G)).catch((e) => console.warn('gossip', e));   // ambient NPC-to-NPC talk and organic gossip
