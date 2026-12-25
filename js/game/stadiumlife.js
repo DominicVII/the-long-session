@@ -804,6 +804,18 @@ function liveBoothCommentary(G, gm, reason = 'play') {
   if (Math.max(pa, pb) >= 10 && g >= 1) lines.push(`Set point territory for ${Pn[lead]}. ${Pn[trail]} has to win the next rally or the set is gone.`);
   if (sa !== sb) { const sl = sa > sb ? 0 : 1; lines.push(`Remember ${T2[sl].name} already have the set lead, ${Math.max(sa, sb)} to ${Math.min(sa, sb)}. ${T2[1 - sl].name} cannot afford to drop this one.`); }
   if (H.lastGap * gap < 0) lines.push(`And the lead has changed hands since we last spoke: ${T2[lead].name} in front now.`);
+  // the season: the table, form, scoring, and what tonight does to it
+  try {
+    const all = (L?.teams || []).filter((t) => t && t.w != null), rank = (t) => 1 + all.filter((o) => (o.w - o.l) > (t.w - t.l) || ((o.w - o.l) === (t.w - t.l) && (o.pf - o.pa) > (t.pf - t.pa))).length;
+    const form = (t) => { const f = t.form || []; const w = f.filter((r) => r === 'W').length; return f.length ? w + ' of their last ' + f.length : null; };
+    const streak = (t) => { const f = t.form || []; let n = 0, r = f[f.length - 1]; for (let k = f.length - 1; k >= 0 && f[k] === r; k--) n++; return n >= 3 ? n + ' ' + (r === 'W' ? 'wins' : 'defeats') + ' in a row' : null; };
+    for (const [x, o] of [[ta, tb], [tb, ta]]) {
+      if (!all.length || x.w == null) continue;
+      const rk = rank(x), ro = rank(o), fm = form(x), st = streak(x), diff = (x.pf || 0) - (x.pa || 0);
+      lines.push(`${x.name} came in ${rk === 1 ? 'top of the table' : 'sitting ' + rk + (rk === 2 ? 'nd' : rk === 3 ? 'rd' : 'th')} at ${x.w} and ${x.l}${fm ? ', winners of ' + fm : ''}${st ? ', on ' + st : ''}. A win tonight ${ro < rk ? 'takes them past ' + o.name + ' in the standings' : rk === 1 ? 'keeps them clear at the top' : 'keeps them in touch with the places above'}.`);
+      if (Math.abs(diff) >= 15) lines.push(`${x.name} have ${diff > 0 ? 'scored ' + diff + ' more points than they have conceded' : 'conceded ' + (-diff) + ' more points than they have scored'} this season. ${diff > 0 ? 'That is the mark of a side that wins its points, not one that waits for errors.' : 'Tonight is their chance to show that number lies.'}`);
+    }
+  } catch (e) { /* no table yet */ }
   lines.push(`On the season, ${recStr}. Tonight at ${pa} to ${pb} in the set, ${sa} to ${sb} in sets.`);
   H.lastGap = gap;
   const fresh = lines.filter((t) => !H.said.has(t.replace(/[0-9]+/g, '#')));
