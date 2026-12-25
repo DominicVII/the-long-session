@@ -58,7 +58,7 @@ function collegiate() {
   return { id: 'collegiate', home: null, name: 'The Collegiate Stadium', cx, cz, y: 0.075, rot: Math.PI / 2, hx: (STAD.x1 - STAD.x0) / 2 + 2, hz: (STAD.z1 - STAD.z0) / 2 + 3,
     bx: 18.2, by: 4.6, bw: 8.5, cam: { z: 14, y: 7.4 }, root: () => null,
     seat: () => ({ x: rowX(-1, 2), y: rowY(2) + 0.45, z: cz + 2.4, foot: rowY(2), yaw: Math.PI / 2 }),
-    opts: () => ({ college: true, signs: [{ side: 0, text: 'MILITARY COLLEGE \u00b7 GENERALS \u00b7 HOME', x: cx - 14.9, y: 0.34, z: cz, yaw: Math.PI / 2 }, { side: 1, text: 'NAVAL ACADEMY \u00b7 ADMIRALS \u00b7 AWAY', x: cx + 14.9, y: 0.34, z: cz, yaw: -Math.PI / 2 }] }),
+    opts: () => ({ college: true, signs: [{ side: 0, text: 'THE ACADEMY FIELD \u00b7 HOME', x: cx - 14.9, y: 0.34, z: cz, yaw: Math.PI / 2 }, { side: 1, text: 'THE SERVICE ACADEMIES \u00b7 AWAY', x: cx + 14.9, y: 0.34, z: cz, yaw: -Math.PI / 2 }] }),
     crowd(seat) {
       const out = [];
       for (const side of [-1, 1]) for (let r = 0; r < 4; r++) for (let k = -4; k <= 4; k++) {
@@ -82,11 +82,13 @@ function stateTeam(st) {
   return { name: st + ' ' + I.nick, nick: I.nick, short: shortOf(st), cols: I.cols, col: I.cols[0], state: st, kit: T ? { ...T, id: T.id } : { st, id: hashStr(st) % 97 } };
 }
 const COLLEGE = [
-  { name: 'Military College Generals', nick: 'Generals', short: 'GEN', cols: ['#9b2335', '#f3e3b0', '#d4af37'], col: '#9b2335', title: 'Cdt.', kit: { id: 'mc-gen', col: '#9b2335' } },
-  { name: 'Naval Academy Admirals', nick: 'Admirals', short: 'ADM', cols: ['#1f3a6e', '#f4f1e6', '#d4af37'], col: '#1f3a6e', title: 'Mid.', kit: { id: 'mc-adm', col: '#1f3a6e' } },
+  { name: 'Military College Generals', nick: 'Generals', short: 'GEN', cols: ['#9b2335', '#f3e3b0', '#d4af37'], col: '#9b2335', title: 'Cdt.', coach: 'Maj. ', kit: { id: 'mc-gen', col: '#9b2335' } },
+  { name: 'Naval Academy Admirals', nick: 'Admirals', short: 'ADM', cols: ['#1f3a6e', '#f4f1e6', '#d4af37'], col: '#1f3a6e', title: 'Mid.', coach: 'Cmdr. ', kit: { id: 'mc-adm', col: '#1f3a6e' } },
+  { name: 'Air Force Academy Aviators', nick: 'Aviators', short: 'AVI', cols: ['#3d6fa8', '#f2f4f7', '#c0c6cf'], col: '#3d6fa8', title: 'C/', coach: 'Lt. Col. ', kit: { id: 'mc-avi', col: '#3d6fa8' } },
 ];
 function teamsFor(homeState, key) {
-  if (!homeState) return COLLEGE;
+  // the three service academies take the academy field in turn: each game pairs two of them, home and away rotating
+  if (!homeState) { const P = [[0, 1], [2, 0], [1, 2], [0, 2], [1, 0], [2, 1]][hashStr(key) % 6]; return [COLLEGE[P[0]], COLLEGE[P[1]]]; }
   const others = (G.seed?.states || STATE_DEF).map((s) => s.n).filter((n) => n !== homeState);
   return [stateTeam(homeState), stateTeam(others[hashStr(key) % others.length])];
 }
@@ -98,9 +100,9 @@ function roster(teams, key, n) {
   const r = rng('squad:' + key);
   let spare = 0;
   const one = () => (all.length ? all.splice(Math.floor(r() * all.length), 1)[0] : ['Evert', 'Arend', 'Piet', 'Anton'][spare % 4] + ' ' + ['Brouwer', 'Kuiper', 'Roosa', 'Thayer', 'Coffin'][spare++ % 5]);
-  const titled = (t, nm) => (t.title ? t.title + ' ' + nm.split(' ').pop() : nm);
+  const titled = (t, nm) => (t.title ? t.title + (t.title.endsWith('/') ? '' : ' ') + nm.split(' ').pop() : nm);
   const players = teams.map((t) => Array.from({ length: n }, () => titled(t, one())));
-  const coaches = teams.map((t, k) => Array.from({ length: 3 }, () => { const nm = one(); return t.title ? (k ? 'Cmdr. ' : 'Maj. ') + nm : nm; }));
+  const coaches = teams.map((t, k) => Array.from({ length: 3 }, () => { const nm = one(); return t.title ? (t.coach || (k ? 'Cmdr. ' : 'Maj. ')) + nm : nm; }));
   const bench = teams.map((t) => Array.from({ length: 4 }, () => titled(t, one())));
   const officials = Array.from({ length: 3 }, one);
   return { players, staff: { coaches, bench, officials } };
@@ -149,7 +151,11 @@ function scheduled(f) {
 // the match on at a venue for one sport: the scheduled one when it is that sport's window, else a game laid on for you
 export function matchFor(venueId, homeState, sport) {
   const f = currentFixture(venueId);
-  if (f && f.sport === sport) return scheduled(f);
+  if (f && f.sport === sport) {
+    // the scheduled game holds the floor until a short while after its final whistle; then the ground plays on with another game
+    const sm = scheduled(f);
+    if (!(sm?.M?.over && (sm.overAt ??= SIM) && SIM - sm.overAt > 25)) return sm;
+  }
   const day = dayNow(), slot = venueId + ':' + sport + ':' + day + ':' + salt();
   let m = MATCHES.get(slot);
   if (m && m.M.over && SIM - m.born + m.off - m.M.t0 > 25) m = { game: m.game + 1, stale: true };
@@ -381,17 +387,18 @@ export function setCamera(mode) {
   A.cam = mode;
   if (mode === 'seat') { G.camRig.shot = null; A.shot = null; G.camRig.yaw = A.seatObj.yaw; G.camRig.pitch = 0.16; G.camRig.setMode('first', 0.7); return; }
   if (A.shot && G.camRig.mode === 'shot' && G.camRig.shot === A.shot) return;   // the same shot glides to its new place
-  const want = aim(0), shot = A.shot = { pos: want.pos.clone(), look: want.look.clone(), fov: want.fov };
-  shot.follow = (s, dt) => { if (!A) return; const w = aim(dt), k = 1 - Math.exp(-dt * 3.2); s.pos.lerp(w.pos, k); s.look.lerp(w.look, 1 - Math.exp(-dt * 4.5)); s.fov = w.fov; };
+  const want = aim(0), shot = A.shot = { pos: want.pos.clone(), look: want.look.clone(), fov: want.fov, near: want.near || 0 };
+  shot.follow = (s, dt) => { if (!A) return; const w = aim(dt), k = 1 - Math.exp(-dt * 3.2); s.pos.lerp(w.pos, k); s.look.lerp(w.look, 1 - Math.exp(-dt * 4.5)); s.fov = w.fov; s.near = w.near || 0; };
   G.camRig.setShot(shot, 0.9);
 }
-const _cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 44 };
+const _cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 44, near: 0 };
 function aim(dt) {
   A.orbit = (A.orbit ?? 0.9) + dt * 0.12;
   const b = A.field.ball.position, f = A.field, c = A.v.cam;
-  if (A.cam === 'broadcast') { f.world(b.x * 0.45, c.y - A.v.y, c.z, _cam.pos); f.world(b.x * 0.7, 0.4, b.z * 0.25, _cam.look); _cam.fov = 52; }
-  else if (A.cam === 'side') { const x = Math.max(-13, Math.min(13, b.x)); f.world(x * 0.85 - 1.2, 2.9, A.v.id === 'grand' ? 11.75 : 13, _cam.pos); f.world(x, 0.95, b.z * 0.55, _cam.look); _cam.fov = 46; }
-  else { const a = A.orbit; f.world(Math.cos(a) * 16.6, 5.6 + 2 * Math.sin(a * 0.7), Math.sin(a) * 11.7, _cam.pos); f.world(b.x * 0.55, 0.9, b.z * 0.4, _cam.look); _cam.fov = 48 + 6 * Math.sin(a * 0.9); }
+  _cam.near = 0;
+  if (A.cam === 'broadcast') { f.world(b.x * 0.45, c.y - A.v.y + 2.5, c.z * 0.9, _cam.pos); f.world(b.x * 0.7, 0.4, b.z * 0.25, _cam.look); _cam.fov = 50; _cam.near = 4.5; }
+  else if (A.cam === 'side') { const x = Math.max(-13, Math.min(13, b.x)); f.world(x * 0.85 - 1.2, 2.4, A.v.id === 'grand' ? 10.4 : 11.2, _cam.pos); f.world(x, 0.95, b.z * 0.55, _cam.look); _cam.near = 1.2; _cam.fov = 46; }
+  else { const a = A.orbit; f.world(Math.cos(a) * 13.2, 7.4 + 2 * Math.sin(a * 0.7), Math.sin(a) * 9.4, _cam.pos); _cam.near = 3.5; f.world(b.x * 0.55, 0.9, b.z * 0.4, _cam.look); _cam.fov = 48 + 6 * Math.sin(a * 0.9); }
   return _cam;
 }
 

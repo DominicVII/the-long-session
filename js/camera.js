@@ -208,6 +208,8 @@ export class CameraRig {
       _q.setFromAxisAngle(_v.set(0, 0, 1).applyQuaternion(this.cam.quaternion), Math.sin(t * 1.3 + 2) * 0.02 * s);
       this.cam.quaternion.premultiply(_q);
     }
+    // a broadcast shot may clip what stands right before its lens (seats, rails) so the play is never hidden
+    { this._near0 ??= this.cam.near; const nw = this.mode === 'shot' && this.shot?.near ? this.shot.near : this._near0; if (Math.abs(this.cam.near - nw) > 1e-3) { this.cam.near = nw; this.cam.updateProjectionMatrix(); } }
     if (Math.abs(this.cam.fov - this.fov) > 0.01) { this.cam.fov = this.fov; this.cam.updateProjectionMatrix(); }
   }
 }

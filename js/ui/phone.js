@@ -159,7 +159,7 @@ export class Phone {
     const lifeBtn = () => el('button', { class: 'app', onclick: () => this.go('folder', 'life'), style: { background: 'rgba(255,255,255,.07)' } }, el('span', { class: 'g', 'aria-hidden': 'true' }, '⌂'), el('span', null, 'Life & town'));
     const top = el('div', { class: 'apps', style: { marginTop: '12px' } });
     if (head) top.append(icon('exec'));
-    top.append(lifeBtn(), icon('car'), icon('house'), icon('bill'));
+    top.append(lifeBtn(), icon('car'), icon('house'), icon('bill'), icon('stadium'));
     b.append(top, row(ROW2, '8px'));
     const fg = el('div', { class: 'apps', style: { marginTop: '8px' } });
     for (const [k, name, glyph, ks] of FOLDERS) fg.append(el('button', { class: 'app', title: ks.map((x) => appOf(x)?.[1]).join(', '), onclick: () => this.go('folder', k), style: { background: 'rgba(255,255,255,.07)' } },
@@ -670,6 +670,7 @@ export class Phone {
       ['Ride to the Cannon Building', 'the Cannon Building', { x: 1, y: 0.15, z: 137.5, yaw: 0 }, { x: 14, y: 0.2, z: 130.5, yaw: Math.PI / 2 }],
       ['Ride to the Military Academy', 'the Military College gate', { x: 615, y: 0.15, z: -51.5, yaw: Math.PI }, { x: 618.2, y: 0.2, z: -44.0, yaw: Math.PI }],
       ['Ride straight to the Commander-in-Chief\u2019s Office', 'the Commander-in-Chief\u2019s Office (Military College)', { x: G.city.collegeOfficeEntry?.x ?? 672.4, y: G.city.collegeOfficeEntry?.y ?? 0.15, z: G.city.collegeOfficeEntry?.z ?? -146.6, yaw: Math.PI }, { x: 674.8, y: 0.2, z: -138.6, yaw: Math.PI }],
+      ...(G.city?.collegeStadBoard ? [['Ride to the Academy Field', 'The Collegiate Stadium (Military College field)', { x: 615, y: 0.15, z: -243.5, yaw: Math.PI }, { x: 619.5, y: 0.2, z: -239.5, yaw: Math.PI }]] : []),
       ...(G.city?.naval?.gate ? [
         ['Ride to the Naval Academy', 'the Naval Academy gate', { x: G.city.naval.gate.x, y: 0.15, z: G.city.naval.gate.z + 6, yaw: Math.PI }, { x: G.city.naval.gate.x + 3.2, y: 0.2, z: G.city.naval.gate.z + 12, yaw: Math.PI }],
         ['Ride straight to the Supreme Admiral\u2019s Office', 'the Supreme Admiral\u2019s Office (Naval Academy)', { x: G.city.navalOfficeDoor?.x ?? 780.0, y: G.city.navalOfficeDoor?.y ?? 0.15, z: G.city.navalOfficeDoor?.z ?? -158.6, yaw: Math.PI }, { x: G.city.naval.gate.x + 3.2, y: 0.2, z: G.city.naval.gate.z + 12, yaw: Math.PI }],

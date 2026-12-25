@@ -98,7 +98,7 @@ export function createArmySim(G, o = {}) {
   { const npcs = Array.isArray(G?.seed?.npcs) ? G.seed.npcs.filter((n) => n?.name) : []; sim.coRoll = npcs.map((n) => n.name); }
   const T = sim.terrain;
   for (let s = 0; s < 2; s++) {
-    const f = F[s], dir = s === 0 ? 1 : -1, baseX = s === 0 ? 215 : 785;
+    const f = F[s], dir = s === 0 ? 1 : -1, baseX = s === 0 ? 330 : 670;
     const plan = [['inf', 12], ['arm', 6], ['art', 6], ['air', 4]];
     for (const [t, cap] of plan) {
       const n0 = t === 'inf' ? Math.max(1, f.n.inf || 0) : (f.n[t] || 0);
