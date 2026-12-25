@@ -107,6 +107,7 @@ export function lifeOf(G) {
   L.held = L.held && typeof L.held === 'object' ? L.held : {};           // ceremonies already held: acad -> academic year index
   L.notice = num(L.notice, 0, 0, 1e7);
   SEEN.add(L);
+  try { settleRanked(G, L); } catch (e) { console.warn('academy: ranked player', e); }
   return L;
 }
 
@@ -301,6 +302,19 @@ function announceText(G, id, r, name) {
   return who + ' ' + name + ' \u2014 ' + into + ', ' + p.item.name + (p.item.spec ? ' Special Operations' : '') + '!';
 }
 
+// someone who already holds their rank (an officer's commission, the head of state, the school's own command) does not
+// sit the course again: their record reads as completed, every mark full, graduated and commissioned. A grade already
+// held above O-1 is kept (commissionO1 only sets O-1 for someone not yet on the officers' track).
+function alreadyRanked(G) {
+  const s = G.career.s, M = s.military?.you;
+  return s.office === 'sov' || !!G.isHead || !!s.acadService?.playerCommand || !!(M && M.track === 'off' && (M.g || 0) >= 1);
+}
+function settleRanked(G, L) {
+  const r = L.you; if (!r || !alreadyRanked(G)) return;
+  if (r[R.ST] === 1 && r[R.G0] === 80) return;
+  for (let i = 0; i < 6; i++) r[R.G0 + i] = 80;   // 4.0 in every course
+  if (r[R.ST] !== 1) { graduateRecord(G, 'you', r, G.career.s.day); try { applyHomes(G); } catch (e) { /* */ } }
+}
 // graduate one record: choose posting, commission O-1, release the campus residence
 function graduateRecord(G, id, r, day, pick) {
   if (r[R.ST] === 1) return;
