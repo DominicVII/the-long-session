@@ -592,6 +592,9 @@ export async function graduationCeremony(G, acad, opt = {}) {
       GL?.beginGraduation?.(G, acad, { presiding: !!lead.player, lead, seat, dais: { x: st.cx, y: st.y, z: st.sz - 1.2, yaw: 0 } });
     } catch (e) { console.warn('graduation live begin', e); }
     const look = await dressFor(acad);
+    // the sound of it (game/ceremonysound.js): the stands murmuring, the band playing the class in, a fanfare to open
+    let SND = null;
+    try { const m = await import('./ceremonysound.js'); SND = m.ceremonySound(G, { key: 'grad:' + acad + ':' + day, x: st.cx, z: st.sz + 10 * st.front, reach: 170, loud: 1.1 }).start(); CER.snd = SND; (G.tickers ||= []).push(CER.sndTick = () => SND?.tick()); SND.fanfare(); setTimeout(() => SND?.applause(1, 4), 2600); } catch (e) { SND = null; }
     // the presiding leader at the podium
     const lx = st.cx, lz = st.sz;
     if (!lead.player) {
@@ -617,6 +620,7 @@ export async function graduationCeremony(G, acad, opt = {}) {
       // shot 2: the walk-up
       shot(G, { x: st.cx + 5.5, y: 2.2, z: lz + 6.5 }, { x: st.cx - 1, y: 1.3, z: lz + 1 }, 46);
       try { GL?.setPhase?.('walk', { grad: g }); } catch (e) { /* */ }
+      try { SND?.bandOn(false); SND?.hush(); SND?.drumroll(2.6); } catch (e) { /* */ }
       if (g.n) { GL?.markWalk?.(g.n, true); walkTo(g.n, lx + 1.1, lz + 0.9, Math.PI, 'acadlife:pod' + i); await arrive(g.n, lx + 1.1, lz + 0.9, 7000); GL?.markWalk?.(g.n, false); }
       else if (g.id === 'you') G.teleport(lx + 1.1, st.y + 0.1, lz + 0.9, Math.PI);
       overlay(A.who + ' ' + g.name, 'receives the diploma and the commission papers');
@@ -637,10 +641,11 @@ export async function graduationCeremony(G, acad, opt = {}) {
       // the announcement, out loud
       const line = announceText(G, g.id, g.r, g.name);
       subtitle(line, 'The Adjutant'); speak(line);
-      try { bus.emit('sfx', 'cheer'); } catch (e) { }
+      try { bus.emit('sfx', 'cheer'); SND?.murmur(0.7); SND?.cheer(0.8 + 0.4 * (i === 0) + 0.5 * (g.id === 'you')); SND?.applause(1.1, 4); } catch (e) { }
       overlay('\u201c' + line + '\u201d', postingOf(g.r) ? 'Commissioned ' + postingOf(g.r).rank + ' (O-1) \u00b7 ' + postingOf(g.r).group : '');
       await wait(3400);
       if (g.n) walkTo(g.n, st.cx + 14, lz + 4 + i * 1.1, -Math.PI / 2, 'acadlife:off' + i);
+      try { SND?.bandOn(true); SND?.murmur(0.5); } catch (e) { /* */ }
     }
     // any graduate beyond those staged is commissioned by the same rules
     if (ids.includes('you') && L.you[R.ST] === 0 && !picks.you) { CER.skip = false; picks.you = (await playerPickPosting(G, acad)) || undefined; }
@@ -648,6 +653,7 @@ export async function graduationCeremony(G, acad, opt = {}) {
     // shot 4: applause and the hats
     shot(G, { x: st.cx, y: 9, z: lz + 30 }, { x: st.cx, y: 1.5, z: lz }, 62);
     try { bus.emit('sfx', 'cheer'); } catch (e) { }
+    try { SND?.bandOn(true); SND?.cheer(1.6); SND?.applause(1.4, 8); SND?.salute(21); setTimeout(() => SND?.bells(4), 9000); } catch (e) { /* */ }
     overlay('Hats in the air!', 'The class of ' + A.name + ' is commissioned');
     try { GL?.setPhase?.('toss'); } catch (e) { /* */ }
     await waitAct(6000);   // JAP-112: Lead Cap Toss
@@ -661,6 +667,7 @@ export async function graduationCeremony(G, acad, opt = {}) {
     for (const n of CER.nodes) { try { G.cast.remove(n); } catch (e) { } }
     if (CER.leader) { try { G.cast.remove(CER.leader); } catch (e) { } }
     CER.nodes = []; CER.leader = null; CER.on = false;
+    try { const h = CER.snd, tk = CER.sndTick; CER.snd = null; if (h) { h.murmur(0.4); setTimeout(() => { h.stop(); const i = (G.tickers || []).indexOf(tk); if (i >= 0) G.tickers.splice(i, 1); }, 40000); } } catch (e) { /* */ }
     try { skipBtn?.remove(); } catch (e) { }
     clearOverlay(); unshot(G);
     try { GL?.endGraduation?.(G); } catch (e) { /* */ }   // JAP-112: release the drill squads, offer congratulations
