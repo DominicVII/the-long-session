@@ -503,11 +503,12 @@ function* hockey(M) {
 }
 
 // ---------------------------------------------------------------- baseball: home plate toward -x, the outfield toward +x
-export const DIAMOND = { home: [-12, 0], first: [-5.4, -6.6], second: [1.2, 0], third: [-5.4, 6.6], mound: [-5.4, 0] };
+// first base on the batter's right as the stands see it (+z), so runners go round the right way: first, second, third, home
+export const DIAMOND = { home: [-12, 0], first: [-5.4, 6.6], second: [1.2, 0], third: [-5.4, -6.6], mound: [-5.4, 0] };
 // P, C, 1B, 2B, SS, 3B, LF (third-base side), CF, RF (first-base side)
-const FIELDERS = [DIAMOND.mound, [-13.2, 0], [-4.4, -7.3], [-0.6, -3.8], [-0.6, 3.8], [-4.4, 7.3], [8, 6.8], [11.5, 0], [8, -6.8]];
-const BOX = [-12.05, -0.9];
-const PACE = 0.36;   // seconds are scaled so that nine innings fit a game window on the city's clock
+const FIELDERS = [DIAMOND.mound, [-13.2, 0], [-4.4, 7.3], [-0.6, 3.8], [-0.6, -3.8], [-4.4, -7.3], [8, -6.8], [11.5, 0], [8, 6.8]];
+const BOX = [-12.05, 0.9];
+const PACE = 0.5;   // seconds are scaled so that nine innings fit a game window on the city's clock
 function* baseball(M) {
   const r = M.r, D = DIAMOND, PATH = [D.first, D.second, D.third, D.home], NAMES = ['first', 'second', 'third'];
   const order = [0, 0];
@@ -664,7 +665,9 @@ function* baseball(M) {
   }
 }
 
-const GEN = { football, baseball, basketball, hockey };
+// baseball is played at a slower, truer pace: every moment of it lasts half as long again
+function* slowed(g, k) { let v; for (;;) { const { value, done } = g.next(v); if (done) return value; if (value && value.d) value.d *= k; v = yield value; } }
+const GEN = { football, baseball: (M) => slowed(baseball(M), 1.5), basketball, hockey };
 
 const teamStats = (sport) => sport === 'football' ? { total: 0, pass: 0, rush: 0, first: 0, to: 0, top: 0, third: 0, thirdMade: 0, pen: 0, penYds: 0 }
   : sport === 'baseball' ? { r: 0, h: 0, e: 0, line: [] }

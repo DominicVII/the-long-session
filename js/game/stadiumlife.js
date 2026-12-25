@@ -1052,8 +1052,15 @@ export function stadiumPanel(G, host, phone) {
   clearInterval(host._feedT);
   host._feedT = setInterval(() => { if (!host.isConnected || !phone?.isOpen || phone.app !== 'stadium') { clearInterval(host._feedT); return; } paintFeed(); }, 1000);
 
+  let g;
+  // the same sports the bar at the ground offers: switch the game in front of you without putting the phone down
+  head('Watch');
+  g = grid();
+  for (const [k, lb] of [['football', 'Football'], ['baseball', 'Baseball'], ['basketball', 'Basketball'], ['hockey', 'Hockey']]) button(g, lb, () => { if (!G0?.attendance?.pick?.(k)) G0?.ui?.toast?.('Walk into a ground to watch ' + lb.toLowerCase() + '.', 'gold', 2400); }, 'Watch ' + lb.toLowerCase() + ' here');
+  button(g, 'League match', () => G0?.attendance?.leave?.(), 'Put the court back for Court Pong');
+  button(g, '\ud83d\udcca Standings', () => phone?.open?.('league'), 'Every sport\u2019s table');
   head('The stand');
-  let g = grid();
+  g = grid();
   button(g, '\ud83c\udf99 Speak Aloud', () => speakAloud(), 'Say something aloud to the stadium');
   button(g, 'Chant', () => spectator('chant'), 'Start a chant');
   button(g, 'Cheer', () => spectator('cheer'), 'Cheer with the crowd');
