@@ -1474,7 +1474,7 @@ export function characterGeometry(lookArr, opts = {}) {
           const A = J['upperArm' + sd], sg = sd === 'L' ? 1 : -1, x0 = sg * 0.07, x1 = A[0] - sg * 0.002, len = Math.abs(x1 - x0), mx = (x0 + x1) / 2;
           const w = W(['clav' + sd, 0.5], ['chest', 0.5]);
           for (const [fx, fz] of [[-0.2, -0.013], [-0.2, 0.013], [0.06, -0.016], [0.06, 0], [0.06, 0.016], [0.32, -0.013], [0.32, 0.013]]) {
-            armyStar(mx + sg * len * (fx + 0.04), 1.474 + 0.0205, -0.012 + fz, 0.0054, C(0x0b0b0d), w, 0.4);   // black stars on the gold board
+            armyStar(mx + sg * len * (fx + 0.04), 1.474 + 0.0205, -0.012 + fz, 0.0054, C(0xe8e8ec), w, 0.18);   // silver stars on the gold board
           }
         }
       } else if (AR.tier === 4 && D < 2) {
@@ -1559,6 +1559,9 @@ export function characterGeometry(lookArr, opts = {}) {
         const A = J['upperArm' + sd], sg = sd === 'L' ? 1 : -1, mx = (sg * 0.074 + A[0] - sg * 0.008) / 2, w = W(['clav' + sd, 0.5], ['chest', 0.5]);
         m.cls = 0;
         if (AR.tier === 2) for (let q = 0; q < Math.min(3, AR.g - 4); q++) m.geo(new THREE.BoxGeometry(0.0032, 0.0022, 0.028), new THREE.Matrix4().makeTranslation(mx + sg * (q - 1) * 0.008, 1.4745, -0.012), sub, w, 0.6);
+        // generals and the Sovereign: black stars on the field shoulder straps (the Sovereign's seven in a 2-3-2 pattern)
+        if (AR.tier === 5) for (const [fx, fz] of [[-0.016, -0.011], [-0.016, 0.011], [0, -0.014], [0, 0], [0, 0.014], [0.016, -0.011], [0.016, 0.011]]) armyStar(mx + sg * fx, 1.4795, -0.012 + fz, 0.0046, C(0x0b0b0d), w, 0.5);
+        else if (AR.tier === 4) { const ns = Math.max(1, Math.min(5, AR.g - 6)); for (let q = 0; q < ns; q++) armyStar(mx + sg * (q - (ns - 1) / 2) * 0.012, 1.4795, -0.012, 0.0048, C(0x0b0b0d), w, 0.5); }
         m.cls = 2;
       }
       tunicBelt(C(0x2a2822), C(0x3a3a36), { ya: 1.03, yb: 1.072, plateW: 0.036, rough: 0.8 });

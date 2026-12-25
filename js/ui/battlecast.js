@@ -366,7 +366,8 @@ export function createBattleCast(G, stage, view, getSim, o = {}) {
     view.shot(sh); shotT = 0; hold = len * (pace() > 1 ? 1.3 : 1); shotN++; lastKind = s.kind; subject = s.id || null; capText = cap;
     const only = new Set(); if (I) { only.add(I.u.id); if (I.u.target && I.u.target.state !== 'destroyed') only.add(I.u.target.id); }
     view.labels?.(true, { only, name: (u) => unitName(u).replace(/^the /, '').replace(' Infantry Division', ' Inf. Div.').replace(' Armoured Brigade', ' Armd. Bde.').replace(' Reserve Division', ' Res. Div.') + ' \u00b7 ' + sim.names[u.side] });
-    bug.innerHTML = '<span style="color:#ff5a4a">\u25cf</span> <b>LIVE</b><div style="opacity:.85;font-size:' + (narrow() ? 11 : 12) + 'px">' + esc(cap) + '</div>';
+    const realWar = o.real ? !!o.real() : true;
+    bug.innerHTML = (realWar ? '<span style="color:#ff5a4a">\u25cf</span> <b>LIVE \u00b7 WAR</b>' : '<span style="color:#7fb4ff">\u25cb</span> <b>EXERCISE</b> <span style="opacity:.8;font-size:11px">blank rounds</span>') + '<div style="opacity:.85;font-size:' + (narrow() ? 11 : 12) + 'px">' + esc(cap) + '</div>';
     return true;
   }
   function nextShot(sim) {

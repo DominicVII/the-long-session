@@ -118,7 +118,7 @@ async function openRealtimeBoard(G, mode0) {
       try {
         const m = await import('./battlefield3d.js');
         viewA = m.createBattlefield(view3dA, () => (mode === 'army' ? sims.army : null), { ...hooks, quality: G.R?.qualityName, build: G.build || '', sound: G.sound, pace: () => rtSpeed.army, onUserCamera: () => { cast?.free(); drawFoot(); } });
-        try { const c = await import('./battlecast.js'); cast = c.createBattleCast(G, view3dA, viewA, () => (mode === 'army' ? sims.army : null), { pace: () => rtSpeed.army, playing: () => rtPlaying.army, onMode: () => drawFoot() }); } catch (e) { console.warn('battle broadcast', e); }
+        try { const c = await import('./battlecast.js'); cast = c.createBattleCast(G, view3dA, viewA, () => (mode === 'army' ? sims.army : null), { real: () => entry()?.kind === 'war', pace: () => rtSpeed.army, playing: () => rtPlaying.army, onMode: () => drawFoot() }); } catch (e) { console.warn('battle broadcast', e); }
       } catch (e) { viewFailedA = true; viewA = null; console.warn('battlefield', e); }
     }
     if (mode === 'army' && viewA) { view = viewA; return; }
@@ -203,6 +203,9 @@ async function openRealtimeBoard(G, mode0) {
   function drawSide() {
     const e = entry(), T = theater(); side.replaceChildren(); if (!T) { side.append(el('p', null, 'Nothing is on the board.')); return; }
     const g = geoOf(G), nm = [nameOf(G, T.a), nameOf(G, T.b)];
+    const real = e.kind === 'war';
+    side.append(el('div', { style: { display: 'inline-block', padding: '3px 9px', borderRadius: '4px', fontWeight: '700', fontSize: '12px', letterSpacing: '1.5px', margin: '0 0 6px', background: real ? '#b3261e' : '#2f5d8a', color: '#fff' } },
+      real ? '\u25cf LIVE WAR \u00b7 men are killed, ground changes hands' : '\u25cb EXERCISE \u00b7 blank rounds, no casualties, no ground taken'));
     side.append(el('div', { style: { fontSize: '17px' } }, e.kind === 'war' ? 'War: ' + nm[0] + ' against ' + nm[1] : e.kind === 'games' ? 'International Military Games \u00b7 ' + e.res.t : e.label));
     side.append(el('div', { style: { fontSize: '12.5px', opacity: '0.8' } }, e.kind === 'war' ? 'Day ' + T.days + ' of fighting, since day ' + T.since + '. Watched on day ' + s.day + '.' : 'Blank rounds: judged on training, doctrine and readiness.'));
     if (e.kind === 'war') {
