@@ -54,7 +54,11 @@ function symbol(x, t, cx, cy, col, str, sel) {
 }
 // mode: 'army' (Military College Strategy Hall), 'naval' (Naval Academy chart table) or 'campaign' (the old tactical-day board).
 // With no mode, the board opens on the real-time Army War Table.
-export async function openWarBoard(G, mode) { return openRealtimeBoard(G, mode || 'army'); }
+export async function openWarBoard(G, mode) {
+  // our soldiers on the field are our own citizens, with their own looks
+  try { const m = await import('./battlecrowd.js'); m.setCitizens?.('us', (G.seed?.npcs || []).filter((n) => n && n.look && (n.age ?? 30) >= 18 && (n.age ?? 30) <= 50)); } catch (e) { /* the side's own faces */ }
+  return openRealtimeBoard(G, mode || 'army');
+}
 
 
 // ------------------------------------------------------------------ real-time Army War Table and Naval War Chart

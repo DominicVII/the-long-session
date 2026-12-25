@@ -669,8 +669,13 @@ async function setFor(k, fem, onProgress) {
   return p;
 }
 
+// our own soldiers are our own citizens: their real skin, hair and height, from the nation's roster (set by the war room)
+const ROSTER = { us: [] };
+export function setCitizens(k, people) { ROSTER[k] = (people || []).filter((p) => Array.isArray(p?.look) && p.look.length > 4); }
 // the people of a side: their skin and hair, for the soldiers that are not the one whose body was baked
 function peopleOf(k, i, fem) {
+  const R = ROSTER[k]; if (R?.length) { const pool = R.filter((c) => !!(c.look[6] | 0) === !!fem); if (pool.length) { const c = pool[(i >>> 0) % pool.length], L0 = c.look;
+    return { skin: lin(L0[0] ?? 0xc8a07a), hair: lin(L0[3] ?? 0x3a2a20), h: clamp((L0[4] ?? 1.76), 1.5, 2.02), beard: !fem && rng('beard:' + c.name)() < (fieldOf(k).beard ?? 0.1), who: c.name }; } }
   const L = lookOf(k, fem, 9000 + i * 37), allowed = fieldOf(k).beard ?? 0.1;
   return { skin: lin(L?.[0] ?? 0xc8a07a), hair: lin(L?.[3] ?? 0x3a2a20), h: clamp((L?.[4] ?? 1.76), 1.5, 2.02), beard: !fem && rng('beard:' + k + ':' + i)() < allowed };
 }
