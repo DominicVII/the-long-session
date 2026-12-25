@@ -665,6 +665,11 @@ function compose(G, n, o, attempt, r) {
   }
   const intent = o.intent || 'observation';
   const addr = W.address;
+  // JAP-110: delivery drivers and shopkeepers speak from the live supply routes: their route, kerb, cargo and delivery status
+  try {
+    const sl = G && G.supplySpeech ? G.supplySpeech(n, said, intent) : null;
+    if (sl && intent !== 'farewell') { remember(keyOf(n), sl); return sl; }
+  } catch (e) { }
   const parts = [];
   const verbose = P.verbosity + (intent === 'reply' ? 0.1 : 0) + (attempt % 3) * 0.05;
   const add = (s) => { if (s) parts.push(endSentence(s)); };

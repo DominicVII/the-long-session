@@ -450,7 +450,9 @@ export class Director {
       for (const n of G.cast.list.slice()) if (n.deleg) G.cast.remove(n);
       G.cast.resetDay(s.minute);
       bus.emit('newday', s.day);
-      const home = G.city?.homeBed || { x: 225, y: 0.2, z: -37.5, yaw: Math.PI };
+      let home = G.city?.homeBed || { x: 225, y: 0.2, z: -37.5, yaw: Math.PI };
+      // JAP-111: Military Academy Full-Schedule Stay Mode wakes you at the cadet quarters at 06:30, not at the residence
+      try { const AS = await import('./academy_stay.js'); const q = AS.morningFor(G); if (q) { home = q; G.clock.minute = s.minute; this.last = s.minute; } } catch (e) { console.warn('academy stay morning', e); }
       G.teleport(home.x, home.y, home.z, home.yaw);
       this.boardKey = ''; this.drawBoard();
       await sleep(400);
