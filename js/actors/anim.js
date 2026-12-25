@@ -21,6 +21,7 @@ function basisQuat(X, Y, Z, out) { _m.makeBasis(X, Y, Z); return out.setFromRota
 
 const POSE_BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'lidL', 'lidR', 'eyeL', 'eyeR', 'clavL', 'upperArmL', 'foreArmL', 'handL', 'clavR', 'upperArmR', 'foreArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
 
+const _bp = new THREE.Vector3(), _bq = new THREE.Quaternion(), _bq2 = new THREE.Quaternion(), _bq3 = new THREE.Quaternion(), _be = new THREE.Euler();
 export class Animator {
   constructor(rig, { gait = 0.5, seed = 1 } = {}) {
     this.rig = rig; this.b = rig.bones; this.d = rig.dims; this.mesh = rig.mesh;
@@ -206,9 +207,15 @@ export class Animator {
     if (this.salute > 0.01) {   // JAP-105: crisp military salute: upper arm out and forward, forearm across, fingertips to the brow
       const k = this.salute, e = k * k * (3 - 2 * k);
       const set = (o, key, v) => { o[key] = o[key] + (v - o[key]) * e; };
-      set(T.upperArmR, 'x', -1.2); set(T.upperArmR, 'y', 0.3); set(T.upperArmR, 'z', -0.8);
-      set(T.foreArmR, 'x', -2.2); set(T.foreArmR, 'y', -0.6); set(T.foreArmR, 'z', 0.3);
-      set(T.handR, 'x', -0.15); set(T.handR, 'z', -0.1);
+      if (this.rig?.cutlass) {   // wearing the cutlass: the sword salute, hilt to the chin, blade upright before the face
+        set(T.upperArmR, 'x', -0.75); set(T.upperArmR, 'y', 0.15); set(T.upperArmR, 'z', -0.2);
+        set(T.foreArmR, 'x', -1.75); set(T.foreArmR, 'y', -0.35); set(T.foreArmR, 'z', 0.1);
+        set(T.handR, 'x', 0.1); set(T.handR, 'z', 0);
+      } else {
+        set(T.upperArmR, 'x', -1.2); set(T.upperArmR, 'y', 0.3); set(T.upperArmR, 'z', -0.8);
+        set(T.foreArmR, 'x', -2.2); set(T.foreArmR, 'y', -0.6); set(T.foreArmR, 'z', 0.3);
+        set(T.handR, 'x', -0.15); set(T.handR, 'z', -0.1);
+      }
       T.chest.x += -0.02 * e;   // stands tall
     }
     // point (right hand forward)
@@ -382,6 +389,30 @@ export class Animator {
       // farther off, or seated, or in the air: the legs are as the pose above set them
       this._ikOn = false; this.hipDrop = 0;
       b.hips.position.y = hipY; b.hips.position.z = hipZ;
+    }
+    // the drawn blade: shown in the right hand while the sword salute is up, held upright, edge forward
+    if (this.rig?.cutlass) {
+      let bl = this._blade;
+      if (!bl && this.salute > 0.05) {
+        bl = this._blade = new THREE.Group();
+        const steel = new THREE.MeshStandardMaterial({ color: 0xdfe3e8, roughness: 0.18, metalness: 0.95 }), brass = new THREE.MeshStandardMaterial({ color: 0xc9a14a, roughness: 0.3, metalness: 0.85 });
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.72, 0.026), steel); blade.position.y = 0.42; bl.add(blade);
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.06, 4), steel); tip.scale.set(0.3, 1, 1); tip.position.y = 0.81; bl.add(tip);
+        const guard = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.014, 0.09), brass); guard.position.y = 0.055; bl.add(guard);
+        const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.013, 0.1, 8), new THREE.MeshStandardMaterial({ color: 0x231a14, roughness: 0.6 })); bl.add(grip);
+        const bow = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.004, 5, 12, Math.PI), brass); bow.rotation.y = Math.PI / 2; bow.position.set(0, 0.005, 0.03); bl.add(bow);
+        for (const m of bl.children) m.castShadow = false;
+        b.hips.add(bl);
+      }
+      if (bl) {
+        bl.visible = this.salute > 0.35;
+        if (bl.visible && b.handR) {
+          mesh.updateMatrixWorld();
+          b.handR.getWorldPosition(_bp); b.hips.getWorldQuaternion(_bq); mesh.getWorldQuaternion(_bq2);
+          _be.set(-0.08, 0, 0); _bq3.setFromEuler(_be); _bq2.multiply(_bq3);   // upright, tipped a touch forward, in the body's facing
+          b.hips.worldToLocal(bl.position.copy(_bp)); bl.quaternion.copy(_bq.invert().multiply(_bq2));
+        }
+      }
     }
     if (this.own) { const o = this._own || (this._own = {}); for (const n of POSE_BONES) { const bone = b[n]; if (bone) (o[n] || (o[n] = new THREE.Quaternion())).copy(bone.quaternion); } }
   }
