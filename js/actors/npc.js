@@ -159,7 +159,7 @@ class NPC {
     this.rig = r; this.geos[2] = r.mesh.geometry; this.lvl = 2;
     this.anim = new Animator(r, { gait: this.gait, seed: this.seed }); this.anim.lod = 2;
     this.ctx.ground = (x, z, y) => this.cast.phys.groundAt(x, z, y, 0);
-    if (this.state === 'sit' && this.seat) { this.ctx.sit = 1; this.ctx.seatTop = this.seat.y; this.ctx.desk = this.seat.kind === 'desk' || this.seat.kind === 'cab' || this.seat.kind === 'lecture'; }
+    if (this.state === 'sit' && this.seat) { this.anim.sit = 1; this.ctx.sit = 1; this.ctx.seatTop = this.seat.y; this.ctx.desk = this.seat.kind === 'desk' || this.seat.kind === 'cab' || this.seat.kind === 'lecture'; }
     for (let i = 0; i < 12; i++) this.anim.update(1 / 15, this.ctx);
     this.cast.scene.add(r.mesh);
   }
