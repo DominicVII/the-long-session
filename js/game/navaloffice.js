@@ -3,9 +3,9 @@
 // Commodore by default. No person is hardcoded: the office is checked, never a name.
 import { Builder } from '../world/kit.js';
 import { SUITE, VEST, DOOR, CHAIR, buildNavalSuite, ADM, paintAdmiraltyNation } from '../world/navaloffice.js';
-import { navalOf } from './academies.js';
+import { uniformLook, navalOf } from './academies.js';
+import * as RB from './ribbons.js';
 import { sleep, hashStr } from '../util.js';
-import { staffFor, staffLookFor } from './academyservice.js';
 
 let SU = null, VISIT = null, PEOPLE = [];
 const isSovereign = (G) => { const s = G.career?.s; return !!s && (s.office === 'sov' || !!G.isHead); };
@@ -48,20 +48,16 @@ async function exitOffice(G) {
   G.teleport(ADM.front.x, ADM.front.y, ADM.front.z, ADM.front.yaw);
 }
 
-// the flag lieutenant is a named citizen of the world roster, kept on the academy service's staff record
-// (game/academyservice.js staffFor); if they are about elsewhere in the world, another citizen stands in for them
 function spawnPeople(G) {
   despawnPeople(G);
-  const x = ADM.cx + 3.4, zz = ADM.office.z1 - 2.6, busy = new Set([G.seed?.you?.name, ...(G.cast?.list || []).map((q) => q.name)].filter(Boolean));
+  const seed = 91555, fem = hashStr('noflag') % 3 === 0, x = ADM.cx + 3.4, zz = ADM.office.z1 - 2.6;
   try {
-    const who = staffFor(G, 'flag', busy); if (!who) return;
-    const c = who.c, seed = hashStr('cit:' + c.name) % 100000;
-    const n = G.cast.spawn({ id: 'no:flag', name: c.name, title: who.post.title + (who.standIn ? ' (standing in)' : ''), role: 'public', seed, look: staffLookFor('flag', c, seed), party: c.party || 'IND', x, y: ADM.fy, z: zz });
-    n.college = 'naval'; n.keepDoing = true; n.call = 'Lieutenant ' + c.name.trim().split(/\s+/).slice(-1)[0];
-    n.doing = "on duty in the Supreme Admiral's office" + (who.standIn && who.holder ? ', standing in for ' + who.holder : '');
-    n.script = { type: 'spot', key: 'no:flag', x, y: ADM.fy, z: zz, yaw: -Math.PI / 2 }; n.placeAt(n.script); PEOPLE.push(n);
+    const n = G.cast.spawn({ id: 'no:flag', name: flagName(seed, fem), title: "Flag lieutenant, the Supreme Admiral's Office, the Naval Academy", role: 'public', seed, look: RB.dress(uniformLook('naval', seed, fem, { age: 0.3, officer: true }), 'navy', RB.serviceRack('navy', seed, { rank: 1, kind: 'officer' }), { rank: 1 }), party: 'IND', x, y: ADM.fy, z: zz });
+    n.college = 'naval'; n.call = 'Lieutenant ' + n.name.split(' ').slice(-1)[0]; n.doing = 'on duty'; n.script = { type: 'spot', key: 'no:flag', x, y: ADM.fy, z: zz, yaw: -Math.PI / 2 }; n.placeAt(n.script); PEOPLE.push(n);
   } catch (e) { console.warn('naval office flag lieutenant', e); }
 }
+const FN = ['Anneke', 'Caleb', 'Dirk', 'Evert', 'Floris', 'Hendrik', 'Jacob', 'Marit', 'Pieter', 'Sanne'], LN = ['Van Alst', 'Brouwer', 'Hasbrouck', 'Kuiper', 'Roosa', 'Ten Broeck', 'Winslow', 'De Witt'];
+const flagName = (seed, fem) => FN[(hashStr('nof' + seed) + (fem ? 3 : 0)) % FN.length] + ' ' + LN[hashStr('nol' + seed) % LN.length];
 function despawnPeople(G) { for (const n of PEOPLE) { try { G.cast.remove(n); } catch (e) { /* */ } } PEOPLE = []; }
 let _chk = 0;
 function tick(G, dt) {
@@ -102,7 +98,13 @@ async function menu(G, kick, title, note, rows) {
 }
 async function deskScene(G) {
   const s = G.career.s, HT = headT(G);
-  if (!isSovereign(G)) return refuse(G, "The Supreme Admiral's Desk");
+  // JAP-112: anyone at the desk may take up the Naval Academy schedule
+  if (!isSovereign(G)) {
+    const i = await G.ui.say({ name: "The Supreme Admiral's Desk", role: 'The Naval Academy', line: 'This is the office of the Sovereign Supreme Admiral, ' + headT(G) + ' ' + (G.career.s.headName || '') + '. The flag lieutenant keeps it for whoever holds that office. The Commodore commands the Academy; the Supreme Admiral commands the Commodore.', choices: [{ t: 'Very well.' }, { t: 'Follow Naval Academy Schedule \u00b7 Academy Residence Mode' }] });
+    G.ui.endTalk();
+    if (i === 1) { const m = await import('./academy_stay.js'); await m.openStaySheet(G, 'naval'); }
+    return;
+  }
   sitAtDesk(G);
   for (;;) {
     const c = noOf(G);
@@ -120,6 +122,7 @@ async function deskScene(G) {
         ['Hold a Press Briefing', 'Take questions from the press corps.', 'pressbrief'],
         ['Cabinet cables', 'The direct lines to the cabinet and the realms.', 'cables'],
         ['War-room orders', 'The situation table: the realms, and what can be ordered.', 'war'],
+        ['Follow Naval Academy Schedule \u00b7 Academy Residence Mode', (G.career.s.academyStayMode === 'naval' ? 'On: ' : 'Off: ') + 'live the whole Naval Academy day, waking at the midshipmen\u2019s quarters by the courtyard at 06:30. Only mandatory outside duties are raised.', 'academystay'],   // JAP-112
         ['Stand up', 'Back to the office.', 'stand'],
       ]);
     if (!pick || pick === 'stand') break;
@@ -134,6 +137,7 @@ async function deskScene(G) {
       else if (pick === 'pressbrief') { const SC = await import('./scenes.js'); await SC.presserScene(G); }
       else if (pick === 'cables') { const m = await import('./sitroom.js'); await m.directLines(G); }
       else if (pick === 'war') { const m = await import('./sitroom.js'); await m.situationTable(G); }
+      else if (pick === 'academystay') { const m = await import('./academy_stay.js'); await m.openStaySheet(G, 'naval'); }   // JAP-112
     } catch (e) { console.warn('naval office desk', e); }
   }
   if (G.player.state === 'seat' && G.player.seat === seatNow(G)) G.player.stand();

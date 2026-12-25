@@ -127,7 +127,7 @@ async function deskScene(G) {
   if (!isSovereign(G)) {
     const i = await G.ui.say({ name: "The Commander-in-Chief's Desk", role: 'The Military College', line: 'This is the desk of the Commander-in-Chief, ' + HT + ' ' + (s.headName || '') + '. The duty officer keeps it for whoever holds that office.', choices: [{ t: 'Very well.' }, { t: 'Follow Academy Schedule \u00b7 Academy Residence Mode' }] });   // JAP-111
     G.ui.endTalk();
-    if (i === 1) { const m = await import('./academy_stay.js'); await m.openStaySheet(G); }
+    if (i === 1) { const m = await import('./academy_stay.js'); await m.openStaySheet(G, 'military'); }   // JAP-112
     return;
   }
   for (;;) {
@@ -150,7 +150,7 @@ async function deskScene(G) {
       row('Read the bills', 'The ' + (s.bill?.title || 'bills before the chambers') + '.', 'bills');
       row('Wake the desk computer', 'Inbox, bills, schedule, the wire, polls, money, the parties, your staff, the lore, the statute book and your journal.', 'pc');
       row('Read the Academy Scoreboard returns', 'Obstacle times, marksmanship and house standings.', 'board');
-      row('Follow Academy Schedule \u00b7 Academy Residence Mode', (s.academyStayMode ? 'On: ' : 'Off: ') + 'live the whole Military College day, waking at the cadet quarters at 06:30. Only mandatory outside duties are raised.', 'academystay');   // JAP-111
+      row('Follow Academy Schedule \u00b7 Academy Residence Mode', ((s.academyStayMode && s.academyStayMode !== 'naval') ? 'On: ' : 'Off: ') + 'live the whole Military College day, waking at the cadet quarters at 06:30. Only mandatory outside duties are raised.', 'academystay');   // JAP-111
       row('Stand up', 'Back to the office.', 'stand');
       doc.append(col);
     });
@@ -168,7 +168,7 @@ async function deskScene(G) {
       else if (pick === 'bills') { const m = await import('./scenes.js'); await m.deskComputer(G, 'bills'); }
       else if (pick === 'pc') { const m = await import('./scenes.js'); await m.deskComputer(G, 'inbox'); }
       else if (pick === 'board') await boardScene(G, 'parade');
-      else if (pick === 'academystay') { const m = await import('./academy_stay.js'); await m.openStaySheet(G); }   // JAP-111
+      else if (pick === 'academystay') { const m = await import('./academy_stay.js'); await m.openStaySheet(G, 'military'); }   // JAP-111 (JAP-112: this desk is the Military College)
     } catch (e) { console.warn('college desk', e); }
   }
 }

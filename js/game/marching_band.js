@@ -158,7 +158,7 @@ export function playScore(ctx, dest, score, { when = 0, gain = 0.5, loop = false
     }
   }
   const end = t;
-  return { end, duration: end - t0, stop() { for (const n of nodes) { try { n.stop(); } catch (e) { } } try { out.disconnect(); } catch (e) { } } };
+  return { end, duration: end - t0, gain: out, stop() { for (const n of nodes) { try { n.stop(); } catch (e) { } } try { out.disconnect(); } catch (e) { } } };
 }
 
 function audioOf(G) {
@@ -225,7 +225,11 @@ function openBand(G, S) {
   S.t = 0; S.fi = 0;
   const a = audioOf(G);
   if (a && (G.sound?.volume ?? 1) > 0) { try { S.audio = playScore(a.ctx, a.dest, S.score, { gain: 0.45 }); } catch (e) { S.audio = null; } }
+  // JAP-112: a band that starts (or the next band in the show) while you are indoors or away starts silent
+  if (S.audio && bandListenerAway(G)) { S.level = 0; S.muted = true; try { if (S.audio.gain) S.audio.gain.gain.value = 0; } catch (e) { /* */ } }
+  else { S.level = 1; S.muted = false; }
   S.dur = scoreSeconds(S.score);
+  S.muted = false; S.level = 1;   // JAP-112
   try { bus.emit('bark', { name: 'The Field Announcer', text: 'Now on the field: ' + S.band + ', in ' + S.score.key + ' major.', why: 'band' }); } catch (e) { }
 }
 
@@ -279,9 +283,36 @@ function finishShow(G, S) {
   G.marchingBand.last = table;
 }
 
+// JAP-112: the band is heard only out on the grounds. As soon as you step indoors (any indoor room, the lecture
+// theatre) or leave the parade ground (beyond its perimeter plus a small margin), the band fades out within ~0.8 s;
+// coming back out onto the grounds fades it in again while the show is still running.
+export const BAND_FADE_S = 0.8;
+export function bandListenerAway(G) {
+  const p = G?.player?.body?.pos;
+  if (G?.player?.indoor || G?.room?.indoor || G?.inCollege || G?.indoor) return 'indoors';
+  if (!p) return null;
+  if (!(p.x > FIELD.x0 - 12 && p.x < FIELD.x1 + 12 && p.z > FIELD.z0 - 12 && p.z < FIELD.z1 + 12)) return 'off-grounds';
+  return null;
+}
+function fadeBand(G, S, dt) {
+  if (!S.audio) return;
+  const away = bandListenerAway(G);
+  S.away = away;
+  const target = away ? 0 : 1;
+  const step = Math.min(0.1, typeof dt === 'number' ? dt : 0.016) / BAND_FADE_S;
+  let lv = S.level ?? 1;
+  if (lv < target) lv = Math.min(target, lv + step); else if (lv > target) lv = Math.max(target, lv - step);
+  if (lv !== S.level) {
+    S.level = lv;
+    const g = S.audio.gain, ctx = G.sound?.ctx;
+    try { if (g && ctx) { g.gain.cancelScheduledValues?.(ctx.currentTime); g.gain.setTargetAtTime(lv, ctx.currentTime, 0.05); } else if (g) g.gain.value = lv; } catch (e) { /* */ }
+  }
+  S.muted = lv <= 0.001;
+}
 function tick(G, dt) {
   const S = shows.get(G); if (!S) return;
   S.t += typeof dt === 'number' ? Math.min(0.1, dt) : 0.016;
+  fadeBand(G, S, dt);
   for (const m of S.members) placeMember(G, S, m);
   if (S.t >= S.dur) {
     finishBand(G, S);

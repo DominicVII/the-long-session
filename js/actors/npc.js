@@ -233,7 +233,7 @@ class NPC {
     dx /= dist; dz /= dist;
     let sp = this.speed * (last ? clamp(dist / 0.9, 0.4, 1) : 1);
     if (this.ghost > 0) this.ghost -= dt;
-    if (this.active && !(this.ghost > 0)) {
+    if (this.active && !(this.ghost > 0) && !this.gradWalk) {   // JAP-112: a graduate walking to the dais is not steered off by anyone
       const av = this.cast.avoid(this, dx, dz);
       dx += av.x; dz += av.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; sp *= av.slow;
     }
@@ -825,15 +825,12 @@ export class Cast {
       if (want !== n.lvl) { if (want < n.lvl || n.dist > (n.lvl === 1 ? 30 : 10)) n.setLevel(want); }
       if (n.onScreen || n.dist < 4) {
         n.anim.lod = n.dist < 11 ? 0 : n.dist < 28 ? 1 : 2;
-        n.anim.ik = (n.state === 'walk' || n.state === 'drill') && n.dist < 11;
+        n.anim.ik = n.state === 'walk' && n.dist < 11;
         // JAP-72: distance-tiered pose cadence. Within 25 m every frame; 25-65 m at 15 Hz; beyond 65 m at 4 Hz.
         // Whoever is talking with you, held, or right beside you keeps the full rate. The frames skipped are added up
         // and handed to the next update, so walks, blinks and gestures keep their pace. Geometry and faces are untouched.
-        // Someone walking is the exception: a body that glides on at the full frame rate while its legs step at 4 or
-        // 15 a second reads as a puppet, so walkers keep every frame out to 65 m and 30 a second beyond.
         const full = n.dist < 25 || n.dist < 4 || n.focus || n.held || n.talkPlayer > 0;
-        const walking = n.state === 'walk' || n.state === 'drill' || n.vel.x * n.vel.x + n.vel.z * n.vel.z > 0.04;
-        const period = full ? 0 : walking ? (n.dist < 65 ? 0 : 1 / 30) : n.dist < 65 ? 1 / 15 : 0.25;
+        const period = full ? 0 : n.dist < 65 ? 1 / 15 : 0.25;
         n._poseAcc = (n._poseAcc || 0) + dt;
         if (period === 0 || n._poseAcc >= period - 1e-4) {
           n.anim.update(Math.min(n._poseAcc, 0.35), n.ctx);
@@ -841,7 +838,7 @@ export class Cast {
         }
       } else n._poseAcc = (n._poseAcc || 0) + dt;
       // you can't walk through people; a hard shove staggers them
-      if (n.dist < 30 && n.state !== 'sit') {
+      if (n.dist < 30 && n.state !== 'sit' && !n.gradWalk && !n.gradHeld) {   // JAP-112: graduates and held drillers do not bump
         const dx = pp.x - n.pos.x, dz = pp.z - n.pos.z, d = Math.hypot(dx, dz), R2 = 0.56;
         if (d < R2 && d > 1e-4 && Math.abs(pp.y - n.pos.y) < 1.4) {
           const k = (R2 - d) / d; pp.x += dx * k * 0.85; pp.z += dz * k * 0.85;
