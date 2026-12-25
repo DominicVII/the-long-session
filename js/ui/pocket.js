@@ -409,7 +409,8 @@ export function initPocket(G) {
     const tasks = (s.goals || []).map((g) => ({ t: g.t, done: g.done, failed: g.failed }));
     const evs = (s.events || []).filter((e) => e.state === 'pending' || e.state === 'active').map((e) => ({ t: fmtTime(Math.round((e.hour ?? 12) * 60)) + ' \u00b7 ' + e.t, done: false }));
     const sits = (sittings || []).filter((x) => x.on).map((x) => ({ t: fmtTime(Math.round(x.h * 60)) + ' \u00b7 ' + x.t }));
-    const key = JSON.stringify([G.clock.day, wx, cong, stats, bill, tasks, evs, sits]);
+    let acadKey = ''; try { acadKey = G._academyStayKey ? G._academyStayKey() : String(G.career.s.academyStayMode ?? ''); } catch (e) { }   // JAP-111
+    const key = JSON.stringify([G.clock.day, wx, cong, stats, bill, tasks, evs, sits, acadKey, Math.floor((G.clock.minute || 0) / 15) * (acadKey.startsWith('1') ? 1 : 0)]);
     if (key === dayKey) return; dayKey = key;
     clear(dayEl);
     const row = (k, ...v) => dayEl.append(el('dt', null, k), el('dd', null, ...v));
@@ -420,6 +421,8 @@ export function initPocket(G) {
     const all = [...tasks, ...evs];
     row('Tasks', ...(all.length ? all.map((x) => el('div', { class: x.done ? 'pk-done' : x.failed ? 'pk-fail' : null }, (x.done ? '\u2611 ' : '\u2610 ') + x.t)) : [el('span', { class: 'pk-empty' }, 'Nothing set.')]));
     if (sits.length) row('Sittings', ...sits.map((x) => el('div', null, x.t)));
+    // JAP-111: Follow Academy Schedule toggle and, while on, the whole Academy day
+    import('../game/academy_stay.js').then((m) => { G._academyStayKey = () => m.pocketKey(G); if (dayEl && !dayEl.querySelector('.pk-academy-toggle')) m.fillPocketDay(G, dayEl, el); }).catch(() => { });
   }
   const data = () => {
     const s = G.career.s;

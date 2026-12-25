@@ -768,6 +768,8 @@ export function registrarView(G, b, rerender, view = null) {
   const row = (txt, style = '') => b.append(el('div', { style: 'font-size:12.5px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.06);' + style }, txt));
   const bar = (items) => { const d = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px', margin: '6px 0' } }); for (const [t, f, on] of items) d.append(el('button', { class: 'btn small', style: on ? { outline: '1px solid var(--gold)' } : {}, onclick: f }, t)); b.append(d); };
   b.append(el('h3', null, 'Academy Registrar \u00b7 ' + A.name));
+  // JAP-111: Military Academy Full-Schedule Stay Mode, open to cadets, those intending to enrol, officers and the head of state
+  if (acad === 'military_college') b.append(el('button', { class: 'btn small', style: { margin: '4px 0' }, onclick: () => import('./academy_stay.js').then((m) => m.openStaySheet(G)).catch((e) => console.warn('academy stay', e)) }, (G.career.s.academyStayMode ? '\u2611 ' : '\u2610 ') + 'Follow Academy Schedule \u00b7 Academy Residence Mode'));
   bar(ACADS.map((a) => [ACAD[a].name, () => go({ acad: a }), a === acad]));
   bar([['Roster & grades', 'roster'], ['Curriculum', 'calendar'], ['Today', 'today'], ['Branches & MOS', 'branches'], ['You', 'you'], ['Graduates', 'grads']].map(([t, k]) => [t, () => go({ tab: k }), view.tab === k]));
   const doy = dayOfYear(G), gd = nextGraduationDay(G);
