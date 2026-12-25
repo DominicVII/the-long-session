@@ -264,6 +264,7 @@ export class Saver {
       player: p ? { x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +(((G.inShop || G.inHospital || G.inCommandPost) ? (G.inShop || G.inHospital || G.inCommandPost).out.yaw : G.player.yaw) || 0).toFixed(3), drive: !!car?.driving } : null,
       car: car ? { x: +car.body.pos.x.toFixed(2), y: +car.body.pos.y.toFixed(2), z: +car.body.pos.z.toFixed(2), yaw: +car.yaw.toFixed(3) } : null,
       wx: G.sky?.wKey || null,
+      atmo: G.naturalWeather?.save?.() || undefined,   // JAP-95: compact natural-atmosphere state (seed + snow cover)
     };
   }
   async save(reason = 'auto') {

@@ -42,6 +42,8 @@ function personaOf(G, p) {
   return p.persona;
 }
 export async function passerScene(G, sp) {
+  // JAP-89: the walker is a real citizen of the register; talk to that person, about their own life
+  if (G.pop?.citizenTalk || true) { try { const PG = G.pop || await import('./population_growth.js'); if (PG.citizenTalk && G.population) return await PG.citizenTalk(G, sp, { townHere, rep, repWord, heardOf }); } catch (e) { console.warn('citizen talk', e); } }
   const p = sp.ped, s = S(G), town = townHere(G) || 'Esopus', P = personaOf(G, p), v = rep(G, town), E = s.eco || {};
   G.crowd?.hold(p, true);
   try {
@@ -172,6 +174,23 @@ function spawn(G, town) {
 }
 
 // ------------------------------------------------------------------ Uniformed Republic Police Officers on the beat
+// JAP-89: each officer on the beat is a real citizen of the register (G.seed.npcs), in uniform on duty
+function policeCitizen(G, bt, idx) {
+  try {
+    G.pop?.ensure?.();
+    const N = G.seed?.npcs || []; if (!N.length) return null;
+    const nm = bt.name.replace(/^(Ofc\.|Sgt\.)\s*[A-Z]\.\s*/, '');
+    let c = N.find((x) => x && x.policeBeat === idx) || N.find((x) => x && typeof x.name === 'string' && x.name.endsWith(' ' + nm) && !x.policeBeat && (bt.fem ? x.fem === 1 : x.fem === 0));
+    if (!c) {
+      const pool = N.filter((x) => x && x.stage !== 'child' && !x.policeBeat && !x.dead && (bt.fem ? x.fem === 1 : x.fem === 0) && x.name !== G.seed.you?.name);
+      c = pool[(idx * 37 + 11) % Math.max(1, pool.length)];
+    }
+    if (!c) return null;
+    c.policeBeat = idx; c.job = { trade: bt.name.startsWith('Sgt') ? 'police sergeant' : 'police officer', employer: 'the Republic Police', wage: 52, start: 7, end: 19 };
+    c.role = c.job.trade;
+    return c;
+  } catch (e) { console.warn('police citizen', e); return null; }
+}
 function startPolicePatrols(G) {
   if (!G?.scene || G._policeBeatStarted || typeof document === 'undefined') return;
   G._policeBeatStarted = true;
@@ -189,7 +208,8 @@ function startPolicePatrols(G) {
     { name: 'Sgt. L. Wynkoop',    x0: -14, z0: 46,  x1: 32,  z1: 46,  speed: 1.18, fem: true  }, // South Promenade
   ];
   const officers = beats.map((bt, idx) => {
-    const look = randomLook('police:' + bt.name + ':' + idx, { fem: bt.fem });
+    const cit = policeCitizen(G, bt, idx);
+    const look = cit && Array.isArray(cit.look) ? cit.look.slice() : randomLook('police:' + bt.name + ':' + idx, { fem: bt.fem });
     look[1] = 0x132038; // crisp dark navy police tunic
     look[2] = 0x1b3054; // police shirt
     look[11] = 1;
@@ -208,7 +228,7 @@ function startPolicePatrols(G) {
     }
     rig.mesh.position.set(bt.x0, 0.02, bt.z0);
     grp.add(rig.mesh);
-    return { bt, rig, phase: idx * 1.15 };
+    return { bt, rig, phase: idx * 1.15, citizen: cit };
   });
   let lastT = performance.now() / 1000;
   const tick = () => {
@@ -244,7 +264,7 @@ function startPolicePatrols(G) {
 }
 
 export function startStreetLife(G) {
-  try { startPolicePatrols(G); } catch (e) { console.warn('police patrols', e); }
+  import('./population_growth.js').then((m) => { try { m.ensureRegister(G); } catch (e) { console.warn('population', e); } try { startPolicePatrols(G); } catch (e) { console.warn('police patrols', e); } }).catch(() => { try { startPolicePatrols(G); } catch (e) { console.warn('police patrols', e); } });
   let last = 0, nextGap = 35 + Math.floor(Math.random() * 55);
   setInterval(() => {
     try {

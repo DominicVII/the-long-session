@@ -168,7 +168,10 @@ export function femOf(name, k) {
 }
 
 // a new name from a people's own stock; r is an rng
+// JAP-96: the foreign-nations engine may supply names from each nation's own distinct stock (set at start-up)
+export const nameSource = { fn: null };
 export function nameFor(k, r, fem) {
+  if (nameSource.fn) { try { const n = nameSource.fn(k, r, fem); if (n?.name) return n; } catch (e) { /* fall back to the people's own stock */ } }
   const P = PEOPLES[k]; if (!P) return { name: 'An envoy', fem: false };
   const f = fem ?? r() < 0.5, F = f ? P.names.f : P.names.m;
   return { name: `${F[Math.floor(r() * F.length)]} ${P.names.last[Math.floor(r() * P.names.last.length)]}`, fem: f };
