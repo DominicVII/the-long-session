@@ -6,6 +6,7 @@
 import { bus, rng, clamp, firstName, lastName } from '../util.js';
 import { lean, bread, worstRealm, billNow } from './topics.js';
 import { townLine } from './pulse.js';
+import * as GS from './generative_speech.js';   // JAP-88
 
 // what people talk about depends on who they are: the Capitol's people talk shop (you come up now and then, as one
 // subject of many); townspeople talk about their own lives, the League, prices, the weather and each other
@@ -82,10 +83,12 @@ export function startChatter(G) {
     // at the Ground on a League night, they talk about the match in front of them
     if (n.watching && G._groundChat) { let t = null; for (let i = 0; i < 5 && (!t || cv.used.has(t)); i++) t = G._groundChat(n, prev, r); if (t && !cv.used.has(t)) { cv.used.add(t); cv.heard.push(`${n.p?.name || n.name}: ${t}`); cv.last = n; cv.turn++; cv.at = performance.now() + 1400 + t.length * 62; say(n, t); heard(k, n, t, 'league'); return; } }
     let text = cv.turn === 0 ? opener(G, n, cv.subj, r) : reply(G, n, prev, cv.subj, r);
+    // JAP-88: NPC-to-NPC talk is generated from each speaker's own drives, memories and surroundings (the old lines stay as a safety net)
+    try { const agree = prev ? (Math.sign(lean(G, n, cv.subj)) === Math.sign(lean(G, prev, cv.subj)) || Math.abs(lean(G, n, cv.subj)) < 0.15) : undefined; const g = GS.banter(G, n, { turn: cv.turn, prev: cv.heard.length ? cv.heard[cv.heard.length - 1].replace(/^[^:]+: /, '') : '', subj: cv.subj, agree, toName: '' }); if (g) text = g; } catch (e) { console.warn('generative banter', e); }
     for (let tries = 0; text && cv.used.has(text) && tries < 6; tries++) text = r() < 0.5 ? reply(G, n, prev || n, cv.subj, r) : own(G, n, r);
-    if (cv.turn > 0 && r() < 0.18) text = own(G, n, r) || text;
+    if (cv.turn > 0 && r() < 0.18 && !text) text = own(G, n, r) || text;
     // the town's clock and news come into the talk: the weather, the Ground, what happened this week
-    if (S0 === TOWN_SUBJ && r() < 0.14) { const tl = townLine(G, r); if (tl && !cv.used.has(tl)) text = tl; }
+    if (S0 === TOWN_SUBJ && r() < 0.14 && !text) { const tl = townLine(G, r); if (tl && !cv.used.has(tl)) text = tl; }
     if (text && cv.used.has(text)) { cv.turn = 0; cv.subj = pickR(r, S0.filter((x) => x !== cv.subj)); text = opener(G, n, cv.subj, r); }
     for (let k2 = 0; !text && k2 < 4; k2++) { cv.subj = pickR(r, S0); text = opener(G, n, cv.subj, r); } if (!text) text = own(G, n, r) || 'Long day.';
     const Lt = G.livetalk;
@@ -95,6 +98,8 @@ export function startChatter(G) {
     if (cv.turn > 5 + Math.floor(r() * 4)) { cv.turn = 0; cv.subj = pickR(r, S0); }
   };
   G._chat = () => {
+    // JAP-88: NPC-to-NPC conversation is autonomous and independent of where the player is (generative_speech.tickAutonomousConversations).
+    return;
     const t = performance.now(); if (t - last < 400) return; last = t;
     if (G.talking || G.ui?.busy || G.proceedings?.watching || t < (G._hush || 0)) return;
     if (G.proceedings?.room && G.proceedings.sits?.(G.proceedings.room)) return;   // the room you are in is sitting: nobody talks over it

@@ -3,6 +3,7 @@
 // and a seated House that fills for the five o'clock vote.
 import * as THREE from 'three';
 import { buildCharacter, characterGeometry, characterMaterial, randomLook, pinFor, fitLook, judicialRobeLook } from './rig.js';
+import { wealthTierOf, rememberTier, crowdTier } from '../game/attire.js';   // JAP-105
 import { firstFor } from '../game/names.js';
 // what townspeople put on in the morning is their own affair: most are not in suits. Shirtsleeves and a pair of
 // work trousers, a knit jumper, a waistcoat; a blouse and a coloured skirt; now and then someone in their good suit.
@@ -18,6 +19,7 @@ function streetLook(L, seed) {
 import { Animator } from './anim.js';
 import { realmOf, dressFor, lookFor, nameFor, PEOPLES, NAME, CAPITAL, VISITORS } from '../game/peoples.js';
 import { insideCapitol } from '../world/capitol.js';
+import * as GS from '../game/generative_speech.js';   // JAP-88
 import { clamp, damp, dampAngle, lerp, rng, hashStr, bus, freeLast, lastName } from '../util.js';
 
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _sph = new THREE.Sphere(), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s3 = new THREE.Vector3();
@@ -147,6 +149,7 @@ class NPC {
 
   ensureRig() {
     if (this.rig) return;
+    try { rememberTier(this.look, wealthTierOf(this)); } catch (e) { /* JAP-105 */ }
     const r = buildCharacter(this.look, { detail: 2, seed: this.seed, tie: this.tie, pin: this.pin, material: characterMaterial() });
     r.mesh.position.copy(this.pos); this.pos = r.mesh.position; r.mesh.rotation.y = this.yaw;
     r.mesh.visible = false; r.mesh.castShadow = false;
@@ -858,7 +861,15 @@ export class Cast {
     if (!force && this.barkCool > 0) return;
     // a room at its work does not stop to greet you
     if (why !== 'bump' && this.quiet?.(n)) { n.barkT = C.time + 45; return; }
-    const text = barkLine(n, why, C.minute, this.seed, this.day || {});
+    let text = null;
+    if (why === 'bump') text = barkLine(n, why, C.minute, this.seed, this.day || {});   // a shove gets a short reflex
+    else {
+      // JAP-88: silence is the default; speech is earned. Walking near someone is not a reason for them to speak.
+      const Gw = GS.world();
+      let m = { ok: false }; try { m = GS.hasSomethingToSay(n, { G: Gw, toPlayer: true }); } catch (e) { }
+      if (!m.ok) { n.barkT = C.time + 25; return; }
+      try { text = GS.passing(Gw || { seed: this.seed, clock: { minute: C.minute } }, n); GS.noteSpoke(n, Gw); } catch (e) { console.warn('generative passing', e); }
+    }
     if (!text) { n.barkT = C.time + 60; return; }
     n.barkT = C.time + (why === 'bump' ? 8 : 70 + Math.random() * 60); this.barkCool = why === 'bump' ? 2 : 7;
     const out = (t) => { n.talkPlayer = Math.min(3.2, 0.9 + t.length * 0.045); bus.emit('bark', { npc: n, name: n.p?.name || n.name, text: t, why }); };

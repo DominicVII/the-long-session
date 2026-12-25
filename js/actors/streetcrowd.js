@@ -1,3 +1,4 @@
+import { rememberTier, crowdTier } from '../game/attire.js';   // JAP-105
 // The street crowd: the people of a town going about their day on its pavements. Each figure is a real character
 // from the rig, walked through a full stride and baked at eight points of it; the crowd flips between those frames
 // as it walks, so hundreds of people cost a few dozen draw calls. How many are out follows the hour: the morning
@@ -12,8 +13,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const FR = 8, LOOKS = 10, clamp01 = (t) => Math.max(0, Math.min(1, t));
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
-function bakeFrames(look, seed) {
-  const rig = buildCharacter(look, { detail: 1, seed }), anim = new Animator(rig, { seed });
+function bakeFrames(look, seed, detail = 1) {
+  try { rememberTier(look, crowdTier(look, seed)); } catch (e) { /* JAP-105 */ }
+  const rig = buildCharacter(look, { detail, seed }), anim = new Animator(rig, { seed });
   const ctx = { vel: new THREE.Vector3(0, 0, 1.35), grounded: true, ground: () => 0 };
   for (let i = 0; i < 60; i++) anim.update(1 / 30, ctx);
   const src = rig.mesh.geometry, pos = src.attributes.position, out = [];
@@ -31,10 +33,45 @@ export class StreetCrowd {
     this.scene = scene; this.max = Math.round(Math.min(320, quality * 2.4)); this.areas = []; this.peds = []; this.pins = []; this.meshes = []; this.ready = false; this.t = 0;
     this.mat = characterMaterial();
     // bake in idle time so the first frame does not stall
-    const looks = Array.from({ length: LOOKS }, (_, i) => randomLook(9100 + i * 37, { fem: i % 2 === 1 }));
-    let i = 0; this.frames = [];
-    const next = () => { if (i >= LOOKS) return this.build(); try { this.frames.push(bakeFrames(looks[i], 9100 + i)); } catch (e) { console.warn('crowd bake', e); } i++; (window.requestIdleCallback ? window.requestIdleCallback(next, { timeout: 200 }) : setTimeout(next, 30)); };
+    // JAP-89: every figure on the pavement is a real citizen of G.seed.npcs, baked from that citizen's own look.
+    this.G = null; this.cit = new Map(); this.queue = []; this.frames = []; this.looks = []; this._used = new Set(); this._baking = false;
+    let i = 0;
+    const next = () => { if (i >= LOOKS) return this.build(); try { this.frames.push(bakeFrames(randomLook(9100 + i * 37, { fem: i % 2 === 1 }), 9100 + i)); this.looks.push(null); } catch (e) { console.warn('crowd bake', e); } i++; (window.requestIdleCallback ? window.requestIdleCallback(next, { timeout: 200 }) : setTimeout(next, 30)); };
     setTimeout(next, 2500);
+  }
+  // the baked frames of one citizen, made the first time they are out (low detail, in idle time); until then the figure waits
+  citLook(c) {
+    if (!c) return -1;
+    const k = String(c.id), e = this.cit.get(k);
+    if (e != null) return e;
+    this.cit.set(k, -2); this.queue.push(c); this.pump();
+    return -2;
+  }
+  pump() {
+    if (this._baking || !this.queue.length || !this.ready) return;
+    this._baking = true;
+    const run = () => {
+      const c = this.queue.shift();
+      if (c) { try {
+        const look = Array.isArray(c.look) ? c.look.slice() : randomLook('cit:' + c.name, { fem: !!c.fem });
+        const fs = bakeFrames(look, 9100, 0), li = this.frames.length, per = Math.ceil(this.max / 4) + 4;
+        this.frames.push(fs); this.looks.push(c);
+        this.im.push(fs.map((g) => { const m = new THREE.InstancedMesh(g, this.mat, per); m.count = 0; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.userData.zone = 'out'; this.scene.add(m); this.meshes.push(m); return m; }));
+        this.cit.set(String(c.id), li);
+      } catch (e) { console.warn('citizen bake', e); this.cit.set(String(c.id), -1); } }
+      if (this.queue.length) (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 120 }) : setTimeout(run, 16)); else this._baking = false;
+    };
+    (window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 120 }) : setTimeout(run, 16));
+  }
+  bind(p, fresh) {
+    const G = this.G; if (!G?.populationBind) return;
+    const hour = (((this._minute ?? 600) % 1440) + 1440) % 1440 / 60;
+    try { if (!G.populationBind(p, hour, this._used)) { p.cid = null; p.citizen = null; } } catch (e) { console.warn('bind', e); }
+  }
+  // a figure whose citizen is not bound yet is not drawn: no anonymous bodies on the pavement
+  lookOf(p) {
+    if (p.citizen) { const li = this.citLook(p.citizen); return li >= 0 ? li : -1; }
+    return this.G?.populationBind ? -1 : p.look % Math.max(1, this.frames.length);
   }
   build() {
     const per = Math.ceil(this.max / Math.max(1, this.frames.length)) + 4;
@@ -58,8 +95,9 @@ export class StreetCrowd {
   pickLane(A) { let r = Math.random() * A.tot; for (const l of A.lanes) { r -= l.len; if (r <= 0) return l; } return A.lanes[0]; }
   spawn(A, p, fresh = true) {
     if (p.brolly == null) p.brolly = Math.random();
+    if (!p.cid || !fresh || p.area !== A) this.bind(p, fresh);
     const l = A.doored.length && Math.random() < 0.75 ? A.doored[Math.floor(Math.random() * A.doored.length)] : this.pickLane(A);
-    p.l = l; p.u = Math.random(); p.dir = Math.random() < 0.5 ? 1 : -1; p.v = 1.05 + Math.random() * 0.55; p.side = (Math.random() - 0.5) * 2.2; p.look = Math.floor(Math.random() * this.frames.length); p.ph = Math.random(); p.stop = 0; p.area = A; p.off = 0;
+    p.l = l; p.u = Math.random(); p.dir = Math.random() < 0.5 ? 1 : -1; p.v = 1.05 + Math.random() * 0.55; p.side = (Math.random() - 0.5) * 2.2; if (!p.citizen) p.look = Math.floor(Math.random() * this.frames.length); p.ph = Math.random(); p.stop = 0; p.area = A; p.off = 0;
     p.leg = 'lane'; p.d0 = p.d1 = null;
     if (l.doors.length >= 2) {
       // a trip: out of one door, along the pavement, in at another
@@ -74,14 +112,17 @@ export class StreetCrowd {
   // the walker nearest you, if any is close enough to stop
   nearest(pos, r = 1.9) { let best = null, bd = r * r; for (const p of this.peds) { if (p.x == null) continue; const d = (p.x - pos.x) ** 2 + (p.z - pos.z) ** 2; if (d < bd) { bd = d; best = p; } } return best; }
   hold(p, on) { p.held = on; if (!on) p.stop = 0.5; }
-  gather(x, z, n, r = 2.2) { const g = { x, z, r, seed: Math.random() * 6, people: Array.from({ length: n }, () => Math.floor(Math.random() * 99)) }; this.pins.push(g); return g; }
+  gather(x, z, n, r = 2.2) { const g = { x, z, r, seed: Math.random() * 6, people: Array.from({ length: n }, () => Math.floor(Math.random() * 99)), who: [] };
+    if (this.G?.populationGather) { try { g.who = this.G.populationGather(n) || []; } catch (e) { console.warn('gather', e); } } this.pins.push(g); return g; }
   disperse(g) { this.pins = this.pins.filter((q) => q !== g); }
   density(h) { return h < 5.5 ? 0.06 : h < 7 ? 0.35 : h < 9.5 ? 1 : h < 11.5 ? 0.7 : h < 14 ? 0.95 : h < 16.5 ? 0.7 : h < 19 ? 1 : h < 21.5 ? 0.55 : h < 23.5 ? 0.25 : 0.08; }
   update(dt, player, minute, rain = 0) {
     if (!this.ready) return;
     const px = player.x, pz = player.z, A = this.areas.find((a) => px > a.bounds.x0 - 120 && px < a.bounds.x1 + 120 && pz > a.bounds.z0 - 120 && pz < a.bounds.z1 + 120);
     const want = A ? Math.round(this.max * this.density(((minute % 1440) + 1440) % 1440 / 60) * (1 - rain * 0.55) * A.weight) : 0;
+    this._minute = minute;
     while (this.peds.length < want) { const p = {}; this.spawn(A, p, this.peds.length < 4 || !this._warm); this.peds.push(p); }
+    if (this.peds.length > want) for (const p of this.peds.slice(want)) if (p.cid) this._used.delete(p.cid);
     this._warm = this.peds.length > 0;
     if (this.peds.length > want) this.peds.length = want;
     // JAP-72: reuse the per-frame instance counters instead of allocating them every frame
@@ -99,7 +140,8 @@ export class StreetCrowd {
         if (p.t >= 1) { if (p.leg === 'out') { p.leg = 'lane'; p.u = p.d0.u; } else { this.spawn(A, p, false); continue; } }
         const x = ax + (bx - ax) * Math.min(1, p.t), z = az + (bz - az) * Math.min(1, p.t); p.x = x; p.z = z;
         const fx = x - px, fz = z - pz; if (fx * fx + fz * fz > 180 * 180) continue;
-        const f = Math.floor(p.ph * FR) % FR, im = this.im[p.look][f], k = counts[p.look][f]++; if (k >= im.instanceMatrix.count) continue;
+        const L0 = this.lookOf(p); if (L0 < 0 || !this.im[L0]) continue;
+        const f = Math.floor(p.ph * FR) % FR, im = this.im[L0][f], k = counts[L0][f]++; if (k >= im.instanceMatrix.count) continue;
         _q.setFromAxisAngle(UP, Math.atan2(bx - ax, bz - az)); im.setMatrixAt(k, _m.compose(_v.set(x, 0.15, z), _q, _s)); if (wet && p.brolly < wet) this.umb.setMatrixAt(nu++, _m); continue;
       }
       // arrived at the door they were walking to: go in
@@ -114,14 +156,15 @@ export class StreetCrowd {
       x += ox * (p.side + p.off); z += oz * (p.side + p.off); p.x = x; p.z = z;
       // far away people are not drawn
       const fx = x - px, fz = z - pz; if (fx * fx + fz * fz > 180 * 180) continue;
-      const f = p.stop > 0 ? FR : Math.floor(p.ph * FR) % FR, im = this.im[p.look][f], k = counts[p.look][f]++;
+      const L1 = this.lookOf(p); if (L1 < 0 || !this.im[L1]) continue;
+      const f = p.stop > 0 ? FR : Math.floor(p.ph * FR) % FR, im = this.im[L1][f], k = counts[L1][f]++;
       if (k >= im.instanceMatrix.count) continue;
       _q.setFromAxisAngle(UP, p.held ? Math.atan2(px - x, pz - z) : Math.atan2(dx * p.dir, dz * p.dir)); im.setMatrixAt(k, _m.compose(_v.set(x, 0.15, z), _q, _s));
       if (wet && p.brolly < wet) this.umb.setMatrixAt(nu++, _m);
     }
     // the gathered: people standing round something happening in the street
     for (const g of this.pins) { if ((g.x - px) ** 2 + (g.z - pz) ** 2 > 200 * 200) continue;
-      g.people.forEach((q, n) => { const a = (n / g.people.length) * Math.PI * 2 + g.seed, r = g.r + (n % 2) * 0.5, x = g.x + Math.sin(a) * r, z = g.z + Math.cos(a) * r, L = q % this.frames.length, im = this.im[L][FR], k = counts[L][FR]++;
+      g.people.forEach((q, n) => { const a = (n / g.people.length) * Math.PI * 2 + g.seed, r = g.r + (n % 2) * 0.5, x = g.x + Math.sin(a) * r, z = g.z + Math.cos(a) * r; let L = q % Math.max(1, this.looks.filter((x) => !x).length || 1); if (this.G?.populationBind) { const c = g.who?.[n]; if (!c) return; L = this.citLook(c); if (L < 0 || !this.im[L]) return; } const im = this.im[L][FR], k = counts[L][FR]++;
         if (k >= im.instanceMatrix.count) return; _q.setFromAxisAngle(UP, Math.atan2(g.x - x, g.z - z)); im.setMatrixAt(k, _m.compose(_v.set(x, 0.15, z), _q, _s)); }); }
     this.im.forEach((fs, a) => fs.forEach((im, f) => { im.count = counts[a][f]; im.instanceMatrix.needsUpdate = true; }));
     if (this.umb) { this.umb.count = nu; this.umb.instanceMatrix.needsUpdate = true; }

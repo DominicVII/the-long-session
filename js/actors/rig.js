@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { sexOfName, firstFor } from '../game/names.js';
 import { rng, clamp, smooth, lerp } from '../util.js';
 import { humanGeometry, HUMAN } from './human.js';
+import { applyClothTier } from '../game/attire.js';   // JAP-105
 
 // eyeL/eyeR come last so every earlier bone keeps its index (baked crowd poses and saves of poses are unaffected)
 export const BONES = ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'lidL', 'lidR', 'clavL', 'upperArmL', 'foreArmL', 'handL', 'clavR', 'upperArmR', 'foreArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR', 'eyeL', 'eyeR'];
@@ -190,7 +191,7 @@ export function characterGeometry(lookArr, opts = {}) {
     const base = characterGeometry(lookArr, { ...opts, detail: 1, real: false, tagAcc: true });
     try {
       const hg = humanGeometry(base.L, base.J, base.sc, opts, { geo: base.geo, tags: base.tags }, { CHAR_LIGHT, characterMaterial });
-      if (hg) { base.geo.dispose(); return { geo: hg, J: base.J, dims: base.dims, L: base.L, sc: base.sc, real: true }; }
+      if (hg) { base.geo.dispose(); applyClothTier(hg, lookArr, base.L, opts); return { geo: hg, J: base.J, dims: base.dims, L: base.L, sc: base.sc, real: true }; }   // JAP-105
     } catch (e) { console.warn('people', e); }
     base.geo.dispose();
   }
@@ -205,9 +206,13 @@ export function characterGeometry(lookArr, opts = {}) {
   // colours
   const casual = L.wear === 'shirt_sleeves' || L.wear === 'jumper';
   const UNI = L.uniform === 10 ? greatcoatRig(L) : UNIFORM_RIG[L.uniform] || null;   // a military dress uniform (see js/game/regalia.js)
+  // JAP-105: the crimson Army dress (look[29] 4) is the Sovereign's Royal Dress alone (rank code 20 / 30, or a head of
+  // state in regalia). Every other Army rank in Army dress wears the standard Army dress, a dark blue service coat.
+  const ARMY_STD = L.uniform === 4 && !((L.armyRank | 0) === 30 || (L.armyRank | 0) === 20 || (!(L.armyRank | 0) && L.eggs));
   const ROBE = L.uniform === 5 || L.uniform === 6;
   if (ROBE) { L.suit = 0x121214; L.trou = 0x121214; L.shirt = 0x121214; }
   if (UNI) { L.suit = UNI.coat; L.trou = UNI.trou; L.shirt = L.uniform === 3 ? 0x141d38 : 0xf4f3ee; }
+  if (ARMY_STD) { L.suit = 0x1f2a44; }
   if (L.uniform === 7 || L.uniform === 8 || L.uniform === 10 || L.uniform === 11) L.shirt = UNI.coat;   // (Army fatigues close over the throat too)   // full dress, drill order and the greatcoat close over the throat (as the realistic body's do)
   if (L.uniform === 9) { L.suit = 0xf2f1ea; L.shirt = 0xf2f1ea; L.trou = L.trou ?? 0x7a1a24; }   // PT kit: a white vest, shorts in the academy's colour
   const skin = C(L.skin), suit = C(L.wear === 'shirt_vest' || L.wear === 'shirt_sleeves' ? L.shirt : L.suit), shirt = C(L.shirt), trou = C(casual || L.wear === 'blouse_skirt' || UNI ? (L.trou ?? L.suit) : L.suit);
@@ -1490,6 +1495,19 @@ export function characterGeometry(lookArr, opts = {}) {
             for (let t = 0; t <= 8; t++) { const u = t / 8, ax = lerp(-0.148, -0.014, u), ay = lerp(1.448, 1.345 - lp * 0.032, u) - Math.sin(u * Math.PI) * (0.045 + lp * 0.032); pts.push([ax, ay, torsoZ(ax, ay) + 0.0095 + lp * 0.002]); }
             tube(m, { pts, rings: 9, segs: 6, rough: 0.24, rad: () => [0.0044, 0.0044], col: () => C(0xe8c454), w: () => W(['chest', 1]), capBot: true, capTop: true });
           }
+          // JAP-102: the Sovereign VII Supreme Command Ribbon ("The Founders") on crimson Sovereign Army dress, as on Navy dress 1 & 2
+          if (eggs || (L.armyRank | 0) === 30 || (L.armyRank | 0) === 20) {
+            const rw7 = 0.0105, rx = 0.052 + 1.5 * rw7, ry = 1.372 + 0.0125, rz = torsoZ(rx, ry) + 0.0068, rW = torsoW(ry, rx);
+            m.cls = 0;
+            m.geo(new THREE.BoxGeometry(0.036, 0.0115, 0.0026), new THREE.Matrix4().makeTranslation(rx, ry, rz), C(0xd4af45), rW, 0.22);
+            m.geo(new THREE.BoxGeometry(0.033, 0.0092, 0.0028), new THREE.Matrix4().makeTranslation(rx, ry, rz + 0.0006), C(0xe8721c), rW, 0.42);
+            m.geo(new THREE.BoxGeometry(0.019, 0.0094, 0.0030), new THREE.Matrix4().makeTranslation(rx, ry, rz + 0.0009), C(0x131a2c), rW, 0.42);
+            const vg = C(0xfff4c2), vz = rz + 0.0028;
+            m.geo(new THREE.BoxGeometry(0.0018, 0.0076, 0.0016), new THREE.Matrix4().makeTranslation(rx - 0.0048, ry, vz).multiply(new THREE.Matrix4().makeRotationZ(0.28)), vg, rW, 0.16);
+            m.geo(new THREE.BoxGeometry(0.0018, 0.0076, 0.0016), new THREE.Matrix4().makeTranslation(rx - 0.0022, ry, vz).multiply(new THREE.Matrix4().makeRotationZ(-0.28)), vg, rW, 0.16);
+            for (const ix of [0.0018, 0.0054]) m.geo(new THREE.BoxGeometry(0.0017, 0.0074, 0.0016), new THREE.Matrix4().makeTranslation(rx + ix, ry, vz), vg, rW, 0.16);
+            m.cls = 2;
+          }
           for (let k = 0; k < 4; k++) { const mx2 = 0.046 + k * 0.0165, my0 = 1.372 - rows * (rh + 0.0012) - 0.012; m.cls = 0; const md = new THREE.CylinderGeometry(0.007, 0.007, 0.0026, k % 2 ? 6 : 12); md.rotateX(Math.PI / 2); m.geo(md, new THREE.Matrix4().makeTranslation(mx2, my0 - 0.014, torsoZ(mx2, my0 - 0.014) + 0.0068), k % 2 ? C(0xf0cc64) : gold, torsoW(my0 - 0.014, mx2), 0.22); m.cls = 2; }
         }
       }
@@ -1878,6 +1896,7 @@ export function characterGeometry(lookArr, opts = {}) {
     sc, thigh: (J.thighL[1] - J.shinL[1]) * sc, shin: (J.shinL[1] - J.footL[1]) * sc, ankle: J.footL[1] * sc, hipY: J.hips[1] * sc, hipX: hipX * sc,
     upperArm: (J.upperArmL[1] - J.foreArmL[1]) * sc, foreArm: (J.foreArmL[1] - J.handL[1]) * sc, eyeY: 1.676 * sc, headTop: 1.782 * sc, shX: shX * sc,
   };
+  applyClothTier(geo, lookArr, L, opts);   // JAP-105: civilian cloth by means
   return { geo, J, dims, L, sc, tags: opts.tagAcc ? m.tags : null };
 }
 
