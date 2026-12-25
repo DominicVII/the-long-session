@@ -284,6 +284,7 @@ export function createBattleCast(G, stage, view, getSim, o = {}) {
   function onLog(sim, m) {
     const T = sim.terrain; let r;
     // a commander's decision, with its reason: the analyst explains the tactic
+    if ((r = /^(.+), commanding the (.+) of (.+?), (.+)$/.exec(m))) { say(caller, r[1] + ', with the ' + r[2] + ' of ' + r[3] + ', ' + r[4], 2); return; }
     if ((r = /^(.+)\u2019s commander: (.+)$/.exec(m))) { say(analyst, cap1(r[1]) + ' changes its plan: ' + r[2], 3); return; }
     if (/ is destroyed| breaks and routs| rallies\.$| leaves the field\.$| in the (flank|rear)\.$/.test(m)) return;   // called from the units themselves
     if ((r = /^(.+) of (.+) is destroyed(?: by (.+))?\.$/.exec(m))) {

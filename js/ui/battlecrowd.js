@@ -21,7 +21,9 @@ function rng(seed) { let a = (typeof seed === 'string' ? hashStr(seed) : seed) >
 // the northern border, the Pale's grey greatcoats, blue sash and gloves, the Marches' wide felt hats, the Horn's red
 // band, the Rift's white collars, the Isles' navy knit
 export const FIELD = {
-  us: { name: 'field drab', beard: 0.03, tunic: 0x5d5a3b, trou: 0x57543b, leg: 0x8a7f60, boot: 0x3b2a1d, web: 0x938764, pack: 0x7d7454, helm: 'dome', helmC: 0x4c4e37, patch: [0x26335c, 0xd9d3c1, 0x9b2b26], collar: 0x4b4931 },
+  // ours: a modern combat uniform in the American manner: tan-green camouflage tones (camo holds the pattern's colours), coyote
+  // boots, a tan combat helmet and plate carrier, the flag patch on the right shoulder
+  us: { name: 'modern combat uniform', beard: 0.02, tunic: 0x7a7258, trou: 0x746b52, leg: 0x7a7055, boot: 0x8f7a58, web: 0x7d6f52, pack: 0x806f50, helm: 'dome', helmC: 0x857756, camo: [0x5c5a3f, 0x8f8566, 0x4a3d2c], patch: [0x26335c, 0xd9d3c1, 0x9b2b26], collar: 0x4b4931 },
   reach: { name: 'oxblood field coat', tunic: 0x4b2d26, trou: 0x4b453c, leg: 0x2b2220, highBoot: true, boot: 0x231a19, web: 0x2c2420, pack: 0x4a4237, helm: 'deep', helmC: 0x3c3a35, armband: 0x0d0d0f, patch: [0x4a1c1c, 0xe0d6c0, 0x0d0d0f], collar: 0x3a221d, beard: 0.65 },
   marches: { name: 'homespun brown and olive', beard: 0.3, tunic: 0x5b4f36, trou: 0x4b3d2d, leg: 0x6a5b43, boot: 0x3a2a1c, web: 0x6b5233, pack: 0x6e6046, helm: 'slouch', helmC: 0x3b3125, patch: [0x5a6a3a, 0xc9b78a, 0x3a2a1c], collar: 0x4b412c },
   horn: { name: 'sea-green and sand', beard: 0.12, tunic: 0x30493f, trou: 0x6c6551, leg: 0x7b735c, boot: 0x2f2419, web: 0x8f805c, pack: 0x6f6650, helm: 'peaked', helmC: 0x35493f, band: 0x8b2b23, patch: [0x1f4a3e, 0xc9a24a, 0x8b2b23], collar: 0x253b33 },

@@ -103,6 +103,8 @@ export function forcesOf(G, k) {
   const reserve = Math.max(1, Math.round(n.inf * (0.25 + tre * 0.2)));
   let readiness = clamp(training * 0.45 + D.doctrine * 0.3 + clamp(ind * 50, 10, 90) * 0.15 + tre * 10 - wars * 5, 5, 100);
   // our readiness also rests on the magazines: short of ordnance, the army cannot keep its readiness up
+  // depots our intelligence service has burned: readiness is lost while they are rebuilt
+  { const sab = G.career.s.geo?.n?.[k]?.sab || 0; if (sab > 0) readiness = clamp(readiness * (1 - sab), 5, 100); }
   if (k === 'us') { const O = G.career.s.eco?.ord; if (O && O.target > 0) readiness = clamp(readiness * clamp(0.75 + 0.25 * O.stock / O.target, 0.7, 1.05), 5, 100); }
   const strength = TYPES.reduce((a, t) => a + n[t] * COST[t], 0);
   return { k, spend: r1(spend), paid: r1(paid), industry: r2(ind), treasury: r2(tre), n, reserve, men, training: r1(training), doctrine: D.doctrine, school: D.school, readiness: r1(readiness), strength: r1(strength) };

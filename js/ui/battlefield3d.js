@@ -627,11 +627,11 @@ export function createBattlefield(container, getSim, opts = {}) {
     return out.set(s.x + fx * fw + fz * 0.14, s.y + hgt, s.z + fz * fw - fx * 0.14);
   };
   // a man falls: the man nearest the burst that killed him, else the most exposed
-  function killOne(W0, e, near) {
+  function killOne(W0, e, near, who) {
     const live = e.men.filter((s) => !s.dead && !s.gone); if (!live.length) return;
-    let v = null, bd = 1e9;
+    let v = who && !who.dead && !who.gone ? who : null, bd = v ? -1 : 1e9;
     const u = e.u, tgt = u.target, tx = tgt ? tgt.x : u.x + Math.cos(e.face) * 100, tz = tgt ? tgt.y : u.y + Math.sin(e.face) * 100;
-    for (const s of live) { const d = near ? Math.hypot(s.x - near.x, s.z - near.z) : Math.hypot(s.x - tx, s.z - tz) + hr('kv', s.seed, e.dead) * 18 + (s.kit === 'officer' ? 30 : 0); if (d < bd) { bd = d; v = s; } }
+    if (!v) for (const s of live) { const d = near ? Math.hypot(s.x - near.x, s.z - near.z) : Math.hypot(s.x - tx, s.z - tz) + hr('kv', s.seed, e.dead) * 18 + (s.kit === 'officer' ? 30 : 0); if (d < bd) { bd = d; v = s; } }
     v.dead = true; v.die = ['die1', 'die2', 'die3'][Math.floor(hr('dc', v.seed) * 3)]; v.dieT = 0; e.dead++; W0.killed++;
     W0.bodies.push(v); if (W0.bodies.length > Q.bodies) { const old = W0.bodies.shift(); old.gone = true; if (old.c) old.c.on = false; }
     if (near && near.power > 0.8) { const f = Math.atan2(v.z - near.z, v.x - near.x); v.yaw = Math.PI / 2 - f + Math.PI; }
@@ -643,7 +643,9 @@ export function createBattlefield(container, getSim, opts = {}) {
     const deficit = live.length - want;
     if (deficit > 0) {
       if (e.incoming > 0 && W0.wt - e.killAt < 4) { /* the shell is still in the air */ }
-      else if (W0.wt >= e.killAt) { killOne(W0, e, null); e.killAt = W0.wt + 0.35 + hr('ka', e.id, e.dead) * 0.5; }
+      // the losses fall to the enemy riflemen's aimed shots, man by man; if no rifle is on this division (shellfire, air),
+      // or the losses run far ahead of the shots, the most exposed man falls as before
+      else if (W0.wt >= e.killAt && (deficit > 3 || W0.wt - (e.lastAimedKill ?? -99) > 2.5)) { killOne(W0, e, null); e.killAt = W0.wt + 0.35 + hr('ka', e.id, e.dead) * 0.5; }
     }
     const sp = Math.hypot(u.vx, u.vy) / W;
     const fighting = (u.state === 'engaged' || u.state === 'flanking' || u.state === 'shelling') && alive(u.target) && Math.hypot(u.target.x - u.x, u.target.y - u.y) < u.range * 1.3;
@@ -698,6 +700,23 @@ export function createBattlefield(container, getSim, opts = {}) {
     const f = Math.PI / 2 - s.yaw, dir = V(Math.cos(f), 0.02, Math.sin(f));
     W0.fx.muzzle(_mz, dir, 0.28);
     const tg = e.u.target; if (!tg) return;
+    const te = W0.ents.get(tg.id);
+    if (te && te.kind === 'inf') {
+      if (!s.aim || s.aim.dead || s.aim.gone || s.aimE !== te) { const L = te.men.filter((m) => !m.dead && !m.gone); s.aim = L.length ? L[Math.floor(hr('am', s.seed, s.shots) * L.length)] : null; s.aimE = te; }
+      const tu = te.u, owe = te.men.filter((m) => !m.dead && !m.gone).length - (tu.state === 'destroyed' ? 0 : Math.max(1, Math.ceil(te.n0 * Math.max(0, tu.men / tu.maxMen) - 0.2)));
+      if (s.aim) {
+        _tg.set(s.aim.x, s.aim.y + (s.aim.stance === 2 ? 0.3 : 1.2), s.aim.z);
+        if (owe > 0) {
+          // one shot, one man: the tracer goes home and he drops where he stood
+          W0.fx.tracer(_mz, _tg, Math.max(0.1, _mz.distanceTo(_tg) / 750), { len: 9, w: 0.05, c: [1, 0.82, 0.5], a: 0.9 });
+          const v = s.aim; killOne(W0, te, null, v); te.lastAimedKill = W0.wt; s.kills = (s.kills || 0) + 1; s.aim = null;
+          sound('rifle', _mz); return;
+        }
+        // a miss: the round goes by him, close enough to make him duck
+        if (s.shots % 3 === 1) { _tg.x += (hr('mx', s.seed, s.shots) - 0.5) * 5; _tg.z += (hr('mz', s.seed, s.shots) - 0.5) * 5; W0.fx.tracer(_mz, _tg, Math.max(0.1, _mz.distanceTo(_tg) / 750), { len: 9, w: 0.05, c: [1, 0.82, 0.5], a: 0.7 }); }
+        sound('rifle', _mz); return;
+      }
+    }
     if (s.shots % 5 === 2) { _tg.set(tg.x + (hr('tx', s.seed, s.shots) - 0.5) * 24, 0, tg.y + (hr('tz', s.seed, s.shots) - 0.5) * 18); _tg.y = W0.H(_tg.x, _tg.z) + 1.0; W0.fx.tracer(_mz, _tg, Math.max(0.12, _mz.distanceTo(_tg) / 700), { len: 9, w: 0.05, c: [1, 0.82, 0.5], a: 0.85 }); }
     sound('rifle', _mz);
   }
@@ -1027,6 +1046,8 @@ export function createBattlefield(container, getSim, opts = {}) {
     cur.yaw += wrapA(cam.yaw - cur.yaw) * k;
     camPos(cur, _cp); _ct.set(cur.tx, cur.ty, cur.tz);
     if (world) { const g = world.H(_cp.x, _cp.z) + 1.2; if (_cp.y < g) _cp.y = g; }
+    // first person: the eye is at the target, looking out the way the soldier faces (the opposite of the orbit)
+    if (cam.fp) { const dx = _ct.x - _cp.x, dy = _ct.y - _cp.y, dz = _ct.z - _cp.z, L = Math.hypot(dx, dy, dz) || 1; _cp.set(_ct.x, _ct.y, _ct.z); _ct.set(_cp.x + dx / L * 10, _cp.y + dy / L * 10, _cp.z + dz / L * 10); }
     camera.position.copy(_cp); camera.lookAt(_ct); camera.updateMatrixWorld();
     camera.fov = cur.fov; camera.near = clamp(cur.dist * 0.02, 0.12, 4); camera.far = 12000; camera.updateProjectionMatrix();
     sky.position.copy(camera.position);

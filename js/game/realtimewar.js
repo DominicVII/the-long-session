@@ -8,6 +8,8 @@
 // torpedoes, flooding and fire. Nothing here animates on its own: every motion is the simulation's own state.
 import { forcesOf, boardList } from './wargames.js';
 import { nameOf, geoOf } from './geopolitics.js';
+import { nameFor } from './peoples.js';
+import { rng as seededRng } from '../util.js';
 
 export const WORLD_W = 1000, WORLD_H = 640;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -92,6 +94,8 @@ export function createArmySim(G, o = {}) {
       q: (0.55 + (f.training || 50) / 250 + (f.doctrine || 50) / 300) })),
     stats: { shots: 0, hits: 0, flankHits: 0, artyShots: 0, routs: 0, moved: 0 },
   };
+  // every formation has its own commanding officer, a citizen of its nation, chosen by name from the roll (seeded, never random)
+  { const npcs = Array.isArray(G?.seed?.npcs) ? G.seed.npcs.filter((n) => n?.name) : []; sim.coRoll = npcs.map((n) => n.name); }
   const T = sim.terrain;
   for (let s = 0; s < 2; s++) {
     const f = F[s], dir = s === 0 ? 1 : -1, baseX = s === 0 ? 215 : 785;
@@ -125,6 +129,30 @@ const fmtT = (t) => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(M
 const alive = (u) => u.state !== 'destroyed';
 const fighting = (u) => u.state !== 'destroyed' && u.state !== 'routing';
 
+// the formation's own commander: inside the army's plan, each one reads his own corner of the field and acts on it.
+// He turns to meet a blow on his flank, pulls a shattered formation back to cover before it breaks, takes the high
+// ground in front of him when it is free, runs down an enemy that is breaking, and (in armour) goes for the guns.
+const CO_RANK = { inf: 'Colonel', arm: 'Lieutenant Colonel', art: 'Major', air: 'Wing Commander' };
+function unitCO(sim, u, best, bd) {
+  if (u.t === 'air') return null;
+  if (!u.co) { const R = sim.coRoll || [], realm = u.side ? sim.b : sim.a, h = hashStr(sim.seed + ':' + u.side + ':' + u.id) >>> 0;
+    // our officers are our own citizens; the enemy's come from their own people's names
+    let nm = realm === 'us' && R.length ? R[h % R.length] : null; if (!nm) { try { nm = nameFor(realm, seededRng('co:' + h), false)?.name; } catch (e) { nm = null; } }
+    nm ||= 'the commanding officer'; u.co = (CO_RANK[u.t] || 'Major') + ' ' + nm; }
+  const T = sim.terrain, dir = u.side === 0 ? 1 : -1, tell = (what, k) => { if (u.coK === k && sim.t - (u.coT || -99) < 45) return; u.coK = k; u.coT = sim.t; armyLog(sim, u.co + ', commanding the ' + u.label.toLowerCase() + ' of ' + sim.names[u.side] + ', ' + what); };
+  // a blow on the flank: wheel and face it
+  if (u.t !== 'art' && u.flankHitT > 0 && sim.t - u.flankHitT < 5 && best) { tell('wheels the formation round to face the attack on its flank.', 'wheel'); return { x: u.x + (best.x - u.x) * 0.05, y: u.y + (best.y - u.y) * 0.05 }; }
+  // shattered but not yet broken: back to cover before it goes
+  const left = u.men / Math.max(1, u.maxMen);
+  if (left < 0.45 && u.morale < 45 && T.kind(u.x, u.y) !== 'ridge') { const r = T.ridges.filter((q) => (q.x - u.x) * dir < 20).sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0]; if (r && Math.hypot(r.x - u.x, r.y - u.y) < 260) { tell('pulls what is left of it back to the cover of the ' + r.name.toLowerCase() + ' before it breaks.', 'cover'); return { x: r.x - dir * 20, y: r.y }; } }
+  // an enemy breaking in front of him: after it
+  if (u.t !== 'art' && best && best.state === 'routing' && bd < u.range * 1.8 && u.morale > 55) { tell('sees the enemy breaking and goes after it.', 'pursue'); return { x: best.x, y: best.y }; }
+  // armour: the guns are the prize
+  if (u.t === 'arm' && u.men / u.maxMen > 0.5) { const g = sim.units.filter((e) => e.side !== u.side && alive(e) && e.t === 'art').sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0]; if (g && Math.hypot(g.x - u.x, g.y - u.y) < 260) { tell('drives for the enemy guns.', 'guns'); u.target = g; return { x: g.x, y: g.y }; } }
+  // infantry on open ground with free high ground just ahead: take it
+  if (u.t === 'inf' && sim.orders[u.side] !== 'hold' && T.kind(u.x, u.y) === 'plain') { const r = T.ridges.find((q) => (q.x - u.x) * dir > 0 && Math.hypot(q.x - u.x, q.y - u.y) < 140 && !sim.units.some((e) => e.side !== u.side && alive(e) && T.onRidge(e.x, e.y) && Math.hypot(e.x - q.x, e.y - q.y) < q.rx)); if (r) { tell('takes the ' + r.name.toLowerCase() + ' ahead while it is empty.', 'ridge'); return { x: r.x, y: r.y }; } }
+  return null;
+}
 function armyObjective(sim, u) {
   const T = sim.terrain, dir = u.side === 0 ? 1 : -1, ord = sim.orders[u.side];
   // nearest enemy ground unit (air counts too for air)
@@ -132,6 +160,7 @@ function armyObjective(sim, u) {
   for (const e of sim.units) { if (e.side === u.side || !alive(e)) continue; if (u.t !== 'air' && e.t === 'air') continue; const d = dist(u.x, u.y, e.x, e.y) * (e.state === 'routing' ? 1.4 : 1); if (d < bd) { bd = d; best = e; } }
   u.target = best;
   if (u.state === 'routing') { const D = T.depots[u.side]; return { x: D.x - dir * 30, y: D.y + (u.y > 320 ? 40 : -40), run: true }; }
+  { const g = unitCO(sim, u, best, bd); if (g) return g; }
   if (ord === 'hold') return { x: u.holdX ?? u.x, y: u.holdY ?? u.y };
   let tx = best ? best.x : 500 + dir * 0, ty = best ? best.y : u.y;
   if (u.t === 'art') { // stand off at ~70% of range from the nearest enemy

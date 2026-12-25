@@ -783,22 +783,36 @@ function liveBoothCommentary(G, gm, reason = 'play') {
   const leadT = pa >= pb ? ta : tb, trailT = pa >= pb ? tb : ta;
   const leadP = pa >= pb ? pA : pB, trailP = pa >= pb ? pB : pA;
   const leadC = pa >= pb ? cA : cB, trailC = pa >= pb ? cB : cA;
-  const colorLines = [
-    `Look at how ${leadP} is dictating the baseline right now — ${leadC} has clearly told them to push the pace and force ${trailP} to hit off the back foot.`,
-    `When you zoom out on the season, ${recStr}, every single set here has real table consequences. You can feel how much this crowd wants a statement night.`,
-    `I really like the composure from ${leadP} at ${pa} to ${pb}. That is veteran discipline — not chasing the flashy shot, just taking the high-percentage angle.`,
-    `If I am ${trailC} on that sideline right now, I am telling ${trailP} to slow down between serves and take the rhythm away from ${leadT.name}.`,
-    `Listen to the energy inside the bowl tonight. ${leadT.name} are feeding straight off the fans, and ${trailT.name} have to weather this storm if they want to steal one on the road.`,
-    `What stands out to me is the conditioning and footwork. ${leadP} is getting to balls that would have been outright winners two seasons ago.`,
-  ];
-  const line = colorLines[_boothColorIdx++ % colorLines.length];
-  if (_boothColorIdx % 2 === 1) {
-    speakBoothLine('Play-by-Play', pbpName, `${pa} to ${pb} in the set — ${ta.name} and ${tb.name} trading heavy shots!`);
-    speakBoothLine('Color', colName, line);
-  } else {
-    speakBoothLine('Color', colName, line);
-  }
+  // the booth follows the match: who won the last points, how long the run is, how the gap has moved since the last
+  // call, a comeback, set point, what each coach is doing about it. No line is said twice in a match.
+  const key = (gm.M?.a ?? ta.name) + '|' + (gm.M?.b ?? tb.name);
+  const H = (_boothHist[key] ||= { pts: [], said: new Set(), lastGap: 0, maxLead: [0, 0] });
+  const last = H.pts[H.pts.length - 1];
+  if (!last || last.pa !== pa || last.pb !== pb) H.pts.push({ pa, pb, sa, sb });
+  if (H.pts.length > 40) H.pts.shift();
+  // the run: consecutive points to one side, from the recorded scores in this set
+  let run = 0, runBy = null;
+  for (let k = H.pts.length - 1; k > 0; k--) { const a = H.pts[k], b = H.pts[k - 1]; if (a.sa !== b.sa || a.sb !== b.sb) break; const by = a.pa > b.pa ? 0 : a.pb > b.pb ? 1 : null; if (by == null) break; if (runBy == null) runBy = by; if (by !== runBy) break; run += (by ? a.pb - b.pb : a.pa - b.pa); }
+  const gap = pa - pb; H.maxLead[0] = Math.max(H.maxLead[0], gap); H.maxLead[1] = Math.max(H.maxLead[1], -gap);
+  const T2 = [ta, tb], Pn = [pA, pB], Cn = [cA, cB], lead = gap >= 0 ? 0 : 1, trail = 1 - lead, g = Math.abs(gap);
+  const lines = [];
+  if (run >= 3) lines.push(`That is ${run} straight points for ${Pn[runBy]}. ${Cn[1 - runBy]} has to stop this now: a timeout, a change of pace, anything to break the rhythm.`);
+  if (H.maxLead[trail] >= 4 && gap * (lead ? -1 : 1) >= 0 && g <= 1) lines.push(`${Pn[trail]} was ${H.maxLead[trail]} points up in this set and now it is ${pa} to ${pb}. ${T2[lead].name} have clawed all of it back.`);
+  if (g >= 5) lines.push(`A ${g}-point gap. ${Cn[trail]} has seen enough of the long rallies: the instruction now has to be shorter points, attack the first ball, take risks. Trailing like this, playing safe just loses slowly.`);
+  if (g >= 2 && g <= 4) lines.push(`${Pn[lead]} leads by ${g}. Watch how ${Cn[lead]} wants it played from here: keep the ball deep, make ${Pn[trail]} go for the lines, let the errors come.`);
+  if (g <= 1 && pa + pb >= 10) lines.push(`${pa} to ${pb} and nothing between them. At this stage it is nerve, not skill: whoever stops going for the corners first loses the set.`);
+  if (Math.max(pa, pb) >= 10 && g >= 1) lines.push(`Set point territory for ${Pn[lead]}. ${Pn[trail]} has to win the next rally or the set is gone.`);
+  if (sa !== sb) { const sl = sa > sb ? 0 : 1; lines.push(`Remember ${T2[sl].name} already have the set lead, ${Math.max(sa, sb)} to ${Math.min(sa, sb)}. ${T2[1 - sl].name} cannot afford to drop this one.`); }
+  if (H.lastGap * gap < 0) lines.push(`And the lead has changed hands since we last spoke: ${T2[lead].name} in front now.`);
+  lines.push(`On the season, ${recStr}. Tonight at ${pa} to ${pb} in the set, ${sa} to ${sb} in sets.`);
+  H.lastGap = gap;
+  const fresh = lines.filter((t) => !H.said.has(t.replace(/[0-9]+/g, '#')));
+  const line = fresh[0];
+  if (line) H.said.add(line.replace(/[0-9]+/g, '#'));
+  if (run >= 2 || !line) speakBoothLine('Play-by-Play', pbpName, `${pa} to ${pb}${run >= 2 ? ', ' + run + ' in a row for ' + Pn[runBy] : ''}${sa + sb ? ', sets ' + sa + '-' + sb : ''}.`);
+  if (line) speakBoothLine('Color', colName, line);
 }
+const _boothHist = {};
 
 // JAP-81: the pop-up scoreboard overlay (attendance.js draws #attend-score fixed at the top of the screen) is removed;
 // the live score and box score are in the Phone's Stadium app. The 3D jumbotron, ribbons and stats board stay.
