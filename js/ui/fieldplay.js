@@ -80,7 +80,7 @@ export function takeField(G, view, getSim, opts = {}) {
   let padPrev = {};
 
   // command: the orders of the army, given from the command post, as the War Table gives them
-  function order(i) { const o = ARMY_ORDERS[i]; const sim = getSim(); if (!o || !sim) return; armyOrder(sim, ours, o[0]); P.lastOrder = o[1]; say(name + ' orders: ' + o[1].toLowerCase() + '.'); }
+  function order(i) { const o = ARMY_ORDERS[i]; const sim = getSim(); if (!o || !sim) return; sim.human0 = true; armyOrder(sim, ours, o[0]); P.lastOrder = o[1]; say(name + ' orders: ' + o[1].toLowerCase() + '.'); }
   // rally: an officer or sergeant steadies the formation they are with, once in a while, if they are close to it
   function doRally() {
     const sim = getSim(); if (!rally || !sim || P.rallyT > 0) return;

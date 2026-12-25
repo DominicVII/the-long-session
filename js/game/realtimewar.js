@@ -232,7 +232,13 @@ function armyFire(sim, u, dt) {
   const supplyF = 0.35 + u.supply / 155;
   const moraleF = 0.5 + u.morale / 200;
   const k = T.kind(e.x, e.y);
-  let cover = k === 'ridge' ? 0.62 : k === 'river' ? 1.25 : 1;
+  let cover = k === 'ridge' ? 0.62 : k === 'river' ? 1.35 : 1;
+  // the ground decides: fire up a slope tells less, fire down it more; men wading a river shoot badly; armour on the
+  // plain is at its best, in the river and on the ridges it is slow and exposed
+  const ku = T.kind(u.x, u.y), dh = (T.elev(u.x, u.y)) - (T.elev(e.x, e.y));
+  cover *= Math.max(0.7, Math.min(1.3, 1 + dh / 80));
+  if (ku === 'river') cover *= 0.6;
+  if (u.t === 'arm') cover *= ku === 'plain' ? 1.15 : ku === 'ridge' ? 0.8 : ku === 'river' ? 0.5 : 1;
   if (e.entrenched > 0) cover *= 1 - 0.45 * e.entrenched;
   if (e.t === 'arm' && u.t === 'inf') cover *= 0.55;
   if (e.t === 'art') cover *= 1.1;
@@ -321,17 +327,54 @@ export function armyOrder(sim, side, key) {
   }
   return false;
 }
-// simple opposing commander: reacts to its own situation
-function armyAI(sim, dt) {
-  sim.aiT = (sim.aiT || 0) + dt; if (sim.aiT < 6) return; sim.aiT = 0;
-  const s = 1, S = sim.side[s], E = sim.side[0];
-  const mine = sim.units.filter((u) => u.side === s && alive(u)), rout = mine.filter((u) => u.state === 'routing').length;
-  if (rout >= Math.max(2, mine.length * 0.3) && !sim.reservesIn[s]) armyOrder(sim, s, 'reserves');
-  else if (S.cas > E.cas * 1.25 && sim.orders[s] !== 'hold' && sim.t > 25) armyOrder(sim, s, 'hold');
-  else if (sim.orders[s] === 'advance' && sim.t > 18 && sim.rnd() < 0.4) armyOrder(sim, s, sim.rnd() < 0.5 ? 'flankN' : 'flankS');
-  if (sim.concArt[s] <= 0 && sim.t > 12 && sim.rnd() < 0.3) armyOrder(sim, s, 'concArt');
+// the commanders: each side is fought by a commander who reads the field as an officer would. They plan in phases:
+// first the guns prepare the ground, then the line goes in where the ground favours it; a side that holds the high
+// ground and is outgunned stays on it and makes the enemy come up; a side that cannot cross the river in strength
+// under fire shifts its weight to the ford the enemy has left thinnest; a flank that is collapsing gets the reserve;
+// a side whose supply is failing stops attacking. Side 0 is commanded the same way until a person gives it an order.
+function commander(sim, s) {
+  const T = sim.terrain, me = sim.units.filter((u) => u.side === s && alive(u)), en = sim.units.filter((u) => u.side !== s && alive(u));
+  if (!me.length || !en.length) return;
+  const S = sim.side[s], E = sim.side[1 - s], ord = sim.orders[s], plan = (sim.plan ||= [{}, {}])[s];
+  const pw = (L) => L.reduce((a, u) => a + u.men * (u.t === 'arm' ? 2.2 : u.t === 'art' ? 1.4 : u.t === 'air' ? 1.2 : 1) * (0.5 + u.morale / 200), 0);
+  const ratio = pw(me) / Math.max(1, pw(en));
+  const ground = me.filter((u) => u.t !== 'air'), enG = en.filter((u) => u.t !== 'air');
+  const share = (L, f) => L.length ? L.filter(f).length / L.length : 0;
+  const myRidge = share(ground, (u) => T.onRidge(u.x, u.y)), enRidge = share(enG, (u) => T.onRidge(u.x, u.y));
+  const myWet = share(ground, (u) => T.inRiver(u.x, u.y));
+  const north = (L) => L.filter((u) => u.y < 320).reduce((a, u) => a + u.men, 0), south = (L) => L.filter((u) => u.y >= 320).reduce((a, u) => a + u.men, 0);
+  const rout = me.filter((u) => u.state === 'routing').length;
+  const say = (why) => { plan.why = why; plan.t = sim.t; };
+  const give = (k, why) => { if (sim.orders[s] === k && k !== 'concArt' && k !== 'reserves') return false; if (armyOrder(sim, s, k)) { say(why); armyLog(sim, sim.names[s] + '\u2019s commander: ' + why); return true; } return false; };
+  // a collapsing line gets the reserve
+  if (rout >= Math.max(2, me.length * 0.25) && !sim.reservesIn[s]) { give('reserves', 'the line is giving way; the reserve goes in to hold it.'); return; }
+  // no shells and no bread: stop attacking
+  if (S.supply < 30 && ord !== 'hold') { give('hold', 'supply is failing; the army digs in rather than attack on empty limbers.'); return; }
+  // phase one: the guns prepare the ground before anyone moves on a defended line
+  if (!plan.prepped && sim.t > 4) { plan.prepped = true; if (sim.concArt[s] <= 0) give('concArt', 'the guns open first, on the centre of the enemy mass, before the infantry is asked to cross open ground.'); return; }
+  // outgunned on high ground: stay there and make them climb
+  if (ratio < 0.85 && myRidge > 0.35) { if (ord !== 'hold') give('hold', 'outnumbered but on the high ground: it holds the ridge and lets the enemy come up the slope into its fire.'); return; }
+  // heavily outgunned anywhere: entrench
+  if (ratio < 0.7 && sim.t > 20) { if (ord !== 'hold') give('hold', 'too weak to attack; it entrenches and makes the enemy pay for every metre.'); return; }
+  // stuck in the river under fire: shift to the ford the enemy holds thinnest
+  if (myWet > 0.25 && sim.t - (plan.ford || -99) > 30) { plan.ford = sim.t; const n = north(enG), so = south(enG); give(n < so ? 'flankN' : 'flankS', 'its men are caught in the river; it shifts the weight to the ' + (n < so ? 'northern' : 'southern') + ' ford, where the enemy is thinnest.'); return; }
+  // enemy dug in on the ridge: don't go up the front of it, go round the side it has left weak
+  if (enRidge > 0.4 && (ord === 'advance' || ord === 'hold') && ratio >= 0.85 && sim.t - (plan.turn || -99) > 40) { plan.turn = sim.t; const n = north(enG), so = south(enG); give(n < so ? 'flankN' : 'flankS', 'the enemy holds the high ground; rather than climb into it, it turns the ' + (n < so ? 'northern' : 'southern') + ' end of the line, where the enemy has fewer men.'); return; }
+  // the advantage: press it
+  if (ratio > 1.25 && ord === 'hold' && sim.t > 15) { give('advance', 'it has the stronger army now; it leaves the trenches and presses home.'); return; }
+  // a flank attack that has stalled (heavy losses, no gain) is called off for a general advance
+  if ((ord === 'flankN' || ord === 'flankS') && sim.t - (plan.t || 0) > 60 && S.cas > E.cas * 1.15) { give('advance', 'the flank attack has stalled and cost more than it took; the whole line goes forward together instead.'); return; }
+  // the opening move once the guns have spoken
+  if (!plan.moved && sim.t > 12) { plan.moved = true; if (ratio >= 1) give('advance', 'with the stronger hand, it advances on a broad front.'); else give('hold', 'weaker on paper, it waits on good ground for the enemy to come to it.'); return; }
+  // the guns: whenever they have fallen silent they are laid again on the enemy centre (no reason given each time;
+  // that is routine, not a change of plan)
+  if (sim.concArt[s] <= 0 && sim.t - (plan.gun || 0) > 60 && ord !== 'hold') { plan.gun = sim.t; armyOrder(sim, s, 'concArt'); }
 }
-
+function armyAI(sim, dt) {
+  sim.aiT = (sim.aiT || 0) + dt; if (sim.aiT < 5) return; sim.aiT = 0;
+  if (!sim.human1) commander(sim, 1);
+  if (!sim.human0) commander(sim, 0);
+}
 export function stepArmySim(sim, dt) {
   if (!(dt > 0)) return sim;
   dt = Math.min(dt, 0.25);
