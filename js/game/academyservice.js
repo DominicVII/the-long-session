@@ -383,7 +383,8 @@ const TOWN = [[905, -14.5], [936, -14.5], [966, 14.5], [990, -14.5], [1010, 14.5
 function campusSpots(acad, phase, i) {
   if (acad === 'college') {
     const S = COLLEGE.sq;
-    if (phase === 'drill') { const r = i % 3; if (r === 0) return { x: COLLEGE.x0 + 6 + (i % 6) * 3.2, z: -179.5, yaw: Math.PI }; if (r === 1) return { x: 590 + (i % 6) * 10, z: -171.5, yaw: Math.PI }; return { x: 600 + (i % 6) * 6, z: S.z1 - 4, yaw: 0 }; }
+    if (phase === 'drill') { const r = i % 3, j = Math.floor(i / 3), c = j % 8, w = Math.floor(j / 8);   // each cadet a post of their own: no two on one spot
+      if (r === 0) return { x: COLLEGE.x0 + 6 + c * 3.2, z: -179.5 - w * 2.4, yaw: Math.PI }; if (r === 1) return { x: 590 + c * 7.5, z: -171.5 + w * 1.6, yaw: Math.PI }; return { x: 600 + c * 4.5, z: S.z1 - 4 - w * 2, yaw: 0 }; }
     if (phase === 'lecture') return { x: 584 + (i % 10) * 6.5, z: -166, yaw: 0 };
     if (phase === 'mess') return { x: i % 2 ? 662.5 : 567.5, z: -90 - (i % 5) * 8, yaw: i % 2 ? -Math.PI / 2 : Math.PI / 2 };
     if (phase === 'chapel') return { x: 600 + (i % 6) * 6, z: -134.5, yaw: 0 };
@@ -444,7 +445,9 @@ function spawnLive(G, acad, phase) {
     // the order of dress of the hour (dressorder.js): greatcoats for a parade in the wet, where they are issued
     // (in the chapel: full dress whatever the weather outside, and caps off)
     const wet = !seat && (G.sky?.w?.rain || 0) > 0.2, coats = acad === 'naval' || !!G.career.s.college?.coats;
-    const order = DO.orderFor(phase, { wet, coats });
+    let order = DO.orderFor(phase, { wet, coats });
+    // on the assault course itself: PT kit, not drill order (one runs the walls and the ditch in vest and shorts)
+    { const K = COLLEGE.course; if (acad !== 'naval' && phase === 'drill' && K && p && p.x >= K.x0 && p.x <= K.x1 && p.z >= K.z0 && p.z <= K.z1) order = 'pt'; }
     const look = DO.cadetLook(acad, st.seed, st.fem, order, { day: G.career.s.day, cap: !seat && phase !== 'lecture' && phase !== 'mess' });
     let n;
     try { n = G.cast.spawn({ id: 'acadsvc:' + st.id, name: st.name, title: (acad === 'naval' ? 'Midshipman, Naval Academy' : 'Cadet, Military College') + ', year ' + st.year + (acad === 'college' ? ', ' + houseOf(st) + ' House' : ''), role: 'public', seed: st.seed, look, party: 'IND', x: p.x, y: phase === 'liberty' ? 0.15 : 0.05, z: p.z, tie: 0x1a1a1a }); } catch (e) { console.warn('acad spawn', e); return; }

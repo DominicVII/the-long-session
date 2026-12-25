@@ -166,7 +166,8 @@ export function dressCollege(B, out, { tree, lamp }) {
     for (let x = x0 + 2; x < x1 - 1; x += 3.2) { targetStand(B, x, K.z0 + 5.5, 1); targetStand(B, x + 1.2, K.z0 + 16, 1); B.box(x - 0.6, 0, zF - 1.2, x + 0.6, 0.08, zF, 'wood', ncn); }
     B.box(x0, 0, zF + 0.4, x1, 1.0, zF + 0.6, 'woodDark', nc);
     plaque(B, ['MARKSMANSHIP RANGE'], (x0 + x1) / 2, 1.35, zF + 0.62, 0, 2.4, 0.4);
-    lamp(x0 - 1, zF + 2); }
+    lamp(x0 - 1, zF + 2);
+    B.spot({ kind: 'acadrange', acad: 'college', x: (x0 + x1) / 2, y: 1.1, z: zF - 0.6, r: 2.2, room: 'college', label: 'The marksmanship range: take a firing point' }); }
   // lamps and trees along the renovated grounds
   lampPosts(B, lamp, [[K.x0 + 2, -64], [K.x1 - 2, -64]].filter(([x, z]) => !hallsClear(x, z)));   // (none where the Mess and the Library stand)
   for (const x of [K.x0 + 8, K.x0 + 20, K.x1 - 20, K.x1 - 8]) { if (!hallsClear(x, -70)) tree(x, -70, 1.0); if (!collegeAnnexClear(x, -140) && !chapelClear(x, -140)) tree(x, -140, 1.0); }   // JAP-58: no tree in front of the Command Building doors (nor the chapel's)
@@ -330,6 +331,7 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
     B.box(R.x0 - 0.5, 0, R.z0 - 0.5, R.x1 + 0.5, 2.8, R.z0 + 2, 'soil');
     for (let x = R.x0 + 3; x < R.x1 - 1; x += 3.4) { targetStand(B, x, R.z0 + 3.5, 1); targetStand(B, x + 1.4, R.z0 + 14, 1); B.box(x - 0.6, 0.04, R.z1 - 1.4, x + 0.6, 0.1, R.z1 - 0.2, 'wood', ncn); }
     B.box(R.x0, 0, R.z1 - 0.2, R.x1, 1.0, R.z1, 'white', nc); plaque(B, ['MARKSMANSHIP RANGE'], (R.x0 + R.x1) / 2, 1.35, R.z1 + 0.02, 0, 2.6, 0.4, { bg: '#14213d', fg: '#e6c66a' });
+    B.spot({ kind: 'acadrange', acad: 'naval', x: (R.x0 + R.x1) / 2, y: 1.1, z: R.z1 - 0.8, r: 2.2, room: 'naval', label: 'The marksmanship range: take a firing point' });
   }
   { const S = N.seamanship;
     B.box(S.x0, 0.02, S.z0, S.x1, 0.04, S.z1, 'pavers', { tag: 'walk', cast: false });
