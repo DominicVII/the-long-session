@@ -18,6 +18,29 @@ import { UNIFORMS as ACADEMIES } from './academies.js';
 import * as RB from './ribbons.js';
 import { randomLook, fitLook } from '../actors/rig.js';
 import * as PP from './paradeplan.js';
+import { ceremonySound } from './ceremonysound.js';
+
+// ---- the cinematic frame for the great sittings: letterbox bars, a shot list, the room's own sound
+function letterbox(on) {
+  if (typeof document === 'undefined') return;
+  let t = document.getElementById('cine-top'), b = document.getElementById('cine-bot');
+  if (!t) {
+    const mk = (id, top) => { const d = document.createElement('div'); d.id = id; Object.assign(d.style, { position: 'fixed', left: 0, right: 0, [top ? 'top' : 'bottom']: 0, height: '0', background: '#000', zIndex: 40, transition: 'height .9s ease', pointerEvents: 'none' }); document.body.appendChild(d); return d; };
+    t = mk('cine-top', true); b = mk('cine-bot', false);
+  }
+  t.style.height = b.style.height = on ? '9vh' : '0';
+  document.body.classList.toggle('cinematic', !!on);
+}
+// the State of the Union's camera: each line of the address cuts to a new angle, the way a broadcast would
+const SOTU_SHOTS = () => [
+  { pos: { x: 2, y: YP + 9, z: 30 }, look: { x: 2, y: YP + 1.5, z: 56 }, fov: 58 },          // the wide from the back gallery
+  { pos: { x: 2, y: YP + 2.3, z: 52.4 }, look: { x: 2, y: YP + 2.1, z: 57.4 }, fov: 32 },    // close on the rostrum
+  { pos: { x: 2, y: YP + 3.0, z: 58.6 }, look: { x: 2, y: YP + 0.6, z: 40 }, fov: 60 },      // the reverse: the chamber from behind the speaker
+  { pos: { x: -9, y: YP + 3.4, z: 49 }, look: { x: 3, y: YP + 1.6, z: 55 }, fov: 44 },       // the Cabinet and the Court in the well
+  { pos: { x: 14, y: YP + 6.5, z: 36 }, look: { x: 0, y: YP + 0.5, z: 44 }, fov: 52 },       // across the floor
+  { pos: { x: 6, y: YP + 2.0, z: 54.2 }, look: { x: 2, y: YP + 2.2, z: 57.2 }, fov: 36 },    // the three-quarter on the speaker
+];
+
 
 const Y = 3, YP = -1;
 const mOf = (G) => ((G.clock.minute % 1440) + 1440) % 1440;
@@ -231,9 +254,13 @@ async function sotuSequence(G, e) {
   if (!L || e.seq) return; e.seq = 1;
   const H = headName(G), head = !!G.isHead;
   try {
+    letterbox(true);
+    const snd = ceremonySound(G, { key: 'sotu', x: 2, z: 44, band: false, reach: 200, loud: 1.2 }); e._snd = snd;
+    try { snd.start?.(); snd.murmur?.(1); } catch (x) { /* */ }
+    shotAt(G, SOTU_SHOTS()[0].pos, SOTU_SHOTS()[0].look, SOTU_SHOTS()[0].fov);
     bus.emit('sfx', 'gavel');
     await ui.say({ name: 'The Sergeant at Arms', role: 'The House chamber \u00b7 joint session', line: HT(G) + ' ' + H + '!', choices: [{ t: head ? 'Walk in to the rostrum' : 'Rise with the chamber' }] });
-    L.applaud = 6; clapAll(L, 1);
+    L.applaud = 6; clapAll(L, 1); try { snd.applause?.(1.4); snd.cheer?.(0.8); } catch (x) { /* */ }
     if (head) { G.teleport(DOOR.x, DOOR.y, DOOR.z, 0); await walkTo(G, { x: 2, y: YP, z: 50 }); G.teleport(ROSTRUM.x, ROSTRUM.y, ROSTRUM.z, ROSTRUM.yaw); }
     shotAt(G, { x: 2, y: YP + 4.2, z: 41.5 }, { x: 2, y: YP + 2.2, z: 58 }, 55);
     await ui.say({ name: 'The Speaker', role: 'Presiding over the joint session', line: 'Members of Congress, I have the high privilege and the distinct honour of presenting to you the ' + HT(G) + ' of the Republic.', choices: [{ t: 'Applaud' }] });
@@ -247,13 +274,30 @@ async function sotuSequence(G, e) {
     } else picks = npcPicks(G);
     e.picks = picks;
     const lines = sotuLines(G, picks);
+    // the body of the address, from the state of things today: what is true is what is said
+    try {
+      const E = s.eco || {}, body = [];
+      if (E.unemp != null) body.push(E.unemp > 0.06 ? `Too many of our people are out of work: ${(E.unemp * 100).toFixed(1)} in every hundred. That is not a number to me; it is a kitchen table.` : `More of our people are at work than at any time this year: only ${(E.unemp * 100).toFixed(1)} in a hundred are without it.`);
+      if ((E.inflM || 0) > 0.03) body.push(`Prices have run ahead of wages. The Reserve and this government will bring them back to earth.`);
+      if ((E.debt || 0) > 0) body.push(`We owe ${'\u0192' + Math.round(E.debt).toLocaleString('en-US')} to the bond houses. We will pay what we owe, and borrow only for what lasts.`);
+      if (s.mood < -8) body.push('I know the country is impatient. It has every right to be. I am impatient too.');
+      const LT = G.livetalk;
+      if (LT && (await Promise.race([LT.probe(), new Promise((r) => setTimeout(() => r(false), 1500))]))) {
+        const facts = `approval ${Math.round(s.approval ?? 50)}, mood ${Math.round(s.mood || 0)}, bread ${Number(s.bread || 2.6).toFixed(2)}, the bill ${s.bill?.title || 'none'}, priority ${picks.priority}, abroad ${picks.foreign}, tone ${picks.tone}`;
+        const r = await LT.line({ name: H, id: 'sotu' }, `Write three sentences for the middle of the State of the Union address by the ${HT(G)}, ${H}, from these facts: ${facts}. Plain, strong, specific. No headings, no quotation marks.`, '', null, 0, 260, true);
+        if (r?.live && r.text) body.push(...r.text.split(/(?<=[.!?])\s+/).filter((x) => x.length > 20).slice(0, 3));
+      }
+      lines.splice(2, 0, ...body);
+    } catch (x) { /* the written address stands */ }
     let score = 0, heckles = 0, applause = 0;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
       bus.emit('bark', { name: H, text: line, why: 'ceremony' });
       if (L.head) L.head.speak?.(4);
-      const react = reaction(G, i, picks);
-      if (react.d > 0) { L.applaud = 2.5; clapAll(L, 1); }
+      { const sh = SOTU_SHOTS()[(i + 1) % 6]; shotAt(G, sh.pos, sh.look, sh.fov); }
+      const react = reaction(G, Math.min(i, 4), picks);
+      if (react.d > 0) { L.applaud = 2.5; clapAll(L, 1); try { snd.applause?.(0.9); } catch (x) { /* */ } }
+      else { try { snd.murmur?.(0.7); } catch (x) { /* */ } }
       const ch = head ? [{ t: i === lines.length - 1 ? 'Step back from the rostrum' : 'Go on' }] : [{ t: 'Applaud' }, { t: 'Stay seated' }, { t: isMember(G) || isCabinet(G) ? 'Heckle' : 'Mutter from the gallery' }];
       const r = await ui.say({ name: H, role: HT(G) + ' \u00b7 the State of the Union', line: '\u201c' + line + '\u201d\n\n' + react.text, choices: ch });
       if (!head) {
@@ -263,8 +307,11 @@ async function sotuSequence(G, e) {
       score += react.d;
     }
     ui.endTalk();
-    L.applaud = 5; clapAll(L, 1); bus.emit('sfx', 'gavel');
-    unshot(G);
+    L.applaud = 9; clapAll(L, 1); try { snd.applause?.(1.8); snd.cheer?.(1.4); } catch (x) { /* */ }
+    shotAt(G, SOTU_SHOTS()[0].pos, SOTU_SHOTS()[0].look, 64);   // the chamber on its feet, from the back of the gallery
+    await new Promise((r) => setTimeout(r, 4200));
+    bus.emit('sfx', 'gavel');
+    unshot(G); letterbox(false); try { snd.stop?.(6); } catch (x) { /* */ }
     const tone = score + applause * 0.25 - heckles * 0.3;
     if (head) {
       C.nudge('approval', clamp(1.2 + tone, -2.5, 4), 0, 100);
@@ -281,7 +328,7 @@ async function sotuSequence(G, e) {
     e.seq = 2;
     await ui.say({ name: 'The Speaker', role: 'The joint session', line: 'The joint session is dissolved. The Members rise, and the chamber empties slowly into the halls.', choices: [{ t: 'Leave the chamber' }] });
     ui.endTalk();
-  } catch (er) { console.warn('sotu', er); G.errors?.push('sotu: ' + (er?.stack || er)); unshot(G); e.seq = 2; }
+  } catch (er) { console.warn('sotu', er); G.errors?.push('sotu: ' + (er?.stack || er)); unshot(G); letterbox(false); try { e._snd?.stop?.(1); } catch (x) { /* */ } e.seq = 2; }
 }
 
 // ================================================================== STATE BALL
@@ -750,3 +797,4 @@ export function startCeremonies(G) {
     } catch (er) { if (!G._cerWarn) { G._cerWarn = 1; console.warn('ceremonies', er); G.errors?.push('ceremonies: ' + (er?.stack || er)); } }
   });
 }
+export const runSotu = (G, e) => sotuSequence(G, e);   // the address on demand (the desk and tests)
