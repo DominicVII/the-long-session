@@ -417,6 +417,20 @@ export function stepArmySim(sim, dt) {
   for (const u of sim.units) { if (!alive(u)) continue; armyMoraleSupply(sim, u, dt); }
   for (let s = 0; s < 2; s++) { const L = sim.units.filter((u) => u.side === s && alive(u)); sim.side[s].supply = L.length ? L.reduce((a, u) => a + u.supply, 0) / L.length : 0; sim.side[s].morale = L.length ? L.reduce((a, u) => a + u.morale, 0) / L.length : 0; }
   const left = [0, 1].map((s) => sim.units.filter((u) => u.side === s && fighting(u) && u.t !== 'air').length);
+  // an army is beaten when it breaks, not only when the last man falls: under a quarter of its men still in the fight,
+  // or its spirit gone (average morale under 20) once the fight has run a few minutes
+  if (sim.t > 5 && !sim.over) for (let s = 0; s < 2; s++) {
+    if (left[s] === 0) continue;
+    const U = sim.units.filter((u) => u.side === s && u.t !== 'air'), men = U.reduce((a, u) => a + (fighting(u) ? u.men : 0), 0), max = U.reduce((a, u) => a + u.maxMen, 0) || 1;
+    if (men / max < 0.25 || (sim.t > 180 && sim.side[s].morale < 20)) { left[s] = 0; armyLog(sim, 'The army of ' + sim.names[s] + (men / max < 0.25 ? ' is spent: too few men left to hold a line.' : ' breaks: its regiments will not stand again.')); }
+  }
+  // night falls on a fight neither side can finish: after 25 minutes the army with more men and more heart holds the field
+  if (sim.t > 1500 && left[0] && left[1] && !sim.over) {
+    const str = [0, 1].map((s) => sim.units.filter((u) => u.side === s && fighting(u) && u.t !== 'air').reduce((a, u) => a + u.men, 0) * (0.5 + sim.side[s].morale / 100));
+    const r = str[0] / Math.max(1, str[1]);
+    if (r > 1.15) left[1] = 0; else if (r < 1 / 1.15) left[0] = 0; else { left[0] = left[1] = 0; }
+    armyLog(sim, 'Dusk ends the fighting.');
+  }
   if (sim.t > 5 && (left[0] === 0 || left[1] === 0)) { sim.over = true; sim.winner = left[0] === 0 && left[1] === 0 ? null : left[0] === 0 ? 1 : 0; armyLog(sim, sim.winner == null ? 'Both armies are spent.' : 'The army of ' + sim.names[sim.winner] + ' holds the field.'); }
   return sim;
 }

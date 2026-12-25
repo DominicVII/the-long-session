@@ -300,7 +300,10 @@ async function openRealtimeBoard(G, mode0) {
     sideKey = rtKey(sim);
   }
   // a battle that ends while watched gets its after-action review (the field shows its own when you fight in it)
-  const reviewIfOver = (sim) => { if (sim?.over && !sim._aar && mode === 'army') { sim._aar = true; if (!root.__field?.()) import('./aar.js').then((m) => m.showReview(sim, null, cmdSide || 0)).catch(() => {}); } };
+  // every battle that ends is written into the record once, keyed by the battle itself, however often it is replayed or reopened
+  const recordBattle = (sim) => { try { const C = G.career?.s; if (!C) return; C.battleRecords ||= []; const key = sim.key || sim.id || (sim.names || []).join(' v ') + '@' + (sim.day ?? C.day); if (C.battleRecords.some((r) => r.key === key)) return;
+    import('./aar.js').then((m) => { if (C.battleRecords.some((r) => r.key === key)) return; const R = m.reviewOf ? m.reviewOf(sim, null, cmdSide || 0) : null; C.battleRecords.push({ key, day: C.day, names: [...(sim.names || [])], winner: sim.winner, mins: Math.round(sim.t / 60), cas: sim.side?.map((q) => q.cas), review: R }); if (C.battleRecords.length > 120) C.battleRecords.shift(); }).catch(() => {}); } catch (e) { /* */ } };
+  const reviewIfOver = (sim) => { if (sim?.over && !sim._aar && mode === 'army') { sim._aar = true; recordBattle(sim); if (!root.__field?.()) import('./aar.js').then((m) => m.showReview(sim, null, cmdSide || 0)).catch(() => {}); } };
   const rtKey = (sim) => (reviewIfOver(sim), [Math.floor(sim.t), sim.log.length, selected, cmdSide, sim.over, rtPlaying[mode]].join('|'));
 
   // ------------------------------------------------------------ campaign positions (unchanged)
