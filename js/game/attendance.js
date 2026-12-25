@@ -12,6 +12,7 @@ import { teamIdentity } from './leagueid.js';
 import { builtCities } from './cities.js';
 import { CrowdAudio } from './crowdaudio.js';
 import { createMatch, clockText, boxScore, statTicker, SPORTS, ORDER, SIDE, TIMEOUTS } from './leaguesim.js';
+import { bindBodies, playedMatch, conditionOf } from './leaguemind.js';
 import { W as worldRecord, payMatch } from './worldsports.js';
 import { sexOfName } from './names.js';
 import { buildMatch, buildSpectators, buildBoard } from '../world/stadiumlive.js';
@@ -186,6 +187,7 @@ function record(f) {
   const m = fixtureBuild(f), M = m.M;
   for (let i = 0; i < 40 && !M.over; i++) M.at(M.t0 + 900);
   if (!M.over) return;
+  try { const names = []; for (let i = 0; i < 2 * (SIDE[f.sport] || 0); i++) { const nm = M.player?.(i); if (nm) names.push(nm); } playedMatch(names, f.day); } catch (e) { /* the record stands */ }
   S.results.unshift({ d: f.day, slot: f.slot, ground: f.id, sport: f.sport, a: M.name[0], b: M.name[1], sa: M.score[0], sb: M.score[1], star: bestOf(M) });
   if (S.results.length > 240) S.results.length = 240;
   for (const k of [0, 1]) { const T = ((w.fieldTable[M.name[k]] ||= {})[f.sport] ||= [0, 0, 0]), d = M.score[k] - M.score[1 - k]; T[d > 0 ? 0 : d < 0 ? 1 : 2]++; }
@@ -616,6 +618,7 @@ function frame(dt) {
 }
 
 export function initAttendance(game) {
+  try { bindBodies((worldRecord(game).athleteBodies ||= {})); } catch (e) { /* bodies bind once the career is loaded */ }
   if (!document.getElementById('watching-game-css')) { const st = document.createElement('style'); st.id = 'watching-game-css'; st.textContent = 'body.watching-game #hud-tl,body.watching-game #hud-tr,body.watching-game #goals,body.watching-game #minimap,body.watching-game #speedo,body.watching-game #place,body.watching-game #clockpill,body.watching-game .hud-clock,body.watching-game #wire,body.watching-game .wire,body.watching-game #tick,body.watching-game #pk-dock,body.watching-game #tronf1chip,body.watching-game #groundcourt,body.watching-game #ltpill{display:none !important}'; document.head.append(st); }
   if (G === game) return;
   G = game;
