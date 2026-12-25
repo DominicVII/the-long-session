@@ -836,6 +836,7 @@ export async function deskComputer(G, tab = 'inbox', opt = {}) {
         item(null, `Price index ${Number(s.money.index).toFixed(1)}`, 'One hundred was the first day of the Republic.'),
         item(null, `Bread ${Number(s.bread).toFixed(2)} a loaf`, 'Storm, flood, the ration and grain sold abroad all move it. People count it every morning.'),
         );
+      { const gg = el('div', { 'data-give-host': '1' }); b.append(gg); import('./giving.js').then((m) => { try { gg.replaceChildren(...m.givingBlock(G, () => redrawPc())); } catch (e) { console.warn('giving', e); } }).catch(() => {}); }
       { const bb = el('div', { 'data-benef-host': '1' }); b.append(bb); import('./benefactors.js').then((m) => { try { bb.replaceChildren(...m.purseBenefactorsBlock(G, () => redrawPc())); } catch (e) { console.warn('benefactors', e); } }); }
       { const jb = el('div', { 'data-jobs-host': '1' }); b.append(jb); import('./jobmerit.js').then((m) => { try { jb.replaceChildren(...m.jobsBlock(G)); } catch (e) { console.warn('jobmerit', e); } }); }
       { const ib = el('div', { 'data-inst-host': '1' }); b.append(ib); import('./institutions.js').then((m) => { try { ib.replaceChildren(...m.institutionsBlock(G, () => redrawPc())); } catch (e) { console.warn('institutions', e); } }); }

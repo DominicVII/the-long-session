@@ -59,7 +59,7 @@ function recruit(pool, used, role, h, key) {
 // ---------------------------------------------------------------- what the figures come from
 export function conditions(G, day = G.career.s.day || 1) {
   const s = G.career.s, E = s.eco || {};
-  const appro = num(E.health, HEALTH_BASE, 0, 1000), ratio = appro / HEALTH_BASE;
+  const appro = num(E.health, HEALTH_BASE, 0, 1000), ratio = (appro + (G.career?.s?.giving?.healthFlow || 0)) / HEALTH_BASE;   // the state's money plus what givers put in the Hospitals' Fund (giving.js)
   const flood = num(+s.flood, 0, 0, 1), bread = num(+s.bread, BREAD_BASE, 0.1, 100);
   const cpi = num(E.cpi, 100, 20, 1000) / 100, wage = num(E.wage, 1, 0.2, 10), conf = num(E.conf, 0.5, 0, 1), unemp = num(E.unemp, 0.07, 0, 1);
   const trade = clamp((num(E.sec?.dock?.out, 1, 0, 3) + num(E.sec?.ship?.out, 1, 0, 3)) / 2, 0.3, 1.1);
