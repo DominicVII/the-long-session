@@ -347,7 +347,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261225im-11'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261225im-12'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -817,6 +817,7 @@ async function boot() {
   try { startCabinetGaze(G); } catch (e) { console.warn('cabinet gaze', e); }
   try { startOrigins(G); } catch (e) { console.warn('origins', e); }
   try { startRegalia(G); } catch (e) { console.warn('regalia', e); }
+  import('./game/giving.js').then((m) => m.startGiving(G)).catch((e) => console.warn('giving', e));   // money as influence, for everyone (game/giving.js)
   import('./game/energy.js').then((m) => { m.startEnergy(G); setInterval(() => { try { if (G.running) G._energy.tick(); } catch (e) { /* */ } }, 500); }).catch((e) => console.warn('energy', e));   // energy and fitness (game/energy.js)
   import('./game/academy_stay.js').then((m) => m.initAcademyStay(G)).catch((e) => console.warn('academy stay', e));   // JAP-111: Military Academy Full-Schedule Stay Mode
   import('./game/academylife.js').then((m) => m.initAcademyLife(G)).catch((e) => console.warn('academylife', e));   // academy registration, grades, campus residence, curriculum calendar and Graduation Day

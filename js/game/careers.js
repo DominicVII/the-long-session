@@ -1,6 +1,6 @@
 import { weightOfName } from './benefactors.js';
 // public stature earned by giving to the treasury: up to 6 points of the vote, by the same curve for every candidate
-const benefactorSway = (G, name) => { try { return Math.min(6, weightOfName(G, name) * 2); } catch (e) { return 0; } };
+const benefactorSway = (G, name) => { let v = 0; try { v = Math.min(6, weightOfName(G, name) * 2); } catch (e) { v = 0; } const c = G.career?.s?.giving?.chest?.[name] || 0; return v + Math.min(7, Math.log10(1 + c / 400) * 3.2); };   // plus the war chest anyone has given to (giving.js)
 // Careers and elections, as the original game ran them. Every Congress ends in an election, but an office is only
 // on the ballot when its own term is out: the House every Congress, a governor and the head of state every two,
 // the Senate every three. In between, the holder sits through a midterm and the country votes for everyone else.
