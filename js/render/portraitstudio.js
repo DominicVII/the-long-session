@@ -34,6 +34,12 @@ function personById(G, id) { return id == null ? null : (G.seed?.people || []).f
 function personByName(G, n) { return n ? (G.seed?.people || []).find((p) => p.name === n) || null : null; }
 
 // the head of state as they are now: you, when you hold the chair; otherwise whoever the register says holds it
+// your own photograph for your portraits: chosen in Settings, kept in this browser's storage only
+export const MYPHOTO = { img: null };
+export function loadMyPhoto() {
+  try { const d = localStorage.getItem('onu.myPortrait'); if (!d) { MYPHOTO.img = null; return; } const im = new Image(); im.src = d; MYPHOTO.img = im; } catch (e) { MYPHOTO.img = null; }
+}
+if (typeof window !== 'undefined') loadMyPhoto();
 export function headOfState(G) {
   const s = G.career?.s;
   if (!s) return null;
@@ -112,6 +118,14 @@ class Studio {
   }
   // shoot one sitter; returns a finished THREE.CanvasTexture or null
   shoot(subj, backdrop) {
+    // your own photograph, if you chose one in Settings: it stays on this device and is never sent anywhere
+    if (subj?.id === 'you' && MYPHOTO.img?.complete && MYPHOTO.img.naturalWidth) {
+      const x = this.out.getContext('2d'), im = MYPHOTO.img, ar = W / H, iar = im.naturalWidth / im.naturalHeight;
+      let sw = im.naturalWidth, sh = im.naturalHeight, sx = 0, sy = 0;
+      if (iar > ar) { sw = sh * ar; sx = (im.naturalWidth - sw) / 2; } else { sh = sw / ar; sy = (im.naturalHeight - sh) * 0.3; }
+      x.drawImage(im, sx, sy, sw, sh, 0, 0, W, H);
+      const t = new THREE.CanvasTexture((() => { const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(this.out, 0, 0); return c; })()); t.colorSpace = THREE.SRGBColorSpace; return t;
+    }
     const r = this.r; if (!r || !subj?.look) return null;
     let rig = null;
     const prevRT = r.getRenderTarget(), prevAuto = r.autoClear;
@@ -318,7 +332,8 @@ export function startPortraits(G) {
   }
   void _fr; void _pm; void queue;
 
-  const api = { update, frames, cache, group, rescan: () => { scanT = 0; } };
+  const api = { update, frames, cache, group, rescan: () => { scanT = 0; },
+    refresh: () => { for (const k of [...cache.keys()]) if (String(k).includes('you')) cache.delete(k); for (const f of frames || []) if (f.key && String(f.key).includes('you')) f.key = null; scanT = 0; } };
   G.portraits = api;
   return api;
 }

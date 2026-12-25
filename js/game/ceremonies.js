@@ -126,8 +126,8 @@ function syncFeed(G) {
     const state = e.state === 'on' ? 'active' : 'pending';
     const when = e.day === s.day ? '' : dateOf(e.day).short + ', ';
     const d = when + (e.state === 'on' ? 'Under way now' : 'From ' + hr(e.from)) + ' at ' + v.where + '. ' + roleNote(G, e);
-    if (!ev) s.events.push({ key, ceremony: e.id, t: e.title + (e.called ? ' (called)' : ''), d, hour: e.day === s.day ? e.from / 60 : 23.9, state, room: e.kind === 'parade' ? 'plaza' : 'floor', by: 'The ceremonies of state' });
-    else { ev.hour = e.day === s.day ? e.from / 60 : 23.9; ev.state = state; ev.d = d; }
+    if (!ev) s.events.push({ key, ceremony: e.id, t: e.title + (e.called ? ' (called)' : ''), d, hour: e.from / 60, state, room: e.kind === 'parade' ? 'plaza' : 'floor', by: 'The ceremonies of state' });
+    else { ev.hour = e.from / 60; ev.state = state; ev.d = d; }
   }
 }
 

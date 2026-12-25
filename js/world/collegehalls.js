@@ -130,6 +130,23 @@ function chair(B, mat, x, y, z, yaw, room, id) {
   if (s && s.x === x && s.z === z) { s.room = room; s.id = id; return s; }
   return B.seat(x, y + 0.46, z, yaw, room, 'chair', id);
 }
+// the sitter for a mess portrait: the player or a College officer, in full dress
+let _messMods = null;
+import('../game/dressorder.js').then((DO) => import('../game/college.js').then((C) => import('../render/portraitstudio.js').then((PS) => { _messMods = { DO, C, PS }; }))).catch(() => { });
+function messSitter(G, key) {
+  const M = _messMods; if (!M) return null;
+  try {
+    if (key === 'you') {
+      const me = M.PS.headOfState(G); if (!me) return null;   // the Commander-in-Chief: the player only while they hold that office
+      let look = me.look;
+      try { const dl = M.DO.staffLook('college', 1, !!me.look?.[6], 'full', { rank: 3, cap: false }); look = me.look.slice(); for (const i of [1, 2, 11, 19, 20, 22, 23, 24, 29, 32, 33, 35, 36, 37]) if (dl[i] !== undefined) look[i] = dl[i]; } catch (e) { /* keep their own dress */ }
+      return { ...me, look };
+    }
+    const T = M.C.collegeStaff(key), name = T.full || [T.first, T.sur].filter(Boolean).join(' ');
+    const look = M.DO.staffLook('college', T.seed, T.fem, 'full', { rank: T.rank === 'Brigadier' ? 3 : T.rank === 'Major' ? 2 : 1, cap: false });
+    return { id: 'mess:' + key, name: T.rank + ' ' + name, look, tie: 0x2a2d33 };
+  } catch (e) { return null; }
+}
 // an officer of the College in oils: a dark ground, the scarlet coat, gold at the collar and the shoulders
 function paintPortrait(x, w, h, i) {
   const r = rng('college:portrait:' + i);
@@ -501,9 +518,17 @@ function buildMess(B, out, { lamp }) {
 
   // ---------------- behind the high table: the College's arms, past commandants either side, in gilt frames
   { const n = 4, tex = canvasTex(256 * (n + 1), 320, (x) => { for (let i = 0; i < n; i++) { x.save(); x.translate(i * 256, 0); paintPortrait(x, 256, 320, i); x.restore(); } x.save(); x.translate(n * 256, 0); paintArms(x, 256, 320); x.restore(); });
-    const at = [AZ - 4.3, AZ - 2.1, AZ + 2.1, AZ + 4.3], geos = at.map((z, i) => quadGeo(0.84, 1.05, xi0 + 0.1, FY + 2.42, z, '+x', cellOf(i, n + 1)));
-    geos.push(quadGeo(1.15, 1.44, xi0 + 0.1, FY + 2.32, AZ, '+x', cellOf(n, n + 1)));
-    B.extra.push(atlasMesh(geos, tex, { rough: 0.5 }));
+    const at = [AZ - 4.3, AZ - 2.1, AZ + 2.1, AZ + 4.3];
+    B.extra.push(atlasMesh([quadGeo(1.15, 1.44, xi0 + 0.1, FY + 2.32, AZ, '+x', cellOf(n, n + 1))], tex, { rough: 0.5 }));
+    // the portraits are photographs from the studio (render/portraitstudio.js): the Commander-in-Chief beside the arms, the Commandant on
+    // the other side, the senior officers outside them, every one in the College's full dress (the scarlet tunic)
+    const SIT = ['orders', 'you', 'cmdt', 'supply'];
+    at.forEach((z, i) => {
+      const m = new THREE.Mesh(quadGeo(0.84, 1.05, xi0 + 0.1, FY + 2.42, z, '+x', cellOf(i, n + 1)), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }));
+      m.userData.back = 'academy';
+      m.userData.sitter = (G) => messSitter(G, SIT[i]);
+      B.extra.push(m);
+    });
     for (const z of at) B.box(xi0 + 0.06, FY + 1.83, z - 0.5, xi0 + 0.09, FY + 3.01, z + 0.5, 'giltSoft', nc);
     B.box(xi0 + 0.06, FY + 1.52, AZ - 0.66, xi0 + 0.09, FY + 3.12, AZ + 0.66, 'woodDark', nc); }
 
