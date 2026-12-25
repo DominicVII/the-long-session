@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { HUMAN, loadProxies, proxyFigure } from '../actors/human.js';
-import { characterGeometry, randomLook } from '../actors/rig.js';
+import { characterGeometry, randomLook, buildCharacter } from '../actors/rig.js';
 import { lookFor } from '../game/peoples.js';
 import { Skel, clipList, SLOTS, RIFLE, KIT, DIE } from './battlepose.js';
 
@@ -610,12 +610,12 @@ function bodyMaterial(B, tex) {
   const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.93, metalness: 0 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uVatP = { value: B.tP }; sh.uniforms.uVatN = { value: B.tN };
-    sh.vertexShader = 'uniform highp sampler2D uVatP;\nuniform highp sampler2D uVatN;\nattribute vec3 aFrame; attribute vec3 aSkin; attribute vec3 aHair; attribute vec3 aVar;\nvarying vec3 vSkin; varying vec3 vHair; varying vec3 vVar;\n' + sh.vertexShader
+    sh.vertexShader = 'uniform highp sampler2D uVatP;\nuniform highp sampler2D uVatN;\nattribute vec3 aFrame; attribute vec3 aSkin; attribute vec3 aHair; attribute vec3 aVar; attribute float aHide;\nvarying vec3 vSkin; varying vec3 vHair; varying vec3 vVar;\n' + sh.vertexShader
       .replace('#include <beginnormal_vertex>', `ivec2 _c0 = ivec2(gl_VertexID, int(aFrame.x)), _c1 = ivec2(gl_VertexID, int(aFrame.y));
 vec3 vatP = mix(texelFetch(uVatP, _c0, 0).xyz, texelFetch(uVatP, _c1, 0).xyz, aFrame.z);
 vec3 objectNormal = normalize(mix(texelFetch(uVatN, _c0, 0).xyz, texelFetch(uVatN, _c1, 0).xyz, aFrame.z) * 2.0 - 1.0);
 vSkin = aSkin; vHair = aHair; vVar = aVar;`)
-      .replace('#include <begin_vertex>', 'vec3 transformed = vatP;');
+      .replace('#include <begin_vertex>', 'vec3 transformed = aHide > 0.5 ? vec3(0.0) : vatP;');
     sh.fragmentShader = 'varying vec3 vSkin; varying vec3 vHair; varying vec3 vVar;\n' + sh.fragmentShader.replace('#include <map_fragment>', `vec4 _tx = texture2D(map, vMapUv);
 float _m = textureLod(map, vMapUv, 0.0).a;
 float _s1 = smoothstep(0.12, 0.2, _m), _s2 = smoothstep(0.45, 0.53, _m), _s3 = smoothstep(0.79, 0.87, _m);
@@ -663,7 +663,7 @@ async function setFor(k, fem, onProgress) {
     let skinPx = null; try { skinPx = await skinPixels(fig.skinURL); } catch (e) { /* plain light and shade */ }
     B.tex = paintUniform(fig, B.S, B.info, U, skinPx, key);
     B.props = propsGeo(B.info, B.S, U, fig);
-    B.U = U; B.look = base.L; B.k = k; B.fem = fem;
+    B.U = U; B.look = base.L; B.lookArr = Array.isArray(look) ? look.slice() : null; B.k = k; B.fem = fem;
     return B;
   })().catch((e) => { console.warn('crowd bake', e); CACHE.delete(key); return null; });
   CACHE.set(key, p);
@@ -705,12 +705,13 @@ export function createCrowd(scene, opts = {}) {
       const n = fem ? Math.round(cap * 0.2) : cap;
       const attrs = { aFrame: new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3), aSkin: new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3), aHair: new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3), aVar: new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3) };
       for (const a of Object.values(attrs)) a.setUsage(THREE.DynamicDrawUsage);
-      const bg = B.geo.clone(), pg = B.props.clone();
+      const aHide = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); aHide.setUsage(THREE.DynamicDrawUsage);
+      const bg = B.geo.clone(), pg = B.props.clone(); bg.setAttribute('aHide', aHide);
       for (const [k, a] of Object.entries(attrs)) { bg.setAttribute(k, a); if (k === 'aFrame') pg.setAttribute(k, a); }
       const body = new THREE.InstancedMesh(bg, bodyMaterial(B, B.tex), n), props = new THREE.InstancedMesh(pg, propMaterial(B), n);
       props.instanceMatrix = body.instanceMatrix; body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       for (const m of [body, props]) { m.frustumCulled = false; m.count = 0; m.castShadow = false; m.receiveShadow = true; scene.add(m); }
-      sets.push({ side: si, fem, B, body, props, n, attrs, count: 0 });
+      sets.push({ side: si, fem, B, body, props, n, attrs, aHide, count: 0, near: [] });
     }
     ready.done = true; ready.progress = 1;
     return sets.length > 0;
@@ -733,8 +734,43 @@ export function createCrowd(scene, opts = {}) {
   }
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = V(), _s = V(), _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THREE.Sphere();
   const _up = V(0, 1, 0), _qt = new THREE.Quaternion();
+  // ---- up close, the full figure: the same detailed body the townspeople have, in field dress, posed frame by frame
+  // from the same motion the baked crowd plays. Only the nearest few of each side; everyone further off stays baked.
+  const NEAR = opts.near ?? 0, NEAR_D = 26;   /* off until it is seen working up close in play */
+  const _pose = new Map();
+  function nearRig(st, k) {
+    if (!st.B.lookArr) return null;
+    if (st.near[k] !== undefined) return st.near[k];
+    let r = null;
+    try {
+      const L = st.B.lookArr.slice(); L[29] = 11; L[22] = 0; L[35] = 1;   // Army field dress, bareheaded under the helmet the kit carries
+      r = buildCharacter(L, { real: true, seed: 900 + k });
+      if (r?.mesh) { r.mesh.visible = false; r.mesh.castShadow = true; scene.add(r.mesh); r.bind = {}; for (const n in r.bones) r.bind[n] = r.bones[n].position.clone(); } else r = null;
+    } catch (e) { console.warn('near soldier', e); r = null; }
+    st.near[k] = r; return r;
+  }
+  function poseNear(st, r, s, c, f) {
+    const S = st.B.S, cl = (st._clips ||= Object.fromEntries(clipList().map((q) => [q.name, q])))[c.name];
+    const key = st.side + ':' + c.name + ':' + f;
+    let P = _pose.get(key);
+    if (!P) {
+      S.reset(); try { cl?.fn(S, f); } catch (e) { /* the rest pose */ }
+      P = {}; for (const n in S.b) P[n] = { q: S.b[n].quaternion.clone(), d: S.b[n].position.clone().sub(S.bindL[n]) };
+      if (_pose.size > 400) _pose.clear(); _pose.set(key, P);
+    }
+    for (const n in r.bones) { const b = r.bones[n], p = P[n]; if (!p) continue; b.quaternion.copy(p.q); b.position.copy(r.bind[n]).add(p.d); }
+    r.mesh.position.set(s.x, s.y, s.z); r.mesh.quaternion.setFromAxisAngle(_up, s.yaw); if (s.tilt) { _qt.setFromUnitVectors(_up, s.tilt); r.mesh.quaternion.premultiply(_qt); }
+    r.mesh.scale.setScalar(s.scale); r.mesh.visible = true;
+  }
   function update(camera, o = {}) {
     if (!sets.length) return;
+    // which soldiers are near enough to be drawn in full
+    { const cp0 = camera.position;
+      for (const st of sets) { for (const r of st.near) if (r) r.mesh.visible = false; st._nearOf = new Map(); }
+      if (NEAR > 0) for (const st of sets) {
+        const c = []; for (const s of soldiers) { if (!s.on || setOf(s.side, s.fem) !== st) continue; const d = (s.x - cp0.x) ** 2 + (s.z - cp0.z) ** 2; if (d < NEAR_D * NEAR_D) c.push([d, s]); }
+        c.sort((a, b) => a[0] - b[0]); c.slice(0, NEAR).forEach(([, s], k) => st._nearOf.set(s, k));
+      } }
     _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm);
     const far2 = (o.far || 320) ** 2, cp = camera.position;
     for (const st of sets) st.count = 0;
@@ -754,6 +790,7 @@ export function createCrowd(scene, opts = {}) {
       _s.setScalar(s.scale); _p.set(s.x, s.y, s.z);
       _m.compose(_p, _q, _s); _m.toArray(st.body.instanceMatrix.array, i * 16);
       const A = st.attrs;
+      { const k = st._nearOf?.get(s); let hid = 0; if (k !== undefined) { const r = nearRig(st, k); if (r) { const fr = c.loop ? f0 : Math.round(c.frames > 1 ? (s.t < 0 ? 0 : Math.min(c.frames - 1, s.t)) : 0); poseNear(st, r, s, { name: Object.keys(st.B.clips).find((nm) => st.B.clips[nm] === c), frames: c.frames }, fr); hid = 1; } } st.aHide.array[i] = hid; }
       A.aFrame.array[i * 3] = c.start + f0; A.aFrame.array[i * 3 + 1] = c.start + f1; A.aFrame.array[i * 3 + 2] = a;
       A.aSkin.array[i * 3] = s.skin.r; A.aSkin.array[i * 3 + 1] = s.skin.g; A.aSkin.array[i * 3 + 2] = s.skin.b;
       A.aHair.array[i * 3] = s.hair.r; A.aHair.array[i * 3 + 1] = s.hair.g; A.aHair.array[i * 3 + 2] = s.hair.b;
@@ -771,7 +808,7 @@ export function createCrowd(scene, opts = {}) {
     for (const st of sets) {
       st.body.count = st.props.count = st.count;
       st.body.instanceMatrix.needsUpdate = true;
-      for (const a of Object.values(st.attrs)) { a.needsUpdate = true; }
+      for (const a of Object.values(st.attrs)) { a.needsUpdate = true; } st.aHide.needsUpdate = true;
     }
     shadows.count = sh; shadows.instanceMatrix.needsUpdate = true;
   }

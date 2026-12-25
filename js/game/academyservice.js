@@ -272,6 +272,19 @@ function ceremonyPlace(acad, kind) {
   if (kind === 'boot') return acad === 'naval' ? 'the Boot Camp reviewing stand, east of the parade square at the Naval Academy' : 'the parade ground before the Hall of the Military College';
   return acad === 'naval' ? 'the saluting base on the portico steps of the Academic Hall, Naval Academy' : 'the saluting base on the steps of the Hall, Military College';
 }
+// down the line in person: each cadet with an earned ribbon steps out, you pin it and shake his hand, the next one comes up
+async function pinDownTheLine(G, acad, pending) {
+  const who = acad === 'naval' ? 'Midshipman' : 'Cadet';
+  for (const st of pending) {
+    const rb = st.ribbons.filter((x) => !x.pinned); if (!rb.length) continue;
+    const title = st.status === 'veteran' && st.rank ? st.rank : who;
+    const i = await G.ui.say({ name: title + ' ' + st.name, role: rb.map((x) => ribbonName(x.id)).join(', '), line: 'Steps out of the rank, comes to attention before you and salutes. Earned: ' + rb.map((x) => ribbonName(x.id) + ' (' + x.why + ')').join('; ') + '.',
+      choices: [{ t: 'Pin the ribbon on his tunic and shake his hand' }, { t: 'Pass to the next' }, { t: 'That is all for today' }] });
+    if (i === 2 || i == null || i < 0) break;
+    if (i === 0 && pinRibbon(G, st.id)) G.ui.toast?.('You pinned ' + rb.map((x) => ribbonName(x.id)).join(', ') + ' on ' + st.name + '.', 'gold', 3500);
+  }
+  G.ui.toast?.('The ' + (acad === 'naval' ? 'midshipmen' : 'cadets') + ' return to the ranks.', 2500);
+}
 export function canPin(G) { const s = G.career.s; return s.office === 'sov' || !!G.isHead || !!s.acadService?.playerCommand; }
 export function pinRibbon(G, id) {
   const A = serviceOf(G), st = A.students.find((x) => x.id === id); if (!st || !canPin(G)) return false;
@@ -316,6 +329,7 @@ function ceremonySheet(G, acad, kind) {
       const pending = A.students.filter((x) => x.acad === acad && x.ribbons.some((rb) => !rb.pinned));
       doc.append(el('h3', null, 'Earned ribbons waiting to be pinned'));
       if (!pending.length) doc.append(el('p', null, 'Every earned ribbon has been pinned.'));
+      if (pending.length && canPin(G)) doc.append(el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => { done('line'); pinDownTheLine(G, acad, pending); } }, 'Step down the line and pin them yourself')));
       for (const st of pending.slice(0, 12)) {
         const rb = st.ribbons.filter((x) => !x.pinned);
         const row = el('div', { style: { margin: '6px 0' } }, el('b', null, (st.status === 'veteran' ? st.rank + ' ' : '') + st.name), ' · ' + rb.map((x) => ribbonName(x.id) + ' (' + x.why + ')').join('; '));
