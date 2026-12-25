@@ -23,7 +23,10 @@ export function takeField(G, view, getSim, opts = {}) {
   const W = view.perSim || 4, s = G.career?.s || {};
   // join the nearest living infantry formation of our side (or any formation, if the infantry is gone)
   const mine = sim0.units.filter((u) => u.side === ours && u.state !== 'destroyed' && u.t !== 'air');
-  const home = mine.find((u) => u.t === 'inf') || mine[0];
+  // you join your division where it stands: the infantry formation of ours nearest the enemy (the line itself), not a rear post
+  const foes0 = sim0.units.filter((u) => u.side !== ours && u.state !== 'destroyed' && u.t !== 'air');
+  const dFoe = (u) => foes0.length ? Math.min(...foes0.map((f) => Math.hypot(f.x - u.x, f.y - u.y))) : 0;
+  const home = mine.filter((u) => u.t === 'inf').sort((a, b) => dFoe(a) - dFoe(b))[0] || mine[0];
   if (!home) return { ok: false, why: 'Our army has no formation left on the field to join.' };
   // the part you play follows your rank and post: the head of state and the generals command the army from a command
   // post behind the line; field officers lead with a pistol and rally the men; junior officers and sergeants fight in
@@ -34,11 +37,11 @@ export function takeField(G, view, getSim, opts = {}) {
   const title = isHead ? 'Commander-in-Chief' : rankName || (m ? 'Private' : 'Volunteer');
   const commands = role === 'chief' || role === 'general', pistol = false /* everyone in the field carries the carbine, commanders included: a visible weapon and every stance */, rally = role !== 'rifle';
   const GUN = pistol ? { name: 'Pistol', range: 60, mag: 15, reload: 1.8, rof: 0.25, v: 360 } : RIFLE;
-  const back = commands ? 60 : 4;
+  const back = 4;   // in the ranks of your division, a few paces behind its front
   const P = { x: home.x * W - (ours ? -1 : 1) * back, z: home.y * W, yaw: ours ? -Math.PI / 2 : Math.PI / 2, pitch: 0.06, hp: 100, crouch: false, role, title, rallyT: 0, zoom: false, mag: GUN.mag, reloadT: 0, coolT: 0,
     shots: 0, hits: 0, kills: [], unit: home, t0: sim0.t, wounded: false, done: false };
   // coming back to the same battle puts you where you left it, with what you had left
-  { const R = sim0._fieldAt; if (R && R.side === ours) { P.x = R.x; P.z = R.z; P.yaw = R.yaw; P.hp = R.hp; P.mag = R.mag; P.shots = R.shots; P.hits = R.hits; P.kills = R.kills || P.kills; } }
+  { const R = sim0._fieldAt; if (R && R.side === ours && mine.some((u) => Math.hypot(u.x * W - R.x, u.y * W - R.z) < 80)) { P.x = R.x; P.z = R.z; P.yaw = R.yaw; P.hp = R.hp; P.mag = R.mag; P.shots = R.shots; P.hits = R.hits; P.kills = R.kills || P.kills; } }
   const name = (title ? title + ' ' : '') + (G.seed?.you?.name || s.name || G.player?.name || 'an officer of ours');
 
   // the body: a soldier in field grey-green with a rifle, seen over the shoulder
@@ -133,7 +136,11 @@ export function takeField(G, view, getSim, opts = {}) {
   const ku = (e) => { keys.delete(e.code); if (e.code === 'Space') fireHeld = false; };
   window.addEventListener('keydown', kd, true); window.addEventListener('keyup', ku, true);
   const cv = view.canvas;
-  const pd = (e) => { e.stopImmediatePropagation(); drag = { x: e.clientX, y: e.clientY, moved: 0 }; cv.setPointerCapture?.(e.pointerId); };
+  // mouse aim: the first click captures the mouse (Esc releases it); then moving the mouse aims and a click fires
+  const locked = () => document.pointerLockElement === cv;
+  const lm = (e) => { if (!locked()) return; P.yaw -= (e.movementX || 0) * 0.0022; P.pitch = clamp(P.pitch - (e.movementY || 0) * 0.0022, -1.0, 1.2); };
+  document.addEventListener('mousemove', lm, true);
+  const pd = (e) => { if (e.pointerType === 'mouse') { e.stopImmediatePropagation(); if (!locked()) { try { cv.requestPointerLock?.(); } catch (x) { /* */ } } else fire(); return; } e.stopImmediatePropagation(); drag = { x: e.clientX, y: e.clientY, moved: 0 }; cv.setPointerCapture?.(e.pointerId); };
   const pm = (e) => { if (!drag) return; e.stopImmediatePropagation(); const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; P.yaw -= dx * 0.005; P.pitch = clamp(P.pitch - dy * 0.004, -1.0, 1.2); };
   const pu = (e) => { if (!drag) return; e.stopImmediatePropagation(); if (drag.moved < 6) fire(); drag = null; };
   cv.addEventListener('pointerdown', pd, true); cv.addEventListener('pointermove', pm, true); cv.addEventListener('pointerup', pu, true);
@@ -314,7 +321,7 @@ export function takeField(G, view, getSim, opts = {}) {
       + (rally ? '<div>Rally (F / Y): ' + (P.rallyT > 0 ? 'in ' + Math.ceil(P.rallyT) + ' s' : 'ready') + ' \u00b7 binoculars (Z / R3)' + (P.zoom ? ' up' : '') + '</div>' : '')
       + '<div>' + GUN.name + ': ' + (P.reloadT > 0 ? 'reloading\u2026' : P.mag + ' / ' + GUN.mag) + ' \u00b7 shots ' + P.shots + ' \u00b7 hits ' + P.hits + '</div>'
       + '<div>Nearest enemy: ' + (Number.isFinite(near) ? Math.round(near) + ' m' + (near <= GUN.range ? ' (in range)' : '') : 'none standing') + (danger > 0.05 ? ' \u00b7 <span style="color:#f0a090">under fire</span>' : '') + '</div>'
-      + '<div style="opacity:.7;font-weight:500;margin-top:3px">WASD move \u00b7 Shift run \u00b7 C crouch \u00b7 drag look \u00b7 click/Space fire \u00b7 R reload \u00b7 Pad: sticks, RT fire, LB crouch, X reload, B leave</div>';
+      + '<div style="opacity:.7;font-weight:500;margin-top:3px">WASD move \u00b7 Shift run \u00b7 C crouch \u00b7 click to aim with the mouse (Esc frees it) \u00b7 click/Space fire \u00b7 R reload \u00b7 Pad: sticks, RT fire, LB crouch, X reload, B leave</div>';
     if (sim.over && !P.done) stop('over');
   }
   raf = requestAnimationFrame(frame);
@@ -324,6 +331,7 @@ export function takeField(G, view, getSim, opts = {}) {
   function stop(why) {
     if (P.done) return; P.done = true; cancelAnimationFrame(raf);
     window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true);
+    document.removeEventListener('mousemove', lm, true); if (document.pointerLockElement === cv) document.exitPointerLock?.();
     cv.removeEventListener('pointerdown', pd, true); cv.removeEventListener('pointermove', pm, true); cv.removeEventListener('pointerup', pu, true); cv.removeEventListener('wheel', wh, true);
     hud.remove(); cross.remove(); tag.remove(); mini.remove(); immers.el.style.cssText = immers.css; for (const [el, v] of immers.hidden) el.style.visibility = v; try { window.dispatchEvent(new Event('resize')); } catch (e) { /* */ } view.scene.remove(rankTab); leave.remove(); view.scene.remove(body); if (myFig) { view.scene.remove(myFig.rig.mesh); try { myFig.rig.mesh.geometry?.dispose?.(); } catch (e) { /* */ } } if (me) me.on = false; cam.fp = false;
     Object.assign(cam, prevCam);
