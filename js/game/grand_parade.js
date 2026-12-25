@@ -9,6 +9,7 @@ import { hashStr, bus } from '../util.js';
 import * as PP from './paradeplan.js';
 import { CORDONS } from '../actors/npc.js';
 import { compose, playScore } from './marching_band.js';
+import { ceremonySound } from './ceremonysound.js';
 import { ensureWorldCitizens } from './stadiumlife.js';
 
 export const BRIDGE = { x0: 192, x1: 216, deck: 0.15 };   // the canal bridge on the Capital Avenue (world/city.js: ashlar deck top 0.15)
@@ -277,6 +278,7 @@ function fixBoots(G, L) {
 
 function end(G, S) {
   try { S.music?.stop(); } catch (e) { } S.music = null;
+  try { if (S.snd) { const h = S.snd; S.snd = null; h.cheer(1.5); h.applause(1.3, 6); h.bells(3); h.stop(20000); } } catch (e) { }
   for (const n of S.extras) { try { G.cast.remove(n); } catch (e) { } }
   for (const o of S.props) { try { G.scene.remove(o); o.traverse?.((q) => { q.geometry?.dispose?.(); }); } catch (e) { } }
   shows.delete(G);
@@ -306,6 +308,15 @@ function tick(G, dt) {
       S.music.gain.gain.setTargetAtTime(Math.max(0.0001, lv), ctx.currentTime, 0.25);
     }
   } catch (e) { /* the parade goes on without music */ }
+  // the crowd along the avenue: its murmur follows the column, a cheer each time a new unit passes the stands, drums and guns
+  try {
+    const cx = PP.marchX ? PP.marchX(S.progress, 0) : (PP.ROUTE.x0 + PP.ROUTE.x1) / 2;
+    if (!S.snd) { S.snd = ceremonySound(G, { key: 'parade:' + S.id, x: cx, z: 0, band: false, reach: 150, loud: 1.2 }).start(); S.snd.murmur(0.6); S.snd.fanfare(); S.cheerT = 4; S.gunsFired = false; }
+    S.snd.at(cx, 0); S.snd.tick();
+    S.cheerT -= d;
+    if (S.cheerT <= 0) { S.cheerT = 9 + ((S.annI * 7) % 6); S.snd.cheer(0.7 + 0.15 * ((S.annI * 3) % 4)); S.snd.applause(1, 3.5); if (S.annI % 3 === 1) S.snd.drumroll(1.6); }
+    if (!S.gunsFired && S.progress > 0.5) { S.gunsFired = true; S.snd.salute(21); }
+  } catch (e) { /* the parade goes on */ }
   // the announcer
   S.annT -= d;
   if (S.annT <= 0 && S.annI < S.script.length) {
