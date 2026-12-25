@@ -197,6 +197,18 @@ function legs(rig, pants, stripe) {
   for (const [bone, s] of [['thighL', 1], ['thighR', -1]]) { const g = mount(rig, bone); if (!g) continue; g.add(mesh(new THREE.CylinderGeometry(0.112, 0.08, 0.5, 16), p, 0, -0.235, 0.002), mesh(new THREE.BoxGeometry(0.008, 0.46, 0.038), st, s * 0.1, -0.23, 0.002)); }
   const hips = mount(rig, 'hips'); if (hips) { const seat = mesh(new THREE.SphereGeometry(1, 18, 10), p, 0, -0.035, 0); seat.scale.set(0.185, 0.125, 0.145); hips.add(seat); }
 }
+// football kit by position: receivers / corners (2, 3) and the tight end / linebacker (5) in team-coloured
+// grip gloves with a contrast palm; the quarterback (0) and the kicker (4) in wristbands, the quarterback with a
+// play-card band on his left wrist and a towel at the belt; the backs (1) in gloves and an arm sleeve; the linemen
+// (6-10) in heavy black gloves. Every side's kit is its own colours.
+function football_drip(rig, i, main, second, trim) {
+  const band = (bone, col, w = 0.05, r = 0.046) => { const g = mount(rig, bone); if (g) g.add(mesh(new THREE.CylinderGeometry(r, r, w, 14), std(col, { r: 0.85, m: 0 }), 0, 0.045, 0)); };
+  const glove = (col, palm) => { mitts(rig, col, 0.056); for (const bone of ['handL', 'handR']) { const g = mount(rig, bone); if (g) { const p = mesh(new THREE.BoxGeometry(0.07, 0.055, 0.012), std(palm, { r: 0.6 }), 0, -0.05, -0.035); g.add(p); } } };
+  if (i === 0 || i === 4) { band('handL', second); band('handR', second); if (i === 0) { band('handL', 0xf2f2ee, 0.075, 0.05); const h = mount(rig, 'hips'); if (h) h.add(mesh(new THREE.BoxGeometry(0.11, 0.2, 0.012), std(0xf6f6f2, { r: 0.95, m: 0 }), 0.1, -0.13, 0.14)); } }
+  else if (i === 2 || i === 3 || i === 5) { glove(main, trim); band('handL', second, 0.035); band('handR', second, 0.035); }
+  else if (i === 1) { glove(main, trim); const g = mount(rig, 'foreArmR'); if (g) g.add(mesh(new THREE.CylinderGeometry(0.05, 0.044, 0.24, 14), std(second, { r: 0.7 }), 0, -0.12, 0)); }
+  else mitts(rig, 0x1a1c20);
+}
 function mitts(rig, col, r = 0.052) { const m = std(col, { r: 0.75 }); for (const bone of ['handL', 'handR']) { const g = mount(rig, bone); if (g) { const x = mesh(new THREE.SphereGeometry(r, 10, 8), m, 0, -0.055, 0.005); x.scale.set(0.85, 1.25, 1); g.add(x); } } }
 
 // ---------------------------------------------------------------- the players
@@ -208,7 +220,7 @@ function athlete(sport, team, k, i, name, key, side = null) {
   const rig = human(look, { detail: 0, real: true, kit: { kit, name: name.split(' ').pop(), num: numb } });
   const b = rig.bones || {}, goalie = sport === 'hockey' && i === 0, catcher = sport === 'baseball' && i === 1;
   let gear = null;
-  if (sport === 'football') { footballHelmet(rig, main, second); pads(rig, main, second); legs(rig, k ? 0xe9e7e0 : 0xd8c48a, main); shins(rig, main, 0x14151a, { pad: k ? 0xe9e7e0 : 0xd8c48a }); if (i >= 6) mitts(rig, 0x1a1c20); }
+  if (sport === 'football') { footballHelmet(rig, main, second); pads(rig, main, second); legs(rig, k ? 0xe9e7e0 : 0xd8c48a, main); shins(rig, main, 0x14151a, { pad: k ? 0xe9e7e0 : 0xd8c48a }); football_drip(rig, i, main, second, trim); }
   else if (sport === 'hockey') {
     hockeyHelmet(rig, main, second); pads(rig, main, second, 0.9); legs(rig, 0x15171d, main); shins(rig, main, 0x101216, { high: true, blade: true }); mitts(rig, 0x15171c, goalie ? 0.085 : 0.066);
     const hand = b.handR || b.foreArmR;
