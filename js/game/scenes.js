@@ -35,16 +35,18 @@ async function lines(G, who, list, choicesLast = null) {
 }
 
 // ------------------------------------------------------------------ the Desk
-export async function deskScene(G) {
+export async function deskScene(G, o = {}) {
   const { ui, player, career: C } = G, s = C.s;
+  // from another desk (the Commandant's at the Military College) the same papers open where you sit: no move to the Capitol
+  if (o.inPlace || G.room?.key?.startsWith?.('co:') || G.roomKey?.startsWith?.('co:')) o.inPlace = true;
   // already in the chair (you sat down yourself, or closed the papers and stayed): no fade, no walk back to the chair
-  const seated = player.state === 'seat' && player.seat?.kind === 'desk';
+  const seated = o.inPlace || (player.state === 'seat' && player.seat?.kind === 'desk');
   if (!seated) {
     const seat = { x: -47.0, y: Y + 0.46, z: 0, yaw: Math.PI / 2, kind: 'desk', room: 'exec', taken: null };
     await ui.fade(true, 260);
     player.place(-47.0, Y, 0, Math.PI / 2); player.sitOn(seat); player._seatFrom.set(-47.4, Y, -1.3);
   }
-  shot(G, V(-48.3, Y + 1.85, 1.15), V(-45.3, Y + 0.85, -0.25), 48, seated ? 0.6 : 0.01);
+  if (!o.inPlace) shot(G, V(-48.3, Y + 1.85, 1.15), V(-45.3, Y + 0.85, -0.25), 48, seated ? 0.6 : 0.01);
   if (!seated) { await sleep(120); await ui.fade(false, 300); }
   // at the desk: what waits for your hand, the bills to read, the computer, a rest, or the end of the day
   for (;;) {

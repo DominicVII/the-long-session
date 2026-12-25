@@ -671,6 +671,7 @@ export class Phone {
       ['Ride to the Military Academy', 'the Military College gate', { x: 615, y: 0.15, z: -51.5, yaw: Math.PI }, { x: 618.2, y: 0.2, z: -44.0, yaw: Math.PI }],
       ['Ride straight to the Commander-in-Chief\u2019s Office', 'the Commander-in-Chief\u2019s Office (Military College)', { x: G.city.collegeOfficeEntry?.x ?? 672.4, y: G.city.collegeOfficeEntry?.y ?? 0.15, z: G.city.collegeOfficeEntry?.z ?? -146.6, yaw: Math.PI }, { x: 674.8, y: 0.2, z: -138.6, yaw: Math.PI }],
       ...(G.city?.collegeStadBoard ? [['Ride to the Academy Field', 'The Collegiate Stadium (Military College field)', { x: 615, y: 0.15, z: -243.5, yaw: Math.PI }, { x: 619.5, y: 0.2, z: -239.5, yaw: Math.PI }]] : []),
+      ...(G.city?.intelHQ ? [['Ride to the Bureau of State Intelligence', 'The Bureau\u2019s headquarters, west of the Military College', { x: 450, y: 0.15, z: -133, yaw: Math.PI }, { x: 454.5, y: 0.2, z: -129, yaw: Math.PI }]] : []),
       ...(G.city?.navalStadBoard ? [['Ride to the Naval Academy Stadium', 'The Naval Academy Stadium', { x: 822, y: 0.15, z: -237.5, yaw: Math.PI }, { x: 826.5, y: 0.2, z: -233.5, yaw: Math.PI }]] : []),
       ...(G.city?.naval?.gate ? [
         ['Ride to the Naval Academy', 'the Naval Academy gate', { x: G.city.naval.gate.x, y: 0.15, z: G.city.naval.gate.z + 6, yaw: Math.PI }, { x: G.city.naval.gate.x + 3.2, y: 0.2, z: G.city.naval.gate.z + 12, yaw: Math.PI }],
