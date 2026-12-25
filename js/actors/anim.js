@@ -406,9 +406,10 @@ export class Animator {
       }
       if (bl) {
         bl.visible = this.salute > 0.35;
+        for (const c of this.rig.cutlass.children) if (c.userData.hilt) c.visible = !bl.visible;   // the hilt leaves the scabbard with the blade
         if (bl.visible && b.handR) {
           mesh.updateMatrixWorld();
-          b.handR.getWorldPosition(_bp); b.hips.getWorldQuaternion(_bq); mesh.getWorldQuaternion(_bq2);
+          _bp.set(0, -0.06, 0.03); b.handR.localToWorld(_bp);   // the hilt in the palm, where the hand closes on it (as rifles and drill cutlasses are held) b.hips.getWorldQuaternion(_bq); mesh.getWorldQuaternion(_bq2);
           _be.set(-0.08, 0, 0); _bq3.setFromEuler(_be); _bq2.multiply(_bq3);   // upright, tipped a touch forward, in the body's facing
           b.hips.worldToLocal(bl.position.copy(_bp)); bl.quaternion.copy(_bq.invert().multiply(_bq2));
         }

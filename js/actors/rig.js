@@ -1959,11 +1959,13 @@ function buildCutlass(sc) {
     add(new THREE.TorusGeometry(0.0075, 0.0018, 6, 12), brass, 0.0105, p.y, p.z, 0, Math.PI / 2); }
   { const p = at(0.985); const c = add(new THREE.CylinderGeometry(0.0115, 0.004, 0.05, 10), brass, p.x, p.y, p.z); c.scale.set(0.66, 1, 1.05); c.rotation.x = -0.2; }
   // the hilt above the mouth: grip, pommel, and the curved brass knuckle bow with two basket bars
+  const h0 = g.children.length;
   add(new THREE.CylinderGeometry(0.0095, 0.0105, 0.085, 10), gripM, 0, 0.058, 0.004, -0.08);
   add(new THREE.SphereGeometry(0.013, 10, 8), brass, 0, 0.104, 0.008);
   { const bow = new THREE.TorusGeometry(0.05, 0.0032, 6, 18, Math.PI * 0.92); const m = add(bow, brass, 0, 0.052, 0.03, 0, Math.PI / 2); m.rotation.y = 0; m.rotation.x = -0.25; }
   add(new THREE.BoxGeometry(0.004, 0.004, 0.05), brass, 0, 0.012, 0.028);
   for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.003, 0.07, 0.003), brass, sx * 0.014, 0.05, 0.052, -0.2);
+  for (let i = h0; i < g.children.length; i++) g.children[i].userData.hilt = 1;   // drawn with the blade (anim.js hides it while the sword is out)
   // two short leather slings up to the belt
   for (const [dy, dz] of [[0.2, -0.035], [0.46, -0.05]]) { const p = at(dy); add(new THREE.BoxGeometry(0.004, 0.07, 0.012), leather, 0.004, p.y + 0.035, p.z - 0.004, 0.1); }
   g.scale.setScalar(sc);
