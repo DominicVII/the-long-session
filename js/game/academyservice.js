@@ -351,10 +351,30 @@ export function useSpot(G, sp) {
   // one press opens the sheet once: a held button or a second tap while it is opening or just after it closed does nothing
   const now = performance.now(); if (G.ui?.busy || now - (G._acadSpotT || 0) < 1500) return; G._acadSpotT = now;
   if (sp.sheet === 'orders') return ordersSheet(G);
+  if (sp.sheet === 'meal') return messMeal(G);
   const acad = sp.acad || (String(sp.kind).startsWith('naval') ? 'naval' : 'college');
   if (sp.kind === 'acadboot' || sp.kind === 'navalgrad') return ceremonySheet(G, acad, 'boot');
   if (sp.kind === 'acadpin' || sp.kind === 'navalpin') return ceremonySheet(G, acad, 'pin');
   return rollSheet(G, acad);
+}
+
+// the Cadets' Mess: the meal of the hour from the servery, once a sitting, on the day's bill of fare
+const MESS_FARE = {
+  breakfast: [['porridge with brown sugar', 'fried eggs and bacon', 'toast and marmalade', 'black coffee'], ['oatmeal and cream', 'sausages and beans', 'rye bread and butter', 'tea'], ['kippers', 'scrambled eggs', 'hot rolls', 'coffee with milk']],
+  lunch: [['pea soup', 'roast pork with apple', 'boiled potatoes', 'cabbage'], ['beef broth', 'stewed mutton', 'carrots and turnips', 'bread'], ['fish chowder', 'meat pie', 'green beans', 'rice pudding']],
+  dinner: [['roast beef', 'Yorkshire pudding', 'roast potatoes and gravy', 'apple tart'], ['chicken and dumplings', 'peas', 'bread and butter', 'stewed plums'], ['ham with mustard', 'mashed potatoes', 'red cabbage', 'custard']],
+};
+function mealNow(G) { const h = ((G.clock?.minute ?? 0) % 1440) / 60; return h >= 6.25 && h < 8 ? 'breakfast' : h >= 11.9 && h < 13.6 ? 'lunch' : h >= 17.9 && h < 19.6 ? 'dinner' : null; }
+function messMeal(G) {
+  const s = G.career?.s; if (!s) return;
+  const m = mealNow(G);
+  if (!m) { G.ui?.toast?.('The servery is closed. The mess serves breakfast at 6:15, lunch at noon and dinner at six.', '', 3200); return; }
+  const day = s.day | 0, key = day + ':' + m;
+  if (s._messAte === key) { G.ui?.toast?.('You have had your ' + m + '. The steward will not serve a second plate.', '', 2800); return; }
+  s._messAte = key;
+  const menu = MESS_FARE[m][hashStr("fare" + day + m) % MESS_FARE[m].length];
+  G._energy?.meal?.();
+  G.ui?.toast?.('The mess ' + m + ': ' + menu.join(', ') + '. You eat among the cadets and feel it.', 'gold', 4200);
 }
 
 // ------------------------------------------------------------------ people: real named students on their schedules

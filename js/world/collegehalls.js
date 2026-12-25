@@ -444,6 +444,7 @@ function buildMess(B, out, { lamp }) {
   // ---------------- the screens passage: the servery and the kitchen door at its north end, the buttery to the south
   const PX0 = SCR + 0.2;
   B.box(PX0 + 0.12, FY, zi1 - 1.6, xi1 - 0.12, FY + 0.95, zi1 - 1.15, 'woodDark');
+  B.spot({ kind: 'acadroll', acad: 'college', sheet: 'meal', key: 'college:meal', x: (PX0 + xi1) / 2, y: FY + 1.0, z: zi1 - 1.9, r: 1.7, room: 'college:mess', label: 'Take the meal at the servery' });
   B.box(PX0 + 0.06, FY + 0.95, zi1 - 1.66, xi1 - 0.06, FY + 1.0, zi1 - 1.09, 'walnut', nc);
   B.box(PX0 + 0.1, FY + 1.0, zi1 - 1.66, xi1 - 0.1, FY + 1.03, zi1 - 1.6, 'brass', ncn);
   for (const [dx, r, h, mk] of [[0.55, 0.2, 0.22, 'silver'], [1.45, 0.2, 0.22, 'silver'], [2.15, 0.13, 0.2, 'white']]) {
