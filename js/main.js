@@ -367,7 +367,7 @@ async function boot() {
     setTimeout(() => warm(true), 1500); setTimeout(() => warm(true), 8000);
   };
   btn.addEventListener('click', go);
-  canvas.addEventListener('click', () => { if (G.running && !coarse && !ui.busy && !G.proceedings?.watching && !tvOpen()) input.requestLock(); });
+  canvas.addEventListener('click', () => { if (G.running && !coarse && !ui.busy && !G._noting && !G.proceedings?.watching && !tvOpen()) input.requestLock(); });
   if (new URLSearchParams(location.search).has('autostart')) go();
 
   function intro(resumed) {
@@ -486,8 +486,8 @@ async function boot() {
     t += dt;
     R.track(ms, now);
     R.r.info.reset();
-    const tv = tvOpen(), busy = ui.busy, live = G.running && !busy && !tv;
-    if (tv && input.locked) input.releaseLock();
+    const tv = tvOpen(), noting = !!G._noting, busy = ui.busy || noting, live = G.running && !busy && !tv;   // the notepad out: you stand still and the mouse is free for its pages
+    if ((tv || noting) && input.locked) input.releaseLock();
     // the pause menu stops the clock, and so does talking with the Engine or the Academy: nothing is lost by talking
     if ((G._tsT = (G._tsT || 0) - 1) <= 0) { G._tsT = 6; G._ts = !!document.querySelector('[data-timestop]') || /^(fellow|keeper):/.test(String(G.talking?.id ?? '')); }
     const freeze = ui.layers.has('menu') || G._ts;

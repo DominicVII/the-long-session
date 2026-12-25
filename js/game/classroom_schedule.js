@@ -377,18 +377,28 @@ export function initSideClasses(G) {
 
 // ------------------------------------------------------------------ sitting in
 function lessonFor(c, day, G = null, instr = null) {
-  const t = c.topic, pt = c.point;
-  return {
-    t, board: [t.toUpperCase(), pt, 'Note the reasons, not only the words', 'Apply it to a case of your own', 'Questions'],
-    steps: [
-      ['T', G && instr ? emergentLine(G, instr, c, 'Today, ' + t.toLowerCase() + '. ' + pt + '.') : 'Today, ' + t.toLowerCase() + '. ' + pt + '.', 1],
-      ['T', 'Write down the reasons, not only the words. A thing known by heart and not understood is lost by the next week.', 2],
-      ['Q', 'Now: what is the first thing to settle in ' + t.toLowerCase() + '?', [pt.split(/[;,]/)[0].trim(), 'Whatever is quickest', 'Nothing; wait for orders'], pt + '.', 2],
-      ['T', 'Apply it to a case of your own, and say where it would fail.', 3],
-      ['Y', 'In ' + t.toLowerCase() + ', what matters most?', [pt.split(/[;,]/)[0].trim(), 'Speed alone', 'Luck'], pt + '.', 3],
-      ['T', 'Questions, then, before the hour ends.', 4],
-    ],
-  };
+  // a whole period, not a single question: the subject is taken apart point by point (each part of the period's
+  // heading), each part taught, turned over with the room, put to a pupil and now and then to you, then drawn together.
+  const t = c.topic, pt = c.point, low = t.toLowerCase();
+  const parts = pt.split(/,|;| and /).map((x) => x.trim()).filter((x) => x.length > 2);
+  if (!parts.length) parts.push(pt);
+  // the other subjects of this room give the wrong answers, so a wrong answer is still a real thing from the course
+  const others = (c.room?.subjects || []).filter(([tt]) => tt !== t).flatMap(([, pp]) => pp.split(/,|;| and /).map((x) => x.trim()).filter((x) => x.length > 2));
+  const pick = (k, n) => { const out = []; for (let i = 0; i < others.length && out.length < n; i++) { const o = others[(hashStr(t + k) + i * 7) % others.length]; if (!out.includes(o) && !parts.includes(o)) out.push(o); } while (out.length < n) out.push(['Whatever is quickest', 'Nothing until ordered', 'Luck'][out.length]); return out; };
+  const say = (fb) => (G && instr ? emergentLine(G, instr, c, fb) : fb);
+  const steps = [['T', say('Today, ' + low + '. ' + pt + '. We take it in ' + parts.length + ' part' + (parts.length > 1 ? 's' : '') + '.'), 0]];
+  parts.forEach((part, k) => {
+    const b = 1 + k;
+    steps.push(['T', say('First of all, ' + part.toLowerCase() + ': what it is, and why ' + low + ' turns on it.'), b]);
+    steps.push(['T', say('Take a case. Where does ' + part.toLowerCase() + ' decide the matter, and where does it not? Think it through before you write.'), b]);
+    steps.push(['Q', 'Which of these belongs to ' + low + ' as we have it today?', [part, ...pick(k, 2)], part + ' is part of ' + low + '; the others belong to other weeks.', b]);
+    steps.push(['T', say('Good. Now set ' + part.toLowerCase() + ' beside what came before' + (k ? ': ' + parts[k - 1].toLowerCase() + '.' : '.') + ' How do the two bear on each other?'), b]);
+    if (k % 2 === 1 || parts.length === 1) steps.push(['Y', 'You, at the back: in ' + low + ', where does ' + part.toLowerCase() + ' come in?', [part, ...pick(k + 9, 2)], part + ', as on the board.', b]);
+  });
+  steps.push(['T', say('Draw it together: ' + parts.map((x) => x.toLowerCase()).join(', then ') + '. Hold each against a case of your own.'), parts.length + 1]);
+  steps.push(['Q', 'To close: what was today\'s subject?', [t, ...pick(99, 2)], t + ': ' + pt + '.', parts.length + 1]);
+  steps.push(['T', 'Questions, then, before the hour ends. Next time we go on from here.', parts.length + 2]);
+  return { t, board: [t.toUpperCase(), ...parts, 'Draw it together', 'Questions'], steps };
 }
 function shotFor(G, room, instr, seat) {
   return (kind, who) => {
