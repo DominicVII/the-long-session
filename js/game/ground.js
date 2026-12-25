@@ -23,6 +23,7 @@ const NEAR = 170, FAR = 240, HEAR = 75;   // played within NEAR of the court, pu
 const toX = (S, gx) => S.cx - 9 + gx * 0.18, toZ = (S, gy) => S.cz - 5 + gy / 6;
 
 let K = null;   // what is built, once
+const PONGI = [0, 1].map((side) => ({ side, bx: 50, by: 30, py: 30, vx: 0, wait: 0, hits: 0, server: -1, t: null }));   // JAP-108
 let RL = null;  // the rallies, which have the pitch when one is on
 let R = null;   // tonight's match at the Ground, while you are near it
 
@@ -319,7 +320,13 @@ function pose(G, S) {
       if (P.n.rig) P.n.rig.mesh.visible = false;
       P.fig.group.position.set(x, 0.24, z); P.fig.group.rotation.y = P.g.yaw;
       const now = performance.now() / 1000, scored = R.scorer === k && now < (R.scoredAt || 0) + 2.2;
-      P.fig.update(now + k, R.over ? (R.winner === k ? 'cheer' : 'ready') : scored ? 'cheer' : R.started && !R.over ? 'play' : 'ready', b.visible ? b.position : null);
+      // JAP-108: hand the athlete the live ball (position, direction, serve wait) so swings, lunges and the serve toss follow the rally
+      const PI = PONGI[k], fbx = f ? f.bx : 50;
+      PI.vx = PI.t !== null && f && f.t > PI.t ? (fbx - PI.bx) / Math.max(1e-3, f.t - PI.t) : (f && f.t === PI.t ? PI.vx : 0);
+      PI.t = f ? f.t : null;
+      PI.bx = fbx; PI.by = f ? f.by : 30; PI.py = k ? (f ? f.p1 : 30) : (f ? f.p0 : 30); PI.wait = f ? f.wait : 0; PI.hits = f ? f.hits : 0;
+      PI.server = f && f.wait > 0 ? (fbx < 50 ? 0 : 1) : PI.server;
+      P.fig.update(now + k, R.over ? (R.winner === k ? 'cheer' : 'ready') : scored ? 'cheer' : R.started && !R.over ? 'play' : 'ready', PI);
     }
   }
 }
