@@ -538,10 +538,11 @@ export async function lessonScene(G, seat = null) {
   const I = instOf(G), t = visit.teacher, still = () => visit && !lessonOn() && (!seat || (G.player.state === 'seat' && G.player.seat === seat));
   let course = null, les = null, live = false;
   try {
-    const term = await TM.decide(G, I, { fg: true }); course = term.courses.find((x) => x.h === hrs.hour) || null;
+    const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);   // the class never waits on the pen
+    const term = await within(TM.decide(G, I, { fg: false }), 6000); course = term?.courses?.find((x) => x.h === hrs.hour) || null;
     if (course?.src === 'model') {
       const tm = setTimeout(() => { if (still()) G.ui.toast(`${t?.call || 'The teacher'} looks through the lesson book; the class gets out its slates.`, 6000); }, 700);
-      const r = await TM.session(G, I, course, { fg: true, who: t?.call }); clearTimeout(tm); les = r.les; live = r.live;
+      const r = await within(TM.session(G, I, course, { fg: false, who: t?.call }), 9000); clearTimeout(tm); if (r) { les = r.les; live = r.live; }
     }
   } catch (e) { console.warn('lesson', e); }
   if (!still()) return;
