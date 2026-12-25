@@ -127,6 +127,7 @@ function chair(B, x, y, z, yaw) {
   const bx = x - s * 0.22, bz = z - c * 0.22;   // backrest behind the sitter (sitter faces +z at yaw 0)
   if (Math.abs(c) > 0.5) B.box(bx - 0.22, y + 0.48, bz - 0.02, bx + 0.22, y + 0.95, bz + 0.02, 'woodDark', nc); else B.box(bx - 0.02, y + 0.48, bz - 0.22, bx + 0.02, y + 0.95, bz + 0.22, 'woodDark', nc);
   for (const [dx, dz] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) B.box(x + dx - 0.02, y, z + dz - 0.02, x + dx + 0.02, y + 0.44, z + dz + 0.02, 'woodDark', ncn);
+  (B.autoSeats ||= []).push({ x, y: y + 0.46, z, yaw, room: null, kind: 'chair', id: null, taken: null, auto: true });   // every chair can be sat in
 }
 // threshold steps: from the grass (y = 0) up onto the raised interior slab
 function threshold(B, x, z, axis, out) {
