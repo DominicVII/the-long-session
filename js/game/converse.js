@@ -90,7 +90,7 @@ export function chatView(G, body, o) {
         await (LT.waitFree ? LT.waitFree('fast') : wait());
         if (gen !== ownGen || dead) return false;
         const msgs = ownMessages(G, o.key, o.system(), cue);
-        text = await LT.chat(msgs, { max: 700, ms: 0, temp: 0.9, lane: 'fast', speak: o.voice === false ? null : (o.who || { id: o.key, name: o.name, lane: 'fast' }), onText: (t) => { if (gen === ownGen) { body0.textContent = t; log.scrollTop = log.scrollHeight; } } });
+        text = await LT.chat(msgs, { max: 320, ms: 0, temp: 0.9, lane: 'fast', speak: o.voice === false ? null : (o.who || { id: o.key, name: o.name, lane: 'fast' }), onText: (t) => { if (gen === ownGen) { body0.textContent = t; log.scrollTop = log.scrollHeight; } } });
         const prev = T.filter((m) => m.r === 'a').slice(-6);
         if (text && gen === ownGen && prev.some((m) => overlap(m.t, text) > 0.72)) {
           const again = await LT.chat([...msgs, { role: 'assistant', content: text }, { role: 'user', content: 'You have said that before, nearly word for word. Do not repeat it. Take it further: a different angle, a deeper level, a number or a consequence you have not given yet.' }], { max: 700, ms: 0, temp: 0.95, lane: 'fast' });

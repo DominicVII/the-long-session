@@ -1021,6 +1021,8 @@ export function buildCommandBuilding(B, out, K) {
   }
   B.spot({ kind: 'co:desk', x: ox, y: DY + 1.1, z: CZ, r: 2.3, label: "Sit at the Commander-in-Chief's Desk" });
   B.spot({ kind: 'co:war', x: WX, y: FY + 1.1, z: WZ + 2.4, r: 2.2, label: 'The tactical war-map table: war-room orders' });
+  // the day can end here: the Commander-in-Chief keeps a night room off the office, as a cadet keeps the barracks
+  B.spot({ kind: 'bed', x: cx, y: FY + 1.1, z: S.z1 - 2.6, r: 1.8, room: 'college', label: 'Turn in for the night at the College' });
   B.spot({ kind: 'co:officeDoor', x: cx, y: FY + 1.1, z: S.z1 + 1.8, r: 2.4, room: 'college', label: "The Command Building: the Commander-in-Chief's Office and the School Halls" });
   out.collegeOfficeEntry = { ...CMD.entry };
   out.collegeCommandBuilding = { office: { x: ox, z: -186 }, front: { ...CMD.front }, halls: CMD_HALLS.map((h) => h.key), dutySeat, fy: FY };

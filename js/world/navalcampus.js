@@ -157,7 +157,7 @@ export function dressCollege(B, out, { tree, lamp }) {
   for (const x of [571, 659]) B.instance('bench', FURN.bench, 'woodDark', x, 0, -84.5, 0);
 
   // brass plaques on the Hall's corner pavilions
-  for (const [a, b] of [[K.hall.x0, K.hall.x0 + 10], [K.hall.x1 - 10, K.hall.x1]]) plaque(B, [(a < gx ? 'FOUNDED' : 'CADET CORPS')], (a + b) / 2 + 3.4, 3.0, K.hall.z1 + 1.6, 0, 1.0, 0.55);
+  for (const [a, b] of [[K.hall.x0, K.hall.x0 + 10], [K.hall.x1 - 10, K.hall.x1]]) plaque(B, (a < gx ? ['FOUNDED', 'MDCCCXII'] : ['CADET CORPS', 'DUTY \u00b7 HONOR']), (a + b) / 2 + 3.4, 3.0, K.hall.z1 + 1.6, 0, 1.2, 0.7);   // the College dates from the Republic's first year, 1812
 
   // the marksmanship range, west of the assault course behind the Hall: firing points, targets at 25 and 50 paces, a butts bank
   { const x0 = K.x0 + 3, x1 = K.x0 + 25, zF = -176;
