@@ -531,7 +531,9 @@ function subtitle(text, who) { try { bus.emit('bark', { name: who || '', text })
 function speak(text) {
   try { if (typeof window !== 'undefined' && window.speechSynthesis && typeof SpeechSynthesisUtterance === 'function') { const u = new SpeechSynthesisUtterance(text.replace(/[\u2014]/g, ',')); u.rate = 0.98; u.pitch = 1.0; window.speechSynthesis.speak(u); } } catch (e) { }
 }
-function shot(G, pos, look, fov = 50) { try { G.camRig._resume = G.camRig._resume || 'third'; G.camRig.setShot({ pos: new THREE.Vector3(pos.x, pos.y, pos.z), look: new THREE.Vector3(look.x, look.y, look.z) , fov }, 1.0); } catch (e) { } }
+// JAP-112: the live graduation layer (drill hold, interaction, first-person POV), loaded with the academy life
+let GL = null;
+function shot(G, pos, look, fov = 50) { try { if (GL?.playerPov?.()) return; G.camRig._resume = G.camRig._resume || 'third'; G.camRig.setShot({ pos: new THREE.Vector3(pos.x, pos.y, pos.z), look: new THREE.Vector3(look.x, look.y, look.z) , fov }, 1.0); } catch (e) { } }
 function unshot(G) { try { if (G.camRig?.mode === 'shot') G.camRig.clearShot(0.8); } catch (e) { } }
 const wait = (ms) => new Promise((res) => { const t0 = performance.now(); const f = () => { if (CER.skip || performance.now() - t0 >= ms) res(); else setTimeout(f, 80); }; f(); });
 
@@ -557,7 +559,18 @@ async function dressFor(acad) {
 }
 
 function walkTo(n, x, z, yaw, key) { try { n.setGoal({ type: 'spot', key, x, y: n.pos.y, z, yaw }); } catch (e) { n.pos.set(x, n.pos.y, z); } }
-async function arrive(n, x, z, maxMs) { const t0 = performance.now(); while (!CER.skip && performance.now() - t0 < maxMs && Math.hypot(n.pos.x - x, n.pos.z - z) > 0.6) await new Promise((r) => setTimeout(r, 100)); }
+// JAP-112: stuck guard. If the graduate makes no progress for 2.2 s (or 9 s in all), they are set down at the podium,
+// so a graduate can never stall mid-walk.
+async function arrive(n, x, z, maxMs) {
+  const t0 = performance.now(), st = {};
+  while (!CER.skip && performance.now() - t0 < maxMs && Math.hypot(n.pos.x - x, n.pos.z - z) > 0.6) {
+    try { GL?.guardWalk?.(n, x, z, st); } catch (e) { /* */ }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  if (!CER.skip && Math.hypot(n.pos.x - x, n.pos.z - z) > 0.6) { n.pos.x = x; n.pos.z = z; try { n.vel?.set?.(0, 0, 0); } catch (e) { /* */ } }
+}
+// a beat that ends early when the player performs the matching action (Confer / Receive / Lead Cap Toss)
+async function waitAct(ms) { const t0 = performance.now(); while (!CER.skip && performance.now() - t0 < ms) { if (GL?.takeAdvance?.()) return; await new Promise((r) => setTimeout(r, 80)); } }
 
 export async function graduationCeremony(G, acad, opt = {}) {
   if (CER.on) return { ok: false, text: 'A graduation is already under way.' };
@@ -565,6 +578,8 @@ export async function graduationCeremony(G, acad, opt = {}) {
   const ids = graduatingClass(G, acad);
   if (!ids.length) return { ok: false, text: 'No class is ready to graduate at ' + ACAD[acad].short + '.' };
   CER.on = true; CER.skip = false; CER.nodes = [];
+  // JAP-112: hold the drill squads off the grounds, open the graduation actions, allow first person
+  try { GL = GL || await import('./graduation_live.js'); } catch (e) { GL = null; }
   const day = G.career.s.day, st = stageOf(acad), lead = leaderOf(G), A = ACAD[acad];
   const picks = {};
   const back = { x: G.player.body.pos.x, y: G.player.body.pos.y, z: G.player.body.pos.z, yaw: G.player.yaw };
@@ -572,6 +587,10 @@ export async function graduationCeremony(G, acad, opt = {}) {
   try {
     try { G.ui?.closeAll?.(); G.phone?.close?.(); } catch (e) { }
     G.teleport(st.cx + 9, st.y + 0.1, st.sz + 22 * st.front, Math.PI);
+    try {
+      const seat = { x: st.cx + 9, y: st.y + 0.46, foot: st.y, z: st.sz + 22 * st.front, yaw: Math.PI, kind: 'bench', id: 'grad:seat:' + acad };
+      GL?.beginGraduation?.(G, acad, { presiding: !!lead.player, lead, seat, dais: { x: st.cx, y: st.y, z: st.sz - 1.2, yaw: 0 } });
+    } catch (e) { console.warn('graduation live begin', e); }
     const look = await dressFor(acad);
     // the presiding leader at the podium
     const lx = st.cx, lz = st.sz;
@@ -587,6 +606,7 @@ export async function graduationCeremony(G, acad, opt = {}) {
       if (id !== 'you') { try { n = G.cast.spawn({ id: 'acadlife:grad:' + id, name, title: A.who + ', First Class, graduating', role: 'public', seed: s?.seed ?? 5000 + i, look: look(s?.seed ?? 5000 + i, !!s?.fem, false) || undefined, x: st.cx - 14, y: st.y, z: lz + 3 + i * 1.2, tie: 0x1a1a1a }); n.placeAt({ type: 'spot', key: 'acadlife:w' + i, x: st.cx - 14, y: st.y, z: lz + 3 + i * 1.2, yaw: Math.PI / 2 }); CER.nodes.push(n); } catch (e) { } }
       return { id, r, name, n };
     });
+    try { GL?.noteGraduates?.(grads, CER.leader); } catch (e) { /* */ }
     // shot 1: the stage, wide
     shot(G, { x: st.cx, y: 7.5, z: lz + 26 }, { x: st.cx, y: 1.2, z: lz }, 58);
     overlay('Graduation Day \u00b7 ' + A.name, dateOf(day).text + ' \u00b7 presiding: ' + lead.title + ' ' + (lead.player ? G.seed?.you?.name || '' : lead.name));
@@ -596,11 +616,13 @@ export async function graduationCeremony(G, acad, opt = {}) {
       const g = grads[i];
       // shot 2: the walk-up
       shot(G, { x: st.cx + 5.5, y: 2.2, z: lz + 6.5 }, { x: st.cx - 1, y: 1.3, z: lz + 1 }, 46);
-      if (g.n) { walkTo(g.n, lx + 1.1, lz + 0.9, Math.PI, 'acadlife:pod' + i); await arrive(g.n, lx + 1.1, lz + 0.9, 7000); }
+      try { GL?.setPhase?.('walk', { grad: g }); } catch (e) { /* */ }
+      if (g.n) { GL?.markWalk?.(g.n, true); walkTo(g.n, lx + 1.1, lz + 0.9, Math.PI, 'acadlife:pod' + i); await arrive(g.n, lx + 1.1, lz + 0.9, 7000); GL?.markWalk?.(g.n, false); }
       else if (g.id === 'you') G.teleport(lx + 1.1, st.y + 0.1, lz + 0.9, Math.PI);
       overlay(A.who + ' ' + g.name, 'receives the diploma and the commission papers');
       try { bus.emit('sfx', 'stamp'); } catch (e) { }
-      await wait(1600);
+      try { GL?.setPhase?.('podium', { grad: g }); } catch (e) { /* */ }
+      await waitAct(g.id === 'you' ? 1600 : 4200);   // JAP-112: Confer / Receive Diploma & Commission moves it on
       // the player's own choice of branch and specialty, at the podium
       if (g.id === 'you') {
         const pick = await playerPickPosting(G, acad);
@@ -627,7 +649,8 @@ export async function graduationCeremony(G, acad, opt = {}) {
     shot(G, { x: st.cx, y: 9, z: lz + 30 }, { x: st.cx, y: 1.5, z: lz }, 62);
     try { bus.emit('sfx', 'cheer'); } catch (e) { }
     overlay('Hats in the air!', 'The class of ' + A.name + ' is commissioned');
-    await wait(3800);
+    try { GL?.setPhase?.('toss'); } catch (e) { /* */ }
+    await waitAct(6000);   // JAP-112: Lead Cap Toss
     L.held[acad] = academicYearIndex(G, day);
     const done = ids.filter((id) => (id === 'you' ? L.you : L.rec[id])[R.ST] === 1).map((id) => nameOfRec(G, id, id === 'you' ? L.you : L.rec[id]));
     L.grads.push([acad === 'naval_academy' ? 1 : 0, day, done.length, done.slice(0, 3)]); if (L.grads.length > 24) L.grads.shift();
@@ -640,6 +663,7 @@ export async function graduationCeremony(G, acad, opt = {}) {
     CER.nodes = []; CER.leader = null; CER.on = false;
     try { skipBtn?.remove(); } catch (e) { }
     clearOverlay(); unshot(G);
+    try { GL?.endGraduation?.(G); } catch (e) { /* */ }   // JAP-112: release the drill squads, offer congratulations
     try { window.speechSynthesis?.cancel(); } catch (e) { }
     applyHomes(G);
     if (!lead.player) { try { G.teleport(back.x, back.y, back.z, back.yaw); } catch (e) { } }
@@ -668,6 +692,10 @@ export function registrarSheet(G, acad = 'military_college', tab = 'roster') {
     for (const a of ACADS) nav.append(btn(ACAD[a].name, () => { done(null); registrarSheet(G, a, tab); }));
     for (const [k, t] of [['roster', 'Roster & grades'], ['calendar', 'Curriculum calendar'], ['today', 'Today\u2019s periods'], ['branches', 'Branches & MOS'], ['you', 'Your registration'], ['grads', 'Graduates']]) nav.append(btn(t, () => { done(null); registrarSheet(G, acad, k); }));
     doc.append(nav);
+    // JAP-112: Full-Schedule Stay Mode from the registrar sheet, for whichever academy tab is open
+    { const stayA = acad === 'naval_academy' ? 'naval' : 'military', sv = G.career.s.academyStayMode, onHere = stayA === 'naval' ? sv === 'naval' : (sv === 1 || sv === true || sv === 'military');
+      const sb = btn((onHere ? '\u2611 ' : '\u2610 ') + (stayA === 'naval' ? 'Follow Naval Academy Schedule' : 'Follow Academy Schedule') + ' \u00b7 Academy Residence Mode', () => { done(null); import('./academy_stay.js').then((m) => m.openStaySheet(G, stayA)).catch((e) => console.warn('academy stay', e)); });
+      doc.append(sb); }
     const gd = nextGraduationDay(G);
     doc.append(el('p', { class: 'note' }, 'Academic year ' + (academicYearIndex(G) + 1) + ', day ' + dayOfYear(G) + ' of ' + YEAR_LEN + ' \u00b7 Term ' + termOf(dayOfYear(G)) + ', week ' + weekOf(dayOfYear(G)) + ' \u00b7 Graduation Day: ' + dateOf(gd).text + (gd === day ? ' (today)' : '')));
     if (tab === 'roster') {
@@ -769,7 +797,9 @@ export function registrarView(G, b, rerender, view = null) {
   const bar = (items) => { const d = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px', margin: '6px 0' } }); for (const [t, f, on] of items) d.append(el('button', { class: 'btn small', style: on ? { outline: '1px solid var(--gold)' } : {}, onclick: f }, t)); b.append(d); };
   b.append(el('h3', null, 'Academy Registrar \u00b7 ' + A.name));
   // JAP-111: Military Academy Full-Schedule Stay Mode, open to cadets, those intending to enrol, officers and the head of state
-  if (acad === 'military_college') b.append(el('button', { class: 'btn small', style: { margin: '4px 0' }, onclick: () => import('./academy_stay.js').then((m) => m.openStaySheet(G)).catch((e) => console.warn('academy stay', e)) }, (G.career.s.academyStayMode ? '\u2611 ' : '\u2610 ') + 'Follow Academy Schedule \u00b7 Academy Residence Mode'));
+  // JAP-112: Full-Schedule Stay Mode on both tabs (Military College and Naval Academy)
+  { const stayA = acad === 'naval_academy' ? 'naval' : 'military', sv = G.career.s.academyStayMode, onHere = stayA === 'naval' ? sv === 'naval' : (sv === 1 || sv === true || sv === 'military');
+    b.append(el('button', { class: 'btn small', style: { margin: '4px 0' }, onclick: () => import('./academy_stay.js').then((m) => m.openStaySheet(G, stayA)).catch((e) => console.warn('academy stay', e)) }, (onHere ? '\u2611 ' : '\u2610 ') + (stayA === 'naval' ? 'Follow Naval Academy Schedule' : 'Follow Academy Schedule') + ' \u00b7 Academy Residence Mode')); }
   bar(ACADS.map((a) => [ACAD[a].name, () => go({ acad: a }), a === acad]));
   bar([['Roster & grades', 'roster'], ['Curriculum', 'calendar'], ['Today', 'today'], ['Branches & MOS', 'branches'], ['You', 'you'], ['Graduates', 'grads']].map(([t, k]) => [t, () => go({ tab: k }), view.tab === k]));
   const doy = dayOfYear(G), gd = nextGraduationDay(G);

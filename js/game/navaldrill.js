@@ -1,4 +1,5 @@
 // JAP-60: outdoor daytime drills outside the Naval Academy.
+// JAP-112: started from academy_stay.js (initAcademyStay); it was never started before, so no drill showed.
 // Through the daytime working hours, real named citizens of the world (G.seed.npcs) drill as midshipmen outside the
 // Naval Academy, in navy midshipman dress with realistic faces:
 //  - the parade square (out.naval.sq): a division of eighteen in a column of threes, with its drill officer, marching
@@ -19,10 +20,15 @@ const D = { on: false, people: [], squad: null, pt: [], yards: [], seats: false,
 const SQ = NAVAL.sq;
 const GY = 0.03;
 
+// JAP-112: the courtyard drill follows the Naval Academy day: from quarters at 06:30 through colours and the evening
+// parade (until 19:30), so the 06:30 courtyard drill and the 18:00 parade are both drilled in the courtyard.
 export function drillHours(G) {
   const m = ((G.clock?.minute ?? 0) % 1440 + 1440) % 1440, h = m / 60;
-  return h >= 8 && h < 16.5;
+  return h >= 6.5 && h < 19.5;
 }
+// JAP-112: while a graduation ceremony is under way on these grounds the drill is suspended (held off the square)
+export const graduationHold = (G) => !!(G && G.graduationHold && G.graduationHold.on);
+export const COURTYARD = { x0: SQ.x0, x1: SQ.x1, z0: SQ.z0, z1: SQ.z1, cx: (SQ.x0 + SQ.x1) / 2, cz: (SQ.z0 + SQ.z1) / 2 };
 const minuteOf = (G) => ((G.clock?.minute ?? 0) % 1440 + 1440) % 1440;
 
 // ------------------------------------------------------------------ people: real named citizens, dressed as midshipmen
@@ -220,9 +226,11 @@ function tick(G, dt) {
   standSeats(G);
   const p = G.player?.body?.pos; if (!p) return;
   const near = Math.hypot(p.x - NAVAL.gx, p.z + 120) < 380;
-  const want = drillHours(G) && near;
+  const held = graduationHold(G);
+  const want = drillHours(G) && near && !held;
   if (want && !D.on) { try { build(G); } catch (e) { console.warn('naval drill build', e); } }
   else if (!want && D.on) clear(G);
+  D.held = held;
   if (!D.on) return;
   // keep the drillers on their drill if anything sent them elsewhere
   for (const n of D.people) { if (n.state !== 'drill' && n.state !== 'gone') { n.state = 'drill'; n.path = null; } if (n.state === 'gone') { n.shown = true; n.state = 'drill'; } }
