@@ -4,7 +4,7 @@
 // This module adds what those leave out, without doubling anything:
 //   - the golden highlight ring on the focused item (padnav's ring turns gold),
 //   - D-pad / left stick navigation with the golden ring inside the Phone Stadium app, A presses, B goes back,
-//   - View (button 8) toggles the phone, as Y does,
+//   - (View, button 8, stays the first-person toggle of js/input.js; Y opens the phone),
 //   - it reports the sticks (deadzone 0.18) on G.gamepad for anything that wants them.
 // With no gamepad connected it does nothing but one cheap check per frame.
 
@@ -41,8 +41,7 @@ export function initGamepad(G) {
     const hit = (i) => now[i] && !prev[i];
     const phone = G.phone;
 
-    // View (8): toggle the phone, the same as Y (3) does through input.js
-    if (hit(8) && phone && !G.ui?.layers?.has('menu') && !G.ui?.layers?.has('sheet')) { if (phone.isOpen) phone.close(); else phone.open(); }
+    // View (8) is the first-person toggle (js/input.js); the phone is Y (3) alone, so one press never does both
 
     // Stadium app: D-pad / left stick move the golden ring, A presses, B goes back
     if (phone?.isOpen && phone.app === 'stadium') {

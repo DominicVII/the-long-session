@@ -353,9 +353,12 @@ function teethMat(name) {
 // a club's kit, painted across the front and back of the shirt from where each point sits on the body
 function kitMat(kitInfo) {
   const { kit, name, num, ref } = kitInfo;
-  const key = (kit.key || kit.base) + '|' + name + '|' + num + '|' + (ref ? 1 : 0);
+  const key = (kit.key || kit.base) + '|' + name + '|' + num + '|' + (ref ? 1 : 0) + '|' + (kitInfo.layout || '') + '|' + (kitInfo.top || '');
   return mat('kit', key, () => {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const x = c.getContext('2d');
+    // a sport's own cut of the sheet (game/jerseys.js paintKit: the wordmark, the crest, the numbers where that game wears
+    // them), or the plain club shirt below
+    if (kitInfo.paint) { kitInfo.paint(x, kitInfo); const kt = new THREE.CanvasTexture(c); kt.colorSpace = THREE.SRGBColorSpace; kt.anisotropy = 4; return kitShader(kitInfo, kt); }
     const hexs = (v) => (typeof v === 'string' ? v : '#' + (v ?? 0x888888).toString(16).padStart(6, '0'));
     const base = hexs(kit.base), second = hexs(kit.second || '#f3efe4'), trim = hexs(kit.trim || second);
     const L = (h) => { const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
@@ -384,6 +387,10 @@ function kitMat(kitInfo) {
       x.lineWidth = 8; x.strokeStyle = trim; x.font = '900 190px Arial, sans-serif'; x.strokeText(String(num), 768, 310); x.fillStyle = ink; x.fillText(String(num), 768, 310);
     } else { x.fillStyle = '#14181f'; x.font = '900 34px Arial, sans-serif'; x.fillText('REFEREE', 768, 120); }
     const kt = new THREE.CanvasTexture(c); kt.colorSpace = THREE.SRGBColorSpace; kt.anisotropy = 4;
+    return kitShader(kitInfo, kt);
+  });
+}
+function kitShader(kitInfo, kt) {
     const m = baseMat({ map: tex(MAN.wear[kitInfo.top].tex), roughness: 0.72 }, 'kit', `
 vec4 tx = texture2D(map, vMapUv); vec3 rt = tx.rgb * tx.rgb * 2.0;
 // front or back by which way the surface faced at rest; sleeves take the edge of the sheet
@@ -394,7 +401,6 @@ vec3 kc = texture2D(uKit, kuv).rgb;
 diffuseColor.rgb *= kc * rt;`, 'attribute vec3 aRest; attribute vec3 aRestN; varying vec3 vKitP; varying vec3 vKitN;|vKitP = aRest; vKitN = aRestN;', 'uniform sampler2D uKit; varying vec3 vKitP; varying vec3 vKitN;');
     m.userData.uni = { uKit: { value: kt } };
     return m;
-  });
 }
 
 export function kitMaterialFor(kitInfo, top = 'tee') { return MAN ? kitMat({ ...kitInfo, top }) : null; }
@@ -409,13 +415,16 @@ function shirtShell(W, pos, lo, hi) {
   cyl.hem = lo;
   return cyl;
 }
-function tuckUnder(cyl, pos, n, sc) {
-  const gap = 0.004 * sc;
+// band: a strip below the hem where the cloth eases in to the hem's own girth, so the shirt's edge lies over it (the
+// kit's trousers, belted at the waist under the jersey)
+function tuckUnder(cyl, pos, n, sc, band = 0) {
+  const gap = 0.004 * sc, top = cyl.hem + 0.002 * sc;
   for (let v = 0; v < n; v++) {
-    const o = v * 3, y = pos[o + 1]; if (y < cyl.hem + 0.002 * sc) continue;
-    const [t, a, r, q] = cyl.coords(pos[o], y, pos[o + 2]), R = cyl.at(t, a);
+    const o = v * 3, y = pos[o + 1]; if (y < top - band) continue;
+    const below = y < top, w = below ? 1 - (top - y) / band : 1;
+    const [t, a, r, q] = cyl.coords(pos[o], below ? top + 0.001 * sc : y, pos[o + 2]), R = cyl.at(t, a);
     if (R <= 0 || r < 1e-4 || r <= R - gap) continue;
-    const f = Math.max(0, R - gap) / r;
+    const f = 1 + (Math.max(0, R - gap) / r - 1) * w;
     pos[o] = cyl.o[0] + q[0] * f; pos[o + 2] = cyl.o[2] + q[2] * f;
   }
 }
@@ -440,9 +449,12 @@ function outfit(L, opts, r) {
   const tie = opts.tie ?? 0x6b3fa0;
   if (opts.kit) {
     const k = opts.kit.kit, hx = (v) => (typeof v === 'string' ? parseInt(v.slice(1), 16) : v ?? 0x888888);
-    const top = fem ? 'ftee' : 'tee';
-    out.push({ key: top, kit: true, cols: { 0: col(0xffffff) } });
-    out.push({ key: 'shorts', cols: { 3: col(hx(k.shorts ?? k.second ?? 0x1a1d24)) } });
+    const top = opts.kit.top || (fem ? 'ftee' : 'tee');   // (hockey's long-sleeved sweater: kit.top 'sweater')
+    out.push({ key: top, kit: true, sleeveless: !!opts.kit.sleeveless, cols: { 0: col(0xffffff) } });
+    // the games played in trousers (football, baseball, hockey) take the skinned trousers, which bend at the knee with the leg
+    // (knee: the court's long shorts, the same trousers cut off at the knee)
+    if (opts.kit.pants !== undefined) out.push({ key: 'pants', knee: !!opts.kit.knee, tuck: true, cols: { 3: col(hx(opts.kit.pants)) } });
+    else out.push({ key: 'shorts', cols: { 3: col(hx(k.shorts ?? k.second ?? 0x1a1d24)) } });
     out.push({ key: 'trainers', cols: { 5: col(0xf1f0ec), 6: col(0xd9d6cf) } });
     return { parts: out, top, socks: col(hx(k.socks ?? k.base)) };
   }
@@ -552,7 +564,12 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   const bodyPos = new Float32Array(N * 3);
   skinInto(T, P, CORE.WI, wwBase(), N, bodyPos, sc);
   const del = new Uint8Array(N);
-  for (const p of dress.parts) { const W = WEAR.get(p.key); if (W.del) for (const i of W.del) del[i] = 1; }
+  // (a sleeveless top leaves the arms bare: the skin of the shoulders and arms stays)
+  const armV = (si, sw, v) => { const b = domBone(si, sw, v); return b === BI.upperArmL || b === BI.upperArmR || b === BI.foreArmL || b === BI.foreArmR; };
+  // (trousers cut at the knee leave the shins bare: the skin keeps everything the shin moves at all, so the cut edge
+  // of the cloth overlaps skin and never shows a gap)
+  const shinW = (si, sw, v) => { let w = 0; for (let k = 0; k < 4; k++) { const bb = si[v * 4 + k]; if (bb === BI.shinL || bb === BI.shinR || bb === BI.footL || bb === BI.footR) w += sw[v * 4 + k]; } return w; };
+  for (const p of dress.parts) { const W = WEAR.get(p.key); if (W.del) for (const i of W.del) if ((!p.sleeveless || !armV(CORE.WI, CORE.WW, i)) && (!p.knee || shinW(CORE.WI, CORE.WW, i) < 0.12)) del[i] = 1; }
   const bV = CORE.bodyV, bT = CORE.bodyT, keepB = new Uint8Array(bT.length / 3);
   let keptB = 0;
   for (let t = 0; t < bT.length; t += 3) { const k = del[bV[bT[t]]] || del[bV[bT[t + 1]]] || del[bV[bT[t + 2]]] ? 0 : 1; keepB[t / 3] = k; keptB += k; }
@@ -609,7 +626,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   for (const pc of pieces) {
     const W = WEAR.get(pc.key), G = wearOn(W, P), n = W.n, pos = new Float32Array(n * 3);
     skinInto(T, G, W.bw.wi, W.bw.ww, n, pos, sc);
-    if (shirt && pc.key === 'shorts') tuckUnder(shirt, pos, n, sc);
+    if (shirt && (pc.key === 'shorts' || pc.tuck)) tuckUnder(shirt, pos, n, sc, pc.tuck ? 0.04 * sc : 0);   // (the kit's trousers go under the shirt as its shorts do)
     const Nw = weldNormals(pos, n, W.rv, W.t, null);
     const fixed = pc.kind === 'eye' ? eyeC : pc.kind === 'brow' ? brow : pc.kind === 'lash' ? lashC : pc.kind === 'hair' ? hair : pc.kind === 'teeth' || pc.kind === 'tongue' ? skin : null;
     const colFall = pc.cols ? Object.values(pc.cols)[0] : skin, wi = W.bw.wi, ww = W.bw.ww;
@@ -641,7 +658,11 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
     if (pc.kind === 'hair') isHairV.fill(1, base, nv);
     if (pc.kind === 'cloth') isSleeveV.fill(1, base, nv);
     const st = ni;
-    for (let t = 0; t < W.t.length; t++) B.I[ni++] = base + W.t[t];
+    if (pc.sleeveless) { const arm = (i) => armV(wi, ww, W.rv[i]);   // the sleeves cut away at the armholes
+      for (let t = 0; t < W.t.length; t += 3) if (!arm(W.t[t]) && !arm(W.t[t + 1]) && !arm(W.t[t + 2])) { B.I[ni++] = base + W.t[t]; B.I[ni++] = base + W.t[t + 1]; B.I[ni++] = base + W.t[t + 2]; } }
+    else if (pc.knee) { const low = (i) => shinW(wi, ww, W.rv[i]) > 0.5;   // the legs cut off at the knee (only what lies wholly below it)
+      for (let t = 0; t < W.t.length; t += 3) if (!(low(W.t[t]) && low(W.t[t + 1]) && low(W.t[t + 2]))) { B.I[ni++] = base + W.t[t]; B.I[ni++] = base + W.t[t + 1]; B.I[ni++] = base + W.t[t + 2]; } }
+    else for (let t = 0; t < W.t.length; t++) B.I[ni++] = base + W.t[t];
     const m = pc.kit ? kitMat({ ...opts.kit, top: pc.key })
       : pc.kind === 'brow' || pc.kind === 'lash' ? plainMat(pc.kind, W.tex, { alpha: true, alphaTest: pc.kind === 'lash' ? 0.3 : 0.4, rough: 0.7, side: THREE.DoubleSide })
       : pc.kind === 'hair' ? plainMat('hair', W.tex, { alpha: true, alphaTest: 0.42, rough: 0.48, side: THREE.DoubleSide })

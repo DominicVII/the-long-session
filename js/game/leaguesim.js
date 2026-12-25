@@ -543,7 +543,6 @@ function* baseball(M) {
         yield { d: 1.5 * PACE, pos: P, a: hand, b: hand, line: sit(balls, strikes), outs, at: batter,
           say: announced ? null : name + ' steps in, ' + onText() + ', ' + outs + (outs === 1 ? ' out.' : ' outs.') };
         announced = true;
-        yield { d: 0.6, pos: P, a: hand, b: mit, h: 0.15, line: sit(balls, strikes), outs, swingAt: batter };
         // the pitch: the battery picks it from what this order has been hitting, the hitter guesses from what he has seen
         const PB = M.coach[field].def, P_ = who_(M, pitcher), B_ = who_(M, batter), hot = (M.stats.p[batter].h || 0) >= 2 || (M.stats.p[batter].hr || 0) >= 1;
         const type = PB.choose(r, { fast: strikes === 2 ? 1 : 1.7, break: strikes === 2 ? 1.4 : 0.9, change: 0.6 + PB.share('fast') });
@@ -554,6 +553,9 @@ function* baseball(M) {
         const inZone = Math.abs(lx) < 1 && Math.abs(ly) < 1;
         const swings = r() < (inZone ? 0.62 + (strikes === 2 ? 0.2 : 0) : (0.3 + (strikes === 2 ? 0.1 : 0)) * (1.5 - B_.eye));
         const timing = Math.abs(gauss(r)) * (1.5 - B_.hands * 0.9) * (guess === type ? 0.82 : 1.2) * (inZone ? 1 : 1.5) * (0.85 + (type === 'fast' ? P_.pow : P_.acc) * 0.3);
+        // (decided above, shown here: `cut` says the batter goes after this one and `meet` that he gets wood on it, so the
+        // stadium starts his swing in time and the pitch ends on the barrel)
+        yield { d: 0.6, pos: P, a: hand, b: mit, h: 0.15, line: sit(balls, strikes), outs, swingAt: batter, cut: swings, meet: swings && timing <= 1.3 };
         const pc = () => add(pitcher, 'pc');
         let say = null, cue = 'mitt', big = null, side, cheer;
         if (!swings && !inZone) {
@@ -570,9 +572,9 @@ function* baseball(M) {
         } else if (!swings || timing > 1.3) {
           strikes++; PB.learn(type, 0.35);
           const swung = swings;
-          if (strikes < 3) { say = swung ? 'Swing and a miss! Strike ' + (strikes === 1 ? 'one.' : 'two.') : pick(M, ['Fastball on the outside corner \u2014 strike ' + (strikes === 1 ? 'one!' : 'two!'), 'Curveball drops in. Strike ' + (strikes === 1 ? 'one.' : 'two.')]); yield { d: 1.1 * PACE, pos: P, a: mit, b: hand, h: 1, say, cue: 'mitt', line: sit(balls, strikes), outs, stat: pc }; continue; }
+          if (strikes < 3) { say = swung ? 'Swing and a miss! Strike ' + (strikes === 1 ? 'one.' : 'two.') : pick(M, ['Fastball on the outside corner \u2014 strike ' + (strikes === 1 ? 'one!' : 'two!'), 'Curveball drops in. Strike ' + (strikes === 1 ? 'one.' : 'two.')]); yield { d: 1.1 * PACE, pos: P, a: mit, b: hand, h: 1, say, cue: 'mitt', line: sit(balls, strikes), outs, whiff: swung ? batter : undefined, stat: pc }; continue; }
           done = true; outs++;
-          yield { d: 1.8 * PACE, pos: P, a: mit, b: hand, h: 1, line: sit(balls, strikes), outs, say: (swung ? 'STRIKE THREE, swinging! ' : 'STRIKE THREE, caught looking! ') + last(M, pitcher) + ' sits down ' + name + '!', cue: 'out', big: 'STRIKEOUT!', side: field, cheer: field, stat: () => { pc(); add(batter, 'ab'); add(batter, 'so'); add(pitcher, 'pso'); add(pitcher, 'ip'); } };
+          yield { d: 1.8 * PACE, pos: P, a: mit, b: hand, h: 1, line: sit(balls, strikes), outs, say: (swung ? 'STRIKE THREE, swinging! ' : 'STRIKE THREE, caught looking! ') + last(M, pitcher) + ' sits down ' + name + '!', cue: 'out', big: 'STRIKEOUT!', side: field, cheer: field, whiff: swung ? batter : undefined, stat: () => { pc(); add(batter, 'ab'); add(batter, 'so'); add(pitcher, 'pso'); add(pitcher, 'ip'); } };
         } else if (timing > 0.72) {
           if (strikes < 2) strikes++;
           yield { d: 1.0, pos: P, a: mit, b: [-14, 0.3, r() < 0.5 ? -7 : 7], h: 3, cue: 'bat', line: sit(balls, strikes), outs, swing: batter, say: 'Fouled off.', stat: pc };

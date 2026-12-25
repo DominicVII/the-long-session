@@ -6,6 +6,8 @@ import { teamIdentity } from './leagueid.js';
 import * as THREE from 'three';
 import { buildCharacter, randomLook, realify } from '../actors/rig.js';
 import { kitMaterialFor, whenHuman } from '../actors/human.js';
+import { Animator } from '../actors/anim.js';
+import { inHand, reachTo, pointTool } from '../actors/grip.js';
 
 const hexs = (c) => (typeof c === 'string' ? c : '#' + (c ?? 0x888888).toString(16).padStart(6, '0'));
 const lum = (c) => { const n = parseInt(hexs(c).slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
@@ -63,6 +65,73 @@ function crest(x, cx, cy, s, kit) {
   x.fillStyle = kit.trim; x.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 2.4 : 6; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.closePath(); x.fill();
   x.restore();
 }
+// A shirt as each game wears it, painted onto the realistic figure's kit sheet (human.js kitMat): the left half of the
+// 1024 x 512 sheet is the front, the right half the back; the top edge is the collar and the bottom the hem; a sleeve
+// takes the outermost columns of its half at its own height. Football: big numbers front and back, the side's mark
+// under the collar, striped sleeves. Basketball: the side's name across the chest over the number, cut sleeveless.
+// Baseball: the name in script across the chest, piping down the placket, the number low on the right breast.
+// Hockey: the crest large on the chest, striped at the hem and the arms. Anything else: the club shirt, crest over the
+// heart. Every back: the wearer's surname over the number.
+export function paintKit(x, info) {
+  const kit = info.kit, layout = info.layout || 'club', num = String(info.num ?? ''), W = 1024, H = 512;
+  const hexs2 = (v) => (typeof v === 'string' ? v : '#' + (v ?? 0x888888).toString(16).padStart(6, '0'));
+  const base = hexs2(kit.base), second = hexs2(kit.second || '#f3efe4'), trim = hexs2(kit.trim || second);
+  const ink = lum(base) > 0.6 ? '#14181f' : '#fbf8f0', edge = lum(base) > 0.6 ? second : trim;
+  x.fillStyle = base; x.fillRect(0, 0, W, H);
+  const halves = (f) => { for (const ox of [0, W / 2]) { x.save(); x.beginPath(); x.rect(ox, 0, W / 2, H); x.clip(); f(ox); x.restore(); } };
+  // the cloth's own pattern, as the club has it (baseball's stripes are pinstripes; hockey and football keep it plain)
+  if (layout === 'baseball') { if (kit.pattern === 'stripes') halves((ox) => { x.fillStyle = second; for (let i = 0; i < 24; i++) x.fillRect(ox + 10 + i * 22, 0, 2.2, H); }); }
+  else if (layout === 'club' || layout === 'basketball') halves((ox) => {
+    x.fillStyle = second;
+    if (kit.pattern === 'stripes') for (let i = 0; i < 12; i++) x.fillRect(ox + i * 44 + 10, 0, 18, H);
+    else if (kit.pattern === 'hoop') x.fillRect(ox, 200, W / 2, 70);
+    else if (kit.pattern === 'sash') { x.translate(ox + 256, 256); x.rotate(-0.75); x.fillRect(-420, -40, 840, 80); }
+    else if (kit.pattern === 'halves') x.fillRect(ox + 256, 0, 256, H);
+    else if (kit.pattern === 'sleeves') { x.fillRect(ox, 0, 70, H); x.fillRect(ox + 442, 0, 70, H); }
+    else if (kit.pattern === 'admiral5') { x.fillRect(ox, 140, W / 2, 18); x.fillRect(ox, 170, W / 2, 8); }
+  });
+  // the knit: a faint weave, light at the shoulders and shaded toward the hem
+  const sheen = x.createLinearGradient(0, 0, 0, H); sheen.addColorStop(0, 'rgba(255,255,255,.10)'); sheen.addColorStop(0.4, 'rgba(255,255,255,0)'); sheen.addColorStop(1, 'rgba(0,0,0,.12)');
+  x.fillStyle = sheen; x.fillRect(0, 0, W, H); weave(x, W, H);
+  // the collar, and the edges of the sleeves (bands across the outer columns, at the height a sleeve ends)
+  x.fillStyle = trim; x.fillRect(0, 0, W, 12);
+  const sleeveBands = (rows) => { for (const [y0, h, c] of rows) { x.fillStyle = c; for (const cx of [0, W / 2 - 40, W / 2, W - 40]) x.fillRect(cx, y0, 40, h); } };
+  const hemBands = (rows) => { for (const [y0, h, c] of rows) { x.fillStyle = c; x.fillRect(0, y0, W, h); } };
+  const text = (s, cx, cy, font, fill, stroke, lw = 0, maxW = 440) => { x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle'; if (stroke && lw) { x.lineJoin = 'round'; x.lineWidth = lw; x.strokeStyle = stroke; x.strokeText(s, cx, cy, maxW); } x.fillStyle = fill; x.fillText(s, cx, cy, maxW); };
+  const nick = String(kit.short || kit.name || '').toUpperCase().slice(0, 12), last = String(info.name || '').trim().split(/\s+/).pop().toUpperCase().slice(0, 12);
+  const back = (nameY, numY, numPx) => { if (last) text(last, 768, nameY, '900 40px Arial, sans-serif', ink, null); if (num) text(num, 768, numY, `900 ${numPx}px Arial, sans-serif`, ink, edge, 9); };
+  if (layout === 'football') {
+    sleeveBands([[104, 16, trim], [128, 10, second]]);
+    text(nick, 256, 70, '900 30px Georgia, serif', trim, null);
+    if (num) text(num, 256, 238, '900 230px Arial, sans-serif', ink, edge, 10);
+    back(92, 262, 240);
+  } else if (layout === 'basketball') {
+    // (no sleeves: the armholes and the neck are bound in the trim)
+    x.fillStyle = trim; for (const cx of [26, 470, 538, 982]) x.fillRect(cx, 0, 16, 210);
+    text(nick, 256, 142, '900 70px Georgia, serif', ink, edge, 7);
+    if (num) text(num, 256, 290, '900 170px Arial, sans-serif', ink, edge, 8);
+    back(118, 292, 210);
+  } else if (layout === 'baseball') {
+    x.fillStyle = trim; x.fillRect(252, 0, 3, H); x.fillRect(259, 0, 3, H);   // piping down the placket
+    sleeveBands([[118, 8, trim], [132, 5, second]]);
+    const word = String(kit.nick || kit.short || '').replace(/^\w/, (c) => c.toUpperCase());
+    x.save(); x.translate(256, 158); x.rotate(-0.08); text(word.length > 2 ? word[0] + word.slice(1).toLowerCase() : word, 0, 0, 'italic 900 92px Georgia, serif', trim, ink === '#14181f' ? '#ffffff' : '#14181f', 6, 430); x.restore();
+    x.strokeStyle = trim; x.lineWidth = 6; x.beginPath(); x.moveTo(90, 212); x.quadraticCurveTo(256, 240, 430, 196); x.stroke();   // the swash under it
+    if (num) text(num, 150, 300, '900 74px Arial, sans-serif', ink, edge, 5);
+    back(100, 262, 200);
+  } else if (layout === 'hockey') {
+    hemBands([[404, 26, second], [438, 12, trim], [456, 26, second]]);
+    sleeveBands([[96, 22, second], [124, 8, trim], [138, 22, second]]);
+    crest(x, 256, 214, 4.4, { ...kit, base, trim, second });
+    back(96, 258, 200);
+  } else {
+    crest(x, 336, 128, 2.6, { ...kit, base, trim, second });
+    if (num) text(num, 256, 300, '900 150px Arial, sans-serif', ink, edge, 7);
+    back(130, 310, 190);
+  }
+  x.fillStyle = trim; x.fillRect(0, H - 10, W, 10);
+}
+
 // one half of the sheet is the front (u 0..0.5), the other the back
 export function jerseyTexture(kit, name, num) {
   const key = kit.key + '|' + name + '|' + num; if (KIT_CACHE.has(key)) return KIT_CACHE.get(key);
@@ -160,6 +229,7 @@ export function makeAthlete(team, player, seed = 1) {
   look[20] = hexNum(kit.shorts);
   look[22] = 0; // no hat
   look[29] = 0; // civilian athletic body
+  look[18] = 0.1 + ((look[18] ?? 0.4) % 1) * 0.3; // a player's years: young, no greying
   // the realistic figure (human.js) wears the kit itself: shirt with the crest, name and number, shorts, socks and boots
   const kitOpts = { detail: 0, real: true, kit: { kit, name: player?.name || '', num } };
   const rig = buildCharacter(look, kitOpts);
@@ -222,22 +292,30 @@ export function makeAthlete(team, player, seed = 1) {
   }
   const strTex = new THREE.CanvasTexture(sc); strTex.colorSpace = THREE.SRGBColorSpace;
   const strMat = new THREE.MeshBasicMaterial({ map: strTex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
-  // handle extending forward from right hand
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.20, 10), gripMat);
-  handle.rotation.x = Math.PI / 2; handle.position.set(0, -0.26, 0.08);
-  // V-throat connecting handle to oval head
-  const thL = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.010, 0.14, 8), accentMat);
-  thL.position.set(-0.036, -0.26, 0.23); thL.rotation.x = Math.PI / 2; thL.rotation.z = -0.34;
-  const thR = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.010, 0.14, 8), accentMat);
-  thR.position.set(0.036, -0.26, 0.23); thR.rotation.x = Math.PI / 2; thR.rotation.z = 0.34;
-  // oval tennis racket head frame + crisscrossed string bed
-  const headFrame = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.012, 10, 28), frameMat);
-  headFrame.rotation.x = Math.PI / 2; headFrame.scale.set(0.84, 1.18, 1); headFrame.position.set(0, -0.26, 0.42);
-  const strings = new THREE.Mesh(new THREE.CircleGeometry(0.128, 24), strMat);
-  strings.rotation.x = -Math.PI / 2; strings.scale.set(0.84, 1.18, 1); strings.position.set(0, -0.26, 0.42);
-  gear.add(handle, thL, thR, headFrame, strings);
-  if (b.foreArmR) b.foreArmR.add(gear); else g.add(gear);
+  // built along its own +y: the handle from the butt, the throat, the head; then closed in the right fist (grip.js)
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.2, 10).translate(0, 0.08, 0), gripMat);
+  const butt = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.02, 10).translate(0, -0.02, 0), gripMat);
+  const thL = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.15, 8), accentMat); thL.position.set(-0.034, 0.24, 0); thL.rotation.z = 0.36;
+  const thR = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.15, 8), accentMat); thR.position.set(0.034, 0.24, 0); thR.rotation.z = -0.36;
+  const headFrame = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.012, 10, 28), frameMat); headFrame.scale.set(0.84, 1.18, 1); headFrame.position.set(0, 0.45, 0);
+  const strings = new THREE.Mesh(new THREE.CircleGeometry(0.128, 24), strMat); strings.scale.set(0.84, 1.18, 1); strings.position.set(0, 0.45, 0);
+  gear.add(handle, butt, thL, thR, headFrame, strings);
+  if (!inHand(rig, 'R', gear, { tilt: -0.2 })) g.add(gear);
 
+  // on court: the same walking, running and side-stepping body as everyone else (anim.js), and the strokes made with
+  // the arms to the ball as it comes (grip.js reaches); the ground hands each frame the ball and where the figure stands
+  const anim = new Animator(rig, { gait: 0.55, seed: (seed | 0) + 17 }); anim.ik = false; anim.own = true;
+  const last = new THREE.Vector3(), vel = new THREE.Vector3(), rel = new THREE.Vector3(), hand = new THREE.Vector3(-0.16, 1.0, 0.36), off = new THREE.Vector3(0.3, 1.1, 0.25), want = new THREE.Vector3(), _t = new THREE.Vector3();
+  let lastT = null, w = 0, fore = true, prevD = 99, swinging = false, placed = false;
+  const aimS = new THREE.Vector3(0.1, 0.55, 0.83), aimW = new THREE.Vector3();
+  const point = (dx, dy, dz, rate, dt) => { aimS.lerp(aimW.set(dx, dy, dz), Math.min(1, dt * rate)); rig.mesh.updateMatrixWorld(true); aimW.copy(aimS).normalize().transformDirection(rig.mesh.matrixWorld); pointTool(rig, 'R', gear, UP, aimW); };
+  const lerp = (a2, b2, x) => a2 + (b2 - a2) * x;
+  // the racket hand through a stroke, w 0 ready .. .4 drawn back .. .6 through the ball .. 1 finished (fore = forehand)
+  const STROKE = [[0, [-0.16, 1.0, 0.36]], [0.4, [-0.56, 1.1, -0.12]], [0.6, [-0.34, 1.02, 0.48]], [1, [0.32, 1.45, 0.2]]];
+  // ...and where the racket points: ahead and up at the ready, back behind the shoulder, flat across the ball, over the other shoulder
+  const AIM = [[0, [0.1, 0.55, 0.83]], [0.4, [-0.3, 0.6, -0.75]], [0.6, [-0.75, 0.2, 0.62]], [1, [0.35, 0.55, -0.75]]];
+  const UP = new THREE.Vector3(0, 1, 0);
+  const at = (K2, x, out) => { let j = 0; while (j < K2.length - 2 && x > K2[j + 1][0]) j++; const A0 = K2[j], B0 = K2[j + 1], e = Math.min(1, Math.max(0, (x - A0[0]) / (B0[0] - A0[0]))), f = e * e * (3 - 2 * e); return out.set(lerp(A0[1][0], B0[1][0], f), lerp(A0[1][1], B0[1][1], f), lerp(A0[1][2], B0[1][2], f)); };
   return {
     group: g,
     height: (rig.dims?.height || 1.76),
@@ -247,25 +325,46 @@ export function makeAthlete(team, player, seed = 1) {
       frontMat.map = makePatchTex(k, false); frontMat.needsUpdate = true;
       backMat.map = makePatchTex(k, true); backMat.needsUpdate = true;
     },
-    update(t, moving) {
-      const a = moving ? Math.sin(t * 9.2) * 0.52 : Math.sin(t * 2.4) * 0.04;
-      const stroke = moving ? Math.sin(t * 5.8) : Math.sin(t * 2.1) * 0.35;
-      // Athletic tennis split-step knee bend & footwork
-      if (b.hips) b.hips.position.y = (rig.dims?.hipY ?? 0.92) - 0.06 + (moving ? Math.abs(Math.sin(t * 9.2)) * 0.04 : Math.abs(Math.sin(t * 2.4)) * 0.015);
-      if (b.thighL) b.thighL.rotation.x = a - 0.22;
-      if (b.thighR) b.thighR.rotation.x = -a - 0.22;
-      if (b.shinL) b.shinL.rotation.x = Math.max(0.24, -a * 0.7 + 0.28);
-      if (b.shinR) b.shinR.rotation.x = Math.max(0.24, a * 0.7 + 0.28);
-      // Forehand/backhand torso coil & follow-through
-      if (b.spine) { b.spine.rotation.x = 0.14; b.spine.rotation.y = stroke * 0.28; }
-      if (b.chest) b.chest.rotation.y = stroke * 0.24;
-      // Racket arm: full tennis forehand/backhand swing across the strike zone
-      if (b.upperArmR) { b.upperArmR.rotation.x = -0.82 - stroke * 0.42; b.upperArmR.rotation.z = -0.34 - stroke * 0.38; b.upperArmR.rotation.y = stroke * 0.45; }
-      if (b.foreArmR) { b.foreArmR.rotation.x = -0.68 - Math.abs(stroke) * 0.22; b.foreArmR.rotation.z = stroke * 0.25; }
-      // Non-racket arm: out front for tennis balance & toss readiness
-      if (b.upperArmL) { b.upperArmL.rotation.x = -0.58 + stroke * 0.22; b.upperArmL.rotation.z = 0.36; }
-      if (b.foreArmL) b.foreArmL.rotation.x = -0.62;
-      if (b.head) b.head.rotation.y = -stroke * 0.18;
+    update(t, mode, ball) {
+      const dt = lastT === null ? 1 / 60 : Math.min(0.1, Math.max(1e-3, t - lastT)); lastT = t;
+      // how the figure moved this frame, turned into its own frame (the group carries the yaw)
+      const p = g.position, yaw = g.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw);
+      const wx = (p.x - last.x) / dt, wz = (p.z - last.z) / dt; last.copy(p);
+      vel.set(wx * c - wz * s, 0, wx * s + wz * c); if (vel.lengthSq() > 100) vel.set(0, 0, 0);
+      anim.update(dt, { vel, grounded: true, ground: () => 0 });
+      const k = (rig.dims?.height ?? 1.8) / 1.8, sp = Math.hypot(vel.x, vel.z);
+      // the ready crouch between shuffles: knees flexed, weight on the balls of the feet
+      if (sp < 0.3 && b.thighL) { const cr = 0.3; b.thighL.rotation.x = b.thighR.rotation.x = -cr; b.shinL.rotation.x = b.shinR.rotation.x = cr * 1.6; if (b.footL) b.footL.rotation.x = b.footR.rotation.x = -cr * 0.6; if (b.hips) b.hips.position.y = (rig.dims?.hipY ?? 0.92) - 0.03; }
+      if (b.spine) b.spine.rotation.x += 0.12;
+      const ease = (v, to, rate) => v.lerp(to, Math.min(1, dt * rate));
+      if (mode === 'cheer') {   // both arms up, the racket held high, a little hop in it
+        const hop = Math.abs(Math.sin(t * 6)) * 0.03;
+        ease(hand, want.set(-0.2, (2.0 + hop) * k, 0.15), 9); reachTo(rig, 'R', hand.x, hand.y, hand.z); point(0, 1, 0.15, 9, dt);
+        ease(off, want.set(0.26, (1.95 + hop) * k, 0.1), 9); reachTo(rig, 'L', off.x, off.y, off.z);
+        swinging = false; w = 0; return;
+      }
+      // the stroke: drawn back as the ball comes down the court, through it as it meets the board (about a metre out in
+      // front), finished as it goes back up the court; then the racket comes back to the ready position for the next one
+      if (ball && mode === 'play') {
+        rel.copy(ball).sub(p); const fwd = rel.x * s + rel.z * c, side = rel.x * c - rel.z * s;
+        const coming = fwd < prevD - 1e-4; prevD = fwd;
+        if (coming) {
+          if (fwd > 4.6) { if (!swinging) fore = side < 0; }
+          else { swinging = true; w = Math.max(w, fwd > 1.6 ? 0.4 * (4.6 - fwd) / 3 : 0.4 + 0.2 * Math.min(1, (1.6 - fwd) / 0.65)); }
+        } else if (swinging) { w = Math.min(1, w + dt * 2.4); if (w >= 1) swinging = false; }
+      } else { swinging = false; prevD = 99; }
+      if (swinging) { at(STROKE, w, want); if (!fore) want.x = -want.x * 0.9; } else { w = 0; want.set(-0.16, 1.0, 0.36); }
+      want.y *= k; if (!placed) { hand.copy(want); placed = true; }
+      ease(hand, want, swinging ? 16 : 5); reachTo(rig, 'R', hand.x, hand.y, hand.z);
+      if (swinging) { at(AIM, w, want); if (!fore) want.x = -want.x; point(want.x, want.y, want.z, 16, dt); } else point(0.1, 0.55, 0.83, 5, dt);
+      // the other hand: on the racket's throat at the ready (where the throat really is, from the racket itself), and out
+      // for balance through the stroke
+      if (!swinging || w < 0.12) { gear.updateMatrixWorld(true); gear.localToWorld(_t.set(0, 0.22, 0)); rig.mesh.updateMatrixWorld(true); rig.mesh.worldToLocal(_t); want.copy(_t); }
+      else want.set(fore ? 0.34 : -0.2, 1.12 * k, fore ? 0.28 : 0.1);
+      ease(off, want, 10); reachTo(rig, 'L', off.x, off.y, off.z);
+      const coil = (w < 0.4 ? -w / 0.4 : w < 0.6 ? -1 + (w - 0.4) * 5 : (w - 0.6) * 1.6) * 0.45 * (fore ? 1 : -1);
+      if (b.chest) b.chest.rotation.y += coil; if (b.spine) b.spine.rotation.y += coil * 0.5;
+      if (b.head) b.head.rotation.y -= coil * 0.8;
     },
   };
 }
