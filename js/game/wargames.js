@@ -204,6 +204,26 @@ export function tacticalDay(G, T, day, o = {}) {
       say(nameOf(G, K[s]) + ' counterattacks from reserve at the ' + SECTORS[worst].toLowerCase() + (T.side[s].reserve ? '' : '; its reserve is spent') + '.');
     }
   }
+  // decisive battle: a side that brings at least twice the fighting power (its forces as funded, times their quality in the
+  // field) does not grind: every third day it concentrates on the enemy's weakest sector, breaks through, rolls up the
+  // neighbouring sectors and routs the defenders. Nothing is rolled; the odds on the ground decide it.
+  if (!games) {
+    const pw = [0, 1].map((s) => T.units.filter((u) => u.side === s).reduce((a, u) => a + u.str, 0) * q[s]);
+    const R = pw[0] / Math.max(1, pw[1]), s = R >= 2 ? 0 : R <= 0.5 ? 1 : -1;
+    if (s >= 0 && T.days >= 2 && day - (T.decisive?.[s] ?? -99) >= 3) {
+      const ratio = s ? 1 / Math.max(R, 1e-6) : R, dir = s ? -1 : 1, e = 1 - s;
+      let k = 0, kv = Infinity; for (let j = 0; j < 7; j++) { const v = secPower(T, e, j, q[e]) - (T.front[j] * dir) * 0.5; if (v < kv) { kv = v; k = j; } }
+      const blow = clamp(0.14 + (ratio - 2) * 0.06, 0.14, 0.4);
+      T.front[k] = clamp(T.front[k] + dir * blow, -1, 1);
+      for (const j of [k - 1, k + 1]) if (j >= 0 && j < 7) T.front[j] = clamp(T.front[j] + dir * blow * 0.55, -1, 1);
+      for (const u of T.units) if (u.side === e && Math.abs(u.sec - k) <= 1) u.str = clamp(u.str - 18 * Math.min(ratio / 2, 2), 0, 100);
+      T.side[e].morale = clamp(T.side[e].morale - 8 * Math.min(ratio / 2, 2.5), 5, 100);
+      T.side[s].morale = clamp(T.side[s].morale + 4, 5, 100);
+      T.cas[e] += Math.round(900 * ratio); T.cas[s] += Math.round(900 / ratio);
+      (T.decisive ||= {})[s] = day; T.fx.push({ k: 'decisive', sec: k, side: s });
+      say('Decisive battle at the ' + SECTORS[k].toLowerCase() + ': ' + nameOf(G, K[s]) + ', with ' + Math.round(ratio * 10) / 10 + ' times the fighting power in the field, breaks the line of ' + nameOf(G, K[e]) + ' and routs its defenders.');
+    }
+  }
   // broken formations are withdrawn and replaced from reserve where there is one; otherwise morale suffers
   for (const u of [...T.units]) if (u.str <= 5) {
     T.units = T.units.filter((x) => x !== u); const s = u.side;
