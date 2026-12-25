@@ -1,5 +1,6 @@
 // The phone: notices, mail with answers that count, the whip by telephone, the papers, the public, your journal,
 // the map with waypoints, the car service and the statute book. Tab opens it; Tab or Esc puts it away.
+import { serviceRecordView } from './servicerecord.js';
 import { holdScroll } from './keepscroll.js';
 import { $, el, clear, clamp, bus, sleep, fmtTime, dateOf, lastName } from '../util.js';
 import { REALMS, actsOf } from '../game/state.js';
@@ -37,14 +38,14 @@ const spqrSeal = (G) => {
 const APPS = [
   ['exec', 'The Executive', '✪'], ['give', 'Giving', '❦'], ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['alma', 'Alma mater', '⚜'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['finance', 'Finance', 'ƒ'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
   ['household', 'Your house', '⌂'], ['classes', 'Classes', '✎'], ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['intel', 'Foreign Intelligence', '◈'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
-  ['service', 'Service & Watch', '⚓'], ['registrar', 'Academy Registrar', '🎓'],
+  ['service', 'Service & Watch', '⚓'], ['srecord', 'Service Record', '🎖'], ['registrar', 'Academy Registrar', '🎓'],
   ['research', 'Research Archive', '⚗'],
   ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['stadium', 'Stadium', '🏟'], ['worldsport', 'World Sport', '◍'], ['bets', 'The Book', '⛃'], ['taxi', "King's Taxi", '☛'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['craft', 'Craft book', '❖'], ['settings', 'Settings', '⚙'],
 ];
 // the home screen: the car, the house and the bill first; then the day's own row; then folders
 const TOP = ['car', 'house', 'bill'], ROW2 = ['diplomacy', 'mail', 'calls', 'schedule'];
 const FOLDERS = [
-  ['gov', 'Government', '⚖', ['exec', 'intel', 'give', 'advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor', 'service', 'registrar', 'research']],
+  ['gov', 'Government', '⚖', ['exec', 'intel', 'give', 'advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor', 'service', 'srecord', 'registrar', 'research']],
   ['money', 'Markets', '≋', ['finance', 'market', 'forbes', 'economy', 'wire', 'orgs', 'papers']],
   ['life', 'Life & town', '⌂', ['work', 'craft', 'household', 'gatherings', 'faith', 'alma', 'law', 'library', 'travel', 'map', 'league', 'stadium', 'worldsport', 'bets', 'taxi', 'vox', 'journal']],
   ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
@@ -125,6 +126,7 @@ export class Phone {
   }
 
   launch(k) { if (k === 'settings') { this.close(); this.G.menu.open('settings'); } else if (k === 'offices') { this.close(); import('../game/offices.js').then((m) => m.officesSheet(this.G)); } else this.go(k); }
+  app_srecord(b) { try { serviceRecordView(this.G, b); } catch (e) { console.warn('service record', e); } }   // static: its ribbons and terms load with the game
   app_intel(b) { import('./intelapp.js').then((m) => m.intelView(this.G, b, () => this.render())).catch((e) => console.warn('intel app', e)); }
   app_gatherings(b) { import('../game/gather.js').then((m) => m.gatheringsView(this.G, b, () => this.render())); }
   app_greatest(b) { import('../game/emergent.js').then((m) => m.greatestView(this.G, b, () => this.render())); }
