@@ -136,9 +136,24 @@ function* football(M) {
         yield { d: 1.8, poss: off, pos: shotgun, a: [los - d * 1.6, 0.2, 0], b: [d * 15.2, good ? 2.6 : 1.4, good ? 0 : (kick.miss < 0 ? -3.4 : 3.4)], h: 3.6, line: sit(), add: good ? [scorer, 3] : null, stat: () => { add(kicker, 'fga'); if (good) add(kicker, 'fgm'); }, big: good ? 'FIELD GOAL!' : 'NO GOOD', side: good ? scorer : D, say: good ? L(off, 4) + ' drills the ' + yards + '-yard field goal! Right down the middle!' : L(off, 4) + ' pushes the ' + yards + '-yarder wide! What a let-off for the ' + M.nick[D] + '!', cue: good ? 'score' : 'miss', cheer: good ? scorer : D };
         if (good) yield* kickoff(D); else flip(los);
       } else {
-        const to = clampX(los + d * (34 + who_(M, at(off, 4)).pow * 18 + gauss(r) * 4) * YD, GOAL - 1.5), P = copy(shotgun); P[at(D, 0)] = [to, 0];
-        yield { d: 2.6, poss: off, pos: P, a: [los - d * 2.5, 0.9, 0], b: held(at(D, 0)), h: 4.8, line: sit(), say: L(off, 4) + ' booms the punt \u2014 fair catch by ' + L(D, 0) + '.', cue: 'kick' };
-        flip(to);
+        const pu = who_(M, at(off, 4)), kickYd = 34 + pu.pow * 18 + gauss(r) * 4, hang = 3.4 + pu.pow * 1.4 + gauss(r) * 0.25;
+        const to = clampX(los + d * kickYd * YD, GOAL - 1.5), P = copy(shotgun); P[at(D, 0)] = [to, 0];
+        yield { d: 2.6, poss: off, pos: P, a: [los - d * 2.5, 0.9, 0], b: held(at(D, 0)), h: 4.8, line: sit(), say: L(off, 4) + ' booms the punt, ' + Math.round(kickYd) + ' yards and ' + hang.toFixed(1) + ' seconds of hang time.', cue: 'kick' };
+        // the returner reads it: the coverage is on him under a high short kick, or he is deep in his own end -> fair catch;
+        // otherwise he brings it back, by his speed against the coverage's
+        const R_ = who_(M, at(D, 0)), cover = avg(M, [2, 3, 5, 8].map((i) => at(off, i)), "spd"), ownEnd = (GOAL - d * to) / YD;
+        const arrive = kickYd / (8.5 + cover * 3.5), cushion = hang - arrive;
+        if (ownEnd < 10 || cushion < -0.35 + (1 - R_.iq) * 0.3) {
+          yield { d: 1.4, poss: off, pos: P, a: held(at(D, 0)), b: held(at(D, 0)), line: sit(), say: L(D, 0) + ' waves for the fair catch' + (ownEnd < 10 ? ' deep in his own end.' : ' with the coverage closing.'), cue: 'whistle' };
+          flip(to);
+        } else {
+          let ry = Math.max(0, 4 + cushion * 6 + (R_.spd - cover) * 14 + gauss(r) * 4);
+          if (gauss(r) * 0.3 + R_.spd > cover + 0.45) ry += 15 + Math.abs(gauss(r)) * 25;   // he finds the seam
+          ry = Math.min(ry, 99 - ownEnd);   // no further than the far goal line
+          const end = clampX(to - d * ry * YD, GOAL - 1), Q = copy(P); Q[at(D, 0)] = [end, 0];
+          yield { d: 2.4, poss: D, pos: Q, a: held(at(D, 0)), b: held(at(D, 0)), line: 'Punt return', say: L(D, 0) + ' takes it and returns ' + Math.round(ry) + ' yards' + (ry >= 20 ? ' \u2014 a big return!' : '.'), cue: 'whistle', down: [at(D, 0)] };
+          flip(end);
+        }
       }
       continue;
     }

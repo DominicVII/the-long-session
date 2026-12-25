@@ -200,8 +200,22 @@ function legs(rig, pants, stripe) {
 function mitts(rig, col, r = 0.052) { const m = std(col, { r: 0.75 }); for (const bone of ['handL', 'handR']) { const g = mount(rig, bone); if (g) { const x = mesh(new THREE.SphereGeometry(r, 10, 8), m, 0, -0.055, 0.005); x.scale.set(0.85, 1.25, 1); g.add(x); } } }
 
 // ---------------------------------------------------------------- the players
+// shirt numbers by position, as the codes keep them: in football a quarterback wears 1-19, a back 20-49, a receiver
+// 1-19 or 80-89, a tight end 80-89, a lineman 50-79; in the other sports, a single or low double figure. Each player's
+// number comes from their name (the same every game) and no two on a side share one.
+const FB_POS = ['QB', 'RB', 'WR', 'WR', 'WR', 'TE', 'OL', 'OL', 'OL', 'OL', 'OL'];
+const FB_RANGE = { QB: [[1, 19]], RB: [[20, 49]], WR: [[10, 19], [80, 89]], TE: [[80, 89]], OL: [[50, 79]] };
+const _taken = new Map();
+function shirtNumber(sport, i, k, name) {
+  const key = sport + ':' + k, used = _taken.get(key) || new Set(); if (i === 0) used.clear(); _taken.set(key, used);
+  let h = 7; for (const ch of String(name || i)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const ranges = sport === 'football' ? FB_RANGE[FB_POS[i] || 'OL'] : [[1, 35]];
+  const all = ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, j) => a + j));
+  for (let t = 0; t < all.length; t++) { const v = all[(h + t) % all.length]; if (!used.has(v)) { used.add(v); return v; } }
+  return all[h % all.length];
+}
 function athlete(sport, team, k, i, name, key) {
-  const kit = kitFor(team.kit), numb = String(2 + ((i * 7 + k * 31) % 88)), main = num(team.cols[0]), trim = num(team.cols[2] || team.cols[1]), second = num(team.cols[1]);
+  const kit = kitFor(team.kit), numb = String(shirtNumber(sport, i, k, name)), main = num(team.cols[0]), trim = num(team.cols[2] || team.cols[1]), second = num(team.cols[1]);
   const look = athleticLook(key + ':' + name);
   look[1] = look[2] = num(kit.base); look[11] = 6; look[20] = sport === 'baseball' ? 0xe9e7e0 : num(kit.shorts); look[22] = 0; look[29] = 0;
   if (sport === 'football' || sport === 'hockey') { look[7] = 0; look[5] = Math.max(look[5], 1.02); }
