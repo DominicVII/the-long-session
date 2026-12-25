@@ -275,6 +275,15 @@ class NPC {
     if (this.state === 'gone') return;
     if (this.cheer) ctx[this.cheer] = 1;   // a crowd cheering a parade
     if (this.handUp > 0) { this.handUp = Math.max(0, this.handUp - dt); ctx.hand = 1; } // a hand up for a question
+    // a salute returned: anyone in uniform (cadets, officers, guards, sailors) snaps one back; a civilian nods and lifts a hand
+    if (this.saluteT > 0) {
+      this.saluteT = Math.max(0, this.saluteT - dt);
+      const svc = this.college || this.acad || this.naval || this.uniformed || /cadet|midship|officer|guard|sentry|sergeant|captain|major|colonel|general|admiral|commodore|lieutenant|commander|brigadier|soldier|sailor|marine|airman/i.test((this.title || '') + ' ' + (this.call || '') + ' ' + (this.role || ''));
+      const lag = this.saluteLag ?? (this.saluteLag = 0.15 + ((this.seed || 0) % 7) * 0.06);   // not all at once: each in their own moment
+      if (this.saluteT < (this.saluteT0 ?? 2.2) - lag) { if (svc) ctx.salute = this.saluteT > 0.35 ? 1 : 0; else ctx.wave = this.saluteT > 0.8 ? 0.6 : 0; }
+      const P = C?.G?.player?.body?.pos || this._G?.player?.body?.pos;
+      if (P && this.state !== 'walk' && this.state !== 'drill' && this.state !== 'sit') { const want = Math.atan2(P.x - this.pos.x, P.z - this.pos.z); let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += d * Math.min(1, dt * 5); }
+    } else if (this.saluteLag != null) { this.saluteLag = null; ctx.salute = 0; }
     if (this.state === 'walk') this.follow(dt, C);
     else if (this.state === 'drill') { if (this.drill) this.drill(this, dt); }   // moved by its squad on the square (in step, in its file), not by a path
     else {
