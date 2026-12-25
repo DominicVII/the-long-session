@@ -38,12 +38,13 @@ const APPS = [
   ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['alma', 'Alma mater', '⚜'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['finance', 'Finance', 'ƒ'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
   ['household', 'Your house', '⌂'], ['classes', 'Classes', '✎'], ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['service', 'Service & Watch', '⚓'], ['registrar', 'Academy Registrar', '🎓'],
+  ['research', 'Research Archive', '⚗'],
   ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['stadium', 'Stadium', '🏟'], ['worldsport', 'World Sport', '◍'], ['bets', 'The Book', '⛃'], ['taxi', "King's Taxi", '☛'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['craft', 'Craft book', '❖'], ['settings', 'Settings', '⚙'],
 ];
 // the home screen: the car, the house and the bill first; then the day's own row; then folders
 const TOP = ['car', 'house', 'bill'], ROW2 = ['diplomacy', 'mail', 'calls', 'schedule'];
 const FOLDERS = [
-  ['gov', 'Government', '⚖', ['advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor', 'service', 'registrar']],
+  ['gov', 'Government', '⚖', ['advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor', 'service', 'registrar', 'research']],
   ['money', 'Markets', '≋', ['finance', 'market', 'forbes', 'economy', 'wire', 'orgs', 'papers']],
   ['life', 'Life & town', '⌂', ['work', 'craft', 'household', 'gatherings', 'faith', 'alma', 'law', 'library', 'travel', 'map', 'league', 'stadium', 'worldsport', 'bets', 'taxi', 'vox', 'journal']],
   ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
@@ -194,6 +195,7 @@ export class Phone {
   }
 
   // ------------------------------------------------------------- the Academy Registrar: cadet and midshipman registration, grades, curriculum calendar, Graduation Day
+  app_research(b) { import('../game/real_research.js').then((m) => m.researchView(this.G, b, () => this.render())).catch((e) => console.warn('research', e)); }
   app_registrar(b) { import('../game/academylife.js').then((m) => m.registrarView(this.G, b, () => this.render())).catch((e) => console.warn('registrar', e)); }
 
   // ------------------------------------------------------------- your service, the watch bill and the log
@@ -361,7 +363,24 @@ export class Phone {
     // live: the feed as it moves. Likes, dislikes, reposts and answers come in all day
     const G = this.G, M = G.minds, ta = el('textarea', { placeholder: 'Say something to the country…', maxlength: '280', 'aria-label': 'Post to Vox' });
     b.append(ta, el('div', { class: 'acts', style: { display: 'flex', gap: '6px', margin: '6px 0 10px' } }, el('button', { class: 'btn small primary', onclick: () => { const t = ta.value.trim(); if (!t || !M) return; M.post(null, t, 'you'); if (C.s.running && C.s.camp) C.s.camp.posts++; C.note(`You posted on Vox: \u201c${t.slice(0, 100)}\u201d`); this.render(); } }, 'Post'), el('span', { class: 'm', style: { alignSelf: 'center', color: 'var(--dim)', fontSize: '12px' } }, `${Math.round(C.s.followers || 0).toLocaleString()} follow you`)));
-    const nameOf = (id, mine) => (mine || id === 0 ? 'You' : (() => { const p = C.person(id); return p ? (p.handle ? '@' + String(p.handle).replace(/^@+/, '') : p.name) : 'A voter'; })());
+    // JAP-89: your permanent standing Vox account. The handle is locked in once; the display name can change any time.
+    try {
+      const PG = G.pop || null; const acc = G.population?.playerVox?.();
+      if (acc) {
+        const card = el('div', { class: 'item', style: { margin: '0 0 8px' } });
+        card.append(el('div', { class: 'm' }, 'Your standing Vox account'), el('div', { class: 'h' }, `${acc.displayName} · ${acc.handle}${acc.locked ? '' : ' · not locked in yet'}`));
+        const dn = el('input', { type: 'text', value: acc.displayName, maxlength: '40', 'aria-label': 'Display name', style: { flex: '1', minWidth: '90px' } });
+        const row = el('form', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '4px' } });
+        row.append(dn);
+        let hd = null;
+        if (!acc.locked) { hd = el('input', { type: 'text', value: acc.handle, maxlength: '25', 'aria-label': 'Handle', style: { flex: '1', minWidth: '90px' } }); row.append(hd); }
+        const msg = el('div', { class: 'm' });
+        row.append(el('button', { class: 'btn small primary', type: 'submit' }, acc.locked ? 'Save display name' : 'Lock in my account'));
+        row.onsubmit = (e) => { e.preventDefault(); const r = G.population.setPlayerVox({ displayName: dn.value, handle: hd ? hd.value : undefined }); if (!r.ok) { msg.textContent = r.why; return; } this.render(); };
+        card.append(row, msg); b.append(card);
+      }
+    } catch (e) { console.warn('vox account', e); }
+    const nameOf = (id, mine) => (mine || id === 0 ? (() => { const a = G.career?.s?.voxAccount; return a ? `${a.displayName} ${a.handle}` : 'You'; })() : (() => { const p = C.person(id); return p ? (p.handle ? '@' + String(p.handle).replace(/^@+/, '') : p.name) : 'A voter'; })());
     const count = (n, sym, on) => el('span', { style: { color: on ? 'var(--gold2)' : 'var(--dim)', marginRight: '10px', fontSize: '12.5px' } }, `${sym} ${n || 0}`);
     const small = (t, fn, on) => el('button', { class: 'btn small' + (on ? ' primary' : ''), style: { padding: '3px 8px', fontSize: '12px' }, onclick: fn }, t);
     for (const v of (C.s.vox || []).filter((x) => x.id).slice(0, 40)) {

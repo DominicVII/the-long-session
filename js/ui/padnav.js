@@ -1,7 +1,7 @@
 // The controller in every prompt, menu and panel: the D-pad (or the left stick) moves between choices,
 // A presses the one that is lit, B backs out, the right stick scrolls. It works on whatever is open on top:
 // a sheet, the pause menu, the phone, a conversation, or the opening screen.
-const LAYERS = ['#bookread', '#pongtv', '#sheet', '#menu', '#phone', '#dialog', '#watch', '#boot'];
+const LAYERS = ['#bookread', '#pongtv', '#sheet', '#menu', '#phone', '#pocket-note', '#dialog', '#watch', '#boot'];
 const BACK_WORDS = /^(\d\s*)?(goodbye|carry on|not yet|leave|leave it|stand up|go on|no\b|never mind|close|put the|resume|back)/i;
 
 export function startPadNav(G) {
@@ -21,7 +21,7 @@ export function startPadNav(G) {
   const scroller = (L) => { let e = cur || L.querySelector('.doc, .body, .line') || L; while (e && e !== document.body) { if (e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e; e = e.parentElement; } return L.querySelector('.doc, .body') || L; };
   const back = (L) => {
     if (L.id === 'bookread' || L.id === 'pongtv') { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); return; }
-    if (L.id === 'sheet' || L.id === 'watch') { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); return; }   // a sitting or the news: B leaves, as Esc does
+    if (L.id === 'sheet' || L.id === 'watch' || L.id === 'pocket-note') { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); return; }   // a sitting or the news: B leaves, as Esc does
     if (L.id === 'menu') { G.menu?.close(); return; }
     if (L.id === 'phone') { const ph = G.phone; if (ph?.app) ph.back(); else ph?.close(); return; }
     if (L.id === 'dialog') { const list = items(L).filter((e) => e.closest('.ch')); const b = list.reverse().find((e) => BACK_WORDS.test(e.textContent.trim())); if (b) b.click(); }

@@ -45,6 +45,7 @@ export const WEATHER = {
   cloudy: { cloud: 0.55, rain: 0, wind: 0.4,  fog: 0.0022, dim: 0.25, label: 'Cloudy' },
   rain:   { cloud: 0.85, rain: 0.55, wind: 0.6, fog: 0.004, dim: 0.5, label: 'Rain' },
   storm:  { cloud: 1.0,  rain: 1.0, wind: 1.0,  fog: 0.0065, dim: 0.68, label: 'Storm' },
+  snow:   { cloud: 0.92, rain: 0.7, wind: 0.45, fog: 0.006,  dim: 0.55, label: 'Snow' },
   fog:    { cloud: 0.7,  rain: 0, wind: 0.1,  fog: 0.018, dim: 0.35, label: 'Fog' },
 };
 
@@ -102,21 +103,23 @@ export class Sky {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
     geo.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
-    this.rainU = { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2() }, uAmt: { value: 1 }, uCol: { value: new THREE.Color(0.7, 0.75, 0.82) } };
+    this.weatherUniforms = weather;
+    this.rainU = { uSnow: { value: 0 }, uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector2() }, uAmt: { value: 1 }, uCol: { value: new THREE.Color(0.7, 0.75, 0.82) } };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.rainU, transparent: true, depthWrite: false, blending: THREE.NormalBlending,
-      vertexShader: `attribute float aSeed; attribute float aEnd; uniform float uTime, uAmt; uniform vec3 uCam; uniform vec2 uWind; varying float vA;
+      vertexShader: `attribute float aSeed; attribute float aEnd; uniform float uTime, uAmt, uSnow; uniform vec3 uCam; uniform vec2 uWind; varying float vA;
         void main(){
           vec3 p = position;
-          float fall = 9.0 + aSeed * 3.5;
+          float fall = mix(9.0 + aSeed * 3.5, 1.1 + aSeed * 0.6, uSnow);
           vec3 vel = vec3(uWind.x, -fall, uWind.y);
           float y = mod(p.y - uTime * fall, 30.0);
           vec3 w = vec3(mod(p.x - uCam.x + uWind.x * uTime, 50.0) - 25.0, y - 8.0, mod(p.z - uCam.z + uWind.y * uTime, 50.0) - 25.0) + uCam;
-          w += vel * aEnd * 0.042;
+          w += vel * aEnd * mix(0.042, 0.05, uSnow);
+          w.x += sin(uTime * 1.3 + aSeed * 40.0) * 0.25 * uSnow;
           vec4 mv = viewMatrix * vec4(w, 1.0);
           float d = -mv.z;
           float vis = smoothstep(0.8, 3.5, d) * (1.0 - smoothstep(16.0, 24.0, d));
-          vA = step(aSeed, uAmt) * aEnd * 0.3 * vis;
+          vA = step(aSeed, uAmt) * mix(aEnd, 1.0, uSnow) * mix(0.3, 0.85, uSnow) * vis;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `uniform vec3 uCol; varying float vA; void main(){ if (vA < 0.01) discard; gl_FragColor = vec4(uCol, vA); }`,
@@ -148,8 +151,10 @@ export class Sky {
     this.minute = minute;
     this.indoor = damp(this.indoor, indoorTarget ? 1 : 0, 9, dt);
     // blend weather
-    const T = WEATHER[this.wTarget];
+    // JAP-95: the natural atmosphere drives continuous targets; presets remain for the debug hook only
+    const T = this.atmo || WEATHER[this.wTarget] || WEATHER.cloudy;
     for (const k of ['cloud', 'rain', 'wind', 'fog', 'dim']) this.w[k] = damp(this.w[k], T[k], 0.08, dt);
+    this.snowMix = damp(this.snowMix || 0, this.atmo ? (this.atmo.snow || 0) : (this.wKey === 'snow' ? 1 : 0), 0.2, dt);
     const W = this.w;
     this.gust = damp(this.gust, Math.max(0, Math.sin(time * 0.7) * Math.sin(time * 0.23 + 1) ) * W.wind, 2, dt);
     this.wind = W.wind * 0.7 + this.gust * 0.6;
@@ -170,7 +175,7 @@ export class Sky {
 
     // lightning
     this.flash = Math.max(0, this.flash - dt * 3.5);
-    if (W.rain > 0.8 && W.cloud > 0.9) {
+    if (this.atmo ? this.atmo.thunder : (W.rain > 0.8 && W.cloud > 0.9)) {
       this.nextBolt -= dt;
       if (this.nextBolt <= 0) {
         this.flash = 1; this.nextBolt = 6 + this.r() * 18;
@@ -222,7 +227,8 @@ export class Sky {
     this.rainU.uTime.value = time; this.rainU.uCam.value.copy(focus);
     this.rainU.uWind.value.set(this.windDir.x * this.wind * 3, this.windDir.y * this.wind * 3);
     this.rainU.uAmt.value = W.rain * (1 - this.indoor);
-    this.rainU.uCol.value.setRGB(0.62, 0.68, 0.76).multiplyScalar(lerp(0.25, 1, day) + fl);
+    this.rainU.uCol.value.setRGB(0.62, 0.68, 0.76).lerp(new THREE.Color(0.95, 0.96, 1.0), this.snowMix || 0).multiplyScalar(lerp(0.25, 1, day) + fl);
+    if (this.rainU.uSnow) this.rainU.uSnow.value = this.snowMix || 0;
     this.rain.visible = W.rain * (1 - this.indoor) > 0.02;
 
     // wet surfaces dry slowly after rain
@@ -247,5 +253,5 @@ export class Sky {
     return fl;
   }
 
-  get label() { return WEATHER[this.wKey]?.label || ''; }
+  get label() { return this.natLabel || WEATHER[this.wKey]?.label || ''; }
 }

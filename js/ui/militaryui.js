@@ -14,8 +14,18 @@ const short = (name) => name || '\u2014';
 const uniformWords = (p) => { const u = M.uniformSpec(p); return u.track === 'off' ? (p.svc === 'navy' ? 'Officer dress blues' : 'Army Fatigues on duty, Army Dress Uniform for ceremonies') + ', rank insignia by grade' : (p.svc === 'navy' ? 'Enlisted jumper' : 'Army Fatigues on duty, Army Dress Uniform for ceremonies') + (u.chevrons ? ', ' + u.chevrons + ' chevron' + (u.chevrons > 1 ? 's' : '') + (u.rockers ? ' and ' + u.rockers + ' rocker' + (u.rockers > 1 ? 's' : '') : '') : ', no stripes yet'); };
 const trackName = (p) => (p.track === 'off' ? 'Commissioned officer' : 'Enlisted');
 
+// JAP-102: the Sovereign VII Supreme Command Ribbon, "The Founders", is an honor of the office, not an enlisted award,
+// so it shows on the honors list whenever the player holds Sovereign / head-of-state status, service record or not.
+function foundersHonor(G) {
+  const s = G?.career?.s || {};
+  const sov = !!G?.isHead || G?.headTitle === 'Sovereign' || !!s.look?.[31] || (Array.isArray(s.look) && ((s.look[29] | 0) === 4) && ((s.armyRank | 0) === 30 || (s.armyRank | 0) === 20));
+  if (!sov) return [];
+  const bar = el('span', { title: 'VII — The Founders: the Sovereign VII Supreme Command Ribbon', 'data-vii-founders': '1', style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '40px', height: '12px', borderRadius: '1px', border: '2px solid #d4af45', background: 'linear-gradient(90deg,#e8721c 0 22%,#131a2c 22% 78%,#e8721c 78% 100%)', color: '#fff4c2', fontSize: '9px', fontWeight: '700', letterSpacing: '1px', lineHeight: '1' } }, 'VII');
+  return [head('Honors'), el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', margin: '4px 0' } }, bar, el('span', { style: { fontSize: '12px' } }, 'VII — The Founders: the Sovereign VII Supreme Command Ribbon'))];
+}
 function record(G) {
   const st = M.militaryOf(G), p = st.you, day = G.career.s.day, out = [head('Your service record')];
+  out.push(...foundersHonor(G));
   if (!p) {
     out.push(note('You are not on the books. Enlist at the Command Post by the Military College gate or the Quarterdeck by the Naval Academy gate.'));
   } else {
