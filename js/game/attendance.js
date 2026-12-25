@@ -86,9 +86,14 @@ const COLLEGE = [
   { name: 'Naval Academy Admirals', nick: 'Admirals', short: 'ADM', cols: ['#1f3a6e', '#f4f1e6', '#d4af37'], col: '#1f3a6e', title: 'Mid.', coach: 'Cmdr. ', kit: { id: 'mc-adm', col: '#1f3a6e' } },
   { name: 'Air Force Academy Aviators', nick: 'Aviators', short: 'AVI', cols: ['#3d6fa8', '#f2f4f7', '#c0c6cf'], col: '#3d6fa8', title: 'C/', coach: 'Lt. Col. ', kit: { id: 'mc-avi', col: '#3d6fa8' } },
 ];
+// the academies dress as service teams do: white at home; away, the Army in red, the Navy in dress blue, the Air Force in its blue
+const KITS = { 'mc-gen': { home: ['#f4f1e6', '#9b2335', '#d4af37'], away: ['#9b2335', '#f3e3b0', '#d4af37'] },
+  'mc-adm': { home: ['#f4f1e6', '#1a2a52', '#d4af37'], away: ['#1a2a52', '#f4f1e6', '#d4af37'] },
+  'mc-avi': { home: ['#f2f4f7', '#2f5d94', '#c0c6cf'], away: ['#2f5d94', '#f2f4f7', '#c0c6cf'] } };
+function kitAs(t, which) { const k = KITS[t.kit?.id]; return k ? { ...t, cols: k[which], kit: { ...t.kit, col: k[which][0] } } : t; }
 function teamsFor(homeState, key) {
   // the three service academies take the academy field in turn: each game pairs two of them, home and away rotating
-  if (!homeState) { const P = [[0, 1], [2, 0], [1, 2], [0, 2], [1, 0], [2, 1]][hashStr(key) % 6]; return [COLLEGE[P[0]], COLLEGE[P[1]]]; }
+  if (!homeState) { const P = [[0, 1], [2, 0], [1, 2], [0, 2], [1, 0], [2, 1]][hashStr(key) % 6]; return [kitAs(COLLEGE[P[0]], 'home'), kitAs(COLLEGE[P[1]], 'away')]; }
   const others = (G.seed?.states || STATE_DEF).map((s) => s.n).filter((n) => n !== homeState);
   return [stateTeam(homeState), stateTeam(others[hashStr(key) % others.length])];
 }
