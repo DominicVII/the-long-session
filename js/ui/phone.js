@@ -154,7 +154,12 @@ export class Phone {
       return el('button', { class: 'app', onclick: () => this.launch(k) }, el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name), badge); };
     const row = (ks, mt) => { const g = el('div', { class: 'apps', style: { marginTop: mt } }); for (const k of ks) g.append(icon(k)); return g; };
     const head = s.office === 'sov' || this.G.isHead;   // the head of state's own tab sits before the House
-    b.append(row(head ? ['car', 'exec', 'house', 'bill'] : TOP, '12px'), row(ROW2, '8px'));
+    // the first row: the Executive for anyone who holds executive office, then Life & town, then the Car; the House and the Bill after
+    const lifeBtn = () => el('button', { class: 'app', onclick: () => this.go('folder', 'life'), style: { background: 'rgba(255,255,255,.07)' } }, el('span', { class: 'g', 'aria-hidden': 'true' }, '⌂'), el('span', null, 'Life & town'));
+    const top = el('div', { class: 'apps', style: { marginTop: '12px' } });
+    if (head) top.append(icon('exec'));
+    top.append(lifeBtn(), icon('car'), icon('house'), icon('bill'));
+    b.append(top, row(ROW2, '8px'));
     const fg = el('div', { class: 'apps', style: { marginTop: '8px' } });
     for (const [k, name, glyph, ks] of FOLDERS) fg.append(el('button', { class: 'app', title: ks.map((x) => appOf(x)?.[1]).join(', '), onclick: () => this.go('folder', k), style: { background: 'rgba(255,255,255,.07)' } },
       el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name), el('span', { style: { fontSize: '10px', opacity: 0.6 } }, `${ks.length} inside`)));

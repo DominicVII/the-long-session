@@ -285,7 +285,14 @@ class NPC {
       if (P && this.state !== 'walk' && this.state !== 'drill' && this.state !== 'sit') { const want = Math.atan2(P.x - this.pos.x, P.z - this.pos.z); let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += d * Math.min(1, dt * 5); }
     } else if (this.saluteLag != null) { this.saluteLag = null; ctx.salute = 0; }
     if (this.state === 'walk') this.follow(dt, C);
-    else if (this.state === 'drill') { if (this.drill) this.drill(this, dt); }   // moved by its squad on the square (in step, in its file), not by a path
+    else if (this.state === 'drill') {
+      // moved by its squad (in step, in its file), not by a path: the stride is taken from the ground actually covered,
+      // so a marching, running or wheeling squad walks, and nobody glides
+      const px = this.pos.x, pz = this.pos.z;
+      if (this.drill) this.drill(this, dt);
+      if (dt > 0) { const vx = (this.pos.x - px) / dt, vz = (this.pos.z - pz) / dt, k = Math.min(1, dt * 10);
+        if (Math.hypot(vx, vz) < 12) { this.vel.x += (vx - this.vel.x) * k; this.vel.z += (vz - this.vel.z) * k; } }
+    }   // moved by its squad on the square (in step, in its file), not by a path
     else {
       this.vel.x = damp(this.vel.x, 0, 10, dt); this.vel.z = damp(this.vel.z, 0, 10, dt);
       if (this.state === 'sit' && this.seat) {
