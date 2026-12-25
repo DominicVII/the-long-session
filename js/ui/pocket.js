@@ -513,8 +513,8 @@ export function initPocket(G) {
           el('button', { type: 'button', onclick: copy }, 'Copy'), wipe,
           el('button', { type: 'button', class: 'pk-last', onclick: () => closeNotes() }, 'Close (Esc)')),
         statusEl));
-    app.append(note); app.classList.add('pk-noting'); noteBtn.classList.add('on');
-    // JAP-93: the notepad is a pull-out page, not a modal layer: walking and looking carry on while it is out.
+    app.append(note); G._noting = true; app.classList.add('pk-noting'); noteBtn.classList.add('on');
+    // while it is out you stand still and the mouse is free to write and click on its pages (main.js reads G._noting)
     dayKey = ''; fillDay(); fillNotes(); placeNotes(); padEl.focus({ preventScroll: true });
     return true;
   }
@@ -523,7 +523,7 @@ export function initPocket(G) {
     flush();
     if (armed) { clearTimeout(armed.t); armed = null; }
     note.remove(); note = listEl = padEl = statusEl = dayEl = null;
-    app.classList.remove('pk-noting'); noteBtn.classList.remove('on');
+    G._noting = false; app.classList.remove('pk-noting'); noteBtn.classList.remove('on');
 
   }
 
