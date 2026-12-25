@@ -49,6 +49,7 @@ export function causes(G) {
   if (s.running) list.push({ kind: 'campaign', id: 'c:' + you, n: 'Your own campaign', name: you, party: G.seed.you.party });
   for (const h of holders(G).slice(0, 40)) if (h.name !== you) list.push({ kind: 'campaign', id: 'c:' + h.name, n: 'The campaign of ' + h.name, name: h.name, party: partyOf(h.name), seat: h.key });
   try { const I = s.institutions; for (const x of Object.values(I?.inst || {})) list.push({ kind: 'school', id: 's:' + x.id, n: x.name, inst: x.id }); } catch (e) { /* */ }
+  list.push({ kind: 'treasury', id: 't:nation', n: 'The National Treasury', does: 'a gift to the Republic itself: it lands in the treasury the same day' });
   list.push({ kind: 'hospital', id: 'h:all', n: 'The Hospitals\u2019 Fund', does: 'pays for more doctors and nurses beside the state\u2019s money' });
   for (const c of CHARITIES) list.push({ kind: 'charity', id: 'ch:' + c.id, n: c.n, does: c.does });
   return list;
@@ -67,6 +68,7 @@ export function give(G, donor, cause, amount) {
     if (cause.name === G.seed.you?.name) { if (s.running && s.camp) s.camp.spent = (s.camp.spent || 0) + a; else s.funds = (s.funds ?? 100) + Math.round(a / 10); }
   } else if (cause.kind === 'school') {
     const x = s.institutions?.inst?.[cause.inst]; if (x) x.endowment = (x.endowment || 0) + a;
+  } else if (cause.kind === 'treasury') { s.money = s.money || {}; s.money.treasury = Math.round((s.money.treasury || 0) + a); R.toTreasury = (R.toTreasury || 0) + a;
   } else if (cause.kind === 'hospital') R.hosp += a;
   else if (cause.kind === 'charity') { const id = cause.id.slice(3); R.charity[id] = (R.charity[id] || 0) + a; }
   // the giver's name rides on it: a public figure is seen to have given

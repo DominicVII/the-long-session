@@ -330,7 +330,7 @@ export function nextThing(G) {
   // what the room you sit in is doing now is not "still open": it is done when the room rises
   const sitting = G.proceedings?.room && G.proceedings.sits?.(G.proceedings.room) ? G.proceedings.room : null;
   const left = s.goals.filter(g => !g.done && !(sitting && g.room === sitting)).map(g => lc1(g.t));
-  const at = (h) => `${h > 12 ? h - 12 : h} o'clock`;
+  const at = (h) => { const m = Math.round(h * 60), hh = Math.floor(m / 60) % 24, mm = m % 60, h12 = ((hh + 11) % 12) + 1; return mm ? `${h12}:${String(mm).padStart(2, '0')}` : `${h12} o'clock`; };
   const evs = ev.map(e => `${at(e.hour)}: ${lc1(e.t.replace(/^Travel: /, ''))}`);
   const voteH = s.bill.voteHour;
   const parts = [];
