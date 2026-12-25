@@ -299,7 +299,9 @@ async function openRealtimeBoard(G, mode0) {
     for (const l of sim.log.slice(0, 18)) side.append(el('div', { style: { fontSize: '12.5px', padding: '2px 0', borderBottom: '1px dotted #333' } }, logT(l.t) + ' \u00b7 ' + l.m));
     sideKey = rtKey(sim);
   }
-  const rtKey = (sim) => [Math.floor(sim.t), sim.log.length, selected, cmdSide, sim.over, rtPlaying[mode]].join('|');
+  // a battle that ends while watched gets its after-action review (the field shows its own when you fight in it)
+  const reviewIfOver = (sim) => { if (sim?.over && !sim._aar && mode === 'army') { sim._aar = true; if (!root.__field?.()) import('./aar.js').then((m) => m.showReview(sim, null, cmdSide || 0)).catch(() => {}); } };
+  const rtKey = (sim) => (reviewIfOver(sim), [Math.floor(sim.t), sim.log.length, selected, cmdSide, sim.over, rtPlaying[mode]].join('|'));
 
   // ------------------------------------------------------------ campaign positions (unchanged)
   function targets(T) {

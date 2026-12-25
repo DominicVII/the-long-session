@@ -14,7 +14,7 @@ import { Animator } from '../actors/anim.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
-const RIFLE = { range: 420, mag: 10, reload: 2.6, rof: 0.55 };   // metres; rounds; seconds; seconds between shots
+const RIFLE = { name: 'M4 carbine', range: 500, mag: 30, reload: 2.4, rof: 0.09, v: 910, auto: true };   // metres; rounds; seconds; seconds between shots; muzzle m/s   // metres; rounds; seconds; seconds between shots
 
 export function takeField(G, view, getSim, opts = {}) {
   const sim0 = getSim(); if (!sim0 || sim0.kind !== 'army') return { ok: false, why: 'Only the army battlefield can be taken on foot.' };
@@ -33,11 +33,13 @@ export function takeField(G, view, getSim, opts = {}) {
   const role = isHead ? 'chief' : m?.track === 'off' && grade >= 7 ? 'general' : m?.track === 'off' && grade >= 4 ? 'field' : (m?.track === 'off' || (m?.track === 'enl' && grade >= 5)) ? 'leader' : 'rifle';
   const title = isHead ? 'Commander-in-Chief' : rankName || (m ? 'Private' : 'Volunteer');
   const commands = role === 'chief' || role === 'general', pistol = commands || role === 'field', rally = role !== 'rifle';
-  const GUN = pistol ? { range: 60, mag: 8, reload: 1.8, rof: 0.35 } : RIFLE;
+  const GUN = pistol ? { name: 'Pistol', range: 60, mag: 15, reload: 1.8, rof: 0.25, v: 360 } : RIFLE;
   const back = commands ? 160 : 6;
   const P = { x: home.x * W - (ours ? -1 : 1) * back, z: home.y * W, yaw: ours ? -Math.PI / 2 : Math.PI / 2, pitch: 0.06, hp: 100, crouch: false, role, title, rallyT: 0, zoom: false, mag: GUN.mag, reloadT: 0, coolT: 0,
     shots: 0, hits: 0, kills: [], unit: home, t0: sim0.t, wounded: false, done: false };
-  const name = (title ? title + ' ' : '') + (s.name || G.player?.name || 'You');
+  // coming back to the same battle puts you where you left it, with what you had left
+  { const R = sim0._fieldAt; if (R && R.side === ours) { P.x = R.x; P.z = R.z; P.yaw = R.yaw; P.hp = R.hp; P.mag = R.mag; P.shots = R.shots; P.hits = R.hits; P.kills = R.kills || P.kills; } }
+  const name = (title ? title + ' ' : '') + (G.seed?.you?.name || s.name || G.player?.name || 'an officer of ours');
 
   // the body: a soldier in field grey-green with a rifle, seen over the shoulder
   const body = new THREE.Group();
@@ -57,9 +59,47 @@ export function takeField(G, view, getSim, opts = {}) {
   let myFig = null;
   try {
     const look0 = G.career?.s?.look?.length ? G.career.s.look : G.seed?.you?.look;
-    if (look0) { const rig = buildCharacter(G.dressNow ? G.dressNow(look0) : look0, { seed: 0, real: true, tie: G.dressTie?.() }); view.scene.add(rig.mesh); myFig = { rig, anim: new Animator(rig, { gait: 0.55, seed: 3 }), vel: new THREE.Vector3() }; }
+    if (look0 && !crowd) { const rig = buildCharacter(G.dressNow ? G.dressNow(look0) : look0, { seed: 0, real: true, tie: G.dressTie?.() }); view.scene.add(rig.mesh); myFig = { rig, anim: new Animator(rig, { gait: 0.55, seed: 3 }), vel: new THREE.Vector3() }; 
+      // the weapon: an M4 carbine (or a pistol for a commander) held at the shoulder
+      const gm = (c, r = 0.55) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0.35 });
+      const blk = gm(0x1c1d1f), tan = gm(0x6f6248, 0.8), gun = new THREE.Group();
+      const bx = (w, h, d, x, y, z, m = blk) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); gun.add(o); return o; };
+      if (!pistol) {
+        bx(0.05, 0.07, 0.30, 0, 0, 0.05);                 // receiver
+        bx(0.055, 0.06, 0.22, 0, 0.005, 0.31, tan);       // handguard
+        const br = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.20, 8), blk); br.rotation.x = Math.PI / 2; br.position.set(0, 0.01, 0.52); gun.add(br);
+        bx(0.022, 0.03, 0.04, 0, 0.012, 0.63);            // flash hider
+        bx(0.03, 0.11, 0.05, 0, -0.08, 0.10);             // magazine
+        bx(0.035, 0.08, 0.04, 0, -0.06, -0.03);           // grip
+        bx(0.045, 0.055, 0.20, 0, -0.01, -0.20, tan);     // stock
+        bx(0.03, 0.04, 0.09, 0, 0.065, 0.07);             // optic
+      } else { bx(0.03, 0.035, 0.18, 0, 0, 0.06); bx(0.028, 0.09, 0.035, 0, -0.05, -0.01); }
+      const ch = rig.bones?.chest; if (ch) { const g = new THREE.Group(); g.scale.setScalar(1 / (rig.dims?.sc ?? 1) > 0 ? 1 : 1); ch.add(g); g.add(gun); gun.position.set(-0.13, 0.14, 0.28); myFig.gun = gun; }
+    }
   } catch (e) { console.warn('field: own figure', e); myFig = null; }
-  const me = !myFig && crowd ? crowd.add(ours, { kit: pistol ? 'officer' : 'rifle', seed: 4242, act: 'stand' }) : null;
+  // your rank, worn centre chest as the combat uniform carries it: stars, eagle, leaves, bars or chevrons, in thread
+  const rankTab = (() => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 80; const x = c.getContext('2d');
+    x.fillStyle = '#6f6a52'; x.fillRect(0, 0, 64, 80); x.strokeStyle = '#4a4636'; x.lineWidth = 3; x.strokeRect(1.5, 1.5, 61, 77);
+    const t = String(title), ink = '#1e1d18';
+    const star = (cx, cy, r) => { x.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * 0.42 : r; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } x.closePath(); x.fill(); };
+    x.fillStyle = ink;
+    const stars = isHead ? 5 : /General of the Army/i.test(t) ? 5 : /^General|Admiral$/i.test(t) && !/Lieutenant|Major|Brigadier|Rear|Vice/i.test(t) ? 4 : /Lieutenant General|Vice Admiral/i.test(t) ? 3 : /Major General|Rear Admiral/i.test(t) ? 2 : /Brigadier|Commodore/i.test(t) ? 1 : 0;
+    if (stars) { const r = stars > 3 ? 8 : 10, w = 64 / (stars + 0.5); for (let k = 0; k < stars; k++) star(w * (k + 0.75), stars > 3 && k % 2 ? 46 : 40, r); }
+    else if (/Colonel/.test(t) && !/Lieutenant/.test(t) || /^Captain$/.test(t) && false) { x.beginPath(); x.moveTo(6, 28); x.quadraticCurveTo(20, 30, 28, 44); x.lineTo(32, 30); x.lineTo(36, 44); x.quadraticCurveTo(44, 30, 58, 28); x.lineTo(44, 50); x.lineTo(36, 50); x.lineTo(32, 64); x.lineTo(28, 50); x.lineTo(20, 50); x.closePath(); x.fill(); x.beginPath(); x.arc(32, 24, 5, 0, Math.PI * 2); x.fill(); }
+    else if (/Lieutenant Colonel|Major|Commander/i.test(t)) { x.beginPath(); x.ellipse(32, 40, 13, 20, 0, 0, Math.PI * 2); x.fill(); }
+    else if (/Captain/i.test(t)) { x.fillRect(14, 18, 12, 44); x.fillRect(38, 18, 12, 44); }
+    else if (/Lieutenant|Ensign/i.test(t)) { x.fillRect(26, 16, 12, 48); }
+    else if (/Sergeant Major/i.test(t)) { star(32, 52, 9); for (let k = 0; k < 3; k++) { x.beginPath(); x.moveTo(10, 30 + k * 0 - k * 9 + 10); x.lineTo(32, 18 - k * 9 + 10); x.lineTo(54, 30 - k * 9 + 10); x.lineWidth = 5; x.strokeStyle = ink; x.stroke(); } }
+    else { const ch = /Master|First Sergeant/i.test(t) ? 3 : /Staff/i.test(t) ? 3 : /Sergeant/i.test(t) ? 3 : /Corporal/i.test(t) ? 2 : /Private First|Specialist/i.test(t) ? 1 : /Private/i.test(t) ? 1 : 0;
+      x.strokeStyle = ink; x.lineWidth = 6; for (let k = 0; k < ch; k++) { x.beginPath(); x.moveTo(8, 34 + k * 12); x.lineTo(32, 18 + k * 12); x.lineTo(56, 34 + k * 12); x.stroke(); }
+      if (/Staff|Master|First/i.test(t)) { x.beginPath(); x.moveTo(10, 62); x.quadraticCurveTo(32, 76, 54, 62); x.stroke(); } }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.075, 0.095), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
+    view.scene.add(m); return m;
+  })();
+  // in the field you wear what your men wear: the same uniform and kit, with your own skin, hair and height
+  const me = !myFig && crowd ? crowd.add(ours, { kit: pistol ? 'officer' : 'rifle', seed: 4242, act: 'stand', look: G.career?.s?.look?.length ? G.career.s.look : G.seed?.you?.look }) : null;
   if (me) for (const o of body.children) o.visible = false;
   let meT = 0, lastX = 0, lastZ = 0, fireShow = 0;
   const flash = new THREE.PointLight(0xffc070, 0, 8); flash.position.set(0.16, 1.35, 1.0); body.add(flash);
@@ -73,14 +113,15 @@ export function takeField(G, view, getSim, opts = {}) {
   hud.style.cssText = 'position:absolute;left:12px;bottom:64px;z-index:30;background:rgba(10,12,8,.78);color:#e8e2cc;font:600 11.5px system-ui;padding:8px 11px;border-radius:6px;border-left:4px solid #8a9a4a;max-width:min(360px,60vw);pointer-events:none';
   const cross = document.createElement('div'); cross.style.cssText = 'position:absolute;left:50%;top:46%;width:18px;height:18px;margin:-9px;border:2px solid rgba(255,255,255,.75);border-radius:50%;z-index:30;pointer-events:none';
   const leave = document.createElement('button'); leave.className = 'btn small'; leave.textContent = 'Leave the field (Esc / B)'; leave.style.cssText = 'position:absolute;right:12px;top:12px;z-index:31';
-  const host = view.canvas.parentElement || document.body; host.append(hud, cross, leave);
+  const tag = document.createElement('div'); tag.style.cssText = 'position:absolute;left:50%;top:calc(46% + 16px);transform:translateX(-50%);font:700 12px system-ui;text-shadow:0 1px 3px #000;z-index:30;pointer-events:none;white-space:nowrap';
+  const host = view.canvas.parentElement || document.body; host.append(hud, cross, leave, tag);
   const say = (t) => { (sim0.log || []).unshift({ t: '', m: t }); opts.onLog?.(t); };
   say(name + ' takes the field with the ' + home.label + ' of ' + sim0.names[ours] + '.');
 
   // input
   const keys = new Set(); let fireHeld = false, drag = null;
-  const kd = (e) => { if (/input|textarea/i.test(e.target?.tagName || '')) return; const k = e.code; if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); stop('leave'); return; }
-    keys.add(k); if (k === 'Space') { e.preventDefault(); fireHeld = true; } if (k === 'KeyC') P.crouch = !P.crouch; if (k === 'KeyR') reload(); if (k === 'KeyF') doRally(); if (k === 'KeyZ') P.zoom = !P.zoom; if (k === 'KeyV') P.fp = !P.fp;
+  const kd = (e) => { if (/input|textarea/i.test(e.target?.tagName || '')) return; const k = e.code; if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); askLeave(); return; }
+    keys.add(k); if (k === 'Space') { e.preventDefault(); fireHeld = true; } if (k === 'KeyC') P.crouch = !P.crouch; if (k === 'KeyR') reload(); if (k === 'KeyF') doRally(); if (k === 'KeyZ') P.zoom = !P.zoom; if (k === 'KeyV') P.fp = !P.fp; if (k === 'KeyX') { P.prone = !P.prone; if (P.prone) P.crouch = false; } if (k === 'KeyH') bandage();
     const n = /^Digit([1-6])$/.exec(k); if (n && commands) order(+n[1] - 1); };
   const ku = (e) => { keys.delete(e.code); if (e.code === 'Space') fireHeld = false; };
   window.addEventListener('keydown', kd, true); window.addEventListener('keyup', ku, true);
@@ -90,7 +131,10 @@ export function takeField(G, view, getSim, opts = {}) {
   const pu = (e) => { if (!drag) return; e.stopImmediatePropagation(); if (drag.moved < 6) fire(); drag = null; };
   cv.addEventListener('pointerdown', pd, true); cv.addEventListener('pointermove', pm, true); cv.addEventListener('pointerup', pu, true);
   const wh = (e) => { e.stopImmediatePropagation(); e.preventDefault(); }; cv.addEventListener('wheel', wh, { capture: true, passive: false });
-  leave.onclick = () => stop('leave');
+  leave.onclick = () => askLeave();
+  // leaving asks first: a second press within four seconds confirms (your place is kept if you come back)
+  let leaveAsk = 0;
+  function askLeave() { const now = performance.now(); if (now - leaveAsk < 4000) { stop('leave'); return true; } leaveAsk = now; G.ui?.toast?.('Leave the field? Press again to confirm (Esc / B). Your place is kept.', 3800); return false; }
   let padPrev = {};
 
   // command: the orders of the army, given from the command post, as the War Table gives them
@@ -106,31 +150,48 @@ export function takeField(G, view, getSim, opts = {}) {
   function reload() { if (P.reloadT > 0 || P.mag === GUN.mag) return; P.reloadT = GUN.reload; }
   // a shot: along the aim, the first enemy soldier of a formation inside the rifle's reach and the line of the aim.
   // A formation is a body of men spread over its frontage; the aim is true if it falls inside that body at that range.
+  // a shot: a real round along the line of the crosshair (the camera's own ray through it), off by the weapon's sway,
+  // dropping under gravity over its time of flight; the first man of either side it passes within a body's width
+  // of is hit. Our own men can be hit too, so look before you fire.
+  const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(0, 0.08), _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3();
+  function menOf(W0) { const out = []; for (const e of W0?.ents?.values?.() || []) { if (e.kind !== 'inf' && e.kind !== 'art') continue; for (const m of e.men) if (!m.dead && !m.gone) out.push([e, m]); } return out; }
+  // what the crosshair rests on: the man nearest the line of sight within reach
+  function underAim(spread = 0) {
+    const W0 = view.world; if (!W0?.ents) return null;
+    view.camera.updateMatrixWorld(); _ray.setFromCamera(_ndc, view.camera); _o.copy(_ray.ray.origin); _d.copy(_ray.ray.direction);
+    if (spread) { _d.x += P.swayX * 0.6; _d.y += P.swayY * 0.6; _d.normalize(); }
+    const grp = W0.group; let best = null, bt = Infinity;
+    for (const [e, m] of menOf(W0)) {
+      _p.set(m.x, (m.y || 0) + (m.stance === 2 ? 0.35 : m.stance === 1 ? 0.8 : 1.15), m.z); if (grp) grp.localToWorld(_p);
+      const t = _p.clone().sub(_o).dot(_d); if (t < 1 || t > GUN.range * 1.15) continue;
+      const tof = t / GUN.v, drop = 0.5 * 9.81 * tof * tof * 0.6;   // the sights are zeroed at 300 m: under that the round flies a little high
+      const q = _o.clone().addScaledVector(_d, t); q.y -= drop - (t < 300 ? 0.5 * 9.81 * (300 / GUN.v) ** 2 * 0.6 * (t / 300) : 0.5 * 9.81 * (300 / GUN.v) ** 2 * 0.6);
+      const miss = Math.hypot(q.x - _p.x, (q.y - _p.y) * 0.55, q.z - _p.z);
+      if (miss < 0.42 + t * 0.0006 && t < bt) { bt = t; best = { e, m, t, foe: e.side !== ours }; }
+    }
+    return best;
+  }
   function fire() {
     const sim = getSim(); if (!sim || P.done || P.reloadT > 0 || P.coolT > 0) return;
     if (P.mag <= 0) { reload(); return; }
     P.mag--; P.shots++; P.coolT = GUN.rof; flash.intensity = 6; fireShow = 0.3;
+    P.recoil = Math.min(0.08, (P.recoil || 0) + (pistol ? 0.03 : 0.012) * (P.prone ? 0.4 : P.crouch ? 0.7 : 1));
     try { G.sound?.play?.('rifle'); } catch (e) { /* */ }
-    const dirx = Math.sin(P.yaw), dirz = Math.cos(P.yaw);
-    let best = null, bd = Infinity;
-    for (const u of sim.units) {
-      if (u.side === ours || u.state === 'destroyed' || u.t === 'air') continue;
-      const ux = u.x * W - P.x, uz = u.y * W - P.z, along = ux * dirx + uz * dirz; if (along < 2 || along > GUN.range) continue;
-      const across = Math.abs(ux * dirz - uz * dirx);
-      const half = (u.t === 'inf' ? 34 : u.t === 'art' ? 16 : 10) * Math.sqrt(Math.max(0.15, u.men / Math.max(1, u.maxMen)));   // the frontage still standing
-      // the aim drifts with range, with running and with the pitch of the shot against the slope
-      const moving = keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD') || padMove > 0.2;
-      const spread = along * (P.crouch ? 0.006 : 0.011) * (moving ? 2.2 : 1);
-      const gy = view.ground(u.x * W, u.y * W) + 1.2, my = view.ground(P.x, P.z) + (P.crouch ? 1.0 : 1.5), want = Math.atan2(gy - my, along);
-      if (across < half + spread * 0.5 && Math.abs(want - P.pitch) < 0.09 + half / along * 0.4 && along < bd) { best = u; bd = along; }
-    }
-    if (best) { const c = soldierHit(sim, best, name); if (c > 0) { P.hits++; P.kills.push(best.label); say(name + ' hits a man of the ' + best.label + ' of ' + sim.names[best.side] + ' at ' + Math.round(bd) + ' m.'); } }
+    const h = underAim(true);
+    if (!h) return;
+    try { view.world.killMan?.(h.e, h.m); } catch (e) { /* */ }
+    soldierHit(sim, h.e.u, name);
+    if (h.foe) { P.hits++; P.kills.push(h.e.u.label); say(name + ' drops a man of the ' + h.e.u.label + ' of ' + sim.names[h.e.u.side] + ' at ' + Math.round(h.t) + ' m.'); }
+    else { P.ff = (P.ff || 0) + 1; say(name + ' has shot one of our own, a man of the ' + h.e.u.label + '.'); G.ui?.toast?.('Friendly fire: that was one of ours.', 2500); }
   }
 
+  let padBreath = false, aimN = 0;
+  function bandage() { if (!P.bleed) { G.ui?.toast?.('You are not bleeding.', 1800); return; } P.bandT = 4; say(name + ' stops to dress a wound.'); }
   let padMove = 0, last = performance.now(), raf = 0;
   function frame(now) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000); last = now; const sim = getSim(); if (!sim || P.done) return;
+    if (sim.over) { stop('over'); return; }
     // controller
     const gp = navigator.getGamepads?.()?.find?.((g) => g && g.connected);
     let mx = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), mz = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0), run = keys.has('ShiftLeft') || keys.has('ShiftRight');
@@ -142,18 +203,36 @@ export function takeField(G, view, getSim, opts = {}) {
       if (b(7) || (gp.buttons[7]?.value || 0) > 0.5) fire();
       if (b(4) && !padPrev[4]) P.crouch = !P.crouch;
       if (b(2) && !padPrev[2]) reload();
-      if (b(1) && !padPrev[1]) { stop('leave'); return; }
+      if (b(1) && !padPrev[1]) { if (askLeave()) return; }
       if (b(10)) run = true;
       if (b(3) && !padPrev[3]) doRally();
       if (b(11) && !padPrev[11]) P.zoom = !P.zoom;
       if (b(8) && !padPrev[8]) P.fp = !P.fp;
+      if (b(5) && !padPrev[5]) { P.prone = !P.prone; if (P.prone) P.crouch = false; }
+      if (b(9) && !padPrev[9]) bandage();
+      padBreath = b(6) || (gp.buttons[6]?.value || 0) > 0.5;
       if (commands) for (const [bi, oi] of [[12, 0], [13, 1], [14, 2], [15, 3]]) if (b(bi) && !padPrev[bi]) order(oi);
-      padPrev = { 8: b(8), 4: b(4), 2: b(2), 1: b(1), 3: b(3), 11: b(11), 12: b(12), 13: b(13), 14: b(14), 15: b(15) };
+      padPrev = { 5: b(5), 9: b(9), 8: b(8), 4: b(4), 2: b(2), 1: b(1), 3: b(3), 11: b(11), 12: b(12), 13: b(13), 14: b(14), 15: b(15) };
     }
-    if (fireHeld) fire();
+    if (fireHeld && (GUN.auto || P.coolT <= 0)) fire();
+    // the body: stamina spent running, regained at rest; breath held steadies the aim for a few seconds; incoming fire
+    // shakes it; a wound bleeds until dressed
+    P.stam ??= 100; P.breath ??= 5; P.swayT = (P.swayT || 0) + dt; P.recoil = Math.max(0, (P.recoil || 0) - dt * 0.25);
+    const runningNow = run && Math.hypot(mx, mz) > 0.2 && !P.prone;
+    P.stam = clamp(P.stam + (runningNow ? -11 : P.prone ? 9 : 5.5) * dt, 0, 100);
+    const holding = (keys.has('KeyQ') || padBreath) && P.breath > 0;
+    P.breath = clamp(P.breath + (holding ? -dt : dt * 0.6), 0, 5);
+    const sup = clamp(P.supp || 0, 0, 1);
+    const amp = (0.004 + (1 - P.stam / 100) * 0.02 + sup * 0.012 + (P.bleed ? 0.006 : 0)) * (P.prone ? 0.3 : P.crouch ? 0.6 : 1) * (holding ? 0.15 : 1) * (Math.hypot(mx, mz) > 0.2 ? 2.2 : 1);
+    P.swayX = Math.sin(P.swayT * 1.3) * amp + Math.sin(P.swayT * 3.1) * amp * 0.3;
+    P.swayY = Math.cos(P.swayT * 0.9) * amp * 0.8 + P.recoil;
+    if (P.bleed) { if (P.bandT > 0) { P.bandT -= dt; if (P.bandT <= 0) { P.bleed = 0; say(name + ' has dressed the wound.'); } } else P.hp -= P.bleed * dt; }
+    // the crosshair names what it rests on: red for the enemy, blue for our own
+    if ((aimN++ & 3) === 0) { const t = underAim(false); P.aimAt = t; cross.style.borderColor = t ? (t.foe ? '#ff5a4a' : '#5aa8ff') : 'rgba(255,255,255,.75)';
+      tag.textContent = t ? (t.foe ? 'ENEMY · ' : 'FRIENDLY · ') + t.e.u.label + ' of ' + sim.names[t.e.side] + ' · ' + Math.round(t.t) + ' m' : ''; tag.style.color = t?.foe ? '#ff8a7a' : '#9ccaff'; }
     padMove = Math.min(1, Math.hypot(mx, mz));
     // movement over the ground
-    const sp = (P.crouch ? 1.4 : run ? 6.2 : 3.4) * Math.min(1, Math.hypot(mx, mz));
+    const sp = (P.prone ? 0.6 : P.crouch ? 1.4 : run && P.stam > 3 ? 6.2 : 3.4) * Math.min(1, Math.hypot(mx, mz));
     if (sp > 0) { const a = Math.atan2(-mx, mz) + P.yaw; P.x = clamp(P.x + Math.sin(a) * sp * dt, 40, 1000 * W - 40); P.z = clamp(P.z + Math.cos(a) * sp * dt, 40, 640 * W - 40); }
     if (P.rallyT > 0) P.rallyT -= dt; if (P.coolT > 0) P.coolT -= dt; if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) { P.reloadT = 0; P.mag = GUN.mag; } }
     flash.intensity *= 0.6;
@@ -166,7 +245,10 @@ export function takeField(G, view, getSim, opts = {}) {
       danger += (u.men / Math.max(1, u.maxMen)) * (u.t === 'art' ? 0.9 : u.t === 'arm' ? 1.4 : 1) * (1 - d / u.range * 0.7);
     }
     const pace = clamp(opts.pace?.() ?? 1, 0.1, 4);
-    P.hp -= danger * (P.crouch ? 1.1 : 3.2) * dt * pace;
+    const hurt = danger * (P.prone ? 0.6 : P.crouch ? 1.1 : 3.2) * dt * pace; P.hp -= hurt;
+    P.supp = clamp((P.supp || 0) * Math.exp(-dt * 0.8) + danger * dt * 2, 0, 1);
+    // a hit that draws blood: it keeps bleeding until dressed (H / Start)
+    P.hurtAcc = (P.hurtAcc || 0) + hurt; if (P.hurtAcc > 12) { P.hurtAcc = 0; P.bleed = Math.min(2.5, (P.bleed || 0) + 0.6); say(name + ' is hit and bleeding.'); }
     if (P.hp <= 0) { P.hp = 0; P.wounded = true; stop('wounded'); return; }
     // the body and the camera
     const gy = view.ground(P.x, P.z);
@@ -175,17 +257,26 @@ export function takeField(G, view, getSim, opts = {}) {
       const dx = P.x - lastX, dz = P.z - lastZ; lastX = P.x; lastZ = P.z; fireShow = Math.max(0, fireShow - dt);
       myFig.vel.set(dt > 0 ? dx / dt : 0, 0, dt > 0 ? dz / dt : 0);
       const m = myFig.rig.mesh; m.visible = !P.fp; m.position.set(P.x, gy, P.z); m.rotation.y = P.yaw;
-      try { myFig.anim.update(dt, { vel: myFig.vel, grounded: true, ground: (x, z) => view.ground(x, z), kneel: P.crouch ? 1 : 0, point: pistol && fireShow ? 1 : 0 }); } catch (e) { /* keep the last pose */ }
+      try { myFig.anim.update(dt, { vel: myFig.vel, grounded: true, ground: (x, z) => view.ground(x, z), kneel: P.crouch || P.prone ? 1 : 0 }); } catch (e) { /* keep the last pose */ }
+      // arms up to the weapon, aimed where you look (the aim follows your pitch; recoil kicks it)
+      const B = myFig.rig.bones; if (B?.upperArmR) {
+        const pi = clamp(P.pitch, -0.5, 0.6), kick = fireShow > 0.2 ? 0.06 : 0;
+        B.upperArmR.rotation.set(-1.05 - pi, 0.35, -0.45); B.foreArmR.rotation.set(-1.1, 0.25, 0); B.handR.rotation.set(0, 0, 0);
+        B.upperArmL.rotation.set(-1.35 - pi, -0.45, 0.25); B.foreArmL.rotation.set(-0.45, -0.25, 0); B.handL.rotation.set(0, 0, 0);
+        if (myFig.gun) myFig.gun.rotation.set(-pi - kick + P.swayY, P.swayX, 0);
+      }
+      if (P.prone) { m.rotation.x = Math.PI / 2 * 0.92; m.position.y = gy + 0.25; } else m.rotation.x = 0;
       body.visible = false;
     }
     if (me) {
       const moved = Math.hypot(P.x - lastX, P.z - lastZ); lastX = P.x; lastZ = P.z; fireShow = Math.max(0, fireShow - dt);
       const v = dt > 0 ? moved / dt : 0;
-      const act = v > 4.5 ? 'run' : v > 0.5 ? 'walk' : pistol && !fireShow ? (P.zoom ? 'bino' : 'stand') : P.crouch ? (fireShow ? 'kneelfire' : 'kneelaim') : fireShow ? 'fire' : 'aim';
+      const act = P.prone ? (v > 0.2 ? 'proneaim' : fireShow ? 'pronefire' : 'proneaim') : v > 4.5 ? 'run' : v > 0.5 ? 'walk' : pistol && !fireShow ? (P.zoom ? 'bino' : 'stand') : P.crouch ? (fireShow ? 'kneelfire' : 'kneelaim') : fireShow ? 'fire' : 'aim';
       if (act !== me.act) { me.act = act; meT = 0; }
       const clip = crowd.clip?.({ side: ours, fem: false, kit: pistol ? 'officer' : 'rifle', act, die: null });
       if (clip) { if (clip.stride) meT += moved / clip.stride * clip.frames; else if (clip.loop) meT += dt * 3.2; else meT = Math.min(clip.frames - 1, meT + dt * (act.endsWith('fire') ? 18 : 8)); }
-      me.on = !P.fp; me.x = P.x; me.y = gy; me.z = P.z; me.yaw = P.yaw; me.t = meT; me.die = P.wounded ? 'die1' : null;
+      me.on = !P.fp; me.x = P.x; me.y = gy; me.z = P.z; me.yaw = P.yaw;
+      { const fy = Math.sin(me.yaw), fz = Math.cos(me.yaw), hgt = /kneel/.test(act) ? 0.98 : /prone/.test(act) ? -9 : 1.36; rankTab.visible = !P.fp && hgt > 0; rankTab.position.set(P.x + fy * 0.15, gy + hgt, P.z + fz * 0.15); rankTab.rotation.set(0, me.yaw, 0); } me.t = meT; me.die = P.wounded ? 'die1' : null;
     }
     rifle.rotation.x = -P.pitch;
     cam.tx = P.x + Math.cos(P.yaw) * -0.55; cam.tz = P.z - Math.sin(P.yaw) * -0.55; cam.ty = gy + (P.crouch ? 1.15 : 1.6);
@@ -193,10 +284,11 @@ export function takeField(G, view, getSim, opts = {}) {
     const near = sim.units.filter((u) => u.side !== ours && u.state !== 'destroyed' && u.t !== 'air').map((u) => Math.hypot(u.x * W - P.x, u.y * W - P.z)).sort((a, b) => a - b)[0];
     hud.innerHTML = '<div style="font:700 13px system-ui;color:#fff">' + esc(name) + ' \u00b7 with the ' + esc(P.unit.label) + ', ' + esc(sim.names[ours]) + '</div>'
       + '<div style="opacity:.75">V / View button: ' + (P.fp ? 'third' : 'first') + ' person</div>'
-      + '<div>Wounds: ' + bar(P.hp) + ' \u00b7 ' + (P.crouch ? 'down in cover' : 'standing') + '</div>'
+      + '<div>Wounds: ' + bar(P.hp) + (P.bleed ? ' <span style="color:#f07060">bleeding (H / Start to dress)</span>' : '') + ' \u00b7 ' + (P.prone ? 'prone' : P.crouch ? 'crouched' : 'standing') + ' (C crouch, X / RB prone)</div>'
+      + '<div>Stamina ' + Math.round(P.stam || 0) + ' \u00b7 breath ' + (P.breath ?? 5).toFixed(1) + ' s (hold Q / LT)' + ((P.supp || 0) > 0.3 ? ' \u00b7 <span style="color:#f0c070">suppressed</span>' : '') + '</div>'
       + (commands ? '<div style="color:#e8d290">You command the army: 1 ' + ARMY_ORDERS.slice(0, 6).map((o, i) => (i ? (i + 1) + ' ' : '') + o[1]).join(' \u00b7 ') + (P.lastOrder ? ' \u00b7 last: ' + P.lastOrder : '') + ' (pad: D-pad)</div>' : '')
       + (rally ? '<div>Rally (F / Y): ' + (P.rallyT > 0 ? 'in ' + Math.ceil(P.rallyT) + ' s' : 'ready') + ' \u00b7 binoculars (Z / R3)' + (P.zoom ? ' up' : '') + '</div>' : '')
-      + '<div>' + (pistol ? 'Pistol' : 'Rifle') + ': ' + (P.reloadT > 0 ? 'reloading\u2026' : P.mag + ' / ' + GUN.mag) + ' \u00b7 shots ' + P.shots + ' \u00b7 hits ' + P.hits + '</div>'
+      + '<div>' + GUN.name + ': ' + (P.reloadT > 0 ? 'reloading\u2026' : P.mag + ' / ' + GUN.mag) + ' \u00b7 shots ' + P.shots + ' \u00b7 hits ' + P.hits + '</div>'
       + '<div>Nearest enemy: ' + (Number.isFinite(near) ? Math.round(near) + ' m' + (near <= GUN.range ? ' (in range)' : '') : 'none standing') + (danger > 0.05 ? ' \u00b7 <span style="color:#f0a090">under fire</span>' : '') + '</div>'
       + '<div style="opacity:.7;font-weight:500;margin-top:3px">WASD move \u00b7 Shift run \u00b7 C crouch \u00b7 drag look \u00b7 click/Space fire \u00b7 R reload \u00b7 Pad: sticks, RT fire, LB crouch, X reload, B leave</div>';
     if (sim.over && !P.done) stop('over');
@@ -209,8 +301,9 @@ export function takeField(G, view, getSim, opts = {}) {
     if (P.done) return; P.done = true; cancelAnimationFrame(raf);
     window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true);
     cv.removeEventListener('pointerdown', pd, true); cv.removeEventListener('pointermove', pm, true); cv.removeEventListener('pointerup', pu, true); cv.removeEventListener('wheel', wh, true);
-    hud.remove(); cross.remove(); leave.remove(); view.scene.remove(body); if (myFig) { view.scene.remove(myFig.rig.mesh); try { myFig.rig.mesh.geometry?.dispose?.(); } catch (e) { /* */ } } if (me) me.on = false; cam.fp = false;
+    hud.remove(); cross.remove(); tag.remove(); view.scene.remove(rankTab); leave.remove(); view.scene.remove(body); if (myFig) { view.scene.remove(myFig.rig.mesh); try { myFig.rig.mesh.geometry?.dispose?.(); } catch (e) { /* */ } } if (me) me.on = false; cam.fp = false;
     Object.assign(cam, prevCam);
+    if (why === 'leave' && !P.wounded) { const S0 = getSim(); if (S0) S0._fieldAt = { side: ours, x: P.x, z: P.z, yaw: P.yaw, hp: P.hp, mag: P.mag, shots: P.shots, hits: P.hits, kills: P.kills }; }
     const sim = getSim();
     const line = why === 'wounded' ? name + ' is wounded in the field and carried back to the dressing station, after ' + P.hits + ' hits in ' + P.shots + ' shots.'
       : name + ' leaves the field with ' + P.hits + ' hits in ' + P.shots + ' shots' + (sim?.over ? '; the battle is over.' : '.');
@@ -223,6 +316,7 @@ export function takeField(G, view, getSim, opts = {}) {
       G.career?.log?.(line, 'military');
     } catch (e) { /* */ }
     G.ui?.toast?.(line, 7000);
+    import('./aar.js').then((m) => { if (sim && why !== 'leave') m.showReview(sim, P, ours); }).catch(() => {});
     opts.onEnd?.(P);
   }
   return { ok: true, stop: () => stop('leave'), state: P };

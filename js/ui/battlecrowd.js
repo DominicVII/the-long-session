@@ -724,7 +724,8 @@ export function createCrowd(scene, opts = {}) {
   function add(side, o = {}) {
     const i = soldiers.length, k = sides[side];
     const fem = !!o.fem && sets.some((s) => s.side === side && s.fem);
-    const pp = peopleOf(k, (o.seed ?? i) + side * 7919, fem), st = setOf(side, fem), h0 = st?.B.look?.height || 1.76;
+    const L1 = Array.isArray(o.look) ? o.look : null;
+    const pp = L1 ? { skin: lin(L1[0] ?? 0xc8a07a), hair: lin(L1[3] ?? 0x3a2a20), h: clamp((L1[4] ?? 1.76), 1.5, 2.02), beard: false } : peopleOf(k, (o.seed ?? i) + side * 7919, fem), st = setOf(side, fem), h0 = st?.B.look?.height || 1.76;
     const s = { side, fem, kit: o.kit || 'rifle', act: o.act || 'stand', t: 0, x: 0, y: 0, z: 0, yaw: 0, tilt: null, on: true, die: null,
       skin: pp.skin, hair: pp.hair, beard: pp.beard, scale: clamp(pp.h / h0, 0.93, 1.07), varT: (rng('v' + i)() - 0.5) * 2, dirt: o.dirt ?? 0.25 };
     soldiers.push(s); return s;
