@@ -268,6 +268,25 @@ export class Saver {
     };
   }
   async save(reason = 'auto') {
+    // JAP-107: an automatic save never lands mid-stride. While you are walking, running or driving it waits for a pause
+    // (checked every 0.5 s, at most 20 s), then runs in idle time. Manual, hidden and page-hide saves are never delayed.
+    if (reason === 'auto') {
+      const G = this.G, v = G?.player?.body?.vel;
+      const moving = (v && Math.hypot(v.x || 0, v.z || 0) > 0.3) || (G?.car?.driving && Math.abs(G.car.vF || 0) > 0.3);
+      if (moving) {
+        this._autoSince ||= Date.now();
+        if (Date.now() - this._autoSince < 20000) {
+          if (!this._autoDefer) { this._autoDefer = setTimeout(() => { this._autoDefer = null; this.save('auto').catch(() => {}); }, 500); }
+          return false;
+        }
+      }
+      this._autoSince = 0;
+      if (typeof requestIdleCallback === 'function' && !this._autoIdled) {
+        this._autoIdled = true;
+        await new Promise((res) => requestIdleCallback(() => res(), { timeout: 1000 }));
+        this._autoIdled = false;
+      }
+    }
     if (this._saving) return this._saving;
     this._saving = this._saveInner(reason).finally(() => { this._saving = null; });
     return this._saving;

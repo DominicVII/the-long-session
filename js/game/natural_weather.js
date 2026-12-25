@@ -300,6 +300,8 @@ export class NaturalWeather {
   }
   apply(dt = 0.016) {
     const G = this.G, sky = G.sky; if (!sky) return null;
+    // JAP-107: the full weather recalculation runs at most every 0.5 s; snow cover integrates by elapsed game hours, so nothing is lost
+    { const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()); if (this.last && this._fullAt != null && t - this._fullAt < 500 && !this.override && sky.atmo) return this.last; this._fullAt = t; }
     const a = this.now(); this.last = a;
     if (sky.season !== a.season) sky.season = a.season;
     if (this.override) return a;   // debug hook G.setWeather only; cleared at the next day change

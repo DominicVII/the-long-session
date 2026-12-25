@@ -100,6 +100,7 @@ function buildCrowd() {
     if (b.thighR) b.thighR.rotation.x = -1.42;
     if (b.shinL) b.shinL.rotation.x = 1.38;
     if (b.shinR) b.shinR.rotation.x = 1.38;
+    rig.mesh.traverse((o) => { if (o.isMesh || o.isSkinnedMesh) o.castShadow = false; });   // JAP-107: seated spectators skip the shadow pass
     grp.add(rig.mesh);
     CROWD.rigs.push({ rig, s, phase: r() * Math.PI * 2, name: cit.name, citizenId: cit.id || null });
     idx++;

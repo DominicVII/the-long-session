@@ -251,7 +251,7 @@ export function initPocket(G) {
     g.globalAlpha = 1; g.fillStyle = '#f0c96a'; g.beginPath(); g.moveTo(mid, 33.5); g.lineTo(mid - 4, 28.5); g.lineTo(mid + 4, 28.5); g.closePath(); g.fill();
     const ci = Math.round(hdg / 45) % 8, txt = CARDS[ci] + '  ' + String(Math.round(hdg) % 360).padStart(3, '0') + '\u00b0';
     if (hdgEl.textContent !== txt) hdgEl.textContent = txt;
-    compass.dataset.heading = CARDS[ci]; compass.dataset.deg = String(Math.round(hdg) % 360);
+    if (compass.dataset.heading !== CARDS[ci]) compass.dataset.heading = CARDS[ci]; const dg = String(Math.round(hdg) % 360); if (compass.dataset.deg !== dg) compass.dataset.deg = dg;   // JAP-107: dirty-checked
   }
 
   // ---- immediate needs: only what matters right now, and it fades away when nothing does
@@ -331,7 +331,7 @@ export function initPocket(G) {
   // entering first person switches immersive mode on by itself; leaving it gives back the standing choice
   function watchView() {
     const now = G.camRig?.mode === 'first';
-    document.body.classList.toggle('pk-fp', now);
+    if (document.body.classList.contains('pk-fp') !== now) document.body.classList.toggle('pk-fp', now);   // JAP-107
     if (now !== fp) { fp = now; fpOff = false; applyImmersive(); }
   }
 
@@ -371,7 +371,7 @@ export function initPocket(G) {
     try {
       watchView(); padTick(dt);
       const show = immersive && G.running && !document.body.classList.contains('cine');
-      compass.classList.toggle('on', !!show);
+      if (compass.classList.contains('on') !== !!show) compass.classList.toggle('on', !!show);   // JAP-107
       if (show) drawCompass();
       frameT -= dt; if (frameT <= 0) { frameT = 0.25; updateNeeds(); }
       else if (!immersive && needs.classList.contains('on')) needs.classList.remove('on');
