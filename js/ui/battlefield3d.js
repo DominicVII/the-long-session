@@ -171,7 +171,7 @@ function layout(T) {
     [[500, 462], [600, 468], [660, 452], [718, 400], [770, 320], [800, ry(800) + 30], [812, ry(812)], [826, ry(826) - 30], [860, 214], [908, 214], [1000, 200], [1800, 120], [3000, -200]],
   ].map((p) => resample(p, 3));
   // the villages: the junction town, a hamlet at the western ford, farmsteads
-  const towns = [{ x: 520, z: 500, r: 70, n: 16, church: true, name: 'junction' }, { x: 300, z: 168, r: 40, n: 8, name: 'ford' }, { x: 742, z: 520, r: 30, n: 5 }, { x: 176, z: 560, r: 26, n: 4 }, { x: 660, z: 120, r: 26, n: 4 }, { x: 940, z: 560, r: 24, n: 3 }, { x: 120, z: 80, r: 24, n: 3 }];
+  const towns = [{ x: 500, z: 330, r: 150, n: 72, church: true, name: 'junction' }, { x: 300, z: 168, r: 40, n: 8, name: 'ford' }, { x: 742, z: 520, r: 30, n: 5 }, { x: 176, z: 560, r: 26, n: 4 }, { x: 660, z: 120, r: 26, n: 4 }, { x: 940, z: 560, r: 24, n: 3 }, { x: 120, z: 80, r: 24, n: 3 }];
   return { roads, rails, towns };
 }
 
@@ -474,7 +474,7 @@ export function createBattlefield(container, getSim, opts = {}) {
     for (const t of L.towns) {
       if (t.church) { const cx = t.x + 34, cz = t.z + 22; if (clearOf(cx, cz, 13)) { const cg = churchGeo(1); const cm = new THREE.Mesh(cg.geo, mat); cm.position.set(cx, G0.H(cx, cz) - 0.2, cz); cm.rotation.y = 0.12; cm.castShadow = Q.shadow > 0; cm.receiveShadow = Q.shadow > 0; W0.group.add(cm); placed.push([cx, cz, 13]); W0.addObst(cx, cz, 11); MK.stamp(cx, cz, 13, 16); } }
       let made = 0;
-      for (let a = 0; a < 140 && made < t.n; a++) {
+      for (let a = 0; a < Math.max(140, t.n * 9) && made < t.n; a++) {
         // face the nearest road, set back from it
         const ang = hr('ta', t.x, a) * TAU, rr = Math.sqrt(hr('tr', t.x, a)) * t.r, x = t.x + Math.cos(ang) * rr, z = t.z + Math.sin(ang) * rr;
         const v = Math.floor(hr('tv', t.x, a) * VAR), g = geos[v], r = Math.max(g.w, g.d) / 2 + 0.5;

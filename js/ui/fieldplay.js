@@ -34,7 +34,7 @@ export function takeField(G, view, getSim, opts = {}) {
   const title = isHead ? 'Commander-in-Chief' : rankName || (m ? 'Private' : 'Volunteer');
   const commands = role === 'chief' || role === 'general', pistol = commands || role === 'field', rally = role !== 'rifle';
   const GUN = pistol ? { name: 'Pistol', range: 60, mag: 15, reload: 1.8, rof: 0.25, v: 360 } : RIFLE;
-  const back = commands ? 160 : 6;
+  const back = commands ? 60 : 4;
   const P = { x: home.x * W - (ours ? -1 : 1) * back, z: home.y * W, yaw: ours ? -Math.PI / 2 : Math.PI / 2, pitch: 0.06, hp: 100, crouch: false, role, title, rallyT: 0, zoom: false, mag: GUN.mag, reloadT: 0, coolT: 0,
     shots: 0, hits: 0, kills: [], unit: home, t0: sim0.t, wounded: false, done: false };
   // coming back to the same battle puts you where you left it, with what you had left
@@ -115,13 +115,20 @@ export function takeField(G, view, getSim, opts = {}) {
   const leave = document.createElement('button'); leave.className = 'btn small'; leave.textContent = 'Leave the field (Esc / B)'; leave.style.cssText = 'position:absolute;right:12px;top:12px;z-index:31';
   const tag = document.createElement('div'); tag.style.cssText = 'position:absolute;left:50%;top:calc(46% + 16px);transform:translateX(-50%);font:700 12px system-ui;text-shadow:0 1px 3px #000;z-index:30;pointer-events:none;white-space:nowrap';
   const host = view.canvas.parentElement || document.body; host.append(hud, cross, leave, tag);
+  // immersion: the battle fills the screen; the war room's panels are hidden while you are in the field
+  const immers = { el: host, css: host.style.cssText, hidden: [] };
+  host.style.cssText += ';position:fixed;inset:0;z-index:95;width:100vw;height:100vh';
+  for (const sib of [...(host.parentElement?.children || [])]) if (sib !== host && sib.style) { immers.hidden.push([sib, sib.style.visibility]); sib.style.visibility = 'hidden'; }
+  try { view.canvas.style.width = '100%'; view.canvas.style.height = '100%'; window.dispatchEvent(new Event('resize')); } catch (e) { /* */ }
+  const mini = document.createElement('div'); mini.style.cssText = 'position:absolute;right:16px;bottom:14px;font:600 13px system-ui;color:#fff;text-shadow:0 1px 3px #000;z-index:30;pointer-events:none;text-align:right'; host.append(mini);
+  P.showHud = false;
   const say = (t) => { (sim0.log || []).unshift({ t: '', m: t }); opts.onLog?.(t); };
   say(name + ' takes the field with the ' + home.label + ' of ' + sim0.names[ours] + '.');
 
   // input
   const keys = new Set(); let fireHeld = false, drag = null;
   const kd = (e) => { if (/input|textarea/i.test(e.target?.tagName || '')) return; const k = e.code; if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); askLeave(); return; }
-    keys.add(k); if (k === 'Space') { e.preventDefault(); fireHeld = true; } if (k === 'KeyC') P.crouch = !P.crouch; if (k === 'KeyR') reload(); if (k === 'KeyF') doRally(); if (k === 'KeyZ') P.zoom = !P.zoom; if (k === 'KeyV') P.fp = !P.fp; if (k === 'KeyX') { P.prone = !P.prone; if (P.prone) P.crouch = false; } if (k === 'KeyH') bandage();
+    keys.add(k); if (k === 'Space') { e.preventDefault(); fireHeld = true; } if (k === 'KeyC') P.crouch = !P.crouch; if (k === 'KeyR') reload(); if (k === 'KeyF') doRally(); if (k === 'KeyZ') P.zoom = !P.zoom; if (k === 'KeyV') P.fp = !P.fp; if (k === 'KeyX') { P.prone = !P.prone; if (P.prone) P.crouch = false; } if (k === 'KeyH') bandage(); if (k === 'Tab') { e.preventDefault(); P.showHud = !P.showHud; }
     const n = /^Digit([1-6])$/.exec(k); if (n && commands) order(+n[1] - 1); };
   const ku = (e) => { keys.delete(e.code); if (e.code === 'Space') fireHeld = false; };
   window.addEventListener('keydown', kd, true); window.addEventListener('keyup', ku, true);
@@ -175,9 +182,10 @@ export function takeField(G, view, getSim, opts = {}) {
     const sim = getSim(); if (!sim || P.done || P.reloadT > 0 || P.coolT > 0) return;
     if (P.mag <= 0) { reload(); return; }
     P.mag--; P.shots++; P.coolT = GUN.rof; flash.intensity = 6; fireShow = 0.3;
-    P.recoil = Math.min(0.08, (P.recoil || 0) + (pistol ? 0.03 : 0.012) * (P.prone ? 0.4 : P.crouch ? 0.7 : 1));
     try { G.sound?.play?.('rifle'); } catch (e) { /* */ }
     const h = underAim(true);
+    // the kick comes after the round has left: it lifts the next one, not this one
+    P.recoil = Math.min(0.03, (P.recoil || 0) + (pistol ? 0.012 : 0.004) * (P.prone ? 0.4 : P.crouch ? 0.7 : 1));
     if (!h) return;
     try { view.world.killMan?.(h.e, h.m); } catch (e) { /* */ }
     soldierHit(sim, h.e.u, name);
@@ -217,7 +225,7 @@ export function takeField(G, view, getSim, opts = {}) {
     if (fireHeld && (GUN.auto || P.coolT <= 0)) fire();
     // the body: stamina spent running, regained at rest; breath held steadies the aim for a few seconds; incoming fire
     // shakes it; a wound bleeds until dressed
-    P.stam ??= 100; P.breath ??= 5; P.swayT = (P.swayT || 0) + dt; P.recoil = Math.max(0, (P.recoil || 0) - dt * 0.25);
+    P.stam ??= 100; P.breath ??= 5; P.swayT = (P.swayT || 0) + dt; P.recoil = (P.recoil || 0) * Math.exp(-dt * 7);
     const runningNow = run && Math.hypot(mx, mz) > 0.2 && !P.prone;
     P.stam = clamp(P.stam + (runningNow ? -11 : P.prone ? 9 : 5.5) * dt, 0, 100);
     const holding = (keys.has('KeyQ') || padBreath) && P.breath > 0;
@@ -245,10 +253,24 @@ export function takeField(G, view, getSim, opts = {}) {
       danger += (u.men / Math.max(1, u.maxMen)) * (u.t === 'art' ? 0.9 : u.t === 'arm' ? 1.4 : 1) * (1 - d / u.range * 0.7);
     }
     const pace = clamp(opts.pace?.() ?? 1, 0.1, 4);
-    const hurt = danger * (P.prone ? 0.6 : P.crouch ? 1.1 : 3.2) * dt * pace; P.hp -= hurt;
-    P.supp = clamp((P.supp || 0) * Math.exp(-dt * 0.8) + danger * dt * 2, 0, 1);
-    // a hit that draws blood: it keeps bleeding until dressed (H / Start)
-    P.hurtAcc = (P.hurtAcc || 0) + hurt; if (P.hurtAcc > 12) { P.hurtAcc = 0; P.bleed = Math.min(2.5, (P.bleed || 0) + 0.6); say(name + ' is hit and bleeding.'); }
+    // men who can see you shoot at you, one round at a time: close in, a round from a rifle puts a man down in one
+    // or two hits, as it does in life. Who is near is looked up twice a second; each fires on his own rhythm.
+    P.scanT = (P.scanT || 0) - dt;
+    if (P.scanT <= 0) { P.scanT = 0.5; const W0 = view.world, grp = W0?.group, L = [];
+      for (const [e, m] of menOf(W0)) { if (e.side === ours || e.u.state === 'routing') continue; _p.set(m.x, m.y || 0, m.z); if (grp) grp.localToWorld(_p); const d = Math.hypot(_p.x - P.x, _p.z - P.z); if (d < 320) L.push({ m, e, d }); }
+      L.sort((a, b) => a.d - b.d); P.shooters = L.slice(0, 14); }
+    let hurt = 0; P.supp = (P.supp || 0) * Math.exp(-dt * 0.8);
+    for (const sh of P.shooters || []) {
+      sh.cd = (sh.cd ?? (0.8 + sim.rnd() * 2.5)) - dt * pace; if (sh.cd > 0) continue; sh.cd = 1.6 + sim.rnd() * 2.6;
+      const d = sh.d, stance = P.prone ? 0.25 : P.crouch ? 0.55 : 1, move = padMove > 0.2 ? (run ? 0.55 : 0.8) : 1;
+      const pHit = clamp(0.62 * Math.pow(25 / Math.max(8, d), 1.15), 0.01, 0.75) * stance * move * (sh.e.u.morale < 35 ? 0.5 : 1);
+      P.supp = Math.min(1, P.supp + (d < 60 ? 0.25 : 0.12));
+      if (sim.rnd() < pHit) { const head = sim.rnd() < 0.12, dmg = head ? 100 : 34 + sim.rnd() * 22; hurt += dmg; P.bleed = Math.min(3, (P.bleed || 0) + (head ? 0 : 0.7));
+        say(name + (head ? ' is struck in the head' : ' is hit') + ' by a man of the ' + sh.e.u.label + ' at ' + Math.round(d) + ' m.'); }
+    }
+    // guns and armour fire on the ground you hold, as before
+    let heavy = 0; for (const u of sim.units) { if (u.side === ours || u.state === 'destroyed' || (u.t !== 'art' && u.t !== 'arm')) continue; const d = Math.hypot(u.x * W - P.x, u.y * W - P.z) / W; if (d <= u.range) heavy += (u.men / Math.max(1, u.maxMen)) * (1 - d / u.range * 0.7); }
+    hurt += heavy * (P.prone ? 0.4 : P.crouch ? 0.8 : 2) * dt * pace; P.hp -= hurt; P.supp = Math.min(1, P.supp + heavy * dt);
     if (P.hp <= 0) { P.hp = 0; P.wounded = true; stop('wounded'); return; }
     // the body and the camera
     const gy = view.ground(P.x, P.z);
@@ -282,6 +304,8 @@ export function takeField(G, view, getSim, opts = {}) {
     cam.tx = P.x + Math.cos(P.yaw) * -0.55; cam.tz = P.z - Math.sin(P.yaw) * -0.55; cam.ty = gy + (P.crouch ? 1.15 : 1.6);
     cam.yaw = wrap(P.yaw + Math.PI); cam.pitch = clamp(0.12 - P.pitch, 0.03, 0.9); cam.dist = 3.2; cam.fov = P.zoom ? 12 : P.fp ? 70 : 50; cam.fp = !!P.fp; if (P.fp) { cam.tx = P.x; cam.tz = P.z; cam.ty = gy + (P.crouch ? 1.05 : 1.62); cam.pitch = clamp(-P.pitch + 0.02, 0.02, 1.4); }
     const near = sim.units.filter((u) => u.side !== ours && u.state !== 'destroyed' && u.t !== 'air').map((u) => Math.hypot(u.x * W - P.x, u.y * W - P.z)).sort((a, b) => a - b)[0];
+    hud.style.display = P.showHud ? '' : 'none';
+    mini.innerHTML = (P.bleed ? '<span style="color:#f07060">BLEEDING \u00b7 H</span><br>' : '') + GUN.name + ' ' + (P.reloadT > 0 ? 'reloading' : P.mag + '/' + GUN.mag) + '<br>' + '<span style="opacity:.8">' + Math.round(P.hp) + ' \u2665 \u00b7 ' + (P.prone ? 'prone' : P.crouch ? 'crouched' : 'standing') + ' \u00b7 Tab: info</span>';
     hud.innerHTML = '<div style="font:700 13px system-ui;color:#fff">' + esc(name) + ' \u00b7 with the ' + esc(P.unit.label) + ', ' + esc(sim.names[ours]) + '</div>'
       + '<div style="opacity:.75">V / View button: ' + (P.fp ? 'third' : 'first') + ' person</div>'
       + '<div>Wounds: ' + bar(P.hp) + (P.bleed ? ' <span style="color:#f07060">bleeding (H / Start to dress)</span>' : '') + ' \u00b7 ' + (P.prone ? 'prone' : P.crouch ? 'crouched' : 'standing') + ' (C crouch, X / RB prone)</div>'
@@ -301,7 +325,7 @@ export function takeField(G, view, getSim, opts = {}) {
     if (P.done) return; P.done = true; cancelAnimationFrame(raf);
     window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true);
     cv.removeEventListener('pointerdown', pd, true); cv.removeEventListener('pointermove', pm, true); cv.removeEventListener('pointerup', pu, true); cv.removeEventListener('wheel', wh, true);
-    hud.remove(); cross.remove(); tag.remove(); view.scene.remove(rankTab); leave.remove(); view.scene.remove(body); if (myFig) { view.scene.remove(myFig.rig.mesh); try { myFig.rig.mesh.geometry?.dispose?.(); } catch (e) { /* */ } } if (me) me.on = false; cam.fp = false;
+    hud.remove(); cross.remove(); tag.remove(); mini.remove(); immers.el.style.cssText = immers.css; for (const [el, v] of immers.hidden) el.style.visibility = v; try { window.dispatchEvent(new Event('resize')); } catch (e) { /* */ } view.scene.remove(rankTab); leave.remove(); view.scene.remove(body); if (myFig) { view.scene.remove(myFig.rig.mesh); try { myFig.rig.mesh.geometry?.dispose?.(); } catch (e) { /* */ } } if (me) me.on = false; cam.fp = false;
     Object.assign(cam, prevCam);
     if (why === 'leave' && !P.wounded) { const S0 = getSim(); if (S0) S0._fieldAt = { side: ours, x: P.x, z: P.z, yaw: P.yaw, hp: P.hp, mag: P.mag, shots: P.shots, hits: P.hits, kills: P.kills }; }
     const sim = getSim();
