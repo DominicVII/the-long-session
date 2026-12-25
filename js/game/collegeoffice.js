@@ -4,9 +4,11 @@ import * as THREE from 'three';
 import { Builder } from '../world/kit.js';
 import { SUITE, OFFICE, HALLS, STAD, buildSuite, CMD, CMD_HALLS, paintCommandNation } from '../world/collegeoffice.js';
 import { uniformLook, seriesLine } from './academies.js';
+import { cadetLook } from './dressorder.js';
 import { rng, hashStr, sleep, dateOf, bus } from '../util.js';
 import { staffFor, staffLookFor, scheduleAt, rosterOf, houseOf, hallClassYear } from './academyservice.js';
 import { pickCitizens } from './paradeplan.js';
+import { makeAthlete } from './jerseys.js';
 
 let SU = null, VISIT = null, PEOPLE = [], OUTP = null, RUNNERS = [], INFO = null;
 // Everyone here is a named person of the world: the instructors and the duty officer are citizens on the academy
@@ -245,13 +247,13 @@ function spawnOutside(G) {
   OUTP = { people: [], match: null };
   const L = LOOP();
   reserveOf(G, 'college', busyNames(G), 3).forEach((st, i) => { const seed = st.seed, fem = !!st.fem, nm = st.name, p0 = L[0];
-    const n = G.cast.spawn({ id: 'co:runner' + i, name: nm, title: 'Cadet, Military College, year ' + st.year + ', ' + houseOf(st) + ' House, on the assault course', role: 'public', seed, look: uniformLook('college', seed, fem, {}), party: 'IND', x: p0.x - i * 1.2, y: 0, z: p0.z + i * 0.8 });
+    const n = G.cast.spawn({ id: 'co:runner' + i, name: nm, title: 'Cadet, Military College, year ' + st.year + ', ' + houseOf(st) + ' House, on the assault course', role: 'public', seed, look: cadetLook('college', seed, fem, 'drill', { day: G.career.s.day }) /* drill order: the square, the ranges and the assault course */, party: 'IND', x: p0.x - i * 1.2, y: 0, z: p0.z + i * 0.8 });
     n.college = 'cadet'; n.acadStudent = st.id; n.call = 'Cadet ' + surnameOf(nm); n.doing = 'running the assault course';
     n.script = { type: 'spot', key: n.id, x: n.pos.x, y: 0, z: n.pos.z, yaw: Math.PI / 2 }; n.placeAt(n.script);
     OUTP.people.push(n); RUNNERS.push({ n, seg: 0, u: i * 0.08, v: 4.2 + i * 0.5 });
   });
 }
-function despawnOutside(G) { if (!OUTP) return; for (const n of [...OUTP.people, ...(OUTP.match?.people || []), ...(OUTP.match?.crowd || [])]) { try { G.cast.remove(n); } catch (e) { /* */ } try { if (n.paddle) G.scene.remove(n.paddle); } catch (e) { /* */ } } if (OUTP.match?.ball) G.scene.remove(OUTP.match.ball); OUTP = null; RUNNERS = []; }
+function despawnOutside(G) { if (!OUTP) return; for (const n of [...OUTP.people, ...(OUTP.match?.people || []), ...(OUTP.match?.crowd || [])]) { try { G.cast.remove(n); } catch (e) { /* */ } try { if (n.paddle) G.scene.remove(n.paddle); if (n.fig) G.scene.remove(n.fig.group); } catch (e) { /* */ } } if (OUTP.match?.ball) G.scene.remove(OUTP.match.ball); OUTP = null; RUNNERS = []; }
 
 function runnerTick(G, dt) {
   const L = LOOP();
@@ -260,9 +262,11 @@ function runnerTick(G, dt) {
     r.u += r.v * dt / len;
     if (r.u >= 1) { r.u -= 1; r.seg = (r.seg + 1) % (L.length - 1); }
     const a2 = L[r.seg], b2 = L[r.seg + 1];
-    const x = a2.x + (b2.x - a2.x) * r.u, z = a2.z + (b2.z - a2.z) * r.u, yaw = Math.atan2(b2.x - a2.x, b2.z - a2.z);
+    const x = a2.x + (b2.x - a2.x) * r.u, z = a2.z + (b2.z - a2.z) * r.u, yaw = Math.atan2(b2.x - a2.x, b2.z - a2.z), sl = Math.hypot(b2.x - a2.x, b2.z - a2.z) || 1;
     r.n.pos.set(x, 0.04, z); r.n.yaw = yaw; if (r.n.rig?.root) r.n.rig.root.position.set(x, 0.04, z);
-    if (r.n.state !== 'walk') r.n.state = 'walk';
+    // (moved by the course, not by a path of its own: its legs go by how fast it goes)
+    r.n.vel.set((b2.x - a2.x) / sl * r.v, 0, (b2.z - a2.z) / sl * r.v);
+    if (r.n.state !== 'drill' && r.n.state !== 'gone') { r.n.state = 'drill'; r.n.path = null; r.n.drill = null; }
   }
 }
 
@@ -274,7 +278,10 @@ function spawnMatch(G) {
   const mk = (side, i, x, z) => { const st = team[side][i]; if (!st) return null; const acad = side === 'g' ? 'college' : 'naval', seed = st.seed, fem = !!st.fem, nm = st.name;
     const n = G.cast.spawn({ id: 'co:' + side + i, name: nm, title: side === 'g' ? 'Military College Generals, collegiate pong' : 'Naval Academy Admirals, collegiate pong', role: 'public', seed, look: uniformLook(acad, seed, fem, { white: side === 'a' }), party: 'IND', x, y: 0.06, z });
     n.college = side === 'g' ? 'cadet' : 'midshipman'; n.acadStudent = st.id; n.call = (side === 'g' ? 'Cadet ' : 'Midshipman ') + surnameOf(nm); n.doing = 'playing collegiate pong'; n.script = { type: 'spot', key: n.id, x, y: 0.06, z, yaw: side === 'g' ? Math.PI / 2 : -Math.PI / 2 }; n.placeAt(n.script);
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 16), new THREE.MeshStandardMaterial({ color: side === 'g' ? 0x9b2335 : 0x1f3a6e })); pad.rotation.x = Math.PI / 2; G.scene.add(pad); n.paddle = pad;
+    // on court in the academy's athletic kit (crest, name and number), racket in hand: the athlete figure stands in for
+    // the cadet in service dress while the match is on, and moves with them
+    try { const f = makeAthlete({ acad }, { name: nm }, seed); f.group.position.set(x, 0.06, z); f.group.rotation.y = n.script.yaw; G.scene.add(f.group); n.fig = f; } catch (e) { console.warn('collegiate kit', e); }
+    if (!n.fig) { const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 16), new THREE.MeshStandardMaterial({ color: side === 'g' ? 0x9b2335 : 0x1f3a6e })); pad.rotation.x = Math.PI / 2; G.scene.add(pad); n.paddle = pad; }
     n.coHome = { x, y: 0.06, z }; M.people.push(n); (side === 'g' ? M.gen : M.adm).push({ n, name: n.name, base: z }); return n; };
   mk('g', 0, T.cx - 8.5, T.cz); mk('g', 1, T.cx - 6.5, T.cz + 2.5);
   mk('a', 0, T.cx + 8.5, T.cz); mk('a', 1, T.cx + 6.5, T.cz - 2.5);
@@ -301,7 +308,12 @@ function matchTick(G, dt) {
   const zg = Math.sin(leg * 1.7) * 3.2, za = Math.cos(leg * 1.3) * 3.2;
   const x0 = dir > 0 ? T.cx - 8.5 : T.cx + 8.5, x1 = 2 * T.cx - x0, z0 = T.cz + (dir > 0 ? zg : za), z1 = T.cz + (dir > 0 ? za : zg);
   M.ball.position.set(x0 + (x1 - x0) * ph, 0.95 + Math.sin(ph * Math.PI) * 1.1, z0 + (z1 - z0) * ph);
-  const mv = (p, tz) => { const n = p.n; n.pos.z += (tz - n.pos.z) * Math.min(1, dt * 3); if (n.paddle) n.paddle.position.set(n.pos.x + (n.pos.x < T.cx ? 0.5 : -0.5), 1.05, n.pos.z); };
+  // each player faces across the table and steps sideways to the ball, on their own legs (the side-step: see anim.js)
+  const mv = (p, tz) => { const n = p.n, z0 = n.pos.z; n.pos.z += (tz - n.pos.z) * Math.min(1, dt * 3);
+    if (n.state !== 'drill' && n.state !== 'gone') { n.state = 'drill'; n.path = null; n.drill = null; }
+    n.vel.set(0, 0, (n.pos.z - z0) / Math.max(dt, 1e-3)); n.yaw = n.coHome.x < T.cx ? Math.PI / 2 : -Math.PI / 2;
+    if (n.paddle && !n.paddle.userData.held) n.paddle.position.set(n.pos.x + (n.pos.x < T.cx ? 0.5 : -0.5), 1.05, n.pos.z);
+    if (n.fig) { if (n.rig) n.rig.mesh.visible = false; n.fig.group.position.set(n.pos.x, 0.06, n.pos.z); n.fig.group.rotation.y = n.yaw; n.fig.update(M.t, 'play', M.ball.position); } };
   // stay on the court: sideways steps of a couple of metres about each player's own spot
   M.gen.forEach((p) => mv(p, p.n.coHome.z + zg * 0.5));
   M.adm.forEach((p) => mv(p, p.n.coHome.z + za * 0.5));
@@ -355,7 +367,7 @@ export function holdStadiumCourt(G) {
   const M = OUTP.match;
   for (const n of [...(M.people || []), ...(M.crowd || [])]) {
     try { G?.cast?.remove?.(n); } catch (e) { /* */ }
-    try { if (n.paddle) G?.scene?.remove?.(n.paddle); } catch (e) { /* */ }
+    try { if (n.paddle) G?.scene?.remove?.(n.paddle); if (n.fig) G?.scene?.remove?.(n.fig.group); } catch (e) { /* */ }
   }
   try { if (M.ball) G?.scene?.remove?.(M.ball); } catch (e) { /* */ }
   OUTP.match = null;

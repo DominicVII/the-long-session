@@ -319,7 +319,7 @@ function pose(G, S) {
       if (P.n.rig) P.n.rig.mesh.visible = false;
       P.fig.group.position.set(x, 0.24, z); P.fig.group.rotation.y = P.g.yaw;
       const now = performance.now() / 1000, scored = R.scorer === k && now < (R.scoredAt || 0) + 2.2;
-      P.fig.update(now + k, R.over ? (R.winner === k ? 'cheer' : 'ready') : scored ? 'cheer' : R.started && !R.over ? 'play' : 'ready');
+      P.fig.update(now + k, R.over ? (R.winner === k ? 'cheer' : 'ready') : scored ? 'cheer' : R.started && !R.over ? 'play' : 'ready', b.visible ? b.position : null);
     }
   }
 }
