@@ -3,6 +3,7 @@
 // browsers can hold the frame rate it needs. Kept as a note, not built: see NEXT-GEN.md, "Notes for later".
 import * as THREE from 'three';
 import { nightly } from './game/enginemind.js';
+import { standSheet, standDue } from './game/stance.js';
 import { startClassic, keepOriginal } from './game/classic.js';
 import { startOffices } from './game/offices.js';
 import { startLives } from './game/topics.js';
@@ -24,7 +25,6 @@ import { Builder, STREAM } from './world/kit.js';
 import { buildCapitol, insideCapitol } from './world/capitol.js';
 import { buildCity, inWater } from './world/city.js';
 import { placeFirstConsulStatues } from './world/consulstatue.js';   // JAP-85
-import { founderLookOf } from './game/founder.js';
 import { installHonored } from './world/honored.js';   // JAP-105
 import { createFirstPersonGesture } from './actors/fpgesture.js';   // JAP-105
 import { buildFestive, buildTrees, buildFlags, updateFlags, updateDoors, buildBronze, buildNicheStatues, LightPool } from './world/dressing.js';
@@ -177,7 +177,7 @@ async function boot() {
   G.flags = buildFlags(scene, M, seed.nation.flag, city.flags, cap, Object.fromEntries(Object.entries(seed.parties).map(([k, v]) => [k, v.color])), seed.nation.form);
   try { G.festive = buildFestive(scene, M, city.lamps || [], cap.bronze, seed.nation.form); } catch (e) { console.warn('festive', e); }
   await step(0.78, 'Casting the bronze…');
-  G.bronze = buildBronze(scene, founderLookOf(seed), cap.bronze);   // the founder's likeness (game/founder.js), never the player's
+  G.bronze = buildBronze(scene, seed.founder?.look || seed.you.look, cap.bronze);
   // JAP-85: the First Consul, in the Army dress uniform under the golden laurel: the Capitol statue (in place of the
   // bronze) and one in the middle of every military school courtyard
   try {
@@ -347,7 +347,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261225im-3'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261224l'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -481,7 +481,7 @@ async function boot() {
     // rAF stamps can run behind performance.now(): never let a frame step backwards
     if (last < 0 || now < last) last = now;
     const ms = Math.min(250, now - last); last = now;
-    const dt = Math.max(0.001, Math.min(1 / 20, ms / 1000));
+    const dt = Math.max(0.001, Math.min(0.05, ms / 1000));   // JAP-107: clamp frame dt so one slow frame cannot lurch movement or the camera
     t += dt;
     R.track(ms, now);
     R.r.info.reset();
@@ -519,6 +519,7 @@ async function boot() {
         if (input.hit('phone')) phone.open();
         else if (input.hit('map') && !ui.busy) import('./ui/atlas.js').then((m) => m.openAtlas(G));
         else if (input.hit('panels') && !car.driving && !ui.busy && !G.talking) housePanels(G);
+        else if (G.running && !G.testing && !ui.busy && !G.talking && !car.driving && standDue(G)) { G.career.s.standAsked = G.career.s.day; standSheet(G, { auto: true }); }
         else if (input.hit('pause')) menu.open();
         if (input.hit('wave') && player.state === 'walk') { player.waveT = 1.4; const n = cast.facing(player.body.pos, player.yaw, 9); if (n) cast.bark(n, 'pass', true); }
         if (input.down.has('KeyZ') && !input._zHeld && player.state === 'walk' && !ui.busy && !G.talking) { input._zHeld = true; player.saluteT = 2.0; const pp = player.body.pos, fx = Math.sin(player.yaw), fz = Math.cos(player.yaw); let ret = 0; for (const n of (cast.list || [])) { const d = Math.hypot(n.x - pp.x, n.z - pp.z); if (d < 16 && ((n.x - pp.x) * fx + (n.z - pp.z) * fz) / (d || 1) > 0.25) { n.saluteT = 2.2; if (n.ctx) n.ctx.salute = 1; ret++; if (ret === 1) cast.bark(n, 'pass', true); } } }
@@ -588,6 +589,7 @@ async function boot() {
     carT.yaw = car.yaw; carT.speed = car.vF; camTarget.car = car.driving ? carT : null;
     camRig.update(dt, camTarget);
     try { (G.fpGesture ||= createFirstPersonGesture(camera, () => player)).update(dt, camRig.mode); } catch (e) { if (!G._fpErr) { G._fpErr = true; console.warn('fp gesture', e); } }   // JAP-105
+    if (G.honoredCull && performance.now() - (G._honC || 0) > 500) { G._honC = performance.now(); try { G.honoredCull(); } catch (e) {} }   // JAP-107
     if (G.honoredTick && ((G._honT = (G._honT || 0) + dt) > 2)) { G._honT = 0; G.honoredTick(); try { G.portraitPlates?.update?.(); } catch (e) {} }   // JAP-105
     sky.dome.position.copy(camera.position);
     const camRoom = B.roomAt(camera.position.x, camera.position.y, camera.position.z);
@@ -937,7 +939,7 @@ async function boot() {
   requestAnimationFrame(frame);
 
   // ---- saving: on the hour of the game, when the tab hides, and at the start of each day
-  setInterval(() => { if (G.running && !ui.busy && !director.ending) saver.save('auto'); }, 45000);
+  setInterval(() => { if (G.running && !ui.busy && !director.ending) saver.save('auto'); }, 60000);   // JAP-107: gentler autosave cadence; the save itself waits for idle / standing still
   document.addEventListener('visibilitychange', () => { if (document.hidden && G.running) saver.save('hidden'); });
   window.addEventListener('pagehide', () => { if (G.running) saver.save('hidden'); });
   window.claude?.hot?.snapshot?.(() => ({ save: saver.snapshot() }));
