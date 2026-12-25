@@ -8,6 +8,7 @@
 // talking you overhear a faint line above them. Ask anyone what they have heard and they tell you, and who told them.
 import * as THREE from 'three';
 import { rng, bus, clamp } from '../util.js';
+import * as GS from './generative_speech.js';   // JAP-88
 
 const MAX_ITEMS = 20, MAX_KNOW = 28, MAX_BYTES = 11500;
 const first = (s) => String(s || '').split(' ')[0];
@@ -214,6 +215,7 @@ export function heardLine(G, n) {
   const s = G.career.s, r = rng('heard:' + keyOf(n) + ':' + s.day + ':' + Math.floor(hourOf(G)));
   const it = K[Math.floor(r() * Math.min(3, K.length))];
   const rec = it.k[keyOf(n)], from = nameOfKey(G, rec[0]);
+  try { const g = GS.generate(G, n, { intent: 'rumour', item: it.t }); if (g) { const from0 = nameOfKey(G, rec[0]); return (from0 ? from0 + ' told me. ' : '') + g + (rec[2] > 2 ? ' It has been round half the town by now.' : ''); } } catch (e) { console.warn('generative heard', e); }
   const circle = circleOf(n) === 'town' ? pick(r, ['down at the market', 'on my street', 'at the café']) : circleOf(n) === 'capitol' ? pick(r, ['in the corridor', 'in the Rotunda', 'at lunch in the cloakroom']) : 'out on the plaza';
   const src = from ? `${from} told me` : rec[2] === 0 ? 'I heard it first-hand' : `word came round ${circle}`;
   const hops = rec[2] > 2 ? ' It has been round half the town by now.' : '';
@@ -247,16 +249,22 @@ function nextLine(G, cv, speaker) {
     const pref = K.filter((it) => topics.includes(it.k0));
     const it = (pref.length && r() < 0.7) ? pick(r, pref) : pick(r, K.slice(0, 5));
     cv.said.add(it.id); cv.lastItem = it;
+    try { const g = GS.ambient(G, speaker, { item: it.t, domain: it.k0 === 'league' ? 'spo' : it.k0 === 'bread' || it.k0 === 'shop' ? 'eco' : it.k0 === 'weather' ? 'wea' : it.k0 === 'bill' || it.k0 === 'vote' || it.k0 === 'election' ? 'civ' : 'new' }); if (g) { if (it.you) stats.youLines++; stats.gossipLines++; return { text: g, it }; } } catch (e) { console.warn('generative gossip', e); }
     if (it.you) stats.youLines++;
     stats.gossipLines++;
     return { text: tellLine(G, speaker, it, r), it };
   }
-  if (cv.lastItem && cv.turn > 0 && r() < 0.7) { const it = cv.lastItem; cv.lastItem = null; return { text: pick(r, REPLY[it.k0] || REPLY.news), it }; }
+  if (cv.lastItem && cv.turn > 0 && r() < 0.7) { const it = cv.lastItem; cv.lastItem = null; let t = null; try { t = GS.banter(G, speaker, { turn: cv.turn, prev: cv.line || it.t }); } catch (e) { console.warn('generative gossip reply', e); } return { text: t || pick(r, REPLY[it.k0] || REPLY.news), it }; }
   cv.lastItem = null;
-  return { text: ownLife(G, speaker, ph, r), it: null };
+  let own = null; try { own = GS.ambient(G, speaker, {}); } catch (e) { console.warn('generative ambient', e); }
+  return { text: own || ownLife(G, speaker, ph, r), it: null };
 }
 
 function ambient(G) {
+  // JAP-88: NPC-to-NPC talk is carried by the autonomous conversation loop, gated by each citizen's own motivation.
+  try { GS.tickAutonomousConversations(G); } catch (e) { console.warn('autonomous talk', e); }
+  syncAutonomous(G);
+  return;
   const ph = phaseOf(G), day = G.career.s.day, nowM = day * 1440 + (G.clock.minute % 1440);
   const groups = findGroups(G), live = new Set();
   for (const g of groups) {
@@ -288,6 +296,21 @@ function ambient(G) {
     if (cv.turn > 7) { cv.turn = 0; cv.said.clear(); }
   }
   for (const k of convs.keys()) if (!live.has(k)) convs.delete(k);
+}
+
+// JAP-88: mirror the autonomous conversations into the overheard view, so a player who walks within earshot hears whichever turn is live
+function syncAutonomous(G) {
+  let list = []; try { list = GS.autonomousConversations(); } catch (e) { return; }
+  const live = new Set();
+  for (const c of list) {
+    const key = 'auto:' + c.key; live.add(key);
+    const last = c.log[c.log.length - 1]; if (!last) continue;
+    const sp = (G.cast?.list || []).find((n) => (n.p?.name || n.name) === last.who);
+    const prev = convs.get(key);
+    if (prev && prev.line !== last.text) stats.lines++;
+    convs.set(key, { key, turn: c.turn, speaker: sp || prev?.speaker || null, listener: null, line: last.text, it: null, members: [], log: c.log.map((l) => ({ who: l.who, text: l.text })), auto: true });
+  }
+  for (const [k, v] of convs) if (v.auto && !live.has(k)) convs.delete(k);
 }
 
 // ---- overheard caption: faint, world-space, only for the nearest talking pair, never on the HUD
@@ -324,6 +347,8 @@ function overheard(G) {
 }
 
 // ---- wiring
+try { GS.setSpeechBus(bus); } catch (e) { }
+try { GS.install(G); } catch (e) { }   // JAP-88: universal hook, G.speech, for every system, venue and interaction
 export function startGossip(G) {
   if (G.gossip) return G.gossip;
   S(G);

@@ -255,6 +255,7 @@ function tex(name, alpha = false) {
   BLANK ||= blank(1); CLEAR ||= blank(0);
   const t = new THREE.Texture(alpha ? CLEAR : BLANK);
   t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.needsUpdate = true;
+  if (name === 'blouse.webp') { TEXC.set(name, t); return t; } // JAP-105: plain neutral cloth texture instead of striped blouse sheet
   const img = new Image(); img.decoding = 'async';
   img.onload = () => { t.dispose(); t.image = img; t.needsUpdate = true; };
   img.onerror = () => console.warn('people texture', name);
@@ -458,7 +459,8 @@ function outfit(L, opts, r) {
     return { parts: out, top, socks: col(hx(k.socks ?? k.base)) };
   }
   // 10, the greatcoat: the service's greatcoat cloth over its service dress trousers (rig.js greatcoatRig)
-  const U = L.uniform === 10 ? { coat: L.suit, trou: L.trou ?? L.suit } : UNI[L.uniform];
+  let U = L.uniform === 10 ? { coat: L.suit, trou: L.trou ?? L.suit } : UNI[L.uniform];
+  if (U && L.uniform === 4 && !((L.armyRank | 0) === 30 || (L.armyRank | 0) === 20 || (!(L.armyRank | 0) && L.eggs))) U = { ...U, coat: 0x1f2a44 };   // JAP-105: crimson Royal Dress is the Sovereign's alone
   if (L.uniform === 9) {
     // PT kit: a white vest over shorts in the academy's colour, white socks and trainers
     const top = fem ? 'ftee' : 'tee';
@@ -702,7 +704,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   if (g.userData.throat) {
     // JAP-64: close the throat gap with copies of the exposed neck-skin triangles there, drawn as the coat's cloth.
     // Copies, so the cloth colour never bleeds through shared vertices up the neck past the stand collar.
-    const T = g.userData.throat, coat = new THREE.Color().setHex(({ 1: 0xf5f4ee, 2: 0x111a33, 4: 0x7f131b, 7: 0x7a1a24, 10: L.suit, 11: 0x565a38 })[L.uniform]);
+    const T = g.userData.throat, coat = new THREE.Color().setHex(({ 1: 0xf5f4ee, 2: 0x111a33, 4: ((L.armyRank | 0) === 30 || (L.armyRank | 0) === 20 || (!(L.armyRank | 0) && L.eggs)) ? 0x7f131b : 0x1f2a44, 7: 0x7a1a24, 10: L.suit, 11: 0x565a38 })[L.uniform]);
     const si1 = mats.findIndex((m) => m.name && m.name.startsWith('people:skin:'));
     const sg = groups.find((q) => q[2] === si1);
     const inGap = (v) => { const x = B.P[v*3], y = B.P[v*3+1], z = B.P[v*3+2]; return z > 0.02 && y > T.edge[1] - 0.03 && y < T.edge[1] + 0.03 && Math.abs(x) < 0.04; };

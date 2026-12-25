@@ -64,7 +64,7 @@ export class Animator {
     this.drive = damp(this.drive, ctx.drive || 0, 6, dt);
     this.talk = damp(this.talk, ctx.talk || 0, 4, dt);
     this.clap = damp(this.clap, ctx.clap || 0, 6, dt);
-    this.wave = damp(this.wave, ctx.wave || 0, 5, dt); this.salute = damp(this.salute, ctx.salute || 0, 7, dt);
+    this.wave = damp(this.wave, ctx.wave || 0, 6, dt); this.salute = damp(this.salute, ctx.salute || 0, 16, dt);   // JAP-105: crisp snap up and down
     this.write = damp(this.write, ctx.write || 0, 5, dt);
     this.point = damp(this.point, ctx.point || 0, 5, dt);
     this.hand = damp(this.hand, ctx.hand || 0, 6, dt);
@@ -203,7 +203,14 @@ export class Animator {
       T.upperArmR.z += -2.3 * k; T.upperArmR.x += -0.25 * k; T.foreArmR.x += -0.25 * k; T.foreArmR.z += Math.sin(this.t * 9) * 0.45 * k;
     }
     // salute (the right hand up to the brow, the elbow out to the side)
-    if (this.salute > 0.01) { const k = this.salute; T.upperArmR.z += -1.45 * k; T.upperArmR.y += -1.05 * k; T.foreArmR.x += -0.25 * k; T.foreArmR.z += -2.55 * k; }
+    if (this.salute > 0.01) {   // JAP-105: crisp military salute: upper arm out and forward, forearm across, fingertips to the brow
+      const k = this.salute, e = k * k * (3 - 2 * k);
+      const set = (o, key, v) => { o[key] = o[key] + (v - o[key]) * e; };
+      set(T.upperArmR, 'x', -1.2); set(T.upperArmR, 'y', 0.3); set(T.upperArmR, 'z', -0.8);
+      set(T.foreArmR, 'x', -2.2); set(T.foreArmR, 'y', -0.6); set(T.foreArmR, 'z', 0.3);
+      set(T.handR, 'x', -0.15); set(T.handR, 'z', -0.1);
+      T.chest.x += -0.02 * e;   // stands tall
+    }
     // point (right hand forward)
     if (this.point > 0.01) { const k = this.point; T.upperArmR.x += -1.35 * k; T.foreArmR.x += 0.1 * k; T.upperArmR.z += 0.1 * k; }
 

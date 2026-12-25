@@ -14,6 +14,7 @@ import * as CR from './craft.js';
 import * as OR from './origins.js';
 import * as GEO from './geopolitics.js';
 export { shortBill };
+import * as GS from './generative_speech.js';   // JAP-88
 
 export function roleLabel(G, n) {
   const p = n.p, party = G.seed.parties[p?.party || n.party]?.name;
@@ -148,7 +149,7 @@ async function converse(G, n) {
     }
     const k = ch[i].k;
     if (k === 'topic') { const tp = ch[i].tp; asked.add(tp.k); PS.notice(G, n, PS.PERSONAL.has(tp.k) ? 'person' : tp.k === 'bill' ? 'vote' : 'person'); logTalk(G, n, tp.k, tp.q); youSaid = `You: ${tp.q}`; if (n.id != null && !s.talked[n.id + ':t:' + tp.k + ':' + s.day]) { s.talked[n.id + ':t:' + tp.k + ':' + s.day] = 1; C.bumpRel(n.id, 1); }
-      if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks you: "${tp.q}" Answer in your own voice, two to four sentences. What you would say, from your own life: ${tp.a}`, fb: tp.a }; line = '\u2026'; } else line = speak(n, tp.a); continue; }
+      if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks you: "${tp.q}" Answer in your own voice, two to four sentences. What you would say, from your own life: ${tp.a}`, fb: tp.a }; line = '\u2026'; } else line = speak(n, GS.replyTo(G, n, tp.q)); continue; }   // JAP-88: generated, on the asked topic
     if (k === 'craft') { s.asked['craft:' + (n.id ?? n.name) + ':' + s.day] = 1; youSaid = null; PS.notice(G, n, 'person'); line = speak(n, await CR.teachOne(G, n, ch[i].tk, name, role)); if (n.id != null) C.bumpRel(n.id, 1); continue; }
     if (k === 'answer') { youSaid = `You: ${ch[i].t}`; line = speak(n, PS.testReply(G, n, ch[i].a)); continue; }
     if (k === 'mil') { youSaid = `You: ${ch[i].t}`; line = speak(n, n.mil.answer(ch[i].q)); continue; }
@@ -159,13 +160,13 @@ async function converse(G, n) {
       if (ch[i].q === 'buy') return 'counter';   // talkTo ends the talk as it ends every talk, then opens the counter
       line = speak(n, SI.shopTalkAnswer(G, n, ch[i].q)); continue;
     }
-    if (k === 'geo') { youSaid = 'You: ' + ch[i].t; const fb = GEO.envoyAnswer(G, n, ch[i]); if (G.livetalk?.up) { liveAsk = { ins: G.address + ' says to you: "' + ch[i].t + '" Answer in your own voice, as your country’s envoy, in two to four sentences. What is so: ' + fb, fb }; line = '…'; } else line = speak(n, fb); continue; }
-    if (k === 'origin') { youSaid = 'You: Where are you from?'; PS.notice(G, n, 'person'); const fb = OR.originAnswer(G, n); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks where you are from. ${OR.originPrompt(G, n)} Answer in your own voice, one to three sentences, true to where you were born and where you live now.`, fb }; line = '\u2026'; } else line = speak(n, fb); continue; }
-    if (k === 'heard') { youSaid = `You: ${ch[i].t}`; let hl = null; try { const GS = await import('./gossip.js'); hl = GS.heardLine(G, n); } catch (e) { } try { const LL = G.lore?.mouthLine?.(n); const nm = n.name || n.p?.name; if (LL) hl = hl && hl !== LL ? hl + ' ' + LL : LL; } catch (e) { } line = speak(n, hl || 'Nothing worth repeating. People talk, and most of it is weather.'); continue; }
+    if (k === 'geo') { youSaid = 'You: ' + ch[i].t; const fb = GEO.envoyAnswer(G, n, ch[i]); if (G.livetalk?.up) { liveAsk = { ins: G.address + ' says to you: "' + ch[i].t + '" Answer in your own voice, as your country’s envoy, in two to four sentences. What is so: ' + fb, fb }; line = '…'; } else line = speak(n, GS.replyTo(G, n, ch[i].t)); continue; }   // JAP-88
+    if (k === 'origin') { youSaid = 'You: Where are you from?'; PS.notice(G, n, 'person'); const fb = OR.originAnswer(G, n); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks where you are from. ${OR.originPrompt(G, n)} Answer in your own voice, one to three sentences, true to where you were born and where you live now.`, fb }; line = '\u2026'; } else line = speak(n, GS.replyTo(G, n, 'Where are you from?')); continue; }   // JAP-88
+    if (k === 'heard') { youSaid = `You: ${ch[i].t}`; let hl = null; try { const GS = await import('./gossip.js'); hl = GS.heardLine(G, n); } catch (e) { } try { const LL = G.lore?.mouthLine?.(n); const nm = n.name || n.p?.name; if (LL) hl = hl && hl !== LL ? hl + ' ' + LL : LL; } catch (e) { } line = speak(n, hl || GS.generate(G, n, { intent: 'rumour' })); continue; }
     if (k === 'cssched' || k === 'csbills' || k === 'csbiz' || k === 'csdiary' || k === 'csres') { youSaid = `You: ${ch[i].t}`; const OS = await import('./officestaff.js'); line = speak(n, OS.staffAnswer(G, n, k)); continue; }
     if (k === 'bye') { const bye = farewell(n); speak(n, bye); ui.say({ name, role, rel: header(), line: bye, choices: [] }); await waitShort(G, 900); return; }
-    if (k === 'mind') { PS.notice(G, n, 'person'); const told = lineOf('thought', 'now', 'want', 'hope', 'vision'); const mm = p && M ? M.of(p) : null; const fb = told || (mm && (mm.thoughts[0]?.t || mm.brain.inner)) || 'Nothing I would say in a hallway, sir.'; if (p && M) M.train(p, { intent: 'question', aboutThem: true }); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks what is on your mind. Tell them, honestly and in your own voice, in two to four sentences.`, fb }; line = '\u2026'; } else line = speak(n, fb); continue; }
-    if (k === 'life') { PS.notice(G, n, 'person'); line = speak(n, smallTalkA(p)); s.talked[n.id + ':life'] = 1; if (n.id != null) C.bumpRel(n.id, 4); continue; }
+    if (k === 'mind') { PS.notice(G, n, 'person'); const told = lineOf('thought', 'now', 'want', 'hope', 'vision'); const mm = p && M ? M.of(p) : null; const fb = told || (mm && (mm.thoughts[0]?.t || mm.brain.inner)) || 'Nothing I would say in a hallway, sir.'; if (p && M) M.train(p, { intent: 'question', aboutThem: true }); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks what is on your mind. Tell them, honestly and in your own voice, in two to four sentences.`, fb }; line = '\u2026'; } else line = speak(n, GS.replyTo(G, n, 'What is on your mind?')); continue; }   // JAP-88
+    if (k === 'life') { PS.notice(G, n, 'person'); line = speak(n, GS.replyTo(G, n, smallTalkQ(p.life || {}))); s.talked[n.id + ':life'] = 1; if (n.id != null) C.bumpRel(n.id, 4); continue; }
     if (k === 'brief') { try { const AD = await import('./advisors.js'), A = await AD.advise(G, n.staff?.k); recs = A.recs.length ? A.recs : null; line = speak(n, A.read + (recs ? ' Here is what I would do.' : '')); } catch (e) { line = speak(n, brief(G, n.staff?.k)); } continue; }
     if (k === 'rec') { const r = ch[i].r; recs = null; youSaid = `You: ${r.t}${r.act ? '.' : '?'}`; line = speak(n, r.act ? (await r.act()) || 'Done.' : `${r.effect}${r.no ? ' ' + r.no : ''}`); continue; }
     if (k === 'next') { line = speak(n, nextThing(G)); continue; }
@@ -185,6 +186,8 @@ async function converse(G, n) {
 function greeting(G, n) {
   const p = n.p, r = n.id != null ? G.career.rel(n.id)[0] : 20, h = (G.clock.minute % 1440) / 60;
   const AD = G.address || 'Sir', LN = lastName(G.seed.you.name || '') || AD;
+  // JAP-88: greetings in the citizen's own generated words (people from abroad keep their people's greeting)
+  try { const g = GS.greet(G, n); if (g) return g; } catch (e) { console.warn('generative greeting', e); }   // JAP-88: everyone, envoys included
   if (n.realm) return `${PE.hello(n.realm, AD)} ${p?.lines?.say && r > -20 ? p.lines.say : PE.opener(n.realm, AD)}`.trim();
   const tod = h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
   if (n.role === 'guard') { const A = G.address || 'Sir'; return [`${A}.`, `Good ${tod}, ${A}.`, `${A}. Quiet ${h < 6 || h >= 22 ? 'night' : 'day'} so far.`, `${A}. Mind the step, it is wet by the door.`][(n.seed >>> 0) % 4]; }
@@ -195,7 +198,7 @@ function greeting(G, n) {
   if (r < -20) return `${LN}. ${p?.lines?.say && Math.random() < 0.5 ? p.lines.say : 'Make it quick.'}`;
   return p?.lines?.say || `Good ${tod}, ${AD}.`;
 }
-function farewell(n) { if (n.realm) return PE.bye(n.realm); return n.role === 'guard' ? ((A) => [`${A}.`, `Good to talk, ${A}.`, `I will be here, ${A}.`, `Mind how you go, ${A}.`])(_G?.address || 'sir')[(n.seed >>> 0) % 4] : n.role === 'staff' ? 'Sir.' : [(_G?.address || 'Sir') + '.', 'Sir.', 'Good luck at five.', 'We will talk.'][(n.seed >>> 0) % 4]; }
+function farewell(n) { try { const g = _G && GS.farewell(_G, n); if (g) return g; } catch (e) { console.warn('generative farewell', e); } return n.role === 'guard' ? ((A) => [`${A}.`, `Good to talk, ${A}.`, `I will be here, ${A}.`, `Mind how you go, ${A}.`])(_G?.address || 'sir')[(n.seed >>> 0) % 4] : n.role === 'staff' ? 'Sir.' : [(_G?.address || 'Sir') + '.', 'Sir.', 'Good luck at five.', 'We will talk.'][(n.seed >>> 0) % 4]; }
 function smallTalkQ(life) { return life.team ? `How are the ${life.team} doing?` : life.hobby ? `Still ${life.hobby}?` : life.music ? `Heard ${life.music} lately?` : 'How is the family?'; }
 function smallTalkA(p) {
   const l = p.life || {};

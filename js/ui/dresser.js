@@ -223,7 +223,8 @@ export function openDresser(G, shop = 'home') {
         if (ul.length) {
           const cur = v[29] || 0;
           g4.append(opts('Uniform', [[0, 'Civilian clothes']].concat(ul.map((u) => [u.k, u.name])), cur, (x) => { v[37] = isArmyUniform(x) ? playerArmyRank(G) : 0; set(29, x); }));   // JAP-83: dressed by earned rank
-          if ((cur >= 1 && cur <= 4) || cur === 11) g4.append(opts('Cover', [[0, 'Dress cover'], [1, 'No cover / Barehead']], v[35] ? 1 : 0, (x) => set(35, x)));   // JAP-68
+          if ((cur >= 1 && cur <= 4) || cur === 11) g4.append(opts('Cover', [[0, 'Dress cover'], [1, 'No cover / Barehead']], (v[35] || s.hatOff) ? 1 : 0, (x) => { s.hatOff = !!x; set(35, x); }));   // JAP-68; JAP-100: kept in step with the live hat toggle (G.career.s.hatOff)
+          g4.append(opts('Hat (live, I)', [[0, 'Hat on'], [1, 'Hat off (bare crown)']], s.hatOff ? 1 : 0, (x) => { s.hatOff = !!x; try { G.restyle?.(s.look?.length ? s.look : v); } catch (e) { console.warn(e); } draw(); }));   // JAP-100
           if (cur >= 1 && cur <= 4 && v[35]) g4.append(H('p', 'note', 'Barehead: the uniform is worn without its peaked cover. The golden laurel, if worn, rests directly on the head.'));
           const U = UNIFORMS.find((u) => u.k === cur);
           g4.append(H('p', 'note', `${svc.branch === 'army' ? 'Army' : 'Navy'} service on your record. ${U ? U.name + ': ' + U.desc + '.' : 'Your branch dress, with the ribbons you earned, for ceremonies, formal events, balls and parades.'}${eggs ? ` As ${G.headTitle || 'head of state'} who served, your uniform carries the Commander-in-Chief\u2019s gold shoulder boards and the scrambled eggs on the cap\u2019s visor, and pairs with the golden laurel.` : ''}`));

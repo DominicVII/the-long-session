@@ -10,6 +10,7 @@ import { REALMS } from './state.js';
 import { standLine } from './stance.js';
 import { caseFor, argsOf } from './lawbook.js';
 import { rng } from '../util.js';
+import * as GS from './generative_speech.js';   // JAP-88: generative speech when no live model is answering
 import * as PE from './peoples.js';
 import { recentMilestones, pulseLine } from './pulse.js';
 import { originPrompt } from './origins.js';
@@ -404,16 +405,11 @@ export class LiveTalk {
     const G = this.G, C = G.career, s = C.s, p = n.p || {}, L = p.lines || {}, t = text.toLowerCase(), sir = G.address || 'sir';
     const r = n.id != null ? C.rel(n.id)[0] : 10, st = n.id != null ? C.house.stance(n.id) : null;
     if (n._benchSay) { const b = n._benchSay; n._benchSay = null; return b; }
-    if (/\b(bill|act|vote|aye|no\b|floor|support|back)/.test(t) && s.bill) {
-      if (st) { const own = caseFor(argsOf(C, s.bill), n, st, rng('lt:' + n.name + ':' + s.day + ':' + t.length)); if (own) return own; }
-      if (st) return st === 'y' ? `I am with you on the ${s.bill.title}, ${sir}. You need not spend breath on me.` : st === 'n' ? `I cannot vote for the ${s.bill.title}, ${sir}. My people at home would not forgive it.` : `I have not decided on the ${s.bill.title}, ${sir}. Give me a reason I can take home.`;
-      return `The ${s.bill.title} is the House's business, ${sir}. I only watch how it falls.`;
-    }
-    if (/\b(family|wife|husband|child|kids?|son|daughter|home)\b/.test(t) && (p.kin?.spouse || L.town)) return p.kin?.spouse ? `${p.kin.spouse.split(',')[0]} is well, ${sir}, and asks after the country more than after me.` : `Home is ${L.town}, ${sir}. I think of it more than I say.`;
-    if (/\b(want|need|ask|help|favor|favour)\b/.test(t) && (L.want || L.hope)) return L.want || L.hope;
-    if (/\b(think|feel|mind|worry|afraid|hope|believe)\b/.test(t) && (L.now || L.thought || L.hope)) return L.now || L.thought || L.hope;
-    if (/\b(storm|flood|river|rain|weather|bread|price)\b/.test(t)) return s.flood > 0.3 ? `The river is what everyone is talking about, ${sir}. Bread is at ${Number(s.bread).toFixed(2)} and it will not come down until the roads are open.` : `Bread is at ${Number(s.bread).toFixed(2)}, ${sir}. People count it every morning.`;
-    if (r < -30) return `I heard you, ${sir}. I have nothing to add to it.`;
-    return L.say || L.thought || L.now || `I will think on that, ${sir}.`;
+    // JAP-88: every citizen answers in their own generated words, grounded in who they are and what was just said.
+    // Fully in-engine: no live model and no scripted lines are needed.
+    try { const g = GS.replyTo(G, n, text); if (g) return g; } catch (e) { console.warn('generative reply', e); }
+    // JAP-88: no scripted record lines. If generation fails, try once more; the citizen stays in their own generated words.
+    try { return GS.replyTo(G, n, String(text || '') + ' '); } catch (e) { console.warn('generative reply', e); }
+    return GS.generate(G, n, { intent: 'reflect' });
   }
 }

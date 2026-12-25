@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { uniformLook } from './academies.js';
 import { cadetLook } from './dressorder.js';
+import * as RB from './ribbons.js';
 import { NAVAL } from '../world/navalcampus.js';
 
 const D = { on: false, people: [], squad: null, pt: [], yards: [], seats: false, phase: '', t: 0, last: 0 };
@@ -40,7 +41,8 @@ function dressAs(c, seed, o = {}) {
   const fem = Array.isArray(c?.look) ? (c.look[19] === 2 || c.look[7] === 2) : false;
   const L = o.order ? cadetLook('naval', seed, fem, o.order, { day: o.day }) : uniformLook('naval', seed, fem, { cap: true, ...o });
   const keys = [1, 2, 4, 5, 8, 10, 18, 22, 23, ...(o.order ? [20, 24, 29, 30, 32, 33, 35] : [])];
-  if (Array.isArray(c?.look)) { const S = c.look.slice(); for (const k of keys) if (L[k] !== undefined) S[k] = L[k]; S[18] = Math.min(S[18] ?? 0.2, 0.22); return S; }
+  if (o.officer && !(Array.isArray(L[32]) && L[32].length)) { const D = RB.dress(L, 'navy', RB.serviceRack('navy', seed, { rank: 1, kind: 'officer', instructor: true }), { rank: 1 }); L[32] = D[32]; L[33] = D[33]; }   // JAP-100: the drill officer's earned ribbons
+  if (Array.isArray(c?.look)) { const S = c.look.slice(); for (const k of (o.officer && !keys.includes(32) ? keys.concat([32, 33]) : keys)) if (L[k] !== undefined) S[k] = L[k]; S[18] = Math.min(S[18] ?? 0.2, 0.22); return S; }
   return L;
 }
 function spawn(G, c, id, title, x, z, o = {}) {

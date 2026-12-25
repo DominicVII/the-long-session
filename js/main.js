@@ -15,13 +15,18 @@ import { startProceedings } from './game/proceedings.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Renderer } from './render/renderer.js';
 import { startPortraits } from './render/portraitstudio.js';
+import { startChainWalls, startArtFinish } from './world/chainwall.js';   // JAP-98
 import { buildMaterials, weather } from './world/materials.js';
 import { Sky } from './world/sky.js';
+import { installNaturalWeather } from './game/natural_weather.js';   // JAP-95
 import { Physics, Props } from './physics.js';
 import { Builder, STREAM } from './world/kit.js';
 import { buildCapitol, insideCapitol } from './world/capitol.js';
 import { buildCity, inWater } from './world/city.js';
 import { placeFirstConsulStatues } from './world/consulstatue.js';   // JAP-85
+import { founderLookOf } from './game/founder.js';
+import { installHonored } from './world/honored.js';   // JAP-105
+import { createFirstPersonGesture } from './actors/fpgesture.js';   // JAP-105
 import { buildFestive, buildTrees, buildFlags, updateFlags, updateDoors, buildBronze, buildNicheStatues, LightPool } from './world/dressing.js';
 import { buildCharacter, pinFor, CHAR_LIGHT, sexOfName, realifyPending, judicialRobeLook } from './actors/rig.js';
 import { Animator } from './actors/anim.js';
@@ -46,7 +51,6 @@ import { housePanels } from './game/scenes.js';
 import { UI } from './ui/ui.js';
 import { Saver } from './game/save.js';
 import { seedFromSave, freshSeed, harden, worldKey } from './game/seed.js';
-import { founderLookOf } from './game/founder.js';
 import { LiveTalk } from './game/livetalk.js';
 import { Minds } from './game/minds.js';
 import { Radio } from './radio.js';
@@ -143,8 +147,7 @@ async function boot() {
   const surfP = R.qualityName === 'low' ? null : import('./world/surfaces.js').then((S) => S.loadSurfaces(R)).catch((e) => { console.warn('surfaces', e); return null; });
   await step(0.3, 'Raising the sky…');
   const sky = G.sky = new Sky(R.r, scene);
-  sky.season = seed.wx?.s || 'summer';
-  sky.setWeather(seed.wx?.k || 'storm', true);
+  // JAP-95: the opening sky comes from the natural atmosphere once the clock exists (below), never from the lore seed
 
   // ---- world
   await step(0.36, 'Laying the Capitol…');
@@ -153,6 +156,7 @@ async function boot() {
   const cap = G.cap = buildCapitol(B, M, 541, { officeStyle: (() => { try { return localStorage.getItem('onu.officeStyle') || ''; } catch (e) { return ''; } })(), royal: /monarch|crown|king|sovereign/i.test(String(seed.nation?.form || '') + ' ' + String(seed.nation?.name || '')) });
   await step(0.55, 'Paving the capital…');
   const city = G.city = buildCity(B, M, G.seed);
+  try { const { buildCampusOverhaul, buildHorizon } = await import('./world/campuscape.js'); buildCampusOverhaul(B, city); G.horizon = buildHorizon(scene); } catch (e) { console.warn('campus overhaul', e); }
   city.homeBed = { x: 225.6, y: 0.15, z: -38.4, yaw: Math.PI / 2 };
   city.carHome = { x: 233, y: 0.2, z: -8.2, yaw: Math.PI / 2 };
   // parked cars along the kerbs, solid to walk into
@@ -164,6 +168,8 @@ async function boot() {
     return m;
   });
   await step(0.68, 'Setting the stone…');
+  // JAP-87: the Academy Executive Wings (Executive Office with the replica Capitol desk, Cabinet Room, Press Room) at both academies
+  try { const AE = await import('./world/academyexec.js'); AE.buildAcademyExec(B, city); } catch (e) { console.warn('academy exec wings', e); }
   const staticMeshes = B.finish(scene);
   const props = G.props = new Props(phys, scene);
   G.trees = buildTrees(scene, city.trees, M, { near: Math.min(170, R.q.far * 0.4), density: R.q.far < 300 ? 0.75 : 1 });
@@ -171,7 +177,7 @@ async function boot() {
   G.flags = buildFlags(scene, M, seed.nation.flag, city.flags, cap, Object.fromEntries(Object.entries(seed.parties).map(([k, v]) => [k, v.color])), seed.nation.form);
   try { G.festive = buildFestive(scene, M, city.lamps || [], cap.bronze, seed.nation.form); } catch (e) { console.warn('festive', e); }
   await step(0.78, 'Casting the bronze…');
-  G.bronze = buildBronze(scene, founderLookOf(seed), cap.bronze);   // the founder's likeness (game/founder.js)
+  G.bronze = buildBronze(scene, founderLookOf(seed), cap.bronze);   // the founder's likeness (game/founder.js), never the player's
   // JAP-85: the First Consul, in the Army dress uniform under the golden laurel: the Capitol statue (in place of the
   // bronze) and one in the middle of every military school courtyard
   try {
@@ -180,6 +186,7 @@ async function boot() {
     G.firstConsulCapitol = fcs[0];
   } catch (e) { console.warn('first consul statue', e); }
   G.niche = buildNicheStatues(scene, cap.statues || [], M);
+  try { installHonored(G, { scene, cap }); } catch (e) { console.warn('honored', e); }   // JAP-105: Rotunda bust faces, the immutable Three Honored Statues, corridor mural, laurels, banner, portrait plates
   G.rebuildNiche = (i, look, name) => import('./world/dressing.js').then((D) => { const r = D.recarveNiche(scene, G.niche, cap.statues || [], i, look, [...String(name)].reduce((a, c) => a + c.charCodeAt(0), 0)); if (r && G.zones && G.niche[i]) { const zi = G.zones.zoneIn; zi.push(r.mesh); } });
   G.lights = new LightPool(scene, B.lights, R.q.lights);
   // graphical realism: wet-street and water reflections follow the clock, river mist, streetlamp halos
@@ -236,7 +243,8 @@ async function boot() {
   const armyRankNow = (look) => { if (!look || !((look[29] | 0) === 4 || (look[29] | 0) === 11)) return look; let code = 1; try { code = playerArmyRank(G); } catch (e) { code = 1; } if ((look[37] | 0) === code) return look; const l = look.slice(); l[37] = code; return l; };   // JAP-83: the player's Army uniform is dressed by the earned rank / the office held
   const regaliaNow0 = (look) => { if (!look) return look; const uni = look[29] >= 1 && look[29] <= 4; let eggs = 0; if (uni && G.isHead) { try { eggs = playerService(G).veteran ? 1 : 0; } catch (e) { eggs = 0; } } if ((look[31] ? 1 : 0) === eggs) return look; const l = look.slice(); l[31] = eggs; return l; };
   const regaliaNow = (look) => armyRankNow(regaliaNow0(look));
-  G.dressNow = (look) => { look = regaliaNow(look); try { const sk = String(G.career?.s?.seatKey || ''), rl = String(G.seed?.you?.role || ''); if (look && (/^bench:/.test(sk) || /Justice/.test(rl))) look = judicialRobeLook(look, sk === 'bench:0' || /Chief/.test(rl), 1 + ((+sk.split(':')[1] || 1) % 3)); } catch (e) { } if (look && !G.isHead && (look[22] === 9 || look[22] === 10)) { look = look.slice(); look[22] = 0; } const u = uniformOn(); if (!u || !look || (look[29] >= 1 && look[29] <= 4) || (look[29] | 0) === 11) return look; const l = look.slice(); l[1] = u.suit; l[2] = u.shirt; if (l[6]) l[19] = 2; else if (l[11] === 4 || l[11] === 0 || l[11] == null) l[11] = 1; return l; };
+  const dressNow0 = (look) => { look = regaliaNow(look); try { const sk = String(G.career?.s?.seatKey || ''), rl = String(G.seed?.you?.role || ''); if (look && (/^bench:/.test(sk) || /Justice/.test(rl))) look = judicialRobeLook(look, sk === 'bench:0' || /Chief/.test(rl), 1 + ((+sk.split(':')[1] || 1) % 3)); } catch (e) { } if (look && !G.isHead && (look[22] === 9 || look[22] === 10)) { look = look.slice(); look[22] = 0; } const u = uniformOn(); if (!u || !look || (look[29] >= 1 && look[29] <= 4) || (look[29] | 0) === 11) return look; const l = look.slice(); l[1] = u.suit; l[2] = u.shirt; if (l[6]) l[19] = 2; else if (l[11] === 4 || l[11] === 0 || l[11] == null) l[11] = 1; return l; };
+  G.dressNow = (look) => { const l = dressNow0(look); if (!l || !G.career?.s?.hatOff) return l; const b = l.slice(); b[35] = 1; return b; };   // JAP-100: live hat toggle, bare crown while G.career.s.hatOff
   G.dressTie = () => { const u = uniformOn(); return u ? u.tie : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0); };
   const rigOpts = () => ({ seed: 0, real: true, tie: G.dressTie ? G.dressTie() : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0), pin: /house|senate/.test(G.career?.s?.office || '') ? pinFor(G.career.s.officeState || seed.you.state, G.career.s.office === 'house' ? (seed.youDist || 1) : 0) : null });
   const rig = buildCharacter(G.dressNow(G.career.s.look?.length ? G.career.s.look : seed.you.look), rigOpts());
@@ -251,8 +259,10 @@ async function boot() {
   // ---- everyone else
   await step(0.87, 'Calling the members…');
   const nav = G.nav = new Nav(B, phys);
-  const wx0 = saved?.wx || seed.wx?.k || 'storm';
-  if (wx0 !== (seed.wx?.k || 'storm')) sky.setWeather(wx0, true);
+  // JAP-95: natural atmospheric weather, driven only by the calendar, the hour and the world's climate seed
+  const natWx = installNaturalWeather(G, saved);
+  natWx.apply(0.016);
+  const wx0 = sky.wKey;
   const cast = G.cast = new Cast({ scene, phys, B, cap, seed, nav, wet: wx0 === 'rain' || wx0 === 'storm' });
   for (const n of cast.list) if (n.p) G.career.know(n.p);   // everyone who exists is somebody
   if (cast.crowd) zoneIn.push(...cast.crowd.meshes);
@@ -267,9 +277,10 @@ async function boot() {
   const ui = G.ui = new UI(input);
   G.talkHead = new THREE.Vector3();
   const director = G.director = new Director(G);
-  import('./game/benefactors.js').then((m) => m.startBenefactors(G)).catch((e) => console.warn('benefactors', e)); import('./game/jobmerit.js').then((m) => m.startJobMerit(G)).catch((e) => console.warn('jobmerit', e)); import('./game/institutions.js').then((m) => m.startInstitutions(G)).catch((e) => console.warn('institutions', e)); import('./game/school_finance.js').then((m) => m.startSchoolFinance(G)).catch((e) => console.warn('schoolfinance', e)); import('./world/hospital.js').then((m) => m.startHospitals(G)).catch((e) => console.warn('hospitals', e)); import('./world/commandpost.js').then((m) => m.startMilitary(G)).catch((e) => console.warn('military', e)); import('./game/geopolitics.js').then((m) => m.startGeopolitics(G)).then(() => import('./game/wargames.js')).then((m) => m.startWarGames(G)).catch((e) => console.warn('geopolitics', e)); bus.on('newday', () => { import('./game/regime.js').then((m) => m.regimeTick(G)).catch((e) => console.warn(e)); });
+  import('./game/academyexec.js').then((m) => m.initAcademyExec(G)).catch((e) => console.warn('academy exec', e));   // JAP-87
+  import('./game/benefactors.js').then((m) => m.startBenefactors(G)).catch((e) => console.warn('benefactors', e)); import('./game/jobmerit.js').then((m) => m.startJobMerit(G)).catch((e) => console.warn('jobmerit', e)); import('./game/institutions.js').then((m) => m.startInstitutions(G)).catch((e) => console.warn('institutions', e)); import('./game/school_finance.js').then((m) => m.startSchoolFinance(G)).catch((e) => console.warn('schoolfinance', e)); import('./world/hospital.js').then((m) => m.startHospitals(G)).catch((e) => console.warn('hospitals', e)); import('./world/commandpost.js').then((m) => m.startMilitary(G)).catch((e) => console.warn('military', e)); import('./game/geopolitics.js').then((m) => m.startGeopolitics(G)).then(() => import('./game/wargames.js')).then((m) => m.startWarGames(G)).catch((e) => console.warn('geopolitics', e)); import('./game/foreign_nations.js').then((m) => m.startForeignNations(G, bus)).catch((e) => console.warn('foreign nations', e)); bus.on('newday', () => { import('./game/regime.js').then((m) => m.regimeTick(G)).catch((e) => console.warn(e)); });
   import('./game/statecraft.js').then((m) => m.startStatecraft(G)).catch((e) => console.warn(e)); import('./game/interests.js').then((m) => m.startInterests(G)).catch((e) => console.warn(e)); import('./ui/reader.js').then((m) => m.startReader(G)).catch((e) => console.warn(e)); import('./game/duties.js').then((m) => m.startDuties(G)).catch((e) => console.warn(e)); import('./ui/papers.js').then((m) => m.startPapers(G)).catch((e) => console.warn(e)); import('./ui/polls.js').then((m) => m.startPolls(G)).catch((e) => console.warn(e)); import('./game/newsdesk.js').then((m) => m.startNewsdesk(G)).catch((e) => console.warn(e)); import('./ui/ticker.js').then((m) => m.startTicker(G)).catch((e) => console.warn('ticker', e));   // the Wire along the bottom, the organizations, the seven o'clock broadcast
-  import('./game/casework.js').then((m) => { m.startCasework(G); m.casesOf(G); }).catch((e) => console.warn(e)); import('./game/economy.js').then((e) => e.startEconomy(G)).then(() => import('./game/town.js')).then((t) => t.startTown(G)).then(() => import('./game/diplomacy.js')).then((d) => d.startDiplomacy(G)).then(() => import('./game/treaties.js')).then((t) => t.startTreaties(G)).then(() => import('./world/shopinterior.js')).then((m) => m.startBoards(G)).catch((e) => console.warn(e)).then(() => import('./game/whoever.js')).then((w) => w.startCallings(G)).then(() => import('./game/streetlife.js')).then((m) => m.startStreetLife(G)).then(() => import('./game/business.js')).then((m) => m.startBusiness(G)).then(() => import('./game/shoptrade.js')).then((m) => m.startShopTrade(G)).then(() => import('./game/branding.js')).then((m) => { G._brandMod = m; m.startBranding(G); }).then(() => import('./game/storefronts.js')).then((m) => m.startStorefronts(G)).catch((e) => console.warn(e)); import('./game/executive.js').then((m) => m.startExecutive(G)).catch((e) => console.warn(e)); import('./game/sitroom.js').then((m) => m.startSitroom(G)).catch((e) => console.warn(e));
+  import('./game/casework.js').then((m) => { m.startCasework(G); m.casesOf(G); }).catch((e) => console.warn(e)); import('./game/economy.js').then((e) => e.startEconomy(G)).then(() => import('./game/town.js')).then((t) => t.startTown(G)).then(() => import('./game/diplomacy.js')).then((d) => d.startDiplomacy(G)).then(() => import('./game/treaties.js')).then((t) => t.startTreaties(G)).then(() => import('./world/shopinterior.js')).then((m) => m.startBoards(G)).catch((e) => console.warn(e)).then(() => import('./game/whoever.js')).then((w) => w.startCallings(G)).then(() => import('./game/streetlife.js')).then((m) => m.startStreetLife(G)).then(() => import('./game/business.js')).then((m) => m.startBusiness(G)).then(() => import('./game/shoptrade.js')).then((m) => m.startShopTrade(G)).then(() => import('./game/branding.js')).then((m) => { G._brandMod = m; m.startBranding(G); }).then(() => import('./game/storefronts.js')).then((m) => m.startStorefronts(G)).catch((e) => console.warn(e)); import('./game/real_research.js').then((m) => m.startRealResearch(G)).catch((e) => console.warn('real research', e)); import('./game/executive.js').then((m) => m.startExecutive(G)).catch((e) => console.warn(e)); import('./game/sitroom.js').then((m) => m.startSitroom(G)).catch((e) => console.warn(e));
   const sound = G.sound = new Sound(G);
   const phone = G.phone = new Phone(G);
   try { initGamepad(G); } catch (e) { console.warn('gamepad', e); }
@@ -299,6 +310,7 @@ async function boot() {
   G.warmShaders = warm; warm(false);
   await step(1, 'Ready.');
   import('./game/motors.js').then((m) => { try { m.startMotors(G); } catch (e) { console.warn('motors', e); } }).catch((e) => console.warn('motors', e));
+  import('./game/jupiter_sentience.js').then((m) => { try { m.initJupiterSentience(G, { bus }); } catch (e) { console.warn('jupiter sentience', e); } }).catch((e) => console.warn('jupiter sentience', e));   // JAP-90: the Jupiter Sentience, every real person's own conscience and choices
   G.ready = true;
 
   // ---- start screen
@@ -335,7 +347,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = '20261224im-2'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
+  { const BUILD = '20261225im-3'; G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
     const newer = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((v) => (v?.build && v.build !== BUILD ? v.build : null)).catch(() => null);
@@ -431,6 +443,7 @@ async function boot() {
   const carEnv = { wet: 0, night: 0, people: cast.list, traffic: traffic.list };
   const carT = { pos: car.body.pos, yaw: 0, speed: 0, cabin: car.cabin?.g, eye: car.eye };
   // the barber and the tailor change you: build the new figure where the old one stands and hand it the controls
+  G.toggleHat = (off) => { const s = G.career?.s; if (!s) return false; s.hatOff = off === undefined ? !s.hatOff : !!off; try { G.restyle(s.look?.length ? s.look : seed.you.look); } catch (e) { console.warn('hat', e); } ui.toast(s.hatOff ? 'Hat off (bare crown)' : 'Hat on', '', 1600); return s.hatOff; };   // JAP-100
   G.restyle = (look) => {
     try { G.refreshFirstConsulStatues?.(); } catch (e) { console.warn('first consul statue', e); }   // JAP-85
     const old = player.rig, nr = buildCharacter(G.dressNow(look), rigOpts());
@@ -520,6 +533,8 @@ async function boot() {
         // K: hail the King's Taxi, from anywhere on or beside a road
         if (input.down.has('KeyK') && !input._kHeld && !ui.busy && !G.talking) { input._kHeld = true; import('./game/taxi.js').then((m) => m.taxiSheet(G)).catch((e) => console.warn('taxi', e)); }
         if (!input.down.has('KeyK')) input._kHeld = false;
+        if (input.down.has('KeyI') && !input._iHeld && !ui.busy && !G.talking && !car.driving) { input._iHeld = true; G.toggleHat?.(); }   // JAP-100: I = hat on / off (bare crown)
+        if (!input.down.has('KeyI')) input._iHeld = false;
         if (input.hit('interact') && focus) act(focus);
       }
     }
@@ -572,6 +587,8 @@ async function boot() {
     camTarget.sprint = input.is('sprint') && player.state === 'walk'; camTarget.facing = player.yaw; camTarget.indoor = player.indoor; camTarget.autoCenter = input.lastDevice !== 'kb';
     carT.yaw = car.yaw; carT.speed = car.vF; camTarget.car = car.driving ? carT : null;
     camRig.update(dt, camTarget);
+    try { (G.fpGesture ||= createFirstPersonGesture(camera, () => player)).update(dt, camRig.mode); } catch (e) { if (!G._fpErr) { G._fpErr = true; console.warn('fp gesture', e); } }   // JAP-105
+    if (G.honoredTick && ((G._honT = (G._honT || 0) + dt) > 2)) { G._honT = 0; G.honoredTick(); try { G.portraitPlates?.update?.(); } catch (e) {} }   // JAP-105
     sky.dome.position.copy(camera.position);
     const camRoom = B.roomAt(camera.position.x, camera.position.y, camera.position.z);
     G.camIndoor = camRoom ? camRoom.indoor : false;
@@ -606,6 +623,7 @@ async function boot() {
 
     // ---- the world ticks on
     sky.shadowEvery = R.qualityName === 'ultra' || car.driving ? 1 : 2;   // moving fast, the shadows keep up every frame
+    try { natWx.apply(dt); } catch (e) { if (!natWx._warned) { natWx._warned = 1; console.warn('natural weather', e); } }
     const flash = sky.update(dt, ((clock.minute % 1440) + 1440) % 1440, player.body.pos, t, G.camIndoor);
     if (_inArena) { if (sky.rain) sky.rain.visible = false; if (sky.rainU?.uAmt) sky.rainU.uAmt.value = 0; }
     STREAM.update(camera.position, scene.fog?.density ?? 0.002);
@@ -627,6 +645,7 @@ async function boot() {
     sound.update(dt);
     hud(dt);
     minimap.update(dt);
+    if (G.running) { try { (G.chainWalls || startChainWalls(G))?.update(dt); (G.artFinish || startArtFinish(G))?.update(dt); } catch (e) { if (!G._chainErr) { G._chainErr = true; console.warn('chain wall', e); } } }   // JAP-98
     if (G.running) { try { (G.portraits || startPortraits(G))?.update(dt); } catch (e) { if (!G._portraitErr) { G._portraitErr = true; console.warn('portraits', e); } } }   // JAP-84
     R.render(dt, t);
     G.cabinetGaze?.update?.();
@@ -759,7 +778,8 @@ async function boot() {
     const n = byName(o.name) || { id: null, name: o.name, p: { name: o.name, lines: {} } }; const LT = G.livetalk;
     n.speak?.(4); G.career.note(`Said to ${o.name}: \u201c${text.slice(0, 120)}\u201d`);
     try { const r = LT?.up ? await LT.reply(n, text, (t) => ui.setLine(t), o.line) : null; if (r?.text) { n.speak?.(Math.min(6, 1 + r.text.length * 0.03)); return r.text; } } catch (e) { /* */ }
-    try { return LT?.offline(n, text) || 'I hear you.'; } catch (e) { return 'I hear you. Let us finish this first.'; }
+    try { const g = LT?.offline(n, text); if (g) return g; } catch (e) { }
+    try { const GS = await import('./game/generative_speech.js'); return GS.replyTo(G, n, text); } catch (e) { return ''; }   // JAP-88: generated words only, never a canned line
   };
   import('./game/chatter.js').then((m) => m.startChatter(G)).catch((e) => console.warn(e));
   import('./game/worldsports.js').then((m) => m.startWorldSports(G)).catch((e) => console.warn('worldsports', e)); import('./game/attendance.js').then((m) => m.initAttendance(G)).catch((e) => console.warn('attendance', e)); import('./game/lore.js').then((m) => m.startLore(G)).catch((e) => console.warn('lore', e));   // world sport, the Olympics, the networks, and the living lore
@@ -792,9 +812,11 @@ async function boot() {
   try { startOrigins(G); } catch (e) { console.warn('origins', e); }
   try { startRegalia(G); } catch (e) { console.warn('regalia', e); }
   import('./game/academylife.js').then((m) => m.initAcademyLife(G)).catch((e) => console.warn('academylife', e));   // academy registration, grades, campus residence, curriculum calendar and Graduation Day
+  import('./game/real_schools.js').then((m) => m.initRealSchools(G, { bus })).catch((e) => console.warn('real schools', e));   // JAP-92: real functioning school curriculums, transcripts, classrooms, drop-in study and campus movement
   import('./game/pocketai.js').then((m) => m.startPocket(G)).catch((e) => console.warn('pocket', e));
   try { startProceedings(G); } catch (e) { console.warn('proceedings', e); }
   import('./game/docket.js').then((m) => m.startDocket(G)).catch((e) => console.warn('docket', e));
+  import('./ui/pocket.js').then((m) => m.initPocket(G)).catch((e) => console.warn('pocket hud', e));   // JAP-93: pocket watch, notepad, first-person immersive view, compass
   import('./game/proceedings.js').then((m) => m.plates(G, 'floor')).catch(() => {});
   try { startClassic(G); } catch (e) { console.warn('classic', e); }
   // the offices of the Union: holders, duties, your powers, the Capitol Police and the uniform
@@ -824,14 +846,20 @@ async function boot() {
   import('./game/billstage.js').then((m) => { G.billStage = m.stageText; }).catch(() => { });
   import('./game/cinema.js').then((m) => { G.cinema = m; try { m.startCinema(G); } catch (e) { console.warn('cinema', e); } }).then(() => import('./world/cinemarex.js')).then((m) => { try { m.startCinemaRex(G); } catch (e) { console.warn('cinema rex', e); } }).catch((e) => console.warn(e));
   import('./game/police.js').then((m) => { G.police = m; try { m.startPolice(G); } catch (e) { console.warn('police', e); } }).catch((e) => console.warn(e));
+  import('./game/local_gov.js').then((m) => m.startLocalGov(G)).catch((e) => console.warn('local gov', e)); import('./game/town_condition.js').then((m) => m.startTownCondition(G)).catch((e) => console.warn('town condition', e)); import('./game/street_police.js').then((m) => m.startStreetPolice(G)).catch((e) => console.warn('street police', e)); import('./game/hidden_achievements.js').then((m) => m.startHiddenAchievements(G)).catch((e) => console.warn('hidden achievements', e));   // JAP-106
   import('./game/rallies.js').then((m) => { G.rallies = m; try { m.startRallies(G); } catch (e) { console.warn('rallies', e); } }).catch((e) => console.warn(e));
   import('./game/emergent.js').then((m) => { G.emergent = m; try { m.startEmergent(G); } catch (e) { console.warn('emergent', e); } }).catch((e) => console.warn(e));
   import('./game/faith.js').then((m) => { G.faith = m; try { m.startFaith(G); } catch (e) { console.warn('faith', e); } }).catch((e) => console.warn(e));
   import('./game/gather.js').then((m) => { G.gather = m; try { m.startGatherings(G); } catch (e) { console.warn('gatherings', e); } }).catch((e) => console.warn(e));
   import('./game/ceremonies.js').then((m) => { G.ceremoniesModule = m; try { m.startCeremonies(G); } catch (e) { console.warn('ceremonies', e); } }).catch((e) => console.warn(e));
+  import('./game/grand_parade.js').then((m) => m.startGrandParade(G)).catch((e) => console.warn('grand parade', e));   // JAP-103
+  import('./game/marching_band.js').then((m) => m.startMarchingBand(G)).catch((e) => console.warn('marching band', e));   // JAP-103
+  import('./ui/phone_music.js').then((m) => m.installMusicApp(G)).catch((e) => console.warn('music app', e));   // JAP-104
+  import('./audio_binaural.js').then((m) => m.startBinaural(G)).catch((e) => console.warn('binaural', e));   // JAP-104
   import('./game/week.js').then((m) => { G.week = m; try { m.startWeek(G); } catch (e) { console.warn('week', e); } }).catch((e) => console.warn(e));
   import('./game/party.js').then((m) => { G.party = m; try { m.startParties(G); } catch (e) { console.warn('parties', e); } }).catch((e) => console.warn(e));
   import('./game/advisors.js').then((m) => { G.advisors = m; try { m.startAdvisors(G); } catch (e) { console.warn('advisors', e); } }).catch((e) => console.warn(e));
+  import('./game/population_growth.js').then((m) => { G.pop = m; try { m.startPopulation(G); } catch (e) { console.warn('population', e); } }).catch((e) => console.warn('population', e));
   import('./game/folk.js').then((m) => { G.folk = m; try { m.startFolk(G); } catch (e) { console.warn('folk', e); } }).catch((e) => console.warn(e));
   import('./game/pulse.js').then((m) => m.startPulse(G)).catch((e) => console.warn('pulse', e));
   import('./game/betting.js').then((m) => { G.betting = m; try { m.startBetting(G); } catch (e) { console.warn('betting', e); } }).catch((e) => console.warn(e));
@@ -874,7 +902,7 @@ async function boot() {
     const m = ((clock.minute % 1440) + 1440) % 1440;
     { const ht = fmtTime(m); if (hTime._t !== ht) { hTime._t = ht; hTime.textContent = ht; } }
     { const dd = dateOf(clock.day, seed.clock.year0 || 1812); const hdt = `Day ${clock.day} · ${dd.holiday ? dd.holiday.name + ', ' + dd.dom + ' ' + dd.month : dd.short} · ${dd.season} · ${G.congressName()}`; if (hDate._t !== hdt) { hDate._t = hdt; hDate.textContent = hdt; } const htt = `Day ${clock.day} of your time in office, ${dd.text}`; if (hDate._tt !== htt) { hDate._tt = htt; hDate.title = htt; } if (G.festive) G.festive.set(dd.holiday); }
-    { const hw = `${sky.label} · ${seed.wx?.t ?? 75}°`; if (hWx._t !== hw) { hWx._t = hw; hWx.textContent = hw; } }
+    { const nwA = natWx.last; const hw = nwA ? `${nwA.label} · ${Math.round(nwA.tempF)}°` : `${sky.label}`; if (hWx._t !== hw) { hWx._t = hw; hWx.textContent = hw; } }
     { const hs = clock.speed > 1 ? `×${clock.speed}` : ''; if (hSpd._t !== hs) { hSpd._t = hs; hSpd.textContent = hs; } }
     // what you are doing now, and where your bill stands: always in view
     { let now = '';
@@ -921,9 +949,10 @@ async function boot() {
     if (why === 'fresh') { await saver.wipe(); phone.notes.length = 0; }
     G.career = new Career(seed, sv?.career || null); try { G.restyle?.(G.career.s.look?.length ? G.career.s.look : seed.you.look); } catch (e) { } for (const n of cast.list) if (n.p) G.career.know(n.p); G.minds = new Minds(G); G.wireCareer();
     saver.loadedAt = sv?.at || Date.now();
+    try { G.jupiterSentience?.init(G, { bus }); } catch (e) { console.warn('jupiter sentience', e); }   // JAP-90: rebind to the loaded career
     clock.day = G.career.s.day; clock.minute = sv?.career?.minute ?? G.career.s.minute; clock.speed = 1; clock.paused = false;
     director.last = clock.minute; director.rolling = null; director.ending = false; director.boardKey = ''; director.drawBoard();
-    const wx = sv?.wx || seed.wx?.k || 'storm'; sky.setWeather(wx, true); cast.wet = wx === 'rain' || wx === 'storm';
+    natWx.load(sv?.atmo || null); natWx.apply(0.016); const wx = sky.wKey; cast.wet = wx === 'rain' || wx === 'storm' || wx === 'snow';   // JAP-95
     city.flood?.set(G.career.s.flood); props.tidy();
     for (const n of cast.list.slice()) if (n.deleg) cast.remove(n);
     try { G.refreshFirstConsulStatues?.(); } catch (e) { console.warn('first consul statue', e); }   // JAP-85
@@ -938,7 +967,7 @@ async function boot() {
   // debug hooks for testing
   G.teleport = (x, y, z, yaw) => { if (car.driving) exitCar(true); if (player.state === 'seat' || player.state === 'kneel') player.stand(); player.place(x, y, z, yaw ?? player.yaw); camRig.pivotInit = false; if (yaw != null) camRig.yaw = yaw; safe.x = x; safe.y = y; safe.z = z; };
   G.setTime = (m) => { clock.minute = m; director.last = m; };
-  G.setWeather = (k) => { sky.setWeather(k, true); cast.wet = k === 'rain' || k === 'storm'; };
+  G.setWeather = (k) => { natWx.override = k; sky.atmo = null; sky.natLabel = null; sky.setWeather(k, true); cast.wet = k === 'rain' || k === 'storm' || k === 'snow'; };   // debug only
   G.stats = () => ({ calls: R.r.info.render.calls, tris: R.r.info.render.triangles, geos: R.r.info.memory.geometries, tex: R.r.info.memory.textures, ft: R.ft, scale: R.scale, room: G.room?.key, pos: player.body.pos.toArray().map(v => +v.toFixed(2)), state: player.state, focus: focus ? focus.verb + ' ' + (focus.who || '') : null, cam: camRig.mode });
 }
 
