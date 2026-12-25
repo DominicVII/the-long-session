@@ -79,6 +79,8 @@ export function forcesOf(G, k) {
   if (N.lean === 'science') { sh.air += 0.06; sh.art += 0.02; sh.inf -= 0.08; }
   for (const t of ['arm', 'nav', 'air']) { const d = sh[t] * (rich - 1) * 0.6; sh[t] += d; sh.inf -= d; }
   if (k === 'isles') { sh.nav += 0.08; sh.inf -= 0.08; }
+  // our own forces are built to the head of state's plan: the share of the defence budget each arm receives
+  if (k === 'us') { const FP = G.career.s.forcePlan; if (FP) { const tot = TYPES.reduce((x, t) => x + Math.max(0, FP[t] || 0), 0); if (tot > 0) for (const t of TYPES) sh[t] = Math.max(0, FP[t] || 0) / tot; } }
   const n = {}; let men = 0;
   for (const t of TYPES) { n[t] = Math.max(t === 'inf' ? 2 : 0, Math.round(pts * Math.max(0.02, sh[t]) / COST[t])); men += n[t] * MEN[t]; }
   const wars = g.war.filter((w) => w.a === k || w.b === k).length;
