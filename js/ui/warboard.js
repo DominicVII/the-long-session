@@ -169,12 +169,25 @@ async function openRealtimeBoard(G, mode0) {
   const camOut = btn('Zoom \u2212', () => view?.zoom(1.4));
   const camClose = btn('Watch unit close-up', () => { if (selected) view?.select(selected, true); else G.ui?.toast?.('Click a unit or ship first.', 2500); });
   const rtHelp = el('span', { style: { opacity: '0.75' } });
-  const rtFoot = [rtPlay, rtSpd, rtCast, rtPanel, rtReset, camOver, camOrbit, camIn, camOut, camClose, rtHelp];
+  // take the field: fight on foot as one soldier of our own army, in this battle
+  let field = null;
+  const rtField = btn('\u2694 Take the field', async () => {
+    if (field) { field.stop(); return; }
+    if (mode !== 'army' || !viewA || view !== viewA) { G.ui?.toast?.(viewFailedA ? 'The battlefield could not be drawn on this device, so it cannot be taken on foot.' : 'Open the Army War Table and let the battlefield finish drawing first.', 5000); return; }
+    try { cast?.setOn?.(false); } catch (e) { /* */ }
+    const F = await import('./fieldplay.js');
+    const r = F.takeField(G, viewA, () => sims.army, { pace: () => rtSpeed.army, onEnd: () => { field = null; rtField.textContent = '\u2694 Take the field'; drawFoot(); } });
+    if (!r.ok) { G.ui?.toast?.(r.why, 5000); return; }
+    field = r; rtField.textContent = 'Leave the field'; rtPlaying.army = true; drawFoot();
+  });
+  root.__field = () => field;
+  const rtFoot = [rtField, rtPlay, rtSpd, rtCast, rtPanel, rtReset, camOver, camOrbit, camIn, camOut, camClose, rtHelp];
   function drawFoot() {
     foot.replaceChildren();
     if (mode === 'campaign') { foot.append(...campFoot); return; }
     rtPlay.textContent = rtPlaying[mode] ? 'Pause' : 'Play'; rtSpd.textContent = 'Pace ' + paceName(rtSpeed[mode]);
     const bc = mode === 'army' && view === viewA && cast;
+    rtField.style.display = mode === 'army' && view === viewA ? '' : 'none';
     rtCast.style.display = bc ? '' : 'none'; rtCast.textContent = cast?.on ? 'Free camera' : '\u25b6 Broadcast camera';
     rtPanel.textContent = sideHidden ? 'Show panel' : 'Hide panel'; rtHelp.style.display = window.innerWidth < 760 ? 'none' : '';
     for (const b of [camOrbit, camIn, camOut]) b.style.display = bc && cast.on ? 'none' : '';

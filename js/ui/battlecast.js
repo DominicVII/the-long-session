@@ -100,9 +100,16 @@ export function createBattleCast(G, stage, view, getSim, o = {}) {
 
   // ---------------------------------------------------------------- the calls
   const queue = []; let showing = null, showT = 0, lastSpoke = 0, quietT = 0;
+  // the booth never says the same thing twice in a row: a line whose shape (its words, numbers aside) was said in the last
+  // two minutes of the battle is dropped, so the calls follow what is new on the field
+  const recent = new Map();
+  const shapeOf = (t) => t.toLowerCase().replace(/[0-9.,]+/g, '#').replace(/\s+/g, ' ').trim();
   function say(who, text, pri = 1) {
     who = who || caller || analyst;   // a booth of one, if the world has only one of them to send
     if (!who || !text) return;
+    const now = sim0?.t ?? 0, k = shapeOf(text), was = recent.get(k);
+    if (was != null && now - was < 120) return;
+    recent.set(k, now); if (recent.size > 200) for (const [kk, t] of recent) if (now - t > 240) recent.delete(kk);
     if (queue.length > 4) { const low = queue.findIndex((q) => q.pri < pri); if (low >= 0) queue.splice(low, 1); else if (pri < 2) return; }
     queue.push({ who, text, pri });
     queue.sort((a, b) => b.pri - a.pri);
@@ -200,6 +207,27 @@ export function createBattleCast(G, stage, view, getSim, o = {}) {
     // and now and then, how it stands
     sumT += o.dtR || 0;
     if (sumT > 38 && quietT > 9 && !sim.over) { sumT = 0; summary(sim); }
+    colT += o.dtR || 0;
+    if (colT > 22 && quietT > 5 && !sim.over && sim.t > 20) { colT = 0; colour(sim); }
+  }
+  // colour: the analyst's read of the fight, from how it is moving now: momentum over the last minute, the pace of the
+  // losses, what each side's standing order is doing for it, and what the analyst would do in its place
+  let colT = 0; const pulse = [];
+  function colour(sim) {
+    const str = [0, 1].map((x) => sim.units.filter((u) => u.side === x).reduce((a, u) => a + u.men, 0));
+    pulse.push({ t: sim.t, str }); while (pulse.length && sim.t - pulse[0].t > 90) pulse.shift();
+    const p0 = pulse[0]; if (!p0 || sim.t - p0.t < 20) return;
+    const dt = Math.max(1, sim.t - p0.t), rate = [0, 1].map((x) => (p0.str[x] - str[x]) / dt * 60);   // men lost a minute
+    const S = sim.side, ord = sim.orders || [], lead = rate[0] < rate[1] ? 0 : 1, lag = 1 - lead, gap = Math.abs(rate[0] - rate[1]);
+    const ORD = { advance: 'pressing forward', hold: 'dug in and holding', flankN: 'swinging round the north', flankS: 'swinging round the south', concArt: 'massing its guns', reserves: 'throwing in its reserves' };
+    const lines = [];
+    if (gap > 4) lines.push('The momentum is with ' + side(lead) + '. In the last minute it has lost ' + Math.round(rate[lead]) + ' men to every ' + Math.round(rate[lag]) + ' of ' + side(lag) + '\'s. At that rate ' + side(lag) + ' must change something, and soon.');
+    else lines.push('Neither side is winning this minute: both are bleeding at about ' + Math.round((rate[0] + rate[1]) / 2) + ' men a minute. Whoever finds a flank first decides it.');
+    if (ord[lag] && ORD[ord[lag]]) lines.push(side(lag) + ' is ' + ORD[ord[lag]] + (ord[lag] === 'advance' && S[lag].morale < 45 ? ', but its morale is ' + Math.round(S[lag].morale) + '. Pushing men that shaken forward is how a line breaks.' : ord[lag] === 'hold' && gap > 4 ? '. That buys time, but time is not on its side while the other army out-shoots it.' : '. We will see in the next minutes whether it pays.'));
+    if (S[lead].supply < 45) lines.push('A word of caution for ' + side(lead) + ': its supply is down to ' + Math.round(S[lead].supply) + '. Winning the fight and running out of shells are not the same thing.');
+    if ((S[lag].reserve || 0) > 0 && !(sim.reservesIn || [])[lag] && gap > 4) lines.push('If I were commanding ' + side(lag) + ', I would commit the reserve now, while there is still a line for it to stiffen.');
+    const pick1 = lines[Math.floor(sim.t / 7) % lines.length];
+    say(analyst, pick1, 1);
   }
   function summary(sim) {
     const st = [0, 1].map((s) => { const L = sim.units.filter((u) => u.side === s); const m = L.reduce((a, u) => a + u.men, 0), M = L.reduce((a, u) => a + u.maxMen, 0); return Math.round(100 * m / Math.max(1, M)); });
@@ -235,7 +263,21 @@ export function createBattleCast(G, stage, view, getSim, o = {}) {
     const by = culprit(sim, u); if (!by) return;
     const asp = attackAspect(u, by.x, by.y) === 'rear' ? 'rear' : 'flank';
     const verb = by.t === 'art' ? ' is shelling the ' : by.t === 'air' ? ' is strafing the ' : ' is into the ';
-    say(caller, cap1(unitName(by)) + ' of ' + sim.names[by.side] + verb + asp + ' of ' + unitName(u) + ' of ' + sim.names[u.side] + ', ' + placeOf(sim.terrain, u.x, u.y) + '!', 3);
+    // a fresh call only when something has changed: a new attacker, or the attack is turning the fight
+    const key = by.id + '>' + u.id, P = (flags.flankPairs ||= {}), last = P[key];
+    const left = Math.round(100 * u.men / Math.max(1, u.maxMen)), mor = Math.round(u.morale);
+    if (last && sim.t - last.t < 90 && Math.abs(last.left - left) < 12 && Math.abs(last.mor - mor) < 12) return;
+    if (sim.t - (flags.flankAny ?? -99) < 18) return;
+    flags.flankAny = sim.t;
+    const first = !last, holding = u.state === 'engaged' || u.entrenched > 0.3, giving = mor < 35 || u.state === 'routing';
+    const where = placeOf(sim.terrain, u.x, u.y), them = unitName(u) + ' of ' + sim.names[u.side], who = cap1(unitName(by)) + ' of ' + sim.names[by.side];
+    const line = first
+      ? who + verb + asp + ' of ' + them + ', ' + where + '!'
+      : giving ? 'Still ' + (asp === 'rear' ? 'from behind' : 'on the flank') + ', and it is telling: ' + them + ' is down to ' + left + ' per cent, morale ' + mor + '. It cannot take much more.'
+      : holding ? them + ' is holding ' + where + ' though ' + unitName(by) + ' is still on its ' + asp + ': ' + left + ' per cent of its men stand, morale ' + mor + '.'
+      : them + ' is turning to meet the attack on its ' + asp + ', ' + where + '; ' + left + ' per cent left.';
+    P[key] = { t: sim.t, left, mor };
+    say(caller, line, first ? 3 : 2);
     if (!flags['why' + asp]) { flags['why' + asp] = true; say(analyst, asp === 'rear' ? 'From behind, fire tells nearly twice as hard, and the shock of it is more than twice that of a blow from the front.' : 'From the flank every volley counts half again, and shakes men nearly twice as badly as fire from the front.', 3); }
     focus(by.id, 'front', 3);
   }
