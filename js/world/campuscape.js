@@ -75,9 +75,9 @@ export function buildConnectingWings(B) {
   // Hall (west face x 579) <-> Chapel (east face x 563)
   gallery(B, 'x', 562.8, 579.2, -155.6, 11.0, 'brick');
   // Chapel (south tower face z -143) <-> west barracks (north face z -134)
-  gallery(B, 'z', -143.2, -133.8, 557.0, 7.0, 'brick');
+  gallery(B, 'z', -143.2, -133.8, 557.0, 7.0, 'brick', { sideOpen: [{ at: -138.5, w: 4.2 }] });
   // Command Building south wing (south face z -144.2) <-> east barracks (north face z -134)
-  gallery(B, 'z', -144.4, -133.8, 672.5, 9.0, 'brick');
+  gallery(B, 'z', -144.4, -133.8, 672.5, 9.0, 'brick', { sideOpen: [{ at: -139.1, w: 4.6 }] });
   // ---------------- Naval Academy (white stone)
   // Admiralty Building (east face x 786.6) <-> academic hall (west face x 790)
   gallery(B, 'x', 786.4, 790.2, -171.0, 14.0, 'stone', { h: 4.6 });
