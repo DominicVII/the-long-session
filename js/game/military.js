@@ -165,6 +165,13 @@ export function militaryOf(G) {
   M.people = (Array.isArray(M.people) ? M.people : []).map(cleanPerson).filter((p) => p && !names.has(p.n) && names.add(p.n)).slice(0, MAX_STATION * 2);
   M.you = M.you ? cleanPerson(obj(M.you)) : null;
   if (M.you) M.you.n = youName(G);
+  // whoever already holds the nation's command (the head of state, the Commander-in-Chief, the school's own command) is on
+  // the books at the top of the officers' list of their service, never as a recruit: their rank is already achieved
+  if (M.you && (s.office === 'sov' || G.isHead || s.acadService?.playerCommand)) {
+    const top = RANKS.off[M.you.svc]?.length || 7;
+    if (M.you.track !== 'off' || M.you.g < top) { M.you.track = 'off'; M.you.g = top; M.you.since = day; M.you.tr ||= {}; M.you.tr.basic ||= day; delete M.you.co; }
+    gradRibbons(M.you, day);
+  }
   M.log = (Array.isArray(M.log) ? M.log : []).filter((e) => e && Number.isFinite(e.a) && SVCS.includes(e.st) && Array.isArray(e.inc) && Array.isArray(e.sen)).slice(0, LOG_MAX);
   const cur = curAbs(G);
   M.last = num(M.last, cur - 8, cur - CATCHUP - 1, cur - 1); M.day = num(M.day, day, 1, day);
@@ -339,12 +346,16 @@ function accessions(G, M, day) {
   }
   return changed;
 }
+// the course counted as completed: the academy's entry and graduation ribbons go on the record with it
+const gradRibbons = (p, day) => { p.ribbons ||= []; const k = p.svc === 'navy' ? ['nav_entry', 'nav_grad'] : ['col_entry', 'col_grad']; ribbon(p, k[0], day, 'Entered the ' + (p.svc === 'navy' ? 'Naval Academy' : 'Military College') + '.'); ribbon(p, k[1], day, 'Graduated from the ' + (p.svc === 'navy' ? 'Naval Academy' : 'Military College') + ', the course completed.'); };
+const s0 = (G) => { const s = G.career.s; return s.office === 'sov' || !!G.isHead || !!s.acadService?.playerCommand; };
 export function enlist(G, svc) {
   const M = militaryOf(G), day = G.career.s.day || 1;
   if (!SERVICE[svc]) return { ok: false, text: 'No such service.' };
   if (M.you) return { ok: false, text: 'You are already on the books: ' + titled(M.you) + '.' };
   M.prior = G.career.s.service || null;
   M.you = blank(youName(G), svc, 'enl', 1, day); M.you.age = num(G.seed?.you?.age, 30, 17, 80); note(M.you, day, 'Took the oath and enlisted in the ' + SERVICE[svc].name + '.'); M.rev++;
+  if (s0(G)) { const top = RANKS.off[svc].length; M.you.track = 'off'; M.you.g = top; M.you.tr ||= {}; M.you.tr.basic ||= day; gradRibbons(M.you, day); note(M.you, day, 'Took the oath as ' + titled(M.you) + ', the rank already held.'); return { ok: true, text: 'You are on the books at the rank you already hold: ' + titled(M.you) + ', ' + SERVICE[svc].name + '.' }; }
   return { ok: true, text: 'You are sworn in: ' + titled(M.you) + ', ' + SERVICE[svc].name + '. Recruit training is passed after a week and two clean watches.' };
 }
 // what in the record opens a commission, and in which service
