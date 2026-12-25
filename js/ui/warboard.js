@@ -285,7 +285,7 @@ async function openRealtimeBoard(G, mode0) {
     for (const sd of [0, 1]) pick.append(el('button', { class: 'btn small' + (cmdSide === sd ? '' : ' ghost'), onclick: () => { cmdSide = sd; drawSideRT(); } }, sim.names[sd]));
     side.append(pick, el('div', { style: { fontSize: '12px', opacity: '0.8' } }, 'Standing order: ' + ((army ? RT.ARMY_ORDERS : RT.NAVAL_ORDERS).find((o) => o[0] === sim.orders[cmdSide])?.[1] || sim.orders[cmdSide]) + '.'));
     const grid = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px' } });
-    for (const [k, t] of (army ? RT.ARMY_ORDERS : RT.NAVAL_ORDERS)) grid.append(el('button', { class: 'btn small', 'data-order': k, onclick: () => { if (army) RT.armyOrder(sim, cmdSide, k); else RT.navalOrder(sim, cmdSide, k); drawSideRT(); } }, t));
+    for (const [k, t] of (army ? RT.ARMY_ORDERS : RT.NAVAL_ORDERS)) grid.append(el('button', { class: 'btn small', 'data-order': k, onclick: () => { if (army) { sim['human' + cmdSide] = true; RT.armyOrder(sim, cmdSide, k); } else RT.navalOrder(sim, cmdSide, k); drawSideRT(); } }, t));
     side.append(grid);
     const u = unitById(selected);
     side.append(H('Selected ' + (army ? 'unit' : 'ship')));
