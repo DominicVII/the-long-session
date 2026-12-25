@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { bus, el, rng, hashStr } from '../util.js';
 import { STAD, NSTAD } from '../world/collegeoffice.js';
+import { AFSTAD } from '../world/afacademy.js';
 import { STATE_DEF } from './atlasdata.js';
 import { teamIdentity } from './leagueid.js';
 import { builtCities } from './cities.js';
@@ -53,10 +54,10 @@ function host(state) {
     } };
 }
 function collegiate(id = 'collegiate') {
-  const naval = id === 'naval-field', T = naval ? NSTAD : STAD;
-  if (!(naval ? G.city?.navalStadBoard : G.city?.collegeStadBoard)) return null;
+  const naval = id === 'naval-field', air = id === 'air-field', T = naval ? NSTAD : air ? AFSTAD : STAD;
+  if (!(naval ? G.city?.navalStadBoard : air ? G.city?.airStadBoard : G.city?.collegeStadBoard)) return null;
   const { cx, cz } = T, rowX = (side, r) => cx + side * (15 + r * 1.1 + 0.55), rowY = (r) => 0.5 + r * 0.55;
-  return { id, home: null, name: naval ? 'The Naval Academy Stadium' : 'The Collegiate Stadium', cx, cz, y: 0.075, rot: Math.PI / 2, hx: (T.x1 - T.x0) / 2 + 2, hz: (T.z1 - T.z0) / 2 + 3,
+  return { id, home: null, name: naval ? 'The Naval Academy Stadium' : air ? 'The Air Force Academy Stadium' : 'The Collegiate Stadium', cx, cz, y: 0.075, rot: Math.PI / 2, hx: (T.x1 - T.x0) / 2 + 2, hz: (T.z1 - T.z0) / 2 + 3,
     bx: 18.2, by: 4.6, bw: 8.5, cam: { z: 14, y: 7.4 }, root: () => null,
     seat: () => ({ x: rowX(-1, 2), y: rowY(2) + 0.45, z: cz + 2.4, foot: rowY(2), yaw: Math.PI / 2 }),
     opts: () => ({ college: true, signs: [{ side: 0, text: 'THE ACADEMY FIELD \u00b7 HOME', x: cx - 14.9, y: 0.34, z: cz, yaw: Math.PI / 2 }, { side: 1, text: 'THE SERVICE ACADEMIES \u00b7 AWAY', x: cx + 14.9, y: 0.34, z: cz, yaw: -Math.PI / 2 }] }),
@@ -70,9 +71,9 @@ function collegiate(id = 'collegiate') {
       return out.filter((s) => Math.hypot(s.x - seat.x, s.z - seat.z) > 1);
     } };
 }
-export function venueById(id) { return id === 'grand' ? grand() : id === 'collegiate' || id === 'naval-field' ? collegiate(id) : host(id.slice(5)); }
+export function venueById(id) { return id === 'grand' ? grand() : id === 'collegiate' || id === 'naval-field' || id === 'air-field' ? collegiate(id) : host(id.slice(5)); }
 function venueAt(p) {
-  const list = [grand(), collegiate(), collegiate('naval-field'), ...[...builtCities().keys()].map(host)];
+  const list = [grand(), collegiate(), collegiate('naval-field'), collegiate('air-field'), ...[...builtCities().keys()].map(host)];
   return list.find((v) => v && Math.abs(p.x - v.cx) < v.hx && Math.abs(p.z - v.cz) < v.hz && p.y < 30) || null;
 }
 
@@ -94,9 +95,9 @@ const KITS = { 'mc-gen': { home: ['#f4f1e6', '#9b2335', '#d4af37'], away: ['#9b2
 function kitAs(t, which) { const k = KITS[t.kit?.id]; return k ? { ...t, cols: k[which], kit: { ...t.kit, col: k[which][0] } } : t; }
 function teamsFor(homeState, key) {
   // the three service academies take the academy field in turn: each game pairs two of them, home and away rotating
-  // each academy is at home on its own field: the Navy at the Naval Academy Stadium, the Army (and, until its own campus
-  // stands, the Air Force) at the Collegiate Stadium
-  if (!homeState) { const naval = key.startsWith('naval-field'), P = naval ? [[1, 0], [1, 2]][hashStr(key) % 2] : [[0, 1], [0, 2], [2, 0], [2, 1]][hashStr(key) % 4]; return [kitAs(COLLEGE[P[0]], 'home'), kitAs(COLLEGE[P[1]], 'away')]; }
+  // each academy is at home on its own field: the Army at the Collegiate Stadium, the Navy at the Naval Academy Stadium,
+  // the Air Force at the Air Force Academy Stadium
+  if (!homeState) { const naval = key.startsWith('naval-field'), air = key.startsWith('air-field'), P = naval ? [[1, 0], [1, 2]][hashStr(key) % 2] : air ? [[2, 0], [2, 1]][hashStr(key) % 2] : [[0, 1], [0, 2]][hashStr(key) % 2]; return [kitAs(COLLEGE[P[0]], 'home'), kitAs(COLLEGE[P[1]], 'away')]; }
   const others = (G.seed?.states || STATE_DEF).map((s) => s.n).filter((n) => n !== homeState);
   return [stateTeam(homeState), stateTeam(others[hashStr(key) % others.length])];
 }
@@ -124,14 +125,14 @@ const SEC = 8100 / 840;   // real seconds to a game minute (main.js RATE)
 const dayNow = () => G.career?.s?.day || 1;
 const minuteNow = () => (((G.clock?.minute ?? 8 * 60) % 1440) + 1440) % 1440;
 const hostStates = () => (G.seed?.states || STATE_DEF).map((s) => s.n).filter((n) => n !== HOME);
-const groundIds = () => ['grand', 'collegiate', 'naval-field', ...hostStates().map((n) => 'host:' + n)];
-const homeOf = (id) => (id === 'grand' ? HOME : id === 'collegiate' || id === 'naval-field' ? null : id.slice(5));
+const groundIds = () => ['grand', 'collegiate', 'naval-field', 'air-field', ...hostStates().map((n) => 'host:' + n)];
+const homeOf = (id) => (id === 'grand' ? HOME : id === 'collegiate' || id === 'naval-field' || id === 'air-field' ? null : id.slice(5));
 // each career plays its own seasons: the same fixture runs differently in another life
 const salt = () => (G.career?.s ? (worldRecord(G).matchSalt ||= Math.random().toString(36).slice(2, 8)) : 'x');
 export function fixtureAt(id, day, slot) {
   const start = SLATE.first + slot * SLATE.window;
   if (slot < 0 || slot >= SLATE.count || (id === 'grand' && start >= SLATE.grandLast)) return null;
-  const sport = ORDER[(day + slot + (id === 'collegiate' ? 0 : id === 'naval-field' ? 2 : hashStr(id) % 4)) % 4];
+  const sport = ORDER[(day + slot + (id === 'collegiate' ? 0 : id === 'naval-field' ? 2 : id === 'air-field' ? 1 : hashStr(id) % 4)) % 4];
   return { id, day, slot, start, sport, key: 'slate:' + id + ':' + day + ':' + slot };
 }
 // the window the ground is in now (its last game's final stays up until the next one starts)

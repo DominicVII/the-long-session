@@ -19,6 +19,11 @@ export const HALLS = [
 export const STAD = { x0: 578, x1: 652, z0: -320, z1: -248, cx: 615, cz: -284, cw: 11, cl: 5.5 };
 // the Naval Academy's own field, north of its wall, built to the same plan as the Collegiate Stadium
 export const NSTAD = { x0: 785, x1: 859, z0: -314, z1: -242, cx: 822, cz: -278, cw: 11, cl: 5.5 };
+export function buildAcademyStadium(B, out, T, tag) {
+  const o = { flags: out.flags };
+  buildAthleticComplex(B, o, T, T.cx, null);
+  return { board: o.collegeStadBoard, net: o.collegeNet };
+}
 export function buildNavalStadium(B, out) {
   const o = { flags: out.flags };
   buildAthleticComplex(B, o, NSTAD, NSTAD.cx, null);
