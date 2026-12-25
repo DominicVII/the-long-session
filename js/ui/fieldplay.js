@@ -32,7 +32,7 @@ export function takeField(G, view, getSim, opts = {}) {
   const grade = m ? Math.max(1, m.g | 0) : 0, rankName = m ? (RANKS[m.track]?.[m.svc]?.[grade - 1] || '') : '';
   const role = isHead ? 'chief' : m?.track === 'off' && grade >= 7 ? 'general' : m?.track === 'off' && grade >= 4 ? 'field' : (m?.track === 'off' || (m?.track === 'enl' && grade >= 5)) ? 'leader' : 'rifle';
   const title = isHead ? 'Commander-in-Chief' : rankName || (m ? 'Private' : 'Volunteer');
-  const commands = role === 'chief' || role === 'general', pistol = commands || role === 'field', rally = role !== 'rifle';
+  const commands = role === 'chief' || role === 'general', pistol = false /* everyone in the field carries the carbine, commanders included: a visible weapon and every stance */, rally = role !== 'rifle';
   const GUN = pistol ? { name: 'Pistol', range: 60, mag: 15, reload: 1.8, rof: 0.25, v: 360 } : RIFLE;
   const back = commands ? 60 : 4;
   const P = { x: home.x * W - (ours ? -1 : 1) * back, z: home.y * W, yaw: ours ? -Math.PI / 2 : Math.PI / 2, pitch: 0.06, hp: 100, crouch: false, role, title, rallyT: 0, zoom: false, mag: GUN.mag, reloadT: 0, coolT: 0,
@@ -106,7 +106,7 @@ export function takeField(G, view, getSim, opts = {}) {
 
   // the camera: close, over the right shoulder, looking where the soldier aims
   const cam = view.cam; view.freeCam?.();
-  const prevCam = { dist: cam.dist, pitch: cam.pitch, fov: cam.fov };
+  const prevCam = { dist: cam.dist, pitch: cam.pitch, fov: cam.fov, aimPitch: null };
 
   // the panel: who you are, your rifle, your hits, the formation you are with
   const hud = document.createElement('div'); hud.id = 'fieldhud';
@@ -134,7 +134,7 @@ export function takeField(G, view, getSim, opts = {}) {
   window.addEventListener('keydown', kd, true); window.addEventListener('keyup', ku, true);
   const cv = view.canvas;
   const pd = (e) => { e.stopImmediatePropagation(); drag = { x: e.clientX, y: e.clientY, moved: 0 }; cv.setPointerCapture?.(e.pointerId); };
-  const pm = (e) => { if (!drag) return; e.stopImmediatePropagation(); const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; P.yaw -= dx * 0.005; P.pitch = clamp(P.pitch - dy * 0.004, -0.5, 0.6); };
+  const pm = (e) => { if (!drag) return; e.stopImmediatePropagation(); const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; P.yaw -= dx * 0.005; P.pitch = clamp(P.pitch - dy * 0.004, -1.0, 1.2); };
   const pu = (e) => { if (!drag) return; e.stopImmediatePropagation(); if (drag.moved < 6) fire(); drag = null; };
   cv.addEventListener('pointerdown', pd, true); cv.addEventListener('pointermove', pm, true); cv.addEventListener('pointerup', pu, true);
   const wh = (e) => { e.stopImmediatePropagation(); e.preventDefault(); }; cv.addEventListener('wheel', wh, { capture: true, passive: false });
@@ -206,7 +206,7 @@ export function takeField(G, view, getSim, opts = {}) {
     if (gp) {
       const dz = (v) => (Math.abs(v) < 0.15 ? 0 : v);
       mx += dz(gp.axes[0] || 0); mz -= dz(gp.axes[1] || 0);
-      P.yaw -= dz(gp.axes[2] || 0) * dt * 2.4; P.pitch = clamp(P.pitch - dz(gp.axes[3] || 0) * dt * 1.6, -0.5, 0.6);
+      P.yaw -= dz(gp.axes[2] || 0) * dt * 2.4; P.pitch = clamp(P.pitch - dz(gp.axes[3] || 0) * dt * 1.6, -1.0, 1.2);
       const b = (i) => !!gp.buttons[i]?.pressed;
       if (b(7) || (gp.buttons[7]?.value || 0) > 0.5) fire();
       if (b(4) && !padPrev[4]) P.crouch = !P.crouch;
@@ -293,7 +293,7 @@ export function takeField(G, view, getSim, opts = {}) {
     if (me) {
       const moved = Math.hypot(P.x - lastX, P.z - lastZ); lastX = P.x; lastZ = P.z; fireShow = Math.max(0, fireShow - dt);
       const v = dt > 0 ? moved / dt : 0;
-      const act = P.prone ? (v > 0.2 ? 'proneaim' : fireShow ? 'pronefire' : 'proneaim') : v > 4.5 ? 'run' : v > 0.5 ? 'walk' : pistol && !fireShow ? (P.zoom ? 'bino' : 'stand') : P.crouch ? (fireShow ? 'kneelfire' : 'kneelaim') : fireShow ? 'fire' : 'aim';
+      const act = P.prone ? (v > 0.2 ? 'proneaim' : fireShow ? 'pronefire' : 'proneaim') : v > 4.5 && !P.crouch ? 'run' : P.crouch ? (fireShow ? 'kneelfire' : 'kneelaim') : v > 0.5 ? 'walk' : pistol && !fireShow ? (P.zoom ? 'bino' : 'stand') : P.crouch ? (fireShow ? 'kneelfire' : 'kneelaim') : fireShow ? 'fire' : 'aim';
       if (act !== me.act) { me.act = act; meT = 0; }
       const clip = crowd.clip?.({ side: ours, fem: false, kit: pistol ? 'officer' : 'rifle', act, die: null });
       if (clip) { if (clip.stride) meT += moved / clip.stride * clip.frames; else if (clip.loop) meT += dt * 3.2; else meT = Math.min(clip.frames - 1, meT + dt * (act.endsWith('fire') ? 18 : 8)); }
@@ -302,7 +302,7 @@ export function takeField(G, view, getSim, opts = {}) {
     }
     rifle.rotation.x = -P.pitch;
     cam.tx = P.x + Math.cos(P.yaw) * -0.55; cam.tz = P.z - Math.sin(P.yaw) * -0.55; cam.ty = gy + (P.crouch ? 1.15 : 1.6);
-    cam.yaw = wrap(P.yaw + Math.PI); cam.pitch = clamp(0.12 - P.pitch, 0.03, 0.9); cam.dist = 3.2; cam.fov = P.zoom ? 12 : P.fp ? 70 : 50; cam.fp = !!P.fp; if (P.fp) { cam.tx = P.x; cam.tz = P.z; cam.ty = gy + (P.crouch ? 1.05 : 1.62); cam.pitch = clamp(-P.pitch + 0.02, 0.02, 1.4); }
+    cam.yaw = wrap(P.yaw + Math.PI); cam.pitch = 0.12; cam.aimPitch = P.pitch; cam.dist = 3.2; cam.fov = P.zoom ? 12 : P.fp ? 70 : 50; cam.fp = !!P.fp; if (P.fp) { cam.tx = P.x; cam.tz = P.z; cam.ty = gy + (P.crouch ? 1.05 : 1.62); cam.pitch = 0.02; }
     const near = sim.units.filter((u) => u.side !== ours && u.state !== 'destroyed' && u.t !== 'air').map((u) => Math.hypot(u.x * W - P.x, u.y * W - P.z)).sort((a, b) => a - b)[0];
     hud.style.display = P.showHud ? '' : 'none';
     mini.innerHTML = (P.bleed ? '<span style="color:#f07060">BLEEDING \u00b7 H</span><br>' : '') + GUN.name + ' ' + (P.reloadT > 0 ? 'reloading' : P.mag + '/' + GUN.mag) + '<br>' + '<span style="opacity:.8">' + Math.round(P.hp) + ' \u2665 \u00b7 ' + (P.prone ? 'prone' : P.crouch ? 'crouched' : 'standing') + ' \u00b7 Tab: info</span>';
