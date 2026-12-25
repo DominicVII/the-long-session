@@ -13,6 +13,7 @@
 //    person and the ceremony camera while the ceremony runs.
 // Nothing here allocates per frame: the hold scan runs every 0.25 s over the cast list, the UI is built once.
 import { bus } from '../util.js';
+import { CORDONS } from '../actors/npc.js';
 
 const L = { G: null, on: false, acad: null, held: [], phase: 'idle', ui: null, pov: 'cine', prevMode: null, acts: {}, key: null, grads: [], lead: null, congrats: false, scan: 0, eWas: false };
 
@@ -211,6 +212,9 @@ export function setPhase(phase, info = {}) {
 export function beginGraduation(G, acad, info = {}) {
   L.G = G; L.on = true; L.acad = acad; L.congrats = false; L.pov = 'cine'; L.acts = {}; L.advance = false;
   L.presiding = !!info.presiding; L.seat = info.seat || null; L.dais = info.dais || null; L.lead = info.lead || null; L.grads = [];
+  // the ground before the dais is the graduates' while the ceremony runs; everyone else keeps off it
+  if (L.dais && !L.cordon) { L.cordon = { x0: 0, x1: 0, z0: 0, z1: 0, on: () => !!L.on && !!L.dais }; CORDONS.push(L.cordon); }
+  if (L.dais) Object.assign(L.cordon, { x0: L.dais.x - 9, x1: L.dais.x + 9, z0: L.dais.z - 9, z1: L.dais.z + 9 });
   G.graduationHold = { on: true, acad };
   G.graduationAllowFP = true;
   try { L.prevMode = G.camRig?.mode === 'first' ? 'first' : 'third'; } catch (e) { L.prevMode = 'third'; }

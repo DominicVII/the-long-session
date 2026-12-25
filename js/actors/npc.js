@@ -21,6 +21,8 @@ import { realmOf, dressFor, lookFor, nameFor, PEOPLES, NAME, CAPITAL, VISITORS }
 import { insideCapitol } from '../world/capitol.js';
 import * as GS from '../game/generative_speech.js';   // JAP-88
 import { clamp, damp, dampAngle, lerp, rng, hashStr, bus, freeLast, lastName } from '../util.js';
+// keep-out areas while a parade or ceremony is on: { x0, x1, z0, z1, on() } (game/grand_parade.js, game/graduation_live.js)
+export const CORDONS = [];
 
 const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _sph = new THREE.Sphere(), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s3 = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -240,6 +242,16 @@ class NPC {
     const k = this.active ? 6 : 30;
     this.vel.x = damp(this.vel.x, dx * sp, k, dt); this.vel.z = damp(this.vel.z, dz * sp, k, dt);
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
+    // a parade route or a ceremony ground in use: anyone not in it keeps to its edge instead of crossing it
+    if (CORDONS.length && !(this.script || this.held || this.gradHeld || this.graduating || this.gradWalk || this.pinned || this.keepDoing || this.inEvent || this._cerMarch || this.state === 'drill')) {
+      for (const c of CORDONS) {
+        let on = false; try { on = c.on(); } catch (e) { on = false; }
+        if (!on || this.pos.x <= c.x0 || this.pos.x >= c.x1 || this.pos.z <= c.z0 || this.pos.z >= c.z1) continue;
+        const ex = [this.pos.x - c.x0, c.x1 - this.pos.x, this.pos.z - c.z0, c.z1 - this.pos.z], m = Math.min(...ex), k = Math.min(1, dt * 12);
+        if (m === ex[0]) this.pos.x += (c.x0 - 0.05 - this.pos.x) * k; else if (m === ex[1]) this.pos.x += (c.x1 + 0.05 - this.pos.x) * k;
+        else if (m === ex[2]) this.pos.z += (c.z0 - 0.05 - this.pos.z) * k; else this.pos.z += (c.z1 + 0.05 - this.pos.z) * k;
+      }
+    }
     // height: on the floor when someone can see; along the segment otherwise
     const f = this.segFrom, segL = Math.hypot(t.x - f.x, t.z - f.z) || 1, u = clamp(1 - dist / segL, 0, 1), yLine = lerp(f.y, t.y, u);
     if (this.active) {
