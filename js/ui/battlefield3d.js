@@ -1050,6 +1050,8 @@ export function createBattlefield(container, getSim, opts = {}) {
     if (world) { const g = world.H(_cp.x, _cp.z) + 1.2; if (_cp.y < g) _cp.y = g; }
     // first person: the eye is at the target, looking out the way the soldier faces (the opposite of the orbit)
     if (cam.fp) { const dx = _ct.x - _cp.x, dy = _ct.y - _cp.y, dz = _ct.z - _cp.z, L = Math.hypot(dx, dy, dz) || 1; _cp.set(_ct.x, _ct.y, _ct.z); _ct.set(_cp.x + dx / L * 10, _cp.y + dy / L * 10, _cp.z + dz / L * 10); }
+    // a soldier's own aim (the field): look where the eyes point, up to the sky or down at the ground, from where the camera stands
+    if (cam.aimPitch != null) { const hx = _ct.x - _cp.x, hz = _ct.z - _cp.z, H = Math.hypot(hx, hz) || 1, a = cam.aimPitch, ca = Math.cos(a); if (!cam.fp) _cp.y = Math.max(_cp.y, _ct.y + 0.25); _ct.set(_cp.x + hx / H * ca * 10, _cp.y + Math.sin(a) * 10, _cp.z + hz / H * ca * 10); }
     camera.position.copy(_cp); camera.lookAt(_ct); camera.updateMatrixWorld();
     camera.fov = cur.fov; camera.near = clamp(cur.dist * 0.02, 0.12, 4); camera.far = 12000; camera.updateProjectionMatrix();
     sky.position.copy(camera.position);
