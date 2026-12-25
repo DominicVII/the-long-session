@@ -5,7 +5,7 @@ import { buildCharacter, randomLook, realify } from '../actors/rig.js';
 import { whenHuman } from '../actors/human.js';
 import { Animator } from '../actors/anim.js';
 import { kitFor } from '../game/jerseys.js';
-import { FIELD, HOOP, NET, DIAMOND, SIDE, GOAL_X } from '../game/leaguesim.js';
+import { FIELD, HOOP, NET, DIAMOND, SIDE, GOAL_X, shirtNumber } from '../game/leaguesim.js';
 import { uniformLook } from '../game/academies.js';
 import { C, playPhase, actionOf, poseTarget, clamp, sstep, ease, wrap } from './sportpose.js';   // JAP-108
 
@@ -186,7 +186,7 @@ function athleticLook(seed) { const look = randomLook(seed, { fem: false }); loo
 function shins(rig, sock, shoe, { pad = null, high = false, blade = false } = {}) {
   for (const bone of ['shinL', 'shinR']) {
     const g = mount(rig, bone); if (!g) continue;
-    g.add(mesh(new THREE.CylinderGeometry(0.066, 0.046, 0.36, 12), std(sock, { r: 0.75 }), 0, -0.21, 0));
+    g.add(mesh(new THREE.CylinderGeometry(0.078, 0.056, 0.4, 14), std(sock, { r: 0.75 }), 0, -0.21, 0));
     if (pad !== null) { const k = mesh(new THREE.SphereGeometry(0.052, 12, 8), std(pad, { r: 0.5 }), 0, -0.02, 0.048); k.scale.set(1, 1.1, 0.6); g.add(k); }
     g.add(mesh(new THREE.CylinderGeometry(0.052, 0.058, high ? 0.15 : 0.08, 12), std(shoe, { r: 0.5 }), 0, high ? -0.37 : -0.405, 0.004));
     if (blade) g.add(mesh(new THREE.BoxGeometry(0.012, 0.03, 0.27), std(0xd5dbe2, { r: 0.2, m: 0.9 }), 0, -0.47, 0.035));
@@ -194,28 +194,14 @@ function shins(rig, sock, shoe, { pad = null, high = false, blade = false } = {}
 }
 function legs(rig, pants, stripe) {
   const p = std(pants, { r: 0.6 }), st = std(stripe, { r: 0.6 });
-  for (const [bone, s] of [['thighL', 1], ['thighR', -1]]) { const g = mount(rig, bone); if (!g) continue; g.add(mesh(new THREE.CylinderGeometry(0.094, 0.064, 0.45, 14), p, 0, -0.215, 0.002), mesh(new THREE.BoxGeometry(0.008, 0.42, 0.038), st, s * 0.084, -0.21, 0.002)); }
-  const hips = mount(rig, 'hips'); if (hips) { const seat = mesh(new THREE.SphereGeometry(1, 18, 10), p, 0, -0.035, 0); seat.scale.set(0.165, 0.11, 0.128); hips.add(seat); }
+  for (const [bone, s] of [['thighL', 1], ['thighR', -1]]) { const g = mount(rig, bone); if (!g) continue; g.add(mesh(new THREE.CylinderGeometry(0.112, 0.08, 0.5, 16), p, 0, -0.235, 0.002), mesh(new THREE.BoxGeometry(0.008, 0.46, 0.038), st, s * 0.1, -0.23, 0.002)); }
+  const hips = mount(rig, 'hips'); if (hips) { const seat = mesh(new THREE.SphereGeometry(1, 18, 10), p, 0, -0.035, 0); seat.scale.set(0.185, 0.125, 0.145); hips.add(seat); }
 }
 function mitts(rig, col, r = 0.052) { const m = std(col, { r: 0.75 }); for (const bone of ['handL', 'handR']) { const g = mount(rig, bone); if (g) { const x = mesh(new THREE.SphereGeometry(r, 10, 8), m, 0, -0.055, 0.005); x.scale.set(0.85, 1.25, 1); g.add(x); } } }
 
 // ---------------------------------------------------------------- the players
-// shirt numbers by position, as the codes keep them: in football a quarterback wears 1-19, a back 20-49, a receiver
-// 1-19 or 80-89, a tight end 80-89, a lineman 50-79; in the other sports, a single or low double figure. Each player's
-// number comes from their name (the same every game) and no two on a side share one.
-const FB_POS = ['QB', 'RB', 'WR', 'WR', 'WR', 'TE', 'OL', 'OL', 'OL', 'OL', 'OL'];
-const FB_RANGE = { QB: [[1, 19]], RB: [[20, 49]], WR: [[10, 19], [80, 89]], TE: [[80, 89]], OL: [[50, 79]] };
-const _taken = new Map();
-function shirtNumber(sport, i, k, name) {
-  const key = sport + ':' + k, used = _taken.get(key) || new Set(); if (i === 0) used.clear(); _taken.set(key, used);
-  let h = 7; for (const ch of String(name || i)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const ranges = sport === 'football' ? FB_RANGE[FB_POS[i] || 'OL'] : [[1, 35]];
-  const all = ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, j) => a + j));
-  for (let t = 0; t < all.length; t++) { const v = all[(h + t) % all.length]; if (!used.has(v)) { used.add(v); return v; } }
-  return all[h % all.length];
-}
-function athlete(sport, team, k, i, name, key) {
-  const kit = kitFor(team.kit), numb = String(shirtNumber(sport, i, k, name)), main = num(team.cols[0]), trim = num(team.cols[2] || team.cols[1]), second = num(team.cols[1]);
+function athlete(sport, team, k, i, name, key, side = null) {
+  const kit = kitFor(team.kit), numb = String(shirtNumber(sport, i, k, name, side)), main = num(team.cols[0]), trim = num(team.cols[2] || team.cols[1]), second = num(team.cols[1]);
   const look = athleticLook(key + ':' + name);
   look[1] = look[2] = num(kit.base); look[11] = 6; look[20] = sport === 'baseball' ? 0xe9e7e0 : num(kit.shorts); look[22] = 0; look[29] = 0;
   if (sport === 'football' || sport === 'hockey') { look[7] = 0; look[5] = Math.max(look[5], 1.02); }
@@ -296,7 +282,7 @@ export function buildMatch(G, M, frame, teams, squadNames, staff) {
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; g.add(floor);
   props(M.sport, teams, g);
   const n = SIDE[M.sport], list = [];
-  for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const A = athlete(M.sport, teams[k], k, i, squadNames[k][i % squadNames[k].length], M.key); g.add(A.rig.mesh); list.push(A); }
+  for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const A = athlete(M.sport, teams[k], k, i, squadNames[k][i % squadNames[k].length], M.key, squadNames[k]); g.add(A.rig.mesh); list.push(A); }
   // the officials in their stripes
   const refs = OFFICIALS[M.sport].map((role, i) => { const R = official(staff.officials[i], M.key, role); g.add(R.rig.mesh); return R; });
   // the sidelines: home on the -z side, visitors on the +z side; a head coach, two assistants and the bench
@@ -627,12 +613,14 @@ export function buildSpectators(G, seats, teams, key, opts = {}) {
     if (opts.college) {
       // Generals' cadets on the home side, Admirals' midshipmen across the field, and every one of them covered
       look = uniformLook(sd ? 'naval' : 'college', key + ':fan:' + i, i % 3 === 0, { cap: true });
-      look[22] = 1; look[29] = sd ? (i % 4 === 1 ? 2 : 1) : 7; look[35] = 0;
+      look[22] = 1; look[29] = sd ? 3 : 7;   // midshipmen in their own dress blues, not officers' whites or blues look[35] = 0;
     } else {
       look = randomLook(key + ':fan:' + i, { fem: i % 2 === 1 });
       if (i % 3 !== 2) look[1] = num(teams[sd].cols[0]);
     }
     const rig = buildCharacter(look, { detail: s.near ? 0 : 1 });
+    // every spectator on the same realistic body as the people in town, not the old figure
+    whenHuman(() => realify(rig, look, {}));
     rig.mesh.position.set(s.x, s.y, s.z); rig.mesh.rotation.y = s.yaw + ((i * 37) % 10 - 5) * 0.03;
     rig.mesh.userData.fan = { side: sd, college: !!opts.college };
     g.add(rig.mesh); rigs.push({ rig, phase: i * 2.1, side: sd, y: s.y });

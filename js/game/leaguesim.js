@@ -690,6 +690,21 @@ const teamStats = (sport) => sport === 'football' ? { total: 0, pass: 0, rush: 0
       : { sog: 0, hit: 0, fow: 0, ppg: 0, ppo: 0, saves: 0 };
 
 // a match: M.at(t) walks the stream to t seconds and returns { seg, u, fresh: [events that happened on the way] }
+// shirt numbers by position, as the codes keep them: in football a quarterback wears 1-19, a back 20-49, a receiver
+// 1-19 or 80-89, a tight end 80-89, a lineman 50-79; in the other sports, a single or low double figure. Each player's
+// number comes from their name (the same every game) and no two on a side share one.
+const FB_POS = ['QB', 'RB', 'WR', 'WR', 'WR', 'TE', 'OL', 'OL', 'OL', 'OL', 'OL'];
+const FB_RANGE = { QB: [[1, 19]], RB: [[20, 49]], WR: [[10, 19], [80, 89]], TE: [[80, 89]], OL: [[50, 79]] };
+export function shirtNumber(sport, i, k, name, side = null) {
+  // the numbers already worn by the players before this one on the side (pass their names in side to keep them unique)
+  const used = new Set(); if (side) for (let j = 0; j < i; j++) used.add(shirtNumber(sport, j, k, side[j], side));
+  let h = 7; for (const ch of String(name || i)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const ranges = sport === 'football' ? FB_RANGE[FB_POS[i] || 'OL'] : [[1, 35]];
+  const all = ranges.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, j) => a + j));
+  for (let t = 0; t < all.length; t++) { const v = all[(h + t) % all.length]; if (!used.has(v)) { used.add(v); return v; } }
+  return all[h % all.length];
+}
+
 export function createMatch(sport, key, teams, names) {
   const S = SPORTS[sport];
   const M = {
@@ -762,7 +777,7 @@ export function clockText(M) {
 // the box score as tables, for the broadcast panel: [{ title, head, rows }] with side 0 first
 export function boxScore(M) {
   const n = SIDE[M.sport], T = M.stats.team, P = M.stats.p, out = [], v = (p, k) => p[k] || 0;
-  const rows = (k, filter, f) => Array.from({ length: n }, (_, i) => i).filter((i) => filter(P[k * n + i], i)).map((i) => [M.player(k * n + i) + ' \u00b7 ' + POSITIONS[M.sport][i], ...f(P[k * n + i], i)]);
+  const rows = (k, filter, f) => Array.from({ length: n }, (_, i) => i).filter((i) => filter(P[k * n + i], i)).map((i) => ['#' + shirtNumber(M.sport, i, k, M.player(k * n + i), Array.from({ length: n }, (_, j) => M.player(k * n + j))) + ' ' + M.player(k * n + i) + ' \u00b7 ' + POSITIONS[M.sport][i], ...f(P[k * n + i], i)]);
   const two = (label, f) => [label, f(T[0], 0), f(T[1], 1)];
   const head = ['Team', M.short[0], M.short[1]];
   const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
