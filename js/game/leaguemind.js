@@ -2,6 +2,7 @@
 // a coaching staff that remembers what has been working against it and changes the plan. Plays are decided from these,
 // from where people are standing and from the flight of the ball: nothing picks a score or a winner beforehand.
 import { rng } from '../util.js';
+import { spend, sleep, vigour, capOf } from './energy.js';
 
 const cache = new Map();
 // speed, power, accuracy, hands, defence, game sense, eye and reflexes, each 0 to 1 and most near the middle
@@ -12,7 +13,24 @@ export function athlete(name) {
     a = { spd: one(), pow: one(), acc: one(), hands: one(), def: one(), iq: one(), eye: one(), reflex: one() };
     cache.set(name, a);
   }
-  return a;
+  // the body behind the talent (game/energy.js): fitness built by every match and day of work, and what is left in them today
+  const b = conditionOf(name, a);
+  if (!b) return a;
+  const k = (0.88 + 0.24 * b.fitness) * vigour(b), sharp = 0.94 + 0.12 * b.fitness;
+  return { ...a, spd: a.spd * k, pow: a.pow * k, reflex: a.reflex * (0.5 + 0.5 * k), def: a.def * (0.7 + 0.3 * k), iq: a.iq * sharp, eye: a.eye, acc: a.acc * (0.8 + 0.2 * k), hands: a.hands };
+}
+// the athletes' bodies live in the world's record (bound by game/attendance.js) so a season's work carries over
+let BOD = null;
+export function bindBodies(store) { BOD = store; }
+export function conditionOf(name, a = null) {
+  if (!BOD || !name) return null;
+  let b = BOD[name];
+  if (!b) { const t = a || cache.get(name); b = BOD[name] = { fitness: Math.min(0.85, 0.3 + 0.45 * (t ? (t.spd + t.pow) / 2 : 0.5)), energy: null, lastDay: null }; b.energy = capOf(b.fitness); }
+  return b;
+}
+// a match played: two hours flat out for everyone who took the field, the night's sleep first if it is a new day
+export function playedMatch(names, day) {
+  for (const n of names) { const b = conditionOf(n); if (!b) continue; if (b.lastDay == null || day > b.lastDay) sleep(b, day); spend(b, 120, 0.45); b.worked = true; }
 }
 export const gauss = (r) => Math.sqrt(-2 * Math.log(1 - r() * 0.999999)) * Math.cos(2 * Math.PI * r());
 
