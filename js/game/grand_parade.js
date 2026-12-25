@@ -246,7 +246,7 @@ function begin(G, L) {
     n.doing = 'marching in the parade, ' + m.unitName.replace(/^The /, 'the ');
     const mm = { n, ...m, inst: null };
     n.drill = () => stepExtra(G, S, mm);
-    if (m.kind === 'band' && m.part !== 'drum major') { try { mm.inst = instrument(m.part); G.scene.add(mm.inst); S.props.push(mm.inst); } catch (er) { } }
+    if (m.kind === 'band') { try { mm.inst = instrument(m.part); G.scene.add(mm.inst); S.props.push(mm.inst); } catch (er) { } }
     S.extras.push(n); S.marchers.push(mm);
   });
   try { const f = streetFlags(); G.scene.add(f); S.props.push(f); S.flags = f; } catch (er) { }
@@ -259,12 +259,22 @@ function begin(G, L) {
 function stepExtra(G, S, m) {
   const n = m.n;
   const x = PP.marchX(S.progress, m.off), y = footY(G, x, m.z);
-  n.pos.set(x, y, m.z); n.yaw = Math.PI / 2; n.vel.set(1.25, 0, 0);
-  if (n.anim) n.anim.phase = ((S.progress / 1.4) % 1 + 1) % 1;
+  // the true pace of the column, from how far it moved since the last step, so the stride matches the ground covered
+  const now = performance.now(), dts = m._t ? Math.min(0.25, (now - m._t) / 1000) : 0;
+  const v = dts > 0 && Number.isFinite(m._x) ? (x - m._x) / dts : 0; m._t = now; m._x = x;
+  m._v = (m._v ?? v) + (v - (m._v ?? v)) * 0.15;
+  n.pos.set(x, y, m.z); n.yaw = Math.PI / 2; n.vel.set(Math.max(0, m._v), 0, 0);
   if (n.goal) { n.goal.x = x; n.goal.z = m.z; }
   const passing = Math.abs(x - PP.STAND.cx) < 8;
   if (passing && m.file !== 3) n.ctx.look = n.lookV?.set ? n.lookV.set(x + 2.5, 1.6, m.z + 4) : n.ctx.look;
-  if (m.inst) { m.inst.position.set(x + 0.25, y + (/drum/.test(m.part) ? 0.85 : 1.25), m.z); m.inst.rotation.y = Math.PI / 2; }
+  // the instrument is carried on the body: a drum slung at the hip on its sling, brass and woodwind up at the lips
+  if (m.inst) {
+    const b = n.rig?.bones, host = m.part === 'drum major' ? b?.handR : /drum/.test(m.part) ? b?.hips : b?.chest;
+    if (host && m.inst.parent !== host) {
+      host.add(m.inst); m.inst.position.set(0, /drum/.test(m.part) ? 0.02 : 0.18, /drum/.test(m.part) ? 0.24 : 0.3); m.inst.rotation.y = -Math.PI / 2;   // keeps its own tilt (a trombone's slide forward, a tuba upright)
+      const r = n.rig?.mesh?.scale?.x || 1; m.inst.scale.setScalar(1 / r);
+    } else if (!host) { m.inst.position.set(x + 0.25, y + (/drum/.test(m.part) ? 0.85 : 1.25), m.z); m.inst.rotation.y = Math.PI / 2; }
+  }
 }
 
 function fixBoots(G, L) {

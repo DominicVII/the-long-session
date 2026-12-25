@@ -826,11 +826,14 @@ export async function lectureScene(G, seat = null) {
   const I = instOf(G), t = visit.teacher, at = seat || RM.visitorSeat, still = () => visit && !lessonOn() && (!seat || (G.player.state === 'seat' && G.player.seat === seat));
   // this term's course for the hour, and today's lecture in it: written now by the instructor if it is not yet
   let course = null, les = null, live = false;
+  // the written lecture is given a few seconds; if the instructor has not finished writing it, the standing lecture begins
+  // at once (the hall never waits on the pen), and the written one goes on being prepared for the next time
+  const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
   try {
-    const term = await TM.decide(G, I, { fg: true }); course = term.courses.find((x) => x.h === hrs.lecture) || null;
+    const term = await within(TM.decide(G, I, { fg: false }), 6000); course = term?.courses?.find((x) => x.h === hrs.lecture) || null;
     if (course?.src === 'model') {
       const tm = setTimeout(() => { if (still()) G.ui.toast(`${t.call} finds the place in the notes; the cadets open their books.`, 6000); }, 700);
-      const r = await TM.session(G, I, course, { fg: true, who: t.call }); clearTimeout(tm); les = r.les; live = r.live;
+      const r = await within(TM.session(G, I, course, { fg: false, who: t.call }), 9000); clearTimeout(tm); if (r) { les = r.les; live = r.live; }
     }
   } catch (e) { console.warn('lecture', e); }
   if (!still()) return;
