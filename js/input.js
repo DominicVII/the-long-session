@@ -55,7 +55,7 @@ export class Input {
   // gamepad mapping (standard)
   _pad(action, edge) {
     const g = this.gpad; if (!g) return false;
-    const map = { interact: this.padHoldA ? -1 : 0, back: 1, car: 2, phone: 3, sprint: 7, jump: 1, pause: 9, view: 8, map: 4, speed: 5, wave: 12, lights: 12, cruise: 13, wipers: 14, radio: 15 };
+    const map = { interact: this.padHoldA ? -1 : 0, back: 1, car: 2, phone: 3, sprint: 7, jump: 1, pause: 9, view: 8, map: 4, speed: 5, wave: 12, lights: 12, cruise: 13, wipers: 14, salute: 14, radio: 15 };
     const i = map[action]; if (i == null) return false;
     const bt = g.buttons[i]; if (!bt) return false;
     if (!edge) return bt.pressed || bt.value > 0.5;

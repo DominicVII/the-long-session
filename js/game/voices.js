@@ -60,7 +60,7 @@ export function isFem(n) {
 
 export class Voices {
   constructor(G) {
-    this.G = G; this.on = G.store.get('voices', true); this.rate = G.store.get('voiceRate', 1); this.cloud = !!G.store.get('voiceCloud', false); this.list = []; this._streams = new Set();
+    this.G = G; this.on = G.store.get('voices', true); this.rate = G.store.get('voiceRate2', 1.3);   // people speak briskly by default; the settings slider goes up to twice that this.cloud = !!G.store.get('voiceCloud', false); this.list = []; this._streams = new Set();
     const load = () => { try { this.list = (window.speechSynthesis?.getVoices() || []).filter((v) => /^en/i.test(v.lang)); if (!this.list.length) this.list = window.speechSynthesis?.getVoices() || []; } catch (e) { this.list = []; } };
     load(); try { window.speechSynthesis?.addEventListener('voiceschanged', load); } catch (e) { /* none */ }
   }
@@ -94,7 +94,7 @@ export class Voices {
     let acc = { pace: 0, pitch: 0 }; try { if (this.G?.career && n) acc = accentOf(this.G, n); } catch (e) { /* no origin */ }
     return { voice: L.length ? L[h % L.length] : null,
       pitch: Math.max(0.3, Math.min(1.9, 1 + shift + ((h >> 4) % 100) / 100 * 0.24 - 0.12 - a + (kid ? 0.32 : 0) + (acc.pitch || 0))),
-      rate: Math.max(0.6, Math.min(1.5, (0.94 + ((h >> 9) % 100) / 100 * 0.2) * this.rate * (1 + (acc.pace || 0)))),
+      rate: Math.max(0.6, Math.min(2.4, (0.94 + ((h >> 9) % 100) / 100 * 0.2) * this.rate * (1 + (acc.pace || 0)))),
       volume: Math.max(0, Math.min(1, (this.G.sound?.volume ?? 0.7) + 0.2)) };
   }
   _utt(t, st) { const u = new SpeechSynthesisUtterance(t); if (st.voice) u.voice = st.voice; u.pitch = st.pitch; u.rate = st.rate; u.volume = st.volume; return u; }

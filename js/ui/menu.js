@@ -152,7 +152,9 @@ export class Menu {
     vo.addEventListener('change', () => { G.voices?.set(vo.checked); if (vo.checked) G.voices?.say({ id: 'test', look: [] }, 'Your Majesty. The House is listening.'); });
     const vc = el('input', { type: 'checkbox', checked: G.voices?.cloud ? true : null, 'aria-label': 'Allow cloud voices' });
     vc.addEventListener('change', () => { G.voices?.setCloud?.(vc.checked); });
-    set.append(el('span', null, 'Graphics'), sel, el('span', null, 'Look sensitivity'), sens, el('span', null, 'Invert look'), inv, el('span', null, 'Field of view'), fov, el('span', null, 'Volume'), vol, el('span', null, 'The clock'), spd, el('span', null, 'Spoken voices'), vo, el('span', null, 'Allow cloud voices (slower to start)'), vc);
+    const vr = el('input', { type: 'range', min: '0.8', max: '2', step: '0.05', value: String(G.voices?.rate ?? 1.3), 'aria-label': 'Speaking speed' });
+    vr.addEventListener('change', () => { if (!G.voices) return; G.voices.rate = Number(vr.value); G.store.set('voiceRate2', G.voices.rate); G.voices.say({ id: 'test', look: [] }, 'This is how fast people speak.'); });
+    set.append(el('span', null, 'Graphics'), sel, el('span', null, 'Look sensitivity'), sens, el('span', null, 'Invert look'), inv, el('span', null, 'Field of view'), fov, el('span', null, 'Volume'), vol, el('span', null, 'The clock'), spd, el('span', null, 'Spoken voices'), vo, el('span', null, 'Speaking speed'), vr, el('span', null, 'Allow cloud voices (slower to start)'), vc);
     // live talk through Ollama on this machine
     const LT = G.livetalk, lt = el('div', { class: 'set', style: { marginTop: '16px' } });
     const ltSt = el('p', { class: 'note', 'aria-live': 'polite' }, LT.status);
