@@ -85,7 +85,12 @@ export class UI {
         mic = el('button', { class: 'btn', type: 'button', title: 'Speak aloud (or hold V)', onclick: () => (this._rec ? this._rec.stop() : listen()) }, '\ud83c\udf99 Speak');
         this._listen = listen;
       }
-      d.append(el('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); send(); } }, inp, mic, el('button', { class: 'btn', type: 'submit' }, 'Say it')));
+      // hands-free: the microphone opens by itself once the other has finished speaking, so talk runs like talk
+      const hf = () => { try { return localStorage.getItem('onu.handsfree') === '1'; } catch (e) { return false; } };
+      const hfBtn = SR ? el('button', { class: 'btn' + (hf() ? ' primary' : ''), type: 'button', title: 'Hands-free: listen as soon as they finish speaking', onclick: () => { try { localStorage.setItem('onu.handsfree', hf() ? '0' : '1'); } catch (e) { /* */ } hfBtn.classList.toggle('primary', hf()); if (hf()) armHF(); } }, 'Hands-free') : null;
+      const armHF = () => { const t0 = performance.now(); const tick = () => { if (!hf() || !this._res || this._rec || !inp.isConnected) return; if (window.speechSynthesis?.speaking && performance.now() - t0 < 30000) { setTimeout(tick, 150); return; } listen(); }; setTimeout(tick, 250); };
+      d.append(el('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); send(); } }, inp, mic, ...(hfBtn ? [hfBtn] : []), el('button', { class: 'btn', type: 'submit' }, 'Say it')));
+      if (SR && hf()) armHF();
     }
     if (o.note) d.append(el('div', { class: 'asknote' }, o.note));
     this.lineEl = line;
