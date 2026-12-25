@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { G as FURN, signTexture } from './furniture.js';
 import { COLLEGE } from './college.js';
 import { buildNavalOfficeDoor, navalOfficeClear } from './navaloffice.js';
-import { collegeAnnexClear } from './collegeoffice.js';
+import { collegeAnnexClear, buildNavalStadium } from './collegeoffice.js';
 import { chapelClear } from './collegechapel.js';
 import { hallsClear } from './collegehalls.js';
 
@@ -354,5 +354,6 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
   B.spot({ kind: 'navalgrad', key: 'naval:stand', x: (N.stand.x0 + N.stand.x1) / 2, y: 1.1, z: N.stand.z0 - 1.2, r: 2.4, room: 'naval', label: 'The reviewing stand: Boot Camp graduation' });
   B.spot({ kind: 'navalpin', key: 'naval:pin', x: gx, y: 2.0, z: N.hall.z1 + 5.4, r: 2.6, room: 'naval', label: 'The saluting base: medal and ribbon pinning ceremony' });
   try { buildNavalOfficeDoor(B, out); } catch (e) { console.warn('naval office door', e); }
+  try { buildNavalStadium(B, out); } catch (e) { console.warn('naval stadium', e); }
   out.naval = { gate: { x: gx, z: -60 }, sq: N.sq, base: { x: gx, y: 1.2, z: N.hall.z1 + 4.6 }, stand: N.stand, hall: N.hall, range: N.range, seamanship: N.seamanship, wharf: { x: N.basin.x0 + 2, z: -176 } };
 }

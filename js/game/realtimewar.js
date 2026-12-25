@@ -103,12 +103,18 @@ export function createArmySim(G, o = {}) {
     for (const [t, cap] of plan) {
       const n0 = t === 'inf' ? Math.max(1, f.n.inf || 0) : (f.n[t] || 0);
       const { c, each } = splitCount(n0, cap);
+      // a deployment as a staff would draw it: two lines of infantry on a 360 m front (the second covering the gaps
+      // of the first), the armour massed on one flank as the main effort, the guns grouped behind the centre, aircraft in the rear
+      const front = Math.ceil(c * 0.65), main = sim.side[s].mainFlank ??= (rnd() < 0.5 ? -1 : 1);
       for (let j = 0; j < c; j++) {
-        const lane = c === 1 ? 0.5 : j / (c - 1);
-        let y = 70 + lane * 500 + (rnd() - 0.5) * 18, x = baseX;
-        if (t === 'arm') { x -= dir * 34; y = 120 + lane * 400; }
-        if (t === 'art') { x -= dir * 95; y = 90 + lane * 460; }
-        if (t === 'air') { x -= dir * 150; y = 150 + lane * 340; }
+        let x = baseX, y = 320;
+        if (t === 'inf') {
+          const first = j < front, k = first ? j : j - front, n = first ? front : c - front, step = 360 / Math.max(1, n);
+          y = 140 + step * (k + 0.5); if (!first) { x -= dir * 45; y += step * 0.5 * (k % 2 ? 1 : -1) * 0.5; }
+        }
+        if (t === 'arm') { const r = Math.floor(j / 2), q = j % 2; x -= dir * (30 + r * 22); y = 320 + main * 150 + (q - 0.5) * 34; }
+        if (t === 'art') { x -= dir * 110; y = 320 + (j - (c - 1) / 2) * 32; }
+        if (t === 'air') { x -= dir * 170; y = 320 + (j - (c - 1) / 2) * 50; }
         const men = Math.round(MEN[t] * each);
         sim.units.push(mkArmyUnit(sim, s, t, x, y, men, j, each));
         sim.side[s].start += men;

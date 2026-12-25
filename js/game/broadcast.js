@@ -252,6 +252,16 @@ export function clubsBlock(G, b) {
   }
 }
 
+function askToWatch(G, air) {
+  if (document.getElementById('league-ask')) return;
+  const m = air.live[0], what = m ? (m.title || m.name || ((m.a?.name || '') + (m.b ? ' v ' + m.b.name : ''))) : 'The evening\u2019s match';
+  const box = el('div', { id: 'league-ask', style: { position: 'fixed', right: '16px', bottom: '96px', zIndex: 60, background: 'rgba(18,16,12,.94)', border: '1px solid rgba(232,207,150,.4)', borderRadius: '10px', padding: '10px 12px', color: '#efe6d2', font: '13px Inter, sans-serif', maxWidth: '300px' } });
+  const done = () => { clearTimeout(t); box.remove(); };
+  box.append(el('div', { style: { color: '#ff5a4a', fontSize: '11px', letterSpacing: '.12em' } }, '\u25cf LIVE ON THE LEAGUE CHANNEL'), el('div', { style: { margin: '4px 0 8px' } }, String(what).slice(0, 80) + ' is under way. Watch it?'),
+    el('div', { style: { display: 'flex', gap: '8px' } }, el('button', { class: 'btn small', onclick: () => { done(); openPanel(G); } }, 'Watch'), el('button', { class: 'btn small', onclick: () => { done(); userClosed = G.career?.s?.day ?? -1; } }, 'Not now')));
+  document.body.append(box);
+  const t = setTimeout(() => box.remove(), 20000);   // left alone, the offer goes away by itself
+}
 export function startBroadcast(G) {
   if (G0 === G) return; G0 = G;
   import('./pong.js').then((m) => { PG = m; }).catch((e) => console.warn('broadcast', e));
@@ -262,7 +272,8 @@ export function startBroadcast(G) {
     try {
       const air = onAir(G), live = air.live.length > 0;
       // the corner screen comes up by itself when the evening's first match goes live, unless you closed it today
-      if (live && !wasLive && !open && !G._inArena && userClosed !== G.career.s.day && !document.getElementById('pongtv')) openPanel(G);
+      // a match going live asks first: a small card offers to watch; nothing plays unless it is taken
+      if (live && !wasLive && !open && !G._inArena && userClosed !== G.career.s.day && !document.getElementById('pongtv')) askToWatch(G, air);
       wasLive = live;
       if (open) render(G);
     } catch (e) { if (!G._castWarn) { G._castWarn = 1; console.warn('broadcast', e); } }

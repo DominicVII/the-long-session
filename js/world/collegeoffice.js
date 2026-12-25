@@ -17,6 +17,15 @@ export const HALLS = [
   { key: 'strategy2', name: 'Strategy Hall', sub: 'The senior class: campaigns', x0: -5297.5, x1: -5280, z0: -2981, z1: -2967, door: -2974, board: 'strategy' },
 ];
 export const STAD = { x0: 578, x1: 652, z0: -320, z1: -248, cx: 615, cz: -284, cw: 11, cl: 5.5 };
+// the Naval Academy's own field, north of its wall, built to the same plan as the Collegiate Stadium
+export const NSTAD = { x0: 785, x1: 859, z0: -314, z1: -242, cx: 822, cz: -278, cw: 11, cl: 5.5 };
+export function buildNavalStadium(B, out) {
+  const o = { flags: out.flags };
+  buildAthleticComplex(B, o, NSTAD, NSTAD.cx, null);
+  out.navalStadBoard = o.collegeStadBoard; out.navalNet = o.collegeNet;
+  B.room('na:stadium', 'The Naval Academy Stadium', 'North of the Naval Academy \u00b7 the Admirals at home', NSTAD.x0, NSTAD.z0, NSTAD.x1, NSTAD.z1, -1, 30, { indoor: false, reverb: 0.1, surface: 'concrete', pri: 1 });
+  B.box(NSTAD.cx - 3.5, -0.3, NSTAD.z1, NSTAD.cx + 3.5, 0.03, -236, 'gravel', { tag: 'walk', cast: false });   // the walk from the academy's north wall
+}
 export const collegeAnnexClear = (x, z) => commandBuildingClear(x, z) || x > STAD.x0 - 8 && x < STAD.x1 + 8 && z > STAD.z0 - 8 && z < -236;
 // JAP-58: keep trees and props off the standalone Command Building and its steps
 export const commandBuildingClear = (x, z) => (x > 653.5 && x < 691.2 && z > -173.6 && z < -139.6) || (x > 665.2 && x < 691.2 && z > -201.2 && z < -170.5);
