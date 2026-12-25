@@ -9,6 +9,8 @@
 import * as THREE from 'three';
 import { soldierHit, armyOrder, ARMY_ORDERS } from '../game/realtimewar.js';
 import { RANKS } from '../game/military.js';
+import { buildCharacter } from '../actors/rig.js';
+import { Animator } from '../actors/anim.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
@@ -51,7 +53,13 @@ export function takeField(G, view, getSim, opts = {}) {
   // a real soldier: the same figure, uniform and animations as every man of your nation on the field; the simple
   // body above is only the stand-in until the battlefield's people are ready (and on Low quality)
   const crowd = view.world?.crowdOK ? view.world.crowd : null;
-  const me = crowd ? crowd.add(ours, { kit: pistol ? 'officer' : 'rifle', seed: 4242, act: 'stand' }) : null;
+  // you are yourself on the field: your own body, face and dress, the same model as in the rest of the world
+  let myFig = null;
+  try {
+    const look0 = G.career?.s?.look?.length ? G.career.s.look : G.seed?.you?.look;
+    if (look0) { const rig = buildCharacter(G.dressNow ? G.dressNow(look0) : look0, { seed: 0, real: true, tie: G.dressTie?.() }); view.scene.add(rig.mesh); myFig = { rig, anim: new Animator(rig, { gait: 0.55, seed: 3 }), vel: new THREE.Vector3() }; }
+  } catch (e) { console.warn('field: own figure', e); myFig = null; }
+  const me = !myFig && crowd ? crowd.add(ours, { kit: pistol ? 'officer' : 'rifle', seed: 4242, act: 'stand' }) : null;
   if (me) for (const o of body.children) o.visible = false;
   let meT = 0, lastX = 0, lastZ = 0, fireShow = 0;
   const flash = new THREE.PointLight(0xffc070, 0, 8); flash.position.set(0.16, 1.35, 1.0); body.add(flash);
@@ -163,6 +171,13 @@ export function takeField(G, view, getSim, opts = {}) {
     // the body and the camera
     const gy = view.ground(P.x, P.z);
     body.position.set(P.x, gy, P.z); body.rotation.y = P.yaw; body.visible = !P.fp; body.scale.y = P.crouch ? 0.72 : 1;
+    if (myFig) {
+      const dx = P.x - lastX, dz = P.z - lastZ; lastX = P.x; lastZ = P.z; fireShow = Math.max(0, fireShow - dt);
+      myFig.vel.set(dt > 0 ? dx / dt : 0, 0, dt > 0 ? dz / dt : 0);
+      const m = myFig.rig.mesh; m.visible = !P.fp; m.position.set(P.x, gy, P.z); m.rotation.y = P.yaw;
+      try { myFig.anim.update(dt, { vel: myFig.vel, grounded: true, ground: (x, z) => view.ground(x, z), kneel: P.crouch ? 1 : 0, point: pistol && fireShow ? 1 : 0 }); } catch (e) { /* keep the last pose */ }
+      body.visible = false;
+    }
     if (me) {
       const moved = Math.hypot(P.x - lastX, P.z - lastZ); lastX = P.x; lastZ = P.z; fireShow = Math.max(0, fireShow - dt);
       const v = dt > 0 ? moved / dt : 0;
@@ -194,7 +209,7 @@ export function takeField(G, view, getSim, opts = {}) {
     if (P.done) return; P.done = true; cancelAnimationFrame(raf);
     window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true);
     cv.removeEventListener('pointerdown', pd, true); cv.removeEventListener('pointermove', pm, true); cv.removeEventListener('pointerup', pu, true); cv.removeEventListener('wheel', wh, true);
-    hud.remove(); cross.remove(); leave.remove(); view.scene.remove(body); if (me) me.on = false; cam.fp = false;
+    hud.remove(); cross.remove(); leave.remove(); view.scene.remove(body); if (myFig) { view.scene.remove(myFig.rig.mesh); try { myFig.rig.mesh.geometry?.dispose?.(); } catch (e) { /* */ } } if (me) me.on = false; cam.fp = false;
     Object.assign(cam, prevCam);
     const sim = getSim();
     const line = why === 'wounded' ? name + ' is wounded in the field and carried back to the dressing station, after ' + P.hits + ' hits in ' + P.shots + ' shots.'
