@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { buildCharacter } from '../actors/rig.js';
 import { recarveNiche } from './dressing.js';
 import { oranje7Texture } from './furniture.js';
+import { founderOf } from '../game/founder.js';
 
 // the historical First Consul: a fixed canonical likeness, never swapped for whoever plays or holds the chair
 export const FIRST_CONSUL_LOOK = Object.freeze([12619364, 2042436, 15263970, 4863784, 1.96, 1.07, 0, 6, 0, 4008472, 0, 2, 1.04, 0.96, 1.05, 1.08, 0.96, 0.96, 0.161]);
@@ -156,7 +157,7 @@ export function sealFirstConsul(G) {
   for (const st of G.firstConsulStatues || []) {
     st.look = FIRST_CONSUL_LOOK.slice();
     st.refresh = () => false;
-    if (st.plate && typeof document !== 'undefined') { const old = st.plate.material.map; st.plate.material.map = plateTexture('DOMINIC ZACHARY TAYLOR', 'FIRST CONSUL OF THE REPUBLIC'); st.plate.material.needsUpdate = true; old?.dispose?.(); }
+    if (st.plate && typeof document !== 'undefined') { const old = st.plate.material.map; st.plate.material.map = plateTexture(String(founderOf(G).name || 'The First Consul').toUpperCase(), 'FIRST CONSUL OF THE REPUBLIC'); st.plate.material.needsUpdate = true; old?.dispose?.(); }
   }
   // rebuild each figure once in the canonical likeness
   for (const st of G.firstConsulStatues || []) {
@@ -228,7 +229,7 @@ export function dressStatuaryCorridor(G, scene, cap) {
   for (const st of G.firstConsulStatues || []) {
     const headY = (st.figY || 0) + 1.72 * (st.scale || 1.4);
     const halo = new THREE.Mesh(new THREE.TorusGeometry(0.2 * (st.scale || 1.4), 0.035, 8, 32), new THREE.MeshStandardMaterial({ color: 0xe8c36a, emissive: 0xffb454, emissiveIntensity: 0.55, roughness: 0.4, metalness: 0.3, transparent: true, opacity: 0.55 }));
-    halo.rotation.x = Math.PI / 2; halo.position.set(0, headY + 0.05, 0.0); halo.name = 'laurelGlow';
+    halo.rotation.x = Math.PI / 2; halo.position.set(0, headY + 0.3 * (st.scale || 1.4), 0.0);   // a crown of light over the head, not a ring round the face halo.name = 'laurelGlow';
     st.group.add(halo);
     const glow = new THREE.PointLight(0xffc070, 1.6, 2.4, 2); glow.position.set(0, headY + 0.1, 0.25); st.group.add(glow);
   }

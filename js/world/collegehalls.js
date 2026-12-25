@@ -539,6 +539,11 @@ function setPlace(B, x, top, z, sz, along) {
   const right = sz < 0 ? -1 : 1;
   plate.translate(x, top + 0.009, z); lathe(B, 'white', plate);
   cup.translate(x + right * 0.17, top + 0.045, z - sz * 0.13); lathe(B, 'white', cup);
+  // the meal served: a fried egg, two rashers' worth of sausage, a slice of toast, and the tea in the cup
+  { const e = new THREE.CylinderGeometry(0.05, 0.052, 0.006, 14); e.scale(1.15, 1, 0.9); e.translate(x - 0.03, top + 0.021, z); lathe(B, 'white', e);
+    const y = new THREE.SphereGeometry(0.02, 10, 6); y.scale(1, 0.5, 1); y.translate(x - 0.03, top + 0.026, z); lathe(B, 'giltSoft', y);
+    for (const dz of [-0.035, 0.0]) { const sg = new THREE.CapsuleGeometry(0.013, 0.07, 3, 8); sg.rotateZ(Math.PI / 2); sg.translate(x + 0.05, top + 0.031, z + dz + sz * 0.03); lathe(B, 'walnut', sg); }
+    B.box(x - 0.01, top + 0.018, z - sz * 0.07 - 0.035, x + 0.08, top + 0.03, z - sz * 0.07 + 0.035, 'burlap', ncn); }
   for (const dx of [-0.165, 0.165]) B.box(x + dx - 0.01, top, z - 0.1, x + dx + 0.01, top + 0.006, z + 0.1, 'silver', ncn);
 }
 // a silver candelabrum of three lights

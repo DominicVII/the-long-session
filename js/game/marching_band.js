@@ -301,7 +301,7 @@ function finishShow(G, S) {
 export const BAND_FADE_S = 0.8;
 export function bandListenerAway(G) {
   const p = G?.player?.body?.pos;
-  if (G?.player?.indoor || G?.room?.indoor || G?.inCollege || G?.indoor) return 'indoors';
+  if (G?.player?.indoor || G?.camIndoor || G?.room?.indoor || G?.inCollege || G?.indoor) return 'indoors';
   if (!p) return null;
   if (!(p.x > FIELD.x0 - 12 && p.x < FIELD.x1 + 12 && p.z > FIELD.z0 - 12 && p.z < FIELD.z1 + 12)) return 'off-grounds';
   return null;
