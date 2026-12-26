@@ -258,8 +258,9 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
       B.light(gx, top - 1, mid, 0xffe2b8, 14, 18, null);
       B.room('na:ahall', 'The Academic Hall', 'The Naval Academy \u00b7 the corridor of the School Halls', c0, H.z0, c1, zf, -1, top, { indoor: true, reverb: 0.55, surface: 'stone', pri: 5 });
       try {
-        lectureHall(B, { x0: H.x0 + T, x1: c0 - 0.15, z0: H.z0 + T, z1: zf - T, h: 6.2 }, 'w', { seed: 23, sea: true, roomKey: 'na:ahw', name: 'The Seamanship Lecture Hall', sub: 'The Naval Academy \u00b7 the Academic Hall, west', board: ['SEAMANSHIP', 'Rules of the road', 'Lights and shapes', 'Questions at the end'] });
-        lectureHall(B, { x0: c1 + 0.15, x1: H.x1 - T, z0: H.z0 + T, z1: zf - T, h: 6.2 }, 'e', { seed: 29, sea: true, roomKey: 'na:ahe', name: 'The Engineering Lecture Hall', sub: 'The Naval Academy \u00b7 the Academic Hall, east', board: ['MARINE ENGINEERING', 'Boilers and the steam cycle', 'Hull strength', 'Questions at the end'] });
+        const NH = (out.navalCampusHalls ||= {});
+        NH.ahw = lectureHall(B, { x0: H.x0 + T, x1: c0 - 0.15, z0: H.z0 + T, z1: zf - T, h: 6.2 }, 'w', { seed: 23, sea: true, roomKey: 'na:ahw', name: 'The Seamanship Lecture Hall', sub: 'The Naval Academy \u00b7 the Academic Hall, west', board: ['SEAMANSHIP', 'Rules of the road', 'Lights and shapes', 'Questions at the end'] });
+        NH.ahe = lectureHall(B, { x0: c1 + 0.15, x1: H.x1 - T, z0: H.z0 + T, z1: zf - T, h: 6.2 }, 'e', { seed: 29, sea: true, roomKey: 'na:ahe', name: 'The Engineering Lecture Hall', sub: 'The Naval Academy \u00b7 the Academic Hall, east', board: ['MARINE ENGINEERING', 'Boilers and the steam cycle', 'Hull strength', 'Questions at the end'] });
       } catch (e) { console.warn('naval academic hall', e); }
     }
     // the granite base course: a band round the outside of the walls only (a solid slab here filled the hall to the waist)

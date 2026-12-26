@@ -106,6 +106,26 @@ export const ROOMS = [
     ['The age of steam', 'Engines, coal and the new fleets'],
     ['Naval law and custom', 'Prize, neutrality and the flag'],
     ['Seminar: fleet actions studied', 'Essay due Friday']]),
+  R('na:ahw', 'na', 'The Seamanship Lecture Hall', 'midshipmen', 'Lieutenant Commander', [
+    ['The rules of the road', 'Who gives way, and why'],
+    ['Lights and shapes', 'Reading a ship by night and by day'],
+    ['Sound signals in fog', 'The whistle, the bell and the gong'],
+    ['Ground tackle', 'Anchors, cables and holding ground'],
+    ['Heavy weather', 'Heaving to, running before it, and the sea anchor'],
+    ['Boatwork', 'The cutter, the whaler and the falls'],
+    ['Man overboard', 'The turn, the lookout and the recovery'],
+    ['The officer of the watch', 'The log, the standing orders and the captain called'],
+    ['Seminar: a night passage', 'Lights met and passed in the Channel']]),
+  R('na:ahe', 'na', 'The Engineering Lecture Hall', 'midshipmen', 'Engineer Commander', [
+    ['Boilers and the steam cycle', 'Fire, water, steam and work'],
+    ['Hull stability', 'Weight, buoyancy and the metacentre'],
+    ['The reciprocating engine', 'Cylinders, valves and the crank'],
+    ['Coal and stokehold', 'Firing, trimming and the bunkers'],
+    ['Pumps and the bilge', 'Keeping the sea out'],
+    ['Damage control', 'Shoring, patching and counter-flooding'],
+    ['The propeller', 'Pitch, slip and the shaft'],
+    ['Engine-room watchkeeping', 'Gauges, logs and the telegraph'],
+    ['Seminar: a breakdown at sea', 'Diagnose it and get under way']]),
   R('uni:law', 'uni', 'Lecture Hall of Law', 'students', 'Professor', [
     ['Sources of law', 'Constitution, statute, custom and precedent'],
     ['The separation of powers', 'Who makes, applies and judges the law'],
@@ -192,6 +212,8 @@ export function emergentLine(G, n, c, fallback, said = null) {
 function lectureHalls(G) {
   const c = G.city?.showcase || {}, out = [];
   for (const [k, h] of Object.entries(c.naval?.halls || {})) if (h?.seats) out.push({ id: 'na:' + k, h });
+  // the Academic Hall on the naval campus (Seamanship west, Engineering east)
+  for (const [k, h] of Object.entries(G.city?.navalCampusHalls || {})) if (h?.seats) out.push({ id: 'na:' + k, h });
   for (const [k, h] of Object.entries(c.uni?.halls || {})) if (h?.seats) out.push({ id: 'uni:' + k, h });
   return out;
 }
