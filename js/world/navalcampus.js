@@ -262,7 +262,8 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
         lectureHall(B, { x0: c1 + 0.15, x1: H.x1 - T, z0: H.z0 + T, z1: zf - T, h: 6.2 }, 'e', { seed: 29, sea: true, roomKey: 'na:ahe', name: 'The Engineering Lecture Hall', sub: 'The Naval Academy \u00b7 the Academic Hall, east', board: ['MARINE ENGINEERING', 'Boilers and the steam cycle', 'Hull strength', 'Questions at the end'] });
       } catch (e) { console.warn('naval academic hall', e); }
     }
-    B.box(H.x0 - 0.15, 0, H.z0 - 0.15, H.x1 + 0.15, 1.2, zf + 0.15, 'granite', nc);
+    // the granite base course: a band round the outside of the walls only (a solid slab here filled the hall to the waist)
+    for (const [a0, b0, a1, b1] of [[H.x0 - 0.15, H.z0 - 0.15, H.x1 + 0.15, H.z0 + 0.5], [H.x0 - 0.15, zf - 0.5, H.x1 + 0.15, zf + 0.15], [H.x0 - 0.15, H.z0 - 0.15, H.x0 + 0.5, zf + 0.15], [H.x1 - 0.5, H.z0 - 0.15, H.x1 + 0.15, zf + 0.15]]) B.box(a0, 0, b0, a1, 1.2, b1, 'granite', nc);
     for (const y of [5.0, 9.8]) B.box(H.x0 - 0.1, y, H.z0 - 0.1, H.x1 + 0.1, y + 0.25, zf + 0.1, 'white', ncn);
     B.box(H.x0 - 0.4, hH - 0.6, H.z0 - 0.4, H.x1 + 0.4, hH, zf + 0.4, 'white', ncn);
     B.box(H.x0 - 0.2, hH, H.z0 - 0.2, H.x1 + 0.2, hH + 1.1, zf + 0.2, 'ashlar', nc);

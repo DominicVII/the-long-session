@@ -84,7 +84,7 @@ export function buildConnectingWings(B) {
   // Admiralty Building (east face x 786.6) <-> academic hall (west face x 790)
   gallery(B, 'x', 786.4, 790.2, -171.0, 14.0, 'stone', { h: 4.6 });
   // Admiralty (south face z -156.0) <-> Commodore's Hall (north face z -150)
-  gallery(B, 'z', -156.2, -149.8, 780.0, 7.0, 'stone');
+  gallery(B, 'z', -156.2, -149.8, 780.0, 7.0, 'stone', { sideOpen: [{ at: -151.3, w: 2.6 }] });   // open both sides at the lawn end: the Commodore's Hall closes the far end
 }
 
 // ------------------------------------------------------------------ open outdoor assault course
