@@ -542,7 +542,7 @@ export function characterGeometry(lookArr, opts = {}) {
       }
     }
     if (D < 2 && !jacketless && (svcK === 1 || (svcK === 2 && svcR === 0)) && L.uniform !== 3 && L.uniform !== 7 && L.uniform !== 8 && L.uniform !== 10) {
-      const tabC = C(svcK === 1 ? 0x7a1f2b : 0xf1eee4), ya = yTop - 0.078, yb = yTop - 0.052;
+      const tabC = C(svcK === 1 ? 0x7a1f2b : 0xf1eee4), ya = yTop - 0.046, yb = yTop - 0.024;   // on the collar's points, by the throat (lower, they read as patches on the chest)
       for (const sx of [1, -1]) {
         const xa = (y) => (sx > 0 ? Vj(y) + lapW(y) * 0.18 : -Vj(y) - lapW(y) * 0.82), xb = (y) => (sx > 0 ? Vj(y) + lapW(y) * 0.82 : -Vj(y) - lapW(y) * 0.18);
         overlay(ya, yb, xa, xb, tabC, 0.0041, 2, 2, 0.7, 2);
@@ -1386,7 +1386,13 @@ export function characterGeometry(lookArr, opts = {}) {
         const cx = lerp(A[0], E2[0], 0.42), cy = lerp(A[1], E2[1], 0.42), cz = lerp(A[2], E2[2], 0.42);
         const rr = 0.052 * Math.sqrt(bw) + 0.004, w = W(['upperArm' + sd, 1]);
         const ang = s2 * (Math.PI / 2 - 0.62);
-        const place = (dy) => new THREE.Matrix4().makeTranslation(cx + Math.sin(ang) * rr, cy + dy, cz + Math.cos(ang) * rr).multiply(new THREE.Matrix4().makeRotationY(ang));
+        // laid on the sleeve: 'up' runs along the upper arm toward the shoulder (the arm hangs at a slant, so a level
+        // chevron stood off it), the face looks straight out from the arm's surface
+        const ax = new THREE.Vector3(A[0] - E2[0], A[1] - E2[1], A[2] - E2[2]).normalize();
+        const n0 = new THREE.Vector3(Math.sin(ang), 0, Math.cos(ang)); const nn = n0.clone().addScaledVector(ax, -n0.dot(ax)).normalize();
+        const xx = new THREE.Vector3().crossVectors(ax, nn).normalize();
+        const basis = new THREE.Matrix4().makeBasis(xx, ax, nn);
+        const place = (dy) => new THREE.Matrix4().makeTranslation(cx + nn.x * rr + ax.x * dy, cy + nn.y * rr + ax.y * dy, cz + nn.z * rr + ax.z * dy).multiply(basis);
         const vee = (dy, c, thick, wide) => {   // two bars meeting in a point above
           for (const h of [1, -1]) { const g = new THREE.BoxGeometry(wide, thick, 0.0018); m.cls = 0; m.geo(g, place(dy).multiply(new THREE.Matrix4().makeTranslation(h * wide * 0.47, 0, 0.0004)).multiply(new THREE.Matrix4().makeRotationZ(h * 0.5)), c, w, 0.4); m.cls = 2; }
         };
@@ -1840,7 +1846,7 @@ export function characterGeometry(lookArr, opts = {}) {
     }
   }
   // the institution lapel pin: distinct silhouette & emblem per school, proud of the lapel/breast
-  if (INST_PIN[L.instPin] && D < 2 && (L.uniform | 0) !== 11) {   // no school pin on field dress
+  if (INST_PIN[L.instPin] && D < 2 && (L.uniform | 0) !== 11 && !(svcK >= 1 && svcK <= 3 && (L.instPin | 0) !== svcK)) {   // no school pin on field dress; in uniform, only your own service's school (no anchor on an Army tunic)
     const [f, hrt] = INST_PIN[L.instPin], k = L.instPin;
     const py = UNI ? 1.318 : 1.374, px = -0.084;
     const pz = torsoZ(px, py) + (UNI ? 0.0068 : 0.0064), w = torsoW(py, px);
