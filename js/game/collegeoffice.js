@@ -196,7 +196,7 @@ async function boardScene(G, key) {
 // ------------------------------------------------------------------ people in the suite
 const HALL_LESSON = {
   strategy: ['STRATEGY: THE DEFENCE IN DEPTH', '1. Hold the river crossings', '2. Reserves behind the ridge', '3. Feint on the left, strike right', 'War game at 1500 on the sand table'],
-  strategy2: ['CAMPAIGNS: SUPPLY AND MARCH', 'An army marches on its stomach', 'Lines of communication', 'The winter quarters problem'],
+  strategy2: ['MILITARY INTELLIGENCE', 'The intelligence cycle', 'Sources and their grading', 'Order of battle'],
   const: ['CONSTITUTIONAL HISTORY', 'The Congresses of the Republic', 'How a bill becomes law', 'The oath of the officer', 'Records are kept: cite them'],
   eng: ['ENGINEERING & ARTILLERY', 'Pontoon bridges: load and current', 'Field fortification: the redan', 'The guns: range, elevation, charge', 'Demolition and sapping'],
 };

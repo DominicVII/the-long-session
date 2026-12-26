@@ -520,7 +520,7 @@ function navalLectureSeats(G, roll) {
 }
 function lectureSeats(roll) {
   const free = {};
-  for (const H of CMD_HALLS) { free[H.key] = (H.seats || []).filter((q) => !q.taken); for (const q of free[H.key]) q.hall = H.key === 'strategy2' ? 'the senior Strategy Hall' : 'the ' + H.name; }
+  for (const H of CMD_HALLS) { free[H.key] = (H.seats || []).filter((q) => !q.taken); for (const q of free[H.key]) q.hall = H.key === 'strategy2' ? 'the Military Intelligence Hall' : 'the ' + H.name; }
   const halls = ['const', 'eng', 'strategy', 'strategy2'].filter((k) => free[k]?.length);
   if (!halls.length) return null;
   const ranked = roll.map((st, i) => ({ i, y: classYearOf(st), k: st?.k | 0 })).sort((a, b) => a.y - b.y || a.k - b.k);
@@ -641,7 +641,7 @@ export const HALL_POSTS = {
   strategy: { title: 'Instructor in Strategy and Tactics', rank: 'Major', grade: 2, lo: 32, hi: 58 },
   eng: { title: 'Instructor in Engineering and Artillery', rank: 'Captain', grade: 1, lo: 30, hi: 58, trades: ['Mason', 'Millwright', 'Machinist', 'Shipwright', 'Carpenter'] },
   const: { title: 'Instructor in Constitutional History', rank: 'Captain', grade: 1, lo: 30, hi: 62, trades: ['Lawyer', 'Teacher', 'Journalist'] },
-  strategy2: { title: 'Instructor to the First Class, in Campaigns', rank: 'Major', grade: 2, lo: 40, hi: 62 },
+  strategy2: { title: 'Instructor in Military Intelligence', rank: 'Major', grade: 2, lo: 40, hi: 62 },
 };
 // who keeps a post at the Command Building or the Admiralty now, for the buildings' own spawners (game/collegeoffice.js,
 // game/navaloffice.js): { c: the citizen, holder: the post's own holder, standIn, post: its title, rank and grade }.

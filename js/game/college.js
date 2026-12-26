@@ -543,7 +543,7 @@ async function commandantScene(G, n) {
 // ------------------------------------------------------------------ the march past: from the saluting base
 // a film's screen for the march past: the panels away, the toasts and the called words kept
 function cine(on) {
-  if (!document.getElementById('cineCss')) { const st = document.createElement('style'); st.id = 'cineCss'; st.textContent = 'body.cine #hud>:not(#toasts):not(#subtitle),body.cine #ltpill{display:none!important}'; document.head.append(st); }
+  if (!document.getElementById('cineCss')) { const st = document.createElement('style'); st.id = 'cineCss'; st.textContent = 'body.cine #hud>:not(#toasts):not(#subtitle){display:none!important}'; document.head.append(st); }
   document.body.classList.toggle('cine', on);
 }
 async function reviewScene(G) {

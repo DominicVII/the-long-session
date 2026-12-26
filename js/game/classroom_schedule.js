@@ -9,6 +9,7 @@
 // to you, the board filling as it goes); standing up or Esc leaves quietly and the class carries on.
 import { dateOf, hashStr, bus } from '../util.js';
 import { V3, headOf, paintChalk, runLesson, lessonOn } from './lessonrun.js';
+import { lectureFor } from './lecture.js';
 
 // ------------------------------------------------------------------ the daily timetable
 // [start hour, end hour, period name]
@@ -76,16 +77,17 @@ export const ROOMS = [
     ['Civil authority and the army', 'The soldier under the law of the land'],
     ['Records and evidence', 'Records are kept: cite them'],
     ['Seminar: constitutional cases', 'Argument from the record']]),
-  R('mc:strategy2', 'mc', 'Strategy Hall (Senior)', 'cadets', 'Colonel', [
-    ['Campaigns: supply and march', 'An army marches on its stomach'],
-    ['Lines of communication', 'Depots, convoys and the road home'],
-    ['Operational planning', 'Objectives, phases and reserves'],
-    ['The winter quarters problem', 'Shelter, forage and sickness'],
-    ['Logistics of a river crossing', 'Boats, bridges and the far bank'],
-    ['Intelligence and deception', 'What the enemy knows, and what he is shown'],
-    ['Coalition warfare', 'Allies, commands and common plans'],
-    ['The staff ride', 'Walking the ground of a past campaign'],
-    ['Seminar: the senior war game', 'Command decisions under pressure']]),
+  R('mc:strategy2', 'mc', 'Military Intelligence Hall', 'cadets', 'Colonel', [
+    ['The intelligence cycle', 'Direction, collection, analysis and dissemination'],
+    ['Sources and their grading', 'Reliability, credibility and corroboration'],
+    ['Reconnaissance and observation', 'Posts, patterns and the log'],
+    ['Interrogation and the law', 'Prisoners, their rights and their papers'],
+    ['Codes and ciphers', 'Substitution, transposition and the key'],
+    ['Order of battle', 'Units, strength and commanders'],
+    ['Deception', 'Making the enemy act wrongly'],
+    ['Counter-intelligence', 'Need to know, and the careless word'],
+    ['Seminar: the intelligence estimate', 'Capabilities, courses of action, and honesty'],
+  ]),
   R('na:nav', 'na', 'Navigation & Seamanship Hall', 'midshipmen', 'Lieutenant', [
     ['Dead reckoning', 'Course, speed and the log'],
     ['The sextant sight', 'Altitude, index error and the horizon'],
@@ -400,6 +402,7 @@ export function initSideClasses(G) {
 }
 
 // ------------------------------------------------------------------ sitting in
+const INST_NAME = { mc: 'the Military College', na: 'the Naval Academy', uni: 'Esopus University' };
 function lessonFor(c, day, G = null, instr = null) {
   // a whole period, not a single question: the subject is taken apart point by point (each part of the period's
   // heading), each part taught, turned over with the room, put to a pupil and now and then to you, then drawn together.
@@ -449,11 +452,11 @@ export async function sitSideClass(G, seat) {
   if (instr && instr._classHide) setShown([instr, ...(LIVE.get(id)?.spawned || [])], true);
   if (!instr) { G.ui.toast(room.name + ': ' + c.topic + ' is on the timetable now, but the instructor has not come in yet.', 5000); return; }
   pupils = pupils.filter((k) => k !== instr && k.shown !== false);
-  const dt = dateOf(G.career.s.day), date = dt.weekday + ' ' + dt.dom + ' ' + dt.month, les = lessonFor(c, G.career.s.day, G, instr);
+  const dt = dateOf(G.career.s.day), date = dt.weekday + ' ' + dt.dom + ' ' + dt.month, lec = await lectureFor(G, { roomId: id, t: c.topic, pt: c.point, room: room.name, who: room.who, inst: INST_NAME[room.inst] || 'the school', instr, onWait: () => G.ui.toast((instr.call || instr.name) + ' gathers the notes for ' + c.topic.toLowerCase() + '\u2026', 4000) }), les = lec.les || lessonFor(c, G.career.s.day, G, instr);
   const L = LIVE.get(id) || {}; LIVE.set(id, L);
   const hr = hourOf(G);
   await runLesson(G, {
-    title: room.name + ' \u00b7 ' + c.period.name + ' (' + c.time + ') \u00b7 ' + c.topic, les, teacher: instr, pupils, seat, eyes: true,
+    title: room.name + ' \u00b7 ' + c.period.name + ' (' + c.time + ') \u00b7 ' + c.topic + (lec.live ? ' \u00b7 live lecture' : lec.notes ? ' \u00b7 from the lecture notes' : ''), les, teacher: instr, pupils, seat, eyes: true,
     paint: (lines) => { if (L.board?.cx) { paintChalk(L.board, lines.slice(1), room.name + ': ' + c.topic, date, { rows: 4, size: 32 }); L.painted = null; } },
     shot: shotFor(G, room, instr, seat), centre: V3(seat.x, (seat.y ?? 1) + 0.6, seat.z), key: 'side:' + id + ':' + per.i,
     open: ('Good ' + (hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening') + '. A visitor has joined us; carry on. ' + c.period.name + ': ' + c.topic.toLowerCase() + '.'),
