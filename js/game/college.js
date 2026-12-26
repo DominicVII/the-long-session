@@ -852,6 +852,7 @@ export async function lectureScene(G, seat = null) {
     close: 'That is the hour. Notebooks away. Thank you for your attention, and you, our visitor, for yours.', bell: 'bugle',
     hands: 'Hands go up along the rows.', handsTag: 'The cadets', yes: (who) => `${who}?`, callOf: (k) => k.call || k.name,
     good: (who, why) => `Correct. ${why}`, notq: (who, why) => `No. ${why}`, visitor: 'Now, our visitor.', youRight: 'Correct.', youWrong: 'Not so.',
+    section: { svc: 'army', no: `${'ABCD'[(hashStr('sec:' + subj) >>> 0) % 4]}-${1 + ((hashStr('sec:' + subj + ':' + Math.floor(G.career.s.day / 120)) >>> 0) % 6)}`, leader: visit.cadets[0] },
     chance: 0.8, onEnd: (l) => { recordLecture(G, l, subj, live ? course : null); if (course && (l.done || l.asked)) TM.attended(G, I, live ? course : { id: subj, title: SUBJECT_NAME[subj] }, l); },
   });
 }

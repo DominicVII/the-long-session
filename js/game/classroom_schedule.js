@@ -385,7 +385,7 @@ function lessonFor(c, day, G = null, instr = null) {
   // the other subjects of this room give the wrong answers, so a wrong answer is still a real thing from the course
   const others = (c.room?.subjects || []).filter(([tt]) => tt !== t).flatMap(([, pp]) => pp.split(/,|;| and /).map((x) => x.trim()).filter((x) => x.length > 2));
   const pick = (k, n) => { const out = []; for (let i = 0; i < others.length && out.length < n; i++) { const o = others[(hashStr(t + k) + i * 7) % others.length]; if (!out.includes(o) && !parts.includes(o)) out.push(o); } while (out.length < n) out.push(['Whatever is quickest', 'Nothing until ordered', 'Luck'][out.length]); return out; };
-  const say = (fb) => (G && instr ? emergentLine(G, instr, c, fb) : fb);
+  const say = (fb) => fb;   // the instructor teaches the period's matter; small talk stays out of the lesson
   const steps = [['T', say('Today, ' + low + '. ' + pt + '. We take it in ' + parts.length + ' part' + (parts.length > 1 ? 's' : '') + '.'), 0]];
   parts.forEach((part, k) => {
     const b = 1 + k;
@@ -418,6 +418,7 @@ export async function sitSideClass(G, seat) {
   if (per.i < 0) { G.ui.toast(room.name + ': ' + per.why + ' You sit a while.', 5000); return; }
   const c = classAt(G, id, per);
   let { instr, pupils } = id.startsWith('mc:') ? mcPeople(G, id) : peopleIn(G, id);
+  if (id.startsWith('mc:') && !pupils.length) { try { G._spawnSuite?.(G); ({ instr, pupils } = mcPeople(G, id)); } catch (e) { /* */ } }   // a section is never taught to empty chairs
   if (id.startsWith('mc:') && (!instr || instr.state === 'gone')) instr = ensureInstructor(G, id) || instr;   // JAP-111: never stall on a missing instructor
   if (!id.startsWith('mc:') && !(LIVE.get(id)?.spawned)) { const h = lectureHalls(G).find((x) => x.id === id)?.h; if (h) { await spawnLecturePeople(G, id, h); ({ instr, pupils } = peopleIn(G, id)); } }
   if (!id.startsWith('mc:') && (!instr || instr.state === 'gone')) { const L = LIVE.get(id); const f = L?.spawned?.find((x) => x._classRole === 'instr'); if (f) { try { f.show?.(true); if (f.state === 'gone' && f.script) f.placeAt(f.script); } catch (e) { /* */ } instr = f; } }
@@ -431,11 +432,12 @@ export async function sitSideClass(G, seat) {
     title: room.name + ' \u00b7 ' + c.period.name + ' (' + c.time + ') \u00b7 ' + c.topic, les, teacher: instr, pupils, seat, eyes: true,
     paint: (lines) => { if (L.board?.cx) { paintChalk(L.board, lines.slice(1), room.name + ': ' + c.topic, date, { rows: 4, size: 32 }); L.painted = null; } },
     shot: shotFor(G, room, instr, seat), centre: V3(seat.x, (seat.y ?? 1) + 0.6, seat.z), key: 'side:' + id + ':' + per.i,
-    open: emergentLine(G, instr, c, 'Good ' + (hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening') + '. A visitor has joined us; carry on. ' + c.period.name + ': ' + c.topic.toLowerCase() + '.'),
+    open: ('Good ' + (hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening') + '. A visitor has joined us; carry on. ' + c.period.name + ': ' + c.topic.toLowerCase() + '.'),
     close: 'That is the period. ' + c.topic + ' continues next time. Thank you.',
     hands: 'Hands go up among the ' + room.who + '.', handsTag: 'The ' + room.who, yes: (w) => w + '?', callOf: (k) => k.call || k.name,
     good: (w, why) => 'Correct, ' + w + '. ' + why, notq: (w, why) => 'No, ' + w + '. ' + why, visitor: 'Our visitor.', youRight: 'Correct.', youWrong: 'Not quite.',
     chance: 0.78,
+    section: (id.startsWith('mc:') || id.startsWith('na:')) ? { svc: id.startsWith('na:') ? 'navy' : 'army', no: id.startsWith('na:') ? `${3 + ((hashStr('sec:' + id) >>> 0) % 2)}${(hashStr('sec:' + id) >>> 3) % 9}${1 + (hashStr('sec:' + id) >>> 7) % 4}` : `${'ABCD'[(hashStr('sec:' + id) >>> 0) % 4]}-${1 + (hashStr('sec:' + id) >>> 4) % 6}`, leader: pupils[0] } : null,
     onEnd: (l) => { try { G.career.log('Sat in on ' + c.topic.toLowerCase() + ' in ' + room.name + (l.asked ? ' (' + l.right + ' of ' + l.asked + ' right)' : '') + '.', 'town'); } catch (e) { /* */ } if (!l.quiet) G.ui.toast(l.asked ? c.topic + ': ' + l.right + ' of ' + l.asked + ' right.' : 'You slip out; ' + c.topic.toLowerCase() + ' goes on without you.', 5000); },
   });
 }

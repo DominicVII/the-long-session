@@ -54,21 +54,11 @@ async function deskScene(G, which) {
 // ------------------------------------------------------------------ the Cabinet Room
 async function cabinetHere(G, which) {
   if (!G.isHead) { G.ui.toast('The cabinet meets with the ' + headT(G) + ' at the head of the table.', 4500); return; }
-  const p = G.player.body.pos, yaw = G.player.yaw ?? G.camRig?.yaw ?? 0;
-  const back = { x: p.x, y: p.y, z: p.z, yaw };
   const SC = await import('./scenes.js');
-  try {
-    if (G.career.goal('cabinet')?.done) await SC.cabinetScene(G, { again: true });
-    else await SC.cabinetScene(G);
-  } finally {
-    // the Capitol scene seats you at the Capitol table; bring you back to the academy Cabinet Room
-    try {
-      await G.ui.fade?.(true, 200);
-      if (G.player.state === 'seat') G.player.stand();
-      G.teleport(back.x, back.y, back.z, back.yaw);
-      await G.ui.fade?.(false, 250);
-    } catch (e) { console.warn('academy cabinet return', e); }
-  }
+  // the cabinet sits at this room's own table: nobody is sent to the Capitol and back
+  const cab = G.city?.academyExec?.[which]?.cabinet;
+  const site = cab?.head && cab.seats?.length >= 3 ? { head: cab.head, chairs: cab.seats, fy: 0 } : null;
+  await SC.cabinetScene(G, site ? { site, again: true } : (G.career.goal('cabinet')?.done ? { again: true } : {}));
 }
 
 // ------------------------------------------------------------------ the Press Room

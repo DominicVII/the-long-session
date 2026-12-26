@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { signTexture, G as FURN } from './furniture.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { chainBoard } from './chainboard.js';
+import { sgPortraitMeshes } from './sgportrait.js';
 
 export const SUITE = { x: -5300, z: -3000 };
 export const OFFICE = { x0: -5318, x1: -5282, z0: -3026, z1: -3004, h: 9 };
@@ -763,7 +764,7 @@ export function buildCommandBuilding(B, out, K) {
   B.wallX(S.x0, N.x0, S.z0 + T / 2, 0, WS, T, ext);                                     // its north face, west of the office
   B.wallZ(N.z0, N.z1, N.x0 + T / 2, 0, WN, T, ext);                                     // the office's west wall
   B.wallZ(N.z0, N.z1, N.x1 - T / 2, 0, WN, T, ext);                                     // its east wall
-  B.wallX(N.x0, N.x1, N.z0 + T / 2, 0, WN, T, ext);                                     // its north wall
+  B.wallX(N.x0, N.x1, N.z0 + T / 2, 0, WN, T, ext, [{ at: 686.6, w: 1.8, h: FY + 3.2 }]);   // its north wall: the door through to the Executive Wing (in the east window's bay)
   B.wallX(N.x0 + T, N.x1 - T, S.z0 + T / 2, 0, WN, T, ext, [{ at: ox, w: 3.0, h: FY + 3.4 }]);   // between the wings: the office door
   // inside the south wing: the corridor walls with their doors, the walls across the two blocks either side of it
   const iw = 'plaster', cdoors = [NZ, -162.0, -150.0].map((at) => ({ at, w: 2.2, h: FY + 3.2 }));
@@ -788,7 +789,7 @@ export function buildCommandBuilding(B, out, K) {
   for (const z of [NZ, -165.95, -157.55, -154.25, -146.1]) { sash(B, 'z', z, S.x0 + T / 2, -1, T, WY0, WY1, 1.5); sash(B, 'z', z, S.x1 - T / 2, 1, T, WY0, WY1, 1.5); }
   for (const x of [659.0, 663.4]) sash(B, 'x', x, S.z0 + T / 2, -1, T, WY0, WY1, 1.5);   // the Adjutant's
   for (const z of [-196.5, -191.1, -180.3, -174.9]) { sash(B, 'z', z, N.x0 + T / 2, -1, T, OY0, OY1, 1.6); sash(B, 'z', z, N.x1 - T / 2, 1, T, OY0, OY1, 1.6); }
-  for (const x of [669.8, 686.6]) sash(B, 'x', x, N.z0 + T / 2, -1, T, OY0, OY1, 1.6);
+  sash(B, 'x', 669.8, N.z0 + T / 2, -1, T, OY0, OY1, 1.6);   // (the east bay is the door to the Executive Wing)
 
   // ---------------- the outer faces: pilasters at the corners and the cross walls, a cornice, a coping, the chimney
   const pil = (axis, a, face, out, y1) => {
@@ -841,6 +842,7 @@ export function buildCommandBuilding(B, out, K) {
     B.box(x - 0.38, DY, O.z0, x + 0.38, DY + 0.35, O.z0 + 0.26, 'marbleWall', ncn);
     B.box(x - 0.4, FY + 7.6, O.z0, x + 0.4, FY + 7.95, O.z0 + 0.28, gilt, ncn); }
   framed(B, plaqueTex(["COMMANDER-IN-CHIEF'S OFFICE"], { w: 1536, h: 300, bg: '#2a1618', fg: '#f3e3b0', mono: true }), 5.2, 1.02, ox, FY + 6.45, O.z0 + 0.06, 'n');
+  B.extra.push(...sgPortraitMeshes(ox, FY + 3.55, O.z0 + 0.07, 0, 2.3));   // the Surgeon General, Brandi de Lorraine, in the place of honour on the porphyry
   for (const sx of [-1, 1]) plane(B, sx < 0 ? bc : bo, 2.0, 5.0, ox + sx * 5.4, FY + 4.6, O.z0 + 0.03, 0);
   for (const sx of [-1, 1]) { const x = ox + sx * 2.3, z = -197.9;
     B.box(x - 0.4, DY, z - 0.4, x + 0.4, DY + 0.3, z + 0.4, 'marbleWall', nc);
@@ -862,7 +864,7 @@ export function buildCommandBuilding(B, out, K) {
   for (const sx of [-1, 1]) B.box(ox + sx * 2.4, FY, -192.36, ox + sx * 2.54, FY + 0.018, O.z1 - 0.45, gilt, ncn);
   // the walls: a porphyry wainscot, engaged pilasters between the window bays, a gilt cornice and a coffered ceiling
   const wain = (x0, z0, x1, z1) => B.box(x0, FY, z0, x1, FY + 1.3, z1, porph, ncn);
-  wain(O.x0, O.z0, ox - 4.0, O.z0 + 0.06); wain(ox + 4.0, O.z0, O.x1, O.z0 + 0.06);
+  wain(O.x0, O.z0, ox - 4.0, O.z0 + 0.06); wain(ox + 4.0, O.z0, 685.6, O.z0 + 0.06); wain(687.6, O.z0, O.x1, O.z0 + 0.06);
   wain(O.x0, O.z0, O.x0 + 0.06, -187.05); wain(O.x0, -184.35, O.x0 + 0.06, O.z1); wain(O.x1 - 0.06, O.z0, O.x1, O.z1);
   wain(O.x0, O.z1 - 0.06, ox - 2.05, O.z1); wain(ox + 2.05, O.z1 - 0.06, O.x1, O.z1);
   for (const z of [-193.8, -188.4, -183.0, -177.6]) for (const [fx, o] of [[O.x0, 1], [O.x1, -1]]) {
@@ -905,6 +907,11 @@ export function buildCommandBuilding(B, out, K) {
   B.box(WX - 2.4, FY + 0.82, WZ - 1.6, WX + 2.4, FY + 0.92, WZ + 1.6, 'woodDark', nc);
   { const WM = canvasTex(1024, 640); paintWarMap(WM.cx, WM.w, WM.h); const m = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 2.9), new THREE.MeshStandardMaterial({ map: WM.tex, roughness: 0.85 })); m.rotation.x = -Math.PI / 2; m.position.set(WX, FY + 0.925, WZ); m.userData.zone = 'out'; B.extra.push(m); }
   B.phys.addBox(WX - 2.4, FY, WZ - 1.6, WX + 2.4, FY + 0.92, WZ + 1.6, 'table');
+  // the cabinet sits round the war-map table when the Commander-in-Chief convenes it here: the head chair at the west
+  // end, three chairs down each long side (yaw: 0 faces +z, PI/2 faces +x)
+  const cabHead = chairAt(B, WX - 3.0, WZ, Math.PI / 2, 'co:office', 'velvetRed'); cabHead.kind = 'cabhead';
+  const cabChairs = [];
+  for (const dx of [-1.4, 0, 1.4]) for (const [dz, yaw] of [[-2.15, 0], [2.15, Math.PI]]) { const c = chairAt(B, WX + dx, WZ + dz, yaw, 'co:office', 'leather'); c.kind = 'cab'; cabChairs.push(c); }
   // the south wall, either side of the door: the roll of honour and the fleet; the way out over the door
   framed(B, honorsTex('ROLL OF HONOR', ['Commanders-in-Chief', 'of the Military College', '', 'The Cadet Corps', 'Honor \u00b7 Duty \u00b7 Country', '', 'The Fallen', 'Remembered always']), 2.4, 3.0, ox - 5.4, FY + 3.6, O.z1, 's', 'walnut');
   framed(B, muralTex('sea'), 3.6, 2.25, ox + 5.4, FY + 3.6, O.z1, 's', gilt);
@@ -1044,7 +1051,7 @@ export function buildCommandBuilding(B, out, K) {
   B.spot({ kind: 'bed', x: cx, y: FY + 1.1, z: S.z1 - 2.6, r: 1.8, room: 'college', label: 'Turn in for the night at the College' });
   B.spot({ kind: 'co:officeDoor', x: cx, y: FY + 1.1, z: S.z1 + 1.8, r: 2.4, room: 'college', label: "The Command Building: the Commander-in-Chief's Office and the School Halls" });
   out.collegeOfficeEntry = { ...CMD.entry };
-  out.collegeCommandBuilding = { office: { x: ox, z: -186 }, front: { ...CMD.front }, halls: CMD_HALLS.map((h) => h.key), dutySeat, fy: FY };
+  out.collegeCommandBuilding = { office: { x: ox, z: -186 }, front: { ...CMD.front }, halls: CMD_HALLS.map((h) => h.key), dutySeat, fy: FY, cab: { head: cabHead, chairs: cabChairs, wx: WX, wz: WZ }, press: { x: ox, z: -191.2 } };
   out.collegeHallBoards = boards;
   return { boards };
 }

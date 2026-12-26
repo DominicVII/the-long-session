@@ -133,6 +133,10 @@ function buildCollegeWing(B, out) {
   plane(B, sign(['EXECUTIVE WING', 'ENTRANCE'], { h: 260, size: 80 }), 2.8, 0.7, W.x1 + 0.02, 4.0, MC_ENTRY_Z, Math.PI / 2);
   plane(B, sign(['\u2190  EXECUTIVE OFFICE \u00b7 CABINET ROOM \u00b7 PRESS ROOM'], { bg: '#0f6b2e', fg: '#ffffff', size: 64 }), 4.2, 0.6, W.x1 - T - 0.02, 3.6, MC_ENTRY_Z, -Math.PI / 2);
   B.wallZ(W.z0 + T, W.corr, 682.1, 0, H, 0.3, 'plaster');
+  // the inner door from the Commander-in-Chief's Office (its floor stands 0.45 m higher): two steps down into the corridor,
+  // and a sign over it each way
+  B.stairs('z', -201.2, -199.6, 685.7, 687.5, 0, 0.45, 'marbleWall', 2);
+  plane(B, sign(["\u2190 THE COMMANDER-IN-CHIEF'S OFFICE"], { size: 64 }), 2.8, 0.5, 686.6, 3.95, W.z1 - 0.03, Math.PI);
   // runner carpet in the corridor and a sign over the entrance from the office
   B.box(W.x0 + 0.5, 0.0, W.corr + 0.6, W.x1 - 0.5, 0.012, W.z1 - 0.3, 'carpetRed', ncn);
   plane(B, sign(['EXECUTIVE WING', 'EXECUTIVE OFFICE \u00b7 CABINET ROOM \u00b7 PRESS ROOM'], { h: 260, size: 74 }), 4.6, 1.15, W.door, 4.1, W.z1 - 0.02, 0);

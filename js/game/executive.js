@@ -23,8 +23,31 @@ export function execOf(G) {
   if (!s.exec) s.exec = { people: [], cab: {}, vac: null, treaty: null, calls: {}, mercy: {}, seq: 0 };
   const E = s.exec; E.people = E.people || []; E.cab = E.cab || {};
   for (const p of E.people) if (!G.seed.people.some((x) => x.id === p.id)) G.seed.people.push(p);   // the people you brought in stay in the world
+  surgeonGeneral(G, E);
   for (const t of POSTS) if (!E.cab[t]) { const h = G.seed.people.find((x) => x.role === t); if (h) E.cab[t] = h.id; }
   return E;
+}
+// The Surgeon General, Brandi de Lorraine: a fixed post, not one the executive fills or empties. She heads the Medical
+// Corps, its highest-ranking medical officer, and sits in the cabinet. She wears the Corps' mint scrubs, her ribbons
+// over the left breast as an officer wears them, a stethoscope and her card; light-brown hair, straight to the shoulder.
+export const SG_ID = 77007;
+export function surgeonGeneral(G, E = null) {
+  const S = G.seed; S.people ||= [];
+  let p = S.people.find((x) => x.id === SG_ID);
+  if (!p) {
+    const look = randomLook(SG_ID, { fem: true });
+    look[0] = 0xe9c3a6; look[1] = 0xa7dccd; look[2] = 0xa7dccd; look[3] = 0xa8784c; look[4] = 1.66; look[6] = 1; look[7] = 4; look[8] = 0; look[9] = 0x5a4030; look[19] = 2; look[20] = 0xa7dccd; look[18] = 0.42;
+    look[32] = [[0xc81e2a, 0xffffff, 0xc81e2a], [0x1f3a6e, 0xe8c45a, 0x1f3a6e], [0xffffff, 0xc81e2a, 0xffffff], [0x2f6b3a, 0xffffff, 0x2f6b3a], [0x7a1a28, 0xe8c45a, 0x7a1a28], [0x1d6f7a, 0xffffff, 0x1d6f7a], [0xe8c45a, 0x1f3a6e, 0xe8c45a], [0xffffff, 0x1d6f7a, 0xffffff], [0xc81e2a, 0x1f3a6e, 0xc81e2a]];
+    const town = (S.states || [])[0]?.n || 'the capital';
+    p = { id: SG_ID, kind: 'civ', name: 'Brandi de Lorraine', party: 'IND', state: town, role: 'Surgeon General', room: 'away', bg: 'a surgeon who rose through the Medical Corps to command it', pos: [0, 0, 0, 30], look, gait: 0.55, fixed: true,
+      traits: { ambition: 60, conviction: 88, loyalty: 80, temper: 30 },
+      lines: { town, bio: 'Brandi de Lorraine, Surgeon General: the highest-ranking medical officer of the Republic and head of the Medical Corps.', say: 'Tell me who is hurt and where. The rest we can argue after.', thought: 'Every ward I walk through is someone\u2019s whole world tonight.' },
+      rel: [0, 40, 0, 0], goal: { k: 'own', t: 'a field hospital within reach of every line, and a medical school worthy of the Corps' }, fear: { k: 'own', t: 'the wounded who wait too long' } };
+    S.people.push(p);
+  }
+  p.role = 'Surgeon General'; p.fixed = true;
+  if (E) E.cab['Surgeon General'] = SG_ID;
+  return p;
 }
 export const holder = (G, post) => { const a = (G.career.s.appointed || []).filter((x) => x.role === post).at(-1), id = a ? a.id : execOf(G).cab[post]; return id != null ? G.seed.people.find((x) => x.id === id) : null; };
 
