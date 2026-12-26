@@ -42,7 +42,7 @@ export function takeField(G, view, getSim, opts = {}) {
   const foe = foes0.slice().sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
   let sx = home.x * W - (ours ? -1 : 1) * back, sz = home.y * W;
   if (foe) { const fx = foe.x * W, fz = foe.y * W, d = Math.hypot(fx - sx, fz - sz), want = 90; if (d > want) { const k = (d - want) / d; sx += (fx - sx) * k; sz += (fz - sz) * k; } }
-  const P = { x: sx, z: sz, yaw: ours ? -Math.PI / 2 : Math.PI / 2, pitch: 0.06, hp: 100, crouch: false, role, title, rallyT: 0, zoom: false, mag: GUN.mag, reloadT: 0, coolT: 0,
+  const P = { x: sx, z: sz, yaw: ours ? -Math.PI / 2 : Math.PI / 2, pitch: 0.06, hp: 100, crouch: false, fp: true, ads: false, sprint: false, role, title, rallyT: 0, zoom: false, mag: GUN.mag, reloadT: 0, coolT: 0,
     shots: 0, hits: 0, kills: [], unit: home, t0: sim0.t, wounded: false, done: false };
   // coming back to the same battle puts you where you left it, with what you had left
   { const R = sim0._fieldAt; if (R && R.side === ours && mine.some((u) => Math.hypot(u.x * W - R.x, u.y * W - R.z) < 80)) { P.x = R.x; P.z = R.z; P.yaw = R.yaw; P.hp = R.hp; P.mag = R.mag; P.shots = R.shots; P.hits = R.hits; P.kills = R.kills || P.kills; } }
@@ -121,7 +121,12 @@ export function takeField(G, view, getSim, opts = {}) {
   const cross = document.createElement('div'); cross.style.cssText = 'position:absolute;left:50%;top:46%;width:18px;height:18px;margin:-9px;border:2px solid rgba(255,255,255,.75);border-radius:50%;z-index:30;pointer-events:none';
   const leave = document.createElement('button'); leave.className = 'btn small'; leave.textContent = 'Leave the field (Esc / B)'; leave.style.cssText = 'position:absolute;right:12px;top:12px;z-index:31';
   const tag = document.createElement('div'); tag.style.cssText = 'position:absolute;left:50%;top:calc(46% + 16px);transform:translateX(-50%);font:700 12px system-ui;text-shadow:0 1px 3px #000;z-index:30;pointer-events:none;white-space:nowrap';
-  const host = view.canvas.parentElement || document.body; host.append(hud, cross, leave, tag);
+  // the hit marker: a white cross that flashes where the round struck, red when the man goes down
+  const hitm = document.createElement('div'); hitm.style.cssText = 'position:absolute;left:50%;top:46%;width:26px;height:26px;margin:-13px;z-index:31;pointer-events:none;opacity:0;transition:opacity .18s';
+  hitm.innerHTML = '<svg viewBox="0 0 26 26" width="26" height="26"><path d="M3 3l6 6M23 3l-6 6M3 23l6-6M23 23l-6-6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
+  let hitT = 0; const hitMark = (kill) => { hitm.style.color = kill ? '#ff4a3a' : '#fff'; hitm.style.transition = 'none'; hitm.style.opacity = '1'; hitT = kill ? 0.45 : 0.25; tick(kill); };
+  let actx = null; function tick(kill) { try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); const o = actx.createOscillator(), g = actx.createGain(); o.type = 'square'; o.frequency.value = kill ? 1450 : 1900; g.gain.setValueAtTime(0.06, actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + (kill ? 0.12 : 0.05)); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.13); } catch (e) { /* */ } }
+  const host = view.canvas.parentElement || document.body; host.append(hud, cross, leave, tag, hitm);
   // immersion: the battle fills the screen; the war room's panels are hidden while you are in the field
   const immers = { el: host, css: host.style.cssText, hidden: [] };
   host.style.cssText += ';position:fixed;inset:0;z-index:95;width:100vw;height:100vh';
@@ -142,12 +147,12 @@ export function takeField(G, view, getSim, opts = {}) {
   const cv = view.canvas;
   // mouse aim: the first click captures the mouse (Esc releases it); then moving the mouse aims and a click fires
   const locked = () => document.pointerLockElement === cv;
-  const lm = (e) => { if (!locked()) return; P.yaw -= (e.movementX || 0) * 0.0022; P.pitch = clamp(P.pitch - (e.movementY || 0) * 0.0022, -1.0, 1.2); };
+  const lm = (e) => { if (!locked()) return; const k = P.ads ? 0.0011 : 0.0022; P.yaw -= (e.movementX || 0) * k; P.pitch = clamp(P.pitch - (e.movementY || 0) * k, -1.0, 1.2); };
   document.addEventListener('mousemove', lm, true);
-  const pd = (e) => { if (e.pointerType === 'mouse') { e.stopImmediatePropagation(); if (!locked()) { try { cv.requestPointerLock?.(); } catch (x) { /* */ } } else fire(); return; } e.stopImmediatePropagation(); drag = { x: e.clientX, y: e.clientY, moved: 0 }; cv.setPointerCapture?.(e.pointerId); };
+  const pd = (e) => { if (e.pointerType === 'mouse' && e.button === 2) { e.stopImmediatePropagation(); e.preventDefault(); P.adsM = true; return; } if (e.pointerType === 'mouse') { e.stopImmediatePropagation(); if (!locked()) { try { cv.requestPointerLock?.(); } catch (x) { /* */ } } else fire(); return; } e.stopImmediatePropagation(); drag = { x: e.clientX, y: e.clientY, moved: 0 }; cv.setPointerCapture?.(e.pointerId); };
   const pm = (e) => { if (!drag) return; e.stopImmediatePropagation(); const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; P.yaw -= dx * 0.005; P.pitch = clamp(P.pitch - dy * 0.004, -1.0, 1.2); };
-  const pu = (e) => { if (!drag) return; e.stopImmediatePropagation(); if (drag.moved < 6) fire(); drag = null; };
-  cv.addEventListener('pointerdown', pd, true); cv.addEventListener('pointermove', pm, true); cv.addEventListener('pointerup', pu, true);
+  const pu = (e) => { if (e.pointerType === 'mouse' && e.button === 2) { P.adsM = false; return; } if (!drag) return; e.stopImmediatePropagation(); if (drag.moved < 6) fire(); drag = null; };
+  const cm = (e) => e.preventDefault(); cv.addEventListener('contextmenu', cm, true); cv.addEventListener('pointerdown', pd, true); cv.addEventListener('pointermove', pm, true); cv.addEventListener('pointerup', pu, true);
   const wh = (e) => { e.stopImmediatePropagation(); e.preventDefault(); }; cv.addEventListener('wheel', wh, { capture: true, passive: false });
   leave.onclick = () => askLeave();
   // leaving asks first: a second press within four seconds confirms (your place is kept if you come back)
@@ -185,7 +190,7 @@ export function takeField(G, view, getSim, opts = {}) {
       const tof = t / GUN.v, drop = 0.5 * 9.81 * tof * tof * 0.6;   // the sights are zeroed at 300 m: under that the round flies a little high
       const q = _o.clone().addScaledVector(_d, t); q.y -= drop - (t < 300 ? 0.5 * 9.81 * (300 / GUN.v) ** 2 * 0.6 * (t / 300) : 0.5 * 9.81 * (300 / GUN.v) ** 2 * 0.6);
       const miss = Math.hypot(q.x - _p.x, (q.y - _p.y) * 0.55, q.z - _p.z);
-      if (miss < 0.42 + t * 0.0006 && t < bt) { bt = t; best = { e, m, t, foe: e.side !== ours }; }
+      if (miss < 0.55 + t * 0.0008 && t < bt) { bt = t; best = { e, m, t, foe: e.side !== ours }; }
     }
     return best;
   }
@@ -199,6 +204,7 @@ export function takeField(G, view, getSim, opts = {}) {
     P.recoil = Math.min(0.03, (P.recoil || 0) + (pistol ? 0.012 : 0.004) * (P.prone ? 0.4 : P.crouch ? 0.7 : 1));
     if (!h) return;
     try { view.world.killMan?.(h.e, h.m); } catch (e) { /* */ }
+    hitMark(h.foe);
     soldierHit(sim, h.e.u, name);
     if (h.foe) { P.hits++; P.kills.push(h.e.u.label); say(name + ' drops a man of the ' + h.e.u.label + ' of ' + sim.names[h.e.u.side] + ' at ' + Math.round(h.t) + ' m.'); }
     else { P.ff = (P.ff || 0) + 1; say(name + ' has shot one of our own, a man of the ' + h.e.u.label + '.'); G.ui?.toast?.('Friendly fire: that was one of ours.', 2500); }
@@ -217,32 +223,41 @@ export function takeField(G, view, getSim, opts = {}) {
     if (gp) {
       const dz = (v) => (Math.abs(v) < 0.15 ? 0 : v);
       mx += dz(gp.axes[0] || 0); mz -= dz(gp.axes[1] || 0);
-      P.yaw -= dz(gp.axes[2] || 0) * dt * 2.4; P.pitch = clamp(P.pitch - dz(gp.axes[3] || 0) * dt * 1.6, -1.0, 1.2);
+      // look: a response curve (fine near the centre, fast at the edge), slower down the sights, and a touch of drag
+      // while the crosshair is on an enemy, so a thumb can hold a man in the sights
+      const cv2 = (v) => { v = dz(v); return Math.sign(v) * Math.pow(Math.abs(v), 1.7); };
+      const lk = (P.ads ? 0.42 : 1) * (P.aimAt?.foe ? 0.62 : 1);
+      P.yaw -= cv2(gp.axes[2] || 0) * dt * 3.6 * lk; P.pitch = clamp(P.pitch - cv2(gp.axes[3] || 0) * dt * 2.5 * lk, -1.0, 1.2);
+      P.adsP = (gp.buttons[6]?.value || 0) > 0.35;
       const b = (i) => !!gp.buttons[i]?.pressed;
       if (b(7) || (gp.buttons[7]?.value || 0) > 0.5) fire();
       if (b(4) && !padPrev[4]) P.crouch = !P.crouch;
       if (b(2) && !padPrev[2]) reload();
       if (b(1) && !padPrev[1]) { if (askLeave()) return; }
-      if (b(10)) run = true;
+      if (b(10) && !padPrev[10]) P.sprint = !P.sprint;
       if (b(3) && !padPrev[3]) doRally();
       if (b(11) && !padPrev[11]) P.zoom = !P.zoom;
       if (b(8) && !padPrev[8]) P.fp = !P.fp;
       if (b(5) && !padPrev[5]) { P.prone = !P.prone; if (P.prone) P.crouch = false; }
       if (b(9) && !padPrev[9]) bandage();
-      padBreath = b(6) || (gp.buttons[6]?.value || 0) > 0.5;
+      padBreath = false;
       if (commands) for (const [bi, oi] of [[12, 0], [13, 1], [14, 2], [15, 3]]) if (b(bi) && !padPrev[bi]) order(oi);
-      padPrev = { 5: b(5), 9: b(9), 8: b(8), 4: b(4), 2: b(2), 1: b(1), 3: b(3), 11: b(11), 12: b(12), 13: b(13), 14: b(14), 15: b(15) };
+      padPrev = { 10: b(10), 5: b(5), 9: b(9), 8: b(8), 4: b(4), 2: b(2), 1: b(1), 3: b(3), 11: b(11), 12: b(12), 13: b(13), 14: b(14), 15: b(15) };
     }
+    P.ads = !!(P.adsP || P.adsM) && P.reloadT <= 0;
+    if (Math.hypot(mx, mz) < 0.2 || P.ads || P.prone) P.sprint = false;
+    if (P.sprint) run = true;
+    if (P.ads) run = false;
     if (fireHeld && (GUN.auto || P.coolT <= 0)) fire();
     // the body: stamina spent running, regained at rest; breath held steadies the aim for a few seconds; incoming fire
     // shakes it; a wound bleeds until dressed
     P.stam ??= 100; P.breath ??= 5; P.swayT = (P.swayT || 0) + dt; P.recoil = (P.recoil || 0) * Math.exp(-dt * 7);
     const runningNow = run && Math.hypot(mx, mz) > 0.2 && !P.prone;
     P.stam = clamp(P.stam + (runningNow ? -11 : P.prone ? 9 : 5.5) * dt, 0, 100);
-    const holding = (keys.has('KeyQ') || padBreath) && P.breath > 0;
+    const holding = (keys.has('KeyQ') || padBreath || (P.ads && Math.hypot(mx, mz) < 0.2)) && P.breath > 0;
     P.breath = clamp(P.breath + (holding ? -dt : dt * 0.6), 0, 5);
     const sup = clamp(P.supp || 0, 0, 1);
-    const amp = (0.004 + (1 - P.stam / 100) * 0.02 + sup * 0.012 + (P.bleed ? 0.006 : 0)) * (P.prone ? 0.3 : P.crouch ? 0.6 : 1) * (holding ? 0.15 : 1) * (Math.hypot(mx, mz) > 0.2 ? 2.2 : 1);
+    const amp = (0.004 + (1 - P.stam / 100) * 0.02 + sup * 0.012 + (P.bleed ? 0.006 : 0)) * (P.prone ? 0.3 : P.crouch ? 0.6 : 1) * (holding ? 0.15 : 1) * (P.ads ? 0.45 : 1) * (Math.hypot(mx, mz) > 0.2 ? 2.2 : 1);
     P.swayX = Math.sin(P.swayT * 1.3) * amp + Math.sin(P.swayT * 3.1) * amp * 0.3;
     P.swayY = Math.cos(P.swayT * 0.9) * amp * 0.8 + P.recoil;
     if (P.bleed) { if (P.bandT > 0) { P.bandT -= dt; if (P.bandT <= 0) { P.bleed = 0; say(name + ' has dressed the wound.'); } } else P.hp -= P.bleed * dt; }
@@ -251,10 +266,12 @@ export function takeField(G, view, getSim, opts = {}) {
       tag.textContent = t ? (t.foe ? 'ENEMY · ' : 'FRIENDLY · ') + t.e.u.label + ' of ' + sim.names[t.e.side] + ' · ' + Math.round(t.t) + ' m' : ''; tag.style.color = t?.foe ? '#ff8a7a' : '#9ccaff'; }
     padMove = Math.min(1, Math.hypot(mx, mz));
     // movement over the ground
-    const sp = (P.prone ? 0.6 : P.crouch ? 1.4 : run && P.stam > 3 ? 6.2 : 3.4) * Math.min(1, Math.hypot(mx, mz));
+    const sp = (P.prone ? 0.6 : P.crouch ? 1.4 : run && P.stam > 3 ? 6.2 : 3.4) * (P.ads ? 0.55 : 1) * Math.min(1, Math.hypot(mx, mz));
     if (sp > 0) { const a = Math.atan2(-mx, mz) + P.yaw; P.x = clamp(P.x + Math.sin(a) * sp * dt, 40, 1000 * W - 40); P.z = clamp(P.z + Math.cos(a) * sp * dt, 40, 640 * W - 40); }
     if (P.rallyT > 0) P.rallyT -= dt; if (P.coolT > 0) P.coolT -= dt; if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) { P.reloadT = 0; P.mag = GUN.mag; } }
     flash.intensity *= 0.6;
+    if (hitT > 0) { hitT -= dt; if (hitT <= 0) { hitm.style.transition = 'opacity .18s'; hitm.style.opacity = '0'; } }
+    cross.style.width = cross.style.height = P.ads ? '6px' : '18px'; cross.style.margin = P.ads ? '-3px' : '-9px'; cross.style.background = P.ads ? 'currentColor' : 'transparent';
     // incoming fire: every enemy formation fighting within its own weapons' reach of where you stand fires on the ground
     // you are on; how much of it finds you depends on its strength, its distance and whether you are down in cover
     let danger = 0;
@@ -313,14 +330,14 @@ export function takeField(G, view, getSim, opts = {}) {
     }
     rifle.rotation.x = -P.pitch;
     cam.tx = P.x + Math.cos(P.yaw) * -0.55; cam.tz = P.z - Math.sin(P.yaw) * -0.55; cam.ty = gy + (P.crouch ? 1.15 : 1.6);
-    cam.yaw = wrap(P.yaw + Math.PI); cam.pitch = 0.12; cam.aimPitch = P.pitch; cam.dist = 3.2; cam.fov = P.zoom ? 12 : P.fp ? 70 : 50; cam.fp = !!P.fp; if (P.fp) { cam.tx = P.x; cam.tz = P.z; cam.ty = gy + (P.crouch ? 1.05 : 1.62); cam.pitch = 0.02; }
+    cam.yaw = wrap(P.yaw + Math.PI); cam.pitch = 0.12; cam.aimPitch = P.pitch; cam.dist = 3.2; cam.fov = P.zoom ? 12 : P.ads ? (P.fp ? 34 : 30) : P.fp ? 72 : 50; cam.fp = !!P.fp; if (P.fp) { cam.tx = P.x; cam.tz = P.z; cam.ty = gy + (P.crouch ? 1.05 : 1.62); cam.pitch = 0.02; }
     const near = sim.units.filter((u) => u.side !== ours && u.state !== 'destroyed' && u.t !== 'air').map((u) => Math.hypot(u.x * W - P.x, u.y * W - P.z)).sort((a, b) => a - b)[0];
     hud.style.display = P.showHud ? '' : 'none';
     mini.innerHTML = (P.bleed ? '<span style="color:#f07060">BLEEDING \u00b7 H</span><br>' : '') + GUN.name + ' ' + (P.reloadT > 0 ? 'reloading' : P.mag + '/' + GUN.mag) + '<br>' + '<span style="opacity:.8">' + Math.round(P.hp) + ' \u2665 \u00b7 ' + (P.prone ? 'prone' : P.crouch ? 'crouched' : 'standing') + ' \u00b7 Tab: info</span>';
     hud.innerHTML = '<div style="font:700 13px system-ui;color:#fff">' + esc(name) + ' \u00b7 with the ' + esc(P.unit.label) + ', ' + esc(sim.names[ours]) + '</div>'
       + '<div style="opacity:.75">V / View button: ' + (P.fp ? 'third' : 'first') + ' person</div>'
       + '<div>Wounds: ' + bar(P.hp) + (P.bleed ? ' <span style="color:#f07060">bleeding (H / Start to dress)</span>' : '') + ' \u00b7 ' + (P.prone ? 'prone' : P.crouch ? 'crouched' : 'standing') + ' (C crouch, X / RB prone)</div>'
-      + '<div>Stamina ' + Math.round(P.stam || 0) + ' \u00b7 breath ' + (P.breath ?? 5).toFixed(1) + ' s (hold Q / LT)' + ((P.supp || 0) > 0.3 ? ' \u00b7 <span style="color:#f0c070">suppressed</span>' : '') + '</div>'
+      + '<div>Stamina ' + Math.round(P.stam || 0) + ' \u00b7 breath ' + (P.breath ?? 5).toFixed(1) + ' s (steadies down the sights: right mouse / LT)' + ((P.supp || 0) > 0.3 ? ' \u00b7 <span style="color:#f0c070">suppressed</span>' : '') + '</div>'
       + (commands ? '<div style="color:#e8d290">You command the army: 1 ' + ARMY_ORDERS.slice(0, 6).map((o, i) => (i ? (i + 1) + ' ' : '') + o[1]).join(' \u00b7 ') + (P.lastOrder ? ' \u00b7 last: ' + P.lastOrder : '') + ' (pad: D-pad)</div>' : '')
       + (rally ? '<div>Rally (F / Y): ' + (P.rallyT > 0 ? 'in ' + Math.ceil(P.rallyT) + ' s' : 'ready') + ' \u00b7 binoculars (Z / R3)' + (P.zoom ? ' up' : '') + '</div>' : '')
       + '<div>' + GUN.name + ': ' + (P.reloadT > 0 ? 'reloading\u2026' : P.mag + ' / ' + GUN.mag) + ' \u00b7 shots ' + P.shots + ' \u00b7 hits ' + P.hits + '</div>'
@@ -336,8 +353,8 @@ export function takeField(G, view, getSim, opts = {}) {
     if (P.done) return; P.done = true; cancelAnimationFrame(raf);
     window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true);
     document.removeEventListener('mousemove', lm, true); if (document.pointerLockElement === cv) document.exitPointerLock?.();
-    cv.removeEventListener('pointerdown', pd, true); cv.removeEventListener('pointermove', pm, true); cv.removeEventListener('pointerup', pu, true); cv.removeEventListener('wheel', wh, true);
-    hud.remove(); cross.remove(); tag.remove(); mini.remove(); immers.el.style.cssText = immers.css; for (const [el, v] of immers.hidden) el.style.visibility = v; try { window.dispatchEvent(new Event('resize')); } catch (e) { /* */ } view.scene.remove(rankTab); leave.remove(); view.scene.remove(body); if (myFig) { view.scene.remove(myFig.rig.mesh); try { myFig.rig.mesh.geometry?.dispose?.(); } catch (e) { /* */ } } if (me) me.on = false; cam.fp = false;
+    cv.removeEventListener('contextmenu', cm, true); cv.removeEventListener('pointerdown', pd, true); cv.removeEventListener('pointermove', pm, true); cv.removeEventListener('pointerup', pu, true); cv.removeEventListener('wheel', wh, true);
+    hud.remove(); hitm.remove(); cross.remove(); tag.remove(); mini.remove(); immers.el.style.cssText = immers.css; for (const [el, v] of immers.hidden) el.style.visibility = v; try { window.dispatchEvent(new Event('resize')); } catch (e) { /* */ } view.scene.remove(rankTab); leave.remove(); view.scene.remove(body); if (myFig) { view.scene.remove(myFig.rig.mesh); try { myFig.rig.mesh.geometry?.dispose?.(); } catch (e) { /* */ } } if (me) me.on = false; cam.fp = false;
     Object.assign(cam, prevCam);
     if (why === 'leave' && !P.wounded) { const S0 = getSim(); if (S0) S0._fieldAt = { side: ours, x: P.x, z: P.z, yaw: P.yaw, hp: P.hp, mag: P.mag, shots: P.shots, hits: P.hits, kills: P.kills }; }
     const sim = getSim();

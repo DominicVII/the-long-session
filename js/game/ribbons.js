@@ -117,13 +117,11 @@ export function serviceRack(svc, seed, o = {}) {
     if (svc === 'navy') { out.push('nav_entry', 'nav_grad', 'nav_cruise'); for (const k of ['nav_seaman', 'nav_gunnery', 'nav_swim']) if (r() < 0.55) out.push(k); }
     if (svc === 'air') { out.push('air_entry', 'air_solo', 'air_nav'); if (r() < 0.55) out.push('air_survey'); }
   } else if (kind === 'nco' && svc === 'army') { out.push('col_conduct'); if (r() < 0.5) out.push('col_drill'); }
+  // only what this person's own years and post show: long service, and the instructor's ribbon for those who teach.
+  // Campaign, wound and merit ribbons come from deeds on the record (o.earned), never from a roll of the dice.
   if (years >= 10) out.push('svc_long');
-  if (kind !== 'private' || r() < 0.4) { if (r() < (kind === 'private' ? 0.5 : rank >= 3 ? 0.85 : 0.6)) out.push('svc_frontier'); if (r() < 0.45) out.push('svc_flood'); }
-  if (years >= 12 && r() < (rank >= 3 ? 0.9 : 0.65)) out.push('svc_jubilee');
-  if (svc === 'navy') { if (r() < 0.5) out.push('svc_isles'); if (r() < 0.4) out.push('svc_harbor'); }
   if (o.instructor) out.push('svc_instr');
-  if (kind === 'officer' && rank >= 2 && (r() < 0.7 || rank >= 3)) out.push('svc_merit');
-  if (kind !== 'private' && r() < 0.12) out.push('svc_wound');
+  for (const k of o.earned || []) if (RIBBONS[k] && !out.includes(k)) out.push(k);
   return sortRack(out);
 }
 
