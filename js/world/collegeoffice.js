@@ -947,7 +947,7 @@ export function buildCommandBuilding(B, out, K) {
   const J = CMD.adj;
   B.instance('cmdDesk', FURN.desk, 'walnut', 658.6, FY, NZ, Math.PI / 2);
   B.phys.addBox(658.28, FY, NZ - 0.57, 658.92, FY + 0.79, NZ + 0.57, 'desk');
-  chairAt(B, 657.95, NZ, Math.PI / 2, 'co:adjutant', 'leather');
+  const adjSeat = chairAt(B, 657.95, NZ, Math.PI / 2, 'co:adjutant', 'leather');
   chairAt(B, 659.75, NZ, -Math.PI / 2, 'co:adjutant', 'leather');
   for (const x of [656.6, 661.2, 665.4, 667.4]) { B.instance('shelf', FURN.shelf, 'woodDark', x, FY, J.z0 + 0.23, 0); B.instance('books', FURN.books, 'fabricRed', x, FY, J.z0 + 0.23, 0); B.phys.addBox(x - 0.9, FY, J.z0, x + 0.9, FY + 2.4, J.z0 + 0.45, 'prop'); }
   { const WM = canvasTex(1024, 640); paintWarMap(WM.cx, WM.w, WM.h, true); framed(B, WM.tex, 3.0, 1.88, 662.6, FY + 2.6, J.z1, 's', 'walnut'); }
@@ -1052,7 +1052,7 @@ export function buildCommandBuilding(B, out, K) {
   B.spot({ kind: 'bed', x: cx, y: FY + 1.1, z: S.z1 - 2.6, r: 1.8, room: 'college', label: 'Turn in for the night at the College' });
   B.spot({ kind: 'co:officeDoor', x: cx, y: FY + 1.1, z: S.z1 + 1.8, r: 2.4, room: 'college', label: "The Command Building: the Commander-in-Chief's Office and the School Halls" });
   out.collegeOfficeEntry = { ...CMD.entry };
-  out.collegeCommandBuilding = { office: { x: ox, z: -186 }, front: { ...CMD.front }, halls: CMD_HALLS.map((h) => h.key), dutySeat, fy: FY, cab: { head: cabHead, chairs: cabChairs, wx: WX, wz: WZ }, press: { x: ox, z: -191.2 } };
+  out.collegeCommandBuilding = { office: { x: ox, z: -186 }, front: { ...CMD.front }, halls: CMD_HALLS.map((h) => h.key), dutySeat, adjSeat, fy: FY, cab: { head: cabHead, chairs: cabChairs, wx: WX, wz: WZ }, press: { x: ox, z: -191.2 } };
   out.collegeHallBoards = boards;
   return { boards };
 }

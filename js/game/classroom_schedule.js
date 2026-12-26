@@ -263,6 +263,8 @@ async function spawnLecturePeople(G, id, h) {
   const L = LIVE.get(id) || {}; LIVE.set(id, L);
   if (L.spawned || !G.cast) return;
   L.spawned = [];
+  // the room already has its own people for the hour (the Naval Academy's instructor and midshipmen, game/academyservice.js)
+  if ((G.cast.list || []).some((n) => n && n._classRoom === id && n._classRole === 'instr' && n.state !== 'gone')) return;
   const room = roomById(id); if (!room) return;
   let uniformLook = null; try { uniformLook = (await import('./academies.js')).uniformLook; } catch (e) { /* */ }
   const lec = h.lectern || {}, front = h.front || 'w';

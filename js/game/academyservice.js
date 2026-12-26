@@ -466,17 +466,20 @@ function spawnLive(G, acad, phase) {
     let n;
     try { n = G.cast.spawn({ id: 'acadsvc:' + st.id, name: st.name, title: (acad === 'naval' ? 'Midshipman, Naval Academy' : 'Cadet, Military College') + ', year ' + st.year + (acad === 'college' ? ', ' + houseOf(st) + ' House' : ''), role: 'public', seed: st.seed, look, party: 'IND', x: p.x, y: phase === 'liberty' ? 0.15 : 0.05, z: p.z, tie: 0x1a1a1a }); } catch (e) { console.warn('acad spawn', e); return; }
     n.acadService = st.id; n.keepDoing = true; n.call = (acad === 'naval' ? 'Midshipman ' : 'Cadet ') + st.name.split(' ').slice(-1)[0];
-    n.doing = sch.label + (seat && phase === 'mess' ? ', at the ' + houseOf(st) + ' House table' : '') + (seat?.hall && phase === 'lecture' ? ', in ' + seat.hall + ' of the Command Building' : ''); n.script = seat ? { type: 'seat', key: 'acadsvc:' + st.id + ':' + phase, seat } : { type: 'spot', key: 'acadsvc:' + st.id + ':' + phase, x: p.x, y: n.pos.y, z: p.z, yaw: p.yaw }; n.placeAt(n.script);
+    n.doing = sch.label + (seat && phase === 'mess' ? ', at the ' + houseOf(st) + ' House table' : '') + (seat?.hall && phase === 'lecture' ? ', in ' + seat.hall + ' of ' + (seat.hallWhere || 'the Command Building') : ''); n.script = seat ? { type: 'seat', key: 'acadsvc:' + st.id + ':' + phase, seat } : { type: 'spot', key: 'acadsvc:' + st.id + ':' + phase, x: p.x, y: n.pos.y, z: p.z, yaw: p.yaw }; n.placeAt(n.script);
     n.dressOrder = order;
     if (phase === 'pt') { n.state = 'drill'; n.drill = ptRun(acad === 'college' ? COLLEGE.sq : NAVAL.sq, i); n.noTalk = true; }
+    if (acad === 'naval' && phase === 'lecture' && seat?.classRoom) { n._classRoom = seat.classRoom; n._classRole = 'pupil'; }
     LIVE[acad].push(n);
   });
+  if (acad === 'naval' && phase === 'lecture') { try { spawnNavalInstructors(G); } catch (e) { console.warn('naval instructors', e); } }
   if (acad === 'college' && phase === 'chapel') spawnChaplain(G);
   if (acad === 'college') { try { spawnHallStaff(G, phase); } catch (e) { console.warn('college staff', e); } }
 }
 // at meals in the mess hall (world/collegehalls.js) each cadet takes the next free place at their own house's table,
 // the tables filled from the high table's end; at evening prep the Library's long tables fill first, then the desks
 function hallSeats(G, acad, phase, roll) {
+  if (acad === 'naval') return phase === 'lecture' ? navalLectureSeats(G, roll) : null;
   if (acad !== 'college') return null;
   if (phase === 'mess') {
     const T = G.city?.collegeMess?.tables; if (!T?.length) return null;
@@ -504,6 +507,17 @@ export function hallClassYear(G, key) {
   const n = {}; for (const y of mine) n[y] = (n[y] || 0) + 1;
   return +Object.keys(n).sort((a, b) => n[b] - n[a] || a - b)[0];
 }
+// at the Naval Academy the midshipmen go into the two lecture halls of the Academic Hall (world/navalcampus.js): the
+// junior classes to Seamanship, west, and the senior to Engineering, east, an even share in each
+function navalLectureSeats(G, roll) {
+  const NH = G.city?.navalCampusHalls || {}, halls = [['ahw', 'the Seamanship Lecture Hall'], ['ahe', 'the Engineering Lecture Hall']].filter(([k]) => NH[k]?.seats?.length);
+  if (!halls.length) return null;
+  const free = halls.map(([k, nm]) => NH[k].seats.filter((q) => !q.taken).map((q) => { q.hall = nm; q.hallWhere = 'the Academic Hall'; q.classRoom ||= 'na:' + k; return q; }));
+  const ranked = roll.map((st, i) => ({ i, y: classYearOf(st), k: st?.k | 0 })).sort((a, b) => a.y - b.y || a.k - b.k);
+  const per = Math.max(1, Math.ceil(roll.length / halls.length)), out = roll.map(() => null);
+  ranked.forEach((r, j) => { const h0 = Math.min(halls.length - 1, Math.floor(j / per)); for (let t = 0; t < halls.length; t++) { const f = free[(h0 + t) % halls.length]; if (f.length) { out[r.i] = f.shift(); break; } } });
+  return out;
+}
 function lectureSeats(roll) {
   const free = {};
   for (const H of CMD_HALLS) { free[H.key] = (H.seats || []).filter((q) => !q.taken); for (const q of free[H.key]) q.hall = H.key === 'strategy2' ? 'the senior Strategy Hall' : 'the ' + H.name; }
@@ -527,6 +541,28 @@ function chapelSeats(G, acad, phase) {
 // the chaplain takes the service at the lectern: a named citizen of the world roster, chosen the first Sunday and the
 // College's chaplain from then on, in an officer's full dress with no sword. If the chaplain is about elsewhere in the
 // world that morning, another citizen reads the service in their place.
+// an instructor at the lectern of each lecture hall of the Naval Academy's Academic Hall: named citizens on the staff
+// roll (NAVAL_HALL_POSTS), in the Navy's service dress, and the man or woman any visitor who sits in is taught by
+function spawnNavalInstructors(G) {
+  const S = staffRoll(G), NH = G.city?.navalCampusHalls || {};
+  const busy = new Set([G.seed?.you?.name, ...(G.cast.list || []).map((q) => q.name)].filter(Boolean));
+  for (const [k, P] of Object.entries(NAVAL_HALL_POSTS)) {
+    const h = NH[k], lec = h?.lectern; if (!lec) continue;
+    const who = onDuty(G, 'na:' + k, S.navalHalls?.[k], busy, P); if (!who) continue;
+    const c = who.c, seed = hashStr('cit:' + c.name) % 100000, fem = Array.isArray(c.look) ? !!c.look[6] : false;
+    const front = h.front || 'w', off = { w: [0.75, 0], e: [-0.75, 0], n: [0, 0.75], s: [0, -0.75] }[front] || [0, 0], yaw = { w: Math.PI / 2, e: -Math.PI / 2, n: 0, s: Math.PI }[front] || 0;
+    const x = lec.x + off[0], z = lec.z + off[1];
+    const look = DO.staffLook('naval', seed, fem, 'service', { base: Array.isArray(c.look) ? cadetFields(c.look, UNIFORMS.naval) : null, years: c.age, rank: P.grade, cap: false });
+    let n; try { n = G.cast.spawn({ id: 'acadsvc:na:' + k, name: c.name, title: who.standIn ? P.title.replace(/^Instructor/, 'Instructor (standing in)') : P.title, role: 'public', seed, look, party: c.party || 'IND', x, y: 0.42, z }); } catch (e) { continue; }
+    if (!n) continue;
+    busy.add(c.name); n.keepDoing = true;
+    n.call = P.rank + ' ' + surnameOf(c.name); n.doing = 'teaching midshipmen in the ' + (k === 'ahw' ? 'Seamanship' : 'Engineering') + ' Lecture Hall' + (who.standIn && who.for ? ', standing in for ' + who.for : '');
+    n._classRoom = 'na:' + k; n._classRole = 'instr';
+    n.script = { type: 'spot', key: 'acadsvc:na:' + k, x, y: 0.42, z, yaw }; n.placeAt(n.script);
+    n.dressOrder = 'service';
+    LIVE.naval.push(n);
+  }
+}
 function spawnChaplain(G) {
   const L = G.city?.collegeChapel?.lectern; if (!L || !G.cast) return;
   const A = serviceOf(G);
@@ -563,9 +599,10 @@ const adultsOf = (G, lo, hi) => (G.seed?.npcs || []).filter((x) => x?.citizen &&
 function staffRoll(G) {
   const A = serviceOf(G), S = (A.staff ||= {});
   if (!S.halls || typeof S.halls !== 'object') S.halls = {};
-  if (S.steward && S.librarian && S.officers?.length && HALL_KEYS.every((k) => S.halls[k]) && S.flagLt) return S;
+  if (!S.navalHalls || typeof S.navalHalls !== 'object') S.navalHalls = {};
+  if (S.steward && S.librarian && S.officers?.length && HALL_KEYS.every((k) => S.halls[k]) && S.flagLt && S.adjutant && S.navalHalls.ahw && S.navalHalls.ahe) return S;
   try { ensureWorldCitizens(G); } catch (e) { /* the roster as it stands */ }
-  const taken = new Set([G.seed?.you?.name, A.chaplain, S.steward, S.librarian, ...(S.officers || []), ...Object.values(S.halls), S.flagLt].filter(Boolean));
+  const taken = new Set([G.seed?.you?.name, A.chaplain, S.steward, S.librarian, ...(S.officers || []), ...Object.values(S.halls), S.flagLt, S.adjutant, ...Object.values(S.navalHalls)].filter(Boolean));
   const one = (key, P) => { const c = pickFit(G, P, key, taken); if (c) taken.add(c.name); return c?.name || null; };
   if (!S.steward) S.steward = one('college:steward', POSTS.steward);
   if (!S.librarian) S.librarian = one('college:librarian', POSTS.librarian);
@@ -573,6 +610,8 @@ function staffRoll(G) {
   // later posts are filled after the first ones, so a roll already made keeps everyone on it
   for (const k of HALL_KEYS) if (!S.halls[k]) S.halls[k] = one('college:hall:' + k, HALL_POSTS[k]);
   if (!S.flagLt) S.flagLt = one('naval:flaglt', POSTS.flag);
+  if (!S.adjutant) S.adjutant = one('college:adjutant', POSTS.adjutant);
+  for (const k of Object.keys(NAVAL_HALL_POSTS)) if (!S.navalHalls[k]) S.navalHalls[k] = one('naval:hall:' + k, NAVAL_HALL_POSTS[k]);
   return S;
 }
 // a citizen for a civilian post, from those whose own trade fits it when there are any (a baker or a shopkeeper for the
@@ -590,7 +629,7 @@ function onDuty(G, post, name, busy, P = POSTS[post]) {
   const sub = pickFit(G, P, 'college:' + post + ':' + G.career.s.day, new Set([...busy, ...staffNames(G)]));
   return sub ? { c: sub, standIn: true, for: name } : null;
 }
-const staffNames = (G) => { const A = serviceOf(G), S = A.staff || {}; return [A.chaplain, S.steward, S.librarian, ...(S.officers || []), ...Object.values(S.halls || {}), S.flagLt].filter(Boolean); };
+const staffNames = (G) => { const A = serviceOf(G), S = A.staff || {}; return [A.chaplain, S.steward, S.librarian, ...(S.officers || []), ...Object.values(S.halls || {}), S.flagLt, S.adjutant, ...Object.values(S.navalHalls || {})].filter(Boolean); };
 // The Command Building's School Halls each have an instructor of their own, an officer of the College; the duty desk in
 // the Commander-in-Chief's anteroom is kept by the orderly officer of the day; and the Supreme Admiral's office at the
 // Naval Academy's Admiralty has its flag lieutenant. All of them are named citizens of the world roster, chosen once and
@@ -635,6 +674,7 @@ function staffLookOf(post, c, seed) {
   const fem = Array.isArray(c.look) ? !!c.look[6] : false;
   if (post === 'orderly') return DO.staffLook('college', seed, fem, 'service', { base: Array.isArray(c.look) ? cadetFields(c.look, UNIFORMS.college) : null, years: c.age, rank: 1, cap: false });
   if (post === 'steward') return messJacket(c, seed);
+  if (post === 'adjutant') return DO.staffLook('college', seed, fem, 'service', { base: Array.isArray(c.look) ? cadetFields(c.look, UNIFORMS.college) : null, years: c.age, rank: 2, cap: false });
   return Array.isArray(c.look) ? c.look.slice() : randomLook(seed);   // the librarian, in their own clothes
 }
 const POSTS = {
@@ -642,6 +682,12 @@ const POSTS = {
   orderly: { title: 'Orderly Officer of the Military College', lo: 27, hi: 55 },
   librarian: { title: 'Librarian of the Military College', doing: 'at the issue desk in the College Library', lo: 30, hi: 65, trades: ['Teacher', 'Bookkeeper', 'Clerk', 'Printer'] },
   flag: { title: 'Flag Lieutenant to the Supreme Admiral, the Naval Academy', rank: 'Lieutenant', grade: 1, lo: 24, hi: 38 },
+  adjutant: { title: 'Adjutant of the Military College', doing: 'at the desk in the Adjutant\u2019s Office, on the business of the College', rank: 'Major', grade: 2, lo: 32, hi: 58, trades: ['Clerk', 'Bookkeeper', 'Lawyer'] },
+};
+// the two lecture halls of the Naval Academy's Academic Hall, each with an instructor of the Navy's own
+export const NAVAL_HALL_POSTS = {
+  ahw: { title: 'Instructor in Seamanship, the Naval Academy', rank: 'Lieutenant Commander', grade: 2, lo: 30, hi: 58, trades: ['Shipwright', 'Fisherman', 'Sailor', 'Boatman'] },
+  ahe: { title: 'Instructor in Marine Engineering, the Naval Academy', rank: 'Engineer Commander', grade: 2, lo: 30, hi: 60, trades: ['Machinist', 'Millwright', 'Shipwright', 'Smith'] },
 };
 function spawnHallStaff(G, phase) {
   if (!G.cast) return;
@@ -654,11 +700,12 @@ function spawnHallStaff(G, phase) {
     try { n = G.cast.spawn({ id: 'acadsvc:' + post, name: c.name, title: who.standIn ? P.title.replace(/^(\S+ ?\S*) of/, '$1 (standing in) of') : P.title, role: 'public', seed, look: staffLookOf(post, c, seed), party: c.party || 'IND', x, y, z, tie: 0x1a1a1a }); } catch (e) { console.warn('college staff ' + post, e); return; }
     if (!n) return;
     busy.add(c.name); n.keepDoing = true;
-    n.call = post === 'orderly' ? 'Captain ' + surnameOf(c.name) : c.name;
+    n.call = post === 'orderly' ? 'Captain ' + surnameOf(c.name) : post === 'adjutant' ? 'Major ' + surnameOf(c.name) : c.name;
     n.doing = (doing || P.doing) + (who.standIn && who.for ? ', standing in for ' + who.for : '');
     n.script = at.seat ? { type: 'seat', key: 'acadsvc:' + post + ':' + phase, seat: at.seat } : { type: 'spot', key: 'acadsvc:' + post + ':' + phase, x, y, z, yaw: at.yaw };
     n.placeAt(n.script);
-    if (post === 'orderly') n.dressOrder = 'service';
+    if (post === 'orderly' || post === 'adjutant') n.dressOrder = 'service';
+    if (post === 'adjutant') n.college = 'adjutant';   // game/college.js talk(): the Adjutant's own business
     LIVE.college.push(n);
   };
   if (phase === 'mess' && M) {
@@ -670,6 +717,10 @@ function spawnHallStaff(G, phase) {
   // the Library keeps the College's working hours: open through the working day and for evening prep; shut on Sundays and
   // holy days, at meals, and on the free evenings (Friday and Saturday)
   const hr = scheduleAt(G).h;
+  // the Adjutant keeps office hours at the Command Building: through lectures, drill and parade, and into the late
+  // afternoon; not on Sundays or holy days
+  { const adj = G.city?.collegeCommandBuilding?.adjSeat;
+    if (adj && adj.taken !== 'you' && !dt.holiday && dt.weekday !== 'Sunday' && (['lecture', 'drill', 'parade'].includes(phase) || (phase === 'liberty' && hr < 17.5))) put('adjutant', S.adjutant, { seat: adj }); }
   if (Lb?.desk && !dt.holiday && dt.weekday !== 'Sunday' && (['lecture', 'drill', 'parade', 'prep'].includes(phase) || (phase === 'liberty' && hr < 18))) put('librarian', S.librarian, Lb.desk);
 }
 
@@ -712,6 +763,42 @@ function paintOrders(G) {
   const b = G.city?.collegeMess?.board; if (!b || b.day === G.career.s.day) return;
   b.day = G.career.s.day;
   try { b.paint(dailyOrders(G)); } catch (e) { console.warn('daily orders', e); }
+}
+// the Adjutant at the desk in the Command Building: the business of the College, every answer from its own records (the
+// day's orders, the Registrar's roll in game/academylife.js, the staff roll above); and a free conversation after
+export async function adjutantScene(G, n) {
+  const AL = await import('./academylife.js');
+  const S = staffRoll(G), sch = scheduleAt(G), dt = dateOf(G.career.s.day), sur = surnameOf;
+  let line = '\u201cGood ' + (sch.h < 12 ? 'morning' : 'afternoon') + '. The College is ' + sch.label + '. What can I do for you?\u201d';
+  try {
+    for (let g = 0; g < 10; g++) {
+      const ch = [
+        { t: 'The day\u2019s orders', d: 'The timetable, the order of dress and the bill of fare', k: 'orders' },
+        { t: 'The state of the corps', d: 'The roll by class, honours and probation, from the Registrar', k: 'corps' },
+        { t: 'Who is on duty today', d: 'The orderly officer, the instructors and the College staff', k: 'staff' },
+        { t: 'Speak freely with the Adjutant', k: 'talk' },
+        { t: 'Thank you, Major', k: 'bye' }];
+      const r = await G.ui.say({ name: n.name, role: n.title, line, choices: ch });
+      const k = ch[r]?.k; if (!k || k === 'bye') break;
+      if (k === 'talk') { G.ui.endTalk?.(); const { talkTo } = await import('./talk.js'); return talkTo(G, n); }
+      if (k === 'orders') { G.ui.endTalk?.(); await ordersSheet(G); line = '\u201cThe orders stand as posted by the mess door. Anything else?\u201d'; continue; }
+      if (k === 'staff') {
+        const ins = HALL_KEYS.map((h) => S.halls[h] && HALL_POSTS[h].rank + ' ' + S.halls[h] + ' (' + HALL_POSTS[h].title.replace(/^Instructor (in |to )?/, '').toLowerCase() + ')').filter(Boolean);
+        const duty = orderlyOfficer(G);
+        line = '\u201c' + (duty ? 'Captain ' + duty + ' is orderly officer today: the high table at meals' + (dt.weekday !== 'Friday' && dt.weekday !== 'Saturday' ? ' and evening prep in the Library' : '') + '. ' : '') + 'In the School Halls: ' + ins.join('; ') + '. ' + (S.steward ? S.steward + ' keeps the mess, ' : '') + (S.librarian ? S.librarian + ' the Library.' : '') + '\u201d';
+        continue;
+      }
+      if (k === 'corps') {
+        let ros = []; try { ros = AL.roster(G, 'military_college').filter((x) => x && x.id !== 'you'); } catch (e) { /* */ }
+        if (!ros.length) { line = '\u201cThe Registrar has not sent the roll up today. Ask me again later.\u201d'; continue; }
+        const byY = [1, 2, 3, 4].map((y) => ros.filter((x) => x.classYear === y).length), hon = ros.filter((x) => x.standing === 'Honors'), pro = ros.filter((x) => x.standing === 'Probation');
+        const top = ros.slice().sort((a, b) => b.gpa - a.gpa)[0];
+        line = '\u201c' + ros.length + ' cadets on the roll: ' + byY.map((c, i) => c + ' in ' + ['the first', 'the second', 'the third', 'the fourth'][i] + ' year').join(', ') + '. ' + (hon.length ? hon.length + ' on the honours list' : 'Nobody on the honours list yet') + (top ? '; Cadet ' + sur(top.name) + ' heads the College on ' + top.gpa.toFixed(2) : '') + '. ' + (pro.length ? pro.length + ' on probation: ' + pro.slice(0, 4).map((x) => 'Cadet ' + sur(x.name) + ' (' + x.gpa.toFixed(2) + ')').join(', ') + (pro.length > 4 ? ' and others' : '') + '. Their instructors report on them each week.' : 'Nobody is on probation this term.') + '\u201d';
+        continue;
+      }
+    }
+  } catch (e) { console.warn('adjutant', e); }
+  G.ui.endTalk?.();
 }
 function ordersSheet(G) {
   const o = dailyOrders(G), S = staffRoll(G), sch = scheduleAt(G);
