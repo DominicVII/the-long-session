@@ -481,14 +481,14 @@ function outfit(L, opts, r) {
     const shirt = col(L.shirt), suit = col(L.suit), skirt = col(L.trou ?? L.suit);
     // a service tunic has no pocket square: that part of the suit takes the coat's cloth (sq)
     const sq = L.svc ? suit : null;
-    if (L.wear === 'trouser_suit') out.push({ key: 'ftrouser', sq, cols: { 0: suit, 1: shirt, 2: col(tie), 3: col(L.trou ?? L.suit) } });
-    else if (L.wear === 'skirt_suit') out.push({ key: 'fsuit', sq, cols: { 0: suit, 1: shirt, 2: col(tie), 3: skirt } });
+    if (L.wear === 'trouser_suit') out.push({ key: 'ftrouser', sq, tieFix: !!L.svc, cols: { 0: suit, 1: shirt, 2: col(tie), 3: col(L.trou ?? L.suit) } });
+    else if (L.wear === 'skirt_suit') out.push({ key: 'fsuit', sq, tieFix: !!L.svc, cols: { 0: suit, 1: shirt, 2: col(tie), 3: skirt } });
     else out.push({ key: 'blouse', cols: { 0: shirt, 3: skirt } });
   } else {
     const shirt = col(L.shirt), suit = col(L.suit), trou = col(L.trou ?? L.suit);
     if (L.wear === 'shirt_sleeves' || L.wear === 'shirt_vest') out.push({ key: 'shirt', cols: { 0: shirt, 3: trou } });
     else if (L.wear === 'jumper') { out.push({ key: 'sweater', cols: { 0: suit } }); out.push({ key: 'pants', cols: { 3: trou } }); }
-    else out.push({ key: 'suit', sq: L.svc ? suit : null, cols: { 0: suit, 1: shirt, 2: L.wear === 'suit_open' ? shirt : col(tie), 3: suit } });
+    else out.push({ key: 'suit', sq: L.svc ? suit : null, tieFix: !!L.svc && L.wear !== 'suit_open', cols: { 0: suit, 1: shirt, 2: L.wear === 'suit_open' ? shirt : col(tie), 3: suit } });
   }
   out.push({ key: 'shoes', cols: L.uniform === 4 ? { 5: col(0x0b0a0a), 6: col(0x050505) } : L.uniform === 11 ? { 5: col(0x6b5a3e), 6: col(0x2a2418) } : { 5: col(shoeC), 6: col(0x0e0c0b) } });   // JAP-83: polished black dress shoes, tan combat boots
   return { parts: out };
@@ -642,7 +642,10 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
       for (let k = 0; k < 4; k++) { B.SI[q4 + k] = wi[v * 4 + k]; B.SW[q4 + k] = ww[v * 4 + k]; }
       // the shirt's colour outside the opening of the jacket is the pocket square
       const sqV = pc.sq && W.p[i] === 1 && pos[o + 1] < 1.38 * sc && Math.abs(pos[o]) > 0.045 * sc;
-      setC(B.C, q, fixed || (sqV ? pc.sq : null) || pc.cols?.[W.p[i]] || colFall); setC(B.T2, q, hair);
+      // service dress: the suit's paint map marks patches of the tie as shirt, which showed as white blotches on a
+      // plain service tie; the narrow strip down the centre, below the knot and inside the jacket's opening, is all tie
+      const tieV = pc.tieFix && (W.p[i] === 1 || (W.p[i] === 0 && pos[o + 1] > 1.32 * sc)) && Math.abs(pos[o]) < (pos[o + 1] > 1.40 * sc ? 0.019 : 0.028) * sc && pos[o + 1] > 1.16 * sc && pos[o + 1] < 1.47 * sc && pos[o + 2] > 0;
+      setC(B.C, q, fixed || (tieV ? pc.cols[2] : null) || (sqV ? pc.sq : null) || pc.cols?.[W.p[i]] || colFall); setC(B.T2, q, hair);
       // where the kit's shirt sat at rest, before any pose (its pattern, number and name are painted from there)
       if (pc.kit) { B.RS[q] = pos[o] / sc; B.RS[q + 1] = (pos[o + 1] - y0) * yS; B.RS[q + 2] = pos[o + 2] / sc; B.RN[q] = Nw[o]; B.RN[q + 1] = Nw[o + 1]; B.RN[q + 2] = Nw[o + 2]; }
     }
