@@ -15,6 +15,7 @@ import { buildCharacter, randomLook } from '../actors/rig.js';
 import { Animator } from '../actors/anim.js';
 import { HUMAN, whenHuman } from '../actors/human.js';
 
+const LATER = { later: true };   // shoot() asks to be called again once the sitter's textures have loaded
 const W = 384, H = 512;            // portrait still size (3:4), crisp at arm's length
 const MAX_CACHE = 96;              // textures kept in memory; the least recently shown go first
 const SLOTS = [];                  // framed canvases recorded by the Builder as the world is laid
@@ -132,6 +133,13 @@ class Studio {
     try {
       this.paintBackdrop(backdrop);
       rig = buildCharacter(subj.look, { detail: 0, real: true, seed: typeof subj.id === 'number' ? subj.id : hashStr(subj.id) % 100000, tie: subj.tie ?? 0x2a2d33 });
+      // the realistic figure's cloth and hair textures load on their own time, starting as a 1-pixel stand-in (white
+      // cloth, invisible hair): shooting before they arrive gives a bald sitter in white, so wait and shoot again later
+      if (rig.real) {
+        const mats = Array.isArray(rig.mesh.material) ? rig.mesh.material : [rig.mesh.material];
+        const waiting = mats.some((m) => { const im = m?.map?.image; return im && im.width === 1 && im.height === 1 && !(im instanceof HTMLImageElement); });
+        if (waiting) { this.waitN = (this.waitN || 0) + 1; if (this.waitN < 400) { try { rig.mesh.geometry?.dispose?.(); rig.skel?.dispose?.(); } catch (e) { } return LATER; } }
+      }
       this.scene.add(rig.mesh);
       try { const anim = new Animator(rig, { gait: 0.5, seed: 3 }); const ctx = { vel: new THREE.Vector3(), grounded: true, ground: () => 0 }; for (let i = 0; i < 24; i++) anim.update(1 / 30, ctx); } catch (e) { }
       rig.mesh.rotation.y = 0.16; rig.mesh.updateMatrixWorld(true);
@@ -248,6 +256,7 @@ export function startPortraits(G) {
       if (w === 128 && h === 180) { role = frameRole(o.position.x, o.position.y, o.position.z, G); if (role === 'gallery') role = 'head'; }
       else if (w === 384 && h === 512 && o.geometry?.type === 'PlaneGeometry' && !o.userData.jap84) { role = 'academy'; back = 'academy'; }
       else if (w === 512 && h === 700) { role = 'head'; }
+      else if (w === 160 && h === 210) { role = 'academy'; back = 'academy'; }   // the past commandants down the College hall's west wall
       if (!role) return;
       // 384x512 is also our own finished still: skip those
       if (o.material.map.userData?.portraitStill) return;
@@ -309,6 +318,7 @@ export function startPortraits(G) {
       studio ||= new Studio(renderer);
       const tex = studio.shoot(f.subj, f.back);
       budget--;
+      if (tex === LATER) continue;   // try again on a later frame
       if (!tex) { f.key = key; continue; }
       if (tex.userData.empty) { tex.dispose(); f.key = key; continue; }
       cache.set(key, { tex, used: performance.now() });

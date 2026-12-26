@@ -324,7 +324,7 @@ export function buildCapitol(B, M, seed, opt = {}) {
     for (const z of [15, 19, 23]) windowPanel(-49.62, Y + 1.2, z - 1, -49.58, Y + 5.0, z + 1);
     if (ROYAL) { girandole(B, -42.5, Y + 6.5, 19, 'cabinet', 1.0, 22, 13); girandole(B, -35.5, Y + 6.5, 19, 'cabinet', 1.0, 22, 13); } else chand(-39, Y + 6.5, 19, 'cabinet', 1, 34, 16);
     portrait(-28.55, Y + 3.3, 19, -Math.PI / 2, 41);
-    B.extra.push(...sgPortraitMeshes(-44.6, Y + 3.4, 12.46, 0, 2.1));   // the Surgeon General, Brandi de Lorraine, beside the head of the table
+    B.extra.push(...sgPortraitMeshes(-44.6, Y + 3.3, 12.46, 0, 1.0));   // the Surgeon General, Brandi de Lorraine, beside the head of the table
     // no standing-room "Convene the cabinet" prompt: the head of government sits in the chair at the head of the table and,
     // from there, looks down at the Sovereign's blotter in front of that chair and clicks to convene (js/game/cabinetgaze.js)
     {

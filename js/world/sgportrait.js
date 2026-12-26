@@ -98,7 +98,11 @@ export function sgPortraitMeshes(x, y, z, ry, w = 2.2) {
   put(new THREE.BoxGeometry(w + f * 2, f, 0.12), gilt, 0, h / 2 + f / 2, 0.06); put(new THREE.BoxGeometry(w + f * 2, f, 0.12), gilt, 0, -h / 2 - f / 2, 0.06);
   put(new THREE.BoxGeometry(f, h, 0.12), gilt, -w / 2 - f / 2, 0, 0.06); put(new THREE.BoxGeometry(f, h, 0.12), gilt, w / 2 + f / 2, 0, 0.06);
   put(new THREE.BoxGeometry(w + 0.02, h + 0.02, 0.03), dark, 0, 0, 0.015);
-  put(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: sgPortraitTexture(), roughness: 0.55 }), 0, 0, 0.035);
+  // the canvas is a photograph from the portrait studio (render/portraitstudio.js), shot from her own figure as the world
+  // draws it; the painted likeness shows only until the studio has taken it
+  const cv = put(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: sgPortraitTexture(), roughness: 0.55 }), 0, 0, 0.035);
+  cv.userData.chainPhoto = true; cv.userData.back = 'capitol';
+  cv.userData.sitter = (G) => { const p = (G.seed?.people || []).find((x) => x.id === 77007); return p && p.look ? { id: 'p' + p.id, name: p.name, look: p.look, tie: 0x5fae9c } : null; };
   put(new THREE.PlaneGeometry(w * 0.62, w * 0.62 * 200 / 1024), new THREE.MeshStandardMaterial({ map: plateTexture(), metalness: 0.6, roughness: 0.35 }), 0, -h / 2 - f - 0.18, 0.04);
   // a picture light over it
   put(new THREE.CylinderGeometry(0.035, 0.035, w * 0.55, 10).rotateZ(Math.PI / 2), gilt, 0, h / 2 + f + 0.12, 0.2);

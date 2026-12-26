@@ -842,7 +842,6 @@ export function buildCommandBuilding(B, out, K) {
     B.box(x - 0.38, DY, O.z0, x + 0.38, DY + 0.35, O.z0 + 0.26, 'marbleWall', ncn);
     B.box(x - 0.4, FY + 7.6, O.z0, x + 0.4, FY + 7.95, O.z0 + 0.28, gilt, ncn); }
   framed(B, plaqueTex(["COMMANDER-IN-CHIEF'S OFFICE"], { w: 1536, h: 300, bg: '#2a1618', fg: '#f3e3b0', mono: true }), 5.2, 1.02, ox, FY + 6.45, O.z0 + 0.06, 'n');
-  B.extra.push(...sgPortraitMeshes(ox, FY + 3.55, O.z0 + 0.07, 0, 2.3));   // the Surgeon General, Brandi de Lorraine, in the place of honour on the porphyry
   for (const sx of [-1, 1]) plane(B, sx < 0 ? bc : bo, 2.0, 5.0, ox + sx * 5.4, FY + 4.6, O.z0 + 0.03, 0);
   for (const sx of [-1, 1]) { const x = ox + sx * 2.3, z = -197.9;
     B.box(x - 0.4, DY, z - 0.4, x + 0.4, DY + 0.3, z + 0.4, 'marbleWall', nc);
@@ -897,6 +896,8 @@ export function buildCommandBuilding(B, out, K) {
   B.instance('table', FURN.table, 'walnut', 669.6, FY, -185.7, 0, 1.0, 0.6, 1.0);
   // the portrait of the Commanders-in-Chief in the east wall's middle bay, between two busts
   { const PT = canvasTex(512, 700); paintPortrait(PT.cx, PT.w, PT.h); framed(B, PT.tex, 2.1, 2.9, O.x1, FY + 3.9, -185.7, 'w');
+    // beside the Commander-in-Chief, a step below in size: the Surgeon General, Brandi de Lorraine, head of the Medical Corps
+    B.extra.push(...sgPortraitMeshes(O.x1 - 0.04, FY + 3.7, -189.2, -Math.PI / 2, 1.45));
     for (const dz of [-1.75, 1.75]) { const z = -185.7 + dz; B.box(O.x1 - 0.75, FY, z - 0.35, O.x1 - 0.05, FY + 1.2, z + 0.35, 'marbleWall', nc);
       const bust = new THREE.SphereGeometry(0.24, 14, 10); bust.scale(0.9, 1.15, 0.95); bust.translate(O.x1 - 0.4, FY + 1.5, z); B.addGeo(bust, 'marbleWall', true);
       B.phys.addBox(O.x1 - 0.75, FY, z - 0.35, O.x1 - 0.05, FY + 1.8, z + 0.35, 'prop'); } }

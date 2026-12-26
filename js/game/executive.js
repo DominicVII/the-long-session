@@ -36,7 +36,7 @@ export function surgeonGeneral(G, E = null) {
   let p = S.people.find((x) => x.id === SG_ID);
   if (!p) {
     const look = randomLook(SG_ID, { fem: true });
-    look[0] = 0xe9c3a6; look[1] = 0xa7dccd; look[2] = 0xa7dccd; look[3] = 0xa8784c; look[4] = 1.66; look[6] = 1; look[7] = 4; look[8] = 0; look[9] = 0x5a4030; look[19] = 2; look[20] = 0xa7dccd; look[18] = 0.42;
+    look[0] = 0xe9c3a6; look[1] = 0x5fae9c; look[2] = 0x5fae9c; look[3] = 0x74583f; look[4] = 1.66; look[6] = 1; look[7] = 4; look[8] = 0; look[9] = 0x5a4030; look[19] = 2; look[20] = 0x5fae9c; look[18] = 0.42;
     look[32] = [[0xc81e2a, 0xffffff, 0xc81e2a], [0x1f3a6e, 0xe8c45a, 0x1f3a6e], [0xffffff, 0xc81e2a, 0xffffff], [0x2f6b3a, 0xffffff, 0x2f6b3a], [0x7a1a28, 0xe8c45a, 0x7a1a28], [0x1d6f7a, 0xffffff, 0x1d6f7a], [0xe8c45a, 0x1f3a6e, 0xe8c45a], [0xffffff, 0x1d6f7a, 0xffffff], [0xc81e2a, 0x1f3a6e, 0xc81e2a]];
     const town = (S.states || [])[0]?.n || 'the capital';
     p = { id: SG_ID, kind: 'civ', name: 'Brandi de Lorraine', party: 'IND', state: town, role: 'Surgeon General', room: 'away', bg: 'a surgeon who rose through the Medical Corps to command it', pos: [0, 0, 0, 30], look, gait: 0.55, fixed: true,
@@ -46,6 +46,7 @@ export function surgeonGeneral(G, E = null) {
     S.people.push(p);
   }
   p.role = 'Surgeon General'; p.fixed = true;
+  if (Array.isArray(p.look)) { p.look[1] = p.look[2] = p.look[20] = 0x5fae9c; p.look[3] = 0x74583f; p.look[19] = 2; p.look[6] = 1; p.look[7] = 4; }
   if (E) E.cab['Surgeon General'] = SG_ID;
   return p;
 }
