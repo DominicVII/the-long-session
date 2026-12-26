@@ -147,7 +147,7 @@ export class Career {
   // ------------------------------------------------- a new day
   newDay() {
     const s = this.s, r = rng('day' + (s.day + 1));
-    if (Number.isFinite(s.influence)) s.influence = Math.min(100, s.influence + 3 + (s.whip?.result?.passed ? 4 : 0));   // influence comes back a little each morning
+    s.influence = Math.min(100, (Number.isFinite(s.influence) ? s.influence : 30) + 3 + (s.whip?.result?.passed ? 4 : 0));   // influence comes back a little each morning
     s.day += 1; s.minute = 8 * 60 + 5; s.log = []; s.asked = {}; s.talked = {}; s.hunger = 0.3; s.riteSince += 1;
     // the bill moves through its stages over weeks; the House takes up the next only when it is done with this one
     const res = s.whip.result;
