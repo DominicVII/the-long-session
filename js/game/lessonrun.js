@@ -58,6 +58,7 @@ function say(G, n, text, tag) {   // a line: the mouth moves, the others look at
   }
   return ms;
 }
+function hourWord(G) { const h = Math.floor((((G.clock?.minute ?? 600) % 1440) + 1440) % 1440 / 60); return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; }
 function wait(ms) { return new Promise((res) => { const t0 = performance.now(); const f = () => { if (!L || L.stop) return res('stop'); if (L.skip) { L.skip = false; return res('skip'); } if (performance.now() - t0 >= ms) return res('ok'); setTimeout(f, 60); }; f(); }); }
 function ask(G, q, opts) {   // the question put to you: the answers in the panel, in a shuffled order
   return new Promise((res) => {
@@ -71,6 +72,20 @@ function ask(G, q, opts) {   // the question put to you: the answers in the pane
     const chk = () => { if (done) return; if (!L || L.stop) { fin(-1); return; } setTimeout(chk, 150); }; chk();
   });
 }
+
+// The academies' section room, drawn from how the service academies really teach (a small section, a cadet who
+// forms and reports it, every cadet called on by rank and name and marked on every recitation, boards taken for
+// worked problems, marks read at the close) in the College's and the Academy's own words.
+// o.section: { svc: 'army'|'navy', no: '3-2' (the section's number), leader (the cadet who reports it) }
+const cap1 = (t) => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+const NUMW = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+const nw = (n) => NUMW[n] ?? String(n);
+const femOf = (n) => !!(n?.look?.[6] ?? n?.p?.look?.[6] ?? n?.fem);
+const honOf = (n) => (femOf(n) ? 'Ma\u2019am' : 'Sir');
+const surOf = (k) => String(k?.call || k?.name || '').split(' ').pop();
+const rankOf = (k, svc) => (String(k?.call || '').split(' ')[0] || (svc === 'navy' ? 'Midshipman' : 'Cadet'));
+const markOf = (k, ok, day, i) => { const h = hashStr((k?.name || k?.call || '') + ':' + day + ':' + i) % 6; return ok ? 2.5 + h / 10 : 1.4 + h / 10; };
+const fmtMark = (m) => m.toFixed(1);
 
 // o: { title, les {t, board, steps}, teacher, pupils, seat, paint(lines), shot(kind, who) -> {pos, look, fov},
 //      centre (where the teacher looks to address the room), key (for the dice), open, close, bell (sfx),
@@ -118,36 +133,76 @@ export async function runLesson(G, o) {
   const r = rng(o.key + ':' + s.day), centre = o.centre, you = () => { const p = G.player.body.pos; return V3(p.x, p.y + 1.15, p.z); };
   const pupilSays = (ans, ok) => ans.charAt(0).toUpperCase() + ans.slice(1) + (ok ? '.' : '?');
   try {
-    say(G, t, o.open); L.to = you(); t.onAir.look = L.to; shot('teacher');
+    const S = o.section, marks = [];
+    L.marks = marks;
+    if (S && pupils.length) {
+      const navy = S.svc === 'navy', ld = S.leader || pupils[0], h = honOf(t), n = pupils.length + 1;
+      shot('pupil', ld); if ((await wait(say(G, ld, navy ? 'Section, attention on deck!' : 'Section, attention!', rankOf(ld, S.svc) + ' ' + surOf(ld)))) === 'stop') return;
+      const rep = navy ? `Good ${hourWord(G)}, ${h.toLowerCase() === 'sir' ? 'sir' : 'ma\u2019am'}. Section ${S.no}: ${nw(n)} midshipmen assigned, ${nw(n)} present${S.extra ? ', ' + S.extra : ''}. Section is ready for instruction.`
+        : `${h}, Section ${S.no} is formed. ${cap1(nw(n))} cadets assigned, ${nw(n)} present${S.extra ? ', ' + S.extra : ''}. All accounted for.`;
+      if ((await wait(say(G, ld, rep, rankOf(ld, S.svc) + ' ' + surOf(ld)))) === 'stop') return;
+      shot('teacher'); L.to = headOf(ld); (t.onAir ||= { look: null, talk: 0 }).look = L.to;
+      if ((await wait(say(G, t, navy ? 'Very well. Seats.' : 'Thank you. Take seats.'))) === 'stop') return;
+    }
+    say(G, t, o.open); L.to = you(); (t.onAir ||= { look: null, talk: 0 }).look = L.to; shot('teacher');
     if ((await wait(4200)) === 'stop') return;
-    for (const step of les.steps) {
+    let qn = 0, boards = false;
+    const half = Math.floor(les.steps.length / 2);
+    for (const [si, step] of les.steps.entries()) {
       if (!L || L.stop) return;
       const [k] = step;
-      if (k === 'T') { L.to = centre; t.onAir.look = L.to; shot(r() < 0.4 ? 'board' : r() < 0.6 ? 'teacher' : 'front'); reveal(step[2]); const ms = say(G, t, step[1]); if ((await wait(ms)) === 'stop') return; }
+      if (S && !boards && si >= half && pupils.length >= 3 && les.board.length > 2) {   // take boards: three to the board, one recites
+        boards = true; const r0 = Math.floor(r() * pupils.length), at = [0, 1, 2].map((j) => pupils[(r0 + j * 2) % pupils.length]);
+        L.to = centre; (t.onAir ||= { look: null, talk: 0 }).look = L.to; shot('teacher');
+        if ((await wait(say(G, t, `Section, take boards. ${at.map(surOf).join(', ')}: ${S.svc === 'navy' ? 'work it through' : 'the requirement is on the board'}. The rest of you, the same, in your notebooks.`))) === 'stop') return;
+        shot('board'); say(G, null, 'Chalk scrapes; the room goes quiet over its notebooks.', 'The section'); if ((await wait(3200)) === 'stop') return;
+        const rc = at[0], item = les.board[Math.min(les.board.length - 1, 1 + Math.floor(r() * (les.board.length - 1)))], ok = r() < (o.chance ?? 0.75), m = markOf(rc, ok, s.day, 99);
+        L.to = headOf(rc); (t.onAir ||= { look: null, talk: 0 }).look = L.to; if ((await wait(say(G, t, `${surOf(rc)}, recite.`))) === 'stop') return;
+        shot('pupil', rc);
+        if ((await wait(say(G, rc, `${honOf(t)}, I was required to show ${String(item).toLowerCase()}. ${ok ? 'I set out what is given, then what follows from it, and my result is on the board.' : 'I set out what is given, but I have not carried it through; my working stops at the second line.'}`, rankOf(rc, S.svc) + ' ' + surOf(rc)))) === 'stop') return;
+        marks.push([rc, m]); shot('teacher');
+        if ((await wait(say(G, t, ok ? `Sit down. That will do.` : `Sit down. Finish it tonight; it will be asked again.`))) === 'stop') return;
+      }
+      if (k === 'T') { L.to = centre; (t.onAir ||= { look: null, talk: 0 }).look = L.to; shot(r() < 0.4 ? 'board' : r() < 0.6 ? 'teacher' : 'front'); reveal(step[2]); const ms = say(G, t, step[1]); if ((await wait(ms)) === 'stop') return; }
       else if (k === 'Q') {
-        const [, q, opts, why, b] = step; L.to = centre; t.onAir.look = L.to; shot('teacher'); reveal(b);
+        const [, q, opts, why, b] = step; L.to = centre; (t.onAir ||= { look: null, talk: 0 }).look = L.to; shot('teacher'); reveal(b);
         if ((await wait(say(G, t, q))) === 'stop') return;
         if (!pupils.length) continue;
+        if (S) {   // no hands: the instructor calls on a cadet by rank and name, who stands to answer and is marked
+          const kid = pupils[(Math.floor(r() * pupils.length) + qn++) % pupils.length], ok = r() < (o.chance ?? 0.75), ans = ok ? opts[0] : opts[1 + Math.floor(r() * (opts.length - 1))], who = rankOf(kid, S.svc) + ' ' + surOf(kid);
+          L.to = headOf(kid); (t.onAir ||= { look: null, talk: 0 }).look = L.to; if ((await wait(say(G, t, who + '.'))) === 'stop') return;
+          shot('pupil', kid); if ((await wait(say(G, kid, `${honOf(t)}, ${ans.charAt(0).toLowerCase() + ans.slice(1)}${ok ? '.' : ', I believe.'}`, who))) === 'stop') return;
+          marks.push([kid, markOf(kid, ok, s.day, qn)]);
+          shot('teacher'); if ((await wait(say(G, t, ok ? `Correct. ${cap1(why)} Sit down.` : `No. ${cap1(why)} ${surOf(kid)}, see me after the period.`))) === 'stop') return;
+          continue;
+        }
         shot('class'); say(G, null, o.hands || 'Hands go up all over the room.', o.handsTag || 'The class'); if ((await wait(1800)) === 'stop') return;
         const kid = pupils[Math.floor(r() * pupils.length)], first = o.callOf ? o.callOf(kid) : kid.name.split(' ')[0], ok = r() < (o.chance ?? 0.72), ans = ok ? opts[0] : opts[1 + Math.floor(r() * (opts.length - 1))];
-        L.to = headOf(kid); t.onAir.look = L.to; say(G, t, o.yes ? o.yes(first) : `Yes, ${first}?`); if ((await wait(1400)) === 'stop') return;
+        L.to = headOf(kid); (t.onAir ||= { look: null, talk: 0 }).look = L.to; say(G, t, o.yes ? o.yes(first) : `Yes, ${first}?`); if ((await wait(1400)) === 'stop') return;
         shot('pupil', kid); if ((await wait(say(G, kid, pupilSays(ans, ok), first))) === 'stop') return;
-        shot('teacher'); if ((await wait(say(G, t, ok ? (o.good ? o.good(first, why) : `Good, ${first}. ${why}`) : (o.notq ? o.notq(first, why) : `Not quite, ${first}. ${why}`)))) === 'stop') return;
+        shot('teacher'); if ((await wait(say(G, t, ok ? (o.good ? o.good(first, why) : `Good, ${first}. ${cap1(why)}`) : (o.notq ? o.notq(first, why) : `Not quite, ${first}. ${cap1(why)}`)))) === 'stop') return;
       }
       else if (k === 'Y') {
-        const [, q, opts, why, b] = step; reveal(b); L.to = you(); t.onAir.look = L.to; shot('teacher');
+        const [, q, opts, why, b] = step; reveal(b); L.to = you(); (t.onAir ||= { look: null, talk: 0 }).look = L.to; shot('teacher');
         for (const kd of pupils) if (kd.onAir) kd.onAir.look = r() < 0.6 ? you() : null;
         if ((await wait(say(G, t, `${o.visitor || 'And our visitor.'} ${q}`))) === 'stop') return;
         const i = await ask(G, q, opts); if (i < 0 || !L || L.stop) return;
         L.asked++; const ok = i === 0; if (ok) L.right++;
         say(G, null, opts[i], 'You'); shot('teacher'); await wait(900);
-        if ((await wait(say(G, t, ok ? `${o.youRight || 'Quite right.'} ${why}` : `${o.youWrong || 'Not quite.'} ${why}`))) === 'stop') return;
+        if ((await wait(say(G, t, ok ? `${o.youRight || 'Quite right.'} ${cap1(why)}` : `${o.youWrong || 'Not quite.'} ${cap1(why)}`))) === 'stop') return;
         L.tally.textContent = `Your answers: ${L.right} of ${L.asked}`;
       }
     }
     reveal(les.board.length - 1);
+    if (S && marks.length) {   // the day's marks, read out (and kept: s.sectionMarks)
+      const best = new Map(); for (const [k, m] of marks) best.set(k, Math.max(best.get(k) ?? 0, m));
+      const list = [...best].map(([k, m]) => surOf(k) + ', ' + fmtMark(m)).join('; ');
+      shot('teacher'); if ((await wait(say(G, t, `Today's recitation marks: ${list}. They go on the section sheet tonight.`))) === 'stop') return;
+      try { const book = (s.sectionMarks ||= []); book.unshift({ d: s.day, sec: S.no, svc: S.svc, t: les.t, m: [...best].map(([k, m]) => [k.name || k.call, +fmtMark(m)]) }); if (book.length > 60) book.length = 60; } catch (e) { /* */ }
+    }
     if (o.bell) bus.emit('sfx', o.bell); shot('front'); say(G, t, o.close);
     await wait(3600);
+    if (S && pupils.length && L && !L.stop) { const ld = S.leader || pupils[0]; shot('pupil', ld); await wait(say(G, ld, S.svc === 'navy' ? 'Section, attention on deck!' : 'Section, attention!', rankOf(ld, S.svc) + ' ' + surOf(ld))); shot('teacher'); await wait(say(G, t, S.svc === 'navy' ? 'Carry on.' : 'Dismissed.')); }
     stopLesson(G, false, true);
   } catch (e) { console.warn('lesson', e); G.errors?.push(String(e?.stack || e)); stopLesson(G, true); }
 }

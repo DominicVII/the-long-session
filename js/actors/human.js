@@ -740,7 +740,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   }
   if (SKIRT_UNI[L.uniform] && !opts.kit) { try { dressCoatSkirt(g, L, sc); } catch (e) { console.warn('skirt', e); } }
   // (a greatcoat keeps the woven cloth, as service dress does, so its collar, cuffs and straps match it)
-  if (SKIRT_UNI[L.uniform] && L.uniform !== 10 && !opts.kit) { try { solidDressWool(g); } catch (e) { console.warn('wool', e); } }
+  if ((SKIRT_UNI[L.uniform] || L.uniform || L.svc) && L.uniform !== 10 && !opts.kit)   /* every uniform is plain wool: no suit pinstripe, printed buttons or patterned tie */ { try { solidDressWool(g); } catch (e) { console.warn('wool', e); } }
   if (isRobe(L.uniform) && !opts.kit) { try { judicialRobe(g, L, sc, J); } catch (e) { console.warn('robe', e); } }
   try { coverHair(g, L, sc, J); } catch (e) { console.warn('cover', e); }
   g.userData.ms = performance.now() - t0;
@@ -904,7 +904,7 @@ function solidDressWool(g) {
   const mats = g.userData.mats;
   for (let i = 1; i < mats.length; i++) {
     const m = mats[i]; if (!m || m.name !== 'people:cloth:suit.webp') continue;
-    if (!WOOL_TEX) { WOOL_TEX = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); WOOL_TEX.colorSpace = THREE.NoColorSpace; WOOL_TEX.needsUpdate = true; }
+    if (!WOOL_TEX) { WOOL_TEX = new THREE.DataTexture(new Uint8Array([212, 212, 212, 255]), 1, 1); WOOL_TEX.colorSpace = THREE.NoColorSpace; WOOL_TEX.needsUpdate = true; }
     const w = m.clone(); w.map = WOOL_TEX; w.onBeforeCompile = m.onBeforeCompile; w.customProgramCacheKey = m.customProgramCacheKey;
     w.roughness = m.roughness; w.name = 'people:cloth:suit.webp:dresswool';
     mats[i] = w;

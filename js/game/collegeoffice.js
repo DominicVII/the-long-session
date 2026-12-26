@@ -82,6 +82,7 @@ function paintStad(T, G, M) {
 }
 
 export function initCollegeOffice(G, info) {
+  G._spawnSuite = spawnSuitePeople;
   INFO = info; if (G._coInit) return; G._coInit = true;
   import('./intelhq.js').then((m) => m.initIntelHQ(G)).catch((e) => console.warn('intel hq', e));
   import('./classroom_schedule.js').then((m) => { SIDE = m; m.initSideClasses(G); }).catch((e) => console.warn('side classes', e));
@@ -164,8 +165,13 @@ async function deskScene(G) {
       else if (pick === 'sign') { const SC = await import('./scenes.js'); while (s.desk.length) { const r = await SC.actSheet(G, s.desk[0]); if (!r) break; } if (!s.desk.length) G.career.done?.('desk'); }
       else if (pick === 'exec') { const m = await import('./executive.js'); await m.execDesk(G); }
       else if (pick === 'orders') { const m = await import('./offices.js'); await m.officesSheet(G, 'mine'); }
-      else if (pick === 'cabinetmeet') { const SC = await import('./scenes.js'); await SC.cabinetScene(G, G.career.goal?.('cabinet')?.done ? { again: true } : {}); }
-      else if (pick === 'pressbrief') { const SC = await import('./scenes.js'); await SC.presserScene(G); }
+      else if (pick === 'cabinetmeet') { const SC = await import('./scenes.js'); await SC.cabinetScene(G, { site: 'cmd' }); }   // round the war-map table, here
+      else if (pick === 'pressbrief') { const SC = await import('./scenes.js'), pr = G.city?.academyExec?.mc?.press;
+        if (!pr) await SC.presserScene(G);
+        else {   // the College's own Press Room, and straight back to this office after: never the Capitol
+          const p = G.player.body.pos, back = { x: p.x, y: p.y, z: p.z, yaw: G.player.yaw ?? 0 };
+          try { await SC.presserScene(G, { venue: { lec: pr.lec, seats: pr.seats, pod: pr.pod, yaw: { n: 0, s: Math.PI, w: Math.PI / 2, e: -Math.PI / 2 }[pr.back], academy: 'mc' } }); }
+          finally { try { await G.ui.fade?.(true, 200); if (G.player.state === 'seat') G.player.stand(); G.teleport(back.x, back.y, back.z, back.yaw); await G.ui.fade?.(false, 250); } catch (e) { /* */ } } } }
       else if (pick === 'cables') { const m = await import('./sitroom.js'); await m.directLines(G); }
       else if (pick === 'war') { const m = await import('./sitroom.js'); await m.situationTable(G); }
       else if (pick === 'ceremonies') { const m = await import('./ceremonies.js'); await m.deskCeremonies(G); }
@@ -210,6 +216,7 @@ function paintHallBoards(G) {
     BD.tex.needsUpdate = true; }
 }
 function spawnSuitePeople(G) {
+  G._spawnSuite = spawnSuitePeople;   // classroom_schedule.js calls it when someone sits down before the building has filled
   despawnSuitePeople(G);
   // JAP-111: a fallback instructor placed by classroom_schedule.js (same id) is replaced by the Command Building's own
   try { for (const n of (G.cast?.list || []).slice()) if (n && n._jap111Fallback) G.cast.remove(n); } catch (e) { /* */ }

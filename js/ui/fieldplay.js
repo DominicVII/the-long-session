@@ -298,7 +298,15 @@ export function takeField(G, view, getSim, opts = {}) {
     }
     // guns and armour fire on the ground you hold, as before
     let heavy = 0; for (const u of sim.units) { if (u.side === ours || u.state === 'destroyed' || (u.t !== 'art' && u.t !== 'arm')) continue; const d = Math.hypot(u.x * W - P.x, u.y * W - P.z) / W; if (d <= u.range) heavy += (u.men / Math.max(1, u.maxMen)) * (1 - d / u.range * 0.7); }
-    hurt += heavy * (P.prone ? 0.4 : P.crouch ? 0.8 : 2) * dt * pace; P.hp -= hurt; P.supp = Math.min(1, P.supp + heavy * dt);
+    // guns and armour do not wear you down by the second: their rounds land one at a time, somewhere on the ground you
+    // hold, and only one that bursts close wounds you (lying flat or crouched in a fold of ground saves most men)
+    P.shellT = (P.shellT ?? 3) - dt * pace * Math.min(3, heavy);
+    if (heavy > 0 && P.shellT <= 0) { P.shellT = 4 + sim.rnd() * 5; const near = 2 + sim.rnd() * 38, burst = 14;
+      P.supp = Math.min(1, P.supp + (near < 20 ? 0.5 : 0.2));
+      if (near < burst) { const st = P.prone ? 0.3 : P.crouch ? 0.6 : 1, dmg = Math.round((1 - near / burst) * 70 * st);
+        if (dmg >= 6) { hurt += dmg; P.bleed = Math.min(3, (P.bleed || 0) + 0.5); say(name + ' is caught by a shell bursting ' + Math.round(near) + ' m away.'); } }
+      else if (near < 22) say('A shell bursts ' + Math.round(near) + ' m from ' + name + '.'); }
+    P.hp -= hurt;
     if (P.hp <= 0) { P.hp = 0; P.wounded = true; stop('wounded'); return; }
     // the body and the camera
     const gy = view.ground(P.x, P.z);
@@ -333,7 +341,7 @@ export function takeField(G, view, getSim, opts = {}) {
     cam.yaw = wrap(P.yaw + Math.PI); cam.pitch = 0.12; cam.aimPitch = P.pitch; cam.dist = 3.2; cam.fov = P.zoom ? 12 : P.ads ? (P.fp ? 34 : 30) : P.fp ? 72 : 50; cam.fp = !!P.fp; if (P.fp) { cam.tx = P.x; cam.tz = P.z; cam.ty = gy + (P.crouch ? 1.05 : 1.62); cam.pitch = 0.02; }
     const near = sim.units.filter((u) => u.side !== ours && u.state !== 'destroyed' && u.t !== 'air').map((u) => Math.hypot(u.x * W - P.x, u.y * W - P.z)).sort((a, b) => a - b)[0];
     hud.style.display = P.showHud ? '' : 'none';
-    mini.innerHTML = (P.bleed ? '<span style="color:#f07060">BLEEDING \u00b7 H</span><br>' : '') + GUN.name + ' ' + (P.reloadT > 0 ? 'reloading' : P.mag + '/' + GUN.mag) + '<br>' + '<span style="opacity:.8">' + Math.round(P.hp) + ' \u2665 \u00b7 ' + (P.prone ? 'prone' : P.crouch ? 'crouched' : 'standing') + ' \u00b7 Tab: info</span>';
+    mini.innerHTML = (P.bleed ? '<span style="color:#f07060">BLEEDING \u00b7 H</span><br>' : '') + GUN.name + ' ' + (P.reloadT > 0 ? 'reloading' : P.mag + '/' + GUN.mag) + '<br>' + '<span style="opacity:.8">' + 'Wounds ' + Math.round(P.hp) + ' \u2665 \u00b7 stamina ' + Math.round(P.stam ?? 100) + ' \u00b7 ' + (P.prone ? 'prone' : P.crouch ? 'crouched' : 'standing') + ' \u00b7 Tab: info</span>';
     hud.innerHTML = '<div style="font:700 13px system-ui;color:#fff">' + esc(name) + ' \u00b7 with the ' + esc(P.unit.label) + ', ' + esc(sim.names[ours]) + '</div>'
       + '<div style="opacity:.75">V / View button: ' + (P.fp ? 'third' : 'first') + ' person</div>'
       + '<div>Wounds: ' + bar(P.hp) + (P.bleed ? ' <span style="color:#f07060">bleeding (H / Start to dress)</span>' : '') + ' \u00b7 ' + (P.prone ? 'prone' : P.crouch ? 'crouched' : 'standing') + ' (C crouch, X / RB prone)</div>'

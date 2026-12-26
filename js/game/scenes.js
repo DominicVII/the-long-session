@@ -131,8 +131,8 @@ function decide(G, a, kind, need) {
 }
 
 // JAP-60: the cabinet meeting seats the Sovereign's real appointed Cabinet Secretaries (executive.js), each as their own citizen
-const CAB_POST_FOR = { chief: 'Chief of Staff', polit: 'Secretary of Commerce', econ: 'Secretary of the Treasury', legal: 'Attorney General', foreign: 'Secretary of State', press: 'Postmaster General' };
-const CAB_ORDER = ['Chief of Staff', 'Secretary of State', 'Secretary of the Treasury', 'Secretary of War', 'Secretary of the Navy', 'Attorney General', 'Secretary of the Interior', 'Secretary of Commerce', 'Secretary of Labour', 'Secretary of Agriculture', 'Postmaster General'];
+const CAB_POST_FOR = { chief: 'Chief of Staff', polit: 'Secretary of Commerce', econ: 'Secretary of the Treasury', legal: 'Attorney General', foreign: 'Secretary of State', press: 'Postmaster General', health: 'Surgeon General' };
+const CAB_ORDER = ['Chief of Staff', 'Surgeon General', 'Secretary of State', 'Secretary of the Treasury', 'Secretary of War', 'Secretary of the Navy', 'Attorney General', 'Secretary of the Interior', 'Secretary of Commerce', 'Secretary of Labour', 'Secretary of Agriculture', 'Postmaster General'];
 async function cabinetBench(G, staff) {
   const EX = await import('./executive.js'), { cast } = G;
   try { EX.execOf(G); } catch (e) { /* */ }
@@ -168,32 +168,40 @@ function cabPolicy(n) {
 export async function cabinetScene(G, opt = {}) {
   const { ui, player, career: C, cast, cap } = G, s = C.s;
   // already met today: you can still take your chair and sit with them while they work through the rest of the day
+  // convened from the Commander-in-Chief's Office: the cabinet sits round its war-map table, and you never leave the building
+  // opt.site: 'cmd', or { head, chairs, fy } for an academy Cabinet Room's own table
+  const SITE = opt.site === 'cmd' ? G.city?.collegeCommandBuilding?.cab && { ...G.city.collegeCommandBuilding.cab, fy: G.city.collegeCommandBuilding.fy } : (opt.site?.head ? opt.site : null);
+  if (SITE && SITE.wx == null) { const ch = SITE.chairs; SITE.wx = ch.reduce((a, c) => a + c.x, 0) / ch.length; SITE.wz = ch.reduce((a, c) => a + c.z, 0) / ch.length; }
+  const CB = SITE ? { cab: SITE, fy: SITE.fy ?? 0 } : null, CY = CB ? CB.fy : Y;
+  const HEADSEAT = CB?.cab?.head || cap.cabinetHead;
+  if (C.goal('cabinet')?.done && CB) { ui.toast('The cabinet has met today. It sits again tomorrow.'); return; }
   if (C.goal('cabinet')?.done && !opt.again) { ui.toast('The cabinet has met today. From the gallery you can sit in your chair while they work.'); return; }
-  if (opt.again) return sitAtHead(G);
+  if (opt.again && !CB) return sitAtHead(G);
   const staffAides = cast.list.filter(n => n.role === 'staff' && n.state !== 'gone');
   const BENCH = await cabinetBench(G, staffAides);
   const staff = BENCH.seated.length >= 3 ? BENCH.seated : staffAides;
   if (staff.length < 3) { ui.toast('Your staff have gone home.'); return; }
-  const seatedHere0 = player.state === 'seat' && player.seat === cap.cabinetHead;
+  const seatedHere0 = player.state === 'seat' && player.seat === HEADSEAT;
   if (!seatedHere0) await ui.fade(true);
   ui.bars(true);
-  const chairs = (cap.seats.cabinet || []).filter(x => x.kind === 'cab');
+  const chairs = CB ? CB.cab.chairs : (cap.seats.cabinet || []).filter(x => x.kind === 'cab');
   const order = ['chief', 'polit', 'econ', 'legal', 'foreign', 'press'];
   if (staff === staffAides) staff.sort((a, b) => order.indexOf(a.staff?.k) - order.indexOf(b.staff?.k));
   staff.forEach((n, i) => { let seat = chairs[i < 3 ? i * 2 : (i - 3) * 2 + 1] || chairs[i]; if (seat && seat.taken && seat.taken !== n && seat.taken !== 'you') seat = chairs.find((c) => c !== seat && (!c.taken || c.taken === n) && !cast.list.some((o) => o !== n && o.state === 'sit' && o.seat === c)) || null; if (seat) { if (seat.taken === n || !seat.taken) seat.taken = null; if (n.seat && n.seat !== seat && n.seat.taken === n) n.seat.taken = null; const g = { type: 'seat', key: 'cab:' + i, seat }; cast.summon(n, g); n.placeAt(g); } });
-  const seatedHere = player.state === 'seat' && player.seat === cap.cabinetHead;
-  if (!seatedHere) { player.place(cap.cabinetHead.x + 0.6, Y, cap.cabinetHead.z, Math.PI / 2); player.sitOn(cap.cabinetHead); }
-  if (!seatedHere) { shot(G, V(-48.9, Y + 1.95, 20.6), V(-38.5, Y + 0.85, 18.7), 50, 0.01); await sleep(300); }
+  const seatedHere = player.state === 'seat' && player.seat === HEADSEAT;
+  const hx = HEADSEAT.x, hz = HEADSEAT.z, tx = CB ? CB.cab.wx : -38.5, tz = CB ? CB.cab.wz : 19;
+  if (!seatedHere) { const fy = CB ? Math.atan2(tx - hx, tz - hz) : Math.PI / 2; player.place(hx - (CB ? Math.sin(fy) * 0.6 : -0.6), CY, hz - (CB ? Math.cos(fy) * 0.6 : 0), fy); player.sitOn(HEADSEAT); }
+  if (!seatedHere) { shot(G, CB ? V(hx - (tx - hx) * 0.4, CY + 1.95, hz - (tz - hz) * 0.4 + 1.2) : V(-48.9, Y + 1.95, 20.6), V(tx, CY + 0.85, CB ? tz : 18.7), 50, 0.01); await sleep(300); }
   await ui.fade(false);
   // as in the gallery: the camera turns to whoever speaks, the mouse looks round the table, and a click on anyone at it
   // catches their eye: they turn to you when the item in hand is done
-  const HEAD = { x: -46.9, y: Y + 1.6, z: 19 }, ROOM = { x: -38.5, y: Y + 0.85, z: 19 };
+  const HEAD = CB ? { x: hx, y: CY + 1.6, z: hz } : { x: -46.9, y: Y + 1.6, z: 19 }, ROOM = { x: tx, y: CY + 0.85, z: tz };
   let asked = null;
   const PM = await import('./proceedings.js');
   const mouse = PM.roomMouse(G, { pos: HEAD, look: ROOM, fov: 50, whileTalking: true, hint: 'click: they will speak with you after this item', only: (n) => staff.includes(n),
     pick: (n) => { asked = n; ui.toast(`You catch ${n.name.split(' ')[0]}\u2019s eye. They will turn to you when this item is done.`, '', 3500); } });
   // your own eyes from the head of the table, or the view over the room from the far corner: V or the button switches
-  const EYE = { x: -46.75, y: Y + 1.22, z: 19 }, OVER = { x: -29.6, y: Y + 3.8, z: 24.6 };
+  const EYE = CB ? { x: hx + Math.sign(tx - hx) * 0.15, y: CY + 1.22, z: hz + Math.sign(tz - hz) * 0.15 } : { x: -46.75, y: Y + 1.22, z: 19 }, OVER = CB ? { x: tx + 3.2, y: CY + 3.8, z: tz + 4.0 } : { x: -29.6, y: Y + 3.8, z: 24.6 };
   let eyes = true; mouse.setPos(EYE, 50);
   const vb = el('button', { class: 'btn small', style: { position: 'fixed', top: '14px', left: '50%', transform: 'translateX(-50%)', zIndex: 40 }, onclick: () => flip() }, el('kbd', null, 'V'), ' The view over the room');
   G._meeting = 'cabinet';
@@ -224,6 +232,12 @@ export async function cabinetScene(G, opt = {}) {
     else { C.nudge('mood', -1); await say('econ', 'Held. The winter will thank you, if anyone does.'); }
   }
   await say('legal', brief(G, 'legal'));
+  if (staff === BENCH.seated && BENCH.speakers.health) {   // the Surgeon General reports on the nation's health and the wounded
+    const hurt = (G.player?.hp != null && G.player.hp < 100) ? ` And you, ${G.address || 'sir'}: let my people look at that wound before the day is out.` : '';
+    const hl = `The Medical Corps reports. ${s.flood > 0.3 ? 'The river at Esopus has the wards full of fever and broken bones; the field station there is short of hands.' : (s.bread > 1.6 ? 'Bread is dear and the children\u2019s wards show it first.' : 'The wards are steady and the stores are full.')} ${(s.mood ?? 0) < -10 ? 'The country is tired, and tired people fall ill.' : ''}${hurt}`.replace(/\s+/g, ' ').trim();
+    const i = await say('health', hl, [{ t: 'Fund the field hospitals.', sub: '\u0192 160 from the treasury' }, { t: 'Carry on, Doctor.' }]);
+    if (i === 0) { s.money.treasury -= 160; C.nudge('mood', 1.5); C.log('You funded the Medical Corps\u2019 field hospitals on the Surgeon General\u2019s report.', 'cabinet'); await say('health', 'Thank you. They will be open by the end of the week.'); }
+  }
   {
     const ev = s.events.find(e => e.key === 'reach' && e.state !== 'done' && e.state !== 'missed');
     if (ev) {
