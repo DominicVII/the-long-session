@@ -804,7 +804,7 @@ async function boot() {
   // (the desk to its computer), and capturing it in between left the pointer dead over the second
   bus.on('ui', (on) => { $('#app').classList.toggle('busy', !!on); if (on) { input.releaseLock(); return; } input.edge.clear(); setTimeout(() => { if (G.running && !coarse && !menu.isOpen && !ui.busy && !G.proceedings?.watching) input.requestLock(); }, 180); });
   document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && (ui.busy || menu.isOpen || document.getElementById('dress'))) input.releaseLock(); });
-  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.running && !coarse && !ui.busy && !menu.isOpen && !G.testing && !G.proceedings?.watching && !G._noMenuOnUnlock && !tvOpen() && !document.getElementById('dress')) menu.open(); });
+  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.running && !coarse && !ui.busy && !menu.isOpen && !G.testing && !G.proceedings?.watching && !G._noMenuOnUnlock && !tvOpen() && !document.getElementById('dress') && !G.pocket?.notesOpen && !document.getElementById('pocket-note')) menu.open(); });
   bus.on('crash', (imp) => { camRig.shake(clamp(imp / 14, 0.15, 0.8)); });
   bus.on('ped', (n) => { cast.bark(n, 'bump', true); G.career.nudge('approval', -0.05, 0, 100); });
   bus.on('sunk', () => { ui.toast('The state car went into the water. Your driver has it fished out and waiting on the bank.'); G.career.nudge('approval', -0.3, 0, 100); });
@@ -940,7 +940,7 @@ async function boot() {
     if (rk !== lastRoom) { lastRoom = rk; placeN.textContent = G.room?.name || ''; placeS.textContent = G.room?.sub || ''; const pl = $('#place'); pl.classList.remove('show'); void pl.offsetWidth; if (G.room) pl.classList.add('show'); }
     // the numbers that matter
     const c = G.career.house.count();
-    const stats = [['Approval', Math.round(s.approval) + '%'], ['The country', (s.mood > 0 ? '+' : '') + s.mood.toFixed(1)], ['Standing', Math.round(s.standing)], s.whip.result ? ['The vote', `${s.whip.result.aye}–${s.whip.result.no}`] : ['Whip', `${c.aye} / ${c.need}`], ['Purse', 'ƒ' + Math.round(s.cash).toLocaleString('en-US'), 'wide'], ['Bread', s.bread.toFixed(2), 'wide'], ...(G._energy?.me() ? [['Energy', Math.round(G._energy.me().energy) + ' / ' + (70 + Math.round(60 * G._energy.me().fitness)), 'wide']] : [])];
+    const stats = [['Approval', Math.round(s.approval) + '%'], ['The country', (s.mood > 0 ? '+' : '') + s.mood.toFixed(1)], ['Standing', Math.round(s.standing)], ['Influence', Math.round(Number.isFinite(s.influence) ? s.influence : 30) + ' / 100'], s.whip.result ? ['The vote', `${s.whip.result.aye}–${s.whip.result.no}`] : ['Whip', `${c.aye} / ${c.need}`], ['Purse', 'ƒ' + Math.round(s.cash).toLocaleString('en-US'), 'wide'], ['Bread', s.bread.toFixed(2), 'wide'], ...(G._energy?.me() ? [['Energy', Math.round(G._energy.me().energy) + ' / ' + (70 + Math.round(60 * G._energy.me().fitness)), 'wide']] : [])];
     const sk = JSON.stringify(stats);
     if (sk !== statKey) { statKey = sk; clear(trEl); for (const [k, v, cls] of stats) trEl.append(el('span', { class: cls || null }, k), el('b', { class: cls || null }, String(v))); }
     // today
