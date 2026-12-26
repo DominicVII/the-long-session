@@ -70,7 +70,7 @@ const PARADE = { x: 615, y: 0.15, z: -104, label: 'the parade ground' };
 const QUARTERS = { x: 569.5, y: 0.15, z: -108, yaw: -Math.PI / 2, label: 'the cadet barracks on the parade ground' };
 const HALL_DOOR = { x: 615, y: 0.9, z: -134.6, label: 'the Lecture Theatre in the Hall of the Military College' };
 const CMD_DOOR = { x: 672.4, y: 0.55, z: -146.8, label: 'the School Halls of the Command Building' };
-const SIDE_NAME = { strategy: 'Strategy Hall', eng: 'Engineering & Artillery Hall', const: 'Constitutional & History Hall', strategy2: 'Strategy Hall (Senior)' };
+const SIDE_NAME = { strategy: 'Strategy Hall', eng: 'Engineering & Artillery Hall', const: 'Constitutional & History Hall', strategy2: 'Military Intelligence Hall' };
 function doorOf(o, label, fb) { const d = o?.door; return d && Number.isFinite(d.x) ? { x: d.x, y: (o.fy ?? 0) + 0.1, z: d.z, label } : fb; }
 export function placeOf(G, key, acad = null) {
   if (normCampus(acad || stayCampus(G) || 'military') === 'naval') return navalPlaceOf(key);

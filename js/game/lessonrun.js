@@ -10,7 +10,8 @@ let L = null;
 export const lessonOn = () => L;
 
 const WATCH_CSS = 'body.watching #subtitle{display:none!important}#watch{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;width:min(760px,94vw);z-index:20;background:rgba(12,10,8,.82);color:#f1e7cf;border:1px solid rgba(232,207,150,.35);border-radius:10px;padding:10px 14px;font:14px/1.45 var(--serif,Georgia,serif)}#watch .t{font:600 11px system-ui;letter-spacing:.14em;text-transform:uppercase;color:#e8cf96;margin-bottom:4px}#watch .ln{opacity:.6;margin:2px 0}#watch .ln:last-child{opacity:1}#watch .ln b{color:#e8cf96;font-weight:600}#watch .a{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#watch button{font:600 12px system-ui;color:#f1e7cf;background:rgba(60,48,26,.8);border:1px solid #e8cf96;border-radius:6px;padding:6px 10px;cursor:pointer}';
-const CLASS_CSS = 'body.inclass #hud,body.inclass #minimap,body.inclass #reticle,body.inclass #prompt,body.inclass #speedo,body.inclass #ltpill,body.inclass #waypoint{display:none!important}'
+// in class the clock and the Live talk light stay: you can always see the hour and whether the model is answering
+const CLASS_CSS = 'body.inclass #ltpill{left:auto;right:12px;top:12px;bottom:auto}body.inclass #hud>:not(#hud-tl),body.inclass #minimap,body.inclass #reticle,body.inclass #prompt,body.inclass #speedo,body.inclass #waypoint{display:none!important}'
   + '#watch .q{margin:6px 0 2px;font:600 14px system-ui;color:#fff}#watch .ans{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}#watch .ans button{text-align:left;font:500 13px system-ui;padding:8px 10px}'
   + '#watch .ok{color:#9be39b}#watch .no{color:#f0a090}#watch .tally{float:right;font:600 11px system-ui;color:#c9c4b8;letter-spacing:.06em}';
 export function watchCss() { for (const [id, css] of [['watchCss', WATCH_CSS], ['classCss', CLASS_CSS]]) if (!document.getElementById(id)) { const st = document.createElement('style'); st.id = id; st.textContent = css; document.head.append(st); } }
@@ -91,6 +92,7 @@ const fmtMark = (m) => m.toFixed(1);
 //      centre (where the teacher looks to address the room), key (for the dice), open, close, bell (sfx),
 //      hands, handsTag, yes(first), good(first, why), notq(first, why), you: {right, wrong}, chance (a pupil right),
 //      onEnd({ right, asked, done, quiet }) }
+const lc0 = (x) => String(x || '').charAt(0).toLowerCase() + String(x || '').slice(1);
 export async function runLesson(G, o) {
   if (L) return;
   const les = o.les, s = G.career.s, t = o.teacher, pupils = o.pupils || [];
@@ -167,20 +169,20 @@ export async function runLesson(G, o) {
       else if (k === 'Q') {
         const [, q, opts, why, b] = step; L.to = centre; (t.onAir ||= { look: null, talk: 0 }).look = L.to; shot('teacher'); reveal(b);
         if ((await wait(say(G, t, q))) === 'stop') return;
-        if (!pupils.length) continue;
+        if (!pupils.length) { shot('teacher'); if ((await wait(say(G, t, `${cap1(opts[0])}. ${cap1(why)}`))) === 'stop') return; continue; }   // an empty room: the instructor answers it
         if (S) {   // no hands: the instructor calls on a cadet by rank and name, who stands to answer and is marked
           const kid = pupils[(Math.floor(r() * pupils.length) + qn++) % pupils.length], ok = r() < (o.chance ?? 0.75), ans = ok ? opts[0] : opts[1 + Math.floor(r() * (opts.length - 1))], who = rankOf(kid, S.svc) + ' ' + surOf(kid);
           L.to = headOf(kid); (t.onAir ||= { look: null, talk: 0 }).look = L.to; if ((await wait(say(G, t, who + '.'))) === 'stop') return;
           shot('pupil', kid); if ((await wait(say(G, kid, `${honOf(t)}, ${ans.charAt(0).toLowerCase() + ans.slice(1)}${ok ? '.' : ', I believe.'}`, who))) === 'stop') return;
           marks.push([kid, markOf(kid, ok, s.day, qn)]);
-          shot('teacher'); if ((await wait(say(G, t, ok ? `Correct. ${cap1(why)} Sit down.` : `No. ${cap1(why)} ${surOf(kid)}, see me after the period.`))) === 'stop') return;
+          shot('teacher'); if ((await wait(say(G, t, ok ? `Correct. ${cap1(why)} Sit down.` : `No. ${cap1(opts[0])}. ${cap1(why)} ${surOf(kid)}, see me after the period.`))) === 'stop') return;
           continue;
         }
         shot('class'); say(G, null, o.hands || 'Hands go up all over the room.', o.handsTag || 'The class'); if ((await wait(1800)) === 'stop') return;
         const kid = pupils[Math.floor(r() * pupils.length)], first = o.callOf ? o.callOf(kid) : kid.name.split(' ')[0], ok = r() < (o.chance ?? 0.72), ans = ok ? opts[0] : opts[1 + Math.floor(r() * (opts.length - 1))];
         L.to = headOf(kid); (t.onAir ||= { look: null, talk: 0 }).look = L.to; say(G, t, o.yes ? o.yes(first) : `Yes, ${first}?`); if ((await wait(1400)) === 'stop') return;
         shot('pupil', kid); if ((await wait(say(G, kid, pupilSays(ans, ok), first))) === 'stop') return;
-        shot('teacher'); if ((await wait(say(G, t, ok ? (o.good ? o.good(first, why) : `Good, ${first}. ${cap1(why)}`) : (o.notq ? o.notq(first, why) : `Not quite, ${first}. ${cap1(why)}`)))) === 'stop') return;
+        shot('teacher'); if ((await wait(say(G, t, ok ? (o.good ? o.good(first, why) : `Good, ${first}. ${cap1(why)}`) : (o.notq ? o.notq(first, `${cap1(opts[0])}. ${cap1(why)}`) : `Not quite, ${first}. ${cap1(opts[0])}. ${cap1(why)}`)))) === 'stop') return;
       }
       else if (k === 'Y') {
         const [, q, opts, why, b] = step; reveal(b); L.to = you(); (t.onAir ||= { look: null, talk: 0 }).look = L.to; shot('teacher');
@@ -189,7 +191,7 @@ export async function runLesson(G, o) {
         const i = await ask(G, q, opts); if (i < 0 || !L || L.stop) return;
         L.asked++; const ok = i === 0; if (ok) L.right++;
         say(G, null, opts[i], 'You'); shot('teacher'); await wait(900);
-        if ((await wait(say(G, t, ok ? `${o.youRight || 'Quite right.'} ${cap1(why)}` : `${o.youWrong || 'Not quite.'} ${cap1(why)}`))) === 'stop') return;
+        if ((await wait(say(G, t, ok ? `${o.youRight || 'Quite right.'} ${cap1(why)}` : `${o.youWrong || 'Not quite.'} The answer is: ${lc0(opts[0])}. ${cap1(why)}`))) === 'stop') return;
         L.tally.textContent = `Your answers: ${L.right} of ${L.asked}`;
       }
     }

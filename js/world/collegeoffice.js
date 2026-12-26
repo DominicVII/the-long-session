@@ -15,7 +15,7 @@ export const HALLS = [
   { key: 'strategy', name: 'Strategy Hall', sub: 'Tactics, maps and the war game', x0: -5320, x1: -5302.5, z0: -2997, z1: -2983, door: -2990, board: 'strategy' },
   { key: 'const', name: 'Constitutional & History Hall', sub: 'The Constitution, the Congresses and the record', x0: -5297.5, x1: -5280, z0: -2997, z1: -2983, door: -2990, board: 'const' },
   { key: 'eng', name: 'Engineering & Artillery Hall', sub: 'Bridges, fortification and the guns', x0: -5320, x1: -5302.5, z0: -2981, z1: -2967, door: -2974, board: 'eng' },
-  { key: 'strategy2', name: 'Strategy Hall', sub: 'The senior class: campaigns', x0: -5297.5, x1: -5280, z0: -2981, z1: -2967, door: -2974, board: 'strategy' },
+  { key: 'strategy2', name: 'Military Intelligence Hall', sub: 'Sources, ciphers and the estimate', x0: -5297.5, x1: -5280, z0: -2981, z1: -2967, door: -2974, board: 'strategy' },
 ];
 export const STAD = { x0: 578, x1: 652, z0: -320, z1: -248, cx: 615, cz: -284, cw: 11, cl: 5.5 };
 // the Naval Academy's own field, north of its wall, built to the same plan as the Collegiate Stadium
@@ -196,7 +196,7 @@ export function buildSuite(G, Builder) {
   B.wallX(C.x0 - 0.3, C.x1 + 0.3, C.z1 + 0.15, 0, C.h, 0.3, 'plaster');
   B.room('co:corr', 'The School Halls', 'The Military College \u00b7 the corridor', C.x0 - 0.3, C.z0, C.x1 + 0.3, C.z1, -1, C.h + 0.5, { indoor: true, reverb: 0.5, surface: 'wood', pri: 4 });
   for (const z of [-2994, -2982, -2970]) B.light(S.x, C.h - 0.4, z, 0xffe2b8, 12, 10, 'co:corr');
-  for (const Hh of HALLS) { const west = Hh.x1 < S.x; const t = signTexture([(Hh.key === 'strategy2' ? 'STRATEGY HALL \u00b7 SENIOR' : Hh.name.toUpperCase())], { w: 1024, h: 128, bg: '#2a2116', fg: '#e8cf96', size: 60 });
+  for (const Hh of HALLS) { const west = Hh.x1 < S.x; const t = signTexture([Hh.name.toUpperCase()], { w: 1024, h: 128, bg: '#2a2116', fg: '#e8cf96', size: 60 });
     plane(B, t, 3.0, 0.4, west ? C.x0 - 0.31 : C.x1 + 0.31, 3.55, Hh.door, west ? Math.PI / 2 : -Math.PI / 2, { zone: 'in' }); }
 
   // ---------------- the School Halls
@@ -560,7 +560,7 @@ export const CMD_HALLS = [
   { key: 'strategy', name: 'Strategy Hall', sub: 'Tactics, maps and the war game', x0: 655.6, x1: 669.6, z0: -167.45, z1: -156.05, door: -162.0, board: 'strategy' },
   { key: 'eng', name: 'Engineering & Artillery Hall', sub: 'Bridges, fortification and the guns', x0: 655.6, x1: 669.6, z0: -155.75, z1: -144.6, door: -150.0, board: 'eng' },
   { key: 'const', name: 'Constitutional & History Hall', sub: 'The Constitution, the Congresses and the record', x0: 675.2, x1: 689.2, z0: -167.45, z1: -156.05, door: -162.0, board: 'const' },
-  { key: 'strategy2', name: 'Strategy Hall', sub: 'The senior class: campaigns', x0: 675.2, x1: 689.2, z0: -155.75, z1: -144.6, door: -150.0, board: 'strategy' },
+  { key: 'strategy2', name: 'Military Intelligence Hall', sub: 'Sources, ciphers and the estimate', x0: 675.2, x1: 689.2, z0: -155.75, z1: -144.6, door: -150.0, board: 'strategy' },
 ];
 
 // Imperial framing for a doorway (the leaves are hung in it by hangDoors): stepped walnut and marbleWall architraves, slender side pilasters with plinth bases and capitals,
@@ -969,7 +969,7 @@ export function buildCommandBuilding(B, out, K) {
     B.box(C.x0, FY, S.z0 + T, C.x1, FY + 1.2, S.z0 + T + 0.05, 'woodDark', ncn);
     for (const [a, b, c, d] of [[C.x0, S.z0 + T, C.x0 + 0.1, S.z1 - T], [C.x1 - 0.1, S.z0 + T, C.x1, S.z1 - T], [C.x0, S.z0 + T, C.x1, S.z0 + T + 0.1], [C.x0, S.z1 - T - 0.1, C.x1, S.z1 - T]]) B.box(a, HS - 0.3, b, c, HS, d, gilt, ncn); }
   // over each door, the name of the room it opens on
-  for (const [z, wName, eName] of [[NZ, 'THE ADJUTANT', "THE COMMANDER-IN-CHIEF'S OFFICE"], [-162.0, 'STRATEGY HALL', 'CONSTITUTIONAL & HISTORY HALL'], [-150.0, 'ENGINEERING & ARTILLERY HALL', 'STRATEGY HALL \u00b7 SENIOR']]) {
+  for (const [z, wName, eName] of [[NZ, 'THE ADJUTANT', "THE COMMANDER-IN-CHIEF'S OFFICE"], [-162.0, 'STRATEGY HALL', 'CONSTITUTIONAL & HISTORY HALL'], [-150.0, 'ENGINEERING & ARTILLERY HALL', 'MILITARY INTELLIGENCE HALL']]) {
     plane(B, sign([wName]), 2.8, 0.35, C.x0 + 0.03, FY + 4.3, z, Math.PI / 2);
     plane(B, sign([eName]), 2.8, 0.35, C.x1 - 0.03, FY + 4.3, z, -Math.PI / 2); }
   // the north end wall: the portrait of the Commanders-in-Chief between two banners, the hall's plaque above
@@ -1035,7 +1035,7 @@ export function buildCommandBuilding(B, out, K) {
     // the corridor wall: the way out over the door, the hall's plaque beside it
     plane(B, exitSignTex('TO THE SCHOOL HALLS'), 1.5, 0.44, bx - o * 0.03, FY + 4.25, Hh.door, west ? -Math.PI / 2 : Math.PI / 2, { glow: true });
     const side = (Hh.door - Hh.z0) > (Hh.z1 - Hh.door) ? -1 : 1;
-    framed(B, fitSign([Hh.key === 'strategy2' ? 'STRATEGY HALL \u00b7 SENIOR' : Hh.name.toUpperCase(), Hh.sub], { w: 1024, h: 354, size: 70 }), 2.6, 0.9, bx, FY + 2.6, Hh.door + side * 3.8, west ? 'w' : 'e', 'walnut');
+    framed(B, fitSign([Hh.name.toUpperCase(), Hh.sub], { w: 1024, h: 354, size: 70 }), 2.6, 0.9, bx, FY + 2.6, Hh.door + side * 3.8, west ? 'w' : 'e', 'walnut');
     // a wainscot and a gilt cornice round the room, two pendant lamps over the desks
     const wsc = (x0, z0, x1, z1) => B.box(x0, FY, z0, x1, FY + 1.15, z1, 'woodDark', ncn);
     wsc(Hh.x0, Hh.z0, Hh.x1, Hh.z0 + 0.05); wsc(Hh.x0, Hh.z1 - 0.05, Hh.x1, Hh.z1); wsc(fx, Hh.z0, fx + o * 0.05, Hh.z1);

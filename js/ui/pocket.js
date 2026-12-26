@@ -33,7 +33,7 @@ const CSS = `
 #pk-watch .pk-what{font-size:13px;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #app.busy:not(.pk-noting) #pk-dock,#app.busy:not(.pk-noting) #pk-watch{opacity:0}
 #app.busy:not(.pk-noting) #pk-dock *,#app.busy:not(.pk-noting) #pk-watch *{pointer-events:none}
-body.pk-immersive #hud-tl,body.pk-immersive #hud-tr,body.pk-immersive #goals,body.pk-immersive #tick,body.pk-immersive #ltpill{display:none!important}
+body.pk-immersive #hud-tl,body.pk-immersive #hud-tr,body.pk-immersive #goals,body.pk-immersive #tick{display:none!important}
 body.touch #pk-dock{right:auto;left:max(14px,env(safe-area-inset-left))}
 
 #pocket-note{position:absolute;z-index:31;top:50%;transform:translateY(-50%);right:246px;width:min(430px,calc(100vw - 20px));height:min(540px,calc(100dvh - 48px));display:flex;padding:9px 9px 9px 16px;border-radius:8px 14px 14px 8px;background:linear-gradient(100deg,#2a160c,#4a2a17 9%,#3a2012 55%,#2b170d);box-shadow:0 18px 50px rgba(0,0,0,.6),inset 0 0 0 1px rgba(232,207,150,.25)}
@@ -317,14 +317,14 @@ export function initPocket(G) {
     relayout(); if (note) placeNotes();
   }
   function applyImmersive() {
-    const want = fp ? !fpOff : prefImm;
+    const want = prefImm;   // first person no longer hides the HUD by itself: only the standing preference (I) does
     if (want === immersive && document.body.classList.contains('pk-immersive') === want) return;
     immersive = want; document.body.classList.toggle('pk-immersive', immersive); immBtn.classList.toggle('on', immersive); immBtn.setAttribute('aria-pressed', String(immersive));
     relayout();
   }
   // I: in first person it turns the immersive view off or on for this visit; otherwise it sets the standing preference
   function setImmersive(on, keep = true) {
-    if (fp) fpOff = !on; else { prefImm = !!on; if (keep) G.store?.set('immersiveHud', prefImm); }
+    prefImm = !!on; if (keep) G.store?.set('immersiveHud', prefImm);
     applyImmersive();
     if (keep) G.ui?.toast?.(immersive ? 'Immersive view. Press ; for the full HUD.' : 'Full HUD restored.', '', 2600);
   }
