@@ -60,6 +60,11 @@ export const RIBBONS = {
   svc_flood: { t: 'Flood Service', svc: 'all', p: 34, why: 'Relief on the river in a flood year', s: [BL, BR, BL, BR, BL] },
   svc_jubilee: { t: 'The Founding Jubilee', svc: 'all', p: 30, why: 'On parade at the Republic\u2019s jubilee', s: [PU, GD, PU] },
   svc_instr: { t: 'Instructor', svc: 'all', p: 26, why: 'Taught at a school of the services', s: [WH, BK, WH, BK, WH] },
+  // won in the field, by what was done there (js/ui/fieldplay.js)
+  war_campaign: { t: 'Campaign Service', svc: 'all', p: 44, why: 'Took the field in a battle of the Republic', s: [OL, CR, BK, CR, OL] },
+  war_marks: { t: 'Marksman in the Field', svc: 'all', p: 46, why: 'Ten aimed hits or more in one battle, half or better of shots fired', s: [BK, WH, BK, WH, BK] },
+  war_valor: { t: 'The Valour Cross', svc: 'all', p: 70, why: 'Five of the enemy brought down in one battle', s: [CR, GD, CR, GD, CR] },
+  war_victory: { t: 'Victory in the Field', svc: 'all', p: 48, why: 'On the field when the Republic carried the day', s: [GD, CR, WH, CR, GD] },
   svc_long: { t: 'Long Service', svc: 'all', p: 24, why: 'Ten years with the colours', s: [DR, WH, DR, DR, DR, WH, DR] },
 };
 // the College's five courses, examined in turn through every term (the hour each is taught: see college.js)

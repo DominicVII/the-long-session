@@ -350,6 +350,19 @@ export function takeField(G, view, getSim, opts = {}) {
       rec.unshift({ d: s.day, vs: sim0.names[1 - ours], with: P.unit.label, shots: P.shots, hits: P.hits, wounded: P.wounded, secs: Math.round((sim?.t || 0) - P.t0) });
       if (rec.length > 40) rec.length = 40;
       G.career?.log?.(line, 'military');
+      // ribbons earned in the open: each from a deed counted on this field, once per record
+      const me = s.military?.you, got = [];
+      if (me) {
+        me.ribbons ||= [];
+        const give = (k, why) => { if (!me.ribbons.some((r) => r.k === k)) { me.ribbons.push({ k, d: s.day, why: why + ', against ' + sim0.names[1 - ours] }); got.push(why); } };
+        const kills = (P.kills || []).length;
+        if (P.shots > 0 || P.wounded) give('war_campaign', 'Took the field with ' + P.unit.label);
+        if (P.wounded) give('svc_wound', 'Wounded in the field');
+        if (P.hits >= 10 && P.hits / Math.max(1, P.shots) >= 0.5) give('war_marks', P.hits + ' hits in ' + P.shots + ' shots');
+        if (kills >= 5) give('war_valor', kills + ' of the enemy brought down');
+        if (sim?.over && sim.winner === ours) give('war_victory', 'On the field at the victory');
+        for (const g of got) G.ui?.toast?.('Ribbon awarded: ' + g, 6000);
+      }
     } catch (e) { /* */ }
     G.ui?.toast?.(line, 7000);
     import('./aar.js').then((m) => { if (sim && why !== 'leave') m.showReview(sim, P, ours); }).catch(() => {});

@@ -52,6 +52,9 @@ export function serviceRecordView(G, b) {
   }
   if (p.commend?.length) { b.append(H('Commendations')); for (const c of p.commend) b.append(el('div', { style: { padding: '4px 0' } }, el('b', {}, day(c.d) + ' · '), c.t)); }
   const tr = Object.entries(p.tr || {}).filter(([k]) => COURSES[k]);
+  // battles taken on foot (js/ui/fieldplay.js): every field, counted like anyone's
+  const fs = (G.career?.s?.fieldService || []).slice(0, 12);
+  if (fs.length) { b.append(H('In the field')); for (const f of fs) b.append(el('div', { style: { padding: '3px 0' } }, day(f.d) + ' · against ' + (f.vs || 'the enemy') + ' with ' + (f.with || 'the line') + ' · ' + (f.hits | 0) + ' hits in ' + (f.shots | 0) + ' shots' + (f.wounded ? ' · wounded' : ''))); }
   if (tr.length) { b.append(H('Courses passed')); for (const [k, d] of tr) b.append(el('div', { style: { padding: '3px 0' } }, COURSES[k] + ' · ' + day(d))); }
   if (p.hist?.length) { b.append(H('The record')); for (const h of p.hist.slice(0, 30)) b.append(el('div', { style: { padding: '3px 0', fontSize: '13px' } }, el('span', { style: { opacity: 0.6 } }, day(h.d) + ' · '), h.t)); }
 }
