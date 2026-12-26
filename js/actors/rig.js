@@ -217,7 +217,8 @@ export function characterGeometry(lookArr, opts = {}) {
   if (L.uniform === 9) { L.suit = 0xf2f1ea; L.shirt = 0xf2f1ea; L.trou = L.trou ?? 0x7a1a24; }   // PT kit: a white vest, shorts in the academy's colour
   const skin = C(L.skin), suit = C(L.wear === 'shirt_vest' || L.wear === 'shirt_sleeves' ? L.shirt : L.suit), shirt = C(L.shirt), trou = C(casual || L.wear === 'blouse_skirt' || UNI ? (L.trou ?? L.suit) : L.suit);
   let hair = C(L.hair); hair = mixC(hair, C(0xb9b6b0), smooth(0.5, 0.95, L.age) * 0.85);
-  const tie = C(opts.tie ?? 0x6b3fa0), vest = L.wear === 'shirt_vest' ? trou : mixC(suit, C(0x000000), 0.25), lapel = mixC(suit, C(0x000000), 0.18);
+  const svcTie = { 1: 0x2b2a1e, 2: 0x101014, 3: 0x1d2a3e }[Math.floor((L.svc | 0) / 10)];   // in service dress, the service's own plain tie, never a party colour
+  const tie = C(svcTie ?? opts.tie ?? 0x6b3fa0), vest = L.wear === 'shirt_vest' ? trou : mixC(suit, C(0x000000), 0.25), lapel = mixC(suit, C(0x000000), 0.18);
   // a service uniform (ribbons.js): 1 the Army, 2 the Navy, 3 the Air Service; rank 0 cadet or rating, 1 junior officer, 2 field, 3 general or flag
   const svcK = Math.floor((L.svc | 0) / 10), svcR = (L.svc | 0) % 10, metalC = C(svcK === 3 ? 0xc4c9d0 : 0xc9a14a);
   const shoe = C(r() < 0.5 ? 0x15110e : 0x2b1b12), lip = mixC(skin, C(fem && !L.child ? 0x9a3c3e : 0x8e4a44), fem && !L.child ? 0.7 : L.child ? 0.4 : 0.55), skinDark = mixC(skin, C(0x000000), 0.35);

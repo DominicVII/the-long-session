@@ -446,7 +446,7 @@ const covered = (L) => (((L.uniform >= 1 && L.uniform <= 4) || L.uniform === 7 |
 function outfit(L, opts, r) {
   const fem = !!L.fem, out = [], col = (h) => new THREE.Color().setHex(h);
   const shoeC = r() < 0.5 ? 0x15110e : 0x2b1b12;
-  const tie = opts.tie ?? 0x6b3fa0;
+  const tie = ({ 1: 0x2b2a1e, 2: 0x101014, 3: 0x1d2a3e }[Math.floor((L.svc | 0) / 10)]) ?? opts.tie ?? 0x6b3fa0;   // service dress: the service's plain tie, never a party colour
   if (opts.kit) {
     const k = opts.kit.kit, hx = (v) => (typeof v === 'string' ? parseInt(v.slice(1), 16) : v ?? 0x888888);
     const top = opts.kit.top || (fem ? 'ftee' : 'tee');   // (hockey's long-sleeved sweater: kit.top 'sweater')
