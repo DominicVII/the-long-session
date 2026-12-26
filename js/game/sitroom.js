@@ -131,6 +131,11 @@ export function situationTable(G, tk) {
     const draw = () => {
       doc.replaceChildren(); doc.dataset.timestop = '1';
       const L = latitude(G), rel = (s.realms || {})[target] || 0, g = REALM_GOV[target] || {};
+      // at a glance: a real war, or measures and plans short of one
+      { const K = s.conflict, war = !!K?.war, b = document.createElement('div');
+        b.style.cssText = 'display:inline-block;padding:3px 10px;margin-bottom:8px;border-radius:3px;font:700 12px system-ui;letter-spacing:1.5px;color:#fff;background:' + (war ? '#a3241b' : K ? '#8a6a1c' : '#2f4a6e');
+        b.textContent = war ? '\u25cf LIVE WAR \u00b7 against ' + REALMS[K.k] : K ? '\u25cb MEASURES SHORT OF WAR \u00b7 ' + REALMS[K.k] : '\u25cb AT PEACE \u00b7 plans only';
+        doc.append(b); }
       doc.append(kick('The Situation Room \u00b7 beneath the Executive Wing'), h2(`The ${cap(REALMS[target]).replace(/^The /, '')} question`));
       const tabs = el('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '6px 0 10px' } });
       for (const k of Object.keys(REALMS)) tabs.append(el('button', { class: 'btn small' + (k === target ? '' : ' ghost'), onclick: () => { target = k; draw(); } }, `${cap(REALMS[k])}${w.foe === k ? ' \u2694' : ''}`));
