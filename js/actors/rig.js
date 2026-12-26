@@ -1525,7 +1525,7 @@ export function characterGeometry(lookArr, opts = {}) {
         }
         if (D < 2) {
           const rows = AR.tier === 5 ? 4 : 3, rw = 0.0105, rh = 0.0085, RIB = [0xb8343a, 0x1f3a7a, 0xd8b84a, 0x2e7a46, 0xe8e2d0, 0x6a3a8a, 0xd07a2a, 0x2a6a7a, 0x8a1c3c];
-          if (!L.ribbons) for (let j = 0; j < rows; j++) for (let i = 0; i < 3; i++) { const x = 0.052 + i * rw, y = 1.372 - j * (rh + 0.0012); m.cls = 0; m.geo(new THREE.BoxGeometry(rw - 0.0008, rh, 0.0022), new THREE.Matrix4().makeTranslation(x + rw / 2, y, torsoZ(x + rw / 2, y) + 0.0052), C(RIB[(j * 3 + i) % RIB.length]), torsoW(y, x), 0.45); m.cls = 2; }
+          if (false) for (let j = 0; j < rows; j++) for (let i = 0; i < 3; i++) { const x = 0.052 + i * rw, y = 1.372 - j * (rh + 0.0012); m.cls = 0; m.geo(new THREE.BoxGeometry(rw - 0.0008, rh, 0.0022), new THREE.Matrix4().makeTranslation(x + rw / 2, y, torsoZ(x + rw / 2, y) + 0.0052), C(RIB[(j * 3 + i) % RIB.length]), torsoW(y, x), 0.45); m.cls = 2; }
           for (let lp = 0; lp < 2; lp++) {
             const pts = [];
             for (let t = 0; t <= 8; t++) { const u = t / 8, ax = lerp(-0.148, -0.014, u), ay = lerp(1.448, 1.345 - lp * 0.032, u) - Math.sin(u * Math.PI) * (0.045 + lp * 0.032); pts.push([ax, ay, torsoZ(ax, ay) + 0.0095 + lp * 0.002]); }
