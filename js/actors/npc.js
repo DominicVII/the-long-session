@@ -247,9 +247,9 @@ class NPC {
       for (const c of CORDONS) {
         let on = false; try { on = c.on(); } catch (e) { on = false; }
         if (!on || this.pos.x <= c.x0 || this.pos.x >= c.x1 || this.pos.z <= c.z0 || this.pos.z >= c.z1) continue;
-        const ex = [this.pos.x - c.x0, c.x1 - this.pos.x, this.pos.z - c.z0, c.z1 - this.pos.z], m = Math.min(...ex), k = Math.min(1, dt * 12);
-        if (m === ex[0]) this.pos.x += (c.x0 - 0.05 - this.pos.x) * k; else if (m === ex[1]) this.pos.x += (c.x1 + 0.05 - this.pos.x) * k;
-        else if (m === ex[2]) this.pos.z += (c.z0 - 0.05 - this.pos.z) * k; else this.pos.z += (c.z1 + 0.05 - this.pos.z) * k;
+        // step off it at a brisk walk, never faster (a shove of metres a frame reads as a sprint)
+        const ex = [this.pos.x - c.x0, c.x1 - this.pos.x, this.pos.z - c.z0, c.z1 - this.pos.z], m = Math.min(...ex), st = Math.min(m + 0.05, 1.5 * dt);
+        if (m === ex[0]) this.pos.x -= st; else if (m === ex[1]) this.pos.x += st; else if (m === ex[2]) this.pos.z -= st; else this.pos.z += st;
       }
     }
     // height: on the floor when someone can see; along the segment otherwise

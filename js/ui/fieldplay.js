@@ -38,7 +38,11 @@ export function takeField(G, view, getSim, opts = {}) {
   const commands = role === 'chief' || role === 'general', pistol = false /* everyone in the field carries the carbine, commanders included: a visible weapon and every stance */, rally = role !== 'rifle';
   const GUN = pistol ? { name: 'Pistol', range: 60, mag: 15, reload: 1.8, rof: 0.25, v: 360 } : RIFLE;
   const back = 4;   // in the ranks of your division, a few paces behind its front
-  const P = { x: home.x * W - (ours ? -1 : 1) * back, z: home.y * W, yaw: ours ? -Math.PI / 2 : Math.PI / 2, pitch: 0.06, hp: 100, crouch: false, role, title, rallyT: 0, zoom: false, mag: GUN.mag, reloadT: 0, coolT: 0,
+  // if the line has not closed yet, go forward to it: along the way toward the nearest enemy, to just beyond rifle range
+  const foe = foes0.slice().sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
+  let sx = home.x * W - (ours ? -1 : 1) * back, sz = home.y * W;
+  if (foe) { const fx = foe.x * W, fz = foe.y * W, d = Math.hypot(fx - sx, fz - sz), want = 90; if (d > want) { const k = (d - want) / d; sx += (fx - sx) * k; sz += (fz - sz) * k; } }
+  const P = { x: sx, z: sz, yaw: ours ? -Math.PI / 2 : Math.PI / 2, pitch: 0.06, hp: 100, crouch: false, role, title, rallyT: 0, zoom: false, mag: GUN.mag, reloadT: 0, coolT: 0,
     shots: 0, hits: 0, kills: [], unit: home, t0: sim0.t, wounded: false, done: false };
   // coming back to the same battle puts you where you left it, with what you had left
   { const R = sim0._fieldAt; if (R && R.side === ours && mine.some((u) => Math.hypot(u.x * W - R.x, u.y * W - R.z) < 80)) { P.x = R.x; P.z = R.z; P.yaw = R.yaw; P.hp = R.hp; P.mag = R.mag; P.shots = R.shots; P.hits = R.hits; P.kills = R.kills || P.kills; } }
