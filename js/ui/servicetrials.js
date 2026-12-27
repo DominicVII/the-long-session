@@ -38,22 +38,27 @@ function inspection(G, svc, name, day) {
   const who = inspectorOf(G, svc);
   return G.ui.sheet((doc, done) => {
     const fixed = new Set(), wasted = [];
-    let left = 25, busy = null, phase = 'prep', raf = 0, last = performance.now(), walk = 0, gigs = [];
+    let left = 25, busy = null, phase = 'prep', raf = 0, last = performance.now(), walk = 0, gigs = [], rows = null, fsig = '';
     const head = el('div'), list = el('div'), foot = el('div');
     doc.append(el('div', { class: 'kick' }, 'Dress inspection'), el('h2', null, 'Fall in for ' + who), el('p', null, 'Look yourself over in the glass and put right what is wrong before the inspection begins. Each fix takes a moment and you can do one at a time. Fixing what is already right wastes the time.'), head, list, foot);
     const draw = () => {
       head.replaceChildren(phase === 'prep' ? el('div', { style: css.box }, el('b', null, Math.ceil(left) + ' s'), ' before the inspector reaches you', bar(left / 25, '#d2a640'))
         : el('div', { style: css.box }, el('b', null, who), phase === 'walk' ? ' walks the line…' : gigs.length ? ' has finished: ' + gigs.length + ' gig' + (gigs.length > 1 ? 's' : '') + '.' : ' has finished: not a fault on you.'));
-      list.replaceChildren(...ITEMS.map((it, i) => {
-        const bad = faults.has(it.k) && !fixed.has(it.k), on = busy?.k === it.k;
-        const seen = phase !== 'prep' && i < walk, gig = seen && bad;
-        return el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '5px 0', borderBottom: '1px solid rgba(128,128,128,0.18)', opacity: phase !== 'prep' && !seen ? 0.55 : 1 } },
-          el('div', { style: { flex: '1' } }, el('b', null, it.t), el('div', { style: { fontSize: '13px', opacity: 0.85 } }, bad ? it.bad : it.good), on ? bar(busy.p, '#7fb2d8') : null),
-          phase === 'prep' ? el('button', { class: 'btn', disabled: !!busy, onclick: () => { busy = { k: it.k, p: 0 }; draw(); } }, 'Put right')
-            : seen ? el('span', { style: { fontWeight: 600, color: gig ? '#c0392b' : '#2e7a46' } }, gig ? 'Gig' : 'Satisfactory') : null);
-      }));
-      foot.replaceChildren(phase === 'prep' ? el('div', { class: 'acts' }, el('button', { class: 'btn primary', onclick: () => { phase = 'walk'; busy = null; draw(); } }, 'Fall in now'))
-        : phase === 'done' ? el('div', { class: 'acts' }, el('button', { class: 'btn primary', onclick: () => { cancelAnimationFrame(raf); done({ score: gigs.length ? 0 : 1, gigs: gigs.map((k) => ITEMS.find((x) => x.k === k).t), wasted: wasted.length }); } }, 'Dismissed')) : null);
+      // the rows are built once and only updated after: rebuilt every frame, a button is replaced between the press and
+      // the release, and neither a tap, a click nor the controller could ever pick a fault to put right
+      if (!rows) { rows = ITEMS.map((it) => { const r = { it, t: el('div', { style: { fontSize: '13px', opacity: 0.85 } }), pb: el('div'), btn: el('button', { class: 'btn', onclick: () => { if (phase === 'prep' && !busy) { busy = { k: it.k, p: 0 }; draw(); } } }, 'Put right'), mark: el('span', { style: { fontWeight: 600 } }) };
+        r.row = el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '5px 0', borderBottom: '1px solid rgba(128,128,128,0.18)' } }, el('div', { style: { flex: '1' } }, el('b', null, it.t), r.t, r.pb), r.btn, r.mark); return r; });
+        list.replaceChildren(...rows.map((r) => r.row)); }
+      rows.forEach((r, i) => {
+        const it = r.it, bad = faults.has(it.k) && !fixed.has(it.k), on = busy?.k === it.k, seen = phase !== 'prep' && i < walk, gig = seen && bad;
+        r.row.style.opacity = phase !== 'prep' && !seen ? 0.55 : 1;
+        const txt = bad ? it.bad : it.good; if (r.t.textContent !== txt) r.t.textContent = txt;
+        if (on) { if (!r.pb.firstChild) r.pb.append(bar(0, '#7fb2d8')); r.pb.firstChild.firstChild.style.width = (busy.p * 100).toFixed(1) + '%'; } else if (r.pb.firstChild) r.pb.replaceChildren();
+        r.btn.style.display = phase === 'prep' ? '' : 'none'; r.btn.disabled = !!busy || !bad && fixed.has(it.k); r.btn.textContent = fixed.has(it.k) ? 'Done' : on ? 'Working\u2026' : 'Put right';
+        r.mark.style.display = seen ? '' : 'none'; r.mark.textContent = gig ? 'Gig' : 'Satisfactory'; r.mark.style.color = gig ? '#c0392b' : '#2e7a46';
+      });
+      if (fsig !== phase) { fsig = phase; foot.replaceChildren(phase === 'prep' ? el('div', { class: 'acts' }, el('button', { class: 'btn primary', onclick: () => { phase = 'walk'; busy = null; draw(); } }, 'Fall in now'))
+        : phase === 'done' ? el('div', { class: 'acts' }, el('button', { class: 'btn primary', onclick: () => { cancelAnimationFrame(raf); done({ score: gigs.length ? 0 : 1, gigs: gigs.map((k) => ITEMS.find((x) => x.k === k).t), wasted: wasted.length }); } }, 'Dismissed')) : null); }
     };
     const tick = (now) => {
       const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -144,15 +149,15 @@ function fitness(G) {
             el('div', { style: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '22%', background: 'rgba(210,166,64,0.55)', borderRadius: '0 0 6px 6px' } }),
             el('div', { style: { position: 'absolute', left: '6px', right: '6px', height: '8px', top: (y * 108) + 'px', background: '#143c78', borderRadius: '4px' } })),
           el('b', null, reps + ' press-ups'));
-        act.replaceChildren(el('button', { class: 'btn primary', onclick: push }, 'Push'));
+        if (act._ph !== phase) (act._ph = phase, act.replaceChildren(el('button', { class: 'btn primary', onclick: push }, 'Push')));   // built once per phase: rebuilt each frame, the press never lands
       } else if (phase === 'run') {
         box.replaceChildren(el('p', null, 'Hold Run to lengthen your stride; past your wind you will blow up and slow to a walk. ' + Math.ceil(left) + ' s left.'),
           el('div', { style: { fontSize: '13px' } }, 'Pace'), bar(pace, pace > 0.7 ? '#d07a2a' : '#2e7a46'), el('div', { style: { fontSize: '13px', marginTop: '6px' } }, 'Wind'), bar(wind, wind > 0.25 ? '#2e7a46' : '#c0392b'),
           el('p', null, el('b', null, Math.round(dist) + ' m')));
-        act.replaceChildren(el('button', { class: 'btn primary', onpointerdown: () => { running = true; }, onpointerup: () => { running = false; }, onpointerleave: () => { running = false; } }, 'Run'));
+        if (act._ph !== phase) (act._ph = phase, act.replaceChildren(el('button', { class: 'btn primary', onpointerdown: () => { running = true; }, onpointerup: () => { running = false; }, onpointerleave: () => { running = false; } }, 'Run')));   // built once per phase: rebuilt each frame, the press never lands
       } else {
         box.replaceChildren(el('p', null, reps + ' press-ups (' + Math.min(150, reps * 6) + ' points) and ' + Math.round(dist) + ' m on the run (' + Math.min(150, Math.round(dist / 26)) + ' points).'), el('h3', null, pts() + ' of 300'));
-        act.replaceChildren(el('button', { class: 'btn primary', onclick: () => { end(); done({ score: pts() }); } }, 'Done'));
+        if (act._ph !== phase) (act._ph = phase, act.replaceChildren(el('button', { class: 'btn primary', onclick: () => { end(); done({ score: pts() }); } }, 'Done')));   // built once per phase: rebuilt each frame, the press never lands
       }
     };
     const tick = (now) => {

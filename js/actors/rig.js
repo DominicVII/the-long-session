@@ -521,7 +521,7 @@ export function characterGeometry(lookArr, opts = {}) {
     // ----- service dress. The ribbons over the left breast pocket in rows of three, the most senior at the top and
     // nearest the middle, the top row centred when it is short, all clear of the lapel; the Army's crimson collar tabs
     // (gold cords across them by an officer's rank) and a midshipman's white patches; the Air Service's silver wings above
-    if (D < 2 && !jacketless && L.ribbons?.length && L.uniform !== 8 && L.uniform !== 10 && !((L.uniform >= 1 && L.uniform <= 3) && !L.record && !(svcK > 0 && svcR === 0 && !L.eggs))) {   // (officers' whites and blues wear theirs in the dress rack below)
+    if (D < 2 && !jacketless && L.ribbons?.length && L.uniform !== 8 && L.uniform !== 10 && L.uniform !== 11 && !((L.uniform >= 1 && L.uniform <= 3) && !L.record && !(svcK > 0 && svcR === 0 && !L.eggs))) {   // (officers' whites and blues wear theirs in the dress rack below; the Army's fatigues wear the rank tape on that pocket and no ribbons)
       const rw = 0.0175, rh = 0.0062, gx = 0.0006, gy = 0.001, list = L.ribbons.slice(0, 18), n = list.length, rows = Math.ceil(n / 3);
       const yBot = 1.327, yTopR = yBot + rows * (rh + gy), lapEdge = (y) => Vj(y) + lapW(y);
       const x0 = Math.max(0.074, lapEdge(Math.min(yTopR, yTop - 0.05)) + 0.004);

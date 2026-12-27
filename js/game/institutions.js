@@ -30,7 +30,7 @@ const genName = (k) => FIRST[Math.floor(hash('if' + k) * FIRST.length)] + ' ' + 
 
 // ---------------------------------------------------------------- the institutions and the firms
 // kind: academy | college | guild
-const INST_DEF = [
+export const INST_DEF = [
   { id: 'mil', name: 'The Military College', city: 'Nieuw Oranje', kind: 'academy', head: 'Commandant', roll: 412, federal: 900, captains: ['Captain of Cadets', 'Captain of the Assault Course'] },
   { id: 'nav', name: 'The Naval Academy', city: 'Nieuw Oranje', kind: 'academy', head: 'Commodore', roll: 236, federal: 900, captains: ['Captain of Midshipmen', 'Captain of Seamanship'] },
   { id: 'esopus', name: 'Esopus University', city: 'Nieuw Oranje', kind: 'college', head: 'Rector', roll: 1840 },

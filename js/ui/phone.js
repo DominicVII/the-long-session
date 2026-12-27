@@ -1,6 +1,7 @@
 // The phone: notices, mail with answers that count, the whip by telephone, the papers, the public, your journal,
 // the map with waypoints, the car service and the statute book. Tab opens it; Tab or Esc puts it away.
 import { serviceRecordView } from './servicerecord.js';
+import { serviceAppView } from './serviceapp.js';
 import { holdScroll } from './keepscroll.js';
 import { $, el, clear, clamp, bus, sleep, fmtTime, dateOf, lastName } from '../util.js';
 import { REALMS, actsOf } from '../game/state.js';
@@ -38,12 +39,12 @@ const spqrSeal = (G) => {
 const APPS = [
   ['exec', 'The Executive', '✪'], ['give', 'Giving', '❦'], ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['alma', 'Alma mater', '⚜'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['finance', 'Finance', 'ƒ'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
   ['household', 'Your house', '⌂'], ['classes', 'Classes', '✎'], ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['intel', 'Foreign Intelligence', '◈'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
-  ['service', 'Service & Watch', '⚓'], ['srecord', 'Service Record', '🎖'], ['registrar', 'Academy Registrar', '🎓'],
+  ['svc', 'Service', '⚔'], ['service', 'Service & Watch', '⚓'], ['srecord', 'Service Record', '🎖'], ['registrar', 'Academy Registrar', '🎓'],
   ['research', 'Research Archive', '⚗'],
   ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['stadium', 'Stadium', '🏟'], ['worldsport', 'World Sport', '◍'], ['bets', 'The Book', '⛃'], ['taxi', "King's Taxi", '☛'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['craft', 'Craft book', '❖'], ['settings', 'Settings', '⚙'],
 ];
 // the home screen: the car, the house and the bill first; then the day's own row; then folders
-const TOP = ['car', 'house', 'bill'], ROW2 = ['diplomacy', 'mail', 'calls', 'schedule'];
+const TOP = ['car', 'house', 'bill', 'svc'], ROW2 = ['diplomacy', 'mail', 'calls', 'schedule'];
 const FOLDERS = [
   ['gov', 'Government', '⚖', ['exec', 'intel', 'give', 'advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor', 'service', 'srecord', 'registrar', 'research']],
   ['money', 'Markets', '≋', ['finance', 'market', 'forbes', 'economy', 'wire', 'orgs', 'papers']],
@@ -210,6 +211,7 @@ export class Phone {
   app_registrar(b) { import('../game/academylife.js').then((m) => m.registrarView(this.G, b, () => this.render())).catch((e) => console.warn('registrar', e)); }
 
   // ------------------------------------------------------------- your service, the watch bill and the log
+  app_svc(b) { try { serviceAppView(this.G, b, () => this.render()); } catch (e) { console.warn('service app', e); } }   // the standalone Service app: record, trials, uniform, watch, graduates, registrar
   app_service(b) { const h = el('div', { 'data-military-host': '1' }); b.append(h); import('./militaryui.js').then((m) => m.mountService(this.G, h)).catch((e) => console.warn('military', e)); }
 
   // ------------------------------------------------------------- the Academy, from anywhere

@@ -195,6 +195,12 @@ export function formalOccasion(G) {
 }
 
 // veteran NPCs dress for the occasion: their branch uniform and ribbon rack while it lasts, their own clothes after
+let _gradIx = null, _gradN = -1;
+function gradOf(G, name) {
+  const L = G?.career?.s?.acadService?.students; if (!L || !name) return null;
+  if (_gradN !== L.length || !_gradIx || _gradIx.L !== L) { _gradIx = new Map(); _gradIx.L = L; _gradN = L.length; for (const x of L) if (x?.name) _gradIx.set(x.name, x); }
+  const x = _gradIx.get(name); return x && x.status !== 'student' ? x : null;
+}
 export function dressCrowd(G) {
   const list = G?.cast?.list; if (!list) return 0;
   const formal = formalOccasion(G);
@@ -205,6 +211,15 @@ export function dressCrowd(G) {
     const enrolled = G.military?.formalLook(p);   // an enrolled citizen dresses by their own track, never the other
     if (enrolled) {
       if (formal && !p._regCiv) { p._regCiv = p.look; p.look = enrolled; rebuild(p); n++; } else if (!formal && p._regCiv) { p.look = p._regCiv; p._regCiv = null; rebuild(p); }
+      continue;
+    }
+    // an academy graduate dresses as the life they chose: in the service or teaching, in uniform every day; in Congress or civil life, their own clothes, the uniform for the occasions
+    const grad = gradOf(G, p.name || p.p?.name);
+    if (grad) {
+      const daily = grad.path && (grad.path.k === 'career' || ((grad.path.k === 'instructor' || grad.path.k === 'ta') && grad.path.mil !== false)),   // teaching at a civil college, their own clothes
+         want = formal || daily;
+      if (want && !p._regCiv) { const svc = { veteran: true, branch: grad.acad === 'naval' ? 'navy' : 'army', officer: true }; p._regCiv = p.look; p.look = dressUniform(p.look, ceremonialUniform(svc, false), false); p.look[32] = rackStripes(earnedRack(G, grad.name, svc)); rebuild(p); n++; }
+      else if (!want && p._regCiv) { p.look = p._regCiv; p._regCiv = null; rebuild(p); }
       continue;
     }
     if (formal) {
