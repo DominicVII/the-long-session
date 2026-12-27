@@ -1608,7 +1608,7 @@ export function characterGeometry(lookArr, opts = {}) {
         else if (AR.tier === 4) { const ns = Math.max(1, Math.min(5, AR.g - 6)); for (let q = 0; q < ns; q++) boardStar(tilt, sg * (q - (ns - 1) / 2) * 0.0115, 0, 0.0031, 0.0048, C(0x0b0b0d), w, sg, 0.5); }
         m.cls = 2;
       }
-      tunicBelt(C(0x2a2822), C(0x3a3a36), { ya: 1.03, yb: 1.072, plateW: 0.036, rough: 0.8 });
+      { const lth = C(0x5a3418); tunicBelt(lth, C(0xc9a14a), { ya: 1.03, yb: 1.072, plateW: 0.036, rough: 0.42 }); crossStrap(lth); }   // the same brown leather belt and cross strap as the service tunic
       armyChevrons(AR.chev, AR.rock, AR.star, C(0x2a2c22), C(0x6e7050));
     }
     m.cls = 2;
