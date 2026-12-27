@@ -19,6 +19,8 @@ export function intelView(G, b, redraw) {
     return;
   }
   b.append(P('Treasury ' + fmt(s.money?.treasury || 0) + ' \u00b7 officers ' + I.agents.length + ' \u00b7 foreign spies caught ' + I.caught));
+  const brief = I.briefings[0];
+  if (brief) b.append(P('Morning intelligence brief \u00b7 Day ' + brief.day + ': ' + brief.realms + ' realm summaries, ' + brief.posted + ' officers in the field, ' + brief.captured + ' held abroad, ' + brief.caught + ' foreign networks caught.', { opacity: 0.9 }));
   // counter-intelligence
   b.append(h('div', null, h('b', null, 'Counter-intelligence: '), CI[I.ci] + ' (' + fmt(CI_COST[I.ci]) + ' a day) ',
     btn('Less', () => { I.ci = Math.max(0, I.ci - 1); redraw(); }, I.ci <= 0), btn('More', () => { I.ci = Math.min(3, I.ci + 1); redraw(); }, I.ci >= 3)));
@@ -28,6 +30,7 @@ export function intelView(G, b, redraw) {
   for (const a of I.agents) {
     const row = h('div', { style: { borderTop: '1px solid #4444', padding: '4px 0' } },
       h('div', null, h('b', null, a.name), ' \u00b7 tradecraft ' + Math.round(a.skill) + ', nerve ' + Math.round(a.nerve) + ' \u00b7 ' + (a.state === 'posted' ? 'under cover in ' + nameOf(G, a.realm) + ' (exposure ' + Math.round(a.exp * 100) + '%)' : a.state === 'captured' ? 'held by ' + nameOf(G, a.realm) : 'at home') + ' \u00b7 ' + a.ops + ' operations'));
+    if (Array.isArray(a.history) && a.history.length) row.append(P('Record: ' + a.history.slice(0, 3).map((e) => 'Day ' + e.d + ' \u2014 ' + e.t).join(' \u00b7 '), { opacity: 0.75 }));
     if (a.state === 'home') { const sel = h('select', null, ...realms.map((k) => h('option', { value: k }, nameOf(G, k)))); row.append(sel, btn('Post under cover', () => toast(post(G, a.cid, sel.value)))); }
     if (a.state === 'posted') {
       const running = I.ops.find((o) => o.cid === a.cid && !o.done);
@@ -46,7 +49,7 @@ export function intelView(G, b, redraw) {
     const r = report(G, k); if (!r) continue;
     b.append(h('div', { style: { borderTop: '1px solid #4444', padding: '4px 0', fontSize: '12.5px' } },
       h('b', null, r.name), ' \u00b7 network ' + r.q + '%',
-      P((r.men != null ? 'Army about ' + r.men.toLocaleString() + ' men, strength ' + r.strength + ', readiness ' + r.readiness + '. ' : '') + 'Economy ' + r.economy + ', order ' + r.order + ', science ' + r.science + (r.sab ? ', depots ' + r.sab + '% burned' : '') + '. ' + (r.wars.length ? 'At war with ' + r.wars.join(', ') + '. ' : '') + r.plans + (r.q < 30 ? ' (Figures uncertain: the network there is thin.)' : ''))));
+      P((r.men != null ? 'Army about ' + r.men.toLocaleString() + ' men, strength ' + r.strength + ', readiness ' + r.readiness + '. ' : '') + (r.navy != null ? 'Navy ' + r.navy + ' squadrons; air wings ' + r.air + '. ' : '') + 'Economy ' + r.economy + ', order ' + r.order + ', science ' + r.science + (r.sab ? ', depots ' + r.sab + '% burned' : '') + '. ' + (r.wars.length ? 'At war with ' + r.wars.join(', ') + '. ' : '') + r.plans + (r.q < 30 ? ' (Figures uncertain: the network there is thin.)' : ''))));
   }
   b.append(h('h4', null, 'The log'));
   for (const l of I.log.slice(0, 12)) b.append(P('Day ' + l.d + ': ' + l.t, { opacity: 0.85 }));

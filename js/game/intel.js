@@ -10,7 +10,7 @@
 //    home) succeed when tradecraft and network outweigh the target's defences, and their effects are real: readiness
 //    lost to sabotage, supply cut in a live war, science gained, order shaken. A blown operation is a diplomatic incident.
 //  - Foreign services run networks against us. Counter-intelligence, funded or not, decides how soon they are caught.
-import { clamp, hashStr } from '../util.js';
+import { clamp, hashStr, bus } from '../util.js';
 import { geoOf, nameOf } from './geopolitics.js';
 
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -30,7 +30,13 @@ const CI_COST = [0, 40, 110, 240];   // guilders a day
 export function intelOf(G) {
   const s = G.career.s;
   const I = (s.intel ||= { agents: [], ops: [], net: {}, log: [], ci: 1, foreign: {}, caught: 0, files: {} });
-  I.agents ||= []; I.ops ||= []; I.net ||= {}; I.log ||= []; I.foreign ||= {}; I.files ||= {}; if (!Number.isFinite(I.ci)) I.ci = 1;
+  if (!Array.isArray(I.agents)) I.agents = [];
+  if (!Array.isArray(I.ops)) I.ops = [];
+  if (!Array.isArray(I.log)) I.log = [];
+  if (!Array.isArray(I.briefings)) I.briefings = [];
+  I.net ||= {}; I.foreign ||= {}; I.files ||= {};
+  I.ci = clamp(Number.isFinite(I.ci) ? Math.round(I.ci) : 1, 0, 3);
+  I.caught = Math.max(0, Math.floor(Number(I.caught) || 0));
   return I;
 }
 const realms = (G) => Object.keys(geoOf(G).n || {}).filter((k) => k !== 'us');
@@ -47,20 +53,27 @@ export function candidates(G, n = 6) {
 }
 const treasury = (G) => G.career.s.money?.treasury || 0;
 function pay(G, f) { const s = G.career.s; s.money ||= {}; if ((s.money.treasury || 0) < f) return false; s.money.treasury -= f; return true; }
+function remember(G, a, text) {
+  if (!Array.isArray(a.history)) a.history = [];
+  a.history.unshift({ d: G.career.s.day, t: text });
+  if (a.history.length > 24) a.history.length = 24;
+}
 
 export function recruit(G, cid) {
   const I = intelOf(G), c = candidates(G, 40).find((x) => x.cid === cid); if (!c) return { ok: false, why: 'That citizen is not available to the Office.' };
   if (!pay(G, 400)) return { ok: false, why: 'The treasury cannot meet the cost of training (' + fmt(400) + ').' };
-  I.agents.push({ cid: c.cid, name: c.name, skill: r1(c.skill), nerve: r1(c.nerve), state: 'home', realm: null, days: 0, exp: 0, ops: 0, joined: G.career.s.day });
+  const a = { cid: c.cid, name: c.name, skill: r1(c.skill), nerve: r1(c.nerve), state: 'home', realm: null, days: 0, exp: 0, ops: 0, joined: G.career.s.day, history: [] };
+  remember(G, a, 'Recruited and trained by the ' + OFFICE + '.');
+  I.agents.push(a);
   say(G, I, c.name + ' is taken on by the ' + OFFICE + ' and trained.');
   return { ok: true };
 }
 export function post(G, cid, k) {
   const I = intelOf(G), a = I.agents.find((x) => x.cid === cid); if (!a || a.state === 'captured' || a.state === 'lost') return { ok: false, why: 'That officer cannot be posted.' };
   if (!geoOf(G).n[k]) return { ok: false, why: 'No such realm.' };
-  a.state = 'posted'; a.realm = k; a.days = 0; say(G, I, a.name + ' goes under cover in ' + nameOf(G, k) + '.'); return { ok: true };
+  a.state = 'posted'; a.realm = k; a.days = 0; remember(G, a, 'Posted under cover in ' + nameOf(G, k) + '.'); say(G, I, a.name + ' goes under cover in ' + nameOf(G, k) + '.'); return { ok: true };
 }
-export function recall(G, cid) { const I = intelOf(G), a = I.agents.find((x) => x.cid === cid); if (!a || a.state !== 'posted') return { ok: false, why: 'Not in the field.' }; a.state = 'home'; a.exp = Math.max(0, a.exp - 0.3); say(G, I, a.name + ' is brought home from ' + nameOf(G, a.realm) + '.'); a.realm = null; return { ok: true }; }
+export function recall(G, cid) { const I = intelOf(G), a = I.agents.find((x) => x.cid === cid); if (!a || a.state !== 'posted') return { ok: false, why: 'Not in the field.' }; const realm = a.realm; a.state = 'home'; a.exp = Math.max(0, a.exp - 0.3); remember(G, a, 'Recalled from ' + nameOf(G, realm) + '.'); say(G, I, a.name + ' is brought home from ' + nameOf(G, realm) + '.'); a.realm = null; return { ok: true }; }
 
 const security = (G, k) => { const N = geoOf(G).n[k] || {}; return clamp((N.i ?? 50) / 100, 0.1, 1); };
 export function launch(G, cid, op, target) {
@@ -71,6 +84,7 @@ export function launch(G, cid, op, target) {
   if (op === 'extract' && !I.agents.some((x) => x.state === 'captured' && x.realm === a.realm)) return { ok: false, why: 'None of ours is held in ' + nameOf(G, a.realm) + '.' };
   if (!pay(G, O.cost)) return { ok: false, why: 'The operation needs ' + fmt(O.cost) + ' from the treasury.' };
   I.ops.push({ id: 'op' + G.career.s.day + '-' + I.ops.length, cid, name: a.name, op, k: a.realm, start: G.career.s.day, left: O.days, done: false, target });
+  remember(G, a, 'Started: ' + O.t + ' in ' + nameOf(G, a.realm) + '.');
   say(G, I, 'Operation begun in ' + nameOf(G, a.realm) + ': ' + O.t.toLowerCase() + ', run by ' + a.name + '.');
   return { ok: true };
 }
@@ -81,8 +95,9 @@ export function report(G, k) {
   const blur = (v, salt) => { const e = (1 - q / 100) * 0.35, h = ((hashStr(k + salt + Math.floor(G.career.s.day / 7)) % 2001) / 1000 - 1); return v * (1 + e * h); };
   let F = null; try { F = G.wargames?.forcesOf?.(k) || null; } catch (e) { F = null; }
   const wars = (g.war || []).filter((w) => w.a === k || w.b === k).map((w) => nameOf(G, w.a === k ? w.b : w.a));
-  return { q: Math.round(q), name: nameOf(G, k), men: F ? Math.round(blur(F.men, 'm') / 100) * 100 : null, strength: F ? Math.round(blur(F.strength, 's')) : null, readiness: F ? Math.round(blur(F.readiness, 'r')) : null,
-    economy: Math.round(blur(N.e ?? 50, 'e')), order: Math.round(blur(N.i ?? 50, 'i')), science: Math.round(blur(N.s ?? 45, 'sc')), wars, sab: Math.round((N.sab || 0) * 100),
+  return { q: Math.round(q), name: nameOf(G, k), men: F ? Math.round(blur(F.men, 'm') / 100) * 100 : null, strength: F ? Math.round(blur(F.strength, 's')) : null, readiness: F ? Math.round(clamp(blur(F.readiness, 'r'), 0, 100)) : null,
+    navy: F && Number.isFinite(F.n?.nav) ? Math.max(0, Math.round(blur(F.n.nav, 'nav'))) : null, air: F && Number.isFinite(F.n?.air) ? Math.max(0, Math.round(blur(F.n.air, 'air'))) : null,
+    economy: Math.round(clamp(blur(N.e ?? 50, 'e'), 0, 100)), order: Math.round(clamp(blur(N.i ?? 50, 'i'), 0, 100)), science: Math.round(clamp(blur(N.s ?? 45, 'sc'), 0, 100)), wars, sab: Math.round((N.sab || 0) * 100),
     plans: q >= 45 ? planLine(G, k) : 'The network is too thin to learn their intentions.' };
 }
 function planLine(G, k) {
@@ -93,6 +108,7 @@ function planLine(G, k) {
 // ------------------------------------------------------------------ the day
 export function intelDay(G) {
   const I = intelOf(G), g = geoOf(G), day = G.career.s.day;
+  if (I.lastDay === day) return;
   // counter-intelligence is paid for every day
   const ciCost = CI_COST[I.ci] || 0; if (ciCost && !pay(G, ciCost)) { I.ci = Math.max(0, I.ci - 1); say(G, I, 'The treasury cannot keep counter-intelligence at its strength; it is cut back.'); }
   // depots rebuild
@@ -100,11 +116,13 @@ export function intelDay(G) {
   for (const a of I.agents) {
     if (a.state !== 'posted') continue;
     a.days++; a.skill = r1(Math.min(95, a.skill + 0.12));
-    const hot = I.ops.some((o) => o.cid === a.cid && !o.done) ? OPS[I.ops.find((o) => o.cid === a.cid && !o.done).op].heat : 0;
+    const active = I.ops.find((o) => o.cid === a.cid && !o.done);
+    const hot = active ? (OPS[active.op]?.heat || 0) : 0;
     I.net[a.realm] = r1(clamp((I.net[a.realm] || 0) + a.skill / 160, 0, 100));
     a.exp = r1(clamp(a.exp + security(G, a.realm) * (1 - a.skill / 120) * (0.012 + hot) * (1.25 - a.nerve / 200), 0, 1) * 1000) / 1000;
     if (a.exp >= 1) {
       a.state = 'captured'; I.net[a.realm] = r1((I.net[a.realm] || 0) * 0.5);
+      remember(G, a, 'Captured in ' + nameOf(G, a.realm) + '; all active operations were compromised.');
       for (const o of I.ops) if (o.cid === a.cid && !o.done) { o.done = true; o.ok = false; o.why = 'the officer was arrested'; }
       addRel(g, 'us', a.realm, -9);
       say(G, I, nameOf(G, a.realm) + ' arrests ' + a.name + ', an officer of the ' + OFFICE + ', and expels two of our diplomats.', true);
@@ -114,7 +132,9 @@ export function intelDay(G) {
   for (const o of I.ops) {
     if (o.done) continue; const a = I.agents.find((x) => x.cid === o.cid); if (!a || a.state !== 'posted') { o.done = true; o.ok = false; continue; }
     if (--o.left > 0) continue;
-    const O = OPS[o.op], N = g.n[o.k] || {}, power = a.skill + (I.net[o.k] || 0) * 0.35 + a.nerve * 0.1, defence = O.need + (N.i ?? 50) * 0.22;
+    const O = OPS[o.op];
+    if (!O) { o.done = true; o.ok = false; o.why = 'unknown operation'; continue; }
+    const N = g.n[o.k] || {}, power = a.skill + (I.net[o.k] || 0) * 0.35 + a.nerve * 0.1, defence = O.need + (N.i ?? 50) * 0.22;
     o.done = true; o.ok = power >= defence; o.margin = r1(power - defence); a.ops++;
     if (o.ok) {
       const nm = nameOf(G, o.k);
@@ -123,11 +143,13 @@ export function intelDay(G) {
       if (o.op === 'steal') { const A = g.n.us || (g.n.us = {}); const gain = 1 + Math.max(0, (N.s || 45) - (A.s || 45)) * 0.06; A.s = clamp((A.s || 45) + gain, 0, 100); say(G, I, 'Our science gains ' + r1(gain) + ' from papers taken in ' + nm + '.'); }
       if (o.op === 'unrest') { N.i = clamp((N.i ?? 50) - 6 - o.margin * 0.08, 0, 100); say(G, I, 'Protests spread in ' + nm + '; the opposition there is suddenly well funded.', true); }
       if (o.op === 'turn') { I.net[o.k] = clamp((I.net[o.k] || 0) + 25, 0, 100); say(G, I, 'An official in ' + nm + ' now reports to the ' + OFFICE + '.'); }
-      if (o.op === 'extract') { const c = I.agents.find((x) => x.state === 'captured' && x.realm === o.k); if (c) { c.state = 'home'; c.realm = null; c.exp = 0; say(G, I, c.name + ' is brought home from ' + nm + '.'); } }
+      if (o.op === 'extract') { const c = I.agents.find((x) => x.state === 'captured' && x.realm === o.k); if (c) { c.state = 'home'; c.realm = null; c.exp = 0; remember(G, c, 'Extracted from ' + nm + ' by a successful recovery operation.'); say(G, I, c.name + ' is brought home from ' + nm + '.'); } }
+      remember(G, a, 'Completed ' + O.t.toLowerCase() + ' in ' + nm + ' successfully.');
       a.exp = clamp(a.exp + OPS[o.op].heat * 2, 0, 0.99);
     } else {
       // a failed operation exposes the officer badly; the realm knows someone tried
       a.exp = clamp(a.exp + 0.35, 0, 1); addRel(g, 'us', o.k, -4);
+      remember(G, a, 'Failed ' + O.t.toLowerCase() + ' in ' + nameOf(G, o.k) + '; the operation exposed the network.');
       say(G, I, 'The operation in ' + nameOf(G, o.k) + ' (' + O.t.toLowerCase() + ') fails: their defences were the stronger by ' + Math.abs(o.margin) + '.');
     }
   }
@@ -141,14 +163,20 @@ export function intelDay(G) {
     // what their network takes from us: our science, a little at a time
     if (F.net > 30) { const A = g.n.us; if (A && N.s < (A.s ?? 45)) N.s = clamp(N.s + F.net / 4000, 0, 100); }
   }
+  I.briefings.unshift({
+    day, posted: I.agents.filter((a) => a.state === 'posted').length,
+    captured: I.agents.filter((a) => a.state === 'captured').length,
+    caught: I.caught, realms: realms(G).length,
+  });
+  if (I.briefings.length > 30) I.briefings.length = 30;
+  I.lastDay = day;
 }
 function relOf(g, a, b) { return (g.rel || {})[a < b ? a + '|' + b : b + '|' + a] ?? 0; }
 function addRel(g, a, b, d) { g.rel ||= {}; const key = a < b ? a + '|' + b : b + '|' + a; g.rel[key] = clamp((g.rel[key] ?? 0) + d, -100, 100); }
 
-let started = false;
 export function startIntel(G) {
-  if (started) return; started = true;
-  import('../util.js').then(({ bus }) => bus?.on?.('newday', () => { try { intelDay(G); } catch (e) { console.warn('intel day', e); } }));
+  if (G._intelStarted) return; G._intelStarted = true;
+  bus?.on?.('newday', () => { try { intelDay(G); } catch (e) { console.warn('intel day', e); } });
   G.intel = { of: () => intelOf(G), report: (k) => report(G, k), day: () => intelDay(G) };
 }
 

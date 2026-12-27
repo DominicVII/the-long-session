@@ -15,6 +15,7 @@ import * as CORPUS from './corpus.js';
 import * as NU from './nuance.js';
 import { signTexture } from '../world/furniture.js';
 import { seatOccupiedBy, releaseSeat } from '../actors/npc.js';
+import { commandingRoster, serviceName } from './garrison.js';
 
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 const cap = (t) => String(t || '').charAt(0).toUpperCase() + String(t || '').slice(1);
@@ -228,19 +229,29 @@ function who(P, part) {
 const FIRSTS = ['Margriet', 'Aurelio', 'Hester', 'Lucien', 'Ottilie', 'Bram', 'Isolde', 'Caspar', 'Femke', 'Jules'], LASTS = ['Hoorn', 'Valk', 'Brandt', 'Achterberg', 'Lindqvist', 'Moreau', 'Daalder', 'Kingsley', 'Ostrander', 'Vos'];
 function extras(G, room) {
   const cast = G.cast, rm = G.B?.rooms?.find((x) => x.key === room); if (!cast || !rm) return;
-  const Y = rm.y0, day = G.career.s.day, want = room === 'court' ? [['pet', 'Counsel for the petitioner', -22, -47.0, Math.PI], ['resp', 'Counsel for the Republic', -18.6, -45.6, Math.PI]] : room === 'committee' ? [['witness', `Witness, for the department of ${G.career.s.bill?.domain || 'the interior'}`, 18.5, -11.8, Math.PI]] : [];
+  const Y = rm.y0, day = G.career.s.day, sitting = room === 'committee' ? CM.now(G) : null;
+  const militaryWitness = sitting?.c?.k === 'armed' ? (commandingRoster(G, 'army')[0] || commandingRoster(G, 'navy')[0]) : null;
+  const want = room === 'court' ? [['pet', 'Counsel for the petitioner', -22, -47.0, Math.PI], ['resp', 'Counsel for the Republic', -18.6, -45.6, Math.PI]] : room === 'committee' ? [['witness', `Witness, for the department of ${G.career.s.bill?.domain || 'the interior'}`, 18.5, -11.8, Math.PI]] : [];
   for (let [k, title, x, z, yaw] of want) {
     const id = `work:${room}:${k}`; if (cast.list.some((n) => n.id === id)) continue;
+    const isMilitaryWitness = k === 'witness' && !!militaryWitness;
     // the government's own people do this work when the government is yours, unless they have skipped it today
-    if (G.isHead && (k === 'resp' || (k === 'witness' && G.career.s.bill?.stage === 'committee'))) {
+    if (!isMilitaryWitness && G.isHead && (k === 'resp' || (k === 'witness' && G.career.s.bill?.stage === 'committee'))) {
       const sk = k === 'resp' ? 'legal' : 'econ', pl = G.career.s.duty?.[sk];
       if (cast.list.some((n) => n.staff?.k === sk && n.state !== 'gone') && !(pl?.blocks || []).some((B) => B.fate === 'skip')) continue;
       title = k === 'resp' ? 'Deputy Attorney General' : 'Deputy Secretary of the Treasury';
     } else if (k === 'resp') title = 'Attorney General';
-    const r = rng(id + ':' + day), fem = r() < 0.5, seed = 17000 + Math.floor(r() * 9000); let name = `${firstFor(FIRSTS, fem, (L) => pick(r, L))} ${pick(r, LASTS)}`;
+    const r = rng(id + ':' + day);
+    let fem = r() < 0.5, seed = 17000 + Math.floor(r() * 9000);
+    const citizen = isMilitaryWitness ? (G.seed?.npcs || []).find((p) => serviceName(p?.name) === militaryWitness.displayName && Array.isArray(p.look)) : null;
+    if (isMilitaryWitness) { fem = citizen ? !!citizen.look[6] : !!militaryWitness.fem; seed = militaryWitness.seed || seed; title = `${militaryWitness.rank} \u00b7 ${militaryWitness.unit.n} \u00b7 ${militaryWitness.unit.where}`; }
+    let name = isMilitaryWitness ? militaryWitness.displayName : `${firstFor(FIRSTS, fem, (L) => pick(r, L))} ${pick(r, LASTS)}`;
+    const look = citizen ? citizen.look.slice() : randomLook(seed, { fem });
     if (title === 'Attorney General') { name = G.career.s.agName || name; import('./duties.js').then((m) => { const ag = m.attorneyGeneral(G); if (ag && n.p) { n.p.name = ag.name; n.name = ag.name; } }); }
-    const n = cast.spawn({ id, name, title, role: 'worker', seed, party: 'IND', x, y: Y, z, look: randomLook(seed, { fem }) });
-    if (n.p) { n.p.name = name; n.p.role = title; n.p.lines = n.p.lines || {}; n.p.lines.bio = `${name}, ${lc(title)}, at work in ${rm.name}.`; }
+    const n = cast.spawn({ id, name, title, role: isMilitaryWitness ? 'military officer' : 'worker', seed, party: 'IND', x, y: Y, z, look });
+    if (n.p) { n.p.name = name; n.p.role = title; n.p.lines = n.p.lines || {}; n.p.lines.bio = isMilitaryWitness
+      ? `${name}, ${militaryWitness.rank} with the ${militaryWitness.unit.n}, posted at ${militaryWitness.unit.where}, appears before the Armed Services Committee at the Capitol and reports through the service command to the Secretary of War and Commander-in-Chief.`
+      : `${name}, ${lc(title)}, at work in ${rm.name}.`; }
     n.work = k; n.workRoom = room;
     const g = { type: 'spot', key: id, x, y: Y, z, yaw }; cast.summon(n, g); try { n.placeAt(g); } catch (e) { }
   }

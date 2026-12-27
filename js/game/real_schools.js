@@ -516,6 +516,7 @@ export function stateOf(G) {
   if (SEEN.has(R)) return R;
   R.v = 1;
   R.st = R.st && typeof R.st === 'object' && !Array.isArray(R.st) ? R.st : {};
+  R.attendance = R.attendance && typeof R.attendance === 'object' && !Array.isArray(R.attendance) ? R.attendance : {};
   for (const id of Object.keys(R.st)) { const r = R.st[id]; if (!Array.isArray(r) || r.length < 8) delete R.st[id]; }
   R.lt = Number.isFinite(R.lt) ? R.lt : (s.day || 1);
   SEEN.add(R);
@@ -845,11 +846,11 @@ function roomState(G, inst, room, day, minute) {
   const today = wd < 5 ? secs.filter((s) => s.days.includes(wd)).sort((a, b) => a.from - b.from) : [];
   const active = minute === null ? null : today.find((s) => minute >= s.from && minute < s.to) || null;
   const next = minute === null ? today[0] : today.find((s) => s.from > minute) || null;
-  const view = (s) => { if (!s) return null; const t = sessionTopic(G, s, day); return { section: s.id, course: s.code, title: s.title, time: s.time, instructor: s.instructor.title + ' ' + s.instructor.name, instructorName: s.instructor.name, students: s.students.map((id) => R.st[id]?.[F.NAME]).filter(Boolean), studentCount: s.students.length, topic: t.session, unit: t.unit, week: t.week, exam: t.exam, kind: s.kind === 'l' ? 'laboratory' : s.kind === 'p' ? 'practical training' : 'class' }; };
+  const view = (s) => { if (!s) return null; const t = sessionTopic(G, s, day), students = s.students.map((id) => R.st[id]?.[F.NAME]).filter(Boolean); return { section: s.id, course: s.code, title: s.title, time: s.time, instructor: s.instructor.title + ' ' + s.instructor.name, instructorName: s.instructor.name, students, enrolledStudents: students, studentCount: students.length, enrolledCount: students.length, topic: t.session, unit: t.unit, week: t.week, exam: t.exam, kind: s.kind === 'l' ? 'laboratory' : s.kind === 'p' ? 'practical training' : 'class' }; };
   const P = PLACES[inst];
   const where = room.r + ', ' + room.b + ', ' + P.campus;
   const a = view(active);
-  const desc = a ? 'You are in ' + where + '. ' + a.course + ' ' + a.title + ' is in session (' + a.kind + ', ' + a.time + '), taught by ' + a.instructor + '; today: ' + a.topic + '. ' + a.studentCount + ' students are present.'
+  const desc = a ? 'You are in ' + where + '. ' + a.course + ' ' + a.title + ' is in session (' + a.kind + ', ' + a.time + '), taught by ' + a.instructor + '; today: ' + a.topic + '. ' + a.enrolledCount + ' students are enrolled; physical attendance is not inferred from enrolment.'
     : 'You are in ' + where + '. ' + (next ? 'No class is meeting right now; next is ' + next.code + ' ' + next.title + ' at ' + hhmm(next.from) + '.' : wd >= 5 ? 'It is the weekend; the room is quiet.' : 'No more classes meet here today.');
   return { inst, institution: P.name, campus: P.campus, building: room.b, room: room.r, roomId: room.id, location: where, active: a, next: view(next), today: today.map(view), description: desc };
 }
@@ -932,6 +933,7 @@ export function getCitizenAcademicContext(G, who, opt = {}) {
     const T = transcriptOf(G, id, R.st[id]);
     const inst = T.inst === 'k12' || T.grade !== undefined ? T.inst : T.inst;
     out.role = 'student'; out.student = { id, institution: PLACES[inst]?.name, program: T.program, major: T.major, grade: T.grade, level: T.level, gpa: T.gpa, standing: T.standing, credits: T.credits, graduated: T.graduated };
+    if (inst === 'k12') out.student.observedAttendance = schoolAttendance(G, name);
     out.enrolled = T.enrolled.map((c) => { const co = courseOf(inst, c); return { code: c, title: co?.title }; });
     out.recentGrades = T.transcript.slice(-6).map((x) => x.code + ' ' + x.letter);
     const mine = sectionsFor(G, inst).filter((s) => s.students.includes(id));
@@ -974,7 +976,7 @@ export function getRoomDialogueContext(G, roomId, who = null, opt = {}) {
   const rc = roomContext(G, roomId, opt); if (!rc) return null;
   const person = who ? getCitizenAcademicContext(G, who, opt) : null;
   const a = rc.active;
-  return { ...rc, person: person ? { name: person.name, role: person.role } : null, hooks: { place: rc.location, course: a ? a.course + ' ' + a.title : null, topic: a ? a.topic : null, instructor: a ? a.instructor : null, present: a ? a.students : [], terms: a ? (courseOf(rc.inst, a.course)?.terms || []) : [] } };
+  return { ...rc, person: person ? { name: person.name, role: person.role } : null, hooks: { place: rc.location, course: a ? a.course + ' ' + a.title : null, topic: a ? a.topic : null, instructor: a ? a.instructor : null, enrolled: a ? a.enrolledStudents : [], present: null, terms: a ? (courseOf(rc.inst, a.course)?.terms || []) : [] } };
 }
 
 // ------------------------------------------------------------------ enrolment checks (prerequisites)
@@ -1010,6 +1012,7 @@ export function initRealSchools(G, o = {}) {
     version: 1,
     summary: () => summary(G),
     transcript: (w) => transcript(G, w),
+    attendance: (w) => schoolAttendance(G, w),
     canEnroll: (w, c) => canEnroll(G, w, c),
     studyEffort: (w, a) => studyEffort(G, w, a),
     courses: (inst) => { buildCatalogue(); return inst ? (COURSE_LIST[inst] || []).map((c) => ({ code: c.code, title: c.title, credits: c.credits, prereqs: c.prereqs })) : allCourses().map((c) => ({ inst: c.inst, code: c.code, title: c.title, credits: c.credits, prereqs: c.prereqs })); },
@@ -1258,6 +1261,41 @@ export function movementStats() { return { phaseTransitions: MOVE.transitions, w
 
 // school pupils: children of the town walk to the Common School for the school day and home afterwards
 const SCHOOL_SPOT = { x: 1024, z: -166 };
+const SCHOOL_START = 500, SCHOOL_END = 920, SCHOOL_RADIUS = 13, ATTENDANCE_DAYS = 30;
+export function schoolAttendance(G, who) {
+  const name = typeof who === 'string' ? who : who?.name;
+  if (!name) return null;
+  const record = Object.values(stateOf(G).attendance).find((r) => r?.name === name);
+  if (!record || !Array.isArray(record.days)) return null;
+  const days = record.days.slice(-ATTENDANCE_DAYS).map((d) => {
+    const samples = Math.max(0, +d.samples || 0), present = Math.max(0, +d.present || 0), rate = samples ? r2(present / samples) : null;
+    return { day: d.day, sampledMinutes: samples, presentMinutes: present, rate, status: samples < 20 ? 'insufficient-observation' : rate >= 0.5 ? 'observed-present' : 'observed-absent' };
+  });
+  return { name, observedDays: days.length, days };
+}
+function recordSchoolAttendance(G, kids, minute, day) {
+  if (minute < SCHOOL_START || minute >= SCHOOL_END || (day - 1) % 7 >= 5) return;
+  const records = stateOf(G).attendance;
+  for (const n of kids) {
+    if (!n.pos) continue;
+    const name = String(n.name || n.p?.name || '').trim();
+    if (!name) continue;
+    const id = String(n.p?.id ?? n.id ?? slug(name));
+    let record = records[id];
+    if (!record || typeof record !== 'object' || Array.isArray(record)) record = records[id] = { name, days: [] };
+    if (record.name !== name) record.name = name;
+    if (!Array.isArray(record.days)) record.days = [];
+    else record.days = record.days.filter((d) => d && typeof d === 'object' && !Array.isArray(d) && Number.isFinite(d.day));
+    let entry = record.days.find((d) => d.day === day);
+    if (!entry) { entry = { day, samples: 0, present: 0 }; record.days.push(entry); }
+    const sample = day + ':' + Math.floor(minute);
+    if (entry.lastSample === sample) continue;
+    entry.samples = Math.max(0, +entry.samples || 0) + 1;
+    if (Math.hypot(n.pos.x - SCHOOL_SPOT.x, n.pos.z - SCHOOL_SPOT.z) <= SCHOOL_RADIUS) entry.present = Math.max(0, +entry.present || 0) + 1;
+    entry.lastSample = sample;
+    if (record.days.length > ATTENDANCE_DAYS) record.days.splice(0, record.days.length - ATTENDANCE_DAYS);
+  }
+}
 function schoolMovementTick(G, phase) {
   const cast = G.cast; if (!cast?.list) return;
   const kids = cast.list.filter((n) => n.state !== 'gone' && (n.child || n.isChild || (n.look && n.look[18] !== undefined && n.look[18] < 0.2 && !n.acadService)) && !n.held);
@@ -1265,16 +1303,30 @@ function schoolMovementTick(G, phase) {
   const m = ((G.clock?.minute ?? 0) % 1440 + 1440) % 1440, wd = (S(G).day - 1) % 7, schoolDay = wd < 5;
   MOVE.school ||= { pupils: [], walks: 0, state: new Map() };
   const SC = MOVE.school; SC.pupils = kids;
+  SC.state ||= new Map();
+  recordSchoolAttendance(G, kids, m, S(G).day);
+  const route = (n, at, want, k) => {
+    const school = want === 'school';
+    const x = school ? SCHOOL_SPOT.x + ((k % 6) - 3) * 1.2 : at.hx;
+    const z = school ? SCHOOL_SPOT.z + 4 + Math.floor(k / 6) * 1.2 : at.hz;
+    if (Math.hypot(n.pos.x - x, n.pos.z - z) <= 1.5) return false;
+    const g = { type: 'spot', key: 'rs:' + want + ':' + S(G).day, x, y: n.pos.y, z, yaw: 0 };
+    n.setGoal(g); n.script = g; SC.walks++; n.doing = school ? 'walking to school' : 'walking home from school';
+    return true;
+  };
   for (const n of kids) {
     if (n.talking || n.script && !String(n.script.key || '').startsWith('rs:')) continue;
     const at = SC.state.get(n);
-    const want = schoolDay && m >= 500 && m < 920 ? 'school' : 'home';
-    if (!at) { SC.state.set(n, { want, hx: n.pos.x, hz: n.pos.z }); continue; }
+    const want = schoolDay && m >= SCHOOL_START && m < SCHOOL_END ? 'school' : 'home';
+    if (!at) {
+      const initial = { want, hx: n.pos.x, hz: n.pos.z };
+      SC.state.set(n, initial);
+      if (want === 'school') route(n, initial, want, SC.pupils.indexOf(n));
+      continue;
+    }
     if (at.want !== want) {
       at.want = want;
-      const k = SC.pupils.indexOf(n);
-      const g = want === 'school' ? { type: 'spot', key: 'rs:school:' + S(G).day, x: SCHOOL_SPOT.x + ((k % 6) - 3) * 1.2, y: n.pos.y, z: SCHOOL_SPOT.z + 4 + Math.floor(k / 6) * 1.2, yaw: 0 } : { type: 'spot', key: 'rs:home:' + S(G).day, x: at.hx, y: n.pos.y, z: at.hz, yaw: 0 };
-      try { n.setGoal(g); n.script = g; SC.walks++; n.doing = want === 'school' ? 'walking to school' : 'walking home from school'; } catch (e) { }
+      route(n, at, want, SC.pupils.indexOf(n));
     }
   }
 }

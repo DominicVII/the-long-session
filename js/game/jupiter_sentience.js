@@ -213,6 +213,59 @@ const MORAL = {
 };
 function shiftMood(c, dv, da = 0) { c.mood.v = clamp(c.mood.v + dv, -1, 1); c.mood.a = clamp(c.mood.a + da + Math.abs(dv) * 0.3, 0, 1); }
 
+function statueRole(c) {
+  const n = c?.npc, p = n?.p || c?.reg || personOf(n);
+  const identity = [callingFor(n, p), n?.title, n?.role, n?.job?.rank, p?.role, p?.job?.trade, p?.lines?.bio].filter(Boolean).join(' ').toLowerCase();
+  if (n?.acadService || n?.college || n?.naval || /cadet|midshipman/.test(identity)) return 'cadet';
+  if (/officer|captain|lieutenant|commander|colonel|general|admiral|commodore|sergeant|marshal/.test(identity)) return 'officer';
+  if (/historian|archivist|history professor|museum curator/.test(identity)) return 'historian';
+  if (/critic|journalist|editor|columnist|pamphleteer/.test(identity)) return 'critic';
+  if (/tourist|visitor|guest/.test(identity)) return 'visitor';
+  return null;
+}
+function monumentGoal(statue, npc) {
+  const s = statue?.spot;
+  if (!s || !npc?.pos || !Number.isFinite(s.x) || !Number.isFinite(s.z)) return null;
+  const yaw = Number.isFinite(s.yaw) ? s.yaw : 0, standOff = 3.4;
+  const facing = yaw + Math.PI;
+  return {
+    type: 'spot', key: 'js:monument:' + statue.key,
+    x: s.x + Math.sin(yaw) * standOff, y: npc.pos.y, z: s.z + Math.cos(yaw) * standOff,
+    yaw: Math.atan2(Math.sin(facing), Math.cos(facing)),
+  };
+}
+function nearestFirstConsul(npc, maxDistance = Infinity) {
+  if (!npc?.pos) return null;
+  let best = null;
+  for (const statue of R.G?.firstConsulStatues || []) {
+    const s = statue?.spot;
+    if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z)) continue;
+    const distance = Math.hypot(npc.pos.x - s.x, npc.pos.z - s.z);
+    if (distance > maxDistance || best && distance >= best.distance) continue;
+    const target = monumentGoal(statue, npc);
+    if (target) best = { statue, distance, target };
+  }
+  return best;
+}
+function observeMonument(c) {
+  const role = statueRole(c), nearby = role && nearestFirstConsul(c.npc, 5.5);
+  if (!nearby) return;
+  if (role === 'visitor' && Math.hypot(c.npc.pos.x - nearby.target.x, c.npc.pos.z - nearby.target.z) > 1.8) return;
+  const topic = 'statue:' + nearby.statue.key + ':' + role;
+  if (c.mem.some((m) => m.k === 'monument' && m.d === dayNow() && m.tp === topic)) return;
+  const founder = nearby.statue.who?.name || 'the founder';
+  const note = {
+    cadet: { text: `At ${nearby.statue.spot.where}, reflected on ${founder}'s legacy and the duty it asks of cadets.`, val: 0.08 },
+    officer: { text: `At ${nearby.statue.spot.where}, considered ${founder}'s service as Commander-in-Chief of the armed forces.`, val: 0.07 },
+    historian: { text: `At ${nearby.statue.spot.where}, connected the institution's founding with the history represented by ${founder}'s monument.`, val: 0.02 },
+    critic: { text: `At ${nearby.statue.spot.where}, questioned what the monument to ${founder} asks the Republic to remember.`, val: -0.04 },
+    visitor: { text: `Stopped to read the First Consul inscription naming ${founder} and the Seven-Star Admiral, Commander-in-Chief honours.`, val: 0.03 },
+  }[role];
+  if (!note) return;
+  remember(c, 'monument', note.text, { val: note.val, topic });
+  shiftMood(c, note.val);
+}
+
 // something happened to or around a person: they take it in, weigh it against their own standards, and remember
 export function reflectOnEvent(x, ev = {}) {
   const c = ensureCitizenSentience(x); if (!c) return null;
@@ -286,7 +339,8 @@ function surroundings(c) {
   const J = n?.job;
   const atWork = !!(J && h >= J.start && h < J.end);
   const wx = G?.sky?.weather || G?.weather || '';
-  return { h, near, atWork, wet: /rain|storm|snow/i.test(String(wx?.k || wx)), gone: n?.state === 'gone' };
+  const monument = n?.pos ? nearestFirstConsul(n, 36) : null;
+  return { h, near, atWork, wet: /rain|storm|snow/i.test(String(wx?.k || wx)), gone: n?.state === 'gone', monument };
 }
 
 function driftDrives(c, env, dtH) {
@@ -323,6 +377,7 @@ function options(c, env) {
   add('serve', 'duty', { open: env.near.length > 0 || !!friend, who: nearNamed[0] ? nameOf(nearNamed[0]) : friend });
   add('study', 'curiosity', { open: true });
   add('visit', 'belonging', { open: bonds.length > 0, who: friend || bonds[0]?.[0] || null });
+  if (statueRole(c) === 'visitor' && env.monument) add('read_inscription', 'curiosity', { open: true, place: env.monument.statue.key });
   add('tend_home', 'comfort', { open: !!J?.g?.home, where: J?.g?.home || null });
   add('pray', 'conscience', { open: c.v.faith > 0.45 });
   return out.filter((o) => o.open);
@@ -341,6 +396,7 @@ function scoreOption(c, o, env, r) {
     case 'reflect': s += d.conscience * 0.5 + v.honesty * 0.15 + (c.mood.v < -0.3 ? 0.2 : 0); break;
     case 'serve': s += v.empathy * 0.4 + v.duty * 0.15; break;
     case 'study': s += v.ambition * 0.15 + 0.1; break;
+    case 'read_inscription': s += 0.55 + v.empathy * 0.12; break;
     case 'visit': s += v.empathy * 0.25 + (o.who && c.bonds[o.who]?.t > 0.3 ? 0.25 : 0); break;
     case 'tend_home': s += v.thrift * 0.2 + (env.atWork ? -0.3 : 0.1); break;
     case 'pray': s += v.faith * 0.5 + (c.d.conscience > 0.5 ? 0.2 : 0); break;
@@ -368,6 +424,7 @@ const DOING = {
   reflect: () => 'thinking something over',
   serve: (c, env, o) => o.who ? 'lending ' + o.who.split(' ')[0] + ' a hand' : 'helping out',
   study: () => 'reading and learning',
+  read_inscription: () => "reading the First Consul's inscription",
   visit: (c, env, o) => o.who ? 'going to see ' + o.who.split(' ')[0] : 'visiting',
   tend_home: (c) => 'seeing to things at home' + (c.npc?.job?.home ? ' in ' + c.npc.job.home : ''),
   pray: () => 'at prayer',
@@ -394,7 +451,7 @@ function decide(c, env, minuteAbs) {
   if (!chosen) { const r = rngOf(c.born.seed + c.decisions); const alt = opts.filter((o) => o.act !== c.hist[c.hist.length - 1]?.[1]); const o = (alt.length ? alt : opts)[Math.floor(r() * (alt.length ? alt.length : opts.length))]; chosen = { o, s: 0 }; }
   const o = chosen.o;
   c.decisions++; R.stats.decisions++;
-  c.intent = { act: o.act, drive: o.drive, who: o.who || null, score: r2(chosen.s), why, day: dayNow(), min: Math.round(minuteNow()), reevals: tries, doing: (DOING[o.act] || (() => o.act))(c, env, o) };
+  c.intent = { act: o.act, drive: o.drive, who: o.who || null, place: o.place || null, score: r2(chosen.s), why, day: dayNow(), min: Math.round(minuteNow()), reevals: tries, doing: (DOING[o.act] || (() => o.act))(c, env, o) };
   c.hist.push([dayNow(), o.act, Math.round(minuteNow())]); if (c.hist.length > HIST_MAX) c.hist.shift();
   c.lastDecision = minuteAbs;
   // acting on a drive satisfies it, and changes them a little
@@ -460,6 +517,10 @@ function goalForIntent(c, n, env) {
     }
     case 'reflect': case 'pray': return J?.step ? spot(J.step, 'step') : null;
     case 'study': return null;
+    case 'read_inscription': {
+      const statue = (R.G?.firstConsulStatues || []).find((s) => s.key === it.place);
+      return statue ? monumentGoal(statue, n) : null;
+    }
   }
   return null;
 }
@@ -494,6 +555,7 @@ export function tickJupiterSentience(dtMin = 10) {
   for (const c of R.people.values()) {
     const env = surroundings(c);
     driftDrives(c, env, dtH);
+    observeMonument(c);
     // each decides on their own rhythm: restless people sooner, tired people later, and sooner when a drive is pressing
     const press = Math.max(...DRIVES.map((k) => c.d[k]));
     const gap = (35 + (1 - press) * 70) / c.born.tempo;
@@ -643,6 +705,7 @@ export function getSpeechContext(npc, listener = null, topic = null) {
   const academicRecords = s.realSchools?.st;
   const hasAcademicRecord = academicRecords && Object.values(academicRecords).some((r) => Array.isArray(r) && r[7] === c.name);
   const education = hasAcademicRecord ? R.G?.realSchools?.transcript?.(c.name) || null : null;
+  const observedAttendance = R.G?.realSchools?.attendance?.(c.name) || null;
   const tp = topic ? String(topic).toLowerCase() : null;
   const mem = c.mem.filter((m) => !tp || (m.tp && m.tp.toLowerCase().includes(tp)) || m.t.toLowerCase().includes(tp) || (ln && m.w === ln));
   const memories = (mem.length >= 2 ? mem : c.mem).slice(0, 6).map((m) => ({ day: m.d, kind: m.k, text: m.t, who: m.w || null, feeling: m.e ?? 0 }));
@@ -650,6 +713,7 @@ export function getSpeechContext(npc, listener = null, topic = null) {
   let mindInner = null; try { const M = R.G?.minds; if (M && p?.id != null) mindInner = s.minds?.[p.id]?.brain?.inner || null; } catch (e) { }
   const pressing = DRIVES.slice().sort((a, b) => c.d[b] * c.w[b] - c.d[a] * c.w[a]).slice(0, 2);
   const env = surroundings(c);
+  const monument = n?.pos ? nearestFirstConsul(n, 18) : null;
   return {
     source: 'jupiter-sentience', id: c.id, name: c.name,
     identity: { calling: callingFor(n, p) || null, employer: n?.job?.place || null, owner: !!n?.job?.owner, home: homeFor(n, p) || null, party: n?.party || p?.party || null, state: p?.state || null, age: c.age ?? null, upbringing: c.upbringing },
@@ -659,7 +723,8 @@ export function getSpeechContext(npc, listener = null, topic = null) {
     mood: { valence: r2(c.mood.v), arousal: r2(c.mood.a), word: moodWord(c.mood) },
     selfGrade: { score: c.grade.score, trend: c.grade.trend, calling: c.grade.calling, moral: c.grade.moral, word: gradeWord(c.grade.score) },
     workStanding: work ? { approval: work.approval, tier: work.tier, trend: work.trend, employer: work.employer } : null,
-    education: education ? { institution: education.institution, program: education.program, degree: education.degree, standing: education.standing, gpa: education.gpa, graduated: education.graduated, recentGrades: education.courses.slice(-4).map((x) => ({ course: x.code, grade: x.letter })) } : null,
+    education: education ? { institution: education.institution, program: education.program, degree: education.degree, standing: education.standing, gpa: education.gpa, graduated: education.graduated, recentGrades: education.courses.slice(-4).map((x) => ({ course: x.code, grade: x.letter })), observedAttendance: observedAttendance?.days?.slice(-3) || [] } : null,
+    monument: monument ? { founder: monument.statue.who?.name || 'the founder', location: monument.statue.spot.where, honors: 'Seven-Star Admiral; Commander-in-Chief', perspective: statueRole(c), atInscription: monument.distance <= 5.5 } : null,
     conscienceTension: r2(c.d.conscience),
     memories, bonds, listener: ln ? { name: ln, trust: bond ? r2(bond.t) : 0, met: bond ? bond.n : 0 } : null,
     recentOwnWords: c.said.slice(0, 3), innerThought: mindInner,
@@ -681,6 +746,18 @@ export function speechPrompt(npc, listener = null, topic = null) {
   if (x.bonds.length) L.push('People in your life: ' + x.bonds.map((b) => b.name + ' (' + b.trust + ')').join(', ') + '.');
   if (x.workStanding) L.push(`Your work at ${x.workStanding.employer} is rated ${Math.round(x.workStanding.approval)}/100 (${x.workStanding.tier}).`);
   if (x.education) L.push(`Your academic record at ${x.education.institution}: ${x.education.standing}${x.education.graduated ? ', graduated' : ''}.`);
+  if (x.education?.observedAttendance?.length) L.push('Your recent physical school attendance observations: ' + x.education.observedAttendance.map((d) => `day ${d.day}: ${d.status}, ${d.presentMinutes}/${d.sampledMinutes} observed minutes`).join('; ') + '.');
+  if (x.monument) {
+    L.push(`You are near the First Consul monument to ${x.monument.founder} at ${x.monument.location}. Its inscription names the Seven-Star Admiral and Commander-in-Chief honours.`);
+    const perspective = {
+      cadet: "As a cadet, reflect on the founder's legacy and the duty of the service.",
+      officer: "As an officer, acknowledge the founder's command and service.",
+      historian: "As a historian, discuss the institution's founding with care for its history.",
+      critic: "As a critic, you may question the monument's symbolism.",
+      visitor: "You stopped to read the inscription.",
+    }[x.monument.perspective];
+    if (perspective) L.push(perspective);
+  }
   if (topic) L.push('The subject is ' + topic + '.');
   L.push('Speak in your own words, from this, as yourself.');
   return L.join('\n');
@@ -738,7 +815,7 @@ function packOne(c) {
   if (c.mem.length) o.e = c.mem.map((m) => [m.d, m.k, m.t, m.w || 0, m.e != null ? qs(m.e) : 0, m.tp || 0]);
   const bk = Object.entries(c.bonds); if (bk.length) o.b = bk.map(([nm, b]) => [nm, qs(b.t), b.n]);
   if (c.hist.length) o.h = c.hist.map((x) => x[1]);
-  if (c.intent) o.i = [c.intent.act, c.intent.drive, c.intent.who || 0, c.intent.doing || 0];
+  if (c.intent) o.i = [c.intent.act, c.intent.drive, c.intent.who || 0, c.intent.doing || 0, c.intent.place || 0];
   if (c.said.length) o.s = c.said.slice(0, 3);
   if (c.upbringing) o.u = [c.upbringing.parents || [], c.upbringing.school || 0];
   if (c.age != null) o.a = c.age;
@@ -755,7 +832,7 @@ function unpackOne(id, o, npc, p) {
   if (Array.isArray(o.e)) c.mem = o.e.slice(0, MEM_MAX).map((m) => { const e = { d: m[0], k: m[1], t: m[2] }; if (m[3]) e.w = m[3]; if (m[4]) e.e = m[4] / 100; if (m[5]) e.tp = m[5]; return e; });
   if (Array.isArray(o.b)) for (const [nm, t, n] of o.b.slice(0, BOND_MAX)) c.bonds[nm] = { t: clamp((+t || 0) / 100, -1, 1), n: n || 1 };
   if (Array.isArray(o.h)) c.hist = o.h.slice(-HIST_MAX).map((a) => [0, a, 0]);
-  if (Array.isArray(o.i)) c.intent = { act: o.i[0], drive: o.i[1], who: o.i[2] || null, doing: o.i[3] || o.i[0] };
+  if (Array.isArray(o.i)) c.intent = { act: o.i[0], drive: o.i[1], who: o.i[2] || null, doing: o.i[3] || o.i[0], place: o.i[4] || null };
   if (Array.isArray(o.s)) c.said = o.s.slice(0, SAID_MAX);
   if (Array.isArray(o.u)) c.upbringing = { parents: o.u[0] || [], school: o.u[1] || null };
   if (o.a != null) c.age = o.a;

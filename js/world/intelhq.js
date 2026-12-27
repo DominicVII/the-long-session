@@ -47,7 +47,12 @@ export function buildIntelHQ(B, out) {
   B.box(x0, 0, dz - 0.15, cx - 4, h, dz + 0.15, 'plaster', { tag: 'wall' });
   B.box(cx - 2, 0, dz - 0.15, cx, h, dz + 0.15, 'plaster', { tag: 'wall' });
   B.box(cx - 4, 3, dz - 0.15, cx - 2, h, dz + 0.15, 'plaster', { tag: 'wall' });
-  B.box(cx - 0.15, 0, z0, cx + 0.15, h, dz, 'plaster', { tag: 'wall' });
+  // The Director's office opens directly onto the operations floor through a real doorway.
+  const door0 = z0 + 3.4, door1 = z0 + 4.6;
+  B.box(cx - 0.15, 0, z0, cx + 0.15, h, door0, 'plaster', { tag: 'wall' });
+  B.box(cx - 0.15, 0, door1, cx + 0.15, h, dz, 'plaster', { tag: 'wall' });
+  B.box(cx - 0.15, 2.4, door0, cx + 0.15, h, door1, 'plaster', { tag: 'wall' });
+  B.box(cx - 0.22, 0, door0 - 0.08, cx + 0.22, 0.08, door1 + 0.08, 'walnut', { collide: false, cast: false });
   // lobby: the seal on the floor, a reception desk, the memorial wall of stars for those lost in service
   B.box(cx - 2.2, F, z1 - 4.6, cx + 2.2, F + 0.02, z1 - 3.4, 'brass', { collide: false, cast: false });
   B.box(x0 + 3, 0, lz + 2, x0 + 7, 1.1, lz + 2.9, 'walnut', { tag: 'desk' });
@@ -69,10 +74,31 @@ export function buildIntelHQ(B, out) {
   out.intelHQ = HQ;
 }
 
-// the Director and the duty officers are citizens of the world roster, chosen by a stable hash of the world, not by dice
+// Bureau staff are distinct, established adult citizens, selected consistently for each world.
 export function bureauStaff(G) {
-  const pool = (G.seed?.npcs || []).filter((n) => n && n.name && (n.age || 40) >= 30);
-  if (!pool.length) return { director: null, duty: [] };
-  const pick = (k) => pool[hashStr('bsi:' + k + ':' + (G.seed?.id || G.seed?.name || '')) % pool.length];
-  return { director: pick('director'), duty: [pick('duty1'), pick('duty2'), pick('reception')] };
+  const world = G.seed?.id || G.seed?.name || G.seed?.nation?.name || '';
+  const player = G.seed?.you;
+  const pool = (Array.isArray(G.seed?.npcs) ? G.seed.npcs : []).filter((n) => {
+    const age = Number(n?.age || 40), role = String(n?.role || '');
+    return n?.name && age >= 25 && (!player?.id || n.id !== player.id) && (!player?.name || n.name !== player.name) &&
+      !/sovereign|president|consul|senator|governor|minister|secretary|judge|student|cadet|midshipman/i.test(role);
+  });
+  const used = new Set();
+  const pick = (key, title) => {
+    const c = pool.filter((n) => !used.has(n.id || n.name))
+      .map((n) => ({ n, score: Math.abs(hashStr('bsi:' + world + ':' + key + ':' + (n.id || n.name))) }))
+      .sort((a, b) => a.score - b.score)[0]?.n;
+    if (!c) return null;
+    used.add(c.id || c.name);
+    return { ...c, bureauTitle: title };
+  };
+  return {
+    director: pick('director', 'Director of the Bureau'),
+    duty: [
+      pick('day', 'Day Operations Officer'),
+      pick('night', 'Night Operations Officer'),
+      pick('reception', 'Reception and Registry'),
+      pick('analyst', 'Senior Intelligence Analyst'),
+    ],
+  };
 }

@@ -8,8 +8,8 @@
 // torpedoes, flooding and fire. Nothing here animates on its own: every motion is the simulation's own state.
 import { forcesOf, boardList } from './wargames.js';
 import { nameOf, geoOf } from './geopolitics.js';
-import { nameFor } from './peoples.js';
 import { rng as seededRng } from '../util.js';
+import { commandingRoster } from './garrison.js';
 
 export const WORLD_W = 1000, WORLD_H = 640;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -94,8 +94,10 @@ export function createArmySim(G, o = {}) {
       q: (0.55 + (f.training || 50) / 250 + (f.doctrine || 50) / 300) })),
     stats: { shots: 0, hits: 0, flankHits: 0, artyShots: 0, routs: 0, moved: 0 },
   };
-  // every formation has its own commanding officer, a citizen of its nation, chosen by name from the roll (seeded, never random)
-  { const npcs = Array.isArray(G?.seed?.npcs) ? G.seed.npcs.filter((n) => n?.name) : []; sim.coRoll = npcs.map((n) => n.name); }
+  // Field reports use officers who actually hold a service post; empty slots stay unnamed rather than inventing a rank.
+  const commandSide = S0.a === 'us' ? 0 : S0.b === 'us' ? 1 : -1;
+  const commandRoster = commandSide < 0 ? [] : commandingRoster(G, 'army');
+  let commanderAt = 0;
   const T = sim.terrain;
   for (let s = 0; s < 2; s++) {
     const f = F[s], dir = s === 0 ? 1 : -1, baseX = s === 0 ? 330 : 670;
@@ -116,7 +118,12 @@ export function createArmySim(G, o = {}) {
         if (t === 'art') { x -= dir * 110; y = 320 + (j - (c - 1) / 2) * 32; }
         if (t === 'air') { x -= dir * 170; y = 320 + (j - (c - 1) / 2) * 50; }
         const men = Math.round(MEN[t] * each);
-        sim.units.push(mkArmyUnit(sim, s, t, x, y, men, j, each));
+        const u = mkArmyUnit(sim, s, t, x, y, men, j, each);
+        if (s === commandSide && commanderAt < commandRoster.length) {
+          const officer = commandRoster[commanderAt++];
+          u.co = `${officer.rank} ${officer.displayName}`; u.commanderId = officer.id;
+        }
+        sim.units.push(u);
         sim.side[s].start += men;
       }
     }
@@ -138,14 +145,14 @@ const fighting = (u) => u.state !== 'destroyed' && u.state !== 'routing';
 // the formation's own commander: inside the army's plan, each one reads his own corner of the field and acts on it.
 // He turns to meet a blow on his flank, pulls a shattered formation back to cover before it breaks, takes the high
 // ground in front of him when it is free, runs down an enemy that is breaking, and (in armour) goes for the guns.
-const CO_RANK = { inf: 'Colonel', arm: 'Lieutenant Colonel', art: 'Major', air: 'Wing Commander' };
 function unitCO(sim, u, best, bd) {
   if (u.t === 'air') return null;
-  if (!u.co) { const R = sim.coRoll || [], realm = u.side ? sim.b : sim.a, h = hashStr(sim.seed + ':' + u.side + ':' + u.id) >>> 0;
-    // our officers are our own citizens; the enemy's come from their own people's names
-    let nm = realm === 'us' && R.length ? R[h % R.length] : null; if (!nm) { try { nm = nameFor(realm, seededRng('co:' + h), false)?.name; } catch (e) { nm = null; } }
-    nm ||= 'the commanding officer'; u.co = (CO_RANK[u.t] || 'Major') + ' ' + nm; }
-  const T = sim.terrain, dir = u.side === 0 ? 1 : -1, tell = (what, k) => { if (u.coK === k && sim.t - (u.coT || -99) < 45) return; u.coK = k; u.coT = sim.t; armyLog(sim, u.co + ', commanding the ' + u.label.toLowerCase() + ' of ' + sim.names[u.side] + ', ' + what); };
+  const T = sim.terrain, dir = u.side === 0 ? 1 : -1, tell = (what, k) => {
+    if (u.coK === k && sim.t - (u.coT || -99) < 45) return;
+    u.coK = k; u.coT = sim.t;
+    const unit = u.label.toLowerCase() + ' of ' + sim.names[u.side];
+    armyLog(sim, u.co ? u.co + ', with the ' + unit + ', ' + what : 'The officer commanding the ' + unit + ' ' + what);
+  };
   // a blow on the flank: wheel and face it
   if (u.t !== 'art' && u.flankHitT > 0 && sim.t - u.flankHitT < 5 && best) { tell('wheels the formation round to face the attack on its flank.', 'wheel'); return { x: u.x + (best.x - u.x) * 0.05, y: u.y + (best.y - u.y) * 0.05 }; }
   // shattered but not yet broken: back to cover before it goes

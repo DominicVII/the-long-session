@@ -20,7 +20,7 @@ export function takeField(G, view, getSim, opts = {}) {
   const sim0 = getSim(); if (!sim0 || sim0.kind !== 'army') return { ok: false, why: 'Only the army battlefield can be taken on foot.' };
   const ours = sim0.a === 'us' ? 0 : sim0.b === 'us' ? 1 : -1;
   if (ours < 0) return { ok: false, why: 'This battle is between two other nations; our soldiers have no place in it.' };
-  const W = view.perSim || 4, s = G.career?.s || {};
+  const s = G.career?.s || {};
   // join the nearest living infantry formation of our side (or any formation, if the infantry is gone)
   const mine = sim0.units.filter((u) => u.side === ours && u.state !== 'destroyed' && u.t !== 'air');
   // you join your division where it stands: the infantry formation of ours nearest the enemy (the line itself), not a rear post
@@ -37,18 +37,16 @@ export function takeField(G, view, getSim, opts = {}) {
   const title = isHead ? 'Commander-in-Chief' : rankName || (m ? 'Private' : 'Volunteer');
   const commands = role === 'chief' || role === 'general', pistol = false /* everyone in the field carries the carbine, commanders included: a visible weapon and every stance */, rally = role !== 'rifle';
   const GUN = pistol ? { name: 'Pistol', range: 60, mag: 15, reload: 1.8, rof: 0.25, v: 360 } : RIFLE;
-  const back = 4;   // in the ranks of your division, a few paces behind its front
   // if the line has not closed yet, go forward to it: along the way toward the nearest enemy, to just beyond rifle range
   const foe = foes0.slice().sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
-  let sx = home.x * W - (ours ? -1 : 1) * back, sz = home.y * W;
+  let sx = home.x, sz = home.y;
   // in the front rank of your own division, among its men: a step or two toward the enemy from its middle, never out
   // ahead of the line on your own
-  sx = home.x * W; sz = home.y * W;
-  if (foe) { const fx = foe.x * W, fz = foe.y * W, d = Math.hypot(fx - sx, fz - sz) || 1, step = commands ? -25 /* the commander stands just behind his own line, where he can see it */ : Math.min(12, Math.max(0, d - 120)); sx += (fx - sx) / d * step; sz += (fz - sz) / d * step; }
-  const P = { x: sx, z: sz, yaw: ours ? -Math.PI / 2 : Math.PI / 2, pitch: 0.06, hp: 100, crouch: false, fp: true, ads: false, sprint: false, role, title, rallyT: 0, zoom: false, mag: GUN.mag, reloadT: 0, coolT: 0,
+  if (foe) { const fx = foe.x, fz = foe.y, d = Math.hypot(fx - sx, fz - sz) || 1, step = commands ? -25 /* the commander stands just behind his own line, where he can see it */ : Math.min(12, Math.max(0, d - 120)); sx += (fx - sx) / d * step; sz += (fz - sz) / d * step; }
+  const P = { x: sx, z: sz, vx: 0, vz: 0, yaw: ours ? -Math.PI / 2 : Math.PI / 2, pitch: 0.06, hp: 100, crouch: false, fp: true, ads: false, sprint: false, role, title, rallyT: 0, zoom: false, mag: GUN.mag, reloadT: 0, coolT: 0,
     shots: 0, hits: 0, kills: [], unit: home, t0: sim0.t, wounded: false, done: false };
   // coming back to the same battle puts you where you left it, with what you had left
-  { const R = sim0._fieldAt; if (R && R.side === ours && mine.some((u) => Math.hypot(u.x * W - R.x, u.y * W - R.z) < 80)) { P.x = R.x; P.z = R.z; P.yaw = R.yaw; P.hp = R.hp; P.mag = R.mag; P.shots = R.shots; P.hits = R.hits; P.kills = R.kills || P.kills; } }
+  { const R = sim0._fieldAt; if (R?.coordinateScale === 1 && R.side === ours && mine.some((u) => Math.hypot(u.x - R.x, u.y - R.z) < 80)) { P.x = R.x; P.z = R.z; P.yaw = R.yaw; P.hp = R.hp; P.mag = R.mag; P.shots = R.shots; P.hits = R.hits; P.kills = R.kills || P.kills; } }
   const name = (title ? title + ' ' : '') + (G.seed?.you?.name || s.name || G.player?.name || 'an officer of ours');
 
   // the body: a soldier in field grey-green with a rifle, seen over the shoulder
@@ -168,7 +166,7 @@ export function takeField(G, view, getSim, opts = {}) {
   // rally: an officer or sergeant steadies the formation they are with, once in a while, if they are close to it
   function doRally() {
     const sim = getSim(); if (!rally || !sim || P.rallyT > 0) return;
-    const u = sim.units.filter((x) => x.side === ours && x.state !== 'destroyed' && x.t !== 'air').map((x) => [x, Math.hypot(x.x * W - P.x, x.y * W - P.z)]).sort((a, b) => a[1] - b[1])[0];
+    const u = sim.units.filter((x) => x.side === ours && x.state !== 'destroyed' && x.t !== 'air').map((x) => [x, Math.hypot(x.x - P.x, x.y - P.z)]).sort((a, b) => a[1] - b[1])[0];
     if (!u || u[1] > 160) { G.ui?.toast?.('No formation of ours is near enough to hear you.', 2500); return; }
     const was = u[0].state; u[0].morale = Math.min(100, u[0].morale + (role === 'rifle' ? 0 : role === 'leader' ? 8 : 14)); if (was === 'routing' && u[0].morale > 35) u[0].state = 'advancing';
     P.rallyT = 30; P.unit = u[0]; say(name + ' rallies the ' + u[0].label + '.');
@@ -269,8 +267,14 @@ export function takeField(G, view, getSim, opts = {}) {
       tag.textContent = t ? (t.foe ? 'ENEMY · ' : 'FRIENDLY · ') + t.e.u.label + ' of ' + sim.names[t.e.side] + ' · ' + Math.round(t.t) + ' m' : ''; tag.style.color = t?.foe ? '#ff8a7a' : '#9ccaff'; }
     padMove = Math.min(1, Math.hypot(mx, mz));
     // movement over the ground
-    const sp = (P.prone ? 0.6 : P.crouch ? 1.4 : run && P.stam > 3 ? 6.2 : 3.4) * (P.ads ? 0.55 : 1) * Math.min(1, Math.hypot(mx, mz));
-    if (sp > 0) { const a = Math.atan2(-mx, mz) + P.yaw; P.x = clamp(P.x + Math.sin(a) * sp * dt, 40, 1000 * W - 40); P.z = clamp(P.z + Math.cos(a) * sp * dt, 40, 640 * W - 40); }
+    const moveInput = Math.hypot(mx, mz), moveAmount = Math.min(1, moveInput);
+    const sp = (P.prone ? 0.45 : P.crouch ? 0.95 : run && P.stam > 3 ? 4.2 : 1.45) * (P.ads ? 0.55 : 1);
+    const a = Math.atan2(-mx, mz) + P.yaw;
+    const targetVx = moveInput > 0.2 ? Math.sin(a) * sp * moveAmount : 0;
+    const targetVz = moveInput > 0.2 ? Math.cos(a) * sp * moveAmount : 0;
+    const response = 1 - Math.exp(-(moveInput > 0.2 ? 7 : 10) * dt);
+    P.vx += (targetVx - P.vx) * response; P.vz += (targetVz - P.vz) * response;
+    P.x = clamp(P.x + P.vx * dt, 40, 960); P.z = clamp(P.z + P.vz * dt, 40, 600);
     if (P.rallyT > 0) P.rallyT -= dt; if (P.coolT > 0) P.coolT -= dt; if (P.reloadT > 0) { P.reloadT -= dt; if (P.reloadT <= 0) { P.reloadT = 0; P.mag = GUN.mag; } }
     flash.intensity *= 0.6;
     if (hitT > 0) { hitT -= dt; if (hitT <= 0) { hitm.style.transition = 'opacity .18s'; hitm.style.opacity = '0'; } }
@@ -280,7 +284,7 @@ export function takeField(G, view, getSim, opts = {}) {
     let danger = 0;
     for (const u of sim.units) {
       if (u.side === ours || u.state === 'destroyed' || u.state === 'routing') continue;
-      const d = Math.hypot(u.x * W - P.x, u.y * W - P.z) / W; if (d > u.range) continue;
+      const d = Math.hypot(u.x - P.x, u.y - P.z); if (d > u.range) continue;
       danger += (u.men / Math.max(1, u.maxMen)) * (u.t === 'art' ? 0.9 : u.t === 'arm' ? 1.4 : 1) * (1 - d / u.range * 0.7);
     }
     const pace = clamp(opts.pace?.() ?? 1, 0.1, 4);
@@ -302,7 +306,7 @@ export function takeField(G, view, getSim, opts = {}) {
         say(name + (head ? ' is struck in the head' : ' is hit') + ' by a man of the ' + sh.e.u.label + ' at ' + Math.round(d) + ' m.'); }
     }
     // guns and armour fire on the ground you hold, as before
-    let heavy = 0; for (const u of sim.units) { if (u.side === ours || u.state === 'destroyed' || (u.t !== 'art' && u.t !== 'arm')) continue; const d = Math.hypot(u.x * W - P.x, u.y * W - P.z) / W; if (d <= u.range) heavy += (u.men / Math.max(1, u.maxMen)) * (1 - d / u.range * 0.7); }
+    let heavy = 0; for (const u of sim.units) { if (u.side === ours || u.state === 'destroyed' || (u.t !== 'art' && u.t !== 'arm')) continue; const d = Math.hypot(u.x - P.x, u.y - P.z); if (d <= u.range) heavy += (u.men / Math.max(1, u.maxMen)) * (1 - d / u.range * 0.7); }
     // guns and armour do not wear you down by the second: their rounds land one at a time, somewhere on the ground you
     // hold, and only one that bursts close wounds you (lying flat or crouched in a fold of ground saves most men)
     P.shellT = (P.shellT ?? 3) - dt * pace * Math.min(3, heavy);
@@ -344,7 +348,7 @@ export function takeField(G, view, getSim, opts = {}) {
     rifle.rotation.x = -P.pitch;
     cam.tx = P.x + Math.cos(P.yaw) * -0.55; cam.tz = P.z - Math.sin(P.yaw) * -0.55; cam.ty = gy + (P.crouch ? 1.15 : 1.6);
     cam.yaw = wrap(P.yaw + Math.PI); cam.pitch = 0.12; cam.aimPitch = P.pitch; cam.dist = 3.2; cam.fov = P.zoom ? 12 : P.ads ? (P.fp ? 34 : 30) : P.fp ? 72 : 50; cam.fp = !!P.fp; if (P.fp) { cam.tx = P.x; cam.tz = P.z; cam.ty = gy + (P.crouch ? 1.05 : 1.62); cam.pitch = 0.02; }
-    const near = sim.units.filter((u) => u.side !== ours && u.state !== 'destroyed' && u.t !== 'air').map((u) => Math.hypot(u.x * W - P.x, u.y * W - P.z)).sort((a, b) => a - b)[0];
+    const near = sim.units.filter((u) => u.side !== ours && u.state !== 'destroyed' && u.t !== 'air').map((u) => Math.hypot(u.x - P.x, u.y - P.z)).sort((a, b) => a - b)[0];
     hud.style.display = P.showHud ? '' : 'none';
     mini.innerHTML = (P.bleed ? '<span style="color:#f07060">BLEEDING \u00b7 H</span><br>' : '') + GUN.name + ' ' + (P.reloadT > 0 ? 'reloading' : P.mag + '/' + GUN.mag) + '<br>' + '<span style="opacity:.8">' + 'Wounds ' + Math.round(P.hp) + ' \u2665 \u00b7 stamina ' + Math.round(P.stam ?? 100) + ' \u00b7 ' + (P.prone ? 'prone' : P.crouch ? 'crouched' : 'standing') + ' \u00b7 Tab: info</span>';
     hud.innerHTML = '<div style="font:700 13px system-ui;color:#fff">' + esc(name) + ' \u00b7 with the ' + esc(P.unit.label) + ', ' + esc(sim.names[ours]) + '</div>'
@@ -369,7 +373,7 @@ export function takeField(G, view, getSim, opts = {}) {
     cv.removeEventListener('contextmenu', cm, true); cv.removeEventListener('pointerdown', pd, true); cv.removeEventListener('pointermove', pm, true); cv.removeEventListener('pointerup', pu, true); cv.removeEventListener('wheel', wh, true);
     hud.remove(); hitm.remove(); cross.remove(); tag.remove(); mini.remove(); immers.el.style.cssText = immers.css; for (const [el, v] of immers.hidden) el.style.visibility = v; try { window.dispatchEvent(new Event('resize')); } catch (e) { /* */ } view.scene.remove(rankTab); leave.remove(); view.scene.remove(body); if (myFig) { view.scene.remove(myFig.rig.mesh); try { myFig.rig.mesh.geometry?.dispose?.(); } catch (e) { /* */ } } if (me) me.on = false; cam.fp = false;
     Object.assign(cam, prevCam);
-    if (why === 'leave' && !P.wounded) { const S0 = getSim(); if (S0) S0._fieldAt = { side: ours, x: P.x, z: P.z, yaw: P.yaw, hp: P.hp, mag: P.mag, shots: P.shots, hits: P.hits, kills: P.kills }; }
+    if (why === 'leave' && !P.wounded) { const S0 = getSim(); if (S0) S0._fieldAt = { coordinateScale: 1, side: ours, x: P.x, z: P.z, yaw: P.yaw, hp: P.hp, mag: P.mag, shots: P.shots, hits: P.hits, kills: P.kills }; }
     const sim = getSim();
     const line = why === 'wounded' ? name + ' is wounded in the field and carried back to the dressing station, after ' + P.hits + ' hits in ' + P.shots + ' shots.'
       : name + ' leaves the field with ' + P.hits + ' hits in ' + P.shots + ' shots' + (sim?.over ? '; the battle is over.' : '.');

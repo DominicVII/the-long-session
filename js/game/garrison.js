@@ -12,8 +12,20 @@ const ribbonsFor = (G, st) => rackStripes(earnedRack(G, st.name, { veteran: true
 
 const LIVE = [];
 const OFF = { Lieutenant: 12, Captain: 13, Major: 14, 'Lieutenant Colonel': 15, Colonel: 16, Ensign: 11, 'Lieutenant (jg)': 12, 'Lieutenant Commander': 14, Commander: 15 };
+const ARMY_RANKS = ['Lieutenant', 'Captain', 'Major', 'Lieutenant Colonel', 'Colonel'];
+const NAVY_RANKS = ['Ensign', 'Lieutenant (jg)', 'Lieutenant', 'Lieutenant Commander', 'Commander', 'Captain'];
+const SERVICE_PREFIX = /^(?:(?:Cadet|Cdt\.?|Midshipman|Second Lieutenant|First Lieutenant|Lieutenant Junior Grade|Lieutenant Commander|Lieutenant Colonel|Lieutenant General|Lieutenant|Ensign|Captain|Major|Colonel|Brigadier General|Private First Class|Private|Lance Corporal|Corporal|Staff Sergeant|Sergeant Major|Master Sergeant|Sergeant|Petty Officer Third Class|Petty Officer Second Class|Petty Officer First Class|Chief Petty Officer|Senior Chief Petty Officer|Master Chief Petty Officer|Seaman Recruit|Seaman Apprentice|Seaman)\s+)+/i;
+export const serviceName = (name) => String(name || '').replace(SERVICE_PREFIX, '').trim();
 export function posted(G) {
   return (G.career?.s?.acadService?.students || []).filter((st) => st.status !== 'student' && st.path?.k === 'career' && st.unit && UNITS[st.unit.k]?.where === BASE_NAME);
+}
+export function commandingRoster(G, branch = 'army') {
+  const ranks = branch === 'navy' ? NAVY_RANKS : ARMY_RANKS;
+  return posted(G)
+    .filter((st) => UNITS[st.unit.k]?.b === branch && ranks.includes(st.rank))
+    .map((st) => ({ ...st, displayName: serviceName(st.name) }))
+    .filter((st) => st.displayName)
+    .sort((a, b) => ranks.indexOf(b.rank) - ranks.indexOf(a.rank) || (a.path.since || 0) - (b.path.since || 0) || a.displayName.localeCompare(b.displayName));
 }
 // where a soldier is at this hour: on parade in the morning, then about their command's work
 function placeOf(st, i, h) {
@@ -28,7 +40,8 @@ function placeOf(st, i, h) {
   return { x: (b.x0 + b.x1) / 2 - 3 + (i % 4) * 2, z: b.z0 - 3.5 - (i % 3) * 0.9, yaw: Math.PI, doing: 'at the ' + st.unit.n + ' block' };
 }
 function lookFor(G, st) {
-  const L = randomLook(st.seed || 1, { fem: !!st.fem });
+  const citizen = (G.seed?.npcs || []).find((p) => serviceName(p?.name) === serviceName(st.name) && Array.isArray(p.look));
+  const L = citizen ? citizen.look.slice() : randomLook(st.seed || 1, { fem: !!st.fem });
   const navy = st.acad === 'naval';
   L[29] = 11; L[22] = 0; L[25] = null; L[26] = null; L[27] = 0; L[28] = null; L[30] = 0; L[31] = 0; L[34] = 0; L[35] = 0; L[36] = 1;
   L[33] = navy ? 21 : 0; L[37] = navy ? 0 : (OFF[st.rank] || 12);
@@ -46,9 +59,11 @@ function sync(G) {
   G._fortKey = key; clear(G);
   want.forEach((st, i) => {
     const at = placeOf(st, i, h);
-    let n; try { n = G.cast.spawn({ id: 'fort:' + st.id, name: st.name, title: `${st.rank} \u00b7 ${st.unit.n}`, role: 'public', seed: st.seed, look: lookFor(G, st), party: 'IND', x: at.x, y: 0.05, z: at.z, yaw: at.yaw, tie: 0x2a2c22 }); } catch (e) { return; }
+    const name = serviceName(st.name);
+    let n; try { n = G.cast.spawn({ id: 'fort:' + st.id, name, title: `${st.rank} \u00b7 ${st.unit.n}`, role: 'public', seed: st.seed, look: lookFor(G, st), party: 'IND', x: at.x, y: 0.05, z: at.z, yaw: at.yaw, tie: 0x2a2c22 }); } catch (e) { return; }
     if (!n) return;
-    n.dressLock = true; n.keepDoing = true;   // in field dress on the post; the occasions' dress is for parades away from it n.doing = at.doing; n.call = st.rank + ' ' + st.name.split(' ').slice(-1)[0];
+    n.dressLock = true; n.keepDoing = true;
+    n.doing = at.doing; n.call = st.rank + ' ' + name.split(' ').slice(-1)[0];
     n.script = { type: 'spot', key: 'fort:' + st.id + ':' + key, x: at.x, y: n.pos.y, z: at.z, yaw: at.yaw };
     LIVE.push(n);
   });
@@ -69,7 +84,7 @@ export function garrisonSheet(G) {
       const U = UNITS[b.k], L = by[b.k] || [];
       doc.append(el('h3', null, U.n + (U.tab ? ' \u00b7 ' + U.tab[0] + ' tab' : '') + ` (${L.length}${U.cap ? ' of ' + U.cap + ' places' : ''})`));
       if (!L.length) { doc.append(el('p', { style: { opacity: '0.7' } }, U.tab ? 'No one has yet met the standard: ' + U.why + '.' : 'No officers posted.')); continue; }
-      const ul = el('ul'); for (const st of L) ul.append(el('li', null, `${st.rank} ${st.name} (${st.acad === 'naval' ? 'Naval Academy' : 'Military College'}) \u2014 ${st.unit.why}`)); doc.append(ul);
+      const ul = el('ul'); for (const st of L) ul.append(el('li', null, `${st.rank} ${serviceName(st.name)} (${st.acad === 'naval' ? 'Naval Academy' : 'Military College'}) \u2014 ${st.unit.why}`)); doc.append(ul);
     }
     if (away.length) { doc.append(el('h3', null, 'Serving elsewhere')); const ul = el('ul'); for (const st of away) ul.append(el('li', null, `${st.rank} ${st.name}: ${st.unit.n}, ${st.unit.where}`)); doc.append(ul); }
     doc.append(el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => done(null) }, 'Close')));
