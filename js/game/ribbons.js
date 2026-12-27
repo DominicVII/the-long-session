@@ -228,11 +228,16 @@ export const rackStripes = (ks) => sortRack(ks).map((k) => RIBBONS[k].s.slice())
 // a citizen's earned rack, read from the record: the watch roster's own entry for them (military.js), the ribbons kept
 // from earlier service, and, for a veteran officer or graduate, the commissioning school's entry and graduation. No record
 // and no commission: no ribbons. The same rule as the player's (playerRack).
+// the academies' own competition and service ribbons, as the ribbons of the rack
+export const ACAD_RIBBON = { marks: 'range_expert', assault: 'col_course', tactics: 'col_maps', seamanship: 'nav_seaman', drill: 'col_drill', deploy: 'svc_frontier', campaign: 'war_campaign', combat: 'svc_merit', valor: 'war_valor' };
 export function earnedRack(G, name, svc) {
   const M = G?.career?.s?.military || {}, out = [];
   const q = (M.people || []).find((p) => p && p.n === name);
   for (const r of q?.ribbons || []) if (r && typeof r.k === 'string') out.push(r.k);
-  const b = svc?.branch || q?.svc, off = !!(svc?.officer || q?.track === 'off');
+  // a graduate of the academies wears what they won there and on their first posting
+  const st = (G?.career?.s?.acadService?.students || []).find((x) => x && x.name === name && x.status !== 'student');
+  for (const r of st?.ribbons || []) { const k = ACAD_RIBBON[r?.id]; if (k) out.push(k); }
+  const b = svc?.branch || q?.svc || (st ? (st.acad === 'naval' ? 'navy' : 'army') : null), off = !!(svc?.officer || q?.track === 'off' || st?.commissioned);
   if (off && (b === 'navy' || b === 'army')) out.push(b === 'navy' ? 'nav_entry' : 'col_entry', b === 'navy' ? 'nav_grad' : 'col_grad');
   return sortRack(out);
 }

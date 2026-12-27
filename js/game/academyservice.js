@@ -23,6 +23,7 @@ import { ensureWorldCitizens } from './stadiumlife.js';
 import { HOUSES } from '../world/collegehalls.js';
 import { CMD_HALLS } from '../world/collegeoffice.js';
 import { randomLook } from '../actors/rig.js';
+import { INST_DEF } from './institutions.js';
 
 const FIRST_M = ['Anneke', 'Caleb', 'Dirk', 'Evert', 'Floris', 'Gerrit', 'Hendrik', 'Jacob', 'Karel', 'Lucas', 'Maarten', 'Niels', 'Owen', 'Pieter', 'Rutger', 'Sander', 'Teunis', 'Willem', 'Jonas', 'Bram'];
 const FIRST_F = ['Adriaantje', 'Brecht', 'Catrijn', 'Delia', 'Elsje', 'Femke', 'Geertje', 'Hester', 'Ilse', 'Jannetje', 'Katrijn', 'Lijsbet', 'Marit', 'Neeltje', 'Ruth', 'Sanne', 'Tamsin', 'Willemijn'];
@@ -188,15 +189,111 @@ function returnVeterans(G, A, day, quiet = false) {
     const add = (id, why) => { if (!st.ribbons.some((x) => x.id === id)) st.ribbons.push({ id, day, why, pinned: false }); };
     add('deploy', 'Deployed to ' + d.mission);
     if (d.foe) { add('campaign', 'Served in ' + d.mission); if (r() < 0.55 + legacyWeight(st) * 0.2) add('combat', 'Under fire in ' + d.mission); if (r() < 0.12 + legacyWeight(st) * 0.15) add('valor', 'Gallantry in ' + d.mission); }
-    const q = r();
-    st.office = q < 0.12 ? 'stood for office' : q < 0.2 ? 'elected to Congress' : q < 0.3 ? 'benefactor of the academies' : null;
-    if (st.office === 'benefactor of the academies') { try { const B = (G.career.s.benefactors ||= { donors: {}, log: [], top: null, day: null, seeded: 0 }); B.donors[st.name] ||= { name: st.name, total: 400, gifts: 1, last: day }; } catch (e) { /* */ } }
+    choosePath(G, st, day, quiet);
     A.veterans.unshift({ id: st.id, name: st.name, acad: st.acad, day, ribbons: st.ribbons.map((x) => x.id), office: st.office });
     A.ceremonies.push({ kind: 'pin', acad: st.acad, day: day + 3, ids: [st.id], ribbon: st.ribbons[st.ribbons.length - 1].id, done: false, veterans: true });
     if (!quiet) G.career.log?.(st.rank + ' ' + st.name + ' returns from ' + d.mission + ' a veteran, with ' + st.ribbons.length + ' ribbon' + (st.ribbons.length > 1 ? 's' : '') + '.', 'town');
   }
 }
-function advanceDays(G) {
+// ------------------------------------------------------------------ what a graduate does with their life
+// Back from their first posting, every graduate weighs what to do next from their own record, and chooses: stay in the
+// service (and rise in it), stand for Congress, go into civil life in the trade their gifts fit, or go back to teach at
+// the academy. The weighing is theirs and is shown with the choice: their family's service, the ribbons they came home
+// with (under fire, gallantry), and what they were best at. They keep weighing: each year they look again, and a
+// career officer may resign for civil life, a veteran in trade may stand for Congress when a seat comes up.
+// They dress as their life is: the serving officer in uniform; everyone else in their own clothes, putting on the
+// uniform of their service, with their ribbons and the rank they held, for the occasions a veteran wears it.
+export const PATHS = {
+  career: { t: 'In the service', dress: 'uniform' },
+  congress: { t: 'Standing for Congress', dress: 'civilian' },
+  member: { t: 'Member of Congress', dress: 'civilian' },
+  trade: { t: 'Civil life', dress: 'civilian' },
+  instructor: { t: 'Lecturer', dress: 'uniform' },
+  ta: { t: 'Teaching assistant', dress: 'uniform' },
+};
+const TRADES = { marks: 'a gunsmith\u2019s shop in Esopus', seamanship: 'a pilot on the river', tactics: 'the law, as a clerk to a judge', drill: 'the constabulary', assault: 'building, as a contractor' };
+const LADDER = { naval: ['Ensign', 'Lieutenant (jg)', 'Lieutenant', 'Lieutenant Commander', 'Commander', 'Captain'], college: ['Lieutenant', 'Captain', 'Major', 'Lieutenant Colonel', 'Colonel'] };
+export function weighPath(st) {
+  const has = (id) => st.ribbons.some((r) => r.id === id), lw = legacyWeight(st), a = st.apt || {}, fam = ['officer', 'commandant', 'commodore'].includes(st.lineage);
+  const best = Object.entries(a).sort((x, y) => y[1] - x[1])[0] || ['drill', 0.5];
+  const W = {
+    career: { v: 0.5 + lw * 0.4 + (has('combat') ? 0.25 : 0) + (a.tactics || 0) * 0.3 + (a.drill || 0) * 0.2, why: [lw > 0.5 && 'a family of the service', has('combat') && 'came home from under fire', (a.tactics || 0) > 0.75 && 'a head for tactics'] },
+    congress: { v: 0.3 + (has('valor') ? 0.6 : 0) + (has('combat') ? 0.2 : 0) + (fam ? 0.25 : 0) + (a.tactics || 0) * 0.35, why: [has('valor') && 'a name for gallantry the voters know', fam && 'a family name in public life', has('combat') && 'served under fire'] },
+    instructor: { v: 0.42 + (best[1] > 0.75 ? 0.45 : 0) + Math.min(3, st.comps?.length || 0) * 0.05, why: [best[1] > 0.8 && 'the best in their class at ' + (COMPETITIONS[best[0]]?.name || best[0]).toLowerCase(), (st.comps?.length || 0) >= 3 && 'won competitions'] },
+    trade: { v: 0.55 + (1 - lw) * 0.3 + (has('combat') ? -0.1 : 0.1), why: [lw < 0.3 && 'no family call to the service', !has('combat') && 'a quiet posting', 'a trade that fits: ' + TRADES[best[0]]] },
+  };
+  for (const k of Object.keys(W)) { W[k].v += (hashStr(k + st.id) % 100) / 2000; W[k].why = W[k].why.filter(Boolean); }
+  return { W, best: best[0] };
+}
+function choosePath(G, st, day, quiet = false, from = null) {
+  const { W, best } = weighPath(st);
+  // teaching is won, not given: every school has so many lecturers' and assistants' posts, and the graduate who wants to
+  // teach competes for them on their record against whoever holds them now (seekPost). Losing, they take their next choice.
+  const opts = Object.keys(W).filter((k) => k !== from && !(from === 'instructor' && k === 'ta')).sort((x, y) => W[y].v - W[x].v);
+  let k = opts[0], post = null;
+  if (k === 'instructor') { post = seekPost(G, st, day, quiet); if (!post) k = opts[1]; }
+  if (post) { const why0 = W.instructor.why.length ? W.instructor.why.join('; ') : 'a gift for teaching'; st.path = { k: post.k, since: day, why: why0 + (post.won ? '; won the post from ' + post.won : ''), where: post.name, school: post.id, mil: post.mil, rankAt: st.rank }; st.office = PATHS[post.k].t + ', ' + post.name; if (!quiet) G.career.log?.(st.rank + ' ' + st.name + ' is appointed ' + PATHS[post.k].t.toLowerCase() + ' at ' + post.name + (post.won ? ', in place of ' + post.won : '') + '.', 'town'); return; }
+  const why = W[k].why.length ? W[k].why.join('; ') : 'their own preference';
+  const where = k === 'trade' ? TRADES[best] : k === 'congress' ? 'a seat at the next election' : 'the ' + (st.acad === 'naval' ? 'Navy' : 'Army');
+  st.path = { k, since: day, why, where, rankAt: st.rank, weighed: Object.fromEntries(Object.entries(W).map(([q, w]) => [q, Math.round(w.v * 100) / 100])) };
+  st.office = k === 'congress' ? 'stood for office' : k === 'trade' ? 'civil life: ' + where : PATHS[k].t;
+  if (!quiet) G.career.log?.(st.rank + ' ' + st.name + ' chooses: ' + PATHS[k].t.toLowerCase() + (k === 'trade' ? ', ' + where : '') + ' (' + why + ').', 'town');
+}
+// ---------------------------------------------------------------- teaching posts at every school, open to competition
+// The academies and the colleges alike: three lecturers' and four assistants' posts at an academy, two and three at a
+// college, for the academies' graduates. A candidate is weighed on their record (their best subject, competitions
+// won, ribbons); a post held is kept unless a candidate is plainly better (the holder's standing counts for something).
+const TPOSTS = (inst) => (inst.kind === 'academy' ? { instructor: 3, ta: 4 } : { instructor: 2, ta: 3 });
+export const teachScore = (st) => { const a = Object.values(st.apt || {}); return (a.length ? Math.max(...a) : 0.5) + Math.min(4, st.comps?.length || 0) * 0.04 + Math.min(4, st.ribbons?.length || 0) * 0.02 + (st.path?.k === 'instructor' || st.path?.k === 'ta' ? Math.min(0.12, ((G0day(st) - (st.path.since || 0)) / 365) * 0.03) : 0); };
+const G0day = (st) => st._day || 0;
+export const SCHOOLS = INST_DEF.filter((x) => x.kind === 'academy' || x.kind === 'college').map((x) => ({ id: x.id, name: x.name, kind: x.kind, mil: x.kind === 'academy' }));
+function seekPost(G, st, day, quiet, only = null) {
+  const L = G.career.s.acadService?.students || [], own = st.acad === 'naval' ? 'nav' : 'mil';
+  for (const x of L) x._day = day;
+  const order = [...SCHOOLS].sort((a, b) => (b.id === own) - (a.id === own) || (b.mil - a.mil) || (hashStr(st.id + a.id) % 97) - (hashStr(st.id + b.id) % 97));
+  const mine = teachScore(st);
+  for (const k of only ? [only] : ['instructor', 'ta']) for (const sc of order) {
+    const holders = L.filter((x) => x !== st && x.path?.k === k && x.path.school === sc.id);
+    if (holders.length < TPOSTS(sc)[k]) return { k, id: sc.id, name: sc.name, mil: sc.mil };
+    const weak = holders.sort((a, b) => teachScore(a) - teachScore(b))[0];
+    if (weak && mine > teachScore(weak) + 0.06) {
+      const was = weak.rank + ' ' + weak.name;
+      if (!quiet) G.career.log?.(weak.name + ' loses the ' + PATHS[k].t.toLowerCase() + '\u2019s post at ' + sc.name + ' to a stronger candidate.', 'town');
+      weak.path = null; choosePath(G, weak, day, quiet, 'instructor');
+      return { k, id: sc.id, name: sc.name, mil: sc.mil, won: was };
+    }
+  }
+  return null;
+}
+export function teachingPosts(G) {
+  const L = G.career.s.acadService?.students || [];
+  return SCHOOLS.map((sc) => ({ ...sc, posts: TPOSTS(sc), lect: L.filter((x) => x.path?.k === 'instructor' && x.path.school === sc.id), ta: L.filter((x) => x.path?.k === 'ta' && x.path.school === sc.id) }));
+}
+// a year at a time, each graduate's life goes on along the path they chose, and they weigh it again
+function pathStep(G, st, day, quiet = false) {
+  const P = st.path; if (!P) return;
+  const yrs = Math.floor((day - P.since) / 365), L = LADDER[st.acad] || LADDER.college;
+  if (P.k === 'ta' && yrs >= 1 && (P.tried || 0) < yrs) {   // an assistant tries each year for a lecturer's post, anywhere
+    P.tried = yrs; const post = seekPost(G, st, day, quiet, 'instructor');
+    if (post) { st.path = { ...P, k: 'instructor', since: day, where: post.name, school: post.id, mil: post.mil, why: P.why + '; promoted lecturer on merit' + (post.won ? ' over ' + post.won : '') }; st.office = 'Lecturer, ' + post.name; if (!quiet) G.career.log?.(st.name + ' is made a lecturer at ' + post.name + '.', 'town'); }
+  }
+  if (P.k === 'career' || P.k === 'instructor' || P.k === 'ta') {
+    const step = Math.min(L.length - 1, Math.max(L.indexOf(P.rankAt), 0) + Math.floor((day - P.since) / 240));   // a step every eight months of service
+    if (L[step] && st.rank !== L[step]) { st.rank = L[step]; if (!quiet) G.career.log?.(st.name + ' is promoted ' + st.rank + ', ' + (st.acad === 'naval' ? 'the Navy' : 'the Army') + '.', 'town'); }
+    if (P.k === 'career' && yrs >= 4 && !P.re4) { P.re4 = true; const { W } = weighPath(st); if (W.trade.v > W.career.v + 0.1) { P.leftAs = st.rank; choosePath(G, st, day, quiet, 'career'); } }
+  } else if (P.k === 'congress') {
+    const e = G.career.s.election;
+    if (e?.day && day >= e.day && P.since < e.day && !P.stood) {
+      P.stood = e.day; const { W } = weighPath(st);
+      if (W.congress.v >= 1.05) { P.k = 'member'; P.since = day; st.office = 'elected to Congress'; if (!quiet) G.career.log?.(st.rank + ' (ret.) ' + st.name + ', a graduate of the ' + (st.acad === 'naval' ? 'Naval Academy' : 'Military College') + ', is elected to Congress.', 'town'); }
+      else { if (!quiet) G.career.log?.(st.name + ' loses the race for a seat, and goes into civil life.', 'town'); choosePath(G, st, day, quiet, 'congress'); }
+    }
+  } else if (P.k === 'trade' && yrs >= 2 && !P.re2) {
+    P.re2 = true; const { W } = weighPath(st);
+    if (W.congress.v > W.trade.v) { st.path = { ...P, k: 'congress', since: day, why: 'a veteran in trade with a name the district knows' }; st.office = 'stood for office'; if (!quiet) G.career.log?.(st.name + ', veteran, stands for Congress.', 'town'); }
+  }
+}
+export function advanceDays(G) {
   const A = serviceOf(G), day = G.career.s.day;
   if (A.lastDay == null) A.lastDay = day;
   if (day - A.lastDay > 400) A.lastDay = day - 400;
@@ -204,6 +301,7 @@ function advanceDays(G) {
     if (d % 7 === 0) runCompetitions(G, A, d);
     if (d % 60 === 0) graduateAndDeploy(G, A, d);
     returnVeterans(G, A, d);
+    if (d % 30 === 0) for (const st of A.students) if (st.status === 'veteran') { if (!st.path) choosePath(G, st, d, true); pathStep(G, st, d, day - d > 3); }
   }
   A.lastDay = Math.max(A.lastDay, day);
 }

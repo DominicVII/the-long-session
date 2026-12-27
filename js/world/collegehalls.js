@@ -23,6 +23,16 @@ export const HOUSES = [
   { n: 'Eagle', c: '#1d3a8f', field: '#1d3a8f' },
   { n: 'Laurel', c: '#2f6b3a', field: '#2f6b3a' },
 ];
+// the Naval Academy's four houses (its own Mess and Library are this same build, in the Academy's colours: buildNavalHalls)
+export const NAVY_HOUSES = [
+  { n: 'Anchor', c: '#c9a14a', field: '#14233f' },
+  { n: 'Trident', c: '#1f6f78', field: '#1f6f78' },
+  { n: 'Compass', c: '#8f1526', field: '#7a1420' },
+  { n: 'Star', c: '#e8e2d0', field: '#2c5c9a' },
+];
+const COLLEGE_TH = { acad: 'college', inst: 'the Military College', Inst: 'The Military College', INST: 'THE MILITARY COLLEGE', room: 'college', houses: HOUSES, coat: '#741823', field: '#7a1a24', mess: 'THE CADETS\u2019 MESS', messName: 'The Cadets\u2019 Mess', navy: false, out: ['collegeMess', 'collegeLibrary'] };
+const NAVY_TH = { acad: 'naval', inst: 'the Naval Academy', Inst: 'The Naval Academy', INST: 'THE NAVAL ACADEMY', room: 'naval', houses: NAVY_HOUSES, coat: '#141d38', field: '#14233f', mess: 'THE MIDSHIPMEN\u2019S MESS', messName: 'The Midshipmen\u2019s Mess', navy: true, out: ['navalMess', 'navalLibrary'] };
+let TH = COLLEGE_TH;
 export const MESS = { x0: 541, x1: 571, z0: -77, z1: -63, door: 1 };
 export const LIBRARY = { x0: 659, x1: 689, z0: -77, z1: -63, door: -1 };
 const T = 0.7, FY = 0.45, EAV = 8.4, BAYS = 5, IN = 0.06;
@@ -32,15 +42,47 @@ export const hallsClear = (x, z) => z > -79.4 && z < -60.6 && ((x > 538.6 && x <
 
 // ------------------------------------------------------------------ the badges of the houses
 // drawn with y up (as the glass is painted), centred at (cx, cy), R the half-width of the shield
+// the Academy's charges, gold on the house field: a fouled anchor, a trident, a compass rose, a five-pointed star
+function navyCharge(x, k, R, ell) {
+  const gold = '#d9a536';
+  x.fillStyle = gold; x.strokeStyle = LEAD; x.lineWidth = R * 0.035;
+  if (k === 0 || k === 4) anchorGlyph(x, 0, 0, R * 0.62);
+  else if (k === 1) {
+    x.fillRect(-R * 0.045, -R * 0.62, R * 0.09, R * 1.2);
+    for (const s of [-1, 0, 1]) { x.beginPath(); x.moveTo(s * R * 0.3 - R * 0.06, R * 0.24); x.lineTo(s * R * 0.3 + R * 0.06, R * 0.24); x.lineTo(s * R * 0.3, R * 0.6); x.closePath(); x.fill(); x.stroke(); }
+    x.beginPath(); x.moveTo(-R * 0.34, R * 0.24); x.quadraticCurveTo(0, R * 0.02, R * 0.34, R * 0.24); x.lineWidth = R * 0.07; x.strokeStyle = gold; x.stroke();
+  } else if (k === 2) {
+    x.beginPath(); x.arc(0, 0, R * 0.46, 0, Math.PI * 2); x.lineWidth = R * 0.05; x.strokeStyle = gold; x.stroke();
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, L = i % 2 ? R * 0.36 : R * 0.6; x.beginPath(); x.moveTo(Math.cos(a) * L, Math.sin(a) * L); x.lineTo(Math.cos(a + 0.4) * R * 0.12, Math.sin(a + 0.4) * R * 0.12); x.lineTo(Math.cos(a - 0.4) * R * 0.12, Math.sin(a - 0.4) * R * 0.12); x.closePath(); x.fillStyle = i % 2 ? '#f2e6c4' : gold; x.fill(); x.lineWidth = R * 0.03; x.strokeStyle = LEAD; x.stroke(); }
+  } else {
+    x.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? R * 0.24 : R * 0.58; x.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } x.closePath(); x.fill(); x.stroke();
+  }
+}
+export function anchorGlyph(x, cx, cy, R) {
+  x.save(); x.translate(cx, cy); x.fillStyle = '#d9a536'; x.strokeStyle = '#d9a536';
+  x.lineWidth = R * 0.14; x.beginPath(); x.arc(0, R * 0.78, R * 0.16, 0, Math.PI * 2); x.stroke();              // the ring (y up)
+  x.fillRect(-R * 0.07, -R * 0.62, R * 0.14, R * 1.26);                                                          // the shank
+  x.fillRect(-R * 0.42, R * 0.42, R * 0.84, R * 0.12);                                                           // the stock
+  x.lineWidth = R * 0.13; x.beginPath(); x.arc(0, -R * 0.2, R * 0.6, Math.PI * 1.08, Math.PI * 1.92); x.stroke(); // the arms
+  for (const s of [-1, 1]) { x.beginPath(); x.moveTo(s * R * 0.62, -R * 0.42); x.lineTo(s * R * 0.42, -R * 0.38); x.lineTo(s * R * 0.62, -R * 0.12); x.closePath(); x.fill(); }
+  x.restore();
+}
+// the institution's crest in a window or on its arms: the College's star in its laurel, or the Academy's anchor on blue
+function crest(x, k, cx, cy, R) {
+  if (!TH.navy || k !== 1) return emblem(x, k, cx, cy, R);
+  x.save(); x.translate(cx, cy); x.fillStyle = COBALT; x.beginPath(); x.arc(0, 0, R, 0, Math.PI * 2); x.fill(); x.lineWidth = R * 0.12; x.strokeStyle = GOLD; x.stroke(); x.restore();
+  anchorGlyph(x, cx, cy, R * 0.7);
+}
 export function badge(x, h, cx, cy, R) {
-  const H = HOUSES[((h % 4) + 4) % 4];
+  const H = TH.houses[((h % 4) + 4) % 4];
   x.save(); x.translate(cx, cy);
   const shield = () => { x.beginPath(); x.moveTo(-R, R * 0.95); x.lineTo(R, R * 0.95); x.lineTo(R, R * 0.05); x.quadraticCurveTo(R * 0.95, -R * 0.85, 0, -R * 1.2); x.quadraticCurveTo(-R * 0.95, -R * 0.85, -R, R * 0.05); x.closePath(); };
   shield(); x.fillStyle = H.field; x.fill();
   x.save(); shield(); x.clip();
   x.strokeStyle = LEAD; x.lineWidth = R * 0.035;
   const ell = (ex, ey, rx, ry, rot, fill) => { x.beginPath(); x.ellipse(ex, ey, rx, ry, rot, 0, Math.PI * 2); x.fillStyle = fill; x.fill(); x.stroke(); };
-  if (h % 4 === 0) {            // Orange: the fruit on its sprig
+  if (TH.navy) navyCharge(x, h % 4, R, ell);
+  else if (h % 4 === 0) {            // Orange: the fruit on its sprig
     ell(0, -R * 0.08, R * 0.5, R * 0.48, 0, '#e8721c');
     ell(-R * 0.16, R * 0.06, R * 0.13, R * 0.11, 0, '#f6a650');
     x.lineWidth = R * 0.06; x.beginPath(); x.moveTo(0, R * 0.38); x.lineTo(R * 0.05, R * 0.6); x.strokeStyle = '#3a2a14'; x.stroke(); x.lineWidth = R * 0.035; x.strokeStyle = LEAD;
@@ -152,7 +194,7 @@ function paintPortrait(x, w, h, i) {
   const r = rng('college:portrait:' + i);
   const g = x.createRadialGradient(w * 0.5, h * 0.36, 8, w * 0.5, h * 0.45, h * 0.72); g.addColorStop(0, '#5e4c36'); g.addColorStop(1, '#17110b'); x.fillStyle = g; x.fillRect(0, 0, w, h);
   const skin = ['#e2bc9a', '#c99a74', '#a8764e', '#7a5236', '#5c3c28'][Math.floor(r() * 5)], grey = r() < 0.55, hair = grey ? ['#9a9893', '#c9c5bd', '#7e7b76'][Math.floor(r() * 3)] : ['#2a1d14', '#4a3424', '#1a1410'][Math.floor(r() * 3)];
-  x.fillStyle = '#741823'; x.beginPath(); x.moveTo(w * 0.06, h); x.quadraticCurveTo(w * 0.1, h * 0.63, w * 0.5, h * 0.59); x.quadraticCurveTo(w * 0.9, h * 0.63, w * 0.94, h); x.closePath(); x.fill();
+  x.fillStyle = TH.coat; x.beginPath(); x.moveTo(w * 0.06, h); x.quadraticCurveTo(w * 0.1, h * 0.63, w * 0.5, h * 0.59); x.quadraticCurveTo(w * 0.9, h * 0.63, w * 0.94, h); x.closePath(); x.fill();
   x.fillStyle = 'rgba(0,0,0,0.25)'; x.beginPath(); x.moveTo(w * 0.62, h * 0.62); x.quadraticCurveTo(w * 0.9, h * 0.64, w * 0.94, h); x.lineTo(w * 0.6, h); x.closePath(); x.fill();
   x.fillStyle = '#1d2a4a'; x.fillRect(w * 0.41, h * 0.555, w * 0.18, h * 0.07);
   x.fillStyle = '#d4a53c'; x.fillRect(w * 0.41, h * 0.605, w * 0.18, h * 0.012);
@@ -169,8 +211,8 @@ function paintPortrait(x, w, h, i) {
 }
 // the arms of the College: a scarlet shield with the star of the Republic in a laurel, crossed swords behind, a scroll
 // the College's arms in a gilt roundel, clear outside the ring (for the heads of the hall doors)
-let ARMS_RND = null;
-const armsRoundel = () => ARMS_RND ||= new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x, w) => {
+const ARMS_RND = {};
+const armsRoundel = () => ARMS_RND[TH.acad] ||= new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x, w) => {
   x.save(); x.beginPath(); x.arc(w / 2, w / 2, 121, 0, Math.PI * 2); x.clip(); x.translate(0, -13); paintArms(x, 256, 320); x.restore();
   x.lineWidth = 10; x.strokeStyle = '#c9a14a'; x.beginPath(); x.arc(w / 2, w / 2, 116, 0, Math.PI * 2); x.stroke();
 }), alphaTest: 0.5, roughness: 0.55, metalness: 0.15 });
@@ -178,12 +220,12 @@ function paintArms(x, w, h) {
   x.fillStyle = '#2a1b10'; x.fillRect(0, 0, w, h);
   x.save(); x.translate(w / 2, h * 0.44);
   for (const s of [-1, 1]) { x.save(); x.rotate(s * 0.62); x.fillStyle = '#d8dde2'; x.fillRect(-4, -h * 0.4, 8, h * 0.66); x.fillStyle = '#c9a14a'; x.fillRect(-18, h * 0.2, 36, 6); x.fillRect(-5, h * 0.22, 10, h * 0.1); x.restore(); }
-  x.scale(1, -1); x.fillStyle = '#7a1a24';
+  x.scale(1, -1); x.fillStyle = TH.field;
   const R = w * 0.32; x.beginPath(); x.moveTo(-R, R * 0.95); x.lineTo(R, R * 0.95); x.lineTo(R, 0.05 * R); x.quadraticCurveTo(R * 0.95, -R * 0.85, 0, -R * 1.2); x.quadraticCurveTo(-R * 0.95, -R * 0.85, -R, 0.05 * R); x.closePath(); x.fill();
   x.lineWidth = 7; x.strokeStyle = '#c9a14a'; x.stroke();
-  emblem(x, 1, 0, -R * 0.08, R * 0.72);
+  crest(x, 1, 0, -R * 0.08, R * 0.72);
   x.restore();
-  x.fillStyle = '#e8dcbc'; x.fillRect(w * 0.1, h * 0.84, w * 0.8, h * 0.1); x.fillStyle = '#2a1d0c'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `${Math.round(h * 0.05)}px Georgia, serif`; x.fillText('THE MILITARY COLLEGE', w / 2, h * 0.89, w * 0.76);
+  x.fillStyle = '#e8dcbc'; x.fillRect(w * 0.1, h * 0.84, w * 0.8, h * 0.1); x.fillStyle = '#2a1d0c'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `${Math.round(h * 0.05)}px Georgia, serif`; x.fillText(TH.INST, w / 2, h * 0.89, w * 0.76);
 }
 // a stone tablet with a house's name, its badge at either end
 function houseTablet(x, w, h, hi) {
@@ -191,7 +233,7 @@ function houseTablet(x, w, h, hi) {
   const r = rng('housetab:' + hi); x.strokeStyle = 'rgba(140,130,115,0.35)'; x.lineWidth = 1.2; for (let i = 0; i < 8; i++) { x.beginPath(); let px = r() * w, py = r() * h; x.moveTo(px, py); for (let k = 0; k < 5; k++) { px += (r() - 0.5) * 60; py += (r() - 0.3) * 20; x.lineTo(px, py); } x.stroke(); }
   x.strokeStyle = '#9c917c'; x.lineWidth = 8; x.strokeRect(8, 8, w - 16, h - 16);
   badgeDown(x, hi, h * 0.62, h / 2, h * 0.3); badgeDown(x, hi, w - h * 0.62, h / 2, h * 0.3);
-  const t = (HOUSES[hi].n + ' House').toUpperCase(), room = w - h * 2.2;
+  const t = (TH.houses[hi].n + ' House').toUpperCase(), room = w - h * 2.2;
   let fs = h * 0.4; x.font = `${Math.round(fs)}px Georgia, serif`; const tw = x.measureText(t).width; if (tw > room) fs *= room / tw;
   x.fillStyle = '#2a241c'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `${Math.round(fs)}px Georgia, serif`;
   x.fillText(t, w / 2, h * 0.53);
@@ -241,7 +283,7 @@ function doorLanterns(B, xg, s, zc, y) {
     const cap = new THREE.ConeGeometry(0.15, 0.16, 6); cap.translate(x, y + 0.5, z); lathe(B, 'iron', cap);
     const gl = new THREE.CylinderGeometry(0.11, 0.08, 0.36, 6); gl.translate(x, y + 0.24, z); lathe(B, 'lampGlow', gl);
     const ft = new THREE.CylinderGeometry(0.06, 0.03, 0.08, 6); ft.translate(x, y + 0.02, z); lathe(B, 'iron', ft);
-    B.light(x + s * 0.4, y + 0.2, z, 0xffd8a0, 4, 6, 'college');
+    B.light(x + s * 0.4, y + 0.2, z, 0xffd8a0, 4, 6, TH.room);
   }
 }
 // a corona of candles hung from a collar: two brass rings, the candles round the outer one
@@ -398,9 +440,9 @@ function hallShell(B, H, o) {
 }
 
 // ------------------------------------------------------------------ the Cadets' Mess
-function buildMess(B, out, { lamp }) {
+function buildMess(B, out, { lamp }, MESS0 = MESS) {
   const P = B.phys;
-  const S = hallShell(B, MESS, {
+  const S = hallShell(B, MESS0, {
     win: { w: 1.9, sill: FY + 2.7, spring: FY + 5.5, lights: 2, transoms: [FY + 4.1] },
     great: { w: 3.6, sill: FY + 4.4, spring: FY + 7.1, lights: 3, transoms: [FY + 5.9] },
     upper: { w: 2.4, sill: FY + 6.2, spring: FY + 8.0, lights: 2, transoms: [] },
@@ -409,8 +451,8 @@ function buildMess(B, out, { lamp }) {
     deco: (x, which, k, i, lw, Hs, low) => {
       const top = Hs + lw * SQ3, cy = low + (top - low) * 0.42;
       if (which === 'side') badge(x, k * 2 + i, lw / 2, cy, lw * 0.3);
-      else if (which === 'great') { if (i === 1) { emblem(x, 1, lw / 2, cy, lw * 0.36); emblem(x, 5, lw / 2, low * 0.55, lw * 0.26); } else { const h0 = i === 0 ? 0 : 2; badge(x, h0, lw / 2, cy, lw * 0.3); badge(x, h0 + 1, lw / 2, low * 0.55, lw * 0.3); } }
-      else emblem(x, i ? 2 : 1, lw / 2, Hs * 0.55, lw * 0.34);
+      else if (which === 'great') { if (i === 1) { crest(x, 1, lw / 2, cy, lw * 0.36); emblem(x, 5, lw / 2, low * 0.55, lw * 0.26); } else { const h0 = i === 0 ? 0 : 2; badge(x, h0, lw / 2, cy, lw * 0.3); badge(x, h0 + 1, lw / 2, low * 0.55, lw * 0.3); } }
+      else crest(x, i ? 2 : 1, lw / 2, Hs * 0.55, lw * 0.34);
     },
   });
   const { X1, AZ, RID, xi0, xi1, zi0, zi1 } = S;
@@ -444,7 +486,7 @@ function buildMess(B, out, { lamp }) {
   // ---------------- the screens passage: the servery and the kitchen door at its north end, the buttery to the south
   const PX0 = SCR + 0.2;
   B.box(PX0 + 0.12, FY, zi1 - 1.6, xi1 - 0.12, FY + 0.95, zi1 - 1.15, 'woodDark');
-  B.spot({ kind: 'acadroll', acad: 'college', sheet: 'meal', key: 'college:meal', x: (PX0 + xi1) / 2, y: FY + 1.0, z: zi1 - 1.9, r: 1.7, room: 'college:mess', label: 'Take the meal at the servery' });
+  B.spot({ kind: 'acadroll', acad: TH.acad, sheet: 'meal', key: TH.room + ':meal', x: (PX0 + xi1) / 2, y: FY + 1.0, z: zi1 - 1.9, r: 1.7, room: TH.room + ':mess', label: 'Take the meal at the servery' });
   B.box(PX0 + 0.06, FY + 0.95, zi1 - 1.66, xi1 - 0.06, FY + 1.0, zi1 - 1.09, 'walnut', nc);
   B.box(PX0 + 0.1, FY + 1.0, zi1 - 1.66, xi1 - 0.1, FY + 1.03, zi1 - 1.6, 'brass', ncn);
   for (const [dx, r, h, mk] of [[0.55, 0.2, 0.22, 'silver'], [1.45, 0.2, 0.22, 'silver'], [2.15, 0.13, 0.2, 'white']]) {
@@ -472,7 +514,7 @@ function buildMess(B, out, { lamp }) {
   const high = [];
   for (let i = 0; i < 8; i++) {
     const z = HZ0 + 0.5 + i * (HZ1 - HZ0 - 1.0) / 7, x = HX - 0.78;
-    high.push(chair(B, 'leather', x, hy, z, Math.PI / 2, 'college:mess', 'mess:high:' + i));
+    high.push(chair(B, 'leather', x, hy, z, Math.PI / 2, TH.room + ':mess', 'mess:high:' + i));
     setPlace(B, HX - 0.46, hy + 0.765, z, 1, true);
   }
   for (const dz of [-2.6, 0, 2.6]) candelabrum(B, HX + 0.05, hy + 0.765, AZ + dz);
@@ -496,7 +538,7 @@ function buildMess(B, out, { lamp }) {
       P.addBox(TX0 + 0.1, FY, bz - 0.18, TX1 - 0.1, FY + 0.9, bz + 0.18, 'bench');
       for (let j = 0; j < N; j++) {
         const x = TX0 + 0.7 + j * PITCH;
-        side[sz].push(B.seat(x, FY + 0.46, bz, sz < 0 ? 0 : Math.PI, 'college:mess', 'bench', `mess:${HOUSES[h].n}:${sz}:${j}`));
+        side[sz].push(B.seat(x, FY + 0.46, bz, sz < 0 ? 0 : Math.PI, TH.room + ':mess', 'bench', `mess:${TH.houses[h].n}:${sz}:${j}`));
         setPlace(B, x, top, tz + sz * 0.22, sz, false);
       }
     }
@@ -527,30 +569,30 @@ function buildMess(B, out, { lamp }) {
     at.forEach((z, i) => {
       const m = new THREE.Mesh(quadGeo(0.84, 1.05, xi0 + 0.1, FY + 2.42, z, '+x', cellOf(i, n + 1)), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }));
       m.userData.back = 'academy';
-      m.userData.sitter = (G) => messSitter(G, SIT[i]);
+      if (!TH.navy) m.userData.sitter = (G) => messSitter(G, SIT[i]);
       B.extra.push(m);
     });
     for (const z of at) B.box(xi0 + 0.06, FY + 1.83, z - 0.5, xi0 + 0.09, FY + 3.01, z + 0.5, 'giltSoft', nc);
     B.box(xi0 + 0.06, FY + 1.52, AZ - 0.66, xi0 + 0.09, FY + 3.12, AZ + 0.66, 'woodDark', nc); }
 
   // ---------------- light: four coronas from the collars over the middle of the hall
-  for (let k = 1; k < BAYS; k++) corona(B, S.bayX(k), FY + 4.4, AZ, S.yCol - 0.26, 0.95, 16, 'college:mess');
-  B.light(xi0 + 1.6, FY + 3.2, AZ, 0xffe0b8, 8, 9, 'college:mess');
-  B.light(xi1 - 1.4, FY + 2.6, AZ, 0xffe0b8, 6, 7, 'college:mess');
+  for (let k = 1; k < BAYS; k++) corona(B, S.bayX(k), FY + 4.4, AZ, S.yCol - 0.26, 0.95, 16, TH.room + ':mess');
+  B.light(xi0 + 1.6, FY + 3.2, AZ, 0xffe0b8, 8, 9, TH.room + ':mess');
+  B.light(xi1 - 1.4, FY + 2.6, AZ, 0xffe0b8, 6, 7, TH.room + ':mess');
   lantern(B, (S.X0 + S.X1) / 2, AZ, RID + 0.12, false, S.yB);
 
   // ---------------- outside: the name over the door, the daily orders beside the steps, the walk to the square
-  B.extra.push(still(new THREE.Mesh(quadGeo(2.7, 0.62, X1 + 0.012, S.doorTop + 0.72, AZ, '+x', FULL), new THREE.MeshStandardMaterial({ map: tabletTex(['THE CADETS\u2019 MESS', 'of the Military College'], 'stone', 768, 176), roughness: 0.9 }))));
+  B.extra.push(still(new THREE.Mesh(quadGeo(2.7, 0.62, X1 + 0.012, S.doorTop + 0.72, AZ, '+x', FULL), new THREE.MeshStandardMaterial({ map: tabletTex([TH.mess, 'of ' + TH.inst], 'stone', 768, 176), roughness: 0.9 }))));
   B.box(X1 + 1.6, -0.3, AZ - 1.0, 584.0, 0.03, AZ + 1.0, 'gravel', { tag: 'walk', cast: false });
   B.box(580.0, -0.3, AZ - 1.0, 582.0, 0.03, -77.9, 'gravel', { tag: 'walk', cast: false });
   if (lamp) lamp(578.0, AZ + 2.6);
   const board = ordersBoard(B, X1 + 2.25, AZ - 2.6);
-  B.spot({ kind: 'acadroll', acad: 'college', sheet: 'orders', key: 'college:orders', x: X1 + 2.25, y: 1.1, z: AZ - 2.0, r: 1.6, room: 'college', label: 'Read the daily orders and the bill of fare' });
+  B.spot({ kind: 'acadroll', acad: TH.acad, sheet: 'orders', key: TH.room + ':orders', x: X1 + 2.25, y: 1.1, z: AZ - 2.0, r: 1.6, room: TH.room, label: 'Read the daily orders and the bill of fare' });
 
-  B.room('college:mess', 'The Cadets\u2019 Mess', 'The Military College', xi0, zi0, xi1, zi1, 0, RID, { indoor: true, reverb: 0.72, surface: 'wood', pri: 2 });
+  B.room(TH.room + ':mess', TH.messName, TH.Inst, xi0, zi0, xi1, zi1, 0, RID, { indoor: true, reverb: 0.72, surface: 'wood', pri: 2 });
   const order = [3, 4, 2, 5, 1, 6, 0, 7];
-  out.collegeMess = { tables, high: order.map((i) => high[i]), steward, door: { x: X1 + 2.2, z: AZ }, board, room: 'college:mess', fy: FY };
-  return out.collegeMess;
+  out[TH.out[0]] = { tables, high: order.map((i) => high[i]), steward, door: { x: X1 + 2.2, z: AZ }, board, room: TH.room + ':mess', fy: FY };
+  return out[TH.out[0]];
 }
 // a place laid at a table: a plate, a knife and fork either side of it, a cup to the right. `sz`: the side of the
 // table the place is on (-1 the south, looking north); `along`: the place looks along x (at the high table)
@@ -595,7 +637,7 @@ function ordersBoard(B, x, z) {
     c.fillStyle = '#1f2a22'; c.fillRect(0, 0, w, h);
     c.strokeStyle = '#c9a14a'; c.lineWidth = 8; c.strokeRect(10, 10, w - 20, h - 20);
     c.fillStyle = '#e8dfc6'; c.textAlign = 'center'; c.font = '34px Georgia, serif'; c.fillText(o.title || 'DAILY ORDERS', w / 2, 56);
-    c.font = 'italic 22px Georgia, serif'; c.fillStyle = '#c9b98a'; c.fillText(o.date || 'The Military College', w / 2, 86);
+    c.font = 'italic 22px Georgia, serif'; c.fillStyle = '#c9b98a'; c.fillText(o.date || TH.Inst, w / 2, 86);
     if (o.duty) { c.font = '19px Georgia, serif'; c.fillStyle = '#e8dfc6'; c.fillText(o.duty, w / 2, 113, w - 80); }
     c.strokeStyle = 'rgba(201,161,74,0.6)'; c.lineWidth = 2; c.beginPath(); c.moveTo(34, 126); c.lineTo(w - 34, 126); c.stroke();
     c.textAlign = 'left'; let y = 150;
@@ -609,9 +651,9 @@ function ordersBoard(B, x, z) {
 }
 
 // ------------------------------------------------------------------ the Library
-function buildLibrary(B, out, { lamp }) {
+function buildLibrary(B, out, { lamp }, LIB0 = LIBRARY) {
   const P = B.phys;
-  const S = hallShell(B, LIBRARY, {
+  const S = hallShell(B, LIB0, {
     win: { w: 1.9, sill: FY + 1.3, spring: FY + 5.5, lights: 2, transoms: [FY + 3.0, FY + 4.3] },
     great: { w: 3.6, sill: FY + 3.3, spring: FY + 7.1, lights: 3, transoms: [FY + 5.3] },
     upper: { w: 2.4, sill: FY + 6.2, spring: FY + 8.0, lights: 2, transoms: [] },
@@ -619,7 +661,7 @@ function buildLibrary(B, out, { lamp }) {
     // the lamp of learning and the open book by turns, the College's laurel in the middle of the great window
     deco: (x, which, k, i, lw, Hs, low) => {
       const top = Hs + lw * SQ3, cy = low + (top - low) * 0.42;
-      if (which === 'great' && i === 1) { emblem(x, 1, lw / 2, cy, lw * 0.36); emblem(x, 4, lw / 2, low * 0.55, lw * 0.28); }
+      if (which === 'great' && i === 1) { crest(x, 1, lw / 2, cy, lw * 0.36); emblem(x, 4, lw / 2, low * 0.55, lw * 0.28); }
       else { emblem(x, (k + i) % 2 ? 4 : 3, lw / 2, cy, lw * 0.3); if (which !== 'upper') emblem(x, (k + i) % 2 ? 3 : 4, lw / 2, low * 0.5, lw * 0.22); }
     },
   });
@@ -657,7 +699,7 @@ function buildLibrary(B, out, { lamp }) {
     for (const [zw, sz] of [[zi0, 1], [zi1, -1]]) {
       const zc = zw + sz * 1.05;
       readingTable(B, xc, zc, 2.2, 0.8, 'x');
-      for (const dx of [-0.55, 0.55]) { const z = zc + sz * 0.72, yaw = sz > 0 ? Math.PI : 0; desks.push(chair(B, 'leatherBrown', xc + dx, FY, z, yaw, 'college:library', `library:desk:${k}:${sz}:${dx}`)); }
+      for (const dx of [-0.55, 0.55]) { const z = zc + sz * 0.72, yaw = sz > 0 ? Math.PI : 0; desks.push(chair(B, 'leatherBrown', xc + dx, FY, z, yaw, TH.room + ':library', `library:desk:${k}:${sz}:${dx}`)); }
       readingLamp(B, xc, FY + 0.76, zc - sz * 0.18);
     }
   }
@@ -665,7 +707,7 @@ function buildLibrary(B, out, { lamp }) {
   for (const xc of [S.winX(1), S.winX(2), S.winX(3)]) {
     readingTable(B, xc, AZ, 4.4, 1.15, 'x');
     for (const [dz, yaw] of [[-0.92, 0], [0.92, Math.PI]]) for (const dx of [-1.65, -0.55, 0.55, 1.65]) {
-      seats.push(chair(B, 'leatherBrown', xc + dx, FY, AZ + dz, yaw, 'college:library', `library:table:${xc}:${dz}:${dx}`));
+      seats.push(chair(B, 'leatherBrown', xc + dx, FY, AZ + dz, yaw, TH.room + ':library', `library:table:${xc}:${dz}:${dx}`));
     }
     for (const dx of [-1.1, 0, 1.1]) readingLamp(B, xc + dx, FY + 0.76, AZ);
   }
@@ -677,7 +719,7 @@ function buildLibrary(B, out, { lamp }) {
   B.box(D.x0 + 0.2, FY + 1.03, D.z - 0.2, D.x0 + 0.55, FY + 1.06, D.z + 0.05, 'leatherGreen', ncn);
   for (let i = 0; i < 4; i++) B.box(D.x0 + 1.0 + i * 0.07, FY + 1.03, D.z - 0.12, D.x0 + 1.06 + i * 0.07, FY + 1.27, D.z + 0.08, shelfMats[i], ncn);
   readingLamp(B, D.x1 - 0.45, FY + 1.03, D.z);
-  chair(B, 'leatherBrown', (D.x0 + D.x1) / 2 + 0.45, FY, D.z + 0.95, Math.PI, 'college:library', 'library:issue');
+  chair(B, 'leatherBrown', (D.x0 + D.x1) / 2 + 0.45, FY, D.z + 0.95, Math.PI, TH.room + ':library', 'library:issue');
   const desk = { x: (D.x0 + D.x1) / 2 - 0.45, y: FY, z: D.z + 0.85, yaw: Math.PI };
   B.extra.push(still(new THREE.Mesh(quadGeo(0.5, 0.14, (D.x0 + D.x1) / 2, FY + 0.74, D.z - 0.312, '-z', FULL), new THREE.MeshStandardMaterial({ map: tabletTex(['SILENCE'], 'brass', 384, 104), roughness: 0.35, metalness: 0.6 }))));
   { const x0 = xi0 + 1.3, x1 = xi0 + 3.9, z0 = zi0 + 0.1, z1 = zi0 + 0.62;
@@ -695,20 +737,20 @@ function buildLibrary(B, out, { lamp }) {
     for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 + Math.PI / 6; rbox(B, 'walnut', 0.06, 1.22, 0.06, 0, 0, x + Math.cos(a) * 0.48, FY + 0.61, z + Math.sin(a) * 0.48); }
     P.addCyl(x, z, 0.55, FY, FY + 1.7, 'desk'); }
   // ---------------- light: brass lanterns hung over the long tables, and one by the desk
-  for (const xc of [S.winX(1), S.winX(2), S.winX(3)]) pendant(B, xc, FY + 4.3, AZ, S.yL(AZ) - 0.3, 'college:library');
-  B.light(xi0 + 2.6, FY + 3.0, zi1 - 2.6, 0xffe2b8, 6, 8, 'college:library');
-  B.light(S.winX(4), FY + 3.2, AZ, 0xffe2b8, 6, 9, 'college:library');
+  for (const xc of [S.winX(1), S.winX(2), S.winX(3)]) pendant(B, xc, FY + 4.3, AZ, S.yL(AZ) - 0.3, TH.room + ':library');
+  B.light(xi0 + 2.6, FY + 3.0, zi1 - 2.6, 0xffe2b8, 6, 8, TH.room + ':library');
+  B.light(S.winX(4), FY + 3.2, AZ, 0xffe2b8, 6, 9, TH.room + ':library');
   lantern(B, (S.X0 + S.X1) / 2, AZ, RID + 0.12, true, S.yB);
 
   // ---------------- outside: the name over the door, a plate for silence within, the walk to the square
-  B.extra.push(still(new THREE.Mesh(quadGeo(2.7, 0.62, X0 - 0.012, S.doorTop + 0.72, AZ, '-x', FULL), new THREE.MeshStandardMaterial({ map: tabletTex(['THE LIBRARY', 'of the Military College'], 'stone', 768, 176), roughness: 0.9 }))));
+  B.extra.push(still(new THREE.Mesh(quadGeo(2.7, 0.62, X0 - 0.012, S.doorTop + 0.72, AZ, '-x', FULL), new THREE.MeshStandardMaterial({ map: tabletTex(['THE LIBRARY', 'of ' + TH.inst], 'stone', 768, 176), roughness: 0.9 }))));
   B.box(646.0, -0.3, AZ - 1.0, X0 - 1.6, 0.03, AZ + 1.0, 'gravel', { tag: 'walk', cast: false });
   B.box(648.0, -0.3, AZ - 1.0, 650.0, 0.03, -77.9, 'gravel', { tag: 'walk', cast: false });
   if (lamp) lamp(652.0, AZ + 2.6);
 
-  B.room('college:library', 'The Library', 'The Military College', xi0, zi0, xi1, zi1, 0, RID, { indoor: true, reverb: 0.32, surface: 'wood', pri: 2 });
-  out.collegeLibrary = { seats: [...seats, ...desks], desk, duty: { x: xi0 + 3.4, y: FY, z: AZ + 1.5, yaw: Math.PI / 2 }, door: { x: X0 - 2.2, z: AZ }, room: 'college:library', fy: FY };
-  return out.collegeLibrary;
+  B.room(TH.room + ':library', 'The Library', TH.Inst, xi0, zi0, xi1, zi1, 0, RID, { indoor: true, reverb: 0.32, surface: 'wood', pri: 2 });
+  out[TH.out[1]] = { seats: [...seats, ...desks], desk, duty: { x: xi0 + 3.4, y: FY, z: AZ + 1.5, yaw: Math.PI / 2 }, door: { x: X0 - 2.2, z: AZ }, room: TH.room + ':library', fy: FY };
+  return out[TH.out[1]];
 }
 // a reading table: a walnut top with a leather inlay, on turned legs. along 'x': its length along x
 function readingTable(B, xc, zc, len, dep, along) {
@@ -749,4 +791,16 @@ export function buildCollegeHalls(B, out, { lamp } = {}) {
   const mess = buildMess(B, out, { lamp }), library = buildLibrary(B, out, { lamp });
   nameBarracks(B);
   return { mess, library };
+}
+
+// ------------------------------------------------------------------ the Naval Academy's Mess and Library
+// The same two halls on the Academy's north lawns either side of its avenue, in the Academy's colours: the Midshipmen's
+// Mess to the west (shorter, between the Commodore's wing and the avenue) and the Library to the east, the anchor on
+// the arms, the four houses of the Academy (Anchor, Trident, Compass, Star) in the glass and over the tables.
+export const NAVY_MESS = { x0: 790.6, x1: 811.8, z0: -77.2, z1: -63.4, door: 1 };
+export const NAVY_LIBRARY = { x0: 838.5, x1: 866.5, z0: -79.5, z1: -65.5, door: -1 };
+export const navalHallsClear = (x, z) => (x > NAVY_MESS.x0 - 1.6 && x < NAVY_MESS.x1 + 3.2 && z > NAVY_MESS.z0 - 1.6 && z < NAVY_MESS.z1 + 1.2) || (x > NAVY_LIBRARY.x0 - 3.2 && x < NAVY_LIBRARY.x1 + 1.6 && z > NAVY_LIBRARY.z0 - 1.6 && z < NAVY_LIBRARY.z1 + 1.6);
+export function buildNavalHalls(B, out, { lamp } = {}) {
+  TH = NAVY_TH;
+  try { return { mess: buildMess(B, out, { lamp }, NAVY_MESS), library: buildLibrary(B, out, { lamp }, NAVY_LIBRARY) }; } finally { TH = COLLEGE_TH; }
 }

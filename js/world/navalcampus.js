@@ -18,7 +18,7 @@ import { buildIntelHQ } from './intelhq.js';
 import { lectureHall } from './academyshowcase.js';
 import { buildAirForceAcademy } from './afacademy.js';
 import { chapelClear } from './collegechapel.js';
-import { hallsClear } from './collegehalls.js';
+import { hallsClear, buildNavalHalls, NAVY_MESS, NAVY_LIBRARY } from './collegehalls.js';
 
 export const NAVAL = {
   x0: 772, x1: 872, z0: -236, z1: -62,
@@ -222,7 +222,7 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
 
   // avenue from the gate to the square, lawns and hedges either side
   B.box(gx - 4.5, 0.02, -104, gx + 4.5, 0.045, -62, 'gravel', { tag: 'walk', cast: false });
-  for (const sx of [-1, 1]) { const a = sx < 0 ? N.x0 + 3 : gx + 6, b = sx < 0 ? gx - 6 : N.x1 - 3; lawn(B, a, -100, b, -64); hedgeRect(B, a, -100, b, -64);
+  for (const sx of [-1, 1]) { const a = sx < 0 ? N.x0 + 3 : gx + 6, b = sx < 0 ? gx - 6 : N.x1 - 3; lawn(B, a, -100, b, -64); hedgeRect(B, a, -100, b, -64, sx < 0 ? [NAVY_MESS.x0 - 1.2, NAVY_MESS.x1 + 1.2] : [NAVY_LIBRARY.x0 - 1.2, b - 0.4]);   // open where the Mess and the Library stand
     for (let x = a + 4; x < b - 2; x += 7) { const bush = new THREE.SphereGeometry(0.9, 12, 9); bush.translate(x, 1.1, -82); B.addGeo(bush, 'hedge', true); B.box(x - 0.5, 0, -82.5, x + 0.5, 0.3, -81.5, 'soil', ncn); }
     for (const z of [-70, -94]) lamp(gx + sx * 5.6, z); }
 
@@ -378,6 +378,7 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
   B.spot({ kind: 'navalboard', key: 'naval:board', x: gx + 5.6, y: 1.1, z: -66, r: 2.2, room: 'naval', label: 'The Naval Academy: roll, service records and ceremonies' });
   B.spot({ kind: 'navalgrad', key: 'naval:stand', x: (N.stand.x0 + N.stand.x1) / 2, y: 1.1, z: N.stand.z0 - 1.2, r: 2.4, room: 'naval', label: 'The reviewing stand: Boot Camp graduation' });
   B.spot({ kind: 'navalpin', key: 'naval:pin', x: gx, y: 2.0, z: N.hall.z1 + 5.4, r: 2.6, room: 'naval', label: 'The saluting base: medal and ribbon pinning ceremony' });
+  try { buildNavalHalls(B, out, { lamp }); } catch (e) { console.warn('naval halls', e); }   // the Midshipmen's Mess and the Library, the College's own halls in the Academy's colours
   try { buildNavalOfficeDoor(B, out); } catch (e) { console.warn('naval office door', e); }
   try { buildNavalStadium(B, out); } catch (e) { console.warn('naval stadium', e); }
   try { buildIntelHQ(B, out); } catch (e) { console.warn('intel hq', e); }

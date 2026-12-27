@@ -41,8 +41,21 @@ function record(G) {
 }
 function billBlock(G, svc) {
   const day = G.career.s.day, now = M.curAbs(G);
-  const rows = M.WATCHES.map((w, i) => { const b = M.billFor(G, svc, M.absWatch(day, i)); return [w.name.replace(' Watch', '') + ' ' + M.fmtClock(w.from), short(b.wc && M.rankOf(b.wc) + ' ' + b.wc.n), short(b.ood?.n), short(b.sow?.n), b.sen.map((p) => p.n).join(', ')]; });
-  return [head(M.SERVICE[svc].name + ' watch bill \u00b7 day ' + day), table(['Watch', 'Watch Commander', M.postName('ood', svc), M.postName('sow', svc), 'Sentries'], rows, M.watchOfAbs(now))];
+  const span = (w) => M.fmtClock(w.from) + '\u2013' + M.fmtClock(w.to % 1440);
+  const rows = M.WATCHES.map((w, i) => { const b = M.billFor(G, svc, M.absWatch(day, i)); return [w.name.replace(' Watch', '') + ' ' + span(w), short(b.wc && M.rankOf(b.wc) + ' ' + b.wc.n), short(b.ood?.n), short(b.sow?.n), b.sen.map((p) => p.n).join(', ')]; });
+  // the time it is now, and your own watch: which, at what hours, in which post, and how long until you go on
+  const min = ((Math.floor(G.clock?.minute ?? G.career.s.minute ?? 480) % 1440) + 1440) % 1440, me = M.militaryOf(G).you, lines = [];
+  lines.push(note('It is ' + M.fmtClock(min) + ', the ' + M.WATCHES[M.watchOfAbs(now)].name + ' (' + span(M.WATCHES[M.watchOfAbs(now)]) + ').'));
+  if (me && me.svc === svc) {
+    let found = null;
+    for (let a = now; a < now + 7 * 3 && !found; a++) { const b = M.billFor(G, svc, a), post = b.wc?.n === me.n ? 'wc' : b.ood?.n === me.n ? 'ood' : b.sow?.n === me.n ? 'sow' : b.sen.some((q) => q.n === me.n) ? 'sen' : null; if (post) found = { a, post }; }
+    if (found) {
+      const w = M.WATCHES[M.watchOfAbs(found.a)], d = M.dayOfAbs(found.a), startAbs = (d - day) * 1440 + w.from, left = startAbs - min;
+      const when = found.a === now ? 'on now, until ' + M.fmtClock(w.to % 1440) + ' (' + Math.max(0, w.to - min) + ' min left)' : (d === day ? 'today' : d === day + 1 ? 'tomorrow' : 'day ' + d) + ' at ' + M.fmtClock(w.from) + ', in ' + (left >= 60 ? Math.floor(left / 60) + ' h ' : '') + (left % 60) + ' min';
+      lines.push(row('Your watch', w.name + ', ' + span(w) + ', as ' + M.postName(found.post, svc) + ': ' + when));
+    } else lines.push(row('Your watch', 'You are not on the bill in the next three days.'));
+  }
+  return [head(M.SERVICE[svc].name + ' watch bill \u00b7 day ' + day), ...lines, table(['Watch', 'Watch Commander', M.postName('ood', svc), M.postName('sow', svc), 'Sentries'], rows, M.watchOfAbs(now))];
 }
 function logBlock(G, svc) {
   const L = M.militaryOf(G).log.filter((e) => e.st === svc).slice(0, 8);
