@@ -7,6 +7,7 @@
 // - Registrar: the academies' rolls
 import { el } from '../util.js';
 import { serviceRecordView } from './servicerecord.js';
+import { UNITS } from '../game/commands.js';
 
 // what the tabs draw from starts loading with the phone, so a tab opens at once the first time
 const warm = () => { for (const f of [() => import('../game/military.js'), () => import('../game/academyservice.js'), () => import('./militaryui.js'), () => import('../world/commandpost.js'), () => import('../game/academylife.js'), () => import('./servicetrials.js')]) f().catch(() => { }); };
@@ -80,7 +81,7 @@ function gradsTab(G, body, A) {
       const P = v.path, rib = (v.ribbons || []).map((r) => A.ribbonName(r.id)).join(', ');
       body.append(el('div', { style: { padding: '5px 0', borderTop: '1px solid rgba(255,255,255,0.08)', fontSize: '13px' } },
         el('div', null, `${v.rank || ''} ${v.name}`.trim() + ` \u00b7 ${v.acad === 'naval' ? 'Naval Academy' : 'Military College'}`),
-        P ? small(`${P.where}. Why: ${P.why}. In ${(P.k === 'career' || ((P.k === 'instructor' || P.k === 'ta') && P.mil !== false)) ? 'uniform' : 'their own clothes, uniform for the occasions'}.` + (rib ? ' Ribbons: ' + rib + '.' : '')) : small('Weighing it.')));
+        P ? small(`${P.where}. Why: ${P.why}. In ${(P.k === 'career' || ((P.k === 'instructor' || P.k === 'ta') && P.mil !== false)) ? 'uniform' : 'their own clothes, uniform for the occasions'}.` + (UNITS[v.unit?.k]?.tab ? ' Wears the ' + UNITS[v.unit.k].tab[0] + ' tab (' + v.unit.why + ').' : '') + (rib ? ' Ribbons: ' + rib + '.' : '')) : small('Weighing it.')));
     }
   }
 }

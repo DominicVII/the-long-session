@@ -24,6 +24,7 @@ import { HOUSES } from '../world/collegehalls.js';
 import { CMD_HALLS } from '../world/collegeoffice.js';
 import { randomLook } from '../actors/rig.js';
 import { INST_DEF } from './institutions.js';
+import { assignUnit, UNITS } from './commands.js';
 
 const FIRST_M = ['Anneke', 'Caleb', 'Dirk', 'Evert', 'Floris', 'Gerrit', 'Hendrik', 'Jacob', 'Karel', 'Lucas', 'Maarten', 'Niels', 'Owen', 'Pieter', 'Rutger', 'Sander', 'Teunis', 'Willem', 'Jonas', 'Bram'];
 const FIRST_F = ['Adriaantje', 'Brecht', 'Catrijn', 'Delia', 'Elsje', 'Femke', 'Geertje', 'Hester', 'Ilse', 'Jannetje', 'Katrijn', 'Lijsbet', 'Marit', 'Neeltje', 'Ruth', 'Sanne', 'Tamsin', 'Willemijn'];
@@ -237,6 +238,7 @@ function choosePath(G, st, day, quiet = false, from = null) {
   const where = k === 'trade' ? TRADES[best] : k === 'congress' ? 'a seat at the next election' : 'the ' + (st.acad === 'naval' ? 'Navy' : 'Army');
   st.path = { k, since: day, why, where, rankAt: st.rank, weighed: Object.fromEntries(Object.entries(W).map(([q, w]) => [q, Math.round(w.v * 100) / 100])) };
   st.office = k === 'congress' ? 'stood for office' : k === 'trade' ? 'civil life: ' + where : PATHS[k].t;
+  if (k === 'career') { const u = assignUnit(G, st, day, quiet); st.path.where = u.n + ', ' + u.where; }   // the command they win a place in, on their record
   if (!quiet) G.career.log?.(st.rank + ' ' + st.name + ' chooses: ' + PATHS[k].t.toLowerCase() + (k === 'trade' ? ', ' + where : '') + ' (' + why + ').', 'town');
 }
 // ---------------------------------------------------------------- teaching posts at every school, open to competition
@@ -280,6 +282,8 @@ function pathStep(G, st, day, quiet = false) {
   if (P.k === 'career' || P.k === 'instructor' || P.k === 'ta') {
     const step = Math.min(L.length - 1, Math.max(L.indexOf(P.rankAt), 0) + Math.floor((day - P.since) / 240));   // a step every eight months of service
     if (L[step] && st.rank !== L[step]) { st.rank = L[step]; if (!quiet) G.career.log?.(st.name + ' is promoted ' + st.rank + ', ' + (st.acad === 'naval' ? 'the Navy' : 'the Army') + '.', 'town'); }
+    if (P.k === 'career' && !st.unit) { const u = assignUnit(G, st, day, quiet); P.where = u.n + ', ' + u.where; }
+    if (P.k === 'career' && yrs >= 1 && (P.sel || 0) < yrs && UNITS[st.unit?.k]?.line) { P.sel = yrs; const u = assignUnit(G, st, day, quiet); P.where = u.n + ', ' + u.where; }   // a line officer tries each year for a tabbed command
     if (P.k === 'career' && yrs >= 4 && !P.re4) { P.re4 = true; const { W } = weighPath(st); if (W.trade.v > W.career.v + 0.1) { P.leftAs = st.rank; choosePath(G, st, day, quiet, 'career'); } }
   } else if (P.k === 'congress') {
     const e = G.career.s.election;
@@ -443,6 +447,45 @@ function ceremonySheet(G, acad, kind) {
     doc.append(el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => done(null) }, 'Close')));
   });
 }
+// The Register of Service, kept in each academy's library: every graduate the academy has passed out, in full, with
+// where they are now. Written from the records themselves (the students' list), so it is always current and never lost:
+// commission, ribbons and what each was won for, deployments, the commands served in and the tab worn, the path chosen
+// after the first posting and why, the rank reached, and the post or seat or trade they hold today.
+export function registerSheet(G, acad) {
+  const A = serviceOf(G), nm = acad === 'naval' ? 'Naval Academy' : 'Military College';
+  const grads = A.students.filter((x) => x.acad === acad && x.status !== 'student').sort((a, b) => (a.commissioned ?? 1e9) - (b.commissioned ?? 1e9) || String(a.name).localeCompare(b.name));
+  const onRoll = A.students.filter((x) => x.acad === acad && x.status === 'student').length;
+  const d = (n) => { try { return n == null ? '' : dateOf(n).text || String(n); } catch (e) { return 'day ' + n; } };
+  const nowOf = (st) => { const P = st.path; if (!P) return st.status === 'deployed' ? 'on first deployment' + (st.deployments?.slice(-1)[0]?.mission ? ': ' + st.deployments.slice(-1)[0].mission : '') : 'awaiting a posting';
+    if (P.k === 'career') return (st.unit ? st.unit.n + ', ' + st.unit.where : 'serving') + ' (' + (st.acad === 'naval' ? 'the Navy' : 'the Army') + ')';
+    if (P.k === 'instructor') return 'Lecturer, ' + P.where; if (P.k === 'ta') return 'Teaching assistant, ' + P.where;
+    if (P.k === 'member') return 'Member of Congress'; if (P.k === 'congress') return 'standing for Congress';
+    return 'civil life: ' + (P.where || 'a trade'); };
+  const tally = {}; for (const st of grads) { const k = st.path?.k || 'posting'; tally[k] = (tally[k] || 0) + 1; }
+  const word = { career: 'serving', instructor: 'lecturing', ta: 'assisting', member: 'in Congress', congress: 'standing for Congress', trade: 'in civil life', posting: 'on first posting' };
+  return G.ui.sheet((doc, done) => {
+    doc.append(el('div', { class: 'kick' }, nm + ' \u00b7 the Library'), el('h2', null, 'The Register of Service'));
+    doc.append(el('p', null, `Every graduate of the ${nm}, from their commission to where they are today. ${grads.length} passed out; ${onRoll} on the roll now.` + (grads.length ? ' ' + Object.entries(tally).map(([k, n]) => n + ' ' + (word[k] || k)).join(', ') + '.' : '')));
+    if (!grads.length) doc.append(el('p', null, 'No class has yet passed out. The first names will be entered at the next commissioning.'));
+    const box = el('div', { style: { maxHeight: '58vh', overflowY: 'auto' } });
+    for (const st of grads) {
+      const U = st.unit && UNITS[st.unit.k];
+      const e = el('div', { style: { borderTop: '1px solid rgba(0,0,0,0.18)', padding: '8px 0' } });
+      e.append(el('div', { style: { fontWeight: '600' } }, `${st.rank || ''} ${st.name}`.trim() + (U?.tab ? ' \u00b7 ' + U.tab[0] + ' tab' : '')));
+      e.append(el('div', { style: { fontSize: '13px' } }, 'Now: ' + nowOf(st) + '.'));
+      const lines = [];
+      lines.push('Commissioned ' + (st.commissioned != null ? d(st.commissioned) : '\u2014') + (st.lineageName ? '; ' + st.lineageName : '') + (st.bursary ? '; on a bursary' : ''));
+      if (st.ribbons?.length) lines.push('Ribbons: ' + st.ribbons.map((r) => ribbonName(r.id || r) + (r.day != null ? ' (' + d(r.day) + ')' : '')).join(', '));
+      if (st.comps?.length) { const cn = {}; for (const c of st.comps) { const nm = COMPETITIONS[c.ev || c]?.name || c.ev || c; cn[nm] = (cn[nm] || 0) + 1; } lines.push('Competitions won: ' + Object.entries(cn).map(([nm, k]) => k > 1 ? nm + ' ×' + k : nm).join(', ')); }
+      if (st.deployments?.length) lines.push('Deployments: ' + st.deployments.map((x) => (x.mission || 'a deployment') + (x.foe ? ' against ' + x.foe : '') + ' (' + d(x.day) + ')').join('; '));
+      if (st.unit) lines.push('Command: ' + st.unit.n + ', ' + st.unit.where + (st.unit.why ? ' \u2014 ' + (UNITS[st.unit.k]?.tab ? 'selected for ' : '') + st.unit.why : '') + (st.unit.hist?.length ? '; before that ' + st.unit.hist.map((x) => x.n).join(', ') : '') + (st.unit.lost ? '; lost a place in ' + (UNITS[st.unit.lost]?.n || st.unit.lost) + ' to a stronger candidate' : ''));
+      if (st.path) lines.push('Chose ' + (PATHS[st.path.k]?.t || st.path.k).toLowerCase() + ' (' + d(st.path.since) + '): ' + (st.path.why || '') + (st.path.leftAs ? '; left the service as ' + st.path.leftAs : ''));
+      for (const l of lines) e.append(el('div', { style: { fontSize: '13px', opacity: '0.85' } }, l + '.'));
+      box.append(e);
+    }
+    doc.append(box, el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => done(null) }, 'Close')));
+  });
+}
 function rollSheet(G, acad) {
   const A = serviceOf(G), nm = acad === 'naval' ? 'Naval Academy' : 'Military College', sch = scheduleAt(G);
   return G.ui.sheet((doc, done) => {
@@ -464,6 +507,8 @@ export function useSpot(G, sp) {
   const now = performance.now(); if (G.ui?.busy || now - (G._acadSpotT || 0) < 1500) return; G._acadSpotT = now;
   if (sp.sheet === 'orders') return ordersSheet(G);
   if (sp.sheet === 'meal') return messMeal(G);
+  if (sp.sheet === 'register') return registerSheet(G, sp.acad || 'college');
+  if (sp.sheet === 'garrison') return import('./garrison.js').then((m) => m.garrisonSheet(G));
   const acad = sp.acad || (String(sp.kind).startsWith('naval') ? 'naval' : 'college');
   if (sp.kind === 'acadboot' || sp.kind === 'navalgrad') return ceremonySheet(G, acad, 'boot');
   if (sp.kind === 'acadpin' || sp.kind === 'navalpin') return ceremonySheet(G, acad, 'pin');

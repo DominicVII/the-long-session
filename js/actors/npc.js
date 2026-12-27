@@ -152,7 +152,7 @@ class NPC {
   ensureRig() {
     if (this.rig) return;
     try { rememberTier(this.look, wealthTierOf(this)); } catch (e) { /* JAP-105 */ }
-    const r = buildCharacter(this.look, { detail: 2, seed: this.seed, tie: this.tie, pin: this.pin, material: characterMaterial() });
+    const r = buildCharacter(this.look, { detail: 2, seed: this.seed, tie: this.tie, pin: this.pin, material: characterMaterial(), name: this.name || this.p?.name });
     r.mesh.position.copy(this.pos); this.pos = r.mesh.position; r.mesh.rotation.y = this.yaw;
     r.mesh.visible = false; r.mesh.castShadow = false;
     this.headK = r.bones.head.scale.x;
@@ -166,7 +166,7 @@ class NPC {
   setLevel(l) {
     if (!this.rig || l === this.lvl) return;
     let fresh = false;
-    if (!this.geos[l]) { if (!this.cast.mayBuild(l)) return; this.geos[l] = characterGeometry(this.look, { detail: l, seed: this.seed, tie: this.tie, pin: this.pin, real: l === 0 }).geo; fresh = true; }
+    if (!this.geos[l]) { if (!this.cast.mayBuild(l)) return; this.geos[l] = characterGeometry(this.look, { detail: l, seed: this.seed, tie: this.tie, pin: this.pin, real: l === 0, name: this.name || this.p?.name }).geo; fresh = true; }
     // switch to the new mesh before the cache trims: built() drops levels nobody is using, and this one is now in use
     this.rig.mesh.geometry = this.geos[l]; this.lvl = l;
     // the realistic figure (detail 0) brings its own materials, and its head at its true size
