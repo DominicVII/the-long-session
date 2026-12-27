@@ -635,7 +635,7 @@ function frame(dt) {
 
 export function initAttendance(game) {
   try { bindBodies((worldRecord(game).athleteBodies ||= {})); } catch (e) { /* bodies bind once the career is loaded */ }
-  if (!document.getElementById('watching-game-css')) { const st = document.createElement('style'); st.id = 'watching-game-css'; st.textContent = 'body.watching-game #hud-tl,body.watching-game #hud-tr,body.watching-game #goals,body.watching-game #minimap,body.watching-game #speedo,body.watching-game #place,body.watching-game #clockpill,body.watching-game .hud-clock,body.watching-game #wire,body.watching-game .wire,body.watching-game #tick,body.watching-game #pk-dock,body.watching-game #tronf1chip,body.watching-game #groundcourt,body.watching-game #ltpill{display:none !important}'; document.head.append(st); }
+  if (!document.getElementById('watching-game-css')) { const st = document.createElement('style'); st.id = 'watching-game-css'; st.textContent = 'body.watching-game #hud-tl,body.watching-game #hud-tr,body.watching-game #goals,body.watching-game #minimap,body.watching-game #speedo,body.watching-game #place,body.watching-game #clockpill,body.watching-game .hud-clock,body.watching-game #wire,body.watching-game .wire,body.watching-game #tick,body.watching-game #pk-dock,body.watching-game #tronf1chip,body.watching-game #groundcourt{display:none !important}'; document.head.append(st); }
   if (G === game) return;
   G = game;
   // the season table for a field sport, best first: wins, then fewer losses

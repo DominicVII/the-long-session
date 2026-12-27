@@ -10,8 +10,8 @@ let L = null;
 export const lessonOn = () => L;
 
 const WATCH_CSS = 'body.watching #subtitle{display:none!important}#watch{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;width:min(760px,94vw);z-index:20;background:rgba(12,10,8,.82);color:#f1e7cf;border:1px solid rgba(232,207,150,.35);border-radius:10px;padding:10px 14px;font:14px/1.45 var(--serif,Georgia,serif)}#watch .t{font:600 11px system-ui;letter-spacing:.14em;text-transform:uppercase;color:#e8cf96;margin-bottom:4px}#watch .ln{opacity:.6;margin:2px 0}#watch .ln:last-child{opacity:1}#watch .ln b{color:#e8cf96;font-weight:600}#watch .a{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#watch button{font:600 12px system-ui;color:#f1e7cf;background:rgba(60,48,26,.8);border:1px solid #e8cf96;border-radius:6px;padding:6px 10px;cursor:pointer}';
-// in class the clock and the Live talk light stay: you can always see the hour and whether the model is answering
-const CLASS_CSS = 'body.inclass #ltpill{left:auto;right:12px;top:12px;bottom:auto}body.inclass #hud>:not(#hud-tl),body.inclass #minimap,body.inclass #reticle,body.inclass #prompt,body.inclass #speedo,body.inclass #waypoint{display:none!important}'
+// In class, keep the clock visible and hide the rest of the HUD for the lesson.
+const CLASS_CSS = 'body.inclass #hud>:not(#hud-tl),body.inclass #minimap,body.inclass #reticle,body.inclass #prompt,body.inclass #speedo,body.inclass #waypoint{display:none!important}'
   + '#watch .q{margin:6px 0 2px;font:600 14px system-ui;color:#fff}#watch .ans{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}#watch .ans button{text-align:left;font:500 13px system-ui;padding:8px 10px}'
   + '#watch .ok{color:#9be39b}#watch .no{color:#f0a090}#watch .tally{float:right;font:600 11px system-ui;color:#c9c4b8;letter-spacing:.06em}';
 export function watchCss() { for (const [id, css] of [['watchCss', WATCH_CSS], ['classCss', CLASS_CSS]]) if (!document.getElementById(id)) { const st = document.createElement('style'); st.id = id; st.textContent = css; document.head.append(st); } }

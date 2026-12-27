@@ -1,5 +1,5 @@
 // The Live talk panel: is the model on this machine answering, which one, and if not, exactly why and what to
-// do about it. Opened from the light at the bottom left, from Settings, or from a conversation.
+// do about it. Opened from Settings or from a conversation.
 import { el } from '../util.js';
 import { h2, kick, p, acts, btn } from './ui.js';
 

@@ -59,7 +59,6 @@ import { Radio } from './radio.js';
 import { Voices } from './game/voices.js';
 import { startPadNav } from './ui/padnav.js';
 import { careerOf, applyTitle, officeGoals, headSigns } from './game/careers.js';
-import { liveTalkPanel } from './ui/ltpanel.js';
 import { Phone } from './ui/phone.js';
 import { initGamepad } from './game/gamepad.js';
 import { Menu } from './ui/menu.js';
@@ -85,11 +84,6 @@ async function boot() {
   await step(0.02, 'Reading the record…');
   // the world: one you brought in from the original game or began anew, else the bundled day-541 record
   startPadNav(G);
-  // the Live talk light: is the model on this machine answering, and which one
-  { const pill = el('button', { id: 'ltpill', type: 'button', title: 'Live talk: click to test the connection to Ollama', style: { position: 'fixed', left: '12px', bottom: '12px', zIndex: '40', font: '12px system-ui,sans-serif', padding: '5px 10px', borderRadius: '999px', border: '1px solid rgba(255,255,255,.25)', background: 'rgba(10,13,19,.82)', color: '#e8e2d2', cursor: 'pointer', display: 'none' } });
-    const paint = () => { const LT = G.livetalk; if (!LT || !G.running) return; pill.style.display = ''; const on = LT.up === true; pill.textContent = `${on ? '\u25cf' : '\u25cb'} Live talk: ${!LT.cfg.on ? 'off' : LT.busy ? 'speaking\u2026 ' + LT.model : on ? 'connected \u00b7 ' + LT.model : LT.up === false ? 'offline' : 'checking\u2026'}`; pill.style.borderColor = on ? '#7fc98f' : LT.up === false ? '#c98a7f' : 'rgba(255,255,255,.25)'; pill.firstChild && (pill.style.color = on ? '#cfeed6' : '#e8e2d2'); };
-    pill.addEventListener('click', () => { if (G.ui && !G.ui.layers.has('sheet')) liveTalkPanel(G).then(paint); });
-    document.body.append(pill); setInterval(paint, 1500); G.ltPaint = paint; }
   const res = await fetch('data/aurelis-541.json');
   const base = await res.json();
   const saver = G.saver = new Saver(G);
@@ -351,7 +345,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = new URL(import.meta.url).searchParams.get('v') || 'im-82';   // the build is the stamp this very file was loaded with, so it can never fall behind
+  { const BUILD = new URL(import.meta.url).searchParams.get('v') || 'im-83';   // the build is the stamp this very file was loaded with, so it can never fall behind
     G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
