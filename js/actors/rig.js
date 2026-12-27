@@ -532,10 +532,14 @@ export function characterGeometry(lookArr, opts = {}) {
       t = 0.1 + (H0 / 2 + 0.019) / Math.hypot(A[0] - E2[0], A[1] - E2[1], A[2] - E2[2]);
     }
     // the patch: a shield of the command's field with its device, a bar and a star
-    m.geo(new THREE.BoxGeometry(0.03, 0.034, 0.0016), at(t, 0, 0, 0), C(u[3]), w, 0.8);
-    const tip = new THREE.CylinderGeometry(0.0212, 0.0212, 0.0016, 4); tip.rotateX(Math.PI / 2); tip.scale(1, 0.55, 1); m.geo(tip, at(t, 0, -0.017, 0), C(u[3]), w, 0.8);
-    m.geo(new THREE.BoxGeometry(0.022, 0.0042, 0.0008), at(t, 0, 0.007, 0.0011), C(u[4]), w, 0.5);
-    const st = new THREE.CylinderGeometry(0.0065, 0.0065, 0.0008, 5); st.rotateX(Math.PI / 2); m.geo(st, at(t, 0, -0.005, 0.0011), C(u[4]), w, 0.5);
+    // a heater shield: straight sides, then curving in to a point; a narrow border of the device's colour round the field
+    const shield = (hw, top, mid, bot) => { const sh = new THREE.Shape(); sh.moveTo(-hw, top); sh.lineTo(hw, top); sh.lineTo(hw, mid);
+      sh.quadraticCurveTo(hw, bot * 0.55 + mid * 0.45, 0, bot); sh.quadraticCurveTo(-hw, bot * 0.55 + mid * 0.45, -hw, mid); sh.closePath(); return sh; };
+    const sg = (sh, d) => { const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 6 }); g.translate(0, 0, -d / 2); return g; };
+    m.geo(sg(shield(0.0135, 0.0145, -0.002, -0.0185), 0.0014), at(t, 0, 0, 0), C(u[4]), w, 0.8);
+    m.geo(sg(shield(0.0118, 0.0128, -0.0024, -0.0162), 0.0012), at(t, 0, 0, 0.0009), C(u[3]), w, 0.8);
+    m.geo(new THREE.BoxGeometry(0.017, 0.0034, 0.0008), at(t, 0, 0.0075, 0.0017), C(u[4]), w, 0.5);
+    const st = new THREE.CylinderGeometry(0.0052, 0.0052, 0.0008, 5); st.rotateX(Math.PI / 2); m.geo(st, at(t, 0, -0.0035, 0.0017), C(u[4]), w, 0.5);
     m.cls = 2;
   };
   {
