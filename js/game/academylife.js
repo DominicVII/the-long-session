@@ -103,6 +103,7 @@ export function lifeOf(G) {
   for (const id of Object.keys(L.rec)) { const r = L.rec[id]; if (!Array.isArray(r) || r.length < 19) { delete L.rec[id]; continue; } }
   L.you = Array.isArray(L.you) && L.you.length >= 19 ? L.you : null;
   L.player = L.player && typeof L.player === 'object' ? L.player : {};   // { home0, job0 } residence kept while enrolled
+  L.player.practicals = L.player.practicals && typeof L.player.practicals === 'object' ? L.player.practicals : {};
   L.grads = Array.isArray(L.grads) ? L.grads.slice(-24) : [];           // recent graduating classes: [acad, day, count, [names...up to 3]]
   L.held = L.held && typeof L.held === 'object' ? L.held : {};           // ceremonies already held: acad -> academic year index
   L.notice = num(L.notice, 0, 0, 1e7);
@@ -440,6 +441,17 @@ export function playerAttend(G) {
   else if (p.k === 'pt') L.you[R.G0 + 3] = Math.min(80, L.you[R.G0 + 3] + 2);
   return { ok: true, text: 'You attended: ' + p.t + '.' };
 }
+export function recordPractical(G, subject, score, total) {
+  const L = lifeOf(G), r = L.you;
+  if (!Number.isInteger(score) || !Number.isInteger(total) || total < 1 || score < 0 || score > total) return { ok: false, text: 'Invalid practical result.' };
+  if (!r || r[R.ST] !== 0 || recAcad(r) !== 'naval_academy' || subject !== 'nav') return { ok: false, text: 'Only an enrolled midshipman can add this to the course record.' };
+  const i = courseIdx('naval_academy', subject), record = (L.player.practicals[subject] ||= { attempts: 0, best: 0, passed: false });
+  record.attempts++; record.best = Math.max(record.best, score);
+  record.last = { day: G.career.s.day | 0, score, total };
+  if (score >= Math.ceil(total * 0.8) && !record.passed) { record.passed = true; record.passDay = G.career.s.day | 0; }
+  r[R.G0 + i] = Math.max(r[R.G0 + i], Math.round((score / total) * 80));
+  return { ok: true, text: `Navigation & Seamanship practical recorded: ${score}/${total}.` };
+}
 export function playerChoices(G) {
   const L = lifeOf(G); if (!L.you) return [];
   const acad = recAcad(L.you), ok = specOpsEligible(G, 'you', L.you), out = [];
@@ -456,6 +468,7 @@ export function studentView(G, id) {
     id, name: nameOfRec(G, id, r), academy: acad, academyName: ACAD[acad].name, title: ACAD[acad].who, classYear: r[R.Y], className: ACAD[acad].years[r[R.Y] - 1],
     enrolledDay: r[R.D], gpa: gpaOf(r), standing: standingOf(r), major: MAJORS[acad][r[R.M]], calling: CALLINGS[r[R.C]]?.t, attended: r[R.ATT],
     courses: COURSES[acad].map((co, i) => ({ course: co.t, grade: Math.round(gradeOf(r, i) * 100) / 100, letter: letterOf(gradeOf(r, i)) })),
+    practicals: id === 'you' ? L.player.practicals : null,
     home: r[R.ST] === 0 ? ACAD[acad].home : (c?.home || postingOf(r)?.base), status: r[R.ST] === 0 ? 'enrolled' : 'graduated',
     citizen: c ? { id: c.id, name: c.name } : null, posting: r[R.ST] === 1 ? postingOf(r) : null, gradDay: r[R.GD] || null,
     specOpsEligible: specOpsEligible(G, id, r),
@@ -834,6 +847,10 @@ export function registrarView(G, b, rerender, view = null) {
       d.append(el('div', { style: { fontSize: '12px', opacity: .85 } }, 'Major: ' + v.major + ' \u00b7 Home: ' + v.home + ' \u00b7 Enrolled day ' + v.enrolledDay));
       d.append(el('div', { style: { fontSize: '12px', fontStyle: 'italic' } }, 'Why they are here: ' + v.calling + '.'));
       for (const c of v.courses) d.append(el('div', { style: { fontSize: '12px' } }, c.course + ': ' + c.letter + ' (' + c.grade.toFixed(2) + ')'));
+      if (v.practicals?.nav) {
+        const p = v.practicals.nav;
+        d.append(el('div', { style: { fontSize: '12px' } }, `Seamanship practical: best ${p.best}/${p.last?.total || 5}${p.passed ? ' \u00b7 passed' : ''} \u00b7 ${p.attempts} attempt${p.attempts === 1 ? '' : 's'}`));
+      }
       d.append(el('div', { style: { fontSize: '11.5px', opacity: .75 } }, v.specOpsEligible ? 'Qualified to volunteer for special operations.' : 'Special operations needs GPA ' + SPEC_GPA + '+, Physical Readiness ' + SPEC_PT + '+, Leadership ' + SPEC_LEAD + '+.'));
       b.append(d);
     }
@@ -900,7 +917,7 @@ export function initAcademyLife(G) {
   G.academyLife = {
     lifeOf: () => lifeOf(G), roster: (a) => roster(G, a), student: (id) => studentView(G, id), registrar: (a, t) => registrarSheet(G, a, t),
     calendar: (a) => yearCalendar(G, a), today: (a, y) => daySchedule(G, a, y), graduation: (a) => graduationCeremony(G, a),
-    enroll: (a) => playerEnroll(G, a), attend: () => playerAttend(G), nextGraduationDay: () => nextGraduationDay(G), branches: BRANCHES,
+    enroll: (a) => playerEnroll(G, a), attend: () => playerAttend(G), recordPractical: (subject, score, total) => recordPractical(G, subject, score, total), nextGraduationDay: () => nextGraduationDay(G), branches: BRANCHES,
   };
   hookDirector(G);
 }

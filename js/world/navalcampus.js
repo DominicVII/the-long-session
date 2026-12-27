@@ -368,6 +368,8 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
     for (let k = 0; k < 3; k++) { const coil = new THREE.TorusGeometry(0.45, 0.12, 6, 18); coil.rotateX(Math.PI / 2); coil.translate(mx - 8 + k * 1.4, 0.14, mz + 6); B.addGeo(coil, 'burlap', false); }
     for (let k = 0; k < 3; k++) B.box(S.x0 + 2, 0.45, S.z1 - 8 + k * 2, S.x1 - 2, 0.55, S.z1 - 7.6 + k * 2, 'wood', nc);
     plaque(B, ['SEAMANSHIP GROUND'], mx, 1.4, S.z1 + 0.02, 0, 2.6, 0.4, { bg: '#14213d', fg: '#e6c66a' });
+    plaque(B, ['SEAMANSHIP PRACTICAL', 'REPORT FOR EXAMINATION'], mx + 8, 1.8, mz + 6.2, 0, 4.8, 0.9, { bg: '#14213d', fg: '#e6c66a' });
+    B.spot({ kind: 'acadroll', sheet: 'seamanship', key: 'naval:seamanship:practical', x: mx + 8, y: 1.0, z: mz + 7.5, r: 2.0, room: 'naval', label: 'Report to the seamanship instructor for the practical examination' });
     B.box(S.x0, 0, S.z1 - 0.2, S.x1, 1.0, S.z1, 'white', nc);
   }
   for (const x of [N.x0 + 6, N.x0 + 14, N.x1 - 4]) tree(x, -190 + (x > N.x1 - 6 ? 30 : 0), 1.0);

@@ -800,8 +800,19 @@ export async function boardScene(G) {
   if (!visit) return;
   const hrs = hoursNow(G), subj = SUBJECT_BY_HOUR[hrs.lecture], cn = hrs.lecture ? courseNow(G, hrs.lecture) : null, T = TM.termOf(G.career.s.day), wk = cn?.weeks?.[T.week - 1], les = subj && (!cn || cn.src !== 'model') ? pickLesson(G, subj) : null;
   const term = TM.current(G, 'college');
-  const line = `${cn ? `On the board: ${cn.title}, week ${T.week} of ${T.weeks}${wk ? `: ${wk.t}` : ''}. ` : les ? `On the board: ${SUBJECT_NAME[subj]}: ${les.t}. ${les.board.join('. ')}. ` : ''}${term ? `Pinned beside it, the term\u2019s courses: ${term.courses.map((x) => `${TM.hourName(x.h)}, ${x.title}`).join('; ')}. ` : ''}Beside it, the wall map: Sheet 7, the River Country, at one to fifty thousand, ruled in kilometre squares from easting 44 to 54 and northing 34 to 40, contours every ten metres. The river winds across it; a bridge carries the road over in square 5238, and a church stands at 485 362. In the margin: magnetic north lies four degrees west of grid north.`;
-  await G.ui.say({ name: 'The board and the map', role: 'The lecture theatre', line, choices: [{ t: 'Step back' }] }); G.ui.endTalk();
+  const written = G.classroomBoard?.key === 'military-college' ? G.classroomBoard : null;
+  const line = `${written ? `On the board from the last lecture: ${written.title}${written.date ? `, ${written.date}` : ''}. ${written.lines.join('. ')}${written.report.length ? ` The section report and instructor review: ${written.report.join('. ')}` : ''}. ` : cn ? `On the board: ${cn.title}, week ${T.week} of ${T.weeks}${wk ? `: ${wk.t}` : ''}. ` : les ? `On the board: ${SUBJECT_NAME[subj]}: ${les.t}. ${les.board.join('. ')}. ` : ''}${term ? `Pinned beside it, the term\u2019s courses: ${term.courses.map((x) => `${TM.hourName(x.h)}, ${x.title}`).join('; ')}. ` : ''}Beside it, the wall map: Sheet 7, the River Country, at one to fifty thousand, ruled in kilometre squares from easting 44 to 54 and northing 34 to 40, contours every ten metres. The river winds across it; a bridge carries the road over in square 5238, and a church stands at 485 362. In the margin: magnetic north lies four degrees west of grid north.`;
+  const pages = written
+    ? [`Last lecture: ${written.title}${written.date ? `, ${written.date}` : ''}.`, ...written.lines.map((text) => `Chalk: ${text}`), ...written.report.map((text) => `Section report: ${text}`),
+      ...(term ? [`Pinned courses: ${term.courses.map((x) => `${TM.hourName(x.h)}, ${x.title}`).join('; ')}.`] : []),
+      'Wall map: Sheet 7, the River Country, at one to fifty thousand, ruled in kilometre squares from easting 44 to 54 and northing 34 to 40, contours every ten metres. The river winds across it; a bridge carries the road over in square 5238, and a church stands at 485 362. In the margin, magnetic north lies four degrees west of grid north.']
+    : [line];
+  try {
+    for (const [i, text] of pages.entries()) {
+      const next = i < pages.length - 1, choice = await G.ui.say({ name: 'The board and the map', role: 'The lecture theatre', line: text, choices: next ? [{ t: 'Next line' }, { t: 'Step back' }] : [{ t: 'Step back' }] });
+      if (!next || choice !== 0) break;
+    }
+  } finally { G.ui.endTalk(); }
 }
 function shotOf(kind, who) {
   const t = visit?.teacher;
@@ -848,6 +859,7 @@ export async function lectureScene(G, seat = null) {
   const res = !RS ? '' : ` First, the results of this week\u2019s examination in ${SUBJECT_NAME[subj].toLowerCase()}. ${who.length ? `${who.length > 1 ? who.slice(0, -1).join(', ') + ' and ' + who[who.length - 1] : who[0]}: passed, and you wear the ${RS.ribbon} ribbon from today.` : 'Nobody in this room passed it this time.'}${RS.again ? ` ${RS.again === 1 ? 'One of you sits' : `${NUMW[RS.again] || RS.again} of you sit`} it again next term; see me after.` : ''}`;
   await runLesson(G, {
     title: `The Military College \u00b7 ${cname} \u00b7 ${live ? `Week ${T.week}: ` : ''}${les.t}`, les, teacher: t, pupils: visit.cadets, seat: at, eyes: !!seat && !seat.gallery,
+    boardKey: 'military-college', boardTitle: head, boardDate: date,
     paint: (lines) => paintBoard(lines, head, date), shot: shotOf, centre: V3(CO.x, 1.6, Z0 + 10), key: 'lecture:' + subj,
     open: `Good ${hrs.hour < 12 ? 'morning' : 'afternoon'}, gentlemen and ladies. We have a visitor ${seat && !seat.gallery ? 'among you' : 'in the gallery'}; you will not turn round.${swap}${res} ${cname}${live ? `, week ${T.week}` : ''}: ${TM.lower(G, les.t)}.`,
     close: 'That is the hour. Notebooks away. Thank you for your attention, and you, our visitor, for yours.', bell: 'bugle',

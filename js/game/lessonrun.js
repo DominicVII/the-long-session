@@ -9,7 +9,7 @@ export const headOf = (n) => { const h = n?.head; return h && h.y > n.pos.y + 0.
 let L = null;
 export const lessonOn = () => L;
 
-const WATCH_CSS = 'body.watching #subtitle{display:none!important}#watch{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;width:min(760px,94vw);z-index:20;background:rgba(12,10,8,.82);color:#f1e7cf;border:1px solid rgba(232,207,150,.35);border-radius:10px;padding:10px 14px;font:14px/1.45 var(--serif,Georgia,serif)}#watch .t{font:600 11px system-ui;letter-spacing:.14em;text-transform:uppercase;color:#e8cf96;margin-bottom:4px}#watch .ln{opacity:.6;margin:2px 0}#watch .ln:last-child{opacity:1}#watch .ln b{color:#e8cf96;font-weight:600}#watch .a{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#watch button{font:600 12px system-ui;color:#f1e7cf;background:rgba(60,48,26,.8);border:1px solid #e8cf96;border-radius:6px;padding:6px 10px;cursor:pointer}';
+const WATCH_CSS = 'body.watching #subtitle{display:none!important}#watch{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;width:min(760px,94vw);z-index:20;background:rgba(12,10,8,.9);color:#f1e7cf;border:1px solid rgba(232,207,150,.35);border-radius:10px;padding:10px 14px;font:14px/1.45 var(--serif,Georgia,serif)}#watch .t{font:600 11px system-ui;letter-spacing:.14em;text-transform:uppercase;color:#e8cf96;margin-bottom:4px}#watch .ln{opacity:.6;margin:2px 0}#watch .ln:last-child{opacity:1}#watch .ln b{color:#e8cf96;font-weight:600}#watch .a{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#watch .boardRead{margin-top:8px;padding:7px 9px;border:1px solid rgba(232,207,150,.24);border-radius:6px;background:rgba(31,43,37,.72)}#watch .boardRead .label{font:700 10px system-ui;letter-spacing:.12em;text-transform:uppercase;color:#e8cf96}#watch .boardRead .heading{font-weight:600;margin:2px 0 4px}#watch .boardRead .lines,#watch .boardRead .report{max-height:12vh;overflow:auto;font:13px/1.45 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}#watch .boardRead .report{color:#d9d0bb;margin-top:3px}#watch button{font:600 12px system-ui;color:#f1e7cf;background:rgba(60,48,26,.8);border:1px solid #e8cf96;border-radius:6px;padding:6px 10px;cursor:pointer}';
 // In class, keep the clock visible and hide the rest of the HUD for the lesson.
 const CLASS_CSS = 'body.inclass #hud>:not(#hud-tl),body.inclass #minimap,body.inclass #reticle,body.inclass #prompt,body.inclass #speedo,body.inclass #waypoint{display:none!important}'
   + '#watch .q{margin:6px 0 2px;font:600 14px system-ui;color:#fff}#watch .ans{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}#watch .ans button{text-align:left;font:500 13px system-ui;padding:8px 10px}'
@@ -49,7 +49,7 @@ export async function faceTo(G, n, fn) {
 
 // ------------------------------------------------------------------ the lesson itself
 function say(G, n, text, tag) {   // a line: the mouth moves, the others look at whoever speaks, it goes up at the foot, it is spoken
-  const ms = clamp(1600 + text.length * 55, 2400, 9000);
+  const ms = clamp(2200 + text.length * 65, 3200, 12000);
   if (n) { n.onAir ||= { look: null, talk: 0 }; n.onAir.talk = ms / 1000; const h = headOf(n); for (const k of L?.o.pupils || []) if (k !== n && k.onAir) k.onAir.look = h; }
   if (L && n === L.o.teacher && L.to) n.onAir.look = L.to;
   G.voices?.say(n ? { id: n.id, name: n.name, look: n.look } : { id: 'x' }, text, { interrupt: true });
@@ -118,20 +118,32 @@ export async function runLesson(G, o) {
   cam._resume = prevMode;
   if (L.eyes) eyesOn(); else shot('front');
   document.body.classList.add('inclass', 'watching');
-  const box = el('div', { id: 'watch', role: 'dialog', 'aria-label': 'A lesson' }), tl = el('div', { class: 't' }), tally = el('span', { class: 'tally' }), lines = el('div', { 'aria-live': 'polite' }), qbox = el('div'), acts = el('div', { class: 'a' },
-    el('button', { type: 'button', onclick: () => { if (L) L.skip = true; } }, 'Go on'),
+  const box = el('div', { id: 'watch', role: 'dialog', 'aria-label': 'A lesson' }), tl = el('div', { class: 't' }), tally = el('span', { class: 'tally' }), lines = el('div', { 'aria-live': 'polite' }), boardRead = el('section', { class: 'boardRead', role: 'region', 'aria-label': 'Blackboard work' }),
+    boardLabel = el('div', { class: 'label' }, 'Blackboard'), boardHeading = el('div', { class: 'heading' }),
+    boardLines = el('div', { class: 'lines', 'aria-live': 'polite' }), boardReport = el('div', { class: 'report', 'aria-live': 'polite' }),
+    qbox = el('div'), acts = el('div', { class: 'a' },
+    el('button', { type: 'button', onclick: () => { if (L) L.skip = true; } }, 'Next line'),
     el('button', { type: 'button', onclick: () => { G._seatFlip?.(); } }, 'Your eyes / the room (V)'),
     el('button', { type: 'button', onclick: () => stopLesson(G) }, 'Leave quietly (Esc)'));
-  tl.append(o.title, tally); box.append(tl, lines, qbox, acts); document.body.append(box);
+  boardRead.append(boardLabel, boardHeading, boardLines, boardReport);
+  tl.append(o.title, tally); box.append(tl, lines, boardRead, qbox, acts); document.body.append(box);
   const key = (e) => { if (e.code === 'Escape' && !G.ui.busy) { e.stopPropagation(); e.stopImmediatePropagation(); e.preventDefault(); G.input?.edge?.delete('Escape'); stopLesson(G); } };
   window.addEventListener('keydown', key, true);
   // get up from the seat (a step, a jump) and you have slipped out
   const watch = setInterval(() => { if (L && !L.stop && G.player.state === 'walk' && !G.ui.busy) stopLesson(G); }, 250);
   Object.assign(L, { box, lines, qbox, acts, key, tally, watch });
   G._noMenuOnUnlock = true; G.input?.releaseLock?.(); setTimeout(() => { G._noMenuOnUnlock = false; }, 400);
-  const board = [les.board[0]]; o.paint(board);
+  const board = [les.board[0]], report = [];
+  const renderBoard = () => {
+    o.paint([...board, ...report]);
+    boardHeading.textContent = [o.boardTitle || o.title, o.boardDate].filter(Boolean).join(' \u00b7 ');
+    boardLines.replaceChildren(...board.map((line) => el('div', {}, line)));
+    boardReport.replaceChildren(...report.map((line) => el('div', {}, line)));
+    G.classroomBoard = { key: o.boardKey || null, title: o.boardTitle || o.title, date: o.boardDate || '', lines: [...board], report: [...report] };
+  };
+  renderBoard();
   await G.ui.fade(false, 420);
-  const reveal = (b) => { if (b == null) return; while (board.length <= b && board.length < les.board.length) board.push(les.board[board.length]); o.paint(board); };
+  const reveal = (b) => { if (b == null) return; while (board.length <= b && board.length < les.board.length) board.push(les.board[board.length]); renderBoard(); };
   const r = rng(o.key + ':' + s.day), centre = o.centre, you = () => { const p = G.player.body.pos; return V3(p.x, p.y + 1.15, p.z); };
   const pupilSays = (ans, ok) => ans.charAt(0).toUpperCase() + ans.slice(1) + (ok ? '.' : '?');
   try {
@@ -159,11 +171,15 @@ export async function runLesson(G, o) {
         if ((await wait(say(G, t, `Section, take boards. ${at.map(surOf).join(', ')}: ${S.svc === 'navy' ? 'work it through' : 'the requirement is on the board'}. The rest of you, the same, in your notebooks.`))) === 'stop') return;
         shot('board'); say(G, null, 'Chalk scrapes; the room goes quiet over its notebooks.', 'The section'); if ((await wait(3200)) === 'stop') return;
         const rc = at[0], item = les.board[Math.min(les.board.length - 1, 1 + Math.floor(r() * (les.board.length - 1)))], ok = r() < (o.chance ?? 0.75), m = markOf(rc, ok, s.day, 99);
+        report.push(`${rankOf(rc, S.svc)} ${surOf(rc)} \u00b7 report: ${item}`);
+        renderBoard();
         L.to = headOf(rc); (t.onAir ||= { look: null, talk: 0 }).look = L.to; if ((await wait(say(G, t, `${surOf(rc)}, recite.`))) === 'stop') return;
         shot('pupil', rc);
-        if ((await wait(say(G, rc, `${honOf(t)}, I was required to show ${String(item).toLowerCase()}. ${ok ? 'I set out what is given, then what follows from it, and my result is on the board.' : 'I set out what is given, but I have not carried it through; my working stops at the second line.'}`, rankOf(rc, S.svc) + ' ' + surOf(rc)))) === 'stop') return;
+        if ((await wait(say(G, rc, `${honOf(t)}, my report reads: ${item}. ${ok ? 'I have set out the reasoning and supported my conclusion.' : 'I have not finished the explanation.'}`, rankOf(rc, S.svc) + ' ' + surOf(rc)))) === 'stop') return;
         marks.push([rc, m]); shot('teacher');
-        if ((await wait(say(G, t, ok ? `Sit down. That will do.` : `Sit down. Finish it tonight; it will be asked again.`))) === 'stop') return;
+        report.push(ok ? 'Instructor review: the report answers the requirement and supports its conclusion.' : 'Instructor review: incomplete; check the requirement and finish the explanation.');
+        renderBoard();
+        if ((await wait(say(G, t, ok ? `That report is sound: it answers the requirement and supports its conclusion. Sit down.` : `The report is incomplete. Check the requirement, support the conclusion, and bring it again tomorrow.`))) === 'stop') return;
       }
       if (k === 'T') { L.to = centre; (t.onAir ||= { look: null, talk: 0 }).look = L.to; shot(r() < 0.4 ? 'board' : r() < 0.6 ? 'teacher' : 'front'); reveal(step[2]); const ms = say(G, t, step[1]); if ((await wait(ms)) === 'stop') return; }
       else if (k === 'Q') {

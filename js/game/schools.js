@@ -459,9 +459,20 @@ export const inSchool = () => visit;
 // ------------------------------------------------------------------ the blackboard, read
 export async function boardScene(G) {
   if (!visit) return;
-  const hrs = hoursNow(G), subj = SUBJECT_BY_HOUR[hrs.hour], les = subj ? pickLesson(G, subj) : null;
-  const line = les ? `In chalk, in ${visit.teacher?.call || 'the teacher'}\u2019s round hand: ${SUBJECT_NAME[subj]}: ${les.t}. ${les.board.join('. ')}.` : `The board is wiped but for the date and, in a corner, ${visit.sch.sat ? `a tally the teacher keeps of visitors\u2019 answers: ${visit.sch.right} right of ${visit.sch.asked}.` : 'a child\u2019s drawing of the river over the wharf.'}`;
-  await G.ui.say({ name: 'The blackboard', role: visit.name, line, choices: [{ t: 'Step back' }] }); G.ui.endTalk();
+  const name = visit.name, hrs = hoursNow(G), subj = SUBJECT_BY_HOUR[hrs.hour], les = subj ? pickLesson(G, subj) : null;
+  const written = G.classroomBoard?.key === visit.key ? G.classroomBoard : null;
+  const line = written
+    ? `On the board from the last lesson: ${written.title}${written.date ? `, ${written.date}` : ''}. ${written.lines.join('. ')}${written.report.length ? ` The class report and review: ${written.report.join('. ')}` : ''}.`
+    : les ? `In chalk, in ${visit.teacher?.call || 'the teacher'}\u2019s round hand: ${SUBJECT_NAME[subj]}: ${les.t}. ${les.board.join('. ')}.` : `The board is wiped but for the date and, in a corner, ${visit.sch.sat ? `a tally the teacher keeps of visitors\u2019 answers: ${visit.sch.right} right of ${visit.sch.asked}.` : 'a child\u2019s drawing of the river over the wharf.'}`;
+  const pages = written
+    ? [`Last lesson: ${written.title}${written.date ? `, ${written.date}` : ''}.`, ...written.lines.map((text) => `Chalk: ${text}`), ...written.report.map((text) => `Class report: ${text}`)]
+    : [line];
+  try {
+    for (const [i, text] of pages.entries()) {
+      const next = i < pages.length - 1, choice = await G.ui.say({ name: 'The blackboard', role: name, line: text, choices: next ? [{ t: 'Next line' }, { t: 'Step back' }] : [{ t: 'Step back' }] });
+      if (!next || choice !== 0) break;
+    }
+  } finally { G.ui.endTalk(); }
 }
 
 // ------------------------------------------------------------------ the teacher: the school, and what it wants
@@ -552,6 +563,7 @@ export async function lessonScene(G, seat = null) {
   les.live = live;
   await runLesson(G, {
     title: `${visit.name} \u00b7 ${cname} \u00b7 ${live ? `Week ${T.week}: ` : ''}${les.t}`, les, teacher: t, pupils: visit.kids, seat: seat || SC.visitorSeat, eyes: !!seat && !seat.gallery,
+    boardKey: visit.key, boardTitle: head, boardDate: date,
     paint: (lines) => paintBoard(lines, head, date), shot: shotOf, centre: V3(CO.x, 1.0, CO.z + 0.8), key: 'lesson:' + visit.key + ':' + subj,
     open: `Good ${hrs.hour < 12 ? 'morning' : 'afternoon'}, class. We have a visitor ${seat && !seat.gallery ? 'sitting with us' : 'at the back'}, so sit up. ${cname}: ${TM.lower(G, les.t)}.`,
     close: 'That is the bell. Books away, quietly. Thank you for sitting in with us.', bell: 'schoolbell',

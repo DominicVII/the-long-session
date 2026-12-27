@@ -25,6 +25,7 @@ import { CMD_HALLS } from '../world/collegeoffice.js';
 import { randomLook } from '../actors/rig.js';
 import { INST_DEF } from './institutions.js';
 import { assignUnit, UNITS } from './commands.js';
+import { awardSeamanshipExam } from './military.js';
 
 const FIRST_M = ['Anneke', 'Caleb', 'Dirk', 'Evert', 'Floris', 'Gerrit', 'Hendrik', 'Jacob', 'Karel', 'Lucas', 'Maarten', 'Niels', 'Owen', 'Pieter', 'Rutger', 'Sander', 'Teunis', 'Willem', 'Jonas', 'Bram'];
 const FIRST_F = ['Adriaantje', 'Brecht', 'Catrijn', 'Delia', 'Elsje', 'Femke', 'Geertje', 'Hester', 'Ilse', 'Jannetje', 'Katrijn', 'Lijsbet', 'Marit', 'Neeltje', 'Ruth', 'Sanne', 'Tamsin', 'Willemijn'];
@@ -491,6 +492,10 @@ function rollSheet(G, acad) {
   return G.ui.sheet((doc, done) => {
     doc.append(el('div', { class: 'kick' }, nm), el('h2', null, 'Roll and service records'));
     doc.append(el('p', null, 'Now: ' + sch.label + '.'));
+    if (acad === 'naval' && A.playerSeamanship) {
+      const p = A.playerSeamanship;
+      doc.append(el('p', null, `Your seamanship practical: best ${p.best || 0}/5, ${p.attempts || 0} attempt${p.attempts === 1 ? '' : 's'}${p.qualified ? ' \u00b7 examination passed' : ''}.`));
+    }
     const t = el('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: '14px' } });
     for (const st of A.students.filter((x) => x.acad === acad).slice(0, 40)) {
       t.append(el('tr', null, el('td', null, st.name), el('td', null, st.status === 'student' ? 'Year ' + st.year : st.status), el('td', null, st.lineageName || ''), el('td', null, st.ribbons.map((r) => ribbonName(r.id)).join(', ') || '\u2014')));
@@ -502,6 +507,38 @@ function rollSheet(G, acad) {
     doc.append(el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => { done(null); ceremonySheet(G, acad, 'pin'); } }, 'Pinning ceremony'), el('button', { class: 'btn', onclick: () => { done(null); ceremonySheet(G, acad, 'boot'); } }, 'Boot Camp graduation'), el('button', { class: 'btn', onclick: () => done(null) }, 'Close')));
   });
 }
+const SEAMANSHIP_PRACTICAL = [
+  { q: 'A squall is building and the cutter carries too much canvas. What is the seamanship response?', a: ['Wait for the gust; striking sail before it arrives wastes time.', 'Reef or shorten sail early, then report the change to the officer of the watch.', 'Put the vessel broadside to the wind and keep every sail set.'], correct: 1 },
+  { q: 'A line is to be secured to a cleat. Which method holds while remaining easy to release?', a: ['Tie a permanent knot around the moving part of the cleat.', 'Lay the line loosely over the horn and leave it unattended.', 'Take turns around the cleat and finish with a figure-eight.'], correct: 2 },
+  { q: 'A person falls overboard. What is the first response?', a: ['Raise the alarm, keep them in sight and throw a buoy while the vessel is brought around.', 'Leave the deck to fetch the boat hook before telling anyone.', 'Turn away immediately so the vessel can make another approach.'], correct: 0 },
+  { q: 'The compass and a shoreline landmark disagree. What should the watch do?', a: ['Choose whichever reading is more convenient and continue silently.', 'Check the compass, position and landmark together, then report the uncertainty before altering course.', 'Ignore the landmark because only the compass matters.'], correct: 1 },
+  { q: 'Before making fast alongside a wharf, what should the crew prepare?', a: ['One line at the bow; the stern can drift until the ship is tied.', 'No fenders; the hull should touch the wharf to hold position.', 'Fenders and bow, stern and spring lines, with the landing side and orders understood.'], correct: 2 },
+];
+export async function seamanshipPractical(G) {
+  if (G._seamanshipPractical) return;
+  G._seamanshipPractical = true;
+  try {
+    const start = await G.ui.say({ name: 'Seamanship instructor', role: 'Naval Academy \u00b7 practical examination', line: 'This is a practical examination, not a lecture. Make each decision as the officer of the watch; four correct answers out of five pass.', choices: [{ t: 'Report for the practical' }, { t: 'Not now' }] });
+    G.ui.endTalk();
+    if (start !== 0) return;
+    let score = 0;
+    for (const q of SEAMANSHIP_PRACTICAL) {
+      const answer = await G.ui.say({ name: 'Seamanship instructor', role: 'Seamanship ground', line: q.q, choices: q.a.map((t) => ({ t })) });
+      G.ui.endTalk();
+      if (!Number.isInteger(answer) || answer < 0 || answer >= q.a.length) return;
+      if (answer === q.correct) score++;
+    }
+    const s = G.career.s, A = serviceOf(G), passed = score >= 4, R = (A.playerSeamanship ||= { attempts: 0, passes: 0, best: 0, qualified: false, history: [] });
+    R.attempts++; R.best = Math.max(R.best, score); R.last = { day: s.day | 0, score, total: SEAMANSHIP_PRACTICAL.length, passed };
+    if (passed) R.passes++;
+    if (passed && !R.qualified) { R.qualified = true; R.qualifiedDay = s.day | 0; }
+    R.history.unshift(R.last); if (R.history.length > 20) R.history.length = 20;
+    const academic = G.academyLife?.recordPractical?.('nav', score, SEAMANSHIP_PRACTICAL.length);
+    const decorated = passed && awardSeamanshipExam(G, score, SEAMANSHIP_PRACTICAL.length);
+    G.career.log?.(`Sat the Naval Academy seamanship practical: ${score} of ${SEAMANSHIP_PRACTICAL.length}${passed ? ', passed' : ', not passed'}.`, 'town');
+    G.ui.toast?.(`${score} of ${SEAMANSHIP_PRACTICAL.length}: ${passed ? 'seamanship examination passed' : 'four correct answers are required to pass'}.${academic?.ok ? ' Your Navigation & Seamanship course record is updated.' : ''}${decorated ? ' The Seamanship Ribbon is entered on your Navy record.' : ''}`, 6500);
+  } finally { G.ui.endTalk(); G._seamanshipPractical = false; }
+}
 export function useSpot(G, sp) {
   // one press opens the sheet once: a held button or a second tap while it is opening or just after it closed does nothing
   const now = performance.now(); if (G.ui?.busy || now - (G._acadSpotT || 0) < 1500) return; G._acadSpotT = now;
@@ -509,6 +546,9 @@ export function useSpot(G, sp) {
   if (sp.sheet === 'meal') return messMeal(G);
   if (sp.sheet === 'register') return registerSheet(G, sp.acad || 'college');
   if (sp.sheet === 'garrison') return import('./garrison.js').then((m) => m.garrisonSheet(G));
+  if (sp.sheet === 'barracks') return import('./garrison.js').then((m) => m.barracksSheet(G, sp.unit));
+  if (sp.sheet === 'motorpool') return import('./garrison.js').then((m) => m.motorPoolSheet(G));
+  if (sp.sheet === 'seamanship') return seamanshipPractical(G);
   const acad = sp.acad || (String(sp.kind).startsWith('naval') ? 'naval' : 'college');
   if (sp.kind === 'acadboot' || sp.kind === 'navalgrad') return ceremonySheet(G, acad, 'boot');
   if (sp.kind === 'acadpin' || sp.kind === 'navalpin') return ceremonySheet(G, acad, 'pin');

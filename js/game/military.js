@@ -208,6 +208,14 @@ export function militaryOf(G) {
 }
 export const personOf = (G, name) => { const M = militaryOf(G); return name === YOU || name === youName(G) ? M.you : M.people.find((p) => p.n === name) || null; };
 export const station = (G, svc) => militaryOf(G).people.filter((p) => p.svc === svc);
+export function awardSeamanshipExam(G, score, total) {
+  if (!Number.isInteger(score) || !Number.isInteger(total) || total < 1 || score < Math.ceil(total * 0.8) || score > total) return false;
+  const M = militaryOf(G), p = M.you;
+  if (!p || p.svc !== 'navy') return false;
+  const awarded = ribbon(p, 'nav_seaman', G.career.s.day || 1, `Passed the Naval Academy seamanship practical (${score}/${total}).`);
+  if (awarded) M.rev++;
+  return awarded;
+}
 
 // ---------------------------------------------------------------- the watch bill
 const CACHE = new WeakMap();

@@ -16,7 +16,7 @@ export function scoreAt(d) { for (let i = 0; i < RINGS.length; i++) if (d <= RIN
 export async function rangeScene(G, o = {}) {
   if (G._rangeOn) return; G._rangeOn = true;
   const s = G.career.s, acad = o.acad || 'college';
-  const name = acad === 'naval' ? 'The Naval Academy' : 'The Military College';
+  const name = acad === 'naval' ? 'The Naval Academy' : acad === 'fort' ? 'Fort Steadfast' : 'The Military College';
   try {
     const r = await G.ui.say({ name: 'The marksmanship range', role: name, line: 'A firing point on the mat, the rifle on its rest, ten rounds in the pouch: five at the near cards, twenty-five paces, five at the far, fifty. Aim with the mouse or the left stick; fire with a click, Space or A; hold your breath with Shift or RB to steady the foresight.', choices: [{ t: 'Take the firing point' }, { t: 'Not now' }] });
     G.ui.endTalk(); if (r !== 0) return;

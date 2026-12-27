@@ -5,7 +5,7 @@
 // the motor pool with its lorries, the rifle range against the berm, a water tower, and the post chapel.
 // Who is actually posted here, and who is on the post today, is game/garrison.js.
 import * as THREE from 'three';
-import { signTexture } from './furniture.js';
+import { G as FURN, signTexture } from './furniture.js';
 import { UNITS, BASE_NAME } from '../game/commands.js';
 
 export const FORT = {
@@ -28,19 +28,51 @@ function sign(B, lines, x, y, z, ry, w, h, o = {}) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: signTexture(lines, { w: 1024, h: Math.max(64, Math.round(1024 * h / w)), bg: o.bg || '#1f2a1c', fg: o.fg || '#e8dcb0', size: o.size || 64, font: o.font || 'Georgia, serif' }), roughness: 0.5 }));
   m.position.set(x, y, z); m.rotation.y = ry; B.extra.push(m); return m;
 }
-// a two-storey block in brick under a slate roof, windows in rows, its door on the north face (toward the parade)
-function block(B, r, h, name, sub, mat = 'brick') {
+// A passable shell: the former single solid box made every doorway decorative and the rooms unreachable.
+function block(B, r, h, name, sub, mat = 'brick', o = {}) {
   const { x0, x1, z0, z1 } = r, cx = (x0 + x1) / 2;
-  B.box(x0, 0, z0, x1, h, z1, mat);
+  const wall = 0.45, door = 1.2, doorH = 2.45;
+  B.box(x0, 0, z0, x0 + wall, h, z1, mat, { tag: 'wall' });
+  B.box(x1 - wall, 0, z0, x1, h, z1, mat, { tag: 'wall' });
+  B.box(x0 + wall, 0, z0, x1 - wall, h, z0 + wall, mat, { tag: 'wall' });
+  B.box(x0 + wall, 0, z1 - wall, x1 - wall, h, z1, mat, { tag: 'wall' });
+  B.box(x0 + wall, 0, z0 + wall, x1 - wall, 0.06, z1 - wall, 'woodFloor', { collide: false, cast: false });
+  B.box(x0 + wall, h - 0.2, z0 + wall, x1 - wall, h - 0.16, z1 - wall, 'ceiling', { collide: false, cast: false });
+  B.box(cx - door, doorH, z0, cx + door, h, z0 + wall, mat, { tag: 'wall' });
+  for (const sx of [-1, 1]) B.box(cx + sx * door - 0.08, 0, z0 - 0.06, cx + sx * door + 0.08, doorH, z0 + 0.08, 'woodDark', nc);
+  B.box(cx - door, doorH, z0 - 0.06, cx + door, doorH + 0.12, z0 + 0.08, 'woodDark', nc);
   B.box(x0 - 0.3, h, z0 - 0.3, x1 + 0.3, h + 0.35, z1 + 0.3, 'concrete', nc);
   { const g = new THREE.BoxGeometry(x1 - x0 + 0.8, 0.4, z1 - z0 + 0.8); g.translate(cx, h + 0.55, (z0 + z1) / 2); B.addGeo(g, 'roofSlate', true); }
   for (let k = 0; k < 2; k++) { const y0 = 0.9 + k * (h / 2); for (let x = x0 + 1.6; x < x1 - 1.2; x += 2.6) for (const z of [z0 - 0.03, z1 + 0.03]) B.box(x - 0.55, y0, z - 0.02, x + 0.55, y0 + 1.5, z + 0.02, 'window', ncn); }
-  // the door and its canopy, the name over it
-  B.box(cx - 0.9, 0, z0 - 0.05, cx + 0.9, 2.4, z0 + 0.02, 'woodDark', nc);
+  // the open door, canopy and name over it
   B.box(cx - 1.6, 2.6, z0 - 1.6, cx + 1.6, 2.75, z0, 'concrete', nc);
   for (const sx of [-1, 1]) B.box(cx + sx * 1.45 - 0.08, 0, z0 - 1.5, cx + sx * 1.45 + 0.08, 2.6, z0 - 1.34, 'white', nc);
   B.box(cx - 1.8, 0, z0 - 2.2, cx + 1.8, 0.12, z0, 'concrete', { tag: 'walk', cast: false });
   sign(B, [name, sub].filter(Boolean), cx, 3.4, z0 - 0.06, Math.PI, Math.min(9, x1 - x0 - 2), 1.0);
+  if (o.kind === 'hq') {
+    const mz = (z0 + z1) / 2;
+    B.box(cx - 4.5, 0.72, mz - 1.3, cx + 4.5, 0.82, mz + 1.3, 'woodDark', nc);
+    B.box(cx - 4.3, 0.83, mz - 1.1, cx + 4.3, 0.86, mz + 1.1, 'paper', ncn);
+    for (const x of [cx - 3.8, cx + 3.8]) for (const z of [mz - 0.9, mz + 0.9]) B.box(x - 0.08, 0.1, z - 0.08, x + 0.08, 0.72, z + 0.08, 'woodDark', nc);
+    B.box(x0 + wall, 2.0, z1 - wall - 0.05, x1 - wall, 4.4, z1 - wall + 0.02, 'woodDark', nc);
+    sign(B, ['FORT STEADFAST', 'DUTY ROSTER \u00b7 FIELD ORDERS'], cx, 3.2, z1 - wall - 0.08, Math.PI, 12, 1.8, { bg: '#202b1d', size: 62 });
+    B.instance('desk', FURN.desk, 'woodDark', x0 + 4, 0, mz, 0);
+    B.instance('chair', FURN.chair, 'leather', x0 + 4, 0, mz - 1.0, 0);
+    B.spot({ kind: 'acadroll', sheet: 'garrison', key: 'fort:hq:orders', x: cx, y: 1.0, z: z1 - 3.1, r: 2.0, room: 'fort:hq', label: 'Read the Post Headquarters orders and garrison roll' });
+  } else {
+    for (let row = 0; row < 2; row++) for (let i = 0; i < 4; i++) {
+      const x = x0 + 4.7 + i * ((x1 - x0 - 9.4) / 3), z = z0 + 3.1 + row * 5.2;
+      B.box(x - 1.7, 0.28, z - 0.55, x + 1.7, 0.38, z + 0.55, 'woodDark', nc);
+      B.box(x - 1.65, 0.39, z - 0.5, x + 1.65, 0.58, z + 0.5, 'fabricRed', nc);
+      B.box(x - 1.7, 0.3, z - 0.67, x + 1.7, 0.92, z - 0.55, 'woodDark', nc);
+      B.box(x - 1.7, 0.3, z + 0.55, x + 1.7, 0.7, z + 0.67, 'woodDark', nc);
+    }
+    B.box(cx - 1.5, 0.72, z1 - 1.7, cx + 1.5, 0.82, z1 - 0.8, 'woodDark', nc);
+    B.instance('bench', FURN.bench, 'woodDark', cx, 0, z0 + 1.8, Math.PI);
+    B.spot({ kind: 'acadroll', sheet: 'barracks', unit: o.unit, key: 'fort:barracks:' + o.unit, x: cx, y: 1.0, z: z0 + 6.0, r: 1.8, room: 'fort:barracks:' + o.unit, label: 'Read the ' + (name || 'barracks') + ' quarter roll and duty schedule' });
+  }
+  B.room(o.room, name, 'Inside ' + name.toLowerCase() + ' at ' + BASE_NAME, x0 + wall + 0.1, z0 + wall + 0.1, x1 - wall - 0.1, z1 - wall - 0.1, -1, h, { indoor: true, reverb: 0.18, surface: 'wood', pri: 4 });
+  B.light?.(cx, h - 1.2, (z0 + z1) / 2, 0xffd8a0, Math.max(6, Math.min(12, x1 - x0)), 5, o.room);
 }
 function lorry(B, x, z, ry, col = 'paint') {
   const parts = [[-1.1, 0.6, -0.95, 1.1, 1.4, 0.95, col], [1.3, 0.6, -0.9, 2.7, 2.3, 0.9, col], [1.4, 1.5, -0.92, 2.6, 2.1, 0.92, 'window'], [-1.2, 1.4, -1.0, 1.2, 2.6, 1.0, 'burlap'], [-1.4, 0.4, -1.0, 3.0, 0.62, 1.0, 'iron']];
@@ -83,13 +115,13 @@ export function buildFort(B, out, { tree, lamp }) {
       B.box(sx0, 2.9, sz - 4.4, sx1, 3.05, sz - 0.2, 'roofSlate', nc); for (const x of [sx0 + 0.2, sx1 - 0.2]) B.box(x - 0.1, 0, sz - 4.3, x + 0.1, 2.9, sz - 4.1, 'iron', nc);
       sign(B, ['REVIEWING STAND'], (sx0 + sx1) / 2, 3.35, sz - 0.18, 0, 5, 0.5, { size: 56 }); } }
   // the Post Headquarters: the duty board by its door shows who is posted here
-  block(B, F.hq, 7.2, 'POST HEADQUARTERS', BASE_NAME, 'facadeRed');
+  block(B, F.hq, 7.2, 'POST HEADQUARTERS', BASE_NAME, 'facadeRed', { kind: 'hq', room: 'fort:hq' });
   { const bx = gx + 3.6, bz = F.hq.z0 - 2.6; B.box(bx - 0.06, 0, bz - 0.06, bx + 0.06, 1.2, bz + 0.06, 'woodDark', nc); B.box(bx - 0.9, 1.2, bz - 0.05, bx + 0.9, 2.3, bz + 0.05, 'woodDark', nc);
     sign(B, ['DUTY BOARD', 'Units posted at ' + BASE_NAME], bx, 1.75, bz - 0.07, Math.PI, 1.7, 0.95, { bg: '#2a2016', size: 44 });
     B.phys.addBox(bx - 0.9, 0, bz - 0.2, bx + 0.9, 2.3, bz + 0.2, 'desk');
     B.spot({ kind: 'acadroll', sheet: 'garrison', key: 'fort:duty', x: bx, y: 1.0, z: bz - 1.1, r: 1.6, room: 'fort', label: 'Read the duty board: who is posted at ' + BASE_NAME }); }
   // a barracks block for each command
-  for (const b of BLOCKS) { const U = UNITS[b.k]; block(B, b, 6.4, (U.n || '').toUpperCase(), U.tab ? 'The ' + U.tab[0].toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) + ' tab' : 'The line', b.k === 'line_army' ? 'facade' : 'brick');
+  for (const b of BLOCKS) { const U = UNITS[b.k]; block(B, b, 6.4, (U.n || '').toUpperCase(), U.tab ? 'The ' + U.tab[0].toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) + ' tab' : 'The line', b.k === 'line_army' ? 'facade' : 'brick', { unit: b.k, room: 'fort:barracks:' + b.k });
     B.box((b.x0 + b.x1) / 2 - 0.6, 0, b.z0 - 4.6, (b.x0 + b.x1) / 2 + 0.6, 0.03, b.z0, 'concrete', { tag: 'walk', cast: false }); }
   // the motor pool: an open shed and the lorries drawn up before it
   { const M = F.motor; B.box(M.x0, 0, M.z0, M.x1, 0.03, M.z1, 'concrete', { tag: 'road', cast: false });
@@ -98,11 +130,16 @@ export function buildFort(B, out, { tree, lamp }) {
     for (let i = 0; i < 5; i++) lorry(B, M.x0 + 5 + i * 8, M.z1 - 3.6, -Math.PI / 2, 'facadeGrey');
     for (let i = 0; i < 3; i++) lorry(B, M.x0 + 9 + i * 10, M.z0 + 6, -Math.PI / 2, 'facadeGrey');
     sign(B, ['MOTOR POOL'], (M.x0 + M.x1) / 2, 5.4, M.z1 - 7.05, Math.PI, 5, 0.6, { size: 60 }); }
+  { const M = F.motor, x = M.x0 + 1.2, z = M.z1 - 7.0;
+    B.box(x, 0.8, z - 0.08, x + 4.6, 2.8, z + 0.08, 'woodDark', nc);
+    sign(B, ['MOTOR POOL', 'INSPECTION & DISPATCH'], x + 2.3, 1.8, z - 0.11, Math.PI, 4.3, 1.5, { size: 50 });
+    B.spot({ kind: 'acadroll', sheet: 'motorpool', key: 'fort:motorpool', x: M.x0 + 6, y: 1.0, z: M.z1 - 10.0, r: 2.0, room: 'fort', label: 'Read the motor-pool dispatch board and take the driver inspection' }); }
   // the rifle range: firing points, the target frames, the earth berm behind them
   { const R = F.range; B.box(R.x0, 0, R.z0, R.x1, 0.03, R.z0 + 4, 'concrete', { tag: 'walk', cast: false });
     for (let x = R.x0 + 4; x < R.x1 - 2; x += 5) { B.box(x - 0.9, 0, R.z0 + 1, x + 0.9, 0.35, R.z0 + 2.4, 'burlap'); B.box(x - 0.6, 0, R.z1 - 6, x + 0.6, 1.9, R.z1 - 5.9, 'paper', nc); B.box(x - 0.25, 1.0, R.z1 - 6.02, x + 0.25, 1.5, R.z1 - 5.99, 'black', ncn); }
     B.box(R.x0, 0, R.z1 - 4, R.x1, 3.6, R.z1, 'soil');
-    sign(B, ['RIFLE RANGE', 'Live firing when the red flag flies'], (R.x0 + R.x1) / 2, 1.8, R.z0 - 0.4, Math.PI, 6, 1, { bg: '#5a1a14', size: 48 }); }
+    sign(B, ['RIFLE RANGE', 'Live firing when the red flag flies'], (R.x0 + R.x1) / 2, 1.8, R.z0 - 0.4, Math.PI, 6, 1, { bg: '#5a1a14', size: 48 });
+    B.spot({ kind: 'acadrange', acad: 'fort', x: (R.x0 + R.x1) / 2, y: 1.0, z: R.z0 + 4.5, r: 2.2, room: 'fort', label: 'Take a firing point at the Fort Steadfast rifle range' }); }
   // the water tower and the post chapel
   { const wx = 548, wz = 60; for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) B.box(wx + dx - 0.15, 0, wz + dz - 0.15, wx + dx + 0.15, 14, wz + dz + 0.15, 'iron');
     const t = new THREE.CylinderGeometry(3.2, 3.2, 4.5, 20); t.translate(wx, 16.2, wz); B.addGeo(t, 'white', true); const c = new THREE.ConeGeometry(3.4, 1.6, 20); c.translate(wx, 19.3, wz); B.addGeo(c, 'roofSlate', true);

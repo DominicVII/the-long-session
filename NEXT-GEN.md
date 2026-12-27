@@ -224,6 +224,7 @@ While you talk, the camera moves round to show the other person's face: over you
 - Lectures run on weekdays at 9, 10, 11, 1 and 2. Each term (spring, summer and autumn) the college decides what it will teach: a course for each hour, and a syllabus with a topic for each week of the term.
 - Go in at the hour and sit in any free chair in the rows. You are in the lecture, seeing it from where you sit. **V** (or the View button) switches between your own eyes and following whoever is speaking. Answer when you are asked.
 - What is chalked up goes into your notebook. The phone's **Classes** app (under Learning) shows the term's courses, each syllabus, your attendance, the notebook and the term reports.
+- The lesson panel keeps a readable copy of the live blackboard; section reports and the instructor's review appear there as they are written. Read the board afterward to page through the saved chalk and report, and use **Next line** to let the lesson continue at your pace.
 - With live talk on, the instructors decide the courses and write each lecture themselves, so what is taught is not fixed in the game. Without it, the college keeps its standing lectures.
 
 **Hats, the laurel and the crown.**
@@ -249,6 +250,8 @@ While you talk, the camera moves round to show the other person's face: over you
 - **The Cannon Building:** take the lift to the fourth floor and Office 416.
 - **The River Road** out of the capital, east to **Esopus** (about a kilometre).
 - **The Military College**, off the River Road: the lecture theatre, the Hall and the parade square.
+- **The Naval Academy**, farther downriver: its Academic Hall, parade square, wharf and seamanship ground. Report to the instructor on the seamanship ground for the practical examination; passing four of five decisions records the result and improves an enrolled midshipman's course mark.
+- **Fort Steadfast**, across the River Road from the Military College: enter Post Headquarters or a command's barracks through its front door. Read the duty and quarter rolls, take the driver inspection at the Motor Pool, or fire a scored practice at the rifle range. Named gate guards rotate in six-hour watches.
 - **The Common Schools**, the Esopus Common School at the top of Elm Street among them.
 - **The shops** in Esopus and the towns are furnished for their trade: the watchmaker's wall of clocks and mending bench, the Grain Exchange's sample tables, weighbridge and board of the day's prices, the tavern's bar and billiard table, the notary's and insurance offices with their desks and telegraph key, and the fancy-goods shop's toys, camera and flowers. Lending a hand behind the counter is that trade's own work: regulating watches, grading grain, pulling pints, counting telegram words, sealing papers, pricing a fire policy.
 - **A shop you own** sets its prices in its own trade's terms, line by line: the exchange its spread on grain and on coal, storage, and whether to hold grain for the spring; the baker the loaf against the national price of bread; the grocer whether to give credit; the hotel a weekly rate. Each line's customers answer differently, and the books show what each line took.
