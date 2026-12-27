@@ -11,6 +11,7 @@ import { sleep, bus, hashStr } from '../util.js';
 import { RIBBONS, sortRack } from '../game/ribbons.js';
 import { ensureWorldCitizens } from '../game/stadiumlife.js';
 import * as M from '../game/military.js';
+import { sitTrial } from '../ui/servicetrials.js';
 
 const O = { x: 4600, z: -4000 }, W = 14, D = 10, H = 4.2;
 const DOORS = { army: { x: COLLEGE.gx + 9, z: COLLEGE.z1 + 2.6 }, navy: { x: NAVAL.gx + 9, z: NAVAL.z1 + 2.6 } };
@@ -254,6 +255,7 @@ export async function deskScene(G) {
     if (p?.svc === svc) {
       for (const post of M.playerPosts(G)) ch.push({ t: 'Stand the ' + W0.name + ' as ' + M.postName(post, svc), k: 'stand', q: post });
       ch.push({ t: st.civ ? 'Change back into your own clothes' : 'Put on your uniform', k: 'dress' });
+      for (const [k, T] of Object.entries(M.TRIALS)) if (p.tr?.['last_' + k] !== day) ch.push({ t: k === 'insp' ? 'Fall in for dress inspection' : k === 'range' ? 'Fire the qualifying range' : 'Take the physical fitness test', k: 'trial', q: k, sub: 'Pass: ' + T.pass + '.' });
     }
     if (p?.svc === svc) ch.push({ t: 'Leave the service', k: 'leave' });
     ch.push({ t: 'Read the watch bill, the log and the service records', k: 'ledger' }, { t: 'Step back', k: 'back' });
@@ -265,9 +267,10 @@ export async function deskScene(G) {
     if (c.k === 'enlist') { const r = M.enlist(G, svc); line = r.text; if (r.ok) { keepLine(G); G.career.log(r.text, 'town'); } }
     if (c.k === 'commission') { const r = M.commission(G, c.q); line = r.text; if (r.ok) { keepLine(G); G.career.log(r.text, 'town'); } }
     if (c.k === 'leave') {
-      const y = await say(G, 'A discharge closes your record: rank, watches and ribbons.', [{ t: 'Sign the discharge' }, { t: 'Stay in' }], role);
+      const y = await say(G, 'A discharge closes your record: rank and watches. The ribbons you earned stay yours, and go with you into any other service.', [{ t: 'Sign the discharge' }, { t: 'Stay in' }], role);
       if (y === 0) { wear(G, false); const r = M.leaveService(G); line = r.text; G.career.log(r.text, 'town'); }
     }
+    if (c.k === 'trial') { G.ui.endTalk(); line = await sitTrial(G, c.q, svc); continue; }
     if (c.k === 'dress') { wear(G, !st.civ); line = M.militaryOf(G).civ ? 'You change at the locker into the uniform of ' + M.rankOf(p) + '.' : 'You change back into your own clothes.'; }
     if (c.k === 'stand') {
       let o = {};

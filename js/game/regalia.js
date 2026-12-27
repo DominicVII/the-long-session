@@ -9,6 +9,7 @@
 //                     3 Enlisted / Veteran Navy Dress Blues, 4 Army Dress Uniform
 //   look[30] institution pin: 0/absent none, 1 Military College, 2 Naval Academy, 3 the University / civilian college
 //   look[31] Commander-in-Chief regalia (set when dressed, never chosen by hand)
+import { earnedRack, rackStripes } from './ribbons.js';
 import { hashStr } from '../util.js';
 
 export const U_NONE = 0, U_NAVY_WHITES = 1, U_NAVY_BLUES = 2, U_NAVY_ENLISTED = 3, U_ARMY = 4, U_ARMY_FATIGUES = 11;
@@ -210,7 +211,7 @@ export function dressCrowd(G) {
       const svc = npcService(p);
       if (svc.veteran && !p._regCiv) {
         const eggs = isHeadChar(G, p);
-        p._regCiv = p.look; p.look = dressUniform(p.look, ceremonialUniform(svc, eggs), eggs); rebuild(p); n++;
+        p._regCiv = p.look; p.look = dressUniform(p.look, ceremonialUniform(svc, eggs), eggs); p.look[32] = rackStripes(earnedRack(G, p.name || p.p?.name, svc)); rebuild(p); n++;   // only what their record shows
       }
       if (!p.look[30]) { const a = npcAlumni(p); if (a.length && !p._regCiv) { p._regCiv = p.look; p.look = p.look.slice(); p.look[30] = a[0]; rebuild(p); } }
     } else if (p._regCiv) { p.look = p._regCiv; p._regCiv = null; rebuild(p); }

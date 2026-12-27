@@ -66,15 +66,37 @@ export const RIBBONS = {
   war_valor: { t: 'The Valour Cross', svc: 'all', p: 70, why: 'Five of the enemy brought down in one battle', s: [CR, GD, CR, GD, CR] },
   war_victory: { t: 'Victory in the Field', svc: 'all', p: 48, why: 'On the field when the Republic carried the day', s: [GD, CR, WH, CR, GD] },
   svc_long: { t: 'Long Service', svc: 'all', p: 24, why: 'Ten years with the colours', s: [DR, WH, DR, DR, DR, WH, DR] },
+  // earned on the square, the range and the track, by anyone in any service, over days of trials (js/ui/servicetrials.js
+  // for the player; military.js review() for everyone else): never in one sitting
+  insp_dress: { t: 'Dress Inspection', svc: 'all', p: 18, why: 'Passed three formal dress inspections on three days without a gig', s: [NV, WH, GD, GD, GD, WH, NV] },
+  insp_honor: { t: 'Honor Guard', svc: 'all', p: 23, why: 'Ten faultless dress inspections: fit to stand the Honor Guard', s: [WH, GD, WH, NV, WH, GD, WH] },
+  range_sharp: { t: 'Sharpshooter', svc: 'all', p: 19, why: 'Qualified sharpshooter on the range: 70 of 100 or better', s: [GN, BK, WH, BK, GN] },
+  range_expert: { t: 'Expert Marksman', svc: 'all', p: 21, why: 'Qualified expert on the range: 85 of 100 or better', s: [BK, GD, WH, GD, BK] },
+  pt_test: { t: 'Physical Fitness', svc: 'all', p: 17, why: 'Passed the physical fitness test on two separate days', s: [RD, WH, RD, WH, RD] },
+  pt_excel: { t: 'Fitness Excellence', svc: 'all', p: 20, why: 'Scored 270 of 300 or better on the physical fitness test', s: [RD, GD, WH, GD, RD] },
 };
+// State ribbons: each state of the Republic gives its own, to a member of any service from that state who has stood
+// twenty-five clean watches. Its stripes are the state's own, worked out from its name, so every state's ribbon differs
+// and is the same every time. Registered on first use (a saved key 'st_<Name_Of_State>' rebuilds itself).
+const SPAL = [CR, GD, WH, BK, GN, NV, RD, BF, OL, OR, TL, SK, PU, BL, DR];
+export function stateRibbonKey(state) {
+  const nm = String(state || '').trim(); if (!nm) return null;
+  const k = 'st_' + nm.replace(/\s+/g, '_');
+  if (!RIBBONS[k]) {
+    const h = hashStr('state-ribbon:' + nm), a = SPAL[h % SPAL.length], b = SPAL[(h >>> 4) % SPAL.length] === a ? WH : SPAL[(h >>> 4) % SPAL.length], c = SPAL[(h >>> 8) % SPAL.length] === b ? GD : SPAL[(h >>> 8) % SPAL.length];
+    RIBBONS[k] = { t: 'State Service of ' + nm, svc: 'all', p: 28, why: 'Commended by the state of ' + nm + ' for twenty-five clean watches', s: [a, b, c, b, a], state: nm };
+  }
+  return k;
+}
+export function ensureRibbon(k) { if (typeof k === 'string' && !RIBBONS[k] && k.startsWith('st_')) stateRibbonKey(k.slice(3).replace(/_/g, ' ')); return RIBBONS[k] || null; }
 // the College's five courses, examined in turn through every term (the hour each is taught: see college.js)
 export const COURSE = { maps: 'col_maps', aid: 'col_aid', nav: 'col_nav', supply: 'col_supply', orders: 'col_orders' };
 const COURSE_ORDER = ['maps', 'aid', 'nav', 'supply', 'orders'];
 const TERM_IN_YEAR = { autumn: 0, spring: 1, summer: 2 };   // the College's year begins in the autumn
 
 const byP = (a, b) => (RIBBONS[b].p - RIBBONS[a].p) || a.localeCompare(b);
-export const ribbon = (k) => RIBBONS[k] || null;
-export const sortRack = (ks) => [...new Set(ks.filter((k) => RIBBONS[k]))].sort(byP);
+export const ribbon = (k) => ensureRibbon(k);
+export const sortRack = (ks) => [...new Set(ks.filter((k) => ensureRibbon(k)))].sort(byP);
 
 // ------------------------------------------------------------------ a cadet's rack, as the term has it today
 // Year (1 to 3) from the cadet's seed. Each course is examined at its week of the term, and a cadet passes it at the
@@ -113,10 +135,12 @@ export function serviceRack(svc, seed, o = {}) {
   const years = o.years ?? (kind === 'private' ? 1 + Math.floor(r() * 5) : kind === 'nco' ? 9 + Math.floor(r() * 16) : rank >= 3 ? 24 + Math.floor(r() * 10) : rank === 2 ? 14 + Math.floor(r() * 9) : 6 + Math.floor(r() * 9));
   const out = [];
   if (kind === 'officer') {
-    if (svc === 'army') { out.push('col_entry', 'col_grad'); for (const k of ['col_maps', 'col_aid', 'col_nav', 'col_supply', 'col_orders']) if (r() < 0.5) out.push(k); if (r() < 0.6) out.push('col_course'); }
-    if (svc === 'navy') { out.push('nav_entry', 'nav_grad', 'nav_cruise'); for (const k of ['nav_seaman', 'nav_gunnery', 'nav_swim']) if (r() < 0.55) out.push(k); }
-    if (svc === 'air') { out.push('air_entry', 'air_solo', 'air_nav'); if (r() < 0.55) out.push('air_survey'); }
-  } else if (kind === 'nco' && svc === 'army') { out.push('col_conduct'); if (r() < 0.5) out.push('col_drill'); }
+    // a commission means the school's course was completed: its entry and graduation ribbons, and what every graduate
+    // did to pass (the summer cruise, the first solo). Nothing else is assumed: the rest comes from the record (o.earned)
+    if (svc === 'army') out.push('col_entry', 'col_grad');
+    if (svc === 'navy') out.push('nav_entry', 'nav_grad', 'nav_cruise');
+    if (svc === 'air') out.push('air_entry', 'air_solo', 'air_nav');
+  }
   // only what this person's own years and post show: long service, and the instructor's ribbon for those who teach.
   // Campaign, wound and merit ribbons come from deeds on the record (o.earned), never from a roll of the dice.
   if (years >= 10) out.push('svc_long');
@@ -184,4 +208,31 @@ export function officerSays(rack, svc) {
 // the legend, as the College posts it
 export function legend(svc = 'army') {
   return Object.entries(RIBBONS).filter(([, R]) => R.svc === svc || R.svc === 'all').sort((a, b) => b[1].p - a[1].p).map(([k]) => k);
+}
+
+// ------------------------------------------------------------------ the player's own rack, as worn on any uniform
+// Everything on the record, in whichever branch it was earned (the record keeps ribbons across a change of service and
+// a discharge: military.js M.kept), with the commissioning school's entry and graduation ribbons for a graduate (the
+// alma mater, or a veteran officer of the branch) and nothing that was not earned. Head of state's VII is the rig's own.
+export function playerRack(G) {
+  const s = G?.career?.s || {}, M = s.military || {}, out = [];
+  for (const r of [...(M.you?.ribbons || []), ...(M.kept || [])]) if (r && typeof r.k === 'string') out.push(r.k);
+  const alma = G?.seed?.you?.alma, ak = typeof alma === 'string' ? alma : alma?.k, sv = s.service || {};
+  const grad = (b) => out.push(b === 'navy' ? 'nav_entry' : 'col_entry', b === 'navy' ? 'nav_grad' : 'col_grad');
+  if (ak === 'naval') grad('navy'); else if (ak === 'college') grad('army');
+  if (sv.officer && (sv.branch === 'navy' || sv.branch === 'army')) grad(sv.branch);
+  return sortRack(out);
+}
+export const rackStripes = (ks) => sortRack(ks).map((k) => RIBBONS[k].s.slice());
+
+// a citizen's earned rack, read from the record: the watch roster's own entry for them (military.js), the ribbons kept
+// from earlier service, and, for a veteran officer or graduate, the commissioning school's entry and graduation. No record
+// and no commission: no ribbons. The same rule as the player's (playerRack).
+export function earnedRack(G, name, svc) {
+  const M = G?.career?.s?.military || {}, out = [];
+  const q = (M.people || []).find((p) => p && p.n === name);
+  for (const r of q?.ribbons || []) if (r && typeof r.k === 'string') out.push(r.k);
+  const b = svc?.branch || q?.svc, off = !!(svc?.officer || q?.track === 'off');
+  if (off && (b === 'navy' || b === 'army')) out.push(b === 'navy' ? 'nav_entry' : 'col_entry', b === 'navy' ? 'nav_grad' : 'col_grad');
+  return sortRack(out);
 }
