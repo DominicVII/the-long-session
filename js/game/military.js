@@ -4,8 +4,9 @@
 // be stored. The player and the named citizens of the world roster run through the same accession, promotion, ribbon
 // and watch rules, all read from the service record and from what the world has actually done (river, war, weather).
 // The save keeps only s.military; a missing, partial or damaged record is repaired. It advances a watch at a time.
-import { clamp, hashStr } from '../util.js';
-import { stateRibbonKey } from './ribbons.js';
+import { clamp, hashStr, bus } from '../util.js';
+import { stateRibbonKey, ribbon as ribbonInfo } from './ribbons.js';
+import { transcript as schoolTranscript } from './real_schools.js';
 
 export const SERVICE = { army: { name: 'Army', station: 'The Military College Command Post', school: 'college' }, navy: { name: 'Navy', station: 'The Naval Academy Quarterdeck', school: 'naval' } };
 const SVCS = ['army', 'navy'];
@@ -100,7 +101,17 @@ function cleanPerson(p) {
   return p;
 }
 const note = (p, d, t) => { p.hist.unshift({ d, t }); if (p.hist.length > HIST) p.hist.length = HIST; };
-const ribbon = (p, k, d, why) => { if (p.ribbons.length < 18 && !p.ribbons.some((r) => r.k === k)) { p.ribbons.push({ k, d, why }); note(p, d, 'Awarded: ' + why); return true; } return false; };
+const ribbon = (p, k, d, why) => {
+  if (p.ribbons.length >= 18 || p.ribbons.some((r) => r.k === k)) return false;
+  p.ribbons.push({ k, d, why }); note(p, d, 'Awarded: ' + why);
+  const award = ribbonInfo(k);
+  bus.emit('military:decoration-earned', {
+    person: p.n, service: p.svc, section: p.sec, track: p.track, grade: p.g,
+    rank: rankOf(p), experience: p.watches, precedence: award?.p || 0,
+    key: k, title: award?.t || k, day: d, citation: why,
+  });
+  return true;
+};
 const commend = (p, d, t) => { if (!p.commend.some((c) => c.t === t)) { p.commend.unshift({ d, t }); if (p.commend.length > 8) p.commend.length = 8; } };
 const blank = (n, svc, track, g, day) => cleanPerson({ n, svc, track, g, joined: day, since: day, watches: 0, clean: 0, wc: 0, handled: 0, sec: 0, tr: {}, ribbons: [], commend: [], hist: [] });
 
@@ -427,7 +438,9 @@ export function commissioningSchool(G, svc) {
   const s = G.career.s, alma = G.seed?.you?.alma, ak = typeof alma === 'string' ? alma : alma?.k;
   if (ak === (svc === 'navy' ? 'naval' : 'college')) return true;
   const want = svc === 'navy' ? 'nav_grad' : 'col_grad', p = s.military?.you;
-  return !!(p && Array.isArray(p.ribbons) && p.ribbons.some((r) => r && r.k === want));
+  if (p && Array.isArray(p.ribbons) && p.ribbons.some((r) => r && r.k === want)) return true;
+  const academic = schoolTranscript(G, youName(G));
+  return !!(academic?.graduated && academic.institution === (svc === 'navy' ? 'naval_academy' : 'military_college'));
 }
 export function commissionPaths(G) {
   const M = militaryOf(G), s = G.career.s, day = s.day || 1, p = M.you, out = [];

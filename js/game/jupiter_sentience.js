@@ -17,6 +17,7 @@
 // with them into adulthood when they come of age (the only way the population grows).
 //
 // Saved compactly: only what has changed from who a person was born as, quantised, with bounded memories.
+import { standingOf } from './jobmerit.js';
 
 const VERSION = 1;
 const VALUES = ['duty', 'honesty', 'ambition', 'empathy', 'thrift', 'courage', 'faith'];
@@ -208,6 +209,7 @@ const MORAL = {
   broken_promise: { duty: -0.01, mood: -0.2, guilt: 0.3 }, slight: { mood: -0.12 }, praise: { mood: 0.15 }, promotion: { mood: 0.25, ambition: 0.05 },
   demotion: { mood: -0.25 }, loss: { mood: -0.3 }, win: { mood: 0.25 }, harm_seen: { mood: -0.15, guilt: 0.05 }, hard_work: { duty: 0.01, mood: 0.05 },
   idle_day: { mood: -0.05 }, gift: { mood: 0.12 }, insult: { mood: -0.18 }, vote: { duty: 0.005 },
+  decoration: { duty: 0.01, ambition: 0.015, mood: 0.1 }, recognition: { duty: 0.005, empathy: 0.005, mood: 0.035 },
 };
 function shiftMood(c, dv, da = 0) { c.mood.v = clamp(c.mood.v + dv, -1, 1); c.mood.a = clamp(c.mood.a + da + Math.abs(dv) * 0.3, 0, 1); }
 
@@ -231,6 +233,25 @@ export function reflectOnEvent(x, ev = {}) {
   return c;
 }
 
+function recognizeMilitaryDecoration(ev = {}) {
+  const G = R.G, name = String(ev.person || '').trim();
+  if (!G?.career?.s || !name || !ev.key) return false;
+  const M = G.career.s.military || {};
+  const grade = clamp(+ev.grade || 1, 1, 11), experience = Math.max(0, +ev.experience || 0);
+  const weight = clamp(0.035 + Math.max(0, grade - 1) * 0.003 + Math.min(experience, 1200) / 30000 + Math.min(+ev.precedence || 0, 70) / 2500, 0.035, 0.14);
+  const citation = String(ev.citation || ev.title || ev.key);
+  const record = `The service recorded the ${ev.title || ev.key} for ${name}, ${ev.rank || 'a service member'}, on day ${ev.day ?? dayNow()}, citing ${citation}.`;
+  reflectOnEvent(name, { kind: 'decoration', text: record, valence: weight, topic: 'military service' });
+  for (const peer of M.people || []) {
+    if (!peer || peer.n === name || peer.svc !== ev.service || peer.sec !== ev.section) continue;
+    const rankGap = Math.abs((peer.g || 1) - grade), experienceGap = Math.abs((peer.watches || 0) - experience);
+    const regard = clamp(weight * (0.9 + Math.min(peer.g || 1, grade) * 0.025) / (1 + rankGap * 0.15 + experienceGap / 12000), 0.012, 0.14);
+    const witness = `The ${ev.service} service record credits ${name} with the ${ev.title || ev.key}: ${citation}.`;
+    reflectOnEvent(peer.n, { kind: 'recognition', text: witness, who: name, bond: regard * (0.35 + ensureCitizenSentience(peer.n).v.duty * 0.65), valence: regard, topic: 'military service' });
+  }
+  return true;
+}
+
 // the self-grading drive: how well am I living up to my own standards and my calling?
 export function evaluateSelfGrade(x) {
   const c = x && x.born ? x : ensureCitizenSentience(x); if (!c) return null;
@@ -241,7 +262,9 @@ export function evaluateSelfGrade(x) {
   // calling: did they give their work and ambitions real hours, and did their work go well?
   const acts = c.hist.slice(-HIST_MAX);
   const worked = acts.filter((a) => a[1] === 'work' || a[1] === 'advance' || a[1] === 'serve' || a[1] === 'study').length;
-  const calling = clamp(0.3 + (acts.length ? worked / acts.length : 0.3) * 0.5 * (0.6 + c.v.ambition * 0.6) + c.grade.calling * 0.2 + (c.npc?.job?.owner ? 0.05 : 0), 0, 1);
+  const standing = c.name && R.G ? standingOf(R.G, c.name) : null;
+  const workFactor = Number.isFinite(standing?.approval) ? (standing.approval - 60) * 0.0008 : 0;
+  const calling = clamp(0.3 + (acts.length ? worked / acts.length : 0.3) * 0.5 * (0.6 + c.v.ambition * 0.6) + c.grade.calling * 0.2 + (c.npc?.job?.owner ? 0.05 : 0) + workFactor, 0, 1);
   const bonds = Object.values(c.bonds); const social = bonds.length ? bonds.reduce((s, b) => s + b.t, 0) / bonds.length : 0;
   const score = clamp(moral * 0.45 + calling * 0.35 + (0.5 + social * 0.5) * 0.2, 0, 1);
   const before = c.grade.score;
@@ -616,6 +639,10 @@ export function getSpeechContext(npc, listener = null, topic = null) {
   const c = ensureCitizenSentience(npc); if (!c) return null;
   const n = c.npc, p = n?.p || c.reg || personOf(npc), s = career() || {};
   const ln = nameOf(listener), bond = ln ? c.bonds[ln] : null;
+  const work = R.G ? standingOf(R.G, c.name) : null;
+  const academicRecords = s.realSchools?.st;
+  const hasAcademicRecord = academicRecords && Object.values(academicRecords).some((r) => Array.isArray(r) && r[7] === c.name);
+  const education = hasAcademicRecord ? R.G?.realSchools?.transcript?.(c.name) || null : null;
   const tp = topic ? String(topic).toLowerCase() : null;
   const mem = c.mem.filter((m) => !tp || (m.tp && m.tp.toLowerCase().includes(tp)) || m.t.toLowerCase().includes(tp) || (ln && m.w === ln));
   const memories = (mem.length >= 2 ? mem : c.mem).slice(0, 6).map((m) => ({ day: m.d, kind: m.k, text: m.t, who: m.w || null, feeling: m.e ?? 0 }));
@@ -631,6 +658,8 @@ export function getSpeechContext(npc, listener = null, topic = null) {
     intent: c.intent ? { act: c.intent.act, drive: c.intent.drive, toward: c.intent.who, doing: c.intent.doing } : null,
     mood: { valence: r2(c.mood.v), arousal: r2(c.mood.a), word: moodWord(c.mood) },
     selfGrade: { score: c.grade.score, trend: c.grade.trend, calling: c.grade.calling, moral: c.grade.moral, word: gradeWord(c.grade.score) },
+    workStanding: work ? { approval: work.approval, tier: work.tier, trend: work.trend, employer: work.employer } : null,
+    education: education ? { institution: education.institution, program: education.program, degree: education.degree, standing: education.standing, gpa: education.gpa, graduated: education.graduated, recentGrades: education.courses.slice(-4).map((x) => ({ course: x.code, grade: x.letter })) } : null,
     conscienceTension: r2(c.d.conscience),
     memories, bonds, listener: ln ? { name: ln, trust: bond ? r2(bond.t) : 0, met: bond ? bond.n : 0 } : null,
     recentOwnWords: c.said.slice(0, 3), innerThought: mindInner,
@@ -650,6 +679,8 @@ export function speechPrompt(npc, listener = null, topic = null) {
   if (x.listener) L.push('You are speaking with ' + x.listener.name + ' (trust ' + x.listener.trust + ').');
   if (x.memories.length) L.push('You remember: ' + x.memories.map((m) => m.text).join(' | '));
   if (x.bonds.length) L.push('People in your life: ' + x.bonds.map((b) => b.name + ' (' + b.trust + ')').join(', ') + '.');
+  if (x.workStanding) L.push(`Your work at ${x.workStanding.employer} is rated ${Math.round(x.workStanding.approval)}/100 (${x.workStanding.tier}).`);
+  if (x.education) L.push(`Your academic record at ${x.education.institution}: ${x.education.standing}${x.education.graduated ? ', graduated' : ''}.`);
   if (topic) L.push('The subject is ' + topic + '.');
   L.push('Speak in your own words, from this, as yourself.');
   return L.join('\n');
@@ -780,6 +811,7 @@ export function initJupiterSentience(G, opt = {}) {
   if (bus?.on) {
     R.offs.push(bus.on('newday', () => { try { tickJupiterSentience(60); } catch (e) { console.warn('jupiter sentience day', e); } }));
     R.offs.push(bus.on('bark', (b) => { try { if (b?.npc && b.text && b.why !== 'you' && b.npc.__jsId) recordUtterance(b.npc, b.text, null, null); } catch (e) { } }));
+    R.offs.push(bus.on('military:decoration-earned', recognizeMilitaryDecoration));
   }
   const every = opt.intervalMs ?? 4000;
   if (typeof setInterval === 'function' && every > 0) R.timer = setInterval(() => { if (R.G?.running === false) return; try { if (R.G?.cast && R.G.cast !== R.cast) { R.cast = R.G.cast; wrapGoalFor(R.cast); } tickJupiterSentience(Math.max(1, (R.G?.clock?.speed ?? 1) * 4)); } catch (e) { console.warn('jupiter sentience', e); } }, every);
