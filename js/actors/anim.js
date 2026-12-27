@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smooth, damp, wrapAngle } from '../util.js';
 import { stepLength, gaitWeights, sampleLeg, pelvisHeight, contactPoses, swingScale, footHeight, footRoll } from './gait.js';
+import { palm } from './grip.js';
 
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
@@ -402,17 +403,17 @@ export class Animator {
         const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.013, 0.1, 8), new THREE.MeshStandardMaterial({ color: 0x231a14, roughness: 0.6 })); bl.add(grip);
         const bow = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.004, 5, 12, Math.PI), brass); bow.rotation.y = Math.PI / 2; bow.position.set(0, 0.005, 0.03); bl.add(bow);
         for (const m of bl.children) m.castShadow = false;
-        b.hips.add(bl);
+        b.handR.add(bl); bl.position.copy(palm(this.rig, 'R', _bp));
       }
       if (bl) {
         bl.visible = this.salute > 0.35;
         for (const c of this.rig.cutlass.children || []) if (c.userData?.hilt) c.visible = !bl.visible;   // the hilt leaves the scabbard with the blade
         if (bl.visible && b.handR) {
           mesh.updateMatrixWorld();
-          _bp.set(0, -0.06, 0.03); b.handR.localToWorld(_bp);   // the hilt in the palm, where the hand closes on it (as rifles and drill cutlasses are held)
-          b.hips.getWorldQuaternion(_bq); mesh.getWorldQuaternion(_bq2);
+          bl.position.copy(palm(this.rig, 'R', _bp));
+          b.handR.getWorldQuaternion(_bq); mesh.getWorldQuaternion(_bq2);
           _be.set(-0.08, 0, 0); _bq3.setFromEuler(_be); _bq2.multiply(_bq3);   // upright, tipped a touch forward, in the body's facing
-          b.hips.worldToLocal(bl.position.copy(_bp)); bl.quaternion.copy(_bq.invert().multiply(_bq2));
+          bl.quaternion.copy(_bq.invert().multiply(_bq2));
         }
       }
     }

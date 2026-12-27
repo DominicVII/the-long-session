@@ -2,19 +2,24 @@
 // Opening any of them frees the mouse and pauses the walker; number keys, a pad or a tap pick a choice.
 import { $, el, clear, sleep, bus, roundFloatText } from '../util.js';
 
+const CANCEL_DIALOG = Symbol('cancel-dialog');
+
 export class UI {
   constructor(input) {
     this.input = input;
     this.dEl = $('#dialog'); this.sEl = $('#sheet'); this.tEl = $('#toasts'); this.fEl = $('#fade'); this.lb = $('#letterbox');
     this.layers = new Set(); this.choices = null; this.hl = 0;
     window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && this.layers.has('dialog')) {
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); this.cancelTalk(); return;
+      }
       if (!this.choices || this.typing()) return;
       const n = /^Digit([1-9])$/.exec(e.code);
       if (n) { const i = +n[1] - 1; if (i < this.choices.length) { e.preventDefault(); this.pick(i); } return; }
       if (e.code === 'ArrowDown' || e.code === 'ArrowRight') { this.move(1); e.preventDefault(); }
       else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') { this.move(-1); e.preventDefault(); }
       else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); this.pick(this.hl); }
-    });
+    }, true);
   }
   // hold V in a conversation to speak aloud; let go to send
   micKeys() { if (this._mk) return; this._mk = 1;
@@ -46,8 +51,12 @@ export class UI {
       const r = await this.sayRaw({ ...cur, ask: 'Or say it in your own words\u2026' });
       if (typeof r === 'number' || r == null) return r;
       // no time limit: the answer streams in as it comes, and you can stop waiting whenever you like
-      const stopP = this.sayRaw({ name: o.name, role: o.role, rel: o.rel, you: `You: ${r.text}`, line: '\u2026', choices: [{ t: 'Stop waiting' }] }).then(() => { try { this.stopTalk?.(); } catch (e) { /* */ } return null; });
+      const stopP = this.sayRaw({ name: o.name, role: o.role, rel: o.rel, you: `You: ${r.text}`, line: '\u2026', choices: [{ t: 'Stop waiting' }] }).then((choice) => {
+        if (choice == null) { try { this.stopTalk?.(); } catch (e) { /* */ } return CANCEL_DIALOG; }
+        try { this.stopTalk?.(); } catch (e) { /* */ } return null;
+      });
       const reply = await Promise.race([this.freeTalk(cur, r.text).catch(() => null), stopP]);
+      if (reply === CANCEL_DIALOG) return null;
       cur = { ...o, you: `You: ${r.text}`, line: reply || '(You let it go.)' };
       try { this.onLine?.(cur); } catch (e) { /* */ }
     }
@@ -55,7 +64,8 @@ export class UI {
   sayRaw(o) {
     this.micKeys();
     const d = this.dEl; clear(d); this.open('dialog');
-    const hd = el('div', { class: 'hd' }, el('span', { class: 'nm' }, o.name || ''), o.role ? el('span', { class: 'rl' }, o.role) : null, o.rel != null ? el('span', { class: 'rel' }, o.rel) : null);
+    const hd = el('div', { class: 'hd' }, el('span', { class: 'nm' }, o.name || ''), o.role ? el('span', { class: 'rl' }, o.role) : null, o.rel != null ? el('span', { class: 'rel' }, o.rel) : null,
+      el('button', { class: 'btn dialog-back', type: 'button', 'aria-label': 'Back out of conversation', onclick: () => this.cancelTalk() }, 'Back'));
     d.append(hd);
     if (o.you) d.append(el('div', { class: 'you' }, o.you));
     const line = el('div', { class: 'line' }); d.append(line);
@@ -123,7 +133,13 @@ export class UI {
     bus.emit('ui-pick');
     res?.(i);
   }
-  endTalk() { if (this._rec) { try { this._rec.onend = null; this._rec.stop(); } catch (e) { } this._rec = null; } this._listen = null; clearInterval(this._tw); this.dEl.classList.add('hide'); clear(this.dEl); this.choices = null; this.close('dialog'); }
+  cancelTalk() { if (!this.layers.has('dialog')) return false; this.endTalk(); return true; }
+  endTalk() {
+    const res = this._res; this._res = null; this.choices = null; clearTimeout(this._autoT);
+    if (res) { bus.emit('ui-pick'); res(null); }
+    if (this._rec) { try { this._rec.onend = null; this._rec.stop(); } catch (e) { } this._rec = null; }
+    this._listen = null; clearInterval(this._tw); this.dEl.classList.add('hide'); clear(this.dEl); this.close('dialog');
+  }
 
   // a paper (or dark) sheet: build(doc, done) fills it; resolves with what done() was given
   sheet(build, { dark = false, closable = true } = {}) {

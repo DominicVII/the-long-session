@@ -20,6 +20,7 @@ Three modes. None is a gate for the others.
 | Click | Sit / speak / use |
 | **E** | Speak / use / catch live line / deliver pieced speech / confirm glass prompt (first or selected) / sit casually at **My desk** |
 | **1–9** | Fire that prompt / seated act (no D-pad needed) |
+| **Escape during conversation** | Back out of the conversation |
 | Space | Pause |
 | F | Phone |
 | X | Today's schedule (Day tab on the phone) |

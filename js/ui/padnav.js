@@ -2,7 +2,7 @@
 // A presses the one that is lit, B backs out, the right stick scrolls. It works on whatever is open on top:
 // a sheet, the pause menu, the phone, a conversation, or the opening screen.
 const LAYERS = ['#bookread', '#pongtv', '#sheet', '#menu', '#phone', '#pocket-note', '#dialog', '#watch', '#boot'];
-const BACK_WORDS = /^(\d\s*)?(goodbye|carry on|not yet|leave|leave it|stand up|go on|no\b|never mind|close|put the|resume|back)/i;
+const BACK_WORDS = /^(\d\s*)?(goodbye|not now|not yet|leave|leave it|stand up|never mind|close|back|end conversation|stop talking|farewell|bye)\b/i;
 
 export function startPadNav(G) {
   const st = document.createElement('style');
@@ -24,7 +24,7 @@ export function startPadNav(G) {
     if (L.id === 'sheet' || L.id === 'watch' || L.id === 'pocket-note') { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); return; }   // a sitting or the news: B leaves, as Esc does
     if (L.id === 'menu') { G.menu?.close(); return; }
     if (L.id === 'phone') { const ph = G.phone; if (ph?.app) ph.back(); else ph?.close(); return; }
-    if (L.id === 'dialog') { const list = items(L).filter((e) => e.closest('.ch')); const b = list.reverse().find((e) => BACK_WORDS.test(e.textContent.trim())); if (b) b.click(); }
+    if (L.id === 'dialog') { const list = items(L).filter((e) => e.closest('.ch')); const b = list.reverse().find((e) => BACK_WORDS.test(e.textContent.trim())); if (b) b.click(); else G.ui?.cancelTalk?.(); }
   };
   const tick = () => {
     requestAnimationFrame(tick);
