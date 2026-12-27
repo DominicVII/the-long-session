@@ -5,6 +5,7 @@
 // and watch rules, all read from the service record and from what the world has actually done (river, war, weather).
 // The save keeps only s.military; a missing, partial or damaged record is repaired. It advances a watch at a time.
 import { clamp, hashStr } from '../util.js';
+import { stateRibbonKey } from './ribbons.js';
 
 export const SERVICE = { army: { name: 'Army', station: 'The Military College Command Post', school: 'college' }, navy: { name: 'Navy', station: 'The Naval Academy Quarterdeck', school: 'naval' } };
 const SVCS = ['army', 'navy'];
@@ -178,6 +179,7 @@ export function militaryOf(G) {
   M.stood = num(M.stood, -1, -1, cur);
   M.rev = num(M.rev, 0, 0, 1e9);
   M.civ = M.civ && typeof M.civ === 'object' ? M.civ : null;
+  M.kept = (Array.isArray(M.kept) ? M.kept : []).filter((r) => r && typeof r.k === 'string').slice(0, 18);   // ribbons from earlier service, carried on
   s.military = M; SEEN.add(M);
   found(G, M, day);
   return M;
@@ -287,6 +289,62 @@ function due(p, day) {
   return (g >= 5 && !p.tr.nco) || (g >= 8 && !p.tr.senior) ? 0 : g;
 }
 // courses passed and promotions due on `day`; one grade at most in a day
+// ---------------------------------------------------------------- trials: inspection, the range, the fitness test
+// Everyone sits them on their own cycle (a week, a month, a fortnight from the day they joined), and how they do follows
+// from what their record shows: discipline (the share of their watches stood clean), experience (watches stood) and age,
+// with the morning's own small variation from their name and the day. The player sits the same trials by hand
+// (ui/servicetrials.js) and the result goes through trialResult() on the same thresholds.
+export const TRIALS = {
+  insp: { t: 'dress inspection', every: 7, pass: 'no gigs' },
+  range: { t: 'qualifying range', every: 28, pass: '70 of 100 (sharpshooter), 85 (expert)' },
+  pt: { t: 'physical fitness test', every: 14, pass: '200 of 300 (pass), 270 (excellence)' },
+};
+const morning = (p, day, k) => (hashStr(k + ':' + p.n + ':' + day) % 1000) / 1000;
+export function trialResult(p, kind, score, day) {
+  p.tr ||= {}; const got = [];
+  const give = (k, why) => { if (ribbon(p, k, day, why)) got.push(k); };
+  if (kind === 'insp') {
+    if (score >= 1) { p.tr.inspN = (p.tr.inspN | 0) + 1; note(p, day, 'Passed dress inspection (' + p.tr.inspN + ' to date).'); } else note(p, day, 'Gigged at dress inspection.');
+    if ((p.tr.inspN | 0) >= 3) give('insp_dress', 'Three dress inspections passed without a gig');
+    if ((p.tr.inspN | 0) >= 10) give('insp_honor', 'Ten faultless dress inspections');
+  } else if (kind === 'range') {
+    p.tr.rangeBest = Math.max(p.tr.rangeBest | 0, score | 0); note(p, day, 'Fired the qualifying range: ' + (score | 0) + ' of 100.');
+    if (score >= 70) give('range_sharp', 'Qualified sharpshooter, ' + (score | 0) + ' of 100');
+    if (score >= 85) give('range_expert', 'Qualified expert, ' + (score | 0) + ' of 100');
+  } else if (kind === 'pt') {
+    note(p, day, 'Physical fitness test: ' + (score | 0) + ' of 300.');
+    if (score >= 200) p.tr.ptN = (p.tr.ptN | 0) + 1;
+    if ((p.tr.ptN | 0) >= 2) give('pt_test', 'Passed the physical fitness test on two days');
+    if (score >= 270) give('pt_excel', 'Scored ' + (score | 0) + ' of 300 on the fitness test');
+  }
+  p.tr['last_' + kind] = day;
+  return got;
+}
+function trials(G, p, day) {
+  const since = day - p.joined; if (since < 7) return false;
+  const disc = p.watches ? p.clean / p.watches : 0.5, exp = Math.min(1, p.watches / 120), age = p.age || 30;
+  let did = false;
+  for (const kind of Object.keys(TRIALS)) {
+    if ((since + (hashStr(kind + p.n) % TRIALS[kind].every)) % TRIALS[kind].every !== 0 || p.tr['last_' + kind] === day) continue;
+    const h = morning(p, day, kind);
+    const score = kind === 'insp' ? (0.55 * disc + 0.25 * exp + 0.2 * h >= 0.62 ? 1 : 0)
+      : kind === 'range' ? clamp(Math.round(40 + 40 * exp + 15 * disc + 20 * h - Math.max(0, age - 45) * 0.6), 0, 100)
+      : clamp(Math.round(300 - Math.max(0, age - 22) * 4.5 - 60 * h + 25 * exp), 0, 300);
+    trialResult(p, kind, score, day); did = true;
+  }
+  return did;
+}
+// each state's own ribbon, to a member from that state with twenty-five clean watches
+let HOME = null;
+function homeState(G, n) {
+  if (!HOME || HOME.G !== G) { HOME = { G, m: new Map() }; for (const q of [...(G.seed?.npcs || []), ...(G.seed?.people || [])]) if (q?.name && q.state) HOME.m.set(q.name, q.state); }
+  return n === youName(G) ? (G.seed?.you?.state || null) : HOME.m.get(n) || null;
+}
+function stateRibbon(G, p, day) {
+  if (p.clean < 25) return false;
+  const st = homeState(G, p.n), k = st && stateRibbonKey(st);
+  return !!(k && ribbon(p, k, day, 'Commended by the state of ' + st + ' for twenty-five clean watches'));
+}
 function review(G, M, p, day) {
   let changed = false;
   const course = (k) => { p.tr[k] = day; note(p, day, 'Passed: ' + COURSES[k]); changed = true; };
@@ -295,6 +353,8 @@ function review(G, M, p, day) {
   if (!p.tr.senior && p.track === 'enl' && p.g >= 6 && p.clean >= 50) course('senior');
   if (!p.tr.wcq && p.clean >= 20 && (p.track === 'off' ? p.g >= 2 : p.g >= 7)) course('wcq');
   if (day - p.joined >= 3650) ribbon(p, 'svc_long', day, 'Ten years with the colours');
+  if (p !== M.you && trials(G, p, day)) changed = true;
+  if (stateRibbon(G, p, day)) changed = true;
   const g = due(p, day);
   // one Master Chief or Sergeant Major, and one flag officer, to a service
   const full = g && g === (p.track === 'off' ? 7 : 9) && [...M.people, M.you].some((q) => q && q !== p && q.svc === p.svc && q.track === p.track && q.g === g);
@@ -354,7 +414,7 @@ export function enlist(G, svc) {
   if (!SERVICE[svc]) return { ok: false, text: 'No such service.' };
   if (M.you) return { ok: false, text: 'You are already on the books: ' + titled(M.you) + '.' };
   M.prior = G.career.s.service || null;
-  M.you = blank(youName(G), svc, 'enl', 1, day); M.you.age = num(G.seed?.you?.age, 30, 17, 80); note(M.you, day, 'Took the oath and enlisted in the ' + SERVICE[svc].name + '.'); M.rev++;
+  M.you = blank(youName(G), svc, 'enl', 1, day); M.you.age = num(G.seed?.you?.age, 30, 17, 80); note(M.you, day, 'Took the oath and enlisted in the ' + SERVICE[svc].name + '.'); M.rev++; carryOver(M, day);
   if (s0(G)) { const top = RANKS.off[svc].length; M.you.track = 'off'; M.you.g = top; M.you.tr ||= {}; M.you.tr.basic ||= day; gradRibbons(M.you, day); note(M.you, day, 'Took the oath as ' + titled(M.you) + ', the rank already held.'); return { ok: true, text: 'You are on the books at the rank you already hold: ' + titled(M.you) + ', ' + SERVICE[svc].name + '.' }; }
   return { ok: true, text: 'You are sworn in: ' + titled(M.you) + ', ' + SERVICE[svc].name + '. Recruit training is passed after a week and two clean watches.' };
 }
@@ -380,18 +440,25 @@ export function commissionPaths(G) {
 export function commission(G, key) {
   const M = militaryOf(G), day = G.career.s.day || 1, path = commissionPaths(G).find((x) => x.key === key);
   if (!path) return { ok: false, text: 'Your record does not open that commission: it takes the academy\u2019s course, or E-5 with thirty clean watches and the NCO course.' };
-  if (!M.you) { M.prior = G.career.s.service || null; M.you = blank(youName(G), path.svc, 'enl', 1, day); }
+  if (!M.you) { M.prior = G.career.s.service || null; M.you = blank(youName(G), path.svc, 'enl', 1, day); carryOver(M, day); }
   M.you.age = num(G.seed?.you?.age, M.you.age, 17, 80);
   toOfficer(M.you, day, path.how, COURSES[path.how] + '.'); M.rev++;
   return { ok: true, text: 'Your commission is read out. You are ' + titled(M.you) + ', ' + SERVICE[path.svc].name + '.' };
 }
 
+// ribbons earned in one branch are worn in the next: a new record starts with them (and they stay on a discharge)
+function carryOver(M, day) {
+  const p = M.you; if (!p) return;
+  let n = 0; for (const r of M.kept) if (!p.ribbons.some((x) => x.k === r.k) && p.ribbons.length < 18) { p.ribbons.push({ k: r.k, d: r.d, why: r.why }); n++; }
+  if (n) note(p, day, n + ' ribbon' + (n > 1 ? 's' : '') + ' from earlier service carried onto the record.');
+}
 // leaving the service closes the record and gives back whatever standing the character had before it
 export function leaveService(G) {
   const M = militaryOf(G), p = M.you;
   if (!p) return { ok: false, text: 'You are not in the service.' };
+  for (const r of p.ribbons || []) if (!M.kept.some((x) => x.k === r.k) && M.kept.length < 18) M.kept.push({ k: r.k, d: r.d, why: r.why, svc: p.svc });
   M.you = null; G.career.s.service = M.prior || null; M.prior = null; M.rev++;
-  return { ok: true, text: 'Your discharge is signed. ' + titled(p) + ' returns to civil life.' };
+  return { ok: true, text: 'Your discharge is signed. ' + titled(p) + ' returns to civil life. Rank and watches close with the record; the ribbons are yours to keep and wear.' };
 }
 
 // ---------------------------------------------------------------- the player stands a watch
