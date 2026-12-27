@@ -27,6 +27,10 @@ export function createFirstPersonGesture(camera, getPlayer) {
     const skin = L?.skin ?? (Array.isArray(look) ? look[0] : null) ?? 0xc89a74;
     const uni = L?.uniform ?? (Array.isArray(look) ? look[29] : 0) ?? 0;
     let sleeve = L?.suit ?? (Array.isArray(look) ? look[1] : null) ?? 0x23262b;
+    // in uniform the sleeve is the uniform's own coat, never the civilian cloth under it (look[1] stays the civilian suit)
+    const UCOAT = { 1: 0xf5f4ee, 2: 0x111a33, 3: 0x141d38, 7: 0x7a1a24, 8: 0x5d5c3e, 11: 0x565a38 };
+    if (UCOAT[uni]) sleeve = UCOAT[uni];
+    if (uni === 9) sleeve = skin;   // PT kit: a vest, the arms bare
     if (uni === 4) { const ar = L?.armyRank | 0; sleeve = (ar === 30 || ar === 20 || (!ar && L?.eggs)) ? 0x7f131b : 0x1f2a44; }
     const s = skin + ':' + sleeve;
     if (s !== sig) { sig = s; skinM.color.setHex(skin); sleeveM.color.setHex(sleeve); }

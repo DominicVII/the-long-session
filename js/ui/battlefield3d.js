@@ -1036,13 +1036,29 @@ export function createBattlefield(container, getSim, opts = {}) {
   // ---------------------------------------------------------------- the camera
   function camPos(c, out) { const cp = Math.cos(c.pitch); return out.set(c.tx + c.dist * cp * Math.sin(c.yaw), c.ty + c.dist * Math.sin(c.pitch), c.tz + c.dist * cp * Math.cos(c.yaw)); }
   const _cp = V(), _ct = V();
+  // the controller flies the camera: the left stick moves over the ground, the right stick turns and tilts, the
+  // triggers zoom (right in, left out), all at a steady rate so a held trigger glides rather than jumps
+  let padUsed = false;
+  function padCam(dtR) {
+    const gp = [...(navigator.getGamepads?.() || [])].find((g) => g && g.connected); if (!gp || !dom.isConnected || dom.offsetParent === null) return;
+    const dz = (v) => (Math.abs(v) < 0.16 ? 0 : (v - Math.sign(v) * 0.16) / 0.84);
+    const lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0), rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0);
+    const zi = gp.buttons[7]?.value || 0, zo = gp.buttons[6]?.value || 0, dt = Math.min(0.1, dtR);
+    if (!(lx || ly || rx || ry || zi > 0.05 || zo > 0.05)) return;
+    if (!padUsed || cam.mode !== 'free' || followFn) { padUsed = true; userCam(); freeCam(); }
+    cam.dist *= Math.exp((zo - zi) * 0.9 * dt);
+    cam.yaw -= rx * 1.6 * dt; cam.pitch = clamp(cam.pitch - ry * 0.9 * dt, 0.03, 1.5);
+    const sp = cam.dist * 0.9 * dt, cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+    cam.tx += (lx * cy + ly * sy) * sp; cam.tz += (-lx * sy + ly * cy) * sp; if (world) cam.ty = world.H(cam.tx, cam.tz);
+  }
   function updateCamera(dtR) {
     if (followFn) { const f = followFn(); if (f && Number.isFinite(f.x + f.y + f.z)) { cam.tx = f.x; cam.ty = f.y; cam.tz = f.z; if (Number.isFinite(f.yaw)) cam.yaw = f.yaw; } }
     for (const key of ['tx', 'ty', 'tz', 'dist', 'yaw', 'pitch', 'fov']) { if (!Number.isFinite(cam[key])) cam[key] = Number.isFinite(cur[key]) ? cur[key] : key === 'fov' ? 42 : key === 'dist' ? 300 : key === 'pitch' ? 0.6 : 0; if (!Number.isFinite(cur[key])) cur[key] = cam[key]; }
     if (drift) { cam.yaw += (drift.yaw || 0) * dtR; cam.dist *= Math.exp((drift.dist || 0) * dtR); cam.pitch += (drift.pitch || 0) * dtR; }
     if (cam.mode === 'director' && (losT += dtR) > 0.4) { losT = 0; const y = clearYaw(cam); if (y !== cam.yaw) cam.yaw = y; const p = clearPitch(cam); if (p > cam.pitch) cam.pitch = p; }
     cam.dist = clamp(cam.dist, 3, 2600); cam.pitch = clamp(cam.pitch, 0.02, 1.5);
-    const k = cam.cut ? 1 : 1 - Math.exp(-dtR * (cam.mode === 'free' ? 9 : 2.6));
+    padCam(dtR);
+    const k = cam.cut ? 1 : 1 - Math.exp(-dtR * (cam.mode === 'free' ? 4.5 : 2.6));
     cam.cut = false;
     for (const key of ['tx', 'ty', 'tz', 'dist', 'pitch', 'fov']) cur[key] += (cam[key] - cur[key]) * k;
     cur.yaw += wrapA(cam.yaw - cur.yaw) * k;
@@ -1110,7 +1126,7 @@ export function createBattlefield(container, getSim, opts = {}) {
   dom.addEventListener('pointermove', (e) => {
     const p = ptrs.get(e.pointerId); if (!p) { if (!drag) hover(e); return; }
     p.x = e.clientX; p.y = e.clientY;
-    if (pinch && ptrs.size >= 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x), my = (a.y + b.y) / 2; userCam(); cam.dist *= pinch.d / Math.max(10, d); cam.yaw -= wrapA(ang - pinch.ang); cam.pitch = clamp(cam.pitch + (my - pinch.my) * 0.004, 0.03, 1.5); followFn = null; pinch = { d, ang, my }; return; }
+    if (pinch && ptrs.size >= 2) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x), my = (a.y + b.y) / 2; userCam(); cam.dist *= Math.pow(pinch.d / Math.max(10, d), 0.6); cam.yaw -= wrapA(ang - pinch.ang); cam.pitch = clamp(cam.pitch + (my - pinch.my) * 0.004, 0.03, 1.5); followFn = null; pinch = { d, ang, my }; return; }
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
     if (drag.moved < 4) return;
@@ -1121,8 +1137,8 @@ export function createBattlefield(container, getSim, opts = {}) {
   const up = (e) => { const wasTap = drag && drag.moved < 6 && ptrs.size === 1; ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; if (wasTap) { const id = pick(e.clientX, e.clientY); select(id, false); opts.onSelect?.(id); } if (!ptrs.size) drag = null; dom.style.cursor = 'grab'; };
   dom.addEventListener('pointerup', up); dom.addEventListener('pointercancel', up);
   dom.addEventListener('contextmenu', (e) => e.preventDefault());
-  dom.addEventListener('wheel', (e) => { e.preventDefault(); userCam(); cam.dist *= Math.exp(e.deltaY * 0.0012); }, { passive: false });
-  const onKey = (e) => { if (e.target && /input|textarea/i.test(e.target.tagName)) return; if (e.key === '+' || e.key === '=') { userCam(); cam.dist /= 1.3; } else if (e.key === '-') { userCam(); cam.dist *= 1.3; } };
+  dom.addEventListener('wheel', (e) => { e.preventDefault(); userCam(); const dy = Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode === 1 ? 33 : 1))); cam.dist *= Math.exp(dy * 0.0005); }, { passive: false });
+  const onKey = (e) => { if (e.target && /input|textarea/i.test(e.target.tagName)) return; if (e.key === '+' || e.key === '=') { userCam(); cam.dist /= 1.15; } else if (e.key === '-') { userCam(); cam.dist *= 1.15; } };
   window.addEventListener('keydown', onKey);
   function screenOf(x, y, z) { const v = V(x, y, z).project(camera); const r = dom.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, front: v.z < 1 }; }
   function centreOf(e) {
@@ -1167,7 +1183,14 @@ export function createBattlefield(container, getSim, opts = {}) {
   function render() {
     const sim = getSim();
     if (!sim || sim.kind !== 'army') return;
-    if (!world || world.sim !== sim) { build(sim); cam.tx = 500; cam.tz = 330; cam.ty = 0; cam.cut = true; }
+    if (!world || world.sim !== sim) {
+      build(sim);
+      // open over the armies themselves, close enough to see men, not the whole map from a kilometre up
+      const us = (sim.units || []).filter((u) => u.state !== 'destroyed' && u.t !== 'air' && Number.isFinite(u.x + u.y));
+      let fx = 500, fz = 330, span = 300;
+      if (us.length) { fx = 0; fz = 0; for (const u of us) { fx += u.x; fz += u.y; } fx /= us.length; fz /= us.length; span = 0; for (const u of us) span = Math.max(span, Math.hypot(u.x - fx, u.y - fz)); }
+      cam.tx = fx; cam.tz = fz; cam.ty = world ? world.H(fx, fz) : 0; cam.dist = clamp(span * 0.55 + 90, 140, 420); cam.pitch = 0.42; cam.cut = true;
+    }
     const W0 = world, now = performance.now(), dtR = Math.min(0.1, (now - lastR) / 1000); lastR = now;
     const dS = clamp(sim.t - W0.simT, 0, 0.6); W0.simT = sim.t; const dtw = dS * W; W0.wt += dtw;
     sndBudget = Math.max(0, sndBudget - dtR * 14); sndT += dtR;

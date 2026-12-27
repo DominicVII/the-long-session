@@ -118,10 +118,14 @@ export function isHeadChar(G, who) {
 }
 
 // the uniforms a veteran of this branch may wear (officers get the officer's dress; everyone who served gets the enlisted blues)
-export function uniformsFor(svc) {
+export function uniformsFor(svc, grad = false) {
   if (!svc?.veteran) return [];
-  // every veteran may wear any of the dress uniforms kept for those who served; their own branch's comes first
-  return svc.branch === 'army' ? [UNIFORMS[3], UNIFORMS[4], UNIFORMS[0], UNIFORMS[1], UNIFORMS[2]] : UNIFORMS.slice();   // JAP-83: Army Dress and Army Fatigues
+  // one service, one grade: the uniforms of your own branch as you served in it. Commissioned is an officer, and so is
+  // anyone who served after graduating from a college (any college, not only the academies); otherwise enlisted.
+  const officer = !!svc.officer || !!grad;
+  const pick = (k) => UNIFORMS.find((u) => u.k === k);
+  if (svc.branch === 'army') return [pick(U_ARMY), pick(U_ARMY_FATIGUES)].filter(Boolean);   // the Army dress is dressed by the earned rank, officer or enlisted
+  return (officer ? [pick(U_NAVY_WHITES), pick(U_NAVY_BLUES)] : [pick(U_NAVY_ENLISTED)]).filter(Boolean);
 }
 
 // dress a look in a uniform (returns a copy). Eggs: the head of state who served.
