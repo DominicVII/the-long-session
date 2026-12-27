@@ -727,6 +727,18 @@ function buildLibrary(B, out, { lamp }, LIB0 = LIBRARY) {
     for (let c = 0; c < 8; c++) for (let r = 0; r < 6; r++) B.box(x0 + 0.08 + c * 0.315 + 0.12, FY + 0.15 + r * 0.18, z1, x0 + 0.08 + c * 0.315 + 0.18, FY + 0.18 + r * 0.18, z1 + 0.02, 'brass', ncn);
     B.box(x0 - 0.03, FY + 1.25, z0 - 0.03, x1 + 0.03, FY + 1.3, z1 + 0.03, 'woodDark', nc);
     B.extra.push(still(new THREE.Mesh(quadGeo(1.1, 0.16, (x0 + x1) / 2, FY + 1.4, z1 - 0.2, '+z', FULL), new THREE.MeshStandardMaterial({ map: tabletTex(['CATALOGUE'], 'brass', 512, 80), roughness: 0.35, metalness: 0.6 })))); }
+  // ---------------- inside the door: the Register of Service on its lectern, the great ledger open: every graduate of the
+  // academy, their record and where they are now (game/academyservice.js registerSheet)
+  { const x = xi0 + 1.25, z = AZ + 3.0;
+    B.box(x - 0.22, FY, z - 0.22, x + 0.22, FY + 0.08, z + 0.22, 'walnut');
+    B.box(x - 0.06, FY + 0.08, z - 0.06, x + 0.06, FY + 1.02, z + 0.06, 'woodDark');
+    rbox(B, 'walnut', 0.46, 0.04, 0.62, -0.32, 0, x, FY + 1.1, z);
+    rbox(B, 'paper', 0.4, 0.025, 0.56, -0.32, 0, x + 0.006, FY + 1.13, z);
+    rbox(B, 'fabricRed', 0.42, 0.012, 0.03, -0.32, 0, x + 0.008, FY + 1.15, z);
+    B.extra.push(still(new THREE.Mesh(quadGeo(0.5, 0.12, x + 0.07, FY + 0.86, z, '+x', FULL), new THREE.MeshStandardMaterial({ map: tabletTex(['REGISTER OF SERVICE'], 'brass', 512, 96), roughness: 0.35, metalness: 0.6 }))));
+    P.addBox(x - 0.25, FY, z - 0.32, x + 0.25, FY + 1.2, z + 0.32, 'desk');
+    B.spot({ kind: 'acadroll', acad: TH.acad, sheet: 'register', key: TH.room + ':register', x: x + 0.75, y: FY + 1.0, z, r: 1.5, room: TH.room + ':library', label: 'Read the Register of Service' });
+  }
   // ---------------- at the far end, a terrestrial globe on its stand
   { const x = S.winX(4), z = AZ;
     const tex = canvasTex(512, 256, (c, w, h) => { const r = rng('globe'); c.fillStyle = '#5d7f8e'; c.fillRect(0, 0, w, h); c.fillStyle = '#c9b98a'; for (let i = 0; i < 9; i++) { const cx = r() * w, cy = h * (0.2 + r() * 0.6); c.beginPath(); for (let a = 0; a < Math.PI * 2; a += 0.3) { const rr = (24 + r() * 40) * (0.6 + 0.4 * Math.sin(a * 3 + i)); c.lineTo(cx + Math.cos(a) * rr * 1.4, cy + Math.sin(a) * rr); } c.closePath(); c.fill(); } c.strokeStyle = 'rgba(40,30,20,0.35)'; c.lineWidth = 1; for (let i = 1; i < 12; i++) { c.beginPath(); c.moveTo(i * w / 12, 0); c.lineTo(i * w / 12, h); c.stroke(); } for (let i = 1; i < 6; i++) { c.beginPath(); c.moveTo(0, i * h / 6); c.lineTo(w, i * h / 6); c.stroke(); } c.fillStyle = 'rgba(150,110,50,0.18)'; c.fillRect(0, 0, w, h); });

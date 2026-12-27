@@ -40,7 +40,7 @@ export function judicialRobeLook(look, chief, sen = 1) {
 export function unpackLook(a) {
   if (!a) a = [];
 // women wear women's dress (blouse and skirt), men wear men's (a suit); never mixed
-  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: false /* JAP-74: everyone is clean-shaven */, wear: ((a[29] >= 1 && a[29] <= 4) || a[29] === 7 || a[29] === 8 || a[29] === 10 || a[29] === 11) ? 'suit_tie' : a[29] === 9 ? 'shirt_sleeves' : a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null, uniform: a[29] || 0, instPin: a[30] || 0, eggs: !!a[31], ribbons: Array.isArray(a[32]) ? a[32] : null, svc: a[33] | 0, robeSen: a[34] | 0, bare: !!a[35], record: !!a[36], armyRank: a[37] | 0 };   // JAP-83: look[37] the Army rank code (armyRankCode)
+  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: false /* JAP-74: everyone is clean-shaven */, wear: ((a[29] >= 1 && a[29] <= 4) || a[29] === 7 || a[29] === 8 || a[29] === 10 || a[29] === 11) ? 'suit_tie' : a[29] === 9 ? 'shirt_sleeves' : a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null, uniform: a[29] || 0, instPin: a[30] || 0, eggs: !!a[31], ribbons: Array.isArray(a[32]) ? a[32] : null, svc: a[33] | 0, robeSen: a[34] | 0, bare: !!a[35], record: !!a[36], armyRank: a[37] | 0, tape: typeof a[38] === 'string' ? a[38] : '', unit: Array.isArray(a[39]) ? a[39] : null };   // look[38] the name tape, look[39] the command's tab and patch (game/commands.js)   // JAP-83: look[37] the Army rank code (armyRankCode)
 }
 
 // A name and a body that agree. The world's first names, by whom they usually belong to; a name in neither list
@@ -181,7 +181,10 @@ const C = (hex) => new THREE.Color().setHex(hex);
 const mixC = (a, b, t) => a.clone().lerp(b, t);
 
 // Geometry for a look at a level of detail (0 close-up, 1 mid, 2 crowd); every level shares one skeleton layout.
+// a uniformed figure is stamped with its wearer's name tape and command as it is built (game/commands.js installs this)
+export const IDENT = { of: null };
 export function characterGeometry(lookArr, opts = {}) {
+  if (opts.name && IDENT.of) { try { lookArr = IDENT.of(lookArr, opts.name); } catch (e) { /* the figure is built without the tapes */ } }
   const L = unpackLook(lookArr);
   const D = clamp(opts.detail ?? 0, 0, 2) | 0, R = (...v) => v[D], od = (n) => Math.max(1, Math.round(n / [1, 2, 4][D]));
   // the people nearest the camera: a realistic body, face, clothes and hair on the same skeleton (see human.js). It takes
@@ -201,7 +204,9 @@ export function characterGeometry(lookArr, opts = {}) {
   const r = rng(opts.seed ?? 7);
   const m = new Mesher();
   // where the pieces worn over the body begin and end, so the realistic figure (human.js) can wear them too
-  const tag = (k) => { if (opts.tagAcc) m.tags.push([k, m.count, m.I.length]); };
+  const tag = (k) => { m._tag = k; if (opts.tagAcc) m.tags.push([k, m.count, m.I.length]); };
+  // draw f() as worn over the body (carried onto the realistic figure), then go back to whatever was being drawn
+  const asAcc = (f) => { const prev = m._tag; if (prev !== 'acc') tag('acc'); try { f(); } finally { if (prev && prev !== 'acc') tag(prev); } };
 
   // colours
   const casual = L.wear === 'shirt_sleeves' || L.wear === 'jumper';
@@ -458,6 +463,81 @@ export function characterGeometry(lookArr, opts = {}) {
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = base + j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; m.I.push(a, c, b, b, c, d); }
     tag('acc');
   };
+  // ----- lettering sewn or engraved on a uniform: a 3x5 block letter, each lit run of a row one small raised bar
+  const FONT = { A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110', E: '111100110100111', F: '111100110100100', G: '011100101101011', H: '101101111101101',
+    I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111', M: '101111111101101', N: '110101101101101', O: '010101101101010', P: '110101110100100', Q: '010101101110011',
+    R: '110101110101101', S: '011100010001110', T: '111010010010010', U: '101101101101111', V: '101101101101010', W: '101101111111101', X: '101101010101101', Y: '101101010010010', Z: '111001010100111',
+    '-': '000000111000000', "'": '010010000000000', ' ': '000000000000000' };
+  // runs of lit pixels for a word, in letter units: [col0, col1, row] with the word centred on 0, row 0 at the top
+  const textRuns = (str) => {
+    const out = [], n = str.length, w = n * 4 - 1;
+    for (let i = 0; i < n; i++) { const g = FONT[str[i]] || FONT[' ']; for (let r = 0; r < 5; r++) { let c = 0; while (c < 3) { if (g[r * 3 + c] !== '1') { c++; continue; } let e = c; while (e < 3 && g[r * 3 + e] === '1') e++; out.push([i * 4 + c - w / 2, i * 4 + e - w / 2, r]); c = e; } } }
+    return { out, w };
+  };
+  // a word across the chest, centred at (cx, cy), fitted into width maxW: px is the size of one letter pixel
+  const chestText = (str, cx, cy, maxW, col, lift = 0.006, pxMax = 0.0013) => {
+    if (!str) return; const { out, w } = textRuns(str), px = Math.min(pxMax, maxW / w);
+    m.cls = 0;
+    for (const [c0, c1, r] of out) { const x = cx + (c0 + c1) / 2 * px, y = cy + (2 - r) * px; m.geo(new THREE.BoxGeometry((c1 - c0) * px, px, 0.0009), new THREE.Matrix4().makeTranslation(x, y, torsoZ(x, y) + lift), col, torsoW(y, x), 0.5); }
+    m.cls = 2;
+  };
+  // a tape or plate on the chest, with lettering: (cx, cy) its centre, tw x th its size
+  const chestTape = (str, cx, cy, tw, th, bg, ink, lift = 0.0046, rough = 0.85) => asAcc(() => {
+    m.cls = 2;   // laid in strips across the chest so the whole tape follows its curve, and no letter sinks into the cloth at the ends
+    const NS = 8; for (let k = 0; k < NS; k++) { const x = cx + (k + 0.5 - NS / 2) * tw / NS; m.geo(new THREE.BoxGeometry(tw / NS + 0.0004, th, 0.0018), new THREE.Matrix4().makeTranslation(x, cy, torsoZ(x, cy) + lift), bg, torsoW(cy, x), rough); }
+    chestText(str, cx, cy, tw - 0.006, ink, lift + 0.0016, th * 0.11);
+  });
+  // the Sovereign VII Supreme Command Ribbon ("The Founders"), centred at (rx, ry), k its scale
+  const viiRibbon = (rx, ry, k = 1, lift = 0.0068) => {
+    const rz = torsoZ(rx, ry) + lift, rW = torsoW(ry, rx), B = (w, hh, d, x, y, z, c, r, rot = 0) => m.geo(new THREE.BoxGeometry(w * k, hh * k, d), new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationZ(rot)), c, rW, r);
+    m.cls = 0;
+    B(0.036, 0.0115, 0.0026, rx, ry, rz, C(0xd4af45), 0.22); B(0.033, 0.0092, 0.0028, rx, ry, rz + 0.0006, C(0xe8721c), 0.42); B(0.019, 0.0094, 0.0030, rx, ry, rz + 0.0009, C(0x131a2c), 0.42);
+    const vg = C(0xfff4c2), vz = rz + 0.0028;
+    B(0.0018, 0.0076, 0.0016, rx - 0.0048 * k, ry, vz, vg, 0.16, 0.28); B(0.0018, 0.0076, 0.0016, rx - 0.0022 * k, ry, vz, vg, 0.16, -0.28);
+    for (const ix of [0.0018, 0.0054]) B(0.0017, 0.0074, 0.0016, rx + ix * k, ry, vz, vg, 0.16);
+    m.cls = 2;
+  };
+  // the wearer's ribbons in rows of three, centred on xc, the bottom row's foot at yBot; the VII ribbon above them all
+  const ribbonRack = (list, xc, yBot, vii = false, max = 12, lift = 0.0044) => {
+    const rw = 0.0175, rh = 0.0062, gx = 0.0006, gy = 0.001, L2 = (list || []).slice(0, max), n = L2.length, rows = Math.ceil(n / 3);
+    for (let row = 0, i = 0; row < rows; row++) {
+      const inRow = row === 0 ? n - 3 * (rows - 1) : 3, yt = yBot + (rows - row) * (rh + gy), yb = yt - rh, xs = xc - (inRow * (rw + gx) - gx) / 2;
+      for (let k = 0; k < inRow; k++, i++) {
+        const S = L2[i] || []; if (!S.length) continue;
+        const xa = xs + k * (rw + gx), sw = rw / S.length;
+        for (let a = 0; a < S.length;) { let b = a + 1; while (b < S.length && S[b] === S[a]) b++; const xl = xa + a * sw, xr = xa + b * sw; overlay(yb, yt, () => xl, () => xr, C(S[a]), lift, 1, 1, 0.55, 4); a = b; }
+      }
+    }
+    if (vii) viiRibbon(xc, yBot + rows * (rh + gy) + 0.0085, 1, lift + 0.0024);
+    return yBot + rows * (rh + gy);
+  };
+  // the command's tab arched over the left shoulder seam and its patch below, laid on the sleeve's outer face
+  const sleeveMarks = () => { const u = L.unit; if (D >= 2 || !u) return; asAcc(() => sleeveMarks0(u)); };
+  const sleeveMarks0 = (u) => {
+    const A = J.upperArmL, E2 = J.foreArmL, w = W(['upperArmL', 1]), rr = 0.054 * Math.sqrt(bw) + 0.005, ang = Math.PI / 2 - 0.38;
+    const ax = new THREE.Vector3(A[0] - E2[0], A[1] - E2[1], A[2] - E2[2]).normalize();
+    const n0 = new THREE.Vector3(Math.sin(ang), 0, Math.cos(ang)), nn = n0.clone().addScaledVector(ax, -n0.dot(ax)).normalize(), xx = new THREE.Vector3().crossVectors(ax, nn).normalize();
+    const basis = new THREE.Matrix4().makeBasis(xx, ax, nn);
+    const at = (t, lx, ly, lz) => {   // wrapped round the sleeve: a sideways offset is an angle round the arm, so the tab and patch hug it
+      const cx = lerp(A[0], E2[0], t), cy = lerp(A[1], E2[1], t), cz = lerp(A[2], E2[2], t), a = lx / rr, ca = Math.cos(a), sa = Math.sin(a);
+      const nr = nn.clone().multiplyScalar(ca).addScaledVector(xx, sa), tg = xx.clone().multiplyScalar(ca).addScaledVector(nn, -sa), R0 = rr + lz;
+      return new THREE.Matrix4().makeTranslation(cx + nr.x * R0 + ax.x * ly, cy + nr.y * R0 + ax.y * ly, cz + nr.z * R0 + ax.z * ly).multiply(new THREE.Matrix4().makeBasis(tg, ax, nr));
+    };
+    m.cls = 0;
+    let t = 0.1;
+    if (u[0]) {
+      const { out, w: tw } = textRuns(u[0]), px = Math.min(0.0011, 0.044 / tw), W0 = tw * px + 0.006, H0 = 5 * px + 0.0042;
+      { const NS = 8; for (let k = 0; k < NS; k++) m.geo(new THREE.BoxGeometry(W0 / NS + 0.0003, H0, 0.0016), at(t, (k + 0.5 - NS / 2) * W0 / NS, 0, 0), C(u[1]), w, 0.8); }
+      for (const [c0, c1, r] of out) m.geo(new THREE.BoxGeometry((c1 - c0) * px, px, 0.0008), at(t, (c0 + c1) / 2 * px, (2 - r) * px, 0.0016), C(u[2]), w, 0.5);
+      t = 0.1 + (H0 / 2 + 0.019) / Math.hypot(A[0] - E2[0], A[1] - E2[1], A[2] - E2[2]);
+    }
+    // the patch: a shield of the command's field with its device, a bar and a star
+    m.geo(new THREE.BoxGeometry(0.03, 0.034, 0.0016), at(t, 0, 0, 0), C(u[3]), w, 0.8);
+    const tip = new THREE.CylinderGeometry(0.0212, 0.0212, 0.0016, 4); tip.rotateX(Math.PI / 2); tip.scale(1, 0.55, 1); m.geo(tip, at(t, 0, -0.017, 0), C(u[3]), w, 0.8);
+    m.geo(new THREE.BoxGeometry(0.022, 0.0042, 0.0008), at(t, 0, 0.007, 0.0011), C(u[4]), w, 0.5);
+    const st = new THREE.CylinderGeometry(0.0065, 0.0065, 0.0008, 5); st.rotateX(Math.PI / 2); m.geo(st, at(t, 0, -0.005, 0.0011), C(u[4]), w, 0.5);
+    m.cls = 2;
+  };
   {
     const yTop = fem ? 1.445 : 1.462, wTop = fem ? 0.072 : 0.066;
     const yV = { suit_tie: 1.17, three_piece: 1.13, suit_open: 1.16, blouse_skirt: 1.24, skirt_suit: 1.2, trouser_suit: 1.18, shirt_vest: 1.13, shirt_sleeves: 1.36, jumper: 1.34 }[wear] ?? 1.17;
@@ -563,6 +643,8 @@ export function characterGeometry(lookArr, opts = {}) {
       if (svcK === 3) tunicBelt(mixC(suit, dark, 0.1), metalC, { plateW: 0.028 });
       else if (cadet) tunicBelt(C(0x7a1f2b), metalC, { stripe: C(0xc9a14a), plateW: 0.03 });
       else { tunicBelt(leather, metalC, { rough: 0.42, plateW: 0.036 }); crossStrap(leather); }
+      if (!cadet && L.tape) chestTape(L.tape, -0.1, 1.336, 0.05, 0.0115, C(0x111111), C(0xf2f0e6), 0.0072, 0.3);   // the name plate over the right pocket, opposite the ribbons
+      if (!cadet) sleeveMarks();
     }
     tag('end');
   }
@@ -1527,7 +1609,7 @@ export function characterGeometry(lookArr, opts = {}) {
         m.cls = 2;
         // JAP-99: one continuous sash band along the same line (the 15 separate axis-aligned patches broke into a jagged stripe on the realistic coat)
         {
-          const sx = (y) => lerp(0.13, -0.1, clamp((1.42 - y) / (1.42 - 1.07), 0, 1));
+          const sx = (y) => lerp(-0.13, 0.1, clamp((1.42 - y) / (1.42 - 1.07), 0, 1));   // over the right shoulder to the left hip, as a grand sash is worn: the ribbons on the left breast stay in view
           overlay(1.07 - 0.019, 1.42 + 0.019, (y) => sx(y) - 0.02, (y) => sx(y) + 0.02, (x, y) => { const k = Math.round(clamp((1.42 - y) / (1.42 - 1.07), 0, 1) * 14); return k % 5 === 0 ? C(0xc9a03c) : C(0x9a1620); }, 0.0062, 2, 16, 0.55, 2);
         }
         if (D < 2) {
@@ -1574,23 +1656,15 @@ export function characterGeometry(lookArr, opts = {}) {
       m.cls = 2;
       if (D < 2) overlay(1.0, 1.44, () => -0.0011, () => 0.0011, mixC(coatC, dark, 0.25), 0.0034, 1, 6);
       if (D < 2) { tunicPockets(coatC, btnD, { skirt: false }); tunicStraps(coatC, btnD); }
-      if (D < 2) {   // sewn tapes over the breast pockets: the wearer's own rank on the left, a plain name tape on the right
-        const tape = C(0x3e4128), ink = C(0x101110), ty = 1.334;
-        m.cls = 2;
-        for (const tx of [0.101, -0.101]) m.geo(new THREE.BoxGeometry(0.05, 0.0135, 0.0018), new THREE.Matrix4().makeTranslation(tx, ty, torsoZ(tx, ty) + 0.0046), tape, torsoW(ty, tx), 0.85);
-        const tx = 0.101, tz = torsoZ(tx, ty) + 0.0058, tw = torsoW(ty, tx), at = (dx, dy = 0) => new THREE.Matrix4().makeTranslation(tx + dx, ty + dy, tz);
-        m.cls = 0;
-        if (AR.tier === 5) for (let q = 0; q < 7; q++) armyStar(tx + (q - 3) * 0.0062, ty, tz - 0.0008, 0.0029, ink, tw, undefined, 0.5);
-        else if (AR.tier === 4) { const ns = Math.max(1, Math.min(5, AR.g - 6)); for (let q = 0; q < ns; q++) armyStar(tx + (q - (ns - 1) / 2) * 0.0085, ty, tz - 0.0008, 0.0042, ink, tw, undefined, 0.5); }
-        else if (AR.tier === 3) {
-          if (AR.g <= 3) { const n = AR.g === 3 ? 2 : 1; for (let q = 0; q < n; q++) m.geo(new THREE.BoxGeometry(0.0034, 0.0095, 0.0012), at((q - (n - 1) / 2) * 0.006), ink, tw, 0.5); }
-          else { const lf = new THREE.SphereGeometry(0.0052, 8, 5); lf.scale(AR.g <= 5 ? 0.9 : 1.4, 1, 0.15); m.geo(lf, at(0), ink, tw, 0.5); }
-        } else {   // enlisted and NCOs: chevrons in miniature, a rocker beneath for the senior grades
-          const nc = Math.min(3, AR.chev | 0);   /* a private wears a bare tape */
-          for (let q = 0; q < nc; q++) for (const sx of [1, -1]) m.geo(new THREE.BoxGeometry(0.0085, 0.0013, 0.0012), at(sx * 0.0032, 0.0028 - q * 0.0026).multiply(new THREE.Matrix4().makeRotationZ(sx * -0.62)), ink, tw, 0.5);
-          if (AR.rock) m.geo(new THREE.BoxGeometry(0.012, 0.0012, 0.0012), at(0, -0.0048), ink, tw, 0.5);
-        }
-        m.cls = 2;
+      if (D < 2) {   // sewn tapes over the breast pockets: the branch over the left, the wearer's own name over the right;
+        // the ribbons the wearer has earned above the branch tape, the VII ribbon (an award) at their head; rank is on the
+        // collar and the shoulder straps, never over the tapes or the ribbons
+        const tape = C(0x77744c), ink = C(0x0b0b09), ty = 1.334;   // a lighter field than the cloth, so the black lettering reads
+        chestTape(svcK === 3 ? 'AIR FORCE' : svcK === 2 ? 'NAVY' : 'ARMY', 0.101, ty, 0.05, 0.0135, tape, ink);
+        chestTape(L.tape || '', -0.101, ty, 0.05, 0.0135, tape, ink, 0.0115);   // sewn over the cross strap's path, so it stands above the strap
+        const vii = !!(L.eggs || (L.armyRank | 0) === 30 || (L.armyRank | 0) === 20);
+        if (L.ribbons?.length || vii) ribbonRack(L.ribbons, 0.101, ty + 0.0085, vii, 9);
+        sleeveMarks();   // the command's tab and patch on the left sleeve
       }
       if (D < 2) for (const sd of ['L', 'R']) {   // subdued rank on the shoulder straps / chest patch
         const A = J['upperArm' + sd], sg = sd === 'L' ? 1 : -1, mx = (sg * 0.074 + A[0] - sg * 0.008) / 2, w = W(['clav' + sd, 0.5], ['chest', 0.5]);
@@ -1722,6 +1796,10 @@ export function characterGeometry(lookArr, opts = {}) {
         }
       }
     }
+    // the wearer's name opposite the ribbons: a plate on the right breast of the dress coats (none under a general's sash,
+    // which crosses the right breast), and the command's tab and patch on the left sleeve
+    if (D < 2 && L.tape && !cadetU && ((U >= 1 && U <= 3) || (U === 4 && AR.tier < 4))) chestTape(L.tape, -0.072, 1.356, 0.046, 0.0105, C(0x111111), C(0xf2f0e6), 0.0062, 0.3);
+    if (U !== 7 && U !== 8 && U !== 9 && U !== 10) sleeveMarks();
     // the ribbon rack on the wearer's left breast: rows of three, the colours of service earned (the College's full dress
     // wears the cadet's own rack, drawn with the service dress above; the drill blouse wears none)
     // look[36]: dressed from a service record (game/military.js), so only the ribbons it holds (look[32]) and no medals

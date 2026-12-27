@@ -29,7 +29,8 @@ import { placeFirstConsulStatues } from './world/consulstatue.js';   // JAP-85
 import { installHonored } from './world/honored.js';   // JAP-105
 import { createFirstPersonGesture } from './actors/fpgesture.js';   // JAP-105
 import { buildFestive, buildTrees, buildFlags, updateFlags, updateDoors, buildBronze, buildNicheStatues, LightPool } from './world/dressing.js';
-import { buildCharacter, pinFor, CHAR_LIGHT, sexOfName, realifyPending, judicialRobeLook } from './actors/rig.js';
+import { buildCharacter, pinFor, CHAR_LIGHT, sexOfName, realifyPending, judicialRobeLook, IDENT } from './actors/rig.js';
+import { installIdentity } from './game/commands.js';
 import { Animator } from './actors/anim.js';
 import { Player } from './actors/controller.js';
 import { Cast, Nav } from './actors/npc.js';
@@ -245,7 +246,9 @@ async function boot() {
   const regaliaNow0 = (look) => { if (!look) return look; const uni = look[29] >= 1 && look[29] <= 4; let eggs = 0; if (uni && G.isHead) { try { eggs = playerService(G).veteran ? 1 : 0; } catch (e) { eggs = 0; } } if ((look[31] ? 1 : 0) === eggs) return look; const l = look.slice(); l[31] = eggs; return l; };
   const regaliaNow = (look) => armyRankNow(regaliaNow0(look));
   const dressNow0 = (look) => { look = regaliaNow(look); try { const sk = String(G.career?.s?.seatKey || ''), rl = String(G.seed?.you?.role || ''); if (look && (/^bench:/.test(sk) || /Justice/.test(rl))) look = judicialRobeLook(look, sk === 'bench:0' || /Chief/.test(rl), 1 + ((+sk.split(':')[1] || 1) % 3)); } catch (e) { } if (look && !G.isHead && (look[22] === 9 || look[22] === 10)) { look = look.slice(); look[22] = 0; } if (look && (look[29] | 0) > 0 && [3, 4, 6, 7, 8].includes(look[22] | 0)) { look = look.slice(); look[22] = 0; }   /* in uniform the civilian hat stays in the wardrobe: the uniform has its own cover */ if (look && (look[29] | 0) >= 1 && (look[29] | 0) <= 4) { try { look = look.slice(); look[32] = RB.rackStripes(RB.playerRack(G)); } catch (e) { } }   /* the wearer's own ribbons, as earned, never a stock rack */ const u = uniformOn(); if (!u || !look || (look[29] >= 1 && look[29] <= 4) || (look[29] | 0) === 11) return look; const l = look.slice(); l[1] = u.suit; l[2] = u.shirt; if (l[6]) l[19] = 2; else if (l[11] === 4 || l[11] === 0 || l[11] == null) l[11] = 1; return l; };
-  G.dressNow = (look) => { const l = dressNow0(look); if (!l || !G.career?.s?.hatOff) return l; const b = l.slice(); b[35] = 1; return b; };   // JAP-100: live hat toggle, bare crown while G.career.s.hatOff
+  installIdentity(G);
+  const dressNow1 = (look) => { const l = dressNow0(look); if (!l || !G.career?.s?.hatOff) return l; const b = l.slice(); b[35] = 1; return b; };   // JAP-100: live hat toggle, bare crown while G.career.s.hatOff
+  G.dressNow = (look) => { const l = dressNow1(look); try { return IDENT.of ? IDENT.of(l, seed.you?.name) : l; } catch (e) { return l; } };   // the player's own name tape and command (game/commands.js)   // JAP-100: live hat toggle, bare crown while G.career.s.hatOff
   G.dressTie = () => { const u = uniformOn(); return u ? u.tie : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0); };
   const rigOpts = () => ({ seed: 0, real: true, tie: G.dressTie ? G.dressTie() : (G.career?.s?.tie ?? seed.you.tie ?? 0x6b3fa0), pin: /house|senate/.test(G.career?.s?.office || '') ? pinFor(G.career.s.officeState || seed.you.state, G.career.s.office === 'house' ? (seed.youDist || 1) : 0) : null });
   const rig = buildCharacter(G.dressNow(G.career.s.look?.length ? G.career.s.look : seed.you.look), rigOpts());
@@ -820,6 +823,7 @@ async function boot() {
   try { startCabinetGaze(G); } catch (e) { console.warn('cabinet gaze', e); }
   try { startOrigins(G); } catch (e) { console.warn('origins', e); }
   try { startRegalia(G); } catch (e) { console.warn('regalia', e); }
+  import('./game/garrison.js').then((m) => m.startGarrison(G)).catch((e) => console.warn('garrison', e));   // Fort Steadfast's garrison: the graduates posted there, on the post
   import('./game/giving.js').then((m) => m.startGiving(G)).catch((e) => console.warn('giving', e));   // money as influence, for everyone (game/giving.js)
   import('./game/energy.js').then((m) => { m.startEnergy(G); setInterval(() => { try { if (G.running) G._energy.tick(); } catch (e) { /* */ } }, 500); }).catch((e) => console.warn('energy', e));   // energy and fitness (game/energy.js)
   import('./game/academy_stay.js').then((m) => m.initAcademyStay(G)).catch((e) => console.warn('academy stay', e));   // JAP-111: Military Academy Full-Schedule Stay Mode
