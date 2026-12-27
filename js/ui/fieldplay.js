@@ -41,7 +41,10 @@ export function takeField(G, view, getSim, opts = {}) {
   // if the line has not closed yet, go forward to it: along the way toward the nearest enemy, to just beyond rifle range
   const foe = foes0.slice().sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
   let sx = home.x * W - (ours ? -1 : 1) * back, sz = home.y * W;
-  if (foe) { const fx = foe.x * W, fz = foe.y * W, d = Math.hypot(fx - sx, fz - sz), want = 90; if (d > want) { const k = (d - want) / d; sx += (fx - sx) * k; sz += (fz - sz) * k; } }
+  // in the front rank of your own division, among its men: a step or two toward the enemy from its middle, never out
+  // ahead of the line on your own
+  sx = home.x * W; sz = home.y * W;
+  if (foe) { const fx = foe.x * W, fz = foe.y * W, d = Math.hypot(fx - sx, fz - sz) || 1, step = commands ? -25 /* the commander stands just behind his own line, where he can see it */ : Math.min(12, Math.max(0, d - 120)); sx += (fx - sx) / d * step; sz += (fz - sz) / d * step; }
   const P = { x: sx, z: sz, yaw: ours ? -Math.PI / 2 : Math.PI / 2, pitch: 0.06, hp: 100, crouch: false, fp: true, ads: false, sprint: false, role, title, rallyT: 0, zoom: false, mag: GUN.mag, reloadT: 0, coolT: 0,
     shots: 0, hits: 0, kills: [], unit: home, t0: sim0.t, wounded: false, done: false };
   // coming back to the same battle puts you where you left it, with what you had left
@@ -285,15 +288,17 @@ export function takeField(G, view, getSim, opts = {}) {
     // or two hits, as it does in life. Who is near is looked up twice a second; each fires on his own rhythm.
     P.scanT = (P.scanT || 0) - dt;
     if (P.scanT <= 0) { P.scanT = 0.5; const W0 = view.world, grp = W0?.group, L = [];
-      for (const [e, m] of menOf(W0)) { if (e.side === ours || e.u.state === 'routing') continue; _p.set(m.x, m.y || 0, m.z); if (grp) grp.localToWorld(_p); const d = Math.hypot(_p.x - P.x, _p.z - P.z); if (d < 320) L.push({ m, e, d }); }
-      L.sort((a, b) => a.d - b.d); P.shooters = L.slice(0, 14); }
+      let mates = 0;
+      for (const [e, m] of menOf(W0)) { if (e.u.state === 'routing') continue; _p.set(m.x, m.y || 0, m.z); if (grp) grp.localToWorld(_p); const d = Math.hypot(_p.x - P.x, _p.z - P.z); if (e.side === ours) { if (d < 30) mates++; continue; } if (d < 260) L.push({ m, e, d }); }
+      // a rifleman picks one target out of the line in front of him: the more of our men about you, the rarer it is you
+      P.mates = mates; L.sort((a, b) => a.d - b.d); P.shooters = L.slice(0, 8); }
     let hurt = 0; P.supp = (P.supp || 0) * Math.exp(-dt * 0.8);
     for (const sh of P.shooters || []) {
       sh.cd = (sh.cd ?? (0.8 + sim.rnd() * 2.5)) - dt * pace; if (sh.cd > 0) continue; sh.cd = 1.6 + sim.rnd() * 2.6;
       const d = sh.d, stance = P.prone ? 0.25 : P.crouch ? 0.55 : 1, move = padMove > 0.2 ? (run ? 0.55 : 0.8) : 1;
-      const pHit = clamp(0.62 * Math.pow(25 / Math.max(8, d), 1.15), 0.01, 0.75) * stance * move * (sh.e.u.morale < 35 ? 0.5 : 1);
+      const share = 1 / (1 + Math.min(12, P.mates || 0) * 0.6), pHit = clamp(0.38 * Math.pow(25 / Math.max(8, d), 1.3), 0.004, 0.45) * stance * move * share * (sh.e.u.morale < 35 ? 0.5 : 1);
       P.supp = Math.min(1, P.supp + (d < 60 ? 0.25 : 0.12));
-      if (sim.rnd() < pHit) { const head = sim.rnd() < 0.12, dmg = head ? 100 : 34 + sim.rnd() * 22; hurt += dmg; P.bleed = Math.min(3, (P.bleed || 0) + (head ? 0 : 0.7));
+      if (sim.rnd() < pHit) { const head = sim.rnd() < 0.05, dmg = head ? 100 : 22 + sim.rnd() * 18; hurt += dmg; P.bleed = Math.min(2, (P.bleed || 0) + (head ? 0 : 0.35));
         say(name + (head ? ' is struck in the head' : ' is hit') + ' by a man of the ' + sh.e.u.label + ' at ' + Math.round(d) + ' m.'); }
     }
     // guns and armour fire on the ground you hold, as before

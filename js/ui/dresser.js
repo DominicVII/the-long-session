@@ -197,7 +197,10 @@ export function openDresser(G, shop = 'home') {
       if (!atB) g1.append(H('p', 'note', 'The barber on Main Street does the hair and the beard.'));
       R.append(g1);
       // clothes
+      const inUni = atH && (v[29] | 0) > 0;
       const g2 = H('div', 'grp'); g2.append(H('b', null, 'Clothes'));
+      if (inUni) { g2.append(H('p', 'note', 'In uniform. Your civilian clothes are put away and stay off until you change back: choose Civilian clothes under Military dress below.')); R.append(g2); }
+      else {
       const wl = fem ? WEAR_F : WEAR_M, wi = fem ? 19 : 11;
       g2.append(opts('Cut', wl, v[wi], (x) => set(wi, x), (x) => (atB) || (atH && !W.wear.includes((fem ? 'f' : 'm') + x))));
       g2.append(swatches(fem ? 'Cloth' : 'Suit cloth', CLOTHS, v[1], (x) => set(1, x), (x) => atB || (atH && !W.suit.includes(x))));
@@ -207,11 +210,12 @@ export function openDresser(G, shop = 'home') {
       if (atT) { const r = H('div', 'row'); const c = H('input'); c.type = 'checkbox'; c.checked = bespoke; c.onchange = () => { bespoke = c.checked; draw(); }; const l = H('label', 'note'); l.append(c, ` Made to measure (${fmt(PRICE.suit * 3)}) rather than off the rail (${fmt(PRICE.suit)})`); r.append(l); g2.append(r); }
       if (atB) g2.append(H('p', 'note', 'The tailor two doors down does the cloth.'));
       R.append(g2);
+      }
       // headwear: hats from the tailor; the laurel and the crown are kept with the head of state's office
       { const g3 = H('div', 'grp'), head = !!G.isHead, cur = v[22] === 1 ? 0 : (v[22] || 0);
         g3.append(H('b', null, 'Headwear'));
         const ok = (x) => x === 0 || (REG.includes(x) ? head && !atT : atT || W.hat.includes(x));
-        g3.append(opts('Hat', HATS, cur, (x) => set(22, x), (x) => atB || !ok(x)));
+        if (!inUni) g3.append(opts('Hat', HATS, cur, (x) => set(22, x), (x) => atB || !ok(x)));
         if (head) g3.append(opts(G.headTitle === 'Sovereign' ? 'The regalia' : 'Of the office', REGALIA, cur, (x) => set(22, x), (x) => atB || atT));
         g3.append(H('p', 'note', head ? `The laurel and the crown are kept with the office of ${G.headTitle || 'head of state'}: wear either when you like, from the wardrobe or the mirror. Hats are the tailor\u2019s.` : atT ? 'A hat bought here hangs in the wardrobe at home.' : 'The tailor on Main Street sells hats.'));
         R.append(g3); }
@@ -219,7 +223,9 @@ export function openDresser(G, shop = 'home') {
       if (atH) {
         const svc = playerService(G), head = isHeadChar(G, 'you'), eggs = head && svc.veteran;
         const g4 = H('div', 'grp'); g4.append(H('b', null, 'Military dress'));
-        const ul = G.military ? G.military.wardrobe(uniformsFor(svc)) : uniformsFor(svc);
+        const grad = playerAlumni(G).length > 0 || !!almaMine(G), own = uniformsFor(svc, grad), ul0 = G.military ? G.military.wardrobe(own) : own;
+        // the one you have on stays listed, so it can always be taken off
+        const ul = ul0.concat(v[29] && !ul0.some((u) => u.k === v[29]) && UNIFORMS.find((u) => u.k === v[29]) ? [UNIFORMS.find((u) => u.k === v[29])] : []);
         if (ul.length) {
           const cur = v[29] || 0;
           g4.append(opts('Uniform', [[0, 'Civilian clothes']].concat(ul.map((u) => [u.k, u.name])), cur, (x) => { v[37] = isArmyUniform(x) ? playerArmyRank(G) : 0; set(29, x); }));   // JAP-83: dressed by earned rank

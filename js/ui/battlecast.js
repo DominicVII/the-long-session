@@ -344,13 +344,22 @@ export function createBattleCast(G, stage, view, getSim, o = {}) {
   function focus(id, kind, pri = 2) { evShot = { id, kind, pri }; }
   function focusPoint(ob, pri) { const u = sim0?.units.find((x) => x.state !== 'destroyed' && x.t !== 'air' && ob.in(x.x, x.y)); if (u) focus(u.id, 'front', pri); }
   function eventShot(s) { evShot = { ...s, pri: 3 }; }
+  // where the fighting is: the middle of every unit still on the ground, and how far the line stretches (the wide shot
+  // frames the armies, not the whole map)
+  function frontCentre(sim) {
+    const us = (sim?.units || []).filter((u) => u.state !== 'destroyed' && u.t !== 'air' && Number.isFinite(u.x + u.y));
+    if (!us.length) return { x: 500, z: 330, span: 900 };
+    let x = 0, z = 0; for (const u of us) { x += u.x; z += u.y; } x /= us.length; z /= us.length;
+    let span = 0; for (const u of us) span = Math.max(span, Math.hypot(u.x - x, u.y - z));
+    return { x, z, span: Math.max(120, span) };
+  }
   const yawFrom = (dir) => Math.PI / 2 - dir;   // the camera placed out along this heading from what it looks at
   function cut(sim, s) {
     const I = s.id ? view.info(s.id) : null;
     const T = sim.terrain, H = view.ground;
     let sh = null, len = 6, cap = '';
     if (s.kind === 'wide' || (!I && !s.x)) {
-      const k = shotN % 3; sh = { tx: 500, ty: 0, tz: 330, dist: 980 - k * 120, pitch: 0.62 + k * 0.08, yaw: (k - 1) * 0.35, fov: 40, drift: { yaw: 0.012 }, cut: true }; len = s.hold || 8;
+      const k = shotN % 3, fc = frontCentre(sim); sh = { tx: fc.x, ty: H(fc.x, fc.z), tz: fc.z, dist: Math.min(980, fc.span * 0.9 + 140) - k * 50, pitch: 0.62 + k * 0.08, yaw: (k - 1) * 0.35, fov: 40, drift: { yaw: 0.012 }, cut: true }; len = s.hold || 8;
       cap = pick(['The whole field, from the south', 'Over the field', 'The front, end to end'], shotN);
     } else if (s.kind === 'aftermath' || s.kind === 'crash') {
       sh = { tx: s.x, ty: H(s.x, s.z) + 1, tz: s.z, dist: s.dist || 30, pitch: s.kind === 'crash' ? 0.22 : 0.32, yaw: hashStr('a' + s.x) % 628 / 100, fov: 38, drift: { yaw: 0.05 }, cut: true }; len = 6;

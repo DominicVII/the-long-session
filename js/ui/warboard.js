@@ -169,8 +169,8 @@ async function openRealtimeBoard(G, mode0) {
   const rtReset = btn('Reset / New Engagement', () => { seedBump++; makeSim(mode); drawSideRT(); });
   const camOver = btn('Overview', () => view?.overview());
   const camOrbit = btn('Orbit angle', () => { const on = view?.toggleOrbit(); camOrbit.textContent = on ? 'Top-down' : 'Orbit angle'; });
-  const camIn = btn('Zoom +', () => view?.zoom(1 / 1.4));
-  const camOut = btn('Zoom \u2212', () => view?.zoom(1.4));
+  const camIn = btn('Zoom +', () => view?.zoom(1 / 1.2));
+  const camOut = btn('Zoom \u2212', () => view?.zoom(1.2));
   const camClose = btn('Watch unit close-up', () => { if (selected) view?.select(selected, true); else G.ui?.toast?.('Click a unit or ship first.', 2500); });
   const rtHelp = el('span', { style: { opacity: '0.75' } });
   // take the field: fight on foot as one soldier of our own army, in this battle
