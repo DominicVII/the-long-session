@@ -4,7 +4,7 @@
 // A walk-in block: the entrance lobby facing south, the operations floor with the situation wall, and the Director's
 // office at the back. The intel work (agents, postings, operations, reports) is done from the operations desk.
 import * as THREE from 'three';
-import { signTexture } from './furniture.js';
+import { G as FURN, portraitTexture, signTexture } from './furniture.js';
 import { hashStr } from '../util.js';
 
 export const HQ = { x0: 430, x1: 470, z0: -168, z1: -142, h: 9, cx: 450 };
@@ -13,7 +13,50 @@ const T = 0.4;   // wall thickness
 function plate(B, lines, w, h, x, y, z, ry, o = {}) {
   const tex = signTexture(lines, { w: 1024, h: Math.round(1024 * h / w), bg: o.bg || '#1b2330', fg: o.fg || '#e8dcc0', size: o.size || 64 });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 }));
-  m.position.set(x, y, z); m.rotation.y = ry; m.userData.zone = 'out'; B.extra.push(m); return m;
+  m.position.set(x, y, z); m.rotation.y = ry; m.userData.zone = B.zone || 'out'; B.extra.push(m); return m;
+}
+
+function operationsMap() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 720;
+  const x = c.getContext('2d');
+  x.fillStyle = '#ddcda4'; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = '#eee3c5'; x.fillRect(24, 24, 976, 672);
+  x.strokeStyle = '#8a6c3e'; x.lineWidth = 8; x.strokeRect(34, 34, 956, 652);
+  x.strokeStyle = 'rgba(91,75,51,.18)'; x.lineWidth = 2;
+  for (let i = 0; i <= 8; i++) { const px = 80 + i * 108, py = 90 + i * 74; x.beginPath(); x.moveTo(px, 92); x.lineTo(px, 590); x.stroke(); x.beginPath(); x.moveTo(80, py); x.lineTo(944, py); x.stroke(); }
+  x.fillStyle = '#392a1a'; x.textAlign = 'center'; x.font = 'bold 38px Georgia, serif'; x.fillText('FIELD REPORTS  \u00b7  NETWORKS  \u00b7  DISPATCHES', 512, 82);
+  x.strokeStyle = '#527d8c'; x.lineWidth = 14; x.lineCap = 'round'; x.beginPath(); x.moveTo(160, 522); x.bezierCurveTo(320, 485, 330, 355, 468, 370); x.bezierCurveTo(605, 385, 594, 210, 830, 174); x.stroke();
+  x.strokeStyle = '#9b4b36'; x.lineWidth = 6; x.setLineDash([15, 12]); x.beginPath(); x.moveTo(190, 180); x.bezierCurveTo(325, 310, 445, 140, 565, 282); x.bezierCurveTo(700, 435, 780, 440, 852, 548); x.stroke(); x.setLineDash([]);
+  for (const [px, py] of [[190, 180], [330, 310], [468, 370], [565, 282], [700, 435], [830, 174], [852, 548]]) {
+    x.fillStyle = '#f3e5c4'; x.beginPath(); x.arc(px, py, 13, 0, Math.PI * 2); x.fill();
+    x.strokeStyle = '#7a3029'; x.lineWidth = 5; x.stroke();
+  }
+  x.fillStyle = '#392a1a'; x.textAlign = 'left'; x.font = 'italic 23px Georgia, serif';
+  x.fillText('Working chart \u00b7 update from verified reports', 80, 646);
+  x.textAlign = 'right'; x.fillText('N', 925, 622);
+  x.strokeStyle = '#392a1a'; x.lineWidth = 5; x.beginPath(); x.moveTo(925, 600); x.lineTo(925, 540); x.lineTo(909, 566); x.moveTo(925, 540); x.lineTo(941, 566); x.stroke();
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; return tex;
+}
+
+function framedChart(B, tex, x, y, z, w, h, ry = 0, material = 'walnut') {
+  B.instance('frame', FURN.frame, material, x, y, z, ry, w / 1.42, h / 1.88, 1, false);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.82, h * 0.82), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, side: THREE.DoubleSide }));
+  m.position.set(x + Math.sin(ry) * 0.07, y, z + Math.cos(ry) * 0.07); m.rotation.y = ry; m.userData.zone = B.zone || 'out'; B.extra.push(m);
+  return m;
+}
+
+function desk(B, x, z, material = 'walnut') {
+  B.instance('desk', FURN.desk, material, x, 0, z);
+  B.instance('chair', FURN.chair, 'leather', x, 0, z - 0.62);
+  B.phys.addBox(x - 0.62, 0, z - 0.34, x + 0.62, 0.82, z + 0.34, 'desk');
+  B.box(x - 0.28, 0.77, z - 0.12, x + 0.19, 0.79, z + 0.12, 'paper', { collide: false, cast: false });
+  B.box(x + 0.29, 0.77, z - 0.12, x + 0.36, 0.9, z + 0.02, 'brass', { collide: false, cast: false });
+}
+
+function recordShelf(B, x, z, ry = -Math.PI / 2, cloth = 'fabricRed') {
+  B.instance('shelf', FURN.shelf, 'walnut', x, 0, z, ry);
+  B.instance('books', FURN.books, cloth, x, 0, z, ry);
+  B.phys.addBox(x - 0.3, 0, z - 0.95, x + 0.3, 2.5, z + 0.95, 'prop');
 }
 
 export function buildIntelHQ(B, out) {
@@ -53,24 +96,60 @@ export function buildIntelHQ(B, out) {
   B.box(cx - 0.15, 0, door1, cx + 0.15, h, dz, 'plaster', { tag: 'wall' });
   B.box(cx - 0.15, 2.4, door0, cx + 0.15, h, door1, 'plaster', { tag: 'wall' });
   B.box(cx - 0.22, 0, door0 - 0.08, cx + 0.22, 0.08, door1 + 0.08, 'walnut', { collide: false, cast: false });
-  // lobby: the seal on the floor, a reception desk, the memorial wall of stars for those lost in service
-  B.box(cx - 2.2, F, z1 - 4.6, cx + 2.2, F + 0.02, z1 - 3.4, 'brass', { collide: false, cast: false });
-  B.box(x0 + 3, 0, lz + 2, x0 + 7, 1.1, lz + 2.9, 'walnut', { tag: 'desk' });
-  plate(B, ['IN MEMORY OF THOSE WHO SERVED IN SILENCE', '\u2605 \u2605 \u2605 \u2605 \u2605 \u2605 \u2605'], 8, 2.2, x1 - T - 0.02, 3, z1 - 4, -Math.PI / 2, { bg: '#e9e4d8', fg: '#1b2330', size: 48 });
-  // operations floor: the situation wall and three rows of desks facing it
-  plate(B, ['OPERATIONS', 'stations \u00b7 agents \u00b7 reports'], 14, 4.5, cx + 6, 4.2, dz + 0.17, 0, { bg: '#0e1622', fg: '#8fd3ff', size: 56 });
-  for (let r = 0; r < 3; r++) for (let k = -2; k <= 2; k++) {
-    const x = cx + 6 + k * 2.6, z = dz + 5 + r * 3;
-    B.box(x - 0.9, 0, z - 0.4, x + 0.9, 0.76, z + 0.4, 'walnut', { tag: 'desk' });
-    B.box(x - 0.3, 0.76, z - 0.25, x + 0.3, 1.1, z - 0.2, 'iron', { collide: false });
+  // The inner rooms use period furnishings and clear working paths; the floor and fittings stay inside the shell.
+  B.box(x0 + T, F, z0 + T, x1 - T, F + 0.018, z1 - T, 'woodFloor', { collide: false, cast: false });
+  B.box(x0 + T, h - 0.22, z0 + T, x1 - T, h - 0.18, z1 - T, 'ceiling', { collide: false, cast: false });
+  for (const x of [x0 + T, x1 - T - 0.06]) {
+    B.box(x, 0, z0 + T, x + 0.06, h - 0.25, z1 - T, 'plaster', { collide: false, cast: false });
+    B.box(x, 0, z0 + T, x + 0.06, 1.18, z1 - T, 'woodPanel', { collide: false, cast: false });
+    B.box(x, 1.18, z0 + T, x + 0.06, 1.25, z1 - T, 'brass', { collide: false, cast: false });
   }
-  // Director's office: desk, flag and the map
-  B.box(x0 + 5, 0, z0 + 2.6, x0 + 9, 0.8, z0 + 3.6, 'walnut', { tag: 'desk' });
-  plate(B, ['THE DIRECTOR'], 3, 0.6, x0 + 7, 2.6, z0 + T + 0.02, 0, { size: 60 });
-  B.room('ia:hq', 'The Bureau of State Intelligence', 'Headquarters', x0, z0, x1, z1, -1, h, { indoor: true, reverb: 0.35, surface: 'stone', pri: 3 });
+  for (const y of [1.4, 5.6]) for (let x = x0 + 3; x < x1 - 2; x += 4) {
+    if (Math.abs(x - cx) < 2.8) continue;
+    for (const z of [z0 + T + 0.05, z1 - T - 0.05]) B.box(x - 0.85, y, z - 0.015, x + 0.85, y + 1.9, z + 0.015, 'window', { collide: false, cast: false });
+  }
+  // lobby: a formal runner, staffed registry counter, waiting benches and the memorial wall
+  B.box(cx - 1.7, F + 0.02, z1 - 7.1, cx + 1.7, F + 0.04, z1 - 0.55, 'carpetRed', { collide: false, cast: false });
+  B.box(cx - 2.2, F, z1 - 4.6, cx + 2.2, F + 0.02, z1 - 3.4, 'brass', { collide: false, cast: false });
+  B.box(x0 + 3, 0, lz + 2, x0 + 7, 1.04, lz + 2.9, 'walnut', { tag: 'desk' });
+  B.box(x0 + 2.8, 1.04, lz + 1.9, x0 + 7.2, 1.14, lz + 3.0, 'walnut', { collide: false });
+  B.box(x0 + 4.2, 1.15, lz + 2.25, x0 + 5.4, 1.18, lz + 2.7, 'paper', { collide: false, cast: false });
+  B.instance('chair', FURN.chair, 'leather', x0 + 5, 0, lz + 1.0, 0);
+  for (const [x, ry] of [[x0 + 2.0, Math.PI / 2], [x1 - 2.0, -Math.PI / 2]]) {
+    B.instance('bench', FURN.bench, 'walnut', x, 0, lz + 4.6, ry);
+    B.phys.addBox(x - 0.32, 0, lz + 3.6, x + 0.32, 0.55, lz + 5.6, 'bench');
+  }
+  plate(B, ['IN MEMORY OF THOSE WHO SERVED IN SILENCE', '\u2605 \u2605 \u2605 \u2605 \u2605 \u2605 \u2605'], 8, 2.2, x1 - T - 0.02, 3, z1 - 4, -Math.PI / 2, { bg: '#e9e4d8', fg: '#1b2330', size: 48 });
+  plate(B, ['OPERATIONS FLOOR', 'AGENT POSTS \u00b7 REPORTS \u00b7 DISPATCH'], 7.2, 1.15, cx, 4.7, lz - 0.18, 0, { bg: '#1b2330', fg: '#e8dcc0', size: 48 });
+  // operations floor: a working chart board, six staffed stations and locked-looking files, not empty rows of boxes
+  const map = operationsMap();
+  framedChart(B, map, cx + 6, 3.8, z0 + T + 0.17, 13.2, 3.5, 0, 'walnut');
+  B.box(cx + 2.0, F + 0.02, dz + 2.1, cx + 18.0, F + 0.04, lz - 0.8, 'carpetGreen', { collide: false, cast: false });
+  for (const z of [dz + 7.0, dz + 10.0]) for (const x of [cx + 3.5, cx + 9.5, cx + 15.5]) desk(B, x, z);
+  recordShelf(B, x1 - 0.85, dz + 5.1, -Math.PI / 2, 'fabricRed');
+  recordShelf(B, x1 - 0.85, dz + 8.2, -Math.PI / 2, 'fabricBlue');
+  framedChart(B, map, x1 - 0.46, 4.2, dz + 5.0, 2.5, 2.2, -Math.PI / 2, 'walnut');
+  // director's office: a private working desk, visitor chairs, correspondence shelves and a wall chart
+  B.box(x0 + 1.0, F + 0.02, z0 + 0.8, cx - 1.0, F + 0.04, dz - 0.8, 'carpetBlue', { collide: false, cast: false });
+  desk(B, x0 + 7, z0 + 2.6);
+  for (const x of [x0 + 3.4, x0 + 10.2]) B.instance('chair', FURN.chair, 'leather', x, 0, dz - 1.5, Math.PI);
+  recordShelf(B, x0 + 0.85, z0 + 2.0, Math.PI / 2, 'fabricRed');
+  recordShelf(B, x0 + 0.85, z0 + 5.0, Math.PI / 2, 'fabricBlue');
+  framedChart(B, map, cx - 0.17, 4.0, z0 + 1.85, 2.6, 2.0, -Math.PI / 2, 'walnut');
+  {
+    const portrait = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.45), new THREE.MeshStandardMaterial({ map: portraitTexture(1813), roughness: 0.8, side: THREE.DoubleSide }));
+    portrait.position.set(cx - 0.17, 4.0, z0 + 5.0); portrait.rotation.y = -Math.PI / 2; portrait.userData.zone = B.zone || 'out'; B.extra.push(portrait);
+    B.instance('frame', FURN.frame, 'walnut', cx - 0.17, 4.0, z0 + 5.0, -Math.PI / 2, 0.85, 0.85, 1, false);
+  }
+  for (const [x, z] of [[cx, z1 - 4.8], [cx + 6, dz + 6.3], [cx + 12, dz + 6.3], [cx + 6, dz + 9.5], [x0 + 7, z0 + 3.2]]) {
+    B.instance('chFrame', FURN.chandelierFrame, 'brass', x, h - 1.8, z, 0, 0.48, 0.48, 0.48, false);
+    B.instance('chBulbs', FURN.chandelierBulbs, 'lampGlow', x, h - 1.8, z, 0, 0.48, 0.48, 0.48, false);
+    B.light(x, h - 2.0, z, 0xffdfaf, 15, 12, 'ia:hq');
+  }
+  B.room('ia:hq', 'The Bureau of State Intelligence', 'Headquarters', x0, z0, x1, z1, -1, h, { indoor: true, reverb: 0.35, surface: 'wood', pri: 3 });
   B.spot({ kind: 'ia:ops', x: cx + 6, y: 1.1, z: dz + 2.2, r: 2.4, label: 'The operations desk: agents, postings and operations' });
-  B.spot({ kind: 'ia:director', x: x0 + 7, y: 1.1, z: z0 + 4.6, r: 2.0, label: "Call on the Director of the Bureau" });
-  B.spot({ kind: 'ia:reception', x: x0 + 5, y: 1.1, z: lz + 3.8, r: 1.8, label: 'The reception desk' });
+  B.spot({ kind: 'ia:director', x: x0 + 7, y: 1.1, z: z0 + 4.6, r: 2.5, label: "Call on the Director of the Bureau" });
+  B.spot({ kind: 'ia:reception', x: x0 + 5, y: 1.1, z: lz + 3.5, r: 2.2, label: 'The reception desk' });
   out.intelHQ = HQ;
 }
 

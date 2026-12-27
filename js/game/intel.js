@@ -1,4 +1,4 @@
-// The Office of Foreign Intelligence: the nation's secret service, run from the War Ministry. Every nation keeps one,
+// The Bureau of State Intelligence: the nation's secret service, run from the War Ministry. Every nation keeps one,
 // ours included, by the same rules.
 //  - Officers are real named citizens of the roster (G.seed.npcs). Each has tradecraft (skill) and nerve, drawn from who
 //    they are, and both grow with every day in the field.
@@ -15,7 +15,7 @@ import { geoOf, nameOf } from './geopolitics.js';
 
 const r1 = (x) => Math.round(x * 10) / 10;
 const fmt = (n) => '\u0192' + Math.round(n || 0).toLocaleString('en-US');
-export const OFFICE = 'Office of Foreign Intelligence';
+export const OFFICE = 'Bureau of State Intelligence';
 export const OPS = {
   sabotage: { t: 'Sabotage the arms depots', need: 46, days: 3, cost: 900, heat: 0.05, d: 'Their army\u2019s readiness falls while the depots are rebuilt.' },
   raid: { t: 'Special forces raid', need: 56, days: 2, cost: 1500, heat: 0.07, d: 'In a live war their supply on the front is cut; otherwise their depots burn.' },
@@ -26,6 +26,25 @@ export const OPS = {
 };
 export const CI = ['None', 'A desk', 'A bureau', 'A full service'];
 const CI_COST = [0, 40, 110, 240];   // guilders a day
+export const AGENT_RANKS = [
+  { title: 'Probationary Agent', xp: 0, successes: 0, realms: 0 },
+  { title: 'Field Agent', xp: 80, successes: 1, realms: 1 },
+  { title: 'Senior Agent', xp: 240, successes: 3, realms: 1 },
+  { title: 'Case Officer', xp: 480, successes: 6, realms: 2 },
+  { title: 'Station Chief', xp: 800, successes: 10, realms: 3 },
+  { title: 'Deputy Director', xp: 1250, successes: 16, realms: 4 },
+];
+const OP_RANK = { sabotage: 0, steal: 0, unrest: 1, raid: 2, turn: 2, extract: 3 };
+const agentsOf = (I) => I.player ? [...I.agents, I.player] : I.agents;
+const agentOf = (I, cid) => I.player?.cid === cid ? I.player : I.agents.find((a) => a.cid === cid);
+export const agentRank = (a) => AGENT_RANKS[clamp(Math.floor(Number(a?.rank) || 0), 0, AGENT_RANKS.length - 1)].title;
+export function nextAgentRank(a) {
+  const next = AGENT_RANKS[clamp(Math.floor(Number(a?.rank) || 0) + 1, 0, AGENT_RANKS.length)];
+  return next ? { ...next, remaining: Math.max(0, next.xp - (Number(a?.xp) || 0)) } : null;
+}
+export function agentOperations(a) {
+  return Object.entries(OPS).filter(([key]) => !a?.playerAgent || (a.rank || 0) >= (OP_RANK[key] || 0));
+}
 
 export function intelOf(G) {
   const s = G.career.s;
@@ -46,7 +65,7 @@ const say = (G, I, t, news) => { I.log.unshift({ d: G.career.s.day, t }); if (I.
 export function traitsOf(c) { const h = hashStr('intel:' + (c.name || c.id || '')); return { skill: 28 + (h % 37) + Math.min(10, ((c.age || 30) - 22) * 0.4), nerve: 30 + ((h >> 8) % 50) }; }
 
 export function candidates(G, n = 6) {
-  const I = intelOf(G), taken = new Set(I.agents.map((a) => a.cid));
+  const I = intelOf(G), taken = new Set(agentsOf(I).map((a) => a.cid));
   return citizens(G).map((c, i) => ({ c, i })).filter(({ c }) => c && c.name && !taken.has(c.id || c.name) && (c.age || 30) >= 21 && (c.age || 30) <= 60 && !/sovereign|consul|senator|governor/i.test(c.role || ''))
     .map(({ c }) => ({ cid: c.id || c.name, name: c.name, role: c.role || 'Citizen', age: c.age || 30, ...traitsOf(c) }))
     .sort((a, b) => b.skill + b.nerve * 0.4 - (a.skill + a.nerve * 0.4)).slice(0, n);
@@ -68,20 +87,39 @@ export function recruit(G, cid) {
   say(G, I, c.name + ' is taken on by the ' + OFFICE + ' and trained.');
   return { ok: true };
 }
-export function post(G, cid, k) {
-  const I = intelOf(G), a = I.agents.find((x) => x.cid === cid); if (!a || a.state === 'captured' || a.state === 'lost') return { ok: false, why: 'That officer cannot be posted.' };
-  if (!geoOf(G).n[k]) return { ok: false, why: 'No such realm.' };
-  a.state = 'posted'; a.realm = k; a.days = 0; remember(G, a, 'Posted under cover in ' + nameOf(G, k) + '.'); say(G, I, a.name + ' goes under cover in ' + nameOf(G, k) + '.'); return { ok: true };
+export function enlist(G) {
+  const I = intelOf(G);
+  if (I.player) return { ok: false, why: 'You are already on the Bureau rolls.' };
+  const c = G.seed?.you || {}, name = c.name || G.career.s.name || 'You', day = G.career.s.day || 1;
+  const t = traitsOf({ ...c, name });
+  const a = {
+    cid: 'bsi:player:' + (c.id || name), name, skill: r1(t.skill), nerve: r1(t.nerve),
+    state: 'home', realm: null, days: 0, exp: 0, ops: 0, joined: day, history: [],
+    playerAgent: true, rank: 0, xp: 0, successes: 0, failures: 0, serviceDays: 0, realms: [],
+  };
+  remember(G, a, 'Entered training as a probationary agent of the Bureau of State Intelligence.');
+  I.player = a;
+  say(G, I, name + ' enters Bureau training as a probationary agent.');
+  return { ok: true };
 }
-export function recall(G, cid) { const I = intelOf(G), a = I.agents.find((x) => x.cid === cid); if (!a || a.state !== 'posted') return { ok: false, why: 'Not in the field.' }; const realm = a.realm; a.state = 'home'; a.exp = Math.max(0, a.exp - 0.3); remember(G, a, 'Recalled from ' + nameOf(G, realm) + '.'); say(G, I, a.name + ' is brought home from ' + nameOf(G, realm) + '.'); a.realm = null; return { ok: true }; }
+export function post(G, cid, k) {
+  const I = intelOf(G), a = agentOf(I, cid); if (!a || a.state === 'captured' || a.state === 'lost') return { ok: false, why: 'That officer cannot be posted.' };
+  if (a.playerAgent && a.state === 'posted') return { ok: false, why: 'Recall from the current station before accepting another posting.' };
+  if (!geoOf(G).n[k]) return { ok: false, why: 'No such realm.' };
+  a.state = 'posted'; a.realm = k; a.days = 0;
+  if (a.playerAgent) { a.realms ||= []; if (!a.realms.includes(k)) a.realms.push(k); }
+  remember(G, a, 'Posted under cover in ' + nameOf(G, k) + '.'); say(G, I, a.name + ' goes under cover in ' + nameOf(G, k) + '.'); return { ok: true };
+}
+export function recall(G, cid) { const I = intelOf(G), a = agentOf(I, cid); if (!a || a.state !== 'posted') return { ok: false, why: 'Not in the field.' }; const realm = a.realm; a.state = 'home'; a.exp = Math.max(0, a.exp - 0.3); remember(G, a, 'Recalled from ' + nameOf(G, realm) + '.'); say(G, I, a.name + ' is brought home from ' + nameOf(G, realm) + '.'); a.realm = null; return { ok: true }; }
 
 const security = (G, k) => { const N = geoOf(G).n[k] || {}; return clamp((N.i ?? 50) / 100, 0.1, 1); };
 export function launch(G, cid, op, target) {
-  const I = intelOf(G), a = I.agents.find((x) => x.cid === cid), O = OPS[op];
+  const I = intelOf(G), a = agentOf(I, cid), O = OPS[op];
   if (!a || a.state !== 'posted') return { ok: false, why: 'The officer must be in the field, in the realm of the operation.' };
   if (!O) return { ok: false, why: 'No such operation.' };
+  if (a.playerAgent && (a.rank || 0) < (OP_RANK[op] || 0)) return { ok: false, why: 'This assignment requires the ' + AGENT_RANKS[OP_RANK[op]].title + ' rank.' };
   if (I.ops.some((o) => o.cid === cid && !o.done)) return { ok: false, why: a.name + ' is already running an operation.' };
-  if (op === 'extract' && !I.agents.some((x) => x.state === 'captured' && x.realm === a.realm)) return { ok: false, why: 'None of ours is held in ' + nameOf(G, a.realm) + '.' };
+  if (op === 'extract' && !agentsOf(I).some((x) => x.state === 'captured' && x.realm === a.realm)) return { ok: false, why: 'None of ours is held in ' + nameOf(G, a.realm) + '.' };
   if (!pay(G, O.cost)) return { ok: false, why: 'The operation needs ' + fmt(O.cost) + ' from the treasury.' };
   I.ops.push({ id: 'op' + G.career.s.day + '-' + I.ops.length, cid, name: a.name, op, k: a.realm, start: G.career.s.day, left: O.days, done: false, target });
   remember(G, a, 'Started: ' + O.t + ' in ' + nameOf(G, a.realm) + '.');
@@ -113,9 +151,21 @@ export function intelDay(G) {
   const ciCost = CI_COST[I.ci] || 0; if (ciCost && !pay(G, ciCost)) { I.ci = Math.max(0, I.ci - 1); say(G, I, 'The treasury cannot keep counter-intelligence at its strength; it is cut back.'); }
   // depots rebuild
   for (const k of realms(G)) { const N = g.n[k]; if (N?.sab) { N.sab = r1(N.sab * 0.96 * 100) / 100; if (N.sab < 0.01) N.sab = 0; } }
-  for (const a of I.agents) {
+  for (const a of agentsOf(I)) {
+    if (a.playerAgent && a.state === 'captured') {
+      a.detainedDays = (a.detainedDays || 0) + 1;
+      if (a.detainedDays >= 10) {
+        const realm = a.realm;
+        a.state = 'home'; a.realm = null; a.exp = 0.25; a.detainedDays = 0;
+        remember(G, a, 'Returned home after ten days in custody in ' + nameOf(G, realm) + '.');
+        addRel(g, 'us', realm, -3);
+        say(G, I, a.name + ' returns home after ten days in custody in ' + nameOf(G, realm) + '.', true);
+      }
+      continue;
+    }
     if (a.state !== 'posted') continue;
     a.days++; a.skill = r1(Math.min(95, a.skill + 0.12));
+    if (a.playerAgent) { a.serviceDays = (a.serviceDays || 0) + 1; a.xp = (a.xp || 0) + 2; considerPromotion(G, I, a); }
     const active = I.ops.find((o) => o.cid === a.cid && !o.done);
     const hot = active ? (OPS[active.op]?.heat || 0) : 0;
     I.net[a.realm] = r1(clamp((I.net[a.realm] || 0) + a.skill / 160, 0, 100));
@@ -130,7 +180,7 @@ export function intelDay(G) {
   }
   // operations come to their end
   for (const o of I.ops) {
-    if (o.done) continue; const a = I.agents.find((x) => x.cid === o.cid); if (!a || a.state !== 'posted') { o.done = true; o.ok = false; continue; }
+    if (o.done) continue; const a = agentOf(I, o.cid); if (!a || a.state !== 'posted') { o.done = true; o.ok = false; continue; }
     if (--o.left > 0) continue;
     const O = OPS[o.op];
     if (!O) { o.done = true; o.ok = false; o.why = 'unknown operation'; continue; }
@@ -146,11 +196,18 @@ export function intelDay(G) {
       if (o.op === 'extract') { const c = I.agents.find((x) => x.state === 'captured' && x.realm === o.k); if (c) { c.state = 'home'; c.realm = null; c.exp = 0; remember(G, c, 'Extracted from ' + nm + ' by a successful recovery operation.'); say(G, I, c.name + ' is brought home from ' + nm + '.'); } }
       remember(G, a, 'Completed ' + O.t.toLowerCase() + ' in ' + nm + ' successfully.');
       a.exp = clamp(a.exp + OPS[o.op].heat * 2, 0, 0.99);
+      if (a.playerAgent) {
+        a.successes = (a.successes || 0) + 1;
+        a.xp = (a.xp || 0) + 70 + Math.max(0, o.margin) * 0.5;
+        a.realms ||= []; if (!a.realms.includes(o.k)) a.realms.push(o.k);
+        considerPromotion(G, I, a);
+      }
     } else {
       // a failed operation exposes the officer badly; the realm knows someone tried
       a.exp = clamp(a.exp + 0.35, 0, 1); addRel(g, 'us', o.k, -4);
       remember(G, a, 'Failed ' + O.t.toLowerCase() + ' in ' + nameOf(G, o.k) + '; the operation exposed the network.');
       say(G, I, 'The operation in ' + nameOf(G, o.k) + ' (' + O.t.toLowerCase() + ') fails: their defences were the stronger by ' + Math.abs(o.margin) + '.');
+      if (a.playerAgent) { a.failures = (a.failures || 0) + 1; a.xp = (a.xp || 0) + 15; considerPromotion(G, I, a); }
     }
   }
   I.ops = I.ops.filter((o) => !o.done || day - o.start < 30);
@@ -164,12 +221,21 @@ export function intelDay(G) {
     if (F.net > 30) { const A = g.n.us; if (A && N.s < (A.s ?? 45)) N.s = clamp(N.s + F.net / 4000, 0, 100); }
   }
   I.briefings.unshift({
-    day, posted: I.agents.filter((a) => a.state === 'posted').length,
-    captured: I.agents.filter((a) => a.state === 'captured').length,
+    day, posted: agentsOf(I).filter((a) => a.state === 'posted').length,
+    captured: agentsOf(I).filter((a) => a.state === 'captured').length,
     caught: I.caught, realms: realms(G).length,
   });
   if (I.briefings.length > 30) I.briefings.length = 30;
   I.lastDay = day;
+}
+function considerPromotion(G, I, a) {
+  if (!a.playerAgent) return;
+  a.rank = Math.max(0, Math.floor(Number(a.rank) || 0));
+  const next = AGENT_RANKS[a.rank + 1];
+  if (!next || (a.xp || 0) < next.xp || (a.successes || 0) < next.successes || (a.realms?.length || 0) < next.realms) return;
+  a.rank++;
+  const text = 'Promoted to ' + agentRank(a) + ' after ' + a.successes + ' successful operations.';
+  remember(G, a, text); say(G, I, a.name + ' is promoted to ' + agentRank(a) + '.', true);
 }
 function relOf(g, a, b) { return (g.rel || {})[a < b ? a + '|' + b : b + '|' + a] ?? 0; }
 function addRel(g, a, b, d) { g.rel ||= {}; const key = a < b ? a + '|' + b : b + '|' + a; g.rel[key] = clamp((g.rel[key] ?? 0) + d, -100, 100); }

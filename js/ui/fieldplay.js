@@ -7,14 +7,15 @@
 // Keys: WASD move, Shift run, C crouch, mouse drag look, click or Space fire, R reload, Esc leave the field.
 // Controller: left stick move, right stick look, RT fire, LB crouch, X reload, B leave.
 import * as THREE from 'three';
-import { soldierHit, armyOrder, ARMY_ORDERS } from '../game/realtimewar.js';
-import { RANKS } from '../game/military.js';
+import { soldierHit, armyOrder, armyUnitOrder, ARMY_ORDERS } from '../game/realtimewar.js';
+import { RANKS, fieldCommandRole } from '../game/military.js';
 import { buildCharacter } from '../actors/rig.js';
 import { Animator } from '../actors/anim.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const RIFLE = { name: 'M4 carbine', range: 500, mag: 30, reload: 2.4, rof: 0.09, v: 910, auto: true };   // metres; rounds; seconds; seconds between shots; muzzle m/s   // metres; rounds; seconds; seconds between shots
+const LOCAL_ORDERS = [['advance', 'Advance'], ['hold', 'Hold position'], ['flankN', 'Flank north'], ['flankS', 'Flank south']];
 
 export function takeField(G, view, getSim, opts = {}) {
   const sim0 = getSim(); if (!sim0 || sim0.kind !== 'army') return { ok: false, why: 'Only the army battlefield can be taken on foot.' };
@@ -28,14 +29,15 @@ export function takeField(G, view, getSim, opts = {}) {
   const dFoe = (u) => foes0.length ? Math.min(...foes0.map((f) => Math.hypot(f.x - u.x, f.y - u.y))) : 0;
   const home = mine.filter((u) => u.t === 'inf').sort((a, b) => dFoe(a) - dFoe(b))[0] || mine[0];
   if (!home) return { ok: false, why: 'Our army has no formation left on the field to join.' };
-  // the part you play follows your rank and post: the head of state and the generals command the army from a command
-  // post behind the line; field officers lead with a pistol and rally the men; junior officers and sergeants fight in
-  // the line and rally it; everyone else, a volunteer or a private, is a rifleman
+  // rank gates authority: generals command the army; field officers, junior officers and senior NCOs command locally.
   const m = s.military?.you, isHead = s.office === 'sov' || !!G.isHead;
-  const grade = m ? Math.max(1, m.g | 0) : 0, rankName = m ? (RANKS[m.track]?.[m.svc]?.[grade - 1] || '') : '';
-  const role = isHead ? 'chief' : m?.track === 'off' && grade >= 7 ? 'general' : m?.track === 'off' && grade >= 4 ? 'field' : (m?.track === 'off' || (m?.track === 'enl' && grade >= 5)) ? 'leader' : 'rifle';
-  const title = isHead ? 'Commander-in-Chief' : rankName || (m ? 'Private' : 'Volunteer');
-  const commands = role === 'chief' || role === 'general', pistol = false /* everyone in the field carries the carbine, commanders included: a visible weapon and every stance */, rally = role !== 'rifle';
+  const armyRecord = m?.svc === 'army' ? m : null;
+  const grade = armyRecord ? Math.max(1, armyRecord.g | 0) : 0, rankName = armyRecord ? (RANKS[armyRecord.track]?.army?.[grade - 1] || '') : '';
+  const role = fieldCommandRole(armyRecord, isHead);
+  const title = isHead ? 'Commander-in-Chief' : rankName || (armyRecord ? 'Private' : 'Volunteer');
+  const commands = role === 'chief' || role === 'general';
+  const localOrders = role === 'field' ? LOCAL_ORDERS : role === 'leader' ? LOCAL_ORDERS.slice(0, 2) : [];
+  const pistol = false /* everyone in the field carries the carbine, commanders included: a visible weapon and every stance */, rally = role !== 'rifle';
   const GUN = pistol ? { name: 'Pistol', range: 60, mag: 15, reload: 1.8, rof: 0.25, v: 360 } : RIFLE;
   // if the line has not closed yet, go forward to it: along the way toward the nearest enemy, to just beyond rifle range
   const foe = foes0.slice().sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
@@ -125,9 +127,27 @@ export function takeField(G, view, getSim, opts = {}) {
   // the hit marker: a white cross that flashes where the round struck, red when the man goes down
   const hitm = document.createElement('div'); hitm.style.cssText = 'position:absolute;left:50%;top:46%;width:26px;height:26px;margin:-13px;z-index:31;pointer-events:none;opacity:0;transition:opacity .18s';
   hitm.innerHTML = '<svg viewBox="0 0 26 26" width="26" height="26"><path d="M3 3l6 6M23 3l-6 6M3 23l6-6M23 23l-6-6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
+  const orderPanel = document.createElement('div');
+  orderPanel.setAttribute('role', 'group'); orderPanel.setAttribute('aria-label', commands ? 'Army orders' : 'Formation orders');
+  orderPanel.style.cssText = 'position:absolute;right:12px;bottom:72px;z-index:32;max-width:min(340px,calc(100vw - 24px));padding:8px;background:rgba(10,12,8,.9);color:#e8e2cc;border:1px solid rgba(232,210,144,.45);border-radius:7px;font:600 12px system-ui;pointer-events:auto;box-shadow:0 2px 10px rgba(0,0,0,.4)';
+  const orderTitle = document.createElement('div'); orderTitle.style.cssText = 'font-weight:700;color:#e8d290;margin-bottom:3px'; orderTitle.textContent = commands ? 'Army command \u00b7 ' + title : (role === 'field' ? 'Field officer \u00b7 formation orders' : 'Squad orders \u00b7 ' + title);
+  const orderHint = document.createElement('div'); orderHint.style.cssText = 'opacity:.8;font-size:10.5px;margin-bottom:6px'; orderHint.textContent = commands ? 'Whole army \u00b7 1\u20136 / D-pad' : role === 'field' ? 'Your formation \u00b7 1\u20134 / D-pad' : 'Your squad \u00b7 1\u20132 / D-pad up-down';
+  const orderGrid = document.createElement('div'); orderGrid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px';
+  const orderDefs = commands ? ARMY_ORDERS : localOrders, orderButtons = [];
+  for (const [i, orderDef] of orderDefs.entries()) {
+    const button = document.createElement('button'); button.type = 'button'; button.textContent = (i + 1) + ' ' + orderDef[1];
+    button.setAttribute('aria-label', orderDef[1] + (commands ? ' for the army' : ' for your formation')); button.setAttribute('aria-pressed', 'false');
+    button.style.cssText = 'min-height:34px;padding:4px 7px;border:1px solid #6c664d;border-radius:4px;background:#24251f;color:#f3eddd;font:600 11px system-ui;cursor:pointer;touch-action:manipulation';
+    button.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (commands) order(i); else orderFormation(i); });
+    orderGrid.append(button); orderButtons.push(button);
+  }
+  const rallyButton = document.createElement('button'); rallyButton.type = 'button'; rallyButton.textContent = 'Rally \u00b7 F / Y';
+  rallyButton.style.cssText = 'display:block;width:100%;min-height:34px;margin-top:5px;padding:4px 7px;border:1px solid #6c664d;border-radius:4px;background:#24251f;color:#f3eddd;font:600 11px system-ui;cursor:pointer;touch-action:manipulation';
+  rallyButton.setAttribute('aria-label', 'Rally the nearest formation'); rallyButton.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); doRally(); });
+  orderPanel.append(orderTitle, orderHint, orderGrid, rallyButton);
   let hitT = 0; const hitMark = (kill) => { hitm.style.color = kill ? '#ff4a3a' : '#fff'; hitm.style.transition = 'none'; hitm.style.opacity = '1'; hitT = kill ? 0.45 : 0.25; tick(kill); };
   let actx = null; function tick(kill) { try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); const o = actx.createOscillator(), g = actx.createGain(); o.type = 'square'; o.frequency.value = kill ? 1450 : 1900; g.gain.setValueAtTime(0.06, actx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + (kill ? 0.12 : 0.05)); o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.13); } catch (e) { /* */ } }
-  const host = view.canvas.parentElement || document.body; host.append(hud, cross, leave, tag, hitm);
+  const host = view.canvas.parentElement || document.body; host.append(hud, cross, leave, tag, hitm, orderPanel);
   // immersion: the battle fills the screen; the war room's panels are hidden while you are in the field
   const immers = { el: host, css: host.style.cssText, hidden: [] };
   host.style.cssText += ';position:fixed;inset:0;z-index:95;width:100vw;height:100vh';
@@ -140,9 +160,9 @@ export function takeField(G, view, getSim, opts = {}) {
 
   // input
   const keys = new Set(); let fireHeld = false, drag = null;
-  const kd = (e) => { if (/input|textarea/i.test(e.target?.tagName || '')) return; const k = e.code; if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); askLeave(); return; }
+  const kd = (e) => { const k = e.code; if (k !== 'Escape' && /^(input|textarea|select|button)$/i.test(e.target?.tagName || '')) return; if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); askLeave(); return; }
     keys.add(k); if (k === 'Space') { e.preventDefault(); fireHeld = true; } if (k === 'KeyC') P.crouch = !P.crouch; if (k === 'KeyR') reload(); if (k === 'KeyF') doRally(); if (k === 'KeyZ') P.zoom = !P.zoom; if (k === 'KeyV') P.fp = !P.fp; if (k === 'KeyX') { P.prone = !P.prone; if (P.prone) P.crouch = false; } if (k === 'KeyH') bandage(); if (k === 'Tab') { e.preventDefault(); P.showHud = !P.showHud; }
-    const n = /^Digit([1-6])$/.exec(k); if (n && commands) order(+n[1] - 1); };
+    const n = /^Digit([1-6])$/.exec(k); if (n) { if (commands) order(+n[1] - 1); else if (localOrders.length) orderFormation(+n[1] - 1); } };
   const ku = (e) => { keys.delete(e.code); if (e.code === 'Space') fireHeld = false; };
   window.addEventListener('keydown', kd, true); window.addEventListener('keyup', ku, true);
   const cv = view.canvas;
@@ -162,7 +182,15 @@ export function takeField(G, view, getSim, opts = {}) {
   let padPrev = {};
 
   // command: the orders of the army, given from the command post, as the War Table gives them
-  function order(i) { const o = ARMY_ORDERS[i]; const sim = getSim(); if (!o || !sim) return; sim.human0 = true; armyOrder(sim, ours, o[0]); P.lastOrder = o[1]; say(name + ' orders: ' + o[1].toLowerCase() + '.'); }
+  function order(i) { const o = ARMY_ORDERS[i]; const sim = getSim(); if (!commands || !o || !sim) return; sim.human0 = true; armyOrder(sim, ours, o[0], { clearLocal: true }); P.lastOrder = o[1]; say(name + ' orders: ' + o[1].toLowerCase() + '.'); }
+  function orderFormation(i) {
+    const o = localOrders[i], sim = getSim(), u = sim?.units?.find((x) => x.id === P.unit.id && x.side === ours && x.t !== 'air' && x.state !== 'destroyed');
+    if (!o || !localOrders.length || !u) return;
+    if (u.state === 'routing') { G.ui?.toast?.('A routed formation cannot hear new orders.', 2500); return; }
+    if (Math.hypot(u.x - P.x, u.y - P.z) > 160) { G.ui?.toast?.('Move closer to your formation before giving orders.', 2500); return; }
+    if (!armyUnitOrder(sim, u.id, o[0], name)) return;
+    P.unit = u; P.lastOrder = o[1]; opts.onLog?.(name + ' orders the ' + u.label.toLowerCase() + ': ' + o[1].toLowerCase() + '.');
+  }
   // rally: an officer or sergeant steadies the formation they are with, once in a while, if they are close to it
   function doRally() {
     const sim = getSim(); if (!rally || !sim || P.rallyT > 0) return;
@@ -242,7 +270,7 @@ export function takeField(G, view, getSim, opts = {}) {
       if (b(5) && !padPrev[5]) { P.prone = !P.prone; if (P.prone) P.crouch = false; }
       if (b(9) && !padPrev[9]) bandage();
       padBreath = false;
-      if (commands) for (const [bi, oi] of [[12, 0], [13, 1], [14, 2], [15, 3]]) if (b(bi) && !padPrev[bi]) order(oi);
+      for (const [bi, oi] of [[12, 0], [13, 1], [14, 2], [15, 3]]) if (b(bi) && !padPrev[bi]) { if (commands) order(oi); else orderFormation(oi); }
       padPrev = { 10: b(10), 5: b(5), 9: b(9), 8: b(8), 4: b(4), 2: b(2), 1: b(1), 3: b(3), 11: b(11), 12: b(12), 13: b(13), 14: b(14), 15: b(15) };
     }
     P.ads = !!(P.adsP || P.adsM) && P.reloadT <= 0;
@@ -349,13 +377,15 @@ export function takeField(G, view, getSim, opts = {}) {
     cam.tx = P.x + Math.cos(P.yaw) * -0.55; cam.tz = P.z - Math.sin(P.yaw) * -0.55; cam.ty = gy + (P.crouch ? 1.15 : 1.6);
     cam.yaw = wrap(P.yaw + Math.PI); cam.pitch = 0.12; cam.aimPitch = P.pitch; cam.dist = 3.2; cam.fov = P.zoom ? 12 : P.ads ? (P.fp ? 34 : 30) : P.fp ? 72 : 50; cam.fp = !!P.fp; if (P.fp) { cam.tx = P.x; cam.tz = P.z; cam.ty = gy + (P.crouch ? 1.05 : 1.62); cam.pitch = 0.02; }
     const near = sim.units.filter((u) => u.side !== ours && u.state !== 'destroyed' && u.t !== 'air').map((u) => Math.hypot(u.x - P.x, u.y - P.z)).sort((a, b) => a - b)[0];
-    hud.style.display = P.showHud ? '' : 'none';
+    hud.style.display = P.showHud ? '' : 'none'; orderPanel.style.display = P.showHud && (commands || localOrders.length > 0) ? '' : 'none';
+    rallyButton.disabled = P.rallyT > 0; rallyButton.textContent = P.rallyT > 0 ? 'Rally \u00b7 ' + Math.ceil(P.rallyT) + ' s' : 'Rally \u00b7 F / Y'; rallyButton.style.opacity = P.rallyT > 0 ? '0.55' : '1'; rallyButton.style.cursor = P.rallyT > 0 ? 'not-allowed' : 'pointer';
+    orderButtons.forEach((button, i) => { const current = commands ? sim.orders[ours] : P.unit.fieldOrder || sim.orders[ours]; button.setAttribute('aria-pressed', String(current === orderDefs[i][0])); button.style.borderColor = current === orderDefs[i][0] ? '#e8d290' : '#6c664d'; });
     mini.innerHTML = (P.bleed ? '<span style="color:#f07060">BLEEDING \u00b7 H</span><br>' : '') + GUN.name + ' ' + (P.reloadT > 0 ? 'reloading' : P.mag + '/' + GUN.mag) + '<br>' + '<span style="opacity:.8">' + 'Wounds ' + Math.round(P.hp) + ' \u2665 \u00b7 stamina ' + Math.round(P.stam ?? 100) + ' \u00b7 ' + (P.prone ? 'prone' : P.crouch ? 'crouched' : 'standing') + ' \u00b7 Tab: info</span>';
     hud.innerHTML = '<div style="font:700 13px system-ui;color:#fff">' + esc(name) + ' \u00b7 with the ' + esc(P.unit.label) + ', ' + esc(sim.names[ours]) + '</div>'
       + '<div style="opacity:.75">V / View button: ' + (P.fp ? 'third' : 'first') + ' person</div>'
       + '<div>Wounds: ' + bar(P.hp) + (P.bleed ? ' <span style="color:#f07060">bleeding (H / Start to dress)</span>' : '') + ' \u00b7 ' + (P.prone ? 'prone' : P.crouch ? 'crouched' : 'standing') + ' (C crouch, X / RB prone)</div>'
       + '<div>Stamina ' + Math.round(P.stam || 0) + ' \u00b7 breath ' + (P.breath ?? 5).toFixed(1) + ' s (steadies down the sights: right mouse / LT)' + ((P.supp || 0) > 0.3 ? ' \u00b7 <span style="color:#f0c070">suppressed</span>' : '') + '</div>'
-      + (commands ? '<div style="color:#e8d290">You command the army: 1 ' + ARMY_ORDERS.slice(0, 6).map((o, i) => (i ? (i + 1) + ' ' : '') + o[1]).join(' \u00b7 ') + (P.lastOrder ? ' \u00b7 last: ' + P.lastOrder : '') + ' (pad: D-pad)</div>' : '')
+      + (commands ? '<div style="color:#e8d290">Army-wide authority \u00b7 ' + title + (P.lastOrder ? ' \u00b7 last: ' + P.lastOrder : '') + '</div>' : localOrders.length ? '<div style="color:#e8d290">Formation authority \u00b7 ' + title + (P.lastOrder ? ' \u00b7 last: ' + P.lastOrder : '') + '</div>' : '')
       + (rally ? '<div>Rally (F / Y): ' + (P.rallyT > 0 ? 'in ' + Math.ceil(P.rallyT) + ' s' : 'ready') + ' \u00b7 binoculars (Z / R3)' + (P.zoom ? ' up' : '') + '</div>' : '')
       + '<div>' + GUN.name + ': ' + (P.reloadT > 0 ? 'reloading\u2026' : P.mag + ' / ' + GUN.mag) + ' \u00b7 shots ' + P.shots + ' \u00b7 hits ' + P.hits + '</div>'
       + '<div>Nearest enemy: ' + (Number.isFinite(near) ? Math.round(near) + ' m' + (near <= GUN.range ? ' (in range)' : '') : 'none standing') + (danger > 0.05 ? ' \u00b7 <span style="color:#f0a090">under fire</span>' : '') + '</div>'
@@ -371,7 +401,7 @@ export function takeField(G, view, getSim, opts = {}) {
     window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true);
     document.removeEventListener('mousemove', lm, true); if (document.pointerLockElement === cv) document.exitPointerLock?.();
     cv.removeEventListener('contextmenu', cm, true); cv.removeEventListener('pointerdown', pd, true); cv.removeEventListener('pointermove', pm, true); cv.removeEventListener('pointerup', pu, true); cv.removeEventListener('wheel', wh, true);
-    hud.remove(); hitm.remove(); cross.remove(); tag.remove(); mini.remove(); immers.el.style.cssText = immers.css; for (const [el, v] of immers.hidden) el.style.visibility = v; try { window.dispatchEvent(new Event('resize')); } catch (e) { /* */ } view.scene.remove(rankTab); leave.remove(); view.scene.remove(body); if (myFig) { view.scene.remove(myFig.rig.mesh); try { myFig.rig.mesh.geometry?.dispose?.(); } catch (e) { /* */ } } if (me) me.on = false; cam.fp = false;
+    hud.remove(); hitm.remove(); cross.remove(); tag.remove(); mini.remove(); orderPanel.remove(); immers.el.style.cssText = immers.css; for (const [el, v] of immers.hidden) el.style.visibility = v; try { window.dispatchEvent(new Event('resize')); } catch (e) { /* */ } view.scene.remove(rankTab); leave.remove(); view.scene.remove(body); if (myFig) { view.scene.remove(myFig.rig.mesh); try { myFig.rig.mesh.geometry?.dispose?.(); } catch (e) { /* */ } } if (me) me.on = false; cam.fp = false;
     Object.assign(cam, prevCam);
     if (why === 'leave' && !P.wounded) { const S0 = getSim(); if (S0) S0._fieldAt = { coordinateScale: 1, side: ours, x: P.x, z: P.z, yaw: P.yaw, hp: P.hp, mag: P.mag, shots: P.shots, hits: P.hits, kills: P.kills }; }
     const sim = getSim();

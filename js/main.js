@@ -158,7 +158,7 @@ async function boot() {
   const cap = G.cap = buildCapitol(B, M, 541, { officeStyle: (() => { try { return localStorage.getItem('onu.officeStyle') || ''; } catch (e) { return ''; } })(), royal: /monarch|crown|king|sovereign/i.test(String(seed.nation?.form || '') + ' ' + String(seed.nation?.name || '')) });
   await step(0.55, 'Paving the capital…');
   const city = G.city = buildCity(B, M, G.seed);
-  try { const { buildCampusOverhaul, buildHorizon } = await import('./world/campuscape.js'); buildCampusOverhaul(B, city); G.horizon = buildHorizon(scene); } catch (e) { console.warn('campus overhaul', e); }
+  try { const { buildCampusOverhaul, buildHorizon } = await import('./world/campuscape.js'); buildCampusOverhaul(B, city); G.horizon = buildHorizon(scene, R.qualityName); } catch (e) { console.warn('campus overhaul', e); }
   city.homeBed = { x: 225.6, y: 0.15, z: -38.4, yaw: Math.PI / 2 };
   city.carHome = { x: 233, y: 0.2, z: -8.2, yaw: Math.PI / 2 };
   // parked cars along the kerbs, solid to walk into
@@ -351,7 +351,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = new URL(import.meta.url).searchParams.get('v') || 'im-80';   // the build is the stamp this very file was loaded with, so it can never fall behind
+  { const BUILD = new URL(import.meta.url).searchParams.get('v') || 'im-82';   // the build is the stamp this very file was loaded with, so it can never fall behind
     G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press

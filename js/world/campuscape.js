@@ -230,8 +230,9 @@ export function terrainHeight(x, z) {
   return -0.015 + h;
 }
 
-export function buildHorizon(scene) {
-  const X0 = -2500, X1 = 3600, Z0 = -2500, Z1 = 2500, S = 16;
+export function buildHorizon(scene, quality = 'high') {
+  const X0 = -2500, X1 = 3600, Z0 = -2500, Z1 = 2500;
+  const S = quality === 'low' ? 32 : quality === 'medium' ? 24 : 16;
   const nx = Math.round((X1 - X0) / S) + 1, nz = Math.round((Z1 - Z0) / S) + 1;
   const pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3), H = new Float32Array(nx * nz);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {

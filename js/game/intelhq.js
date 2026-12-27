@@ -15,13 +15,13 @@ function postSchedule(G, S, hour, weekend) {
   const officer = hour >= 7 && hour < 19 ? S.duty[0] : S.duty[1];
   if (officer) posts.push({
     person: officer, key: hour >= 7 && hour < 19 ? 'day-ops' : 'night-ops',
-    title: officer.bureauTitle, x: 456, z: -157.1, yaw: Math.PI,
+    title: officer.bureauTitle, x: 459.5, z: -154.62, yaw: Math.PI,
     doing: hour >= 7 && hour < 19 ? 'reviewing the day watch and field reports' : 'keeping the overnight watch',
   });
   if (!weekend && hour >= 8 && hour < 17) {
     if (S.director) posts.push({ person: S.director, key: 'director', title: S.director.bureauTitle, x: 437, z: -163.4, yaw: Math.PI, doing: 'reviewing the morning intelligence brief' });
-    if (S.duty[2]) posts.push({ person: S.duty[2], key: 'reception', title: S.duty[2].bureauTitle, x: 435, z: -145.7, yaw: Math.PI, doing: 'receiving visitors and keeping the registry' });
-    if (hour >= 9 && S.duty[3]) posts.push({ person: S.duty[3], key: 'analyst', title: S.duty[3].bureauTitle, x: 453.4, z: -152.1, yaw: Math.PI, doing: 'comparing field reports with the open-source record' });
+    if (S.duty[2]) posts.push({ person: S.duty[2], key: 'reception', title: S.duty[2].bureauTitle, x: 435, z: -149, yaw: 0, doing: 'receiving visitors and keeping the registry' });
+    if (hour >= 9 && S.duty[3]) posts.push({ person: S.duty[3], key: 'analyst', title: S.duty[3].bureauTitle, x: 453.5, z: -151.62, yaw: Math.PI, doing: 'comparing field reports with the open-source record' });
   }
   return posts;
 }

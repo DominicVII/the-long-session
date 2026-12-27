@@ -50,6 +50,17 @@ export const isOfficer = (p) => p.track === 'off';
 export const rankOf = (p) => RANKS[p.track][p.svc][p.g - 1];
 export const payGrade = (p) => (p.track === 'off' ? 'O-' : 'E-') + p.g;
 export const titled = (p) => rankOf(p) + ' ' + p.n;
+export function fieldCommandRole(p, commanderInChief = false) {
+  if (commanderInChief) return 'chief';
+  if (p?.svc !== 'army') return 'rifle';
+  const grade = Math.max(0, Math.floor(Number(p.g) || 0));
+  if (p.track === 'off') {
+    if (grade >= 7) return 'general';
+    if (grade >= 4) return 'field';
+    if (grade >= 1) return 'leader';
+  } else if (p.track === 'enl' && grade >= 5) return 'leader';
+  return 'rifle';
+}
 export function dutiesOf(p) {
   if (p.track === 'off') return qualified(p, 'wc') ? ['wc', 'ood'] : ['ood'];
   const d = p.g >= 5 ? ['sow'] : ['sen'];

@@ -90,3 +90,16 @@ Pad legend (`#padBar`) shows **only while a pad is connected** — including whi
 | **B** / Esc | Put the phone away |
 
 Accept / Decline on Day updates RSVP the same way as the morning briefing.
+
+## Army battlefield
+
+When you take the field, tap the order buttons or use number keys; a controller's D-pad gives the first four orders. Authority follows your earned Army rank:
+
+| Rank | Orders available |
+|------|------------------|
+| Commander-in-Chief or Army General (O-7+) | Army-wide advance, hold, flank, artillery concentration and reserves |
+| Field officer (O-4–O-6) | Your formation: advance, hold, flank north or south |
+| Junior officer (O-1–O-3) or senior NCO (E-5+) | Your squad: advance or hold |
+| Other ranks | No command orders |
+
+Local orders affect only the formation you joined and require you to be within 160 m; a routing formation cannot take new orders. Rally the nearest formation with **F / Y** or the on-screen button, when it is in range. Navy service rank alone does not grant Army command authority.

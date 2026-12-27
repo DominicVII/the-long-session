@@ -163,16 +163,17 @@ function unitCO(sim, u, best, bd) {
   // armour: the guns are the prize
   if (u.t === 'arm' && u.men / u.maxMen > 0.5) { const g = sim.units.filter((e) => e.side !== u.side && alive(e) && e.t === 'art').sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0]; if (g && Math.hypot(g.x - u.x, g.y - u.y) < 260) { tell('drives for the enemy guns.', 'guns'); u.target = g; return { x: g.x, y: g.y }; } }
   // infantry on open ground with free high ground just ahead: take it
-  if (u.t === 'inf' && sim.orders[u.side] !== 'hold' && T.kind(u.x, u.y) === 'plain') { const r = T.ridges.find((q) => (q.x - u.x) * dir > 0 && Math.hypot(q.x - u.x, q.y - u.y) < 140 && !sim.units.some((e) => e.side !== u.side && alive(e) && T.onRidge(e.x, e.y) && Math.hypot(e.x - q.x, e.y - q.y) < q.rx)); if (r) { tell('takes the ' + r.name.toLowerCase() + ' ahead while it is empty.', 'ridge'); return { x: r.x, y: r.y }; } }
+  if (u.t === 'inf' && (u.fieldOrder || sim.orders[u.side]) !== 'hold' && T.kind(u.x, u.y) === 'plain') { const r = T.ridges.find((q) => (q.x - u.x) * dir > 0 && Math.hypot(q.x - u.x, q.y - u.y) < 140 && !sim.units.some((e) => e.side !== u.side && alive(e) && T.onRidge(e.x, e.y) && Math.hypot(e.x - q.x, e.y - q.y) < q.rx)); if (r) { tell('takes the ' + r.name.toLowerCase() + ' ahead while it is empty.', 'ridge'); return { x: r.x, y: r.y }; } }
   return null;
 }
 function armyObjective(sim, u) {
-  const T = sim.terrain, dir = u.side === 0 ? 1 : -1, ord = sim.orders[u.side];
+  const T = sim.terrain, dir = u.side === 0 ? 1 : -1, ord = u.fieldOrder || sim.orders[u.side];
   // nearest enemy ground unit (air counts too for air)
   let best = null, bd = Infinity;
   for (const e of sim.units) { if (e.side === u.side || !alive(e)) continue; if (u.t !== 'air' && e.t === 'air') continue; const d = dist(u.x, u.y, e.x, e.y) * (e.state === 'routing' ? 1.4 : 1); if (d < bd) { bd = d; best = e; } }
   u.target = best;
   if (u.state === 'routing') { const D = T.depots[u.side]; return { x: D.x - dir * 30, y: D.y + (u.y > 320 ? 40 : -40), run: true }; }
+  if (u.fieldOrder === 'hold') return { x: u.holdX ?? u.x, y: u.holdY ?? u.y };
   { const g = unitCO(sim, u, best, bd); if (g) return g; }
   if (ord === 'hold') return { x: u.holdX ?? u.x, y: u.holdY ?? u.y };
   let tx = best ? best.x : 500 + dir * 0, ty = best ? best.y : u.y;
@@ -215,7 +216,7 @@ function moveArmy(sim, u, dt) {
     if (k === 'rail') sp *= 1.12;
     // slope against the direction of travel
     if (d > 1) { const h0 = T.elev(u.x, u.y), h1 = T.elev(u.x + dx / d * 8, u.y + dy / d * 8); if (h1 - h0 > 0.8) sp *= u.t === 'arm' ? 0.7 : 0.85; }
-    if (u.entrenched > 0.3 && sim.orders[u.side] === 'hold') sp = 0;
+    if (u.entrenched > 0.3 && (u.fieldOrder || sim.orders[u.side]) === 'hold') sp = 0;
   }
   let wx = 0, wy = 0;
   if (d > 2) { wx = dx / d * sp; wy = dy / d * sp; }
@@ -289,7 +290,7 @@ function armyFire(sim, u, dt) {
   if (u.t === 'art') acc *= 1 - 0.25 * Math.min(1, (sim.seaGust || 0));
   const hit = sim.rnd() < clamp(acc * rangeF + 0.15, 0.2, 0.95);
   sim.stats.shots++; if (u.t === 'art') sim.stats.artyShots++;
-  const ord = sim.orders[u.side];
+  const ord = u.fieldOrder || sim.orders[u.side];
   u.state = u.t === 'art' ? 'shelling' : (ord === 'flankN' || ord === 'flankS') && asp !== 'front' ? 'flanking' : 'engaged';
   u.heading = Math.atan2(e.y - u.y, e.x - u.x);
   // projectile record for the display: from muzzle to impact point (a miss lands beside the target)
@@ -339,13 +340,13 @@ function armyMoraleSupply(sim, u, dt) {
   // losses weigh on morale
   u.morale = clamp(u.morale - Math.max(0, (1 - u.men / u.maxMen) - (u.lossSeen || 0)) * 28, 0, 100); u.lossSeen = 1 - u.men / u.maxMen;
   u.morale = clamp(u.morale, 0, 100);
-  if (sim.orders[u.side] === 'hold' && u.t !== 'air' && u.state !== 'routing') u.entrenched = Math.min(1, u.entrenched + dt / 12); else u.entrenched = Math.max(0, u.entrenched - dt / 4);
+  if ((u.fieldOrder || sim.orders[u.side]) === 'hold' && u.t !== 'air' && u.state !== 'routing') u.entrenched = Math.min(1, u.entrenched + dt / 12); else u.entrenched = Math.max(0, u.entrenched - dt / 4);
   if (u.state !== 'routing' && u.state !== 'destroyed' && u.t !== 'air' && (u.morale < 24 || u.men < u.maxMen * 0.3)) { u.state = 'routing'; u.entrenched = 0; sim.stats.routs++; armyLog(sim, u.label + ' of ' + sim.names[u.side] + ' breaks and routs toward its depot.'); }
   if (u.state === 'routing') { if (u.morale > 45 && u.men > u.maxMen * 0.35) { u.state = 'advancing'; armyLog(sim, u.label + ' of ' + sim.names[u.side] + ' rallies.'); } if (sd < 70) u.morale = Math.min(100, u.morale + dt * 2.5); if (u.x < 22 || u.x > WORLD_W - 22) { u.state = 'destroyed'; armyLog(sim, u.label + ' of ' + sim.names[u.side] + ' leaves the field.'); } }
 }
 function segDist(px, py, ax, ay, bx, by) { const vx = bx - ax, vy = by - ay, L = vx * vx + vy * vy || 1; const t = clamp(((px - ax) * vx + (py - ay) * vy) / L, 0, 1); return Math.hypot(px - (ax + vx * t), py - (ay + vy * t)); }
 
-export function armyOrder(sim, side, key) {
+export function armyOrder(sim, side, key, options = {}) {
   if (key === 'reserves') {
     if (sim.reservesIn[side]) return false;
     const n = sim.side[side].reserve; if (n <= 0) { armyLog(sim, sim.names[side] + ' has no reserve to commit.'); return false; }
@@ -362,12 +363,24 @@ export function armyOrder(sim, side, key) {
     sim.concArt[side] = 45; armyLog(sim, sim.names[side] + ' concentrates its artillery on the enemy centre.'); return true;
   }
   if (['advance', 'hold', 'flankN', 'flankS'].includes(key)) {
+    if (options.clearLocal) for (const u of sim.units) if (u.side === side) u.fieldOrder = null;
     sim.orders[side] = key;
     if (key === 'hold') for (const u of sim.units) if (u.side === side) { u.holdX = u.x; u.holdY = u.y; }
     armyLog(sim, sim.names[side] + ' orders: ' + (ARMY_ORDERS.find((o) => o[0] === key)?.[1] || key) + '.');
     return true;
   }
   return false;
+}
+
+export function armyUnitOrder(sim, unitId, key, byLabel = '') {
+  if (sim?.kind !== 'army' || !['advance', 'hold', 'flankN', 'flankS'].includes(key)) return false;
+  const u = sim.units?.find((x) => x.id === unitId);
+  if (!u || u.t === 'air' || u.state === 'destroyed' || u.state === 'routing') return false;
+  u.fieldOrder = key;
+  if (key === 'hold') { u.holdX = u.x; u.holdY = u.y; }
+  const label = ARMY_ORDERS.find((o) => o[0] === key)?.[1] || key;
+  armyLog(sim, (byLabel ? byLabel + ' orders ' : 'The local commander orders ') + u.label.toLowerCase() + ' of ' + sim.names[u.side] + ': ' + label.toLowerCase() + '.');
+  return true;
 }
 // the commanders: each side is fought by a commander who reads the field as an officer would. They plan in phases:
 // first the guns prepare the ground, then the line goes in where the ground favours it; a side that holds the high
