@@ -1,4 +1,21 @@
-# One Nation, Under, ME. — Build im-83
+# One Nation, Under, ME. — Build im-84
+
+## School sports and college life
+
+- Academy Classic players are selected from the active cadet and midshipman rolls; team records retain each student's academy year and home stadium.
+- Court additions to academy teams must still be enrolled at the relevant service academy.
+- Added St. Brigid Catholic College as a walk-in campus with four seated lecture rooms, a full 12-term Bachelor of Arts program, saved transcripts, term exams, and career-ready study in theology, history, letters, science, ethics, and public service.
+- Corrected early graduation for the player's academy enrollment: an existing senior office no longer auto-awards a degree; the restored record advances on the full academic calendar.
+
+## Service, command rooms and academy access
+
+- Added a standalone Service Almanac phone app with Army, Navy and Air Service histories, ribbon requirements, and saved progress.
+- Added playable Field Navigation and Practical Seamanship qualifications. Passing awards the corresponding saved ribbons.
+- First Consul figures use the player's saved service record for their formal ribbon rack; earned decorations refresh on the uniform.
+- Expanded the Army and Navy command-post interiors into staffed operations rooms with separate watch, report, radio and plotting stations.
+- Watch relief now identifies the actual named person being relieved, records the handover at the current time, and no longer fast-forwards the game clock.
+- Spread lecture seating across the usable depth of the Naval Academy halls and fixed seat/class registration to work per career.
+- Added architectural façade trim and proper window surrounds to the Bureau headquarters.
 
 ## Recovery and playability repair
 
