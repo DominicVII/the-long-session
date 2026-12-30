@@ -11,6 +11,7 @@
 //   look[31] Commander-in-Chief regalia (set when dressed, never chosen by hand)
 import { earnedRack, rackStripes } from './ribbons.js';
 import { hashStr } from '../util.js';
+import { PIN_OF, allMine } from './alma.js';
 
 export const U_NONE = 0, U_NAVY_WHITES = 1, U_NAVY_BLUES = 2, U_NAVY_ENLISTED = 3, U_ARMY = 4, U_ARMY_FATIGUES = 11;
 export const UNIFORMS = [
@@ -74,7 +75,10 @@ export function playerAlumni(G) {
   const svc = playerService(G);
   const out = new Set(Array.isArray(s.alumni) ? s.alumni : []);
   // the school you named (alma.js) is the record: its pin is yours, and it is your alma mater
-  { const a = G.seed?.you?.alma, k = a && (typeof a === 'string' ? a : a.k), pin = { college: 1, naval: 2, grantham: 3, provincial: 3 }[k]; if (pin) { out.add(pin); s.almaMater = pin; } }
+  for (const m of allMine(G)) {
+    const pin = PIN_OF[m.k];
+    if (pin) { out.add(pin); if (!s.almaMater) s.almaMater = pin; }
+  }
   if (s.almaMater) out.add(s.almaMater);
   const c = s.college;
   if (c && (c.sat || c.lessons?.length || c.course?.runs || c.scholar)) out.add(1);

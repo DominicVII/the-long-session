@@ -118,14 +118,244 @@ export function branchOfLook(l) {
 }
 export const surnameOf = (name) => String(name || '').replace(/\s*\(.*\)$/, '').trim().split(/\s+/).pop().toUpperCase().replace(/[^A-Z\-']/g, '').slice(0, 11);
 
+function isPlayerName(G, name) {
+  if (!name) return false;
+  const pn = G?.seed?.you?.name || G?.career?.s?.playerName || "";
+  return !!pn && surnameOf(pn) === surnameOf(name);
+}
+
+export function earnedTabsOf(G, name = null) {
+  const s = G?.career?.s; if (!s) return [];
+  if (!name || isPlayerName(G, name)) {
+    const arr = Array.isArray(s.earnedTabs) ? s.earnedTabs : [];
+    return arr.filter((k) => UNITS[k]?.tab);
+  }
+  const st = gradIndex(G).get(name);
+  if (!st) return [];
+  const out = [];
+  if (st.unit?.k && UNITS[st.unit.k]?.tab) out.push(st.unit.k);
+  if (Array.isArray(st.tabs)) for (const k of st.tabs) if (UNITS[k]?.tab && !out.includes(k)) out.push(k);
+  return out;
+}
+
+export function awardTab(G, unitKey, name = null) {
+  const U = UNITS[unitKey]; const s = G?.career?.s;
+  if (!U?.tab || !s) return false;
+  if (!name || isPlayerName(G, name)) {
+    const list = (s.earnedTabs ||= []);
+    const added = !list.includes(unitKey);
+    if (added) list.push(unitKey);
+    s.activeCommand = unitKey;
+    if (Array.isArray(s.look)) {
+      const id = packUnitIdentity(U, list);
+      s.look[39] = id;
+    }
+    if (added) {
+      G.career?.log?.(`Awarded the ${U.tab[0]} rocker (${U.n}, ${U.where}).`, "town");
+      G.ui?.toast?.(`Awarded ${U.tab[0]} rocker! (${list.length} stacked)`, "gold");
+    }
+    try { G.player?.rebuild?.(); } catch (e) { /* */ }
+    return added;
+  }
+  const st = gradIndex(G).get(name);
+  if (!st) return false;
+  st.tabs ||= [];
+  if (!st.tabs.includes(unitKey)) { st.tabs.push(unitKey); return true; }
+  return false;
+}
+
+export function packUnitIdentity(U, tabKeys = []) {
+  const rockers = [];
+  const seen = new Set();
+  const pushKey = (k) => {
+    const u = UNITS[k];
+    if (u?.tab && !seen.has(k)) { seen.add(k); rockers.push(u.tab); }
+  };
+  for (const k of tabKeys) pushKey(k);
+  if (U?.tab) {
+    const k = Object.keys(UNITS).find((x) => UNITS[x] === U);
+    if (k) pushKey(k);
+    else if (!rockers.some((r) => r[0] === U.tab[0])) rockers.push(U.tab);
+  }
+  const primary = rockers[0] || null;
+  const extra = rockers.slice(1);
+  const patch = U?.patch || [0x1f3a6e, 0xe0b84a];
+  return extra.length
+    ? [primary ? primary[0] : "", primary?.[1] ?? 0, primary?.[2] ?? 0, patch[0], patch[1], extra]
+    : [primary ? primary[0] : "", primary?.[1] ?? 0, primary?.[2] ?? 0, patch[0], patch[1]];
+}
+
 export function installIdentity(G) {
   IDENT.of = (look, name) => {
     const b = branchOfLook(look); if (!b || !name) return look;
     const tier = (look[37] | 0) >= 20 ? 5 : 0;
-    const u = (() => { try { return unitOf(G, name, b, tier); } catch (e) { return null; } })();
+    const player = isPlayerName(G, name);
+    const activeK = player ? G?.career?.s?.activeCommand : null;
+    const u = activeK && UNITS[activeK] ? { k: activeK, ...UNITS[activeK] } : (() => { try { return unitOf(G, name, b, tier); } catch (e) { return null; } })();
     const U = u && UNITS[u.k];
-    const sur = surnameOf(name), id = U ? [U.tab ? U.tab[0] : '', U.tab?.[1] ?? 0, U.tab?.[2] ?? 0, U.patch[0], U.patch[1]] : null;
+    const tabs = earnedTabsOf(G, name);
+    const sur = surnameOf(name);
+    const id = (U || tabs.length) ? packUnitIdentity(U, tabs) : null;
     if (look[38] === sur && JSON.stringify(look[39] ?? null) === JSON.stringify(id)) return look;
     const l = look.slice(); l[38] = sur; l[39] = id; return l;
   };
+}
+
+export function recordSeamanshipResult(G, score, total = 3) {
+  const s = G?.career?.s; if (!s) return 0;
+  const pct = Math.max(0, Math.min(1, score / Math.max(1, total)));
+  const prev = Number(s.seamanship || 0);
+  const next = Math.min(1, +(Math.max(prev, 0.55 + pct * 0.45)).toFixed(2));
+  s.seamanship = next;
+  s.seamanshipDrills = (s.seamanshipDrills || 0) + 1;
+  if (score >= 2) s.qualifiedSeaman = true;
+  // Sync into academy student record if the player is enrolled
+  const pn = G?.seed?.you?.name || s.playerName;
+  const st = pn ? gradIndex(G).get(pn) : null;
+  if (st) { st.ac ||= {}; st.ac.seamanship = Math.max(st.ac.seamanship || 0, next); }
+  G.career?.log?.(`Completed Seamanship Practical (${score}/${total}): seamanship standing ${Math.round(next * 100)}%.`, "town");
+  return next;
+}
+
+const SEAMANSHIP_EVOLUTIONS = [
+  {
+    title: "Evolution I · Rigging & Anchor Watch",
+    prompt: "The wind veers sharply onshore while moored off Esopus Wharf and the bow spring line goes bar-taut. What is your order?",
+    choices: [
+      { t: "Double up the bow spring, ease the stern breast, and veer chain to ease the snub.", ok: true, note: "Textbook seamanship — load distributed without parting the hawser." },
+      { t: "Cast off the bow spring immediately so the hull swings free into the slip.", ok: false, note: "Dangerous in an onshore gust — the bow swings into the piling." },
+      { t: "Leave the lines untouched and ring full astern on the engine.", ok: false, note: "Full astern against a taut bow spring risks snapping the line." },
+    ],
+  },
+  {
+    title: "Evolution II · Channel Helm & Pilotage",
+    prompt: "Entering the narrow Esopus channel on an ebb tide with a red nun buoy to starboard and shoal water closing to port:",
+    choices: [
+      { t: "Keep the red nun buoy close to starboard (‘Red, Right, Returning’) and crab slightly into the ebb.", ok: true, note: "Clean pilotage — you hold the deep-water channel dead center." },
+      { t: "Pass the red buoy to port to stay clear of the east bank.", ok: false, note: "Passing red to port inbound puts you straight onto the shoal." },
+      { t: "Cut the rudder hard left at half speed and drift across the current.", ok: false, note: "Losing steerageway in an ebb tide invites grounding." },
+    ],
+  },
+  {
+    title: "Evolution III · Night Squall & Man Overboard",
+    prompt: "A deckhand goes over the starboard rail in a sudden river squall at night. First helm & deck command:",
+    choices: [
+      { t: "Shout ‘Man overboard, starboard!’, throw lifebuoy, put helm hard starboard to swing the stern clear, and start a Williamson turn.", ok: true, note: "Immediate propeller clearance and exact reciprocal recovery track." },
+      { t: "Throw the rudder hard port to steer away from the swimmer at full speed.", ok: false, note: "Hard port swings the stern and propellers directly into the swimmer." },
+      { t: "Stop engines immediately and wait for the squall to pass before turning.", ok: false, note: "You lose visual contact and drift downriver from the swimmer." },
+    ],
+  },
+];
+
+export async function seamanshipDrill(G, where = "naval") {
+  if (!G?.ui?.say) return;
+  const loc = where === "navyyard" ? NAVY_YARD_NAME + " Wharf" : "Naval Academy Seamanship Ground";
+  let score = 0;
+  for (const ev of SEAMANSHIP_EVOLUTIONS) {
+    const pick = await G.ui.say({
+      name: "Chief Boatswain’s Mate",
+      role: loc,
+      line: `${ev.title}: ${ev.prompt}`,
+      choices: ev.choices.map((c) => ({ t: c.t })),
+    });
+    const chosen = ev.choices[typeof pick === "number" ? pick : 0] || ev.choices[0];
+    if (chosen.ok) score++;
+    await G.ui.say({
+      name: "Chief Boatswain’s Mate",
+      role: loc,
+      line: `${chosen.ok ? "Well done." : "Not by the book."} ${chosen.note}`,
+      choices: [{ t: "Continue" }],
+    });
+  }
+  const standing = recordSeamanshipResult(G, score, SEAMANSHIP_EVOLUTIONS.length);
+  const verdict = score >= 2
+    ? `Qualified Seaman! Seamanship standing is now ${Math.round(standing * 100)}% — you meet the seamanship standard for Sea Raider and Submarine command posts at ${NAVY_YARD_NAME}.`
+    : `Drill logged (${score}/3). Seamanship standing is ${Math.round(standing * 100)}% — run the wharf evolution again to earn full Seaman qualification.`;
+  await G.ui.say({ name: "Chief Boatswain’s Mate", role: loc, line: verdict, choices: [{ t: "Dismissed" }] });
+}
+
+export async function commandPostSheet(G, unitKey) {
+  const U = UNITS[unitKey];
+  if (!U || !G?.ui?.say) return;
+  const s = G.career?.s || {};
+  const earned = earnedTabsOf(G);
+  const hasThis = earned.includes(unitKey);
+  const posted = (s.acadService?.students || []).filter((st) => st.unit?.k === unitKey);
+  const tabName = U.tab ? U.tab[0] : "LINE";
+  const stackedText = earned.length ? earned.map((k) => UNITS[k]?.tab?.[0] || k).join(" + ") : "None yet";
+  const seamanNote = (unitKey === "raider" || unitKey === "sub")
+    ? ` Seamanship standing: ${Math.round((s.seamanship || 0) * 100)}%.`
+    : "";
+
+  const choices = [];
+  if (U.tab && !hasThis) choices.push({ t: `Qualify & Earn the ${tabName} Rocker`, k: "qual" });
+  if (U.tab && hasThis) choices.push({ t: `Set ${U.n} as Primary Patch (keep all ${earned.length} rockers)`, k: "primary" });
+  if (unitKey === "raider" || unitKey === "sub" || unitKey === "marine" || unitKey === "line_navy") {
+    choices.push({ t: "Run Seamanship Practical at the Wharf", k: "seaman" });
+  }
+  choices.push({ t: `Inspect Posted Roster (${posted.length} officers)`, k: "roster" });
+  choices.push({ t: "Step Outside", k: "close" });
+
+  const pick = await G.ui.say({
+    name: `${U.n} Command Post`,
+    role: `${U.where} · ${U.tab ? tabName + " Rocker" : "Line Command"}`,
+    line: `Command Post open. Standard: ${U.why || "service in the line"}. Posted strength: ${posted.length}${U.cap ? " of " + U.cap : ""} officers. Your stacked rockers: ${stackedText}.${seamanNote}`,
+    choices: choices.map((c) => ({ t: c.t })),
+  });
+  const act = choices[typeof pick === "number" ? pick : choices.length - 1];
+  if (!act || act.k === "close") return;
+  if (act.k === "seaman") return seamanshipDrill(G, "navyyard");
+  if (act.k === "roster") {
+    const names = posted.length ? posted.map((st) => `${st.rank || "Officer"} ${st.name}`).join(", ") : "No officers currently posted.";
+    await G.ui.say({ name: `${U.n} Roster`, role: U.where, line: names, choices: [{ t: "Close" }] });
+    return;
+  }
+  if (act.k === "primary") {
+    s.activeCommand = unitKey;
+    if (Array.isArray(s.look)) s.look[39] = packUnitIdentity(U, earned);
+    try { G.player?.rebuild?.(); } catch (e) { /* */ }
+    G.ui?.toast?.(`Primary patch set to ${U.n}; all ${earned.length} rockers remain stacked.`, "gold");
+    return;
+  }
+  if (act.k === "qual") {
+    if ((unitKey === "raider" || unitKey === "sub") && (s.seamanship || 0) < 0.7) {
+      const go = await G.ui.say({
+        name: `${U.n} Qualification Board`,
+        role: U.where,
+        line: `${U.n} requires at least 70% Seamanship standing (current: ${Math.round((s.seamanship || 0) * 100)}%). Run the Seamanship Practical right now?`,
+        choices: [{ t: "Run Seamanship Practical now" }, { t: "Return later" }],
+      });
+      if (go === 0) {
+        await seamanshipDrill(G, "navyyard");
+        if ((s.seamanship || 0) >= 0.7) awardTab(G, unitKey);
+      }
+      return;
+    }
+    const q = await G.ui.say({
+      name: `${U.n} Qualification Board`,
+      role: U.where,
+      line: `Final Command Post Board for the ${tabName} rocker (${U.why || "field readiness"}). Your detachment is cut off from HQ comms under pressure — what is the doctrine?`,
+      choices: [
+        { t: "Execute commander’s intent on the ground, secure the objective, and re-establish comms once stabilized." },
+        { t: "Halt indefinitely and abandon the objective until new written orders arrive." },
+      ],
+    });
+    if (q === 0) {
+      awardTab(G, unitKey);
+      const nowTabs = earnedTabsOf(G).map((k) => UNITS[k]?.tab?.[0] || k).join(" + ");
+      await G.ui.say({
+        name: `${U.n} Command Post`,
+        role: U.where,
+        line: `Board passed. You are awarded the ${tabName} rocker — stacked on your left sleeve alongside all prior awards (${nowTabs}).`,
+        choices: [{ t: "Salute and Step Out" }],
+      });
+    } else {
+      await G.ui.say({
+        name: `${U.n} Qualification Board`,
+        role: U.where,
+        line: "Not to standard — mission command requires initiative under commander’s intent. Report back when ready.",
+        choices: [{ t: "Dismissed" }],
+      });
+    }
+  }
 }
