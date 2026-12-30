@@ -48,7 +48,7 @@ export function ownerDesk(G, tab = 'ledger', key = null) {
     if (!document.getElementById('ownerdesk-css')) document.head.append(el('style', { id: 'ownerdesk-css' }, CSS));
     G._tvHold = true; G.input?.releaseLock?.();
     let comp = 'league';   // the roster tab can also show the two Academies
-    let acad = 'college', msg = '';
+    let acad = 'college', sportFilter = 'all', msg = '';
     const first = FE.franchise(G, key) || FE.listFranchises(G).find((f) => f.state && f.state === G.seed.you?.state) || FE.listFranchises(G)[0];
     key = first.key;
     const nav = el('nav', { role: 'tablist' }), body = el('div', { class: 'od-body' }), foot = el('div', { class: 'od-msg', 'aria-live': 'polite' });
@@ -66,8 +66,13 @@ export function ownerDesk(G, tab = 'ledger', key = null) {
     function ledger(all, f) {
       // the League first (it has standings and squads), then each television sport; dearest first within each
       const order = [...new Set(all.map((x) => x.sport))];
-      const rows = all.map((x) => ({ x, v: FE.valuation(G, x) })).sort((a, b) => order.indexOf(a.x.sport) - order.indexOf(b.x.sport) || b.v.total - a.v.total);
-      body.append(note('A season\u2019s projection for each franchise at today\u2019s prices, form and economy. Choose a row for its full ledger.'));
+      const pills = el('div', { class: 'od-fields', style: { margin: '0 0 10px', gap: '6px' } },
+        btn('All (' + all.length + ')', () => { sportFilter = 'all'; draw(); }, sportFilter === 'all' ? 'primary' : ''),
+        ...order.map((sp) => btn((FE.SPORTS[sp]?.name || sp).replace(/^Republic /, ''), () => { sportFilter = sp; draw(); }, sportFilter === sp ? 'primary' : ''))
+      );
+      const shown = sportFilter === 'all' ? all : all.filter((x) => x.sport === sportFilter);
+      const rows = shown.map((x) => ({ x, v: FE.valuation(G, x) })).sort((a, b) => order.indexOf(a.x.sport) - order.indexOf(b.x.sport) || b.v.total - a.v.total);
+      body.append(pills, note('Real standings, rosters, and season projections across all six leagues. Choose any club for its full ledger.'));
       body.append(table(['Franchise', 'Valuation', 'Fill', 'Avg. crowd', 'Gate + suites', 'TV', 'Sponsors', 'Food + merch', 'Payroll', 'Arena upkeep', 'Net op. income'], rows.map(({ x, v }) => {
         const p = v.projection;
         const r = tr([x.name, FE.fmt(v.total), pct(p.fillRate), whole(p.attendance), FE.fmt(p.gate + p.suitesRev), FE.fmt(p.tv), FE.fmt(p.sponsorship), FE.fmt(p.concessions + p.merch), FE.fmt(p.payroll), FE.fmt(p.upkeep), el('span', { class: p.noi < 0 ? 'down' : 'up' }, FE.fmt(p.noi))], { class: 'pick' + (x.key === f.key ? ' on' : ''), 'data-key': x.key, tabindex: '0' });
@@ -87,7 +92,7 @@ export function ownerDesk(G, tab = 'ledger', key = null) {
       const why = table(['What drives the crowd', ''], [tr(['Form (record, streak, titles)', '\u00d7' + p.form.toFixed(3)]), tr(['Amenities', '\u00d7' + p.comfort.toFixed(2)]), tr(['Town economy and unrest', '\u00d7' + p.town.toFixed(3)]), tr(['Ticket price against what the town bears', pct(p.rT)]), tr(['Live attendance calibration', '\u00d7' + p.calibration]), tr(['Fan sentiment', p.sentiment + ' / 100'])]);
       body.append(el('h4', { id: 'od-detail' }, f.name + ' \u00b7 ' + p.terms.venueName + (f.owner ? ' \u00b7 owner ' + f.owner : '')), el('div', { class: 'od-grid' }, pl, el('div', null, val, why,
         note(g ? 'Booked this season at the door: ' + FE.fmt(g.gate) + ' from ' + g.games + ' home matches (' + whole(g.attendance) + ' through the gate).' : 'No home takings booked yet this season.'),
-        f.team ? null : note('This club is on the television channels only: no standings are kept for it yet, and its squad is carried at a league-standard payroll plus anyone you sign.'))));
+        note('Standing: #' + (f.rank || 1) + ' of ' + (f.of || 1) + ' (' + f.w + '\u2013' + f.l + (f.t ? '\u2013' + f.t : '') + ') \u00b7 Roster: ' + f.roster.length + ' named citizens \u00b7 Home: ' + f.ground + '.'))));
     }
 
     function roster(all, f) {
@@ -100,7 +105,7 @@ export function ownerDesk(G, tab = 'ledger', key = null) {
       for (const p of f.roster) {
         const sal = el('input', { type: 'number', min: '0', step: '50', value: p.salary, 'aria-label': 'Salary of ' + p.name, 'data-player': p.name });
         const to = peers.length ? select([['', 'Move to\u2026'], ...peers.map((x) => [x.key, x.name])], '', (k) => k && act(FE.movePlayer(G, f.key, k, p.name)), 'Move ' + p.name) : null;
-        body.append(el('div', { class: 'od-row' }, el('span', null, p.name + (p.rating != null ? ' \u00b7 rated ' + p.rating + ' \u00b7 age ' + p.age : '') + (p.starter ? ' \u00b7 starter' : '')),
+        body.append(el('div', { class: 'od-row' }, el('span', null, (p.num != null ? '#' + p.num + ' ' : '') + (p.pos ? p.pos + ' \u00b7 ' : '') + p.name + (p.rating != null ? ' \u00b7 OVR ' + p.rating + ' \u00b7 age ' + p.age : '') + (p.starter ? ' \u00b7 starter' : '')),
           sal, btn('Set salary', () => act(FE.setSalary(G, p.name, sal.value))),
           p.starter && f.team ? null : btn(p.starter ? 'Bench' : 'Start', () => act(FE.setStarter(G, f.key, p.name))), to,
           btn('Release', () => act(FE.releasePlayer(G, f.key, p.name)))));

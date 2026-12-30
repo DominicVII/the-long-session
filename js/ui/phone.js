@@ -2,6 +2,7 @@
 // the map with waypoints, the car service and the statute book. Tab opens it; Tab or Esc puts it away.
 import { serviceRecordView } from './servicerecord.js';
 import { serviceAppView } from './serviceapp.js';
+import { serviceAlmanacView } from './servicealmanac.js';
 import { holdScroll } from './keepscroll.js';
 import { $, el, clear, clamp, bus, sleep, fmtTime, dateOf, lastName } from '../util.js';
 import { REALMS, actsOf } from '../game/state.js';
@@ -39,14 +40,14 @@ const spqrSeal = (G) => {
 const APPS = [
   ['exec', 'The Executive', '✪'], ['give', 'Giving', '❦'], ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['alma', 'Alma mater', '⚜'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['finance', 'Finance', 'ƒ'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
   ['household', 'Your house', '⌂'], ['classes', 'Classes', '✎'], ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['intel', 'Foreign Intelligence', '◈'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
-  ['svc', 'Service', '⚔'], ['service', 'Service & Watch', '⚓'], ['srecord', 'Service Record', '🎖'], ['registrar', 'Academy Registrar', '🎓'],
+  ['svc', 'Service', '⚔'], ['service', 'Service & Watch', '⚓'], ['srecord', 'Service Record', '🎖'], ['almanac', 'Service Almanac', '📖'], ['registrar', 'Academy Registrar', '🎓'],
   ['research', 'Research Archive', '⚗'],
   ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['stadium', 'Stadium', '🏟'], ['worldsport', 'World Sport', '◍'], ['bets', 'The Book', '⛃'], ['taxi', "King's Taxi", '☛'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['craft', 'Craft book', '❖'], ['settings', 'Settings', '⚙'],
 ];
 // the home screen: the car, the house and the bill first; then the day's own row; then folders
 const TOP = ['car', 'house', 'bill', 'svc'], ROW2 = ['diplomacy', 'mail', 'calls', 'schedule'];
 const FOLDERS = [
-  ['gov', 'Government', '⚖', ['exec', 'intel', 'give', 'advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor', 'service', 'srecord', 'registrar', 'research']],
+  ['gov', 'Government', '⚖', ['exec', 'intel', 'give', 'advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor', 'service', 'srecord', 'almanac', 'registrar', 'research']],
   ['money', 'Markets', '≋', ['finance', 'market', 'forbes', 'economy', 'wire', 'orgs', 'papers']],
   ['life', 'Life & town', '⌂', ['work', 'craft', 'household', 'gatherings', 'faith', 'alma', 'law', 'library', 'travel', 'map', 'league', 'stadium', 'worldsport', 'bets', 'taxi', 'vox', 'journal']],
   ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
@@ -155,7 +156,26 @@ export class Phone {
       for (const n of this.notes.slice(0, 4)) b.append(el('div', { class: 'item' }, el('div', { class: 'm' }, `${n.at}${n.from ? ' · ' + n.from : ''}`), el('div', null, n.text)));
     }
     const icon = (k) => { const [, name, glyph] = appOf(k) || [k, k, '·']; const badge = k === 'mail' && unread ? el('span', { class: 'badge' }, String(unread)) : null;
-      return el('button', { class: 'app', onclick: () => this.launch(k) }, el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name), badge); };
+      return el('button', { class: 'app', 'data-app-key': k, onclick: () => this.launch(k) }, el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name), badge); };
+    const searchWrap = el('div', { style: { marginBottom: '10px' } });
+    const searchIn = el('input', {
+      id: 'phone-app-search', type: 'search', placeholder: 'Search apps (League, Economy, Finance, Stadium…)',
+      'aria-label': 'Search phone apps',
+      style: { width: '100%', padding: '7px 11px', borderRadius: '10px', border: '1px solid rgba(255,255,255,.14)', background: 'rgba(255,255,255,.05)', color: 'var(--text)', fontSize: '13px' },
+    });
+    const searchRes = el('div', { class: 'apps', style: { marginTop: '8px', display: 'none' } });
+    const homeSections = el('div');
+    searchIn.oninput = () => {
+      const q = searchIn.value.trim().toLowerCase();
+      if (!q) { searchRes.style.display = 'none'; homeSections.style.display = ''; return; }
+      searchRes.replaceChildren();
+      const hits = APPS.filter(([k, name]) => name.toLowerCase().includes(q) || k.toLowerCase().includes(q)).slice(0, 12);
+      for (const [k] of hits) searchRes.append(icon(k));
+      searchRes.style.display = hits.length ? 'grid' : 'none';
+      homeSections.style.display = 'none';
+    };
+    searchWrap.append(searchIn, searchRes);
+    b.append(searchWrap, homeSections);
     const row = (ks, mt) => { const g = el('div', { class: 'apps', style: { marginTop: mt } }); for (const k of ks) g.append(icon(k)); return g; };
     const head = s.office === 'sov' || this.G.isHead;   // the head of state's own tab sits before the House
     // the first row: the Executive for anyone who holds executive office, then Life & town, then the Car; the House and the Bill after
@@ -163,18 +183,18 @@ export class Phone {
     const top = el('div', { class: 'apps', style: { marginTop: '12px' } });
     if (head) top.append(icon('exec'));
     top.append(lifeBtn(), icon('car'), icon('house'), icon('bill'), icon('stadium'));
-    b.append(top, row(ROW2, '8px'));
+    homeSections.append(top, row(ROW2, '8px'));
     const fg = el('div', { class: 'apps', style: { marginTop: '8px' } });
     for (const [k, name, glyph, ks] of FOLDERS) fg.append(el('button', { class: 'app', title: ks.map((x) => appOf(x)?.[1]).join(', '), onclick: () => this.go('folder', k), style: { background: 'rgba(255,255,255,.07)' } },
       el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, name), el('span', { style: { fontSize: '10px', opacity: 0.6 } }, `${ks.length} inside`)));
     fg.append(icon('settings'));
-    b.append(fg);
-    b.append(el('div', { class: 'm', style: { margin: '14px 2px 6px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'The House'));
+    homeSections.append(fg);
+    homeSections.append(el('div', { class: 'm', style: { margin: '14px 2px 6px', fontSize: '11px', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--gold)' } }, 'The House'));
     const g2 = el('div', { class: 'apps' });
     for (const [label, glyph, title] of HOUSE) g2.append(el('button', { class: 'app', title, onclick: () => this.openHouse(label) }, el('span', { class: 'g', 'aria-hidden': 'true' }, glyph), el('span', null, label)));
-    b.append(g2);
+    homeSections.append(g2);
     const c = C.house.count();
-    b.append(el('div', { class: 'item', style: { marginTop: '10px', borderBottom: 'none' } }, el('div', { class: 'm' }, `Day ${s.day} · ${dateOf(s.day, this.G.seed.clock.year0 || 1812).full}`),
+    homeSections.append(el('div', { class: 'item', style: { marginTop: '10px', borderBottom: 'none' } }, el('div', { class: 'm' }, `Day ${s.day} · ${dateOf(s.day, this.G.seed.clock.year0 || 1812).full}`),
       el('div', null, s.whip.result ? `${cap(shortBill(s.bill))}: ${s.whip.result.aye} to ${s.whip.result.no}, ${s.whip.result.passed ? 'carried' : 'lost'}.` : `${cap(shortBill(s.bill))} at ${fmtTime(s.bill.voteHour * 60)}: ${c.aye} aye, ${c.no} no, ${c.und} open; ${c.need} carries it.`)));
   }
 
@@ -212,6 +232,7 @@ export class Phone {
 
   // ------------------------------------------------------------- your service, the watch bill and the log
   app_svc(b) { try { serviceAppView(this.G, b, () => this.render()); } catch (e) { console.warn('service app', e); } }   // the standalone Service app: record, trials, uniform, watch, graduates, registrar
+  app_almanac(b) { try { serviceAlmanacView(this.G, b, () => this.render()); } catch (e) { console.warn('service almanac', e); } }
   app_service(b) { const h = el('div', { 'data-military-host': '1' }); b.append(h); import('./militaryui.js').then((m) => m.mountService(this.G, h)).catch((e) => console.warn('military', e)); }
 
   // ------------------------------------------------------------- the Academy, from anywhere
@@ -531,19 +552,19 @@ export class Phone {
   }
   app_league(b) {
     if (this._lgTimer) { clearInterval(this._lgTimer); this._lgTimer = null; }
-    const hdr = document.createElement('div');
-    hdr.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:4px 8px;margin-bottom:6px;background:rgba(232,114,28,.12);border:1px solid rgba(232,114,28,.38);border-radius:6px;font-size:11px;';
-    hdr.innerHTML = '<span style="color:#f4c65d;font-weight:700">● LIVE · Nieuw Oranje Feed</span><button type="button" style="background:#d46b1a;color:#fff;border:0;border-radius:4px;padding:2px 8px;cursor:pointer;font-size:11px;font-weight:600">↻ Refresh</button>';
     const host = document.createElement('div');
-    b.append(hdr, host);
-    const paint = () => import('../game/pong.js').then((m) => { host.innerHTML = ''; m.leagueView(this.G, host, () => paint()); });
-    hdr.querySelector('button').onclick = () => paint();
-    paint();
+    b.append(host);
+    let pongRefresh = null, api = null;
+    import('./leagues_ui.js').then((m) => {
+      if (!host.isConnected || this.app !== 'league') return;
+      api = m.multiLeagueView(this.G, host, (fn) => { pongRefresh = fn; });
+    }).catch((e) => console.warn('leagues_ui', e));
+    // Only auto-refresh when viewing live Pong and user is not interacting with a control
     this._lgTimer = setInterval(() => {
       if (!document.body.contains(host) || !this.isOpen || this.app !== 'league') { clearInterval(this._lgTimer); this._lgTimer = null; return; }
-      if (this._busyControl()) { this._deferredRender = true; return; }
-      paint();
-    }, 2000);
+      if (api?.getSport?.() !== 'pong' || this._busyControl()) return;
+      pongRefresh?.();
+    }, 3000);
   }
   app_polls(b) { import('./polls.js').then((m) => m.pollsView(this.G, b)); }
   app_corridor(b) { import('../game/statecraft.js').then((m) => m.corridorView(this.G, b)); }

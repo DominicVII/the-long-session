@@ -1,6 +1,6 @@
 // Spoken voices: people say their lines aloud through the browser's own speech, each with a voice, pitch and
 // pace of their own that stays theirs. Nothing is recorded and nothing leaves the machine.
-import { hashStr, roundFloatText } from '../util.js';
+import { hashStr, roundFloatText, bus } from '../util.js';
 import { accentOf } from './origins.js';
 
 export function chunks(t, max = 180) {
@@ -61,6 +61,7 @@ export function isFem(n) {
 export class Voices {
   constructor(G) {
     this.G = G; this.on = G.store.get('voices', true); this.rate = G.store.get('voiceRate2', 1.3);   /* people speak briskly by default; the settings slider goes up to twice that */ this.cloud = !!G.store.get('voiceCloud', false); this.list = []; this._streams = new Set();
+    this._gen = 0; this._q = 0; this._timers = new Set(); this._out = []; this._flushTimer = null; this._activeActor = null; this._activeCb = null; this._started = false; this._watch = null; this._silentSince = 0; this._openStreams = 0;
     const load = () => { try { this.list = (window.speechSynthesis?.getVoices() || []).filter((v) => /^en/i.test(v.lang)); if (!this.list.length) this.list = window.speechSynthesis?.getVoices() || []; } catch (e) { this.list = []; } };
     load(); try { window.speechSynthesis?.addEventListener('voiceschanged', load); } catch (e) { /* none */ }
   }
@@ -69,7 +70,120 @@ export class Voices {
   // cloud voices (Edge's "Online (Natural)" voices) wait on the network before they speak: off unless allowed
   setCloud(on) { this.cloud = !!on; this.G.store.set('voiceCloud', this.cloud); }
   // stop whoever is speaking and every sentence stream still being written
-  stop() { for (const st of [...(this._streams ||= new Set())]) { try { st.cancel(); } catch (e) { /* */ } } this._streams.clear(); try { window.speechSynthesis?.cancel(); } catch (e) { /* */ } }
+  stop() {
+    this._gen = (this._gen || 0) + 1;   // anything deferred or still queued from before is stale now
+    this._clearTimers(); this._out = [];
+    for (const st of [...(this._streams ||= new Set())]) { try { st.cancel(); } catch (e) { /* */ } } this._streams.clear();
+    this._openStreams = 0;
+    this._cancelIfBusy();
+    this._q = 0;
+    this._release();
+  }
+  _clearTimers() { for (const t of this._timers || []) clearTimeout(t); this._timers?.clear(); this._flushTimer = null; }
+  // Edge/Windows stall the main thread on speechSynthesis.cancel(): only call it when something is actually speaking or queued
+  _synthBusy() { try { const ss = window.speechSynthesis; return !!(ss && (ss.speaking || ss.pending)); } catch (e) { return false; } }
+  _cancelIfBusy() {
+    try {
+      const ss = window.speechSynthesis; if (!ss) return false;
+      if (!ss.speaking && !ss.pending) return false;   // idle: deferred utterances of ours are dropped by the generation token instead
+      ss.cancel(); return true;
+    } catch (e) { return false; }
+  }
+  // the live actor behind n: n itself when it is an NPC, else the cast member a descriptor { id, name, look } names
+  _actor(n) {
+    if (!n || typeof n !== 'object') return null;
+    const live = (x) => x && (x.onAir !== undefined || typeof x.speak === 'function' || x.rig || x.pos);
+    if (live(n)) return n;
+    const L = this.G?.cast?.list; if (!Array.isArray(L)) return n;
+    const id = n.id ?? n.p?.id;
+    if (id != null) { const h = L.find((x) => x && (x.id === id || x.p?.id === id)); if (h) return h; }
+    const nm = n.name ?? n.p?.name;
+    if (nm) { const h = L.find((x) => x && (x.name === nm || x.p?.name === nm)); if (h) return h; }
+    return n;
+  }
+  _mouth(a, talk, speaking) {
+    if (!a || typeof a !== 'object') return;
+    try {
+      if (speaking || a.onAir) { a.onAir ||= { look: null, talk: 0 }; a.onAir.talk = talk; a.onAir.speaking = speaking; }
+      if (typeof a.speak === 'function' || 'talkPlayer' in a) a.talkPlayer = talk;   // face to face, the mouth moves through talkPlayer
+    } catch (e) { /* */ }
+  }
+  _hush(except) { const a = this._activeActor; if (a && a !== except) this._mouth(a, 0, false); if (a !== except) { this._activeActor = null; this._started = false; } }
+  _release() { const a = this._activeActor; if (a) this._mouth(a, 0, false); this._activeActor = null; this._started = false; this._stopWatch(); }
+  _bind(u, gen, actor, text, cb) {
+    u.onstart = (e) => {
+      if (gen !== this._gen) return;
+      this._started = true; this._activeActor = actor; this._silentSince = 0;
+      if (actor) {
+        const d = Math.max(0.9, Math.min(2.4, String(text || '').length * 0.045));
+        this._mouth(actor, d, true);
+        if (actor.onAir) { actor.onAir.wordPulse = 1; actor.onAir.charIndex = 0; }
+      }
+      this._startWatch();
+      try { cb.onStart?.(e); } catch (x) { /* */ }
+      try { bus.emit('voice-start', { actor, text, gen }); } catch (x) { /* */ }
+    };
+    u.onboundary = (e) => {
+      if (gen !== this._gen) return;
+      const a = actor || this._activeActor;
+      if (a) {
+        this._mouth(a, 0.7, true);
+        if (a.onAir) { a.onAir.wordPulse = (a.onAir.wordPulse || 0) + 1; if (e && e.charIndex != null) a.onAir.charIndex = e.charIndex; }
+      }
+      try { cb.onBoundary?.(e); } catch (x) { /* */ }
+      try { bus.emit('voice-boundary', { actor: a, charIndex: e?.charIndex, gen }); } catch (x) { /* */ }
+    };
+    const done = (e) => {
+      if (gen !== this._gen) return;
+      this._q = Math.max(0, (this._q || 1) - 1);
+      if (this._q === 0 && !(this._out?.length > 0) && !(this._openStreams > 0)) this._finish(e, cb);
+    };
+    u.onend = done; u.onerror = done;
+  }
+  _finish(e, cb) {
+    const a = this._activeActor;
+    if (a) this._mouth(a, 0, false);
+    this._activeActor = null; this._started = false;
+    this._stopWatch();
+    try { cb?.onEnd?.(e); } catch (x) { /* */ }
+    try { bus.emit('voice-end', { actor: a }); } catch (x) { /* */ }
+  }
+  // defer speak() off the click/render frame; one queue keeps the order; anything from an older generation is dropped
+  _later(u, gen, delay) {
+    (this._out ||= []).push({ u, gen });
+    if (this._flushTimer != null) return;
+    const id = setTimeout(() => {
+      this._flushTimer = null; this._timers.delete(id);
+      const batch = this._out || []; this._out = [];
+      for (const it of batch) {
+        if (it.gen !== this._gen) continue;
+        try { window.speechSynthesis.speak(it.u); } catch (e) { /* */ }
+      }
+    }, delay);
+    this._flushTimer = id;
+    this._timers.add(id);
+  }
+  _startWatch() { if (this._watch != null) return; this._watch = setInterval(() => this._tick(), 250); }
+  _stopWatch() { if (this._watch != null) { clearInterval(this._watch); this._watch = null; } this._silentSince = 0; }
+  _tick() {
+    const a = this._activeActor;
+    if (!a && !(this._q > 0) && !(this._out?.length > 0)) { this._stopWatch(); return; }
+    const synth = this._synthBusy();
+    if (synth || this._out?.length > 0) {
+      this._silentSince = 0;
+      // a voice that never fires boundary events: keep the mouth going while the engine is speaking
+      if (a && this._started && synth) {
+        if (a.onAir && a.onAir.speaking && a.onAir.talk < 0.3) a.onAir.talk = 0.6;
+        if ('talkPlayer' in a && a.onAir?.speaking && a.talkPlayer < 0.3) a.talkPlayer = 0.6;
+      }
+      return;
+    }
+    if (this._openStreams > 0) return;   // between streamed sentences
+    const now = performance.now();
+    if (!this._silentSince) { this._silentSince = now; return; }
+    if (now - this._silentSince > 900) { this._q = 0; this._finish(null, this._activeCb); }   // onend never came
+  }
+
   // the voices a person may be given: local (on this machine) voices first; cloud voices only if allowed, or if the
   // machine has no local voice at all
   pool() {
@@ -107,10 +221,12 @@ export class Voices {
   }
   // a reply being written by the model: each sentence is spoken as soon as it is complete. → a stream:
   //   feed(textSoFar) as the text grows, end(fullText) when it is done, cancel() to drop it (and what it queued)
-  stream(n, { interrupt = true } = {}) {
-    const V = this; let said = 0, dead = false, started = false, full = '';
+  stream(n, { interrupt = true, onStart, onBoundary, onEnd } = {}) {
+    const V = this; let said = 0, dead = false, started = false, full = '', myGen = null, delay = 0;
     const clean = (x) => roundFloatText(String(x || '').replace(/<think>[\s\S]*?<\/think>/gi, ' ').replace(/[\u201c\u201d]/g, '"').replace(/[*#_`>]+/g, ' ').replace(/\s+/g, ' '));
     const style = this.ok ? this.style(n) : null;
+    const actor = this._actor(n);
+    const cb = { onStart, onBoundary, onEnd };
     const st = {
       _upto: 0,
       speak(parts) {
@@ -119,10 +235,20 @@ export class Voices {
           try {
             if (!started) {
               started = true;
-              if (interrupt) { for (const o of [...V._streams]) if (o !== st) o.cancel(); window.speechSynthesis.cancel(); V._q = 0; }
+              if (interrupt) {
+                for (const o of [...V._streams]) if (o !== st) o.cancel();
+                V._gen = (V._gen || 0) + 1; V._clearTimers(); V._out = [];
+                delay = V._cancelIfBusy() ? 18 : 0;
+                V._q = 0; V._hush(actor);
+              }
+              myGen = V._gen || 0; V._gen = myGen;
+              V._openStreams = (V._openStreams || 0) + 1; st._counted = true;
+              V._activeActor = actor; V._activeCb = cb; V._started = false;
+              V._mouth(actor, 0, false);   // no mouth before the voice actually starts
             }
-            const u = V._utt(c, style); V._q = (V._q || 0) + 1; u.onend = u.onerror = () => { V._q = Math.max(0, (V._q || 1) - 1); };
-            window.speechSynthesis.speak(u);
+            if (myGen !== V._gen) return;   // something newer took over
+            const u = V._utt(c, style); V._q = (V._q || 0) + 1; V._bind(u, myGen, actor, c, cb);
+            V._later(u, myGen, delay); delay = 0; V._startWatch();
           } catch (e) { /* speech is a nicety */ }
         }
       },
@@ -137,30 +263,54 @@ export class Voices {
         const r = readySentences(full.slice(st._upto), { final: true, first: said === 0 });
         if (r.parts.length) { said += r.parts.length; st.speak(r.parts); }
         st._upto = full.length; dead = true; V._streams.delete(st);
-        if (started) { V._done = { text: full.replace(/\s+/g, ' ').replace(/^["\s]+|["\s]+$/g, '').trim(), t: performance.now() }; V._last = null; }
+        if (st._counted) { st._counted = false; V._openStreams = Math.max(0, V._openStreams - 1); }
+        if (started) {
+          V._done = { text: full.replace(/\s+/g, ' ').replace(/^["\s]+|["\s]+$/g, '').trim(), t: performance.now() }; V._last = null;
+          if (myGen === V._gen && V._q === 0 && !(V._out?.length > 0) && !(V._openStreams > 0)) V._finish(null, cb);
+        }
       },
-      cancel() { if (dead) return; dead = true; V._streams.delete(st); if (started) { try { window.speechSynthesis.cancel(); } catch (e) { /* */ } V._q = 0; } },
+      cancel() {
+        if (dead) return;
+        dead = true; V._streams.delete(st);
+        if (st._counted) { st._counted = false; V._openStreams = Math.max(0, V._openStreams - 1); }
+        if (started && myGen === V._gen) {
+          V._gen = (V._gen || 0) + 1; V._clearTimers(); V._out = [];
+          V._cancelIfBusy(); V._q = 0;
+          if (V._activeActor === actor || !V._activeActor) V._release();
+        }
+      },
       get spoke() { return started; },
     };
     this._streams.add(st); return st;
   }
   // n: the person (their look decides the register). interrupt: cut off whoever is speaking
-  say(n, text, { interrupt = true, queue = 3 } = {}) {
+  say(n, text, { interrupt = true, queue = 3, onStart, onBoundary, onEnd } = {}) {
     if (!this.on || !this.ok || !text) return;
     if (this.spokeStreamed(text)) return;   // already spoken as it streamed in
     if (interrupt) for (const x of [...this._streams]) x.cancel();
     const now = performance.now(); if (text === this._last && now - this._lastT < 8000) return; this._last = text; this._lastT = now;   // the same line once
-    if (!interrupt) { this._q = (this._q || 0); if (window.speechSynthesis?.speaking && this._q >= queue) return; }
+    if (!interrupt) { this._q = (this._q || 0); if ((window.speechSynthesis?.speaking || this._out?.length) && this._q >= queue) return; }
     try {
       const parts = chunks(roundFloatText(String(text).replace(/[\u201c\u201d]/g, '"').replace(/[*#_`>]+/g, ' ').replace(/\s+/g, ' ').trim()));
-      const sty = this.style(n), u = this._utt(parts[0] || '', sty);
-      if (interrupt) { window.speechSynthesis.cancel(); this._q = 0; }
-      this._q = (this._q || 0) + 1; u.onend = u.onerror = () => { this._q = Math.max(0, (this._q || 1) - 1); };
-      window.speechSynthesis.speak(u);
-      for (const t of parts.slice(1)) {
-        const v = this._utt(t, sty);
-        this._q++; v.onend = v.onerror = () => { this._q = Math.max(0, (this._q || 1) - 1); }; window.speechSynthesis.speak(v);
+      if (!parts.length) return;
+      const sty = this.style(n);
+      const actor = this._actor(n);
+      const cb = { onStart, onBoundary, onEnd };
+      let delay = 0;
+      if (interrupt) {
+        this._gen = (this._gen || 0) + 1; this._clearTimers(); this._out = [];
+        delay = this._cancelIfBusy() ? 18 : 0;
+        this._q = 0;
+        this._hush(actor);
       }
+      const gen = this._gen || 0; this._gen = gen;
+      if (interrupt || !this._activeActor) { this._activeActor = actor; this._activeCb = cb; if (interrupt) this._started = false; this._mouth(actor, 0, false); }
+      for (const t of parts) {
+        const u = this._utt(t, sty);
+        this._q = (this._q || 0) + 1; this._bind(u, gen, actor, t, cb);
+        this._later(u, gen, delay); delay = 0;
+      }
+      this._startWatch();
     } catch (e) { /* speech is a nicety */ }
   }
 }
