@@ -24,7 +24,7 @@ import { HOUSES } from '../world/collegehalls.js';
 import { CMD_HALLS } from '../world/collegeoffice.js';
 import { randomLook } from '../actors/rig.js';
 import { INST_DEF } from './institutions.js';
-import { assignUnit, UNITS } from './commands.js';
+import { assignUnit, ensurePostings, UNITS, BASE_NAME, NAVY_YARD_NAME, AIR_BASE_NAME } from './commands.js';
 
 const FIRST_M = ['Anneke', 'Caleb', 'Dirk', 'Evert', 'Floris', 'Gerrit', 'Hendrik', 'Jacob', 'Karel', 'Lucas', 'Maarten', 'Niels', 'Owen', 'Pieter', 'Rutger', 'Sander', 'Teunis', 'Willem', 'Jonas', 'Bram'];
 const FIRST_F = ['Adriaantje', 'Brecht', 'Catrijn', 'Delia', 'Elsje', 'Femke', 'Geertje', 'Hester', 'Ilse', 'Jannetje', 'Katrijn', 'Lijsbet', 'Marit', 'Neeltje', 'Ruth', 'Sanne', 'Tamsin', 'Willemijn'];
@@ -58,6 +58,7 @@ export function serviceOf(G) {
   const s = G.career.s;
   const A = (s.acadService ||= { v: 1, students: [], veterans: [], comps: [], ceremonies: [], deployments: [], lastWeek: null, lastDay: null, pinned: [], bootClass: 0 });
   if (!A.students.length) seedRosters(G, A);
+  ensureGarrisonSeeded(G, A);
   namesakes(G, A);
   return A;
 }
@@ -99,23 +100,72 @@ function makeStudent(G, acad, k, year) {
   for (const c of Object.keys(COMPETITIONS)) apt[c] = 0.35 + r() * 0.55;
   const parentSur = pick(LAST, hashStr('p' + key));
   const parentRank = lineage === 'veteran' ? pick(['Sergeant', 'Lieutenant', 'Captain', 'Colour Sergeant'], hashStr('r' + key)) : lineage === 'officer' ? pick(['Captain', 'Major', 'Lieutenant'], hashStr('r' + key)) : lineage === 'commodore' ? 'Commodore' : 'Commandant';
-  return { id: 'svc:' + acad + ':' + k, acad, k, name, fem, seed: 700000 + (hashStr(key) % 90000), year, branch: acad === 'naval' ? 'Navy' : 'Army',
+  return { id: 'svc:' + acad + ':' + k, acad, k, name, fem, seed: 700000 + (hashStr(key) % 90000), year, branch: acad === 'naval' ? 'Navy' : acad === 'air' ? 'Air Force' : 'Army',
     lineage, lineageName: lineage ? 'child of ' + parentRank + ' ' + parentSur + (lineage === 'veteran' ? ', decorated for gallantry' : lineage === 'officer' ? '' : ', retired') : null,
     apt, ribbons: [], comps: [], deployments: [], status: 'student', commissioned: null, office: null };
 }
 function seedRosters(G, A) {
   const s = G.career.s;
-  for (const acad of ['college', 'naval']) for (let k = 0; k < 30; k++) A.students.push(makeStudent(G, acad, k, 1 + (k % 3)));
+  for (const acad of ['college', 'naval', 'air']) for (let k = 0; k < 30; k++) A.students.push(makeStudent(G, acad, k, 1 + (k % 3)));
   const sch = s.college?.scholar; if (sch?.name) { const st = A.students.find((x) => x.acad === 'college' && x.k === 3); if (st) { st.name = sch.name; st.bursary = true; } }
   const N = (() => { try { return navalOf(G); } catch (e) { return null; } })();
   if (N?.scholar?.name) { const st = A.students.find((x) => x.acad === 'naval' && x.k === 4); if (st) { st.name = N.scholar.name; st.bursary = true; } }
   const today = s.day;
-  for (let w = 12; w >= 1; w--) runCompetitions(G, A, today - w * 7, true);
-  for (let d = today - 80; d < today; d += 20) graduateAndDeploy(G, A, d, true);
-  for (let d = today - 80; d < today; d++) returnVeterans(G, A, d, true);
-  // the weeks since the last passing-out: the students still on the roll compete, so ribbons earned by those still here are on the roll
+  for (let w = 16; w >= 1; w--) runCompetitions(G, A, today - w * 7, true);
+  for (let d = today - 180; d < today; d += 20) graduateAndDeploy(G, A, d, true);
+  for (let d = today - 180; d < today; d++) returnVeterans(G, A, d, true);
   for (let d = Math.ceil((today - 19) / 7) * 7; d < today; d += 7) if (d > 0) runCompetitions(G, A, d, true);
+  ensurePostings(G, today);
   A.lastDay = today;
+}
+// Backfill active postings on older saves so Fort Steadfast, Esopus Navy Yard, and the Air Force Academy never start empty.
+function ensureGarrisonSeeded(G, A) {
+  if ((A.postingsV | 0) >= 2) return;
+  const today = G.career?.s?.day || 1;
+  if (!A.students.some((x) => x.acad === 'air')) {
+    for (let k = 0; k < 30; k++) A.students.push(makeStudent(G, 'air', k, 1 + (k % 3)));
+  }
+  ensurePostings(G, today);
+  const countAt = (where) => A.students.filter((st) => st.status !== 'student' && st.path?.k === 'career' && st.unit && UNITS[st.unit.k]?.where === where).length;
+  const needs = [
+    ['college', BASE_NAME, 8],
+    ['naval', NAVY_YARD_NAME, 8],
+    ['air', AIR_BASE_NAME, 4],
+  ];
+  for (const [acad, where, target] of needs) {
+    let have = countAt(where);
+    if (have >= target) continue;
+    // First convert any unassigned veterans of this academy who have no path yet
+    for (const st of A.students) {
+      if (have >= target) break;
+      if (st.acad === acad && st.status === 'veteran' && !st.path) {
+        st.path = { k: 'career', since: Math.max(1, today - 30), why: 'called to active posting', where: '', rankAt: st.rank };
+        const u = assignUnit(G, st, today, true);
+        st.path.where = u.n + ', ' + u.where;
+        have = countAt(where);
+      }
+    }
+    // Deterministically commission historical senior graduates if still below floor
+    const ks = A.students.filter((x) => x.acad === acad).map((x) => x.k);
+    let nextK = (ks.length ? Math.max(...ks) : 0) + 1;
+    let safety = 0;
+    while (have < target && safety++ < 20) {
+      const st = makeStudent(G, acad, nextK++, 3);
+      const commDay = Math.max(1, today - 60 - safety * 18);
+      st.commissioned = commDay;
+      st.status = 'veteran';
+      const ladder = LADDER[acad] || LADDER.college;
+      st.rank = ladder[Math.min(ladder.length - 1, hashStr('rk:' + st.id) % 3)];
+      st.ribbons.push({ id: 'deploy', day: commDay + 30, why: 'Completed first active posting', pinned: true });
+      st.path = { k: 'career', since: commDay + 30, why: 'commissioned from the ' + (acad === 'naval' ? 'Naval Academy' : acad === 'air' ? 'Air Force Academy' : 'Military College'), where: '', rankAt: st.rank };
+      A.students.push(st);
+      const u = assignUnit(G, st, commDay + 30, true);
+      st.path.where = u.n + ', ' + u.where;
+      have = countAt(where);
+    }
+  }
+  ensurePostings(G, today);
+  A.postingsV = 2;
 }
 export const rosterOf = (G, acad) => serviceOf(G).students.filter((x) => x.acad === acad && x.status === 'student');
 // the house of the College a cadet is entered in: by turns, as each comes on the roll (Orange, Lion, Eagle, Laurel;
@@ -128,7 +178,7 @@ export function ribbonCol(id) { return COMPETITIONS[id]?.col || SERVICE_RIBBONS[
 
 // ------------------------------------------------------------------ competitions: ribbons are earned, never given
 function runCompetitions(G, A, day, quiet = false) {
-  for (const acad of ['college', 'naval']) {
+  for (const acad of ['college', 'naval', 'air']) {
     const events = acad === 'naval' ? ['marks', 'seamanship', 'tactics', 'drill', 'assault'] : ['marks', 'assault', 'tactics', 'drill'];
     const ev = events[((Math.floor(day / 7) % events.length) + events.length) % events.length];   // the weeks before day 1 of a new world count back too
     const roll = A.students.filter((x) => x.acad === acad && x.status === 'student');
@@ -157,7 +207,7 @@ function warsNow(G) {
 function nationName(G, k) { return G.career.s.geo?.n?.[k]?.name || k; }
 function graduateAndDeploy(G, A, day, quiet = false) {
   const wars = warsNow(G);
-  for (const acad of ['college', 'naval']) {
+  for (const acad of ['college', 'naval', 'air']) {
     const seniors = A.students.filter((x) => x.acad === acad && x.status === 'student' && x.year === 3);
     seniors.sort((a, b) => merit(b) - merit(a));
     const out = seniors.slice(0, 3);
@@ -213,12 +263,12 @@ export const PATHS = {
   ta: { t: 'Teaching assistant', dress: 'uniform' },
 };
 const TRADES = { marks: 'a gunsmith\u2019s shop in Esopus', seamanship: 'a pilot on the river', tactics: 'the law, as a clerk to a judge', drill: 'the constabulary', assault: 'building, as a contractor' };
-const LADDER = { naval: ['Ensign', 'Lieutenant (jg)', 'Lieutenant', 'Lieutenant Commander', 'Commander', 'Captain'], college: ['Lieutenant', 'Captain', 'Major', 'Lieutenant Colonel', 'Colonel'] };
+const LADDER = { naval: ['Ensign', 'Lieutenant (jg)', 'Lieutenant', 'Lieutenant Commander', 'Commander', 'Captain'], college: ['Lieutenant', 'Captain', 'Major', 'Lieutenant Colonel', 'Colonel'], air: ['Lieutenant', 'Captain', 'Major', 'Lieutenant Colonel', 'Colonel'] };
 export function weighPath(st) {
   const has = (id) => st.ribbons.some((r) => r.id === id), lw = legacyWeight(st), a = st.apt || {}, fam = ['officer', 'commandant', 'commodore'].includes(st.lineage);
   const best = Object.entries(a).sort((x, y) => y[1] - x[1])[0] || ['drill', 0.5];
   const W = {
-    career: { v: 0.5 + lw * 0.4 + (has('combat') ? 0.25 : 0) + (a.tactics || 0) * 0.3 + (a.drill || 0) * 0.2, why: [lw > 0.5 && 'a family of the service', has('combat') && 'came home from under fire', (a.tactics || 0) > 0.75 && 'a head for tactics'] },
+    career: { v: 0.68 + lw * 0.4 + (has('combat') ? 0.25 : 0) + (a.tactics || 0) * 0.3 + (a.drill || 0) * 0.2, why: [lw > 0.5 && 'a family of the service', has('combat') && 'came home from under fire', (a.tactics || 0) > 0.75 && 'a head for tactics'] },
     congress: { v: 0.3 + (has('valor') ? 0.6 : 0) + (has('combat') ? 0.2 : 0) + (fam ? 0.25 : 0) + (a.tactics || 0) * 0.35, why: [has('valor') && 'a name for gallantry the voters know', fam && 'a family name in public life', has('combat') && 'served under fire'] },
     instructor: { v: 0.42 + (best[1] > 0.75 ? 0.45 : 0) + Math.min(3, st.comps?.length || 0) * 0.05, why: [best[1] > 0.8 && 'the best in their class at ' + (COMPETITIONS[best[0]]?.name || best[0]).toLowerCase(), (st.comps?.length || 0) >= 3 && 'won competitions'] },
     trade: { v: 0.55 + (1 - lw) * 0.3 + (has('combat') ? -0.1 : 0.1), why: [lw < 0.3 && 'no family call to the service', !has('combat') && 'a quiet posting', 'a trade that fits: ' + TRADES[best[0]]] },
@@ -235,7 +285,7 @@ function choosePath(G, st, day, quiet = false, from = null) {
   if (k === 'instructor') { post = seekPost(G, st, day, quiet); if (!post) k = opts[1]; }
   if (post) { const why0 = W.instructor.why.length ? W.instructor.why.join('; ') : 'a gift for teaching'; st.path = { k: post.k, since: day, why: why0 + (post.won ? '; won the post from ' + post.won : ''), where: post.name, school: post.id, mil: post.mil, rankAt: st.rank }; st.office = PATHS[post.k].t + ', ' + post.name; if (!quiet) G.career.log?.(st.rank + ' ' + st.name + ' is appointed ' + PATHS[post.k].t.toLowerCase() + ' at ' + post.name + (post.won ? ', in place of ' + post.won : '') + '.', 'town'); return; }
   const why = W[k].why.length ? W[k].why.join('; ') : 'their own preference';
-  const where = k === 'trade' ? TRADES[best] : k === 'congress' ? 'a seat at the next election' : 'the ' + (st.acad === 'naval' ? 'Navy' : 'Army');
+  const where = k === 'trade' ? TRADES[best] : k === 'congress' ? 'a seat at the next election' : 'the ' + (st.acad === 'naval' ? 'Navy' : st.acad === 'air' ? 'Air Force' : 'Army');
   st.path = { k, since: day, why, where, rankAt: st.rank, weighed: Object.fromEntries(Object.entries(W).map(([q, w]) => [q, Math.round(w.v * 100) / 100])) };
   st.office = k === 'congress' ? 'stood for office' : k === 'trade' ? 'civil life: ' + where : PATHS[k].t;
   if (k === 'career') { const u = assignUnit(G, st, day, quiet); st.path.where = u.n + ', ' + u.where; }   // the command they win a place in, on their record
@@ -377,13 +427,17 @@ function ceremonyPlace(acad, kind) {
 // down the line in person: each cadet with an earned ribbon steps out, you pin it and shake his hand, the next one comes up
 async function pinDownTheLine(G, acad, pending) {
   const who = acad === 'naval' ? 'Midshipman' : 'Cadet';
-  for (const st of pending) {
-    const rb = st.ribbons.filter((x) => !x.pinned); if (!rb.length) continue;
-    const title = st.status === 'veteran' && st.rank ? st.rank : who;
-    const i = await G.ui.say({ name: title + ' ' + st.name, role: rb.map((x) => ribbonName(x.id)).join(', '), line: 'Steps out of the rank, comes to attention before you and salutes. Earned: ' + rb.map((x) => ribbonName(x.id) + ' (' + x.why + ')').join('; ') + '.',
-      choices: [{ t: 'Pin the ribbon on his tunic and shake his hand' }, { t: 'Pass to the next' }, { t: 'That is all for today' }] });
-    if (i === 2 || i == null || i < 0) break;
-    if (i === 0 && pinRibbon(G, st.id)) G.ui.toast?.('You pinned ' + rb.map((x) => ribbonName(x.id)).join(', ') + ' on ' + st.name + '.', 'gold', 3500);
+  try {
+    for (const st of pending) {
+      const rb = st.ribbons.filter((x) => !x.pinned); if (!rb.length) continue;
+      const title = st.status === 'veteran' && st.rank ? st.rank : who;
+      const i = await G.ui.say({ name: title + ' ' + st.name, role: rb.map((x) => ribbonName(x.id)).join(', '), line: 'Steps out of the rank, comes to attention before you and salutes. Earned: ' + rb.map((x) => ribbonName(x.id) + ' (' + x.why + ')').join('; ') + '.',
+        choices: [{ t: 'Pin the ribbon on his tunic and shake his hand' }, { t: 'Pass to the next' }, { t: 'That is all for today' }] });
+      if (i === 2 || i == null || i < 0) break;
+      if (i === 0 && pinRibbon(G, st.id)) G.ui.toast?.('You pinned ' + rb.map((x) => ribbonName(x.id)).join(', ') + ' on ' + st.name + '.', 'gold', 3500);
+    }
+  } finally {
+    try { G.ui?.endTalk?.(); } catch (e) { /* */ }
   }
   G.ui.toast?.('The ' + (acad === 'naval' ? 'midshipmen' : 'cadets') + ' return to the ranks.', 2500);
 }
@@ -423,7 +477,8 @@ function ceremonySheet(G, acad, kind) {
       G.career.log?.('You will attend the ' + label + ' at the ' + nm + ' on ' + ceremonyDate(G, d) + '.', 'town');
       done('attend'); G.ui.toast?.((today ? 'You are attending the ' + label + ' today' : 'You will attend the ' + label + ' on ' + ceremonyDate(G, d)) + ', at ' + ceremonyPlace(acad, kind) + '.', 6000);
     } }, today ? 'Attend the ' + label : 'Attend the next ' + label);
-    box.append(el('div', { class: 'acts' }, attend));
+    const live3d = el('button', { class: 'btn primary', onclick: () => { done('live3d'); import('./ribbonceremony.js').then((m) => m.runCeremony(G, acad, kind)).catch((e) => console.warn('ceremony3d', e)); } }, kind === 'boot' ? 'Launch live 3D Boot Camp graduation' : 'Launch live 3D pinning ceremony');
+    box.append(el('div', { class: 'acts' }, live3d, attend));
     doc.append(box);
     if (kind === 'boot') {
       doc.append(el('p', null, 'The oath is taken before the reviewing stand, the class marches past, and the caps go up.'));
@@ -509,6 +564,7 @@ export function useSpot(G, sp) {
   if (sp.sheet === 'meal') return messMeal(G);
   if (sp.sheet === 'register') return registerSheet(G, sp.acad || 'college');
   if (sp.sheet === 'garrison') return import('./garrison.js').then((m) => m.garrisonSheet(G));
+  if (sp.sheet === 'navyyard') return import('./garrison.js').then((m) => m.navyYardSheet(G));
   const acad = sp.acad || (String(sp.kind).startsWith('naval') ? 'naval' : 'college');
   if (sp.kind === 'acadboot' || sp.kind === 'navalgrad') return ceremonySheet(G, acad, 'boot');
   if (sp.kind === 'acadpin' || sp.kind === 'navalpin') return ceremonySheet(G, acad, 'pin');
@@ -1056,8 +1112,8 @@ function sovereignSheet(G, acad) {
       if (!A.sovInspect.length) A.sovInspect = S.students.filter((x) => x.acad === acad && x.status === 'student').slice(0, 8).map((st) => st.name + ' · Year ' + st.year + ' · ' + (st.ribbons.length ? st.ribbons.map((r) => ribbonName(r.id)).join(', ') : 'no ribbons yet'));
       done('inspect'); sovereignSheet(G, acad);
     });
-    btn('Run the pinning ceremony', () => { A.sovRunning = { acad, kind: 'pin', day: G.career.s.day }; done('run'); ceremonySheet(G, acad, 'pin'); });
-    btn('Run the Boot Camp graduation', () => { A.sovRunning = { acad, kind: 'boot', day: G.career.s.day }; done('run'); ceremonySheet(G, acad, 'boot'); });
+    btn('Run the pinning ceremony', () => { A.sovRunning = { acad, kind: 'pin', day: G.career.s.day }; done('run'); import('./ribbonceremony.js').then((m) => m.runCeremony(G, acad, 'pin')).catch((e) => console.warn('ceremony3d', e)); });
+    btn('Run the Boot Camp graduation', () => { A.sovRunning = { acad, kind: 'boot', day: G.career.s.day }; done('run'); import('./ribbonceremony.js').then((m) => m.runCeremony(G, acad, 'boot')).catch((e) => console.warn('ceremony3d', e)); });
     doc.append(acts);
     if (A.sovInspect?.length) { doc.append(el('h3', null, 'Inspection')); const ul = el('ul'); for (const l of A.sovInspect) ul.append(el('li', null, l)); doc.append(ul); }
     doc.append(el('h3', null, 'Academy orders'));

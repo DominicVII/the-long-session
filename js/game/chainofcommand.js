@@ -128,4 +128,6 @@ export function chainOfCommand(G, academy = 'college') {
   return [head, dep, def, acad];
 }
 
-export function chainSignature(chain) { return chain.map((c) => [c.office, c.title, c.name].join('~')).join('|'); }
+// JAP-114: the signature also carries each holder's likeness (look, seeded fallback, id), so a wall portrait is
+// redrawn when the holder's dress, uniform, rank, regalia or face changes, not only when the office or the name does.
+export function chainSignature(chain) { return chain.map((c) => [c.office, c.title, c.name, c.id || '', c.seed ?? '', Array.isArray(c.look) ? c.look.join(',') : ''].join('~')).join('|'); }

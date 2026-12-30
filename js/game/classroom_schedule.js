@@ -168,6 +168,14 @@ export const ROOMS = [
     ['Mechanics of fluids', 'Pressure, buoyancy and flow'],
     ['The laboratory method', 'Measurement, error and repetition'],
     ['Seminar: laboratory review', 'Laboratory on Thursday']]),
+  R('cath:theology', 'cath', 'Theology and Moral Philosophy Hall', 'Catholic College students', 'Professor of Theology', [
+    ['Faith and reason', 'How observation, argument and belief meet'], ['Reading Scripture', 'Context, genre and careful interpretation'], ['Natural law and conscience', 'Principles, cases and the limits of authority'], ['Justice and the common good', 'Duties to neighbours and the Republic'], ['Religious liberty', 'Conscience, civic order and equal rights'], ['Ethics of public service', 'Means, ends and responsibility'], ['Seminar: a difficult choice', 'A case argued from more than one principle']]),
+  R('cath:history', 'cath', 'Church and Republic History Hall', 'Catholic College students', 'Professor of History', [
+    ['The first communities', 'Parishes, schools and mutual aid'], ['The founding generation', 'Religious conviction and civic argument'], ['Education and the common good', 'The growth of colleges and public schools'], ['Conscience in public life', 'Disagreement, rights and institutions'], ['Reading primary sources', 'Authorship, purpose and historical context'], ['Reform and service', 'Care for the poor and civic responsibility'], ['Seminar: the local archive', 'Build a claim from evidence']]),
+  R('cath:literature', 'cath', 'Literature and Rhetoric Hall', 'Catholic College students', 'Professor of Letters', [
+    ['Close reading', 'Voice, image and structure'], ['Rhetoric and evidence', 'A claim supported by reasons'], ['Literature and moral choice', 'Character, consequence and judgment'], ['The essay workshop', 'Thesis, paragraphs and revision'], ['Speech and listening', 'Address an audience and answer fairly'], ['Research and citation', 'Trace a source and credit it accurately'], ['Seminar: defend an interpretation', 'Use a passage as evidence']]),
+  R('cath:science', 'cath', 'Natural Philosophy and Science Hall', 'Catholic College students', 'Professor of Natural Philosophy', [
+    ['Observation and measurement', 'Units, uncertainty and repeatable notes'], ['Motion and force', 'Prediction tested against measurement'], ['Life and environment', 'Systems, evidence and stewardship'], ['Light and matter', 'Models, limits and observation'], ['Laboratory method', 'Controls, records and honest results'], ['Science and public decisions', 'Evidence, uncertainty and responsibility'], ['Seminar: explain the result', 'Separate what was measured from what is inferred']]),
 ];
 export const roomById = (id) => ROOMS.find((r) => r.id === id) || null;
 
@@ -184,13 +192,18 @@ export function timetableOf(roomId, kind = 'weekday') {
 }
 
 // ------------------------------------------------------------------ live state
-const LIVE = new Map();   // room id -> { instr, pupils: [], board, key, spawned: [] }
+// A player can begin a second career without reloading the page. Keep room actors,
+// lesson clocks and seat registration with that career instead of sharing them.
+const LIVE = new WeakMap();   // game -> Map(room id -> { instr, pupils: [], board, key, spawned: [] })
+const TAGGED = new WeakSet();
+const CLOCKS = new WeakMap();
+function liveFor(G) { let m = LIVE.get(G); if (!m) { m = new Map(); LIVE.set(G, m); } return m; }
+function clockFor(G) { let c = CLOCKS.get(G); if (!c) { c = { acc: 0, say: 0 }; CLOCKS.set(G, c); } return c; }
 // JAP-111: the offline generative lexicon engine (generative_speech.js, JAP-88). Loaded once; lines are generated only
 // when someone actually speaks (every ~14 s in the room you are in, or when a lesson opens), never per frame.
 let GS = null, _gsTried = false;
 function lexicon() { if (!_gsTried) { _gsTried = true; import('./generative_speech.js').then((m) => { GS = m; }).catch(() => { GS = null; }); } return GS; }
 const DOM_OF = { mc: 'mil', na: 'mil', uni: 'sci' };
-let TAGGED = false, _acc = 0, _say = 0, _lastKey = '';
 const FIRST = ['Anna', 'Johanna', 'Marit', 'Clara', 'Hanna', 'Sofie', 'Eva', 'Ida', 'Pieter', 'Jan', 'Willem', 'Hendrik', 'Joris', 'Thomas', 'Daniel', 'Lucas', 'Bram', 'Elias'];
 const SURN = ['de Wit', 'van Dam', 'Brouwer', 'Hendriks', 'Jansen', 'de Groot', 'Visser', 'Bos', 'Kuiper', 'Schouten', 'van Rijn', 'Dekker', 'Hasbrouck', 'Roosa', 'DuBois', 'LeFevre'];
 const nm = (seed) => FIRST[hashStr('jf' + seed) % FIRST.length] + ' ' + SURN[hashStr('js' + seed) % SURN.length];
@@ -217,11 +230,12 @@ function lectureHalls(G) {
   // the Academic Hall on the naval campus (Seamanship west, Engineering east)
   for (const [k, h] of Object.entries(G.city?.navalCampusHalls || {})) if (h?.seats) out.push({ id: 'na:' + k, h });
   for (const [k, h] of Object.entries(c.uni?.halls || {})) if (h?.seats) out.push({ id: 'uni:' + k, h });
+  for (const [k, h] of Object.entries(c.catholic?.halls || {})) if (h?.seats) out.push({ id: 'cath:' + k, h });
   return out;
 }
 
 export function tagSeats(G) {
-  if (TAGGED) return true;
+  if (TAGGED.has(G)) return true;
   let ok = true;
   const halls = G.city?.collegeCommandBuilding?.halls;
   const B = G.B;
@@ -232,11 +246,12 @@ export function tagSeats(G) {
   const LH = lectureHalls(G);
   if (LH.length) {
     const ex = (G.extraSeats ||= []);
+    const LIVE = liveFor(G);
     for (const { id, h } of LH) for (const s of h.seats) { s.lecture = 'sideclass'; s.classRoom = id; if (!ex.includes(s)) ex.push(s); const L = LIVE.get(id) || {}; L.board = h.board; LIVE.set(id, L); }
   } else ok = false;
   const boards = G.city?.collegeHallBoards;
-  if (boards) for (const [k, b] of Object.entries(boards)) { const L = LIVE.get('mc:' + k) || {}; L.board = b; LIVE.set('mc:' + k, L); }
-  TAGGED = ok;
+  if (boards) { const LIVE = liveFor(G); for (const [k, b] of Object.entries(boards)) { const L = LIVE.get('mc:' + k) || {}; L.board = b; LIVE.set('mc:' + k, L); } }
+  if (ok) TAGGED.add(G);
   return ok;
 }
 
@@ -262,6 +277,7 @@ function mcPeople(G, roomId) {
 }
 
 async function spawnLecturePeople(G, id, h) {
+  const LIVE = liveFor(G);
   const L = LIVE.get(id) || {}; LIVE.set(id, L);
   if (L.spawned || !G.cast) return;
   L.spawned = [];
@@ -273,7 +289,7 @@ async function spawnLecturePeople(G, id, h) {
   const off = { w: [0.75, 0], e: [-0.75, 0], n: [0, 0.75], s: [0, -0.75] }[front], yaw = { w: Math.PI / 2, e: -Math.PI / 2, n: 0, s: Math.PI }[front];
   const seed = 91000 + (hashStr(id) % 900), fem = hashStr('if' + id) % 3 === 0, name = nm(seed);
   try {
-    const t = G.cast.spawn({ id: 'jap109:instr:' + id, name, title: 'Instructor, ' + room.name + (room.inst === 'na' ? ', the Naval Academy' : ', Esopus University'), role: 'public', seed, look: uniformLook && room.inst === 'na' ? uniformLook('naval', seed, fem, { cap: false }) : undefined, party: 'IND', x: lec.x + off[0], y: 0.42, z: lec.z + off[1], yaw });
+    const t = G.cast.spawn({ id: 'jap109:instr:' + id, name, title: 'Instructor, ' + room.name + (room.inst === 'na' ? ', the Naval Academy' : room.inst === 'cath' ? ', St. Brigid Catholic College' : ', Esopus University'), role: 'public', seed, look: uniformLook && room.inst === 'na' ? uniformLook('naval', seed, fem, { cap: false }) : undefined, party: 'IND', x: lec.x + off[0], y: 0.42, z: lec.z + off[1], yaw });
     t.script = { type: 'spot', key: t.id, x: lec.x + off[0], y: 0.42, z: lec.z + off[1], yaw }; t.placeAt(t.script);
     t._classRoom = id; t._classRole = 'instr'; t._sideRoom = 1; t.call = room.rank + ' ' + name.split(' ').slice(-1)[0]; t.doing = 'teaching';
     L.spawned.push(t);
@@ -282,7 +298,7 @@ async function spawnLecturePeople(G, id, h) {
     if (i % 4 === 3 || seat.taken) return;   // leave free seats for a visitor
     const sd = 92000 + (hashStr(id + ':' + i) % 5000), f2 = hashStr('sf' + sd) % 3 === 0, sn = nm(sd);
     try {
-      const k = G.cast.spawn({ id: 'jap109:stud:' + id + ':' + i, name: sn, title: (room.inst === 'na' ? 'A midshipman of the Naval Academy, in ' : 'A student of Esopus University, in ') + room.name, role: 'public', seed: sd, look: uniformLook && room.inst === 'na' ? uniformLook('naval', sd, f2, {}) : undefined, party: 'IND', x: seat.x, y: seat.foot ?? 0, z: seat.z });
+      const k = G.cast.spawn({ id: 'jap109:stud:' + id + ':' + i, name: sn, title: (room.inst === 'na' ? 'A midshipman of the Naval Academy, in ' : room.inst === 'cath' ? 'A student of St. Brigid Catholic College, in ' : 'A student of Esopus University, in ') + room.name, role: 'public', seed: sd, look: uniformLook && room.inst === 'na' ? uniformLook('naval', sd, f2, {}) : undefined, party: 'IND', x: seat.x, y: seat.foot ?? 0, z: seat.z });
       const g = { type: 'seat', key: k.id, seat }; k.script = g; k.placeAt(g);
       k._classRoom = id; k._classRole = 'pupil'; k._sideRoom = 1; k.call = (room.inst === 'na' ? 'Midshipman ' : '') + sn.split(' ').slice(-1)[0]; k.doing = 'in class';
       L.spawned.push(k);
@@ -319,7 +335,7 @@ export function ensureInstructor(G, id) {
     n.college = 'instructor'; n.call = room.rank + ' ' + name.split(' ').slice(-1)[0]; n.doing = 'teaching';
     n.script = { type: 'spot', key: want, x: f.x, y: 0.65, z: f.z, yaw: f.yaw }; n.placeAt(n.script);
     n.cscript = n.script; n._classRoom = id; n._classRole = 'instr'; n._jap111Fallback = 1;
-    const L = LIVE.get(id) || {}; (L.spawned ||= []).push(n); LIVE.set(id, L);
+    const LIVE = liveFor(G), L = LIVE.get(id) || {}; (L.spawned ||= []).push(n); LIVE.set(id, L);
     return n;
   } catch (e) { console.warn('side class instructor fallback', e); return null; }
 }
@@ -329,7 +345,8 @@ function setShown(list, on) { for (const n of list) { if (!n) continue; n._class
 function boardLines(c, dt) {
   return [c.topic.toUpperCase(), c.point, 'Period: ' + c.period.name + ', ' + c.time, 'Questions at the end of the hour'];
 }
-function paintRoom(id, c, dt, on) {
+function paintRoom(G, id, c, dt, on) {
+  const LIVE = liveFor(G);
   const L = LIVE.get(id); if (!L?.board?.cx) return;
   const key = id + ':' + (on ? c.period.i + ':' + c.period.kind : 'off') + ':' + dt.dom + dt.month;
   if (L.painted === key) return; L.painted = key;
@@ -346,8 +363,9 @@ const LINES = [
 ];
 
 function tick(G, dt) {
-  _acc += dt; if (_acc < 0.5) return; _acc = 0;
-  if (!TAGGED && !tagSeats(G)) return;
+  const clock = clockFor(G); clock.acc += dt; if (clock.acc < 0.5) return; clock.acc = 0;
+  if (!TAGGED.has(G) && !tagSeats(G)) return;
+  const LIVE = liveFor(G);
   const per = periodNow(G), on = per.i >= 0, { dt: date } = dayKind(G);
   const p = G.player?.body?.pos;
   for (const room of ROOMS) {
@@ -365,12 +383,12 @@ function tick(G, dt) {
       if (h && p && Math.hypot(p.x - (h.R.x0 + h.R.x1) / 2, p.z - (h.R.z0 + h.R.z1) / 2) < 90) spawnLecturePeople(G, id, h);
       if (L.spawned) setShown(L.spawned, on);
     }
-    paintRoom(id, c, date, on);
+    paintRoom(G, id, c, date, on);
   }
   // ambient teaching: the instructor of the room you are in speaks to the class now and then
-  _say += 0.5;
-  if (on && _say >= 14 && p && !lessonOn()) {
-    _say = 0;
+  clock.say += 0.5;
+  if (on && clock.say >= 14 && p && !lessonOn()) {
+    clock.say = 0;
     const here = roomAtPlayer(G);
     if (here) {
       const c = classAt(G, here, per), { instr } = here.startsWith('mc:') ? mcPeople(G, here) : peopleIn(G, here);
@@ -390,7 +408,7 @@ function tick(G, dt) {
 function roomAtPlayer(G) {
   try { const p = G.player.body.pos, r = G.B?.roomAt?.(p.x, p.y + 0.6, p.z); const k = r?.key || '';
     if (k.startsWith('co:') && MC_INDEX['mc:' + k.slice(3)] != null) return 'mc:' + k.slice(3);
-    if (/^(na|uni):/.test(k) && roomById(k)) return k;
+    if (/^(na|uni|cath):/.test(k) && roomById(k)) return k;
   } catch (e) { /* */ }
   return null;
 }
@@ -402,7 +420,7 @@ export function initSideClasses(G) {
 }
 
 // ------------------------------------------------------------------ sitting in
-const INST_NAME = { mc: 'the Military College', na: 'the Naval Academy', uni: 'Esopus University' };
+const INST_NAME = { mc: 'the Military College', na: 'the Naval Academy', uni: 'Esopus University', cath: 'St. Brigid Catholic College' };
 function lessonFor(c, day, G = null, instr = null) {
   // a whole period, not a single question: the subject is taken apart point by point (each part of the period's
   // heading), each part taught, turned over with the room, put to a pupil and now and then to you, then drawn together.
@@ -436,10 +454,13 @@ function shotFor(G, room, instr, seat) {
     return null;
   };
 }
+let _enteringClass = false;
 export async function sitSideClass(G, seat) {
-  if (lessonOn()) return;
+  if (lessonOn() || _enteringClass) return;
   const id = seat?.classRoom; const room = roomById(id);
   if (!room) return;
+  _enteringClass = true;
+  try {
   tagSeats(G);
   const per = periodNow(G);
   if (per.i < 0) { G.ui.toast(room.name + ': ' + per.why + ' You sit a while.', 5000); return; }
@@ -447,6 +468,7 @@ export async function sitSideClass(G, seat) {
   let { instr, pupils } = id.startsWith('mc:') ? mcPeople(G, id) : peopleIn(G, id);
   if (id.startsWith('mc:') && !pupils.length) { try { G._spawnSuite?.(G); ({ instr, pupils } = mcPeople(G, id)); } catch (e) { /* */ } }   // a section is never taught to empty chairs
   if (id.startsWith('mc:') && (!instr || instr.state === 'gone')) instr = ensureInstructor(G, id) || instr;   // JAP-111: never stall on a missing instructor
+  const LIVE = liveFor(G);
   if (!id.startsWith('mc:') && !(LIVE.get(id)?.spawned)) { const h = lectureHalls(G).find((x) => x.id === id)?.h; if (h) { await spawnLecturePeople(G, id, h); ({ instr, pupils } = peopleIn(G, id)); } }
   if (!id.startsWith('mc:') && (!instr || instr.state === 'gone')) { const L = LIVE.get(id); const f = L?.spawned?.find((x) => x._classRole === 'instr'); if (f) { try { f.show?.(true); if (f.state === 'gone' && f.script) f.placeAt(f.script); } catch (e) { /* */ } instr = f; } }
   if (instr && instr._classHide) setShown([instr, ...(LIVE.get(id)?.spawned || [])], true);
@@ -467,5 +489,12 @@ export async function sitSideClass(G, seat) {
     section: (id.startsWith('mc:') || id.startsWith('na:')) ? { svc: id.startsWith('na:') ? 'navy' : 'army', no: id.startsWith('na:') ? `${3 + ((hashStr('sec:' + id) >>> 0) % 2)}${(hashStr('sec:' + id) >>> 3) % 9}${1 + (hashStr('sec:' + id) >>> 7) % 4}` : `${'ABCD'[(hashStr('sec:' + id) >>> 0) % 4]}-${1 + (hashStr('sec:' + id) >>> 4) % 6}`, leader: pupils[0] } : null,
     onEnd: (l) => { try { G.career.log('Sat in on ' + c.topic.toLowerCase() + ' in ' + room.name + (l.asked ? ' (' + l.right + ' of ' + l.asked + ' right)' : '') + '.', 'town'); } catch (e) { /* */ } if (!l.quiet) G.ui.toast(l.asked ? c.topic + ': ' + l.right + ' of ' + l.asked + ' right.' : 'You slip out; ' + c.topic.toLowerCase() + ' goes on without you.', 5000); },
   });
+  } catch (e) {
+    console.warn('sitSideClass', e);
+    try { G.ui?.fade?.(false, 200); } catch (_) {}
+    try { if (G.player?.state === 'locked') G.player.state = 'walk'; } catch (_) {}
+  } finally {
+    _enteringClass = false;
+  }
 }
-export const _live = () => LIVE;
+export const _live = (G) => G ? liveFor(G) : new Map();
