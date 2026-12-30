@@ -516,7 +516,7 @@ export function buildCollegeAnnex(B, out, K) {
   };
   const Cc = K.course, zN = Cc.z1 - 2;
   board('course', Cc.x0 - 1.6, 2.6, zN - 1, 0, 4.6, 2.9, 'ACADEMY SCOREBOARD \u00b7 ASSAULT COURSE');
-  B.spot({ kind: 'co:board', key: 'course', x: Cc.x0 + 0.6, y: 1.1, z: zN - 1, r: 2.2, room: 'college', label: 'Read the Academy Scoreboard' });
+  B.spot({ kind: 'co:board', key: 'course', x: Cc.x0 - 0.2, y: 1.1, z: zN - 2.2, r: 1.5, room: 'college', label: 'Read the Academy Scoreboard' });
   const S = K.sq;
   board('parade', S.x1 + 4.6, 2.8, (S.z0 + S.z1) / 2, 0, 5.0, 3.1, 'ACADEMY SCOREBOARD \u00b7 HOUSE STANDINGS');   // JAP-58: clear of the east colonnade (656.6) and the lamp at (655.5, -104.5)
   B.spot({ kind: 'co:board', key: 'parade', x: S.x1 + 1.2, y: 1.1, z: (S.z0 + S.z1) / 2, r: 2.4, room: 'college', label: 'Read the Academy Scoreboard: house standings' });

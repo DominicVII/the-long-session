@@ -152,8 +152,29 @@ export function portraitTexture(seed) {
 export function signTexture(lines, { w = 512, h = 128, bg = '#1c140d', fg = '#e8cf96', font = 'Georgia, serif', size = 54 } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
   x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
-  const L = Array.isArray(lines) ? lines : [lines];
-  L.forEach((l, i) => { x.font = `${i === 0 ? size : Math.round(size * 0.5)}px ${font}`; x.fillText(l, w / 2, h / 2 + (i - (L.length - 1) / 2) * size * 0.9); });
+  const L = (Array.isArray(lines) ? lines : [lines]).map((l) => String(l ?? '')).filter((l) => l.length > 0);
+  if (L.length) {
+    const weights = L.map((_, i) => (i === 0 ? 1 : 0.56));
+    const totalWeight = weights.reduce((a, b) => a + b, 0) + (L.length - 1) * 0.24;
+    const baseSize = Math.max(10, Math.min(size, Math.floor((h * 0.84) / totalWeight)));
+    const maxW = w * 0.92;
+    const sizes = L.map((l, i) => {
+      let s = Math.max(10, Math.round(baseSize * weights[i]));
+      x.font = `${s}px ${font}`;
+      const mw = x.measureText(l).width;
+      if (mw > maxW && mw > 0) s = Math.max(10, Math.floor(s * (maxW / mw)));
+      return s;
+    });
+    const gap = Math.max(2, Math.round(baseSize * 0.22));
+    const totalH = sizes.reduce((a, b) => a + b, 0) + Math.max(0, L.length - 1) * gap;
+    let y = (h - totalH) / 2;
+    L.forEach((l, i) => {
+      const s = sizes[i];
+      x.font = `${s}px ${font}`;
+      x.fillText(l, w / 2, y + s / 2, maxW);
+      y += s + gap;
+    });
+  }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 

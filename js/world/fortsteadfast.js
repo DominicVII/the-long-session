@@ -26,7 +26,7 @@ export const BLOCKS = [
 const nc = { collide: false }, ncn = { collide: false, cast: false };
 
 function sign(B, lines, x, y, z, ry, w, h, o = {}) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: signTexture(lines, { w: 1024, h: Math.max(64, Math.round(1024 * h / w)), bg: o.bg || '#1f2a1c', fg: o.fg || '#e8dcb0', size: o.size || 64, font: o.font || 'Georgia, serif' }), roughness: 0.5 }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: signTexture(lines, { w: 1024, h: Math.max(128, Math.round(1024 * h / w)), bg: o.bg || '#1f2a1c', fg: o.fg || '#e8dcb0', size: o.size || 64, font: o.font || 'Georgia, serif' }), roughness: 0.5 }));
   m.position.set(x, y, z); m.rotation.y = ry; B.extra.push(m); return m;
 }
 // a two-storey block in brick under a slate roof, windows in rows, its door on the north face (toward the parade)
@@ -94,7 +94,10 @@ export function buildFort(B, out, { tree, lamp }) {
     B.spot({ kind: 'acadroll', sheet: 'garrison', key: 'fort:duty', x: bx, y: 1.0, z: bz - 1.1, r: 1.6, room: 'fort', label: 'Read the duty board: who is posted at ' + BASE_NAME }); }
   // a barracks block for each command
   for (const b of BLOCKS) { const U = UNITS[b.k]; block(B, b, 6.4, (U.n || '').toUpperCase(), U.tab ? 'The ' + U.tab[0].toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) + ' tab' : 'The line', b.k === 'line_army' ? 'facade' : 'brick');
-    B.box((b.x0 + b.x1) / 2 - 0.6, 0, b.z0 - 4.6, (b.x0 + b.x1) / 2 + 0.6, 0.03, b.z0, 'concrete', { tag: 'walk', cast: false }); }
+    const dcx = (b.x0 + b.x1) / 2;
+    B.box(dcx - 0.6, 0, b.z0 - 4.6, dcx + 0.6, 0.03, b.z0, 'concrete', { tag: 'walk', cast: false });
+    B.spot({ kind: 'cmdpost', unit: b.k, key: 'fort:post:' + b.k, x: dcx, y: 1.0, z: b.z0 - 1.6, r: 2.0, room: 'fort', label: `${U.n} Command Post: qualify for ${U.tab ? U.tab[0] + ' rocker' : 'command posting'}` }); }
+  B.spot({ kind: 'cmdpost', unit: 'pathfinder', key: 'fort:post:pathfinder', x: gx - 3.6, y: 1.0, z: F.hq.z0 - 2.6, r: 2.0, room: 'fort', label: 'The Pathfinder Wing Command Post: qualify for PATHFINDER rocker' });
   // the motor pool: an open shed and the lorries drawn up before it
   { const M = F.motor; B.box(M.x0, 0, M.z0, M.x1, 0.03, M.z1, 'concrete', { tag: 'road', cast: false });
     B.box(M.x0, 4.8, M.z1 - 7, M.x1, 5.0, M.z1, 'roofSlate', nc); for (let x = M.x0 + 0.3; x <= M.x1; x += 6) B.box(x - 0.15, 0, M.z1 - 0.4, x + 0.15, 4.8, M.z1 - 0.1, 'iron', nc);
@@ -123,7 +126,8 @@ export function buildFort(B, out, { tree, lamp }) {
     B.box(cx - 1.5, 6.5, cz - 10.5, cx + 1.5, 12, cz - 7.5, 'white'); { const sp = new THREE.ConeGeometry(2.2, 4.5, 4); sp.rotateY(Math.PI / 4); sp.translate(cx, 14.25, cz - 9); B.addGeo(sp, 'roofSlate', true); }
     B.box(cx - 1.0, 0, cz - 9.05, cx + 1.0, 3.0, cz - 8.98, 'woodDark', nc); sign(B, ['POST CHAPEL'], cx, 3.6, cz - 9.08, Math.PI, 4, 0.55, { size: 56 }); }
   // trees along the avenue, lamps along the drive
-  for (const z of [56, 76, 96, 116]) { tree(gx - 9, z, 0.9); tree(gx + 9, z, 0.9); }
+  for (const z of [56, 116]) { tree(gx - 9, z, 0.9); tree(gx + 9, z, 0.9); }
+  for (const z of [76, 96]) { tree(F.parade.x0 - 4, z, 0.9); tree(F.parade.x1 + 4, z, 0.9); }
   for (const z of [16, 28]) { lamp(gx - 5.6, z); lamp(gx + 5.6, z); }
   B.room('fort', BASE_NAME, 'Home of the 1st River Division', F.x0, F.z0, F.x1, F.z1, -1, 40, { indoor: false, reverb: 0, surface: 'grass', pri: 1 });
   out.fort = { gate: { x: gx, z: F.z0 }, parade: F.parade, hq: F.hq, blocks: BLOCKS, range: F.range, motor: F.motor };

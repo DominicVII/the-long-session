@@ -271,12 +271,12 @@ export function buildCollege(B, out, { tree, lamp }) {
     const sgn = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), new THREE.MeshStandardMaterial({ map: signTexture(['ASSAULT COURSE', 'Start · finish'], { w: 512, h: 256, size: 64, bg: '#2a2a22', fg: '#f2ead2' }), roughness: 0.8 }));
     sgn.position.set(Cc.x0 + 0.48, 1.9, zN - 2.0); sgn.rotation.y = Math.PI / 2; B.extra.push(sgn);
     out.collegeCourse = { start: { x: Cc.x0 + 2, z: zN }, gates: [{ x: 580, z: zN }, { x: 596, z: zN }, { x: 613, z: zN }, { x: 632, z: zN }, { x: 648.5, z: zN }, { x: xE, z: -195 }, { x: 633, z: zS }, { x: xW, z: -217 }] };
-    B.spot({ kind: 'collegecourse', x: Cc.x0 + 2.2, y: 1.1, z: zN, r: 2.0, room: 'college', label: 'The assault course: run it against the clock' });
+    B.spot({ kind: 'collegecourse', x: Cc.x0 + 4.6, y: 1.1, z: zN, r: 1.8, room: 'college', label: 'The assault course: run it against the clock' });
   }
 
   // ---------------- the ground as a place, and the way in
   B.room('college', 'The Military College', 'On the River Road', K.x0, K.z0, K.x1, -58, -1, 45, { indoor: false, reverb: 0.05, surface: 'grass', pri: 0 });
-  B.spot({ kind: 'college', key: 'college:hall', x: gx, y: K.landing.y + 1.1, z: K.tower.z1 + 1.1, r: 2.2, room: 'college', label: 'The Hall of the Military College' });
+  B.spot({ kind: 'college', key: 'college:hall', x: gx, y: K.landing.y + 1.1, z: K.tower.z1 + 1.1, r: 1.5, room: 'college', label: 'The Hall of the Military College' });
   try { buildCollegeAnnex(B, out, K); } catch (e) { console.warn('college annex', e); }
   try { buildCollegeChapel(B, out, { lamp }); } catch (e) { console.warn('college chapel', e); }
   try { buildCollegeHalls(B, out, { lamp }); } catch (e) { console.warn('college halls', e); }
