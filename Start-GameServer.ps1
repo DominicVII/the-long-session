@@ -1,4 +1,4 @@
-﻿# Find (or start) the game's own local server and print the URL to play on.
+# Find (or start) the game's own local server and print the URL to play on.
 #
 # The old launchers assumed anything answering on 8765 was the game. It
 # often is not — plenty of programs park on a port — and then the browser
