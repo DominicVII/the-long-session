@@ -3,6 +3,7 @@
 // now and then one put to you. The Common School and the Military College each bring their own room, people and
 // words; this runs them the same way. Also here: facing someone to talk, and chalk on a board.
 import { el, bus, clamp, rng, hashStr } from '../util.js';
+import { classSessionFor } from './lecture_bank.js';
 
 export const V3 = (x, y, z) => ({ x, y, z });
 export const headOf = (n) => { const h = n?.head; return h && h.y > n.pos.y + 0.4 ? V3(h.x, h.y, h.z) : V3(n.pos.x, n.pos.y + 1.1, n.pos.z); };
@@ -96,6 +97,12 @@ const lc0 = (x) => String(x || '').charAt(0).toLowerCase() + String(x || '').sli
 export async function runLesson(G, o) {
   if (L) return;
   if (!o || !o.les) { try { G.ui?.toast?.("No lesson is scheduled for this period.", 2800); } catch (e) {} return; }
+  // 20261230b lectures overhaul: every class is planned from the course syllabus (lecture_bank.js): the next session not
+  // yet seen this cycle, in a format that rotates lecture -> Socratic seminar -> practical -> moot -> written assessment.
+  // The history lives in s.seenLessons / s.lectureIndex, so it survives saving and reloading. If planning fails, the
+  // caller's own lesson is taught as before.
+  let planned = null;
+  try { if (G.career?.s) { planned = classSessionFor(G, o); if (planned?.les?.steps?.length) o = { ...o, les: planned.les, title: o.title + ' · ' + planned.les.formatName }; } } catch (e) { console.warn('class plan', e); planned = null; }
   const les = o.les, s = G.career.s, t = o.teacher, pupils = o.pupils || [];
   watchCss();
   let _faded = false;
@@ -188,6 +195,20 @@ export async function runLesson(G, o) {
         L.to = headOf(kid); (t.onAir ||= { look: null, talk: 0 }).look = L.to; say(G, t, o.yes ? o.yes(first) : `Yes, ${first}?`); if ((await wait(1400)) === 'stop') return;
         shot('pupil', kid); if ((await wait(say(G, kid, pupilSays(ans, ok), first))) === 'stop') return;
         shot('teacher'); if ((await wait(say(G, t, ok ? (o.good ? o.good(first, why) : `Good, ${first}. ${cap1(why)}`) : (o.notq ? o.notq(first, `${cap1(opts[0])}. ${cap1(why)}`) : `Not quite, ${first}. ${cap1(opts[0])}. ${cap1(why)}`)))) === 'stop') return;
+      }
+      else if (k === 'P') {   // Socratic seminar: you take a position; the professor critiques that position and a classmate reacts
+        const [, q, opts, crit, peer, best, b] = step; reveal(b); L.to = you(); (t.onAir ||= { look: null, talk: 0 }).look = L.to; shot('teacher');
+        if ((await wait(say(G, t, q))) === 'stop') return;
+        const i = await ask(G, 'Your position:', opts); if (i < 0 || !L || L.stop) return;
+        L.asked++; const ok = i === best; if (ok) L.right++;
+        say(G, null, opts[i], 'You'); shot('teacher'); await wait(900);
+        if ((await wait(say(G, t, (crit && crit[i]) || (ok ? 'Well argued.' : 'Consider the other side.')))) === 'stop') return;
+        if (pupils.length && peer && peer[i]) {
+          const kid = pupils[(hashStr(q + s.day) >>> 0) % pupils.length], first = o.callOf ? o.callOf(kid) : String(kid.name || '').split(' ')[0];
+          shot('pupil', kid); if ((await wait(say(G, kid, peer[i], first))) === 'stop') return;
+          if (!ok && opts[best] != null) { shot('teacher'); if ((await wait(say(G, t, 'The stronger position, on balance: ' + lc0(opts[best]) + '.'))) === 'stop') return; }
+        }
+        L.tally.textContent = `Your answers: ${L.right} of ${L.asked}`;
       }
       else if (k === 'Y') {
         const [, q, opts, why, b] = step; reveal(b); L.to = you(); (t.onAir ||= { look: null, talk: 0 }).look = L.to; shot('teacher');
