@@ -50,7 +50,9 @@ export function endowMidshipman(G) {
 export function classicTeams(G, season) {
   const s = G.career.s; navalOf(G);
   const make = (k) => { const U = UNIFORMS[k], r = rng('classic:' + k + ':' + season + ':' + (G.seed.from?.seedNo ?? 0));
-    const players = [0, 1, 2].map((i) => ({ name: `${k === 'college' ? 'Cadet' : 'Midshipman'} ${nameFor(k + ':' + season + ':' + i)}`, age: 19 + i, reach: 0.88 + r() * 0.24, speed: 0.86 + r() * 0.28, nerve: 0.8 + r() * 0.35, slip: 0.7 + r() * 0.45, w: 0, l: 0 }));
+    const serviceAcad = k === 'college' ? 'college' : 'naval';
+    const enrolled = (s.acadService?.students || []).filter((x) => x?.acad === serviceAcad && x.status === 'student').slice().sort((a, b) => hashStr(a.id + ':' + season) - hashStr(b.id + ':' + season));
+    const players = enrolled.slice(0, 3).map((st) => { const apt = st.apt || {}, base = (q, d) => Math.max(0.72, Math.min(1.3, (apt[q] || d) + (r() - 0.5) * 0.18)); return { name: st.name, age: 18 + Math.max(1, st.year || 1), studentId: st.id, year: st.year || 1, reach: base('marks', 0.98), speed: base('drill', 0.98), nerve: base('tactics', 0.98), slip: base('assault', 0.98), w: 0, l: 0 }; });
     return { id: k, acad: k, st: U.name, name: `${U.name} ${U.nick}`, col: U.col, fans: k === 'college' ? (s.college?.roll || 412) * 4 : (s.naval?.roll || 236) * 5, shares: {}, owner: U.name, players, w: 0, l: 0, pf: 0, pa: 0 }; };
   return { college: make('college'), naval: make('naval') };
 }

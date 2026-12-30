@@ -103,6 +103,7 @@ export function lifeOf(G) {
   for (const id of Object.keys(L.rec)) { const r = L.rec[id]; if (!Array.isArray(r) || r.length < 19) { delete L.rec[id]; continue; } }
   L.you = Array.isArray(L.you) && L.you.length >= 19 ? L.you : null;
   L.player = L.player && typeof L.player === 'object' ? L.player : {};   // { home0, job0 } residence kept while enrolled
+  repairPrematureRankedGraduation(G, L);
   L.grads = Array.isArray(L.grads) ? L.grads.slice(-24) : [];           // recent graduating classes: [acad, day, count, [names...up to 3]]
   L.held = L.held && typeof L.held === 'object' ? L.held : {};           // ceremonies already held: acad -> academic year index
   L.notice = num(L.notice, 0, 0, 1e7);
@@ -309,8 +310,26 @@ function alreadyRanked(G) {
   const s = G.career.s, M = s.military?.you;
   return s.office === 'sov' || !!G.isHead || !!s.acadService?.playerCommand || !!(M && M.track === 'off' && (M.g || 0) >= 1);
 }
+// Older builds immediately marked an already commissioned head of state as a
+// perfect graduate on registration. Restore that fresh enrollment to first year
+// once, then let the normal calendar carry it through all four academic years.
+function repairPrematureRankedGraduation(G, L) {
+  const r = L.you;
+  if (!r || L.player.voluntary || r[R.ST] !== 1 || !alreadyRanked(G)) return;
+  const enrolled = r[R.D] | 0, graduated = r[R.GD] | 0;
+  if (!enrolled || !graduated || graduated - enrolled >= YEAR_LEN || r[R.Y] !== 4) return;
+  if (![0, 1, 2, 3, 4, 5].every((i) => r[R.G0 + i] >= 80)) return;
+  const acad = recAcad(r), day = Math.max(1, enrolled), name = G.seed?.you?.name || 'You';
+  const fresh = newRecord(G, acad, 1, day, 'you:full-course:' + name + ':' + day, name, false, 1);
+  for (let i = 0; i < 6; i++) fresh[R.G0 + i] = 50;
+  fresh[R.C] = r[R.C]; fresh[R.M] = r[R.M]; fresh[R.CIT] = -1;
+  L.you = fresh;
+  L.player.voluntary = true; L.player.enrolledAt = day;
+  delete L.player.attDay; delete L.player.attN; delete L.player.attKeys;
+  G.career.log?.('The Registrar corrected an early automatic graduation. Your full course begins again in the first year.', 'town');
+}
 function settleRanked(G, L) {
-  const r = L.you; if (!r || !alreadyRanked(G)) return;
+  const r = L.you; if (!r || L.player?.voluntary || !alreadyRanked(G)) return;
   if (r[R.ST] === 1 && r[R.G0] === 80) return;
   for (let i = 0; i < 6; i++) r[R.G0 + i] = 80;   // 4.0 in every course
   if (r[R.ST] !== 1) { graduateRecord(G, 'you', r, G.career.s.day); try { applyHomes(G); } catch (e) { /* */ } }
@@ -321,6 +340,7 @@ function graduateRecord(G, id, r, day, pick) {
   const ch = choosePosting(G, id, r, pick);
   r[R.ST] = 1; r[R.BR] = Math.max(1, BRC.indexOf(ch.branch)); r[R.CODE] = ch.code; r[R.GD] = day; r[R.Y] = 4;
   commissionO1(G, id, r, day);
+  if (id === 'you' && G.career.s.academyLife?.player) G.career.s.academyLife.player.voluntary = false;
 }
 // the officer-school rule: a commission comes only on graduating the academy. O-1 in the service record.
 function commissionO1(G, id, r, day) {
@@ -420,7 +440,7 @@ export function playerEnroll(G, acad) {
   const r = newRecord(G, acad, 1, day, 'you:' + (G.seed?.you?.name || '') + ':' + day, G.seed?.you?.name || 'You', false, 1);
   for (let i = 0; i < 6; i++) r[R.G0 + i] = 50;   // a fair start, earned up by attending
   r[R.CIT] = -1;
-  L.you = r; applyHomes(G);
+  L.you = r; L.player.voluntary = true; L.player.enrolledAt = day; applyHomes(G);
   G.career.log?.('You registered at ' + ACAD[acad].short + ' as a ' + ACAD[acad].who + ', ' + ACAD[acad].years[0] + '.', 'town');
   return { ok: true, text: 'You are registered at ' + ACAD[acad].short + '. The campus is your home until you graduate.' };
 }

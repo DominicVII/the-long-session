@@ -22,9 +22,11 @@ const SLOTS = [];                  // framed canvases recorded by the Builder as
 let UID = 1;
 
 // called from Builder.instance: remember every framed canvas that is placed
-export function noteInstance(key, matKey, x, y, z, ry, sx, sy) {
+export function noteInstance(key, matKey, x, y, z, ry, sx, sy, sz) {
   if (key !== 'canvas') return;
-  SLOTS.push({ x, y, z, ry, sx: sx || 1, sy: sy || 1, mat: matKey });
+  // JAP-114: keep the depth scale (sz); without it the overlay offset was NaN and the framed canvases in the homes,
+  // shops, town houses and the Sovereign's bedroom never showed their portrait
+  SLOTS.push({ x, y, z, ry, sx: sx || 1, sy: sy || 1, sz: sz || 1, mat: matKey });
 }
 
 // ------------------------------------------------------------------ who hangs where
@@ -61,6 +63,15 @@ export function playerSubject(G) {
 }
 function pick(G, list, k) { if (!list.length) return null; const p = list[((k % list.length) + list.length) % list.length]; return { id: 'p' + p.id, name: p.name, look: p.look, tie: 0x2a2d33 }; }
 
+// JAP-114: the office a frame's room gives it. A portrait hung in the head of state's own rooms (the Sovereign's Office,
+// the Executive Wing, the staff room, the Cabinet Room, the Situation Room, the Sovereign's bedroom and residence) shows
+// the head of state of the day; one in the player's own home shows the player.
+function officeRole(room) {
+  const r = String(room || '');
+  if (/^(sov|exec|office|pres|anteroom|cabinet|sitroom|staff)/i.test(r) || /:exec\b|exec:/i.test(r)) return 'head';
+  return null;
+}
+
 // the sitter for a frame, from where it hangs and its place in the row
 function subjectFor(G, slot) {
   const all = people(G), k = slot.k | 0;
@@ -69,8 +80,11 @@ function subjectFor(G, slot) {
   switch (slot.role) {
     // a photograph that names its own sitter (the chain of command's boards, game/chaincommand.js)
     case 'sitter': { const fn = slot.src?.userData?.sitter; return typeof fn === 'function' ? fn(G) : null; }
-    case 'head': return k === 0 ? headOfState(G) : pick(G, members.length ? members : all, k * 7 + 3);
-    case 'player': return k === 0 ? playerSubject(G) : (k === 1 ? headOfState(G) : pick(G, all, k * 5 + 1));
+    // JAP-114: every portrait of the head of state shows the head of state of the day (it used to be only the first one
+    // scanned in the whole world; the others fell back to a random member)
+    case 'head': return headOfState(G) || pick(G, members.length ? members : all, k * 7 + 3);
+    // JAP-114: the pictures on the walls of the player's own home are the player's own likeness, in the dress worn now
+    case 'player': return playerSubject(G) || pick(G, all, k * 5 + 1);
     case 'senate': return pick(G, sens.length ? sens : (members.length ? members : all), k);
     case 'academy': {
       if (brass.length > 1) return pick(G, brass, k);
@@ -200,6 +214,7 @@ class Studio {
 const isCanvasTex = (t) => t && t.isCanvasTexture && t.image && t.image.width;
 function frameRole(x, y, z, G) {
   const room = G.B?.roomAt?.(x, y, z)?.key || '';
+  if (officeRole(room)) return 'head';
   if (/^sov|exec|office|pres/i.test(room)) return 'head';
   if (/senate/i.test(room)) return 'senate';
   if (/home/i.test(room) || (x > 215 && x < 250 && z < -15 && z > -45)) return 'player';
@@ -224,12 +239,34 @@ export function startPortraits(G) {
   function overlay(x, y, z, ry, w, h, srcVisible) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), overlayMat());
     m.position.set(x, y, z); m.rotation.y = ry; m.visible = false; m.userData.portraitOverlay = true; m.userData.src = srcVisible || null;
-    m.renderOrder = 1;
+    m.renderOrder = 1; m.castShadow = false; m.receiveShadow = false;   // JAP-114: wall pictures stay out of the shadow pass
     group.add(m); return m;
   }
 
   const seen = new WeakSet();
+  // the four portrait cells of the mess-hall atlas: merged quads, read back from the geometry, the wider centre cell (the
+  // College arms) skipped. The wall faces +x.
+  function atlasPortraitCells(mesh) {
+    const out = [];
+    try {
+      mesh.updateWorldMatrix(true, false);
+      const pos = mesh.geometry?.attributes?.position; if (!pos) return out;
+      const idx = mesh.geometry.index, count = idx ? idx.count : pos.count, v = new THREE.Vector3();
+      for (let i = 0; i + 5 < count + 1 && i + 6 <= count; i += 6) {
+        const box = new THREE.Box3();
+        for (let j = 0; j < 6; j++) { const vi = idx ? idx.getX(i + j) : i + j; v.fromBufferAttribute(pos, vi).applyMatrix4(mesh.matrixWorld); box.expandByPoint(v); }
+        const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+        const w = Math.max(size.x, size.z), h = size.y;
+        if (w > 1.0 || w < 0.5 || h < 0.6) continue;          // the arms (1.15 wide) and anything else
+        out.push({ x: c.x + 0.008, y: c.y, z: c.z, w: w * 0.98, h: h * 0.98 });
+      }
+    } catch (e) { console.warn('portrait atlas', e); }
+    return out;
+  }
+  function inScene(o) { let p = o; while (p) { if (p === scene) return true; p = p.parent; } return false; }
   function scan() {
+    // JAP-114: a tiered home rebuilt (a move, a load) drops its old group; forget its portraits so nothing stale is kept
+    for (let i = frames.length - 1; i >= 0; i--) { const f = frames[i]; if (f.home && (f.home !== G._homeTierGroup || !inScene(f.home))) frames.splice(i, 1); }
     // 1. framed canvases recorded by the Builder (homes, shops, halls, parish, town houses, the Sovereign's bedroom)
     if (!scan.slotsDone && SLOTS.length) {
       scan.slotsDone = true;
@@ -237,9 +274,9 @@ export function startPortraits(G) {
       for (const s of SLOTS) {
         const role = frameRole(s.x, s.y, s.z, G);
         const n = per.get(role) || 0; per.set(role, n + 1);
-        const fx = Math.sin(s.ry), fz = Math.cos(s.ry);
-        const m = overlay(s.x + fx * 0.024 * s.sz, s.y, s.z + fz * 0.024 * s.sz, s.ry, 1.14 * s.sx, 1.6 * s.sy, null);
-        frames.push({ m, role, k: n, back: role === 'player' ? 'home' : role === 'academy' ? 'academy' : 'capitol', key: null });
+        const fx = Math.sin(s.ry), fz = Math.cos(s.ry), sz = Number.isFinite(s.sz) ? s.sz : 1;   // JAP-114
+        const m = overlay(s.x + fx * 0.024 * sz, s.y, s.z + fz * 0.024 * sz, s.ry, 1.14 * s.sx, 1.6 * s.sy, null);
+        frames.push({ m, role, k: n, rk: n, back: role === 'player' ? 'home' : role === 'academy' ? 'academy' : 'capitol', key: null });
       }
     }
     // 2. painted portrait planes: the Capitol, the Academy galleries, the Military College offices
@@ -262,7 +299,32 @@ export function startPortraits(G) {
       if (o.material.map.userData?.portraitStill) return;
       seen.add(o);
       const kk = k++;
-      frames.push({ mat: o.material, src: o, role: w === 128 && h === 180 && kk % 3 ? 'gallery' : role, k: kk, back, key: null, old: o.material.map });
+      // JAP-114: a portrait in the head of state's own rooms always shows the head of state (two in three used to be
+      // turned into gallery portraits of random members); a portrait in the player's home shows the player
+      const inOffice = role === 'head' && officeRole(G.B?.roomAt?.(o.position.x, o.position.y, o.position.z)?.key);
+      let rl = w === 128 && h === 180 && kk % 3 && !inOffice ? 'gallery' : role;
+      if (w === 128 && h === 180 && rl === 'gallery' && frameRole(o.position.x, o.position.y, o.position.z, G) === 'player') rl = 'player';
+      frames.push({ mat: o.material, src: o, role: rl, k: kk, back, key: null, old: o.material.map });
+    });
+    // 2b. JAP-114: the crude painted past-commandant portraits (160x210) on the Military College classroom wall
+    scene.traverse((o) => {
+      if (!o.isMesh || o.userData.portraitOverlay || seen.has(o) || o.geometry?.type !== 'PlaneGeometry') return;
+      const img = o.material?.map?.image;
+      if (!isCanvasTex(o.material?.map) || img.width !== 160 || img.height !== 210 || o.material.map.userData?.portraitStill) return;
+      seen.add(o);
+      frames.push({ mat: o.material, src: o, role: 'academy', k: k++, back: 'academy', key: null, old: o.material.map });
+    });
+    // 2c. JAP-114: the past-commandant oils behind the high table in the College mess, painted into one atlas with the
+    // College arms. Each portrait cell gets its own studio portrait laid just in front; the arms stay as they are.
+    scene.traverse((o) => {
+      if (!o.isMesh || seen.has(o) || o.userData.portraitOverlay) return;
+      const img = o.material?.map?.image;
+      if (!img || img.width !== 1280 || img.height !== 320 || o.material.map.userData?.portraitStill) return;
+      seen.add(o);
+      for (const q of atlasPortraitCells(o)) {
+        const m = overlay(q.x, q.y, q.z, Math.PI / 2, q.w, q.h, null);
+        frames.push({ m, role: 'academy', k: k++, back: 'academy', key: null, atlas: o });
+      }
     });
     // 3. the framed oils in the tiered homes
     const hg = G._homeTierGroup;
@@ -271,7 +333,7 @@ export function startPortraits(G) {
       hg.traverse((o) => {
         if (!o.isMesh || o.geometry?.type !== 'PlaneGeometry') return;
         const img = o.material?.map?.image; if (!img || img.width !== 128 || img.height !== 160) return;
-        frames.push({ mat: o.material, src: o, role: 'player', k: n++, back: 'home', key: null, old: o.material.map });
+        frames.push({ mat: o.material, src: o, role: 'player', k: n++, back: 'home', key: null, old: o.material.map, home: hg });
       });
     }
     // 4. civic interiors: framed panels of plain 'paint' on the side walls (built when first entered)
