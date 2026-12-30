@@ -38,7 +38,7 @@ const spqrSeal = (G) => {
 };
 
 const APPS = [
-  ['exec', 'The Executive', '✪'], ['give', 'Giving', '❦'], ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['alma', 'Alma mater', '⚜'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['finance', 'Finance', 'ƒ'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
+  ['exec', 'The Executive', '✪'], ['give', 'Giving', '❦'], ['house', 'The House', '▦'], ['bill', 'The Bill', '❡'], ['advisors', 'Advisors', '☰'], ['committees', 'Committees', '⚑'], ['party', 'Parties & Vice', '⚐'], ['gatherings', 'Gatherings', '✦'], ['greatest', 'The Greatest', '♛'], ['law', 'Local law', '⚖'], ['library', 'Your books', '❧'], ['forbes', 'Forbes', '$'], ['faith', 'Faith', '✝'], ['alma', 'Alma mater', '⚜'], ['academy', 'The Academy', '✧'], ['mail', 'Mail', '✉'], ['calls', 'Calls', '☏'], ['schedule', 'Schedule', '◷'], ['market', 'Markets', '≋'], ['finance', 'Finance', 'ƒ'], ['economy', 'Economy', '⚙︎'], ['diplomacy', 'Diplomacy', '✦'], ['un', 'United Nations', '🌐'], ['travel', 'Travel', '⇄'], ['work', 'Work', '⚒'], ['wire', 'The Wire', '¶'], ['orgs', 'The interests', 'ƒ'],
   ['household', 'Your house', '⌂'], ['classes', 'Classes', '✎'], ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['intel', 'Foreign Intelligence', '◈'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['svc', 'Service', '⚔'], ['service', 'Service & Watch', '⚓'], ['srecord', 'Service Record', '🎖'], ['almanac', 'Service Almanac', '📖'], ['registrar', 'Academy Registrar', '🎓'],
   ['research', 'Research Archive', '⚗'],
@@ -50,7 +50,7 @@ const FOLDERS = [
   ['gov', 'Government', '⚖', ['exec', 'intel', 'give', 'advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor', 'service', 'srecord', 'almanac', 'registrar', 'research']],
   ['money', 'Markets', '≋', ['finance', 'market', 'forbes', 'economy', 'wire', 'orgs', 'papers']],
   ['life', 'Life & town', '⌂', ['work', 'craft', 'household', 'gatherings', 'faith', 'alma', 'law', 'library', 'travel', 'map', 'league', 'stadium', 'worldsport', 'bets', 'taxi', 'vox', 'journal']],
-  ['world', 'The world', '⌖', ['atlas', 'diplomacy']],
+  ['world', 'The world', '⌖', ['atlas', 'diplomacy', 'un']],
   ['mind', 'Learning', '✧', ['classes', 'alma', 'academy', 'lore', 'craft']],
 ];
 const appOf = (k) => APPS.find((a) => a[0] === k);
@@ -517,6 +517,7 @@ export class Phone {
   app_market(b) { marketView(this.G, b, () => this.render()); }
   app_economy(b) { economyView(this.G, b, () => this.render()); }
   app_travel(b) { import('../game/cities.js').then((m) => m.timetable(this.G, b, () => this.render())); }
+  app_un(b) { import('../game/un_delegates.js').then((m) => m.renderUNPhoneApp(this.G, b, () => this.render())); }
   app_papers(b) { this.close?.(); import('./papers.js').then((m) => m.openPapers(this.G)); }
   app_ballot(b) { import('../game/folk.js').then((m) => m.ballotView(this.G, b, () => this.render())); }
   app_bets(b) { import('../game/betting.js').then((m) => m.bettingView(this.G, b, () => this.render())); }
@@ -703,6 +704,7 @@ export class Phone {
         ['Ride to the Naval Academy', 'the Naval Academy gate', { x: G.city.naval.gate.x, y: 0.15, z: G.city.naval.gate.z + 6, yaw: Math.PI }, { x: G.city.naval.gate.x + 3.2, y: 0.2, z: G.city.naval.gate.z + 12, yaw: Math.PI }],
         ['Ride straight to the Supreme Admiral\u2019s Office', 'the Supreme Admiral\u2019s Office (Naval Academy)', { x: G.city.navalOfficeDoor?.x ?? 780.0, y: G.city.navalOfficeDoor?.y ?? 0.15, z: G.city.navalOfficeDoor?.z ?? -158.6, yaw: Math.PI }, { x: G.city.naval.gate.x + 3.2, y: 0.2, z: G.city.naval.gate.z + 12, yaw: Math.PI }],
       ] : []),
+      ...((G.city?.unHq || G.city?.unHQ || G.city?.un) ? [['Ride to the United Nations', 'United Nations Headquarters', { x: (G.city.unHq || G.city.unHQ || G.city.un).gate?.x ?? 250, y: 0.15, z: ((G.city.unHq || G.city.unHQ || G.city.un).gate?.z ?? -100) + 6, yaw: Math.PI }, { x: ((G.city.unHq || G.city.unHQ || G.city.un).gate?.x ?? 250) + 3.4, y: 0.2, z: ((G.city.unHq || G.city.unHQ || G.city.un).gate?.z ?? -100) + 12, yaw: Math.PI }]] : []),
       ...(G.city?.fort ? [['Ride to Fort Steadfast', 'the main gate of Fort Steadfast', { x: G.city.fort.gate.x, y: 0.15, z: G.city.fort.gate.z - 8, yaw: 0 }, { x: G.city.fort.gate.x + 3.2, y: 0.2, z: G.city.fort.gate.z - 14, yaw: 0 }]] : []),
       ...(G.city?.stadium?.gate ? [['Ride to the Pong Stadium', 'Kings Bend Ground (Pong Stadium)', { x: G.city.stadium.gate.x + 1.5, y: 0.15, z: G.city.stadium.gate.z, yaw: Math.PI / 2 }, { x: G.city.stadium.gate.x + 4.5, y: 0.2, z: G.city.stadium.gate.z, yaw: Math.PI / 2 }]] : []),
     ];

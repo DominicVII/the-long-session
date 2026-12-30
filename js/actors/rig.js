@@ -524,12 +524,17 @@ export function characterGeometry(lookArr, opts = {}) {
       return new THREE.Matrix4().makeTranslation(cx + nr.x * R0 + ax.x * ly, cy + nr.y * R0 + ax.y * ly, cz + nr.z * R0 + ax.z * ly).multiply(new THREE.Matrix4().makeBasis(tg, ax, nr));
     };
     m.cls = 0;
-    let t = 0.1;
-    if (u[0]) {
-      const { out, w: tw } = textRuns(u[0]), px = Math.min(0.0011, 0.044 / tw), W0 = tw * px + 0.006, H0 = 5 * px + 0.0042;
-      { const NS = 8; for (let k = 0; k < NS; k++) m.geo(new THREE.BoxGeometry(W0 / NS + 0.0003, H0, 0.0016), at(t, (k + 0.5 - NS / 2) * W0 / NS, 0, 0), C(u[1]), w, 0.8); }
-      for (const [c0, c1, r] of out) m.geo(new THREE.BoxGeometry((c1 - c0) * px, px, 0.0008), at(t, (c0 + c1) / 2 * px, (2 - r) * px, 0.0016), C(u[2]), w, 0.5);
-      t = 0.1 + (H0 / 2 + 0.019) / Math.hypot(A[0] - E2[0], A[1] - E2[1], A[2] - E2[2]);
+    const armLen = Math.max(0.18, Math.hypot(A[0] - E2[0], A[1] - E2[1], A[2] - E2[2]));
+    const rockers = [];
+    if (u[0]) rockers.push([u[0], u[1], u[2]]);
+    if (Array.isArray(u[5])) for (const r of u[5]) if (Array.isArray(r) && r[0]) rockers.push(r);
+    let t = 0.095;
+    for (let ri = 0; ri < Math.min(rockers.length, 5); ri++) {
+      const rk = rockers[ri];
+      const { out, w: tw } = textRuns(rk[0]), px = Math.min(0.0011, 0.044 / tw), W0 = tw * px + 0.006, H0 = 5 * px + 0.0042;
+      { const NS = 8; for (let k = 0; k < NS; k++) m.geo(new THREE.BoxGeometry(W0 / NS + 0.0003, H0, 0.0016), at(t, (k + 0.5 - NS / 2) * W0 / NS, 0, 0), C(rk[1]), w, 0.8); }
+      for (const [c0, c1, r] of out) m.geo(new THREE.BoxGeometry((c1 - c0) * px, px, 0.0008), at(t, (c0 + c1) / 2 * px, (2 - r) * px, 0.0016), C(rk[2]), w, 0.5);
+      t += (H0 + (ri === Math.min(rockers.length, 5) - 1 ? 0.017 : 0.0038)) / armLen;
     }
     // the patch: a shield of the command's field with its device, a bar and a star
     // a heater shield: straight sides, then curving in to a point; a narrow border of the device's colour round the field

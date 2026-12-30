@@ -201,6 +201,7 @@ export function initPocket(G) {
     add('The Naval Academy', 'Navy', centre('naval'));
     add('Fort Steadfast', 'Fort', centre('fort'));
     add('Esopus Navy Yard', 'Navy Yard', centre('navyyard'));
+    add('United Nations HQ', 'UN HQ', G.city?.unHq?.gate || G.city?.unHQ?.gate || G.city?.un?.gate || centre('unhq') || centre('un_hq'));
     add('The Stadium', 'Stadium', G.city?.stadium || centre('co:stadium'));
     add('Your Residence', 'Home', centre('home'));
     add('The Academy', 'Academy', centre('academy'));
