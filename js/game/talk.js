@@ -61,7 +61,16 @@ export async function talkTo(G, n, opt = {}) {
 
 // one line from them, with the mouth going
 let _G = null;
-function speak(n, text) { n.speak(Math.min(5, 0.8 + text.length * 0.04)); _G?.voices?.say(n, text); _G?.livetalk?.rememberNpc(n, text); return text; }
+// when the voices are on, the mouth is driven by the speech engine's own start/word/end events (voices.js), not by a
+// guess from the length of the line; muted or without speech, the old length estimate still animates the mouth
+const voiced = (G) => !!(G?.voices?.on && G?.voices?.ok);
+function mouthFor(G, n, sec) {
+  if (!voiced(G)) { n.speak(sec); return; }
+  const V = G.voices;   // a streamed reply may already be speaking: never cut its mouth short
+  if (V._activeActor === n && (V._started || V._openStreams > 0 || V._q > 0 || V._out?.length > 0)) return;
+  n.speak(0); if (n.onAir) { n.onAir.talk = 0; n.onAir.speaking = false; }
+}
+function speak(n, text) { mouthFor(_G, n, Math.min(5, 0.8 + text.length * 0.04)); _G?.voices?.say(n, text); _G?.livetalk?.rememberNpc(n, text); return text; }
 
 async function converse(G, n) {
   _G = G;
@@ -124,7 +133,7 @@ async function converse(G, n) {
     const sayP = ui.say({ name, role, rel: header(), line, you: youSaid, note: talkNote, choices: ch.map(c => ({ t: c.t, sub: c.sub })), ask: 'Or say something in your own words…' });
     // once you have chosen or spoken, a line still coming in is dropped: no late words over the next one
     let gone = false, pending = false, heard = line;
-    if (liveAsk) { const la = liveAsk; liveAsk = null; pending = true; n.speak(20); G.livetalk.line(n, la.ins, la.fb, (t) => { if (!gone) { heard = t; ui.setLine(t); } }, 0, 220, true, () => gone).then((r) => { pending = false; if (gone) return; heard = r.text; ui.setLine(r.text); n.speak(Math.min(5, 0.8 + r.text.length * 0.03)); G.voices?.say(n, r.text); }); }
+    if (liveAsk) { const la = liveAsk; liveAsk = null; pending = true; mouthFor(G, n, 20); G.livetalk.line(n, la.ins, la.fb, (t) => { if (!gone) { heard = t; ui.setLine(t); } }, 0, 220, true, () => gone).then((r) => { pending = false; if (gone) return; heard = r.text; ui.setLine(r.text); mouthFor(G, n, Math.min(5, 0.8 + r.text.length * 0.03)); G.voices?.say(n, r.text); }); }
     const i = G._firstSay ? (ui.endTalk && null, { text: (() => { const t = G._firstSay; G._firstSay = null; return t; })() }) : await sayP;
     gone = true; if (pending) { G.livetalk.abort(); if (heard !== '\u2026') G.livetalk.rememberNpc(n, heard); }
     youSaid = null; talkNote = null;
@@ -137,11 +146,11 @@ async function converse(G, n) {
         continue; }
       const ltState = () => (LT.up ? `Live talk: connected \u00b7 ${LT.model}. Waiting for their words\u2026` : 'Live talk: checking for the model on this machine\u2026');
       const stopP = ui.say({ name, role, rel: header(), you: `You: ${i.text}`, line: '…', note: ltState(), choices: [{ t: 'Stop waiting' }] }).then(() => { LT.abort(); return null; });
-      n.speak(30);
+      mouthFor(G, n, 30);
       const u = p && M ? M.intentOf(i.text) : M ? M.intentOf(i.text) : null; if (u && !p) PS.heard(G, n, u);
       if (u && p) { M.train(p, u); M.remember(p, 'experience', `${G.seed.you.name} said to me: \u201c${i.text.slice(0, 120)}\u201d`); PS.heard(G, n, u); if (n.id != null) { const d = { praise: 3, apology: 2, agree: 2, offer: 2, insult: -6, threat: -7, disagree: -1 }[u.intent] || 0; if (d) C.bumpRel(n.id, d, d > 0 ? 1 : -1); } }
       const r = (await Promise.race([LT.reply(n, i.text, (t) => ui.setLine(t), heard), stopP])) || { live: false, text: LT.offline(n, i.text), why: 'You stopped waiting.' };
-      n.speak(Math.min(5, 0.8 + r.text.length * 0.02)); G.voices?.say(n, r.text);
+      mouthFor(G, n, Math.min(5, 0.8 + r.text.length * 0.02)); G.voices?.say(n, r.text);
       line = r.text; youSaid = `You: ${i.text}`;
       talkNote = r.live ? `Live \u00b7 ${LT.model}` : `Answered from the record, not live. Click the Live talk light at the bottom left to see exactly why and how to fix it.`;
       if (n.id != null && !s.talked[n.id + ':own:' + s.day]) { s.talked[n.id + ':own:' + s.day] = 1; C.met(n.id); C.bumpRel(n.id, 1); }

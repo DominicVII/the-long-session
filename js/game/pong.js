@@ -8,7 +8,7 @@ import { teamIdentity } from './leagueid.js';
 import { rng, bus, clamp, el } from '../util.js';
 import { UNIFORMS, classicTeams as classicTeams0, navalOf, seriesLine, rivalryBeat, endowMidshipman, BURSARY } from './academies.js';
 // the Academy sides with anyone entered or placed on them from the court desk or the Owner's Override
-const classicTeams = (G, season) => { const T = classicTeams0(G, season), C = G.career?.s?.league?.court; if (C?.acad && season === G.career.s.league.season) for (const k of ['college', 'naval']) for (const p of C.acad[k] || []) if (!T[k].players.some((q) => q.name === p.name)) T[k].players.push(p); return T; };
+const classicTeams = (G, season) => { const T = classicTeams0(G, season), C = G.career?.s?.league?.court, enrolled = new Set((G.career?.s?.acadService?.students || []).filter((x) => x?.status === 'student').map((x) => x.name)); if (C?.acad && season === G.career.s.league.season) for (const k of ['college', 'naval']) for (const p of C.acad[k] || []) if (enrolled.has(p.name) && !T[k].players.some((q) => q.name === p.name)) T[k].players.push(p); return T; };
 import { milestone } from './pulse.js';
 
 const W = 100, H = 60, PADH = 12, WIN = 11, SETS_WIN = 2, MATCH_MINS = 12;

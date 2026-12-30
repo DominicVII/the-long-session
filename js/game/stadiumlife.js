@@ -967,12 +967,22 @@ function openPlayerShowcase(G) {
   const card = document.createElement('div');
   card.style.cssText = 'width:min(780px,95vw);max-height:86vh;overflow-y:auto;background:linear-gradient(180deg,#121724,#0a0d16);border:1px solid rgba(232,196,106,.5);border-radius:14px;padding:18px 20px;box-shadow:0 24px 64px rgba(0,0,0,.78);';
   const L = G.career?.s?.league, T = L?.teams || [];
-  const clubs = [
-    ...T.slice(0, 8),
-    { acad: 'naval', name: 'Naval Academy Admirals', st: 'River Road', players: [{ name: 'Midshipman Sterling', reach: 94, speed: 91, nerve: 96 }] },
-    { acad: 'college', name: 'Military College Generals', st: 'Esopus', players: [{ name: 'Cadet Captain Vance', reach: 93, speed: 92, nerve: 95 }] },
-    { acad: 'airforce', name: 'Air Force Academy Bombers', st: 'Highlands', players: [{ name: 'Cadet Major Hayes', reach: 92, speed: 94, nerve: 93 }] },
-  ];
+  const acadClubs = (() => {
+    const enrolled = (G.career?.s?.acadService?.students || []).filter((x) => x?.status === 'student' && x?.name);
+    const pickAcad = (acad, fallbackName) => {
+      const fromEnr = enrolled.filter((x) => x.acad === acad).slice(0, 3).map((x) => ({ name: x.name, reach: 88, speed: 87, nerve: 90 }));
+      if (fromEnr.length) return fromEnr;
+      const rl = G.career?.s?.realLeagues?.leagues?.football?.clubs?.find((c) => c.acad === acad);
+      if (rl?.roster?.length) return rl.roster.slice(0, 3).map((p) => ({ name: p.displayName || p.name, reach: p.rating, speed: p.rating, nerve: p.rating }));
+      return [{ name: fallbackName, reach: 86, speed: 86, nerve: 88 }];
+    };
+    return [
+      { acad: 'naval', name: 'Naval Academy Admirals', st: 'Naval Academy', players: pickAcad('naval', 'Mid. A. DeWitt') },
+      { acad: 'college', name: 'Military College Generals', st: 'Military College', players: pickAcad('college', 'Cdt. H. Schuyler') },
+      { acad: 'airforce', name: 'Air Force Academy Aviators', st: 'Air Force Academy', players: pickAcad('airforce', 'C/T. Bleecker') },
+    ];
+  })();
+  const clubs = [...T.slice(0, 8), ...acadClubs];
   import('./jerseys.js').then((J) => {
     card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(232,196,106,.28);padding-bottom:10px;margin-bottom:14px">
       <div><div style="font-size:11px;letter-spacing:.14em;color:#e8c46a;font-weight:800">REPUBLIC ATHLETICS · OFFICIAL JERSEY & PLAYER SHOWCASE</div>
