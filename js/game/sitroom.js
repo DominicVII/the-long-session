@@ -30,8 +30,16 @@ const WHY_NOT = { navy: 'does not want warships near its coast', trade: 'lives b
 const CREED_DEF = { latin: 8, kerk: 4, flame: 10, circle: -6, poll: 0, study: -8, green: -10, none: 0, self: 4, consul: 12 };
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const relLabel = (v) => (v >= 60 ? 'close' : v >= 25 ? 'warm' : v > -25 ? 'correct' : v > -60 ? 'cold' : 'hostile');
-const W = (G) => (G.seed.world = G.seed.world || { foe: 'reach', heat: 20 });
-const foeOf = (G) => { const s = G.career.s; return W(G).foe || Object.entries(s.realms || {}).sort((a, b) => a[1] - b[1])[0]?.[0] || 'reach'; };
+const W = (G) => (G.seed.world = G.seed.world || { foe: null, heat: 12 });
+const foeOf = (G) => {
+  const s = G.career.s;
+  const activeGeo = (s.geo?.war || []).find((x) => x.a === 'us' || x.b === 'us');
+  if (activeGeo) return activeGeo.a === 'us' ? activeGeo.b : activeGeo.a;
+  if (s.conflict?.war && s.conflict.k) return s.conflict.k;
+  if (W(G).foe && W(G).war) return W(G).foe;
+  const lowest = Object.entries(s.realms || {}).sort((a, b) => a[1] - b[1])[0]?.[0];
+  return lowest || Object.keys(REALMS)[0] || 'reach';
+};
 
 // how far the chair may go alone: the form of the state, and every power the House has granted since
 export function latitude(G) {
@@ -172,7 +180,14 @@ export function situationTable(G, tk) {
       }
       doc.append(say);
       if ((s.conflictLog || []).length) { doc.append(kick('How it ended before')); for (const x of s.conflictLog.slice().reverse()) doc.append(p(`Day ${x.d}: ${REALMS[x.k]}, after ${x.acts} measure${x.acts === 1 ? '' : 's'}: ${x.result === 'concession' ? 'they gave way' : x.result === 'stalemate' ? 'nothing was settled' : 'it came back on us'}.`, { fontSize: '13px' })); }
-      doc.append(acts(btn('The tactical war & military games board', () => { done(null); import('../ui/warboard.js').then((m) => m.openWarBoard(G)); }), btn('Leave the table', () => done(null), 'ghost')));
+      const peaceBtn = s.conflict?.war ? [btn('Conclude peace and end war', () => {
+        const k = s.conflict.k;
+        s.conflict = null; w.war = false; w.ration = false; w.heat = Math.min(w.heat || 0, 18);
+        import('./geopolitics.js').then((m) => m.act(G, 'us', k, 'peace', {})).catch(() => {});
+        C.wire(`Peace is concluded with ${REALMS[k] || k}. The war is over.`);
+        done('peace');
+      })] : [];
+      doc.append(acts(...peaceBtn, btn('The tactical war & military games board', () => { done(null); import('../ui/warboard.js').then((m) => m.openWarBoard(G)); }), btn('Leave the table', () => done(null), 'ghost')));
     };
     draw();
   });
@@ -248,4 +263,4 @@ export function dutyOfficer(G) {
   });
 }
 
-export function startSitroom(G) { bus.on('newday', () => { try { sitDay(G); } catch (e) { console.warn('situation room', e); } }); }
+export function startSitroom(G) { import('./geopolitics.js').then((m) => m.retireReachWar?.(G)).catch(() => {}); bus.on('newday', () => { try { sitDay(G); } catch (e) { console.warn('situation room', e); } }); }

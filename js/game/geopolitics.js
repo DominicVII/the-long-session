@@ -33,6 +33,235 @@ export const ACT = {
   spy: { t: 'espionage' }, condemn: { t: 'a condemnation' }, mediate: { t: 'a mediation' }, war: { t: 'war' }, peace: { t: 'peace' },
 };
 
+// Sovereign provinces across the Republic and every founding realm (lon/lat aligned with js/ui/worldmap.js)
+export const PROVINCES = Object.freeze([
+  { id: 'us_esopus',   name: 'Esopus Valley',      core: 'us',      x: -2,   y: 41,   capital: true },
+  { id: 'us_north',    name: 'Northern Frontier',  core: 'us',      x: 8,    y: 47,   border: ['reach', 'pale'] },
+  { id: 'us_west',     name: 'Westrun Basin',      core: 'us',      x: -18,  y: 43,   border: ['marches', 'rift'] },
+  { id: 'reach_heart', name: 'Reach Crownlands',   core: 'reach',   x: 57,   y: 41,   capital: true },
+  { id: 'reach_west',  name: 'Grain Marches',      core: 'reach',   x: 44,   y: 44,   border: ['us', 'pale'] },
+  { id: 'reach_south', name: 'Amber Steppe',       core: 'reach',   x: 58,   y: 22,   border: ['horn', 'isles'] },
+  { id: 'pale_cit',    name: 'Pale Citadel',       core: 'pale',    x: -1,   y: 70,   capital: true },
+  { id: 'pale_east',   name: 'Frost Steppe',       core: 'pale',    x: 24,   y: 62,   border: ['reach', 'us'] },
+  { id: 'pale_west',   name: 'Iron Uplands',       core: 'pale',    x: -16,  y: 66,   border: ['rift', 'marches'] },
+  { id: 'march_vale',  name: 'Marches Heartland',  core: 'marches', x: -63,  y: 44,   capital: true },
+  { id: 'march_east',  name: 'River Pass',         core: 'marches', x: -42,  y: 46,   border: ['us', 'rift'] },
+  { id: 'march_north', name: 'High Timberlands',   core: 'marches', x: -56,  y: 58,   border: ['pale', 'rift'] },
+  { id: 'rift_basin',  name: 'Rift Sanctuary',     core: 'rift',    x: -16.5,y: 57.5, capital: true },
+  { id: 'rift_south',  name: 'Canyon Reach',       core: 'rift',    x: -14,  y: 50,   border: ['us', 'marches'] },
+  { id: 'rift_north',  name: 'Ash Ridge',          core: 'rift',    x: -8,   y: 63,   border: ['pale'] },
+  { id: 'horn_cape',   name: 'Horn Anchorage',     core: 'horn',    x: 1,    y: -25,  capital: true },
+  { id: 'horn_east',   name: 'Strait Coast',       core: 'horn',    x: 18,   y: -24,  border: ['isles', 'reach'] },
+  { id: 'horn_north',  name: 'Cape Tradeports',    core: 'horn',    x: 0,    y: -12,  border: ['us'] },
+  { id: 'isles_arch',  name: 'Isles Admiralty',    core: 'isles',   x: 43,   y: -29.5,capital: true },
+  { id: 'isles_north', name: 'Windward Cays',      core: 'isles',   x: 48,   y: -14,  border: ['reach', 'horn'] },
+  { id: 'isles_west',  name: 'Coral Channel',      core: 'isles',   x: 31,   y: -28,  border: ['horn'] },
+]);
+
+function ensureTerritories(g, day) {
+  if (!g.territories || typeof g.territories !== 'object') {
+    g.territories = {};
+    for (const p of PROVINCES) {
+      g.territories[p.id] = {
+        id: p.id, name: p.name, core: p.core, owner: p.core,
+        x: p.x, y: p.y, capital: !!p.capital, border: p.border ? [...p.border] : [],
+        since: 1, unStatus: 'sovereign', unPeacekeepers: false, pkUntil: 0,
+      };
+    }
+  } else {
+    for (const p of PROVINCES) {
+      if (!g.territories[p.id]) {
+        g.territories[p.id] = {
+          id: p.id, name: p.name, core: p.core, owner: p.core,
+          x: p.x, y: p.y, capital: !!p.capital, border: p.border ? [...p.border] : [],
+          since: day || 1, unStatus: 'sovereign', unPeacekeepers: false, pkUntil: 0,
+        };
+      }
+    }
+  }
+  if (!Array.isArray(g.landLog)) g.landLog = [];
+  if (!Array.isArray(g.history)) g.history = [];
+  syncProvincesSchema(g);
+}
+
+function syncProvincesSchema(g) {
+  const day = g.d || 1;
+  g.provinces = Object.values(g.territories || {}).map((t) => {
+    const activeWar = (g.war || []).find((w) => (w.a === t.owner || w.b === t.owner) && ((t.border || []).includes(w.a) || (t.border || []).includes(w.b)));
+    const contestedBy = activeWar ? (activeWar.a === t.owner ? activeWar.b : activeWar.a) : null;
+    return {
+      id: t.id,
+      name: t.name,
+      owner: t.owner,
+      coreOwner: t.core,
+      x: t.x,
+      y: t.y,
+      r: t.capital ? 7 : 5,
+      contestedBy,
+      unZone: !!(t.unPeacekeepers && t.pkUntil >= day),
+      unStatus: t.unStatus || 'sovereign',
+      lastChangedDay: t.since || 1,
+      history: (g.landLog || []).filter((e) => e.id === t.id).map((e) => ({ day: e.day, from: e.from, to: e.to, why: e.why, unStatus: e.unStatus })),
+    };
+  });
+  g.wars = g.war;
+}
+
+function transferProvince(G, g, prov, to, why, o = {}) {
+  if (!prov || !to || prov.owner === to) return false;
+  const day = o.day ?? G.career?.s?.day ?? 1;
+  if (prov.unPeacekeepers && prov.pkUntil >= day && !o.unOverride) return false;
+  const from = prov.owner;
+  prov.owner = to;
+  prov.since = day;
+  prov.unStatus = o.unStatus || (to === prov.core ? 'restored' : 'disputed');
+  const rec = { day, id: prov.id, name: prov.name, from, to, why: String(why || 'annexation'), unStatus: prov.unStatus };
+  g.landLog.unshift(rec);
+  if (g.landLog.length > 80) g.landLog.length = 80;
+  g.history ||= [];
+  g.history.unshift({ day, kind: 'territory', province: prov.id, name: prov.name, from, to, why: rec.why });
+  if (g.history.length > 120) g.history.length = 120;
+  syncProvincesSchema(g);
+  tell(G, `${nameOf(G, to)} takes ${prov.name} from ${nameOf(G, from)} (${rec.why}).`, { kind: 'border', quiet: o.silent, day });
+  try { bus.emit('territory-change', rec); } catch {}
+  return true;
+}
+
+function pickContestedProvince(g, loser, winner) {
+  ensureTerritories(g, g.d);
+  const owned = Object.values(g.territories).filter((p) => p.owner === loser && !p.capital && !(p.unPeacekeepers && p.pkUntil >= (g.d || 1)));
+  if (!owned.length) return null;
+  const direct = owned.find((p) => (p.border || []).includes(winner));
+  return direct || owned[0];
+}
+
+export function retireReachWar(G, o = {}) {
+  const s = G?.career?.s;
+  if (!s) return false;
+  const g = s.geo;
+  if (!g) return false;
+  ensureTerritories(g, s.day);
+  if (g.reachWarEnded && !o.force) return false;
+  const day = o.day ?? s.day ?? 1;
+  let hadWar = false;
+  const reachWars = g.war.filter((w) => (w.a === 'us' && w.b === 'reach') || (w.a === 'reach' && w.b === 'us'));
+  if (reachWars.length) {
+    hadWar = true;
+    g.war = g.war.filter((w) => !((w.a === 'us' && w.b === 'reach') || (w.a === 'reach' && w.b === 'us')));
+  }
+  if (G.seed?.world) {
+    if (G.seed.world.war && (!G.seed.world.foe || G.seed.world.foe === 'reach')) { hadWar = true; G.seed.world.war = false; }
+    if (G.seed.world.foe === 'reach') G.seed.world.foe = null;
+    G.seed.world.ration = false;
+    if ((G.seed.world.heat || 0) > 18) G.seed.world.heat = 18;
+  }
+  if (s.conflict?.k === 'reach') {
+    if (s.conflict.war) hadWar = true;
+    s.conflict = null;
+  }
+  if (rel(g, 'us', 'reach') < -10) setRel(g, 'us', 'reach', -10);
+  if (s.realms && typeof s.realms.reach === 'number' && s.realms.reach < -10) s.realms.reach = -10;
+  if (!g.pact.some((p) => p.historic === 'Peace of the Reach')) {
+    g.pact.push({ a: 'us', b: 'reach', t: 'treaty', from: day, until: day + 180, peace: 1, historic: 'Peace of the Reach' });
+  }
+  g.reachWarEnded = day;
+  g.history ||= [];
+  if (!g.history.some((h) => h.kind === 'peace_of_the_reach')) {
+    g.history.unshift({ day, kind: 'peace_of_the_reach', title: 'The Peace of the Reach', text: 'The perpetual war with the Reach ends and passes into history.' });
+  }
+  syncProvincesSchema(g);
+  if (hadWar || !o.silent) {
+    tell(G, 'The Peace of the Reach is signed: the old war with the Reach ends today and passes into history.', { kind: 'peace', quiet: !!o.silent, day });
+  }
+  syncOurs(G, g);
+  import('./un_charter.js').then((m) => {
+    m.recordUNTreatyFiling?.(G, { day, realm: 'The Reach', type: 'Peace of the Reach', terms: 'Permanent end to the northern border war; mutual recognition of sovereign frontiers.' });
+  }).catch(() => {});
+  return true;
+}
+
+export function territoriesOf(G) {
+  const g = geoOf(G);
+  ensureTerritories(g, G.career?.s?.day || 1);
+  return Object.values(g.territories).map((p) => ({
+    ...p,
+    contested: g.war.some((w) => (w.a === p.owner || w.b === p.owner) && ((p.border || []).includes(w.a) || (p.border || []).includes(w.b))),
+  }));
+}
+
+export function landLogOf(G) {
+  const g = geoOf(G);
+  ensureTerritories(g, G.career?.s?.day || 1);
+  return [...g.landLog];
+}
+
+export function worldDynamicsOf(G) {
+  const g = geoOf(G);
+  ensureTerritories(g, G.career?.s?.day || 1);
+  syncProvincesSchema(g);
+  return {
+    day: G.career?.s?.day || g.d || 1,
+    reachWarEnded: g.reachWarEnded || null,
+    nations: Object.entries(g.n).map(([id, n]) => ({ id, name: nameOf(G, id), ...n, power: power(n) })),
+    provinces: g.provinces,
+    territories: territoriesOf(G),
+    wars: g.war.map((w) => ({ ...w })),
+    pacts: g.pact.map((p) => ({ ...p })),
+    landLog: [...g.landLog],
+    history: [...(g.history || [])],
+    territorialRulings: [...(G.career?.s?.un?.territorialRulings || [])],
+  };
+}
+
+export function applyUNRuling(G, ruling = {}) {
+  const g = geoOf(G);
+  const day = ruling.day ?? G.career?.s?.day ?? 1;
+  ensureTerritories(g, day);
+  const kind = String(ruling.kind || '').toLowerCase();
+  if (kind === 'ceasefire') {
+    const a = ruling.a, b = ruling.b;
+    const w = g.war.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+    if (!w) return { ok: false, line: 'No active war between those states.' };
+    endWar(G, g, w, ruling.why || 'UN Security Council ceasefire mandate', { day, noAnnex: true });
+    if ((a === 'us' || b === 'us') && G.career?.s?.conflict?.war) {
+      G.career.s.conflict = null;
+      if (G.seed?.world) { G.seed.world.war = false; G.seed.world.heat = Math.min(G.seed.world.heat || 0, 18); }
+    }
+    return { ok: true, line: `UN ceasefire ended the war between ${nameOf(G, a)} and ${nameOf(G, b)}.` };
+  }
+  if (kind === 'sanction') {
+    const target = ruling.target || ruling.b;
+    if (!g.n[target] || g.n[target].dead) return { ok: false, line: 'Unknown target state.' };
+    g.pact.push({ a: 'un', b: target, t: 'sanction', from: day, until: day + (ruling.days || 90), un: true });
+    g.n[target].e = clamp(g.n[target].e - 4, 3, 100);
+    tell(G, `UN sanctions take effect against ${nameOf(G, target)}.`, { kind: 'world', day });
+    return { ok: true, line: `UN sanctions imposed on ${nameOf(G, target)}.` };
+  }
+  if (kind === 'recognize_border' || kind === 'restore_border' || kind === 'peacekeeping') {
+    const prov = g.territories[ruling.province] || Object.values(g.territories).find((p) => p.unStatus === 'disputed');
+    if (!prov) return { ok: false, line: 'No matching province found.' };
+    if (kind === 'recognize_border') {
+      prov.unStatus = 'recognized';
+      tell(G, `The United Nations recognizes ${nameOf(G, prov.owner)}'s sovereignty over ${prov.name}.`, { kind: 'peace', day });
+    } else if (kind === 'restore_border') {
+      transferProvince(G, g, prov, prov.core, 'UN territorial restoration mandate', { day, unOverride: true, unStatus: 'restored' });
+    } else {
+      prov.unPeacekeepers = true;
+      prov.pkUntil = day + (ruling.days || 90);
+      tell(G, `UN peacekeepers deploy to ${prov.name} for ${ruling.days || 90} days.`, { kind: 'peace', day });
+    }
+    const unState = (G.career.s.un && typeof G.career.s.un === 'object') ? G.career.s.un : (G.career.s.un = {});
+    if (!Array.isArray(unState.territorialRulings)) unState.territorialRulings = [];
+    unState.territorialRulings.unshift({ day, kind, provinceId: prov.id, province: prov.name, owner: prov.owner, ownerName: nameOf(G, prov.owner), unZone: !!prov.unPeacekeepers, unStatus: prov.unStatus });
+    if (unState.territorialRulings.length > 60) unState.territorialRulings.length = 60;
+    syncProvincesSchema(g);
+    import('./un_charter.js').then((m) => m.recordUNTerritoryRuling?.(G, { day, kind, province: prov.name, owner: nameOf(G, prov.owner) })).catch(() => {});
+    return { ok: true, line: `UN ${kind.replace('_', ' ')} applied to ${prov.name}.` };
+  }
+  return { ok: false, line: 'Unsupported UN ruling kind.' };
+}
+
+
 export function geoOf(G) {
   const s = G.career.s;
   if (!s.geo) {
@@ -57,6 +286,8 @@ export function geoOf(G) {
     readOurs(G, g);
     g.news = g.news.slice(0, 12);
   }
+  ensureTerritories(s.geo, s.day);
+  if (!s.geo.reachWarEnded) retireReachWar(G, { silent: true });
   return s.geo;
 }
 export const nameOf = (G, k) => (k === 'us' ? cap(G.seed.nation?.name || 'the Republic') : G.career.s.geo?.n?.[k]?.name || cap(REALMS[k] || k));
@@ -147,7 +378,13 @@ export function act(G, a, b, t, o = {}) {
 }
 function endWar(G, g, w, why, o = {}) {
   const day = o.day ?? G.career.s.day; g.war = g.war.filter((x) => x !== w);
-  setRel(g, w.a, w.b, -40); g.pact.push({ a: w.a, b: w.b, t: 'treaty', from: day, until: day + 90, peace: 1 });
+  if (!o.noAnnex && Math.abs((w.la || 0) - (w.lb || 0)) >= 3) {
+    const winner = w.lb > w.la ? w.a : w.b;
+    const loser = winner === w.a ? w.b : w.a;
+    const prov = pickContestedProvince(g, loser, winner);
+    if (prov) transferProvince(G, g, prov, winner, 'ceded at peace settlement', { day, silent: o.silent });
+  }
+  setRel(g, w.a, w.b, -25); g.pact.push({ a: w.a, b: w.b, t: 'treaty', from: day, until: day + 90, peace: 1 });
   tell(G, 'Peace between ' + nameOf(G, w.a) + ' and ' + nameOf(G, w.b) + ': ' + why + '.', { kind: 'peace', quiet: o.silent, day });
   if (w.a === 'us' || w.b === 'us') syncOurs(G, g);
 }
@@ -210,6 +447,12 @@ function warDay(G, g, r, day, silent) {
     const loss = 0.4 + r() * 0.6; if (fa > fb) { w.lb += loss; B.m = clamp(B.m - loss * 0.5, 5, 100); A.m = clamp(A.m - loss * 0.2, 5, 100); } else { w.la += loss; A.m = clamp(A.m - loss * 0.5, 5, 100); B.m = clamp(B.m - loss * 0.2, 5, 100); }
     A.e = clamp(A.e - 0.12, 0, 100); B.e = clamp(B.e - 0.12, 0, 100); A.i = clamp(A.i - 0.03, 0, 100); B.i = clamp(B.i - 0.03, 0, 100);
     const days = day - w.since;
+    if (days >= 6 && Math.abs(w.la - w.lb) >= 4.5 && r() < 0.14) {
+      const winner = w.lb > w.la ? w.a : w.b;
+      const loser = winner === w.a ? w.b : w.a;
+      const prov = pickContestedProvince(g, loser, winner);
+      if (prov) transferProvince(G, g, prov, winner, 'captured in war', { day, silent });
+    }
     if (days > 10 && (w.la + w.lb > 14 || days > 120) && r() < 0.2) endWar(G, g, w, w.la > w.lb ? nameOf(G, w.b) + ' holds the field' : nameOf(G, w.a) + ' holds the field', { day, silent });
   }
 }
@@ -256,6 +499,8 @@ function fracture(G, g, k, r, day, silent) {
   N.m = clamp(N.m * 0.8, 5, 100); N.sc = Math.max(4, Math.round(N.sc * 0.75)); N.i = clamp(N.i + 8, 0, 100);
   for (const x of Object.keys(g.n)) if (x !== id) g.rel[pk(id, x)] = x === k ? -45 : Math.round((r() - 0.5) * 30);
   tell(G, nm[0].toUpperCase() + nm.slice(1) + ' breaks away from ' + nameOf(G, k) + ' and declares itself a power.', { ...q, kind: 'rise' });
+  const splitProv = pickContestedProvince(g, k, id);
+  if (splitProv) transferProvince(G, g, splitProv, id, 'secession', { day, silent });
   // a parent that has broken apart twice and is still failing falls from the ranks of powers; ours is modelled the same
   // way, but a fallen republic is refounded rather than erased, and pays for it in standing
   N.splits = (N.splits || 0) + 1;
@@ -269,6 +514,8 @@ function step(G, g, day, silent) {
   const r = rng('geo:day:' + day);
   for (const p of g.pact.filter((p) => p.until < day)) if (p.t !== 'sanction' && r() < 0.3) tell(G, cap(ACT[p.t].t) + ' between ' + nameOf(G, p.a) + ' and ' + nameOf(G, p.b) + ' runs out.', { kind: 'world', wire: false, quiet: silent, day });
   g.pact = g.pact.filter((p) => p.until >= day);
+  ensureTerritories(g, day);
+  for (const p of Object.values(g.territories)) if (p.unPeacekeepers && p.pkUntil < day) p.unPeacekeepers = false;
   for (const k of live(g)) nationDay(G, g, k, r, day, silent);
   warDay(G, g, r, day, silent);
   if (G.warGamesDay) { try { G.warGamesDay(day, silent); } catch (e) { console.warn('wargames day', e); } }
