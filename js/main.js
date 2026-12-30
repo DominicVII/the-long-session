@@ -346,7 +346,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = new URL(import.meta.url).searchParams.get('v') || "20261230a";   // the build is the stamp this very file was loaded with, so it can never fall behind
+  { const BUILD = new URL(import.meta.url).searchParams.get('v') || "20261230b";   // the build is the stamp this very file was loaded with, so it can never fall behind
     G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
@@ -790,6 +790,9 @@ async function boot() {
   import('./game/chatter.js').then((m) => m.startChatter(G)).catch((e) => console.warn(e));
   import('./game/intel.js').then((m) => m.startIntel(G)).catch((e) => console.warn('intel', e));
   import('./game/intelhq.js').then((m) => m.initIntelHQ(G)).catch((e) => console.warn('intel hq', e));
+  import('./game/un.js').then((m) => { m.ensureUN(G); m.unTick(G); bus.on('newday', () => { try { m.unTick(G); } catch (e) { console.warn('un tick', e); } }); }).catch((e) => console.warn('un', e));
+  import('./game/un_delegates.js').then((m) => { m.syncUNDelegates(G); bus.on('newday', () => { try { m.syncUNDelegates(G); } catch (e) { console.warn('un delegates', e); } }); }).catch((e) => console.warn('un delegates', e));
+  import('./game/alma.js').then((m) => { m.syncAlmaFromRecords(G); bus.on('newday', () => { try { m.syncAlmaFromRecords(G); } catch (e) { console.warn('alma', e); } }); }).catch((e) => console.warn('alma', e));
   import('./game/worldsports.js').then((m) => m.startWorldSports(G)).catch((e) => console.warn('worldsports', e)); import('./game/attendance.js').then((m) => m.initAttendance(G)).catch((e) => console.warn('attendance', e)); import('./game/lore.js').then((m) => m.startLore(G)).catch((e) => console.warn('lore', e));   // world sport, the Olympics, the networks, and the living lore
   import('./game/tronf1.js').then((mod) => mod.initTronF1(G)).catch((e) => console.warn('tronf1', e));
   import('./game/gossip.js').then((m) => m.startGossip(G)).catch((e) => console.warn('gossip', e));   // ambient NPC-to-NPC talk and organic gossip

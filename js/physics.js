@@ -136,6 +136,20 @@ export class Physics {
     return blocked;
   }
 
+  // True when collider c is a tall solid whose top lies more than a step above feet y, and the body's centre is not
+  // over it (only a side probe touched it): the body is beside the wall, not on it.
+  _wallTop(c, p, r, y, step) {
+    if (!c || c.tag === 'floor' || c.tag === 'ground' || c.tag === 'road' || c.tag === 'walk') return false;
+    if (c.y1 <= y + step + 1e-3) return false;          // a step or kerb: may be climbed
+    if (c.y1 - c.y0 <= step + 1e-3) return false;       // a low slab or platform: may be climbed
+    if (c.t === 0) {
+      const inside = p.x >= c.x0 && p.x <= c.x1 && p.z >= c.z0 && p.z <= c.z1;
+      return !inside;
+    }
+    const inside = (p.x - c.cx) ** 2 + (p.z - c.cz) ** 2 <= c.r * c.r;
+    return !inside;
+  }
+
   // Full character move. body: {pos, vel, r, h, grounded, step}
   moveBody(b, dt) {
     const p = b.pos, v = b.vel, step = b.step ?? 0.42;
@@ -154,7 +168,13 @@ export class Physics {
       }
     }
     // vertical
-    const gy = this.groundAt(p.x, p.z, p.y + (b.grounded ? step : 0.08), b.r * 0.55);
+    const yBefore = p.y;
+    const gout = this._gout || (this._gout = {});
+    let gy = this.groundAt(p.x, p.z, p.y + (b.grounded ? step : 0.08), b.r * 0.55, gout);
+    // A tall solid (the First Congress Obelisk and other tall narrow boxes) is a wall, never a stair: its top is only a
+    // floor for someone already standing within a step of it. If a side probe lands on such a top while the feet are far
+    // below, stand on whatever is under the feet instead of being lifted up the face.
+    if (gy > yBefore + 1e-3 && this._wallTop(gout.col, p, b.r, yBefore, step)) gy = this.groundAt(p.x, p.z, yBefore + 0.05, 0);
     if (b.grounded && v.y <= 0.01) {
       if (gy >= p.y - step - 0.05 && gy > -1e8) { p.y = gy; v.y = 0; }
       else { b.grounded = false; }
@@ -168,7 +188,10 @@ export class Physics {
         this.query(p.x - b.r * 0.5, p.z - b.r * 0.5, p.x + b.r * 0.5, p.z + b.r * 0.5, tmp);
         for (const c of tmp) if (c.y0 > p.y + 0.5 && c.y0 < p.y + b.h && (c.t === 1 || (p.x > c.x0 && p.x < c.x1 && p.z > c.z0 && p.z < c.z1))) { p.y = c.y0 - b.h; v.y = 0; }
       }
-      const g2 = this.groundAt(p.x, p.z, p.y + 0.3, b.r * 0.55);
+      const lout = this._lout || (this._lout = {});
+      let g2 = this.groundAt(p.x, p.z, p.y + 0.3, b.r * 0.55, lout);
+      // falling beside a tall solid: a side probe must not land the body on its top
+      if (g2 > p.y + 1e-3 && this._wallTop(lout.col, p, b.r, p.y, step)) { const c0 = this.groundAt(p.x, p.z, p.y + 0.05, 0); g2 = c0 <= p.y + 0.05 ? c0 : -1e9; }
       if (p.y <= g2 && v.y <= 0) { b.landSpeed = -v.y; p.y = g2; v.y = 0; b.grounded = true; }
       if (p.y < -60) { p.y = 10; v.y = 0; } // safety
     }
