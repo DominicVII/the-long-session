@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { signTexture } from './furniture.js';
 import { UNITS, BASE_NAME } from '../game/commands.js';
+import { el } from '../util.js';
 
 export const FORT = {
   x0: 380, x1: 560, z0: 40, z1: 210, gx: 470,
@@ -68,7 +69,9 @@ export function buildFort(B, out, { tree, lamp }) {
   sign(B, [BASE_NAME.toUpperCase(), 'Home of the 1st River Division'], gx, 5.0, F.z0 - 0.2, Math.PI, 9, 1.6, { size: 80 });
   { const g = new THREE.BoxGeometry(9.5, 0.4, 0.3); g.translate(gx, 6.2, F.z0); B.addGeo(g, 'iron', true); }
   { const x0 = gx + 5.4, z0 = F.z0 + 1.2; B.box(x0, 0, z0, x0 + 3.2, 2.7, z0 + 3.0, 'concrete'); B.box(x0 - 0.2, 2.7, z0 - 0.2, x0 + 3.4, 2.95, z0 + 3.2, 'roofSlate', nc);
-    B.box(x0 - 0.02, 1.0, z0 + 0.5, x0 + 0.02, 2.1, z0 + 2.5, 'window', ncn); sign(B, ['GUARD'], x0 + 1.6, 2.35, z0 - 0.03, Math.PI, 1.6, 0.4, { size: 60 }); }
+    B.box(x0 - 0.02, 1.0, z0 + 0.5, x0 + 0.02, 2.1, z0 + 2.5, 'window', ncn); sign(B, ['GUARD'], x0 + 1.6, 2.35, z0 - 0.03, Math.PI, 1.6, 0.4, { size: 60 });
+    B.box(x0 - 0.85, 0, z0 + 1.1, x0 - 0.25, 1.05, z0 + 1.7, 'woodDark');
+    B.spot({ kind: 'fortspot', sub: 'guard', key: 'fort:guard', x: x0 - 1.3, y: 1.0, z: z0 + 1.4, r: 1.8, room: 'fort', label: 'Main Gate Guardhouse: inspect the Post Guard Log' }); }
   { const ax = gx - 4.3; B.box(ax - 0.25, 0, F.z0 + 1.4, ax + 0.25, 1.1, F.z0 + 1.9, 'concrete'); for (let i = 0; i < 6; i++) B.box(ax - 0.06, 1.1 + i * 0.6, F.z0 + 1.6, ax + 0.06, 1.1 + (i + 1) * 0.6, F.z0 + 1.7, i % 2 ? 'white' : 'fabricRed', ncn); }
   // the main avenue to the Headquarters, with the parade ground beside it
   B.box(gx - 3.5, 0, F.z0, gx + 3.5, 0.03, F.hq.z0 - 2, 'asphalt', { tag: 'road', cast: false });
@@ -79,6 +82,7 @@ export function buildFort(B, out, { tree, lamp }) {
     B.box(fx - 1.2, 0, fz - 1.2, fx + 1.2, 0.45, fz + 1.2, 'concrete');
     { const p = new THREE.CylinderGeometry(0.07, 0.12, 14, 10); p.translate(fx, 7.45, fz); B.addGeo(p, 'white', true); const f = new THREE.SphereGeometry(0.15, 10, 8); f.translate(fx, 14.55, fz); B.addGeo(f, 'gold', false); }
     B.box(fx + 0.1, 11.6, fz - 0.01, fx + 3.4, 13.8, fz + 0.01, 'fabricRed', ncn);
+    B.spot({ kind: 'fortspot', sub: 'flagstaff', key: 'fort:flagstaff', x: fx, y: 1.0, z: fz - 2.0, r: 2.0, room: 'fort', label: 'Parade Ground Flagstaff: inspect Post Colours & parade schedule' });
     { const sx0 = P.x0 + 6, sx1 = P.x0 + 22, sz = P.z0 - 2; for (let r = 0; r < 3; r++) B.box(sx0, 0, sz - 4 + r * 1.2, sx1, 0.45 * (3 - r), sz - 4 + (r + 1) * 1.2, 'concrete');
       B.box(sx0, 2.9, sz - 4.4, sx1, 3.05, sz - 0.2, 'roofSlate', nc); for (const x of [sx0 + 0.2, sx1 - 0.2]) B.box(x - 0.1, 0, sz - 4.3, x + 0.1, 2.9, sz - 4.1, 'iron', nc);
       sign(B, ['REVIEWING STAND'], (sx0 + sx1) / 2, 3.35, sz - 0.18, 0, 5, 0.5, { size: 56 }); } }
@@ -97,12 +101,20 @@ export function buildFort(B, out, { tree, lamp }) {
     B.box(M.x0, 0, M.z1 - 0.1, M.x1, 4.8, M.z1, 'concrete');
     for (let i = 0; i < 5; i++) lorry(B, M.x0 + 5 + i * 8, M.z1 - 3.6, -Math.PI / 2, 'facadeGrey');
     for (let i = 0; i < 3; i++) lorry(B, M.x0 + 9 + i * 10, M.z0 + 6, -Math.PI / 2, 'facadeGrey');
-    sign(B, ['MOTOR POOL'], (M.x0 + M.x1) / 2, 5.4, M.z1 - 7.05, Math.PI, 5, 0.6, { size: 60 }); }
+    // Oil drum rack & maintenance bay lines
+    for (let i = 0; i < 4; i++) { const d = new THREE.CylinderGeometry(0.32, 0.32, 0.92, 10); d.translate(M.x0 + 1.2 + i * 0.85, 0.46, M.z0 + 2.2); B.addGeo(d, i % 2 ? 'plasterRed' : 'iron', true); }
+    for (let x = M.x0 + 5; x < M.x1 - 2; x += 8) B.box(x - 0.06, 0.035, M.z0 + 1, x + 0.06, 0.042, M.z1 - 7.2, 'white', ncn);
+    sign(B, ['MOTOR POOL'], (M.x0 + M.x1) / 2, 5.4, M.z1 - 7.05, Math.PI, 5, 0.6, { size: 60 });
+    B.spot({ kind: 'fortspot', sub: 'motor', key: 'fort:motor', x: (M.x0 + M.x1) / 2, y: 1.0, z: M.z0 + 1.6, r: 2.2, room: 'fort', label: 'Motor Pool: inspect 1st River Division transport readiness' }); }
   // the rifle range: firing points, the target frames, the earth berm behind them
   { const R = F.range; B.box(R.x0, 0, R.z0, R.x1, 0.03, R.z0 + 4, 'concrete', { tag: 'walk', cast: false });
     for (let x = R.x0 + 4; x < R.x1 - 2; x += 5) { B.box(x - 0.9, 0, R.z0 + 1, x + 0.9, 0.35, R.z0 + 2.4, 'burlap'); B.box(x - 0.6, 0, R.z1 - 6, x + 0.6, 1.9, R.z1 - 5.9, 'paper', nc); B.box(x - 0.25, 1.0, R.z1 - 6.02, x + 0.25, 1.5, R.z1 - 5.99, 'black', ncn); }
     B.box(R.x0, 0, R.z1 - 4, R.x1, 3.6, R.z1, 'soil');
-    sign(B, ['RIFLE RANGE', 'Live firing when the red flag flies'], (R.x0 + R.x1) / 2, 1.8, R.z0 - 0.4, Math.PI, 6, 1, { bg: '#5a1a14', size: 48 }); }
+    // Sandbag parapet & red range safety flagstaff at west flank
+    B.box(R.x0 + 2, 0, R.z0 + 3.6, R.x1 - 2, 0.55, R.z0 + 4.3, 'burlap');
+    { const rfx = R.x0 + 1.5, rfz = R.z0 + 1.5; const rp = new THREE.CylinderGeometry(0.05, 0.07, 6.2, 8); rp.translate(rfx, 3.1, rfz); B.addGeo(rp, 'white', true); B.box(rfx + 0.06, 5.1, rfz - 0.01, rfx + 1.5, 6.0, rfz + 0.01, 'fabricRed', ncn); }
+    sign(B, ['RIFLE RANGE', 'Live firing when the red flag flies'], (R.x0 + R.x1) / 2, 1.8, R.z0 - 0.4, Math.PI, 6, 1, { bg: '#5a1a14', size: 48 });
+    B.spot({ kind: 'fortspot', sub: 'range', key: 'fort:range', x: (R.x0 + R.x1) / 2, y: 1.0, z: R.z0 - 1.4, r: 2.2, room: 'fort', label: 'Fort Steadfast Rifle Range: inspect firing line & qualification ledger' }); }
   // the water tower and the post chapel
   { const wx = 548, wz = 60; for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) B.box(wx + dx - 0.15, 0, wz + dz - 0.15, wx + dx + 0.15, 14, wz + dz + 0.15, 'iron');
     const t = new THREE.CylinderGeometry(3.2, 3.2, 4.5, 20); t.translate(wx, 16.2, wz); B.addGeo(t, 'white', true); const c = new THREE.ConeGeometry(3.4, 1.6, 20); c.translate(wx, 19.3, wz); B.addGeo(c, 'roofSlate', true);
@@ -115,4 +127,72 @@ export function buildFort(B, out, { tree, lamp }) {
   for (const z of [16, 28]) { lamp(gx - 5.6, z); lamp(gx + 5.6, z); }
   B.room('fort', BASE_NAME, 'Home of the 1st River Division', F.x0, F.z0, F.x1, F.z1, -1, 40, { indoor: false, reverb: 0, surface: 'grass', pri: 1 });
   out.fort = { gate: { x: gx, z: F.z0 }, parade: F.parade, hq: F.hq, blocks: BLOCKS, range: F.range, motor: F.motor };
+}
+
+
+export function useFortSpot(G, sp) {
+  if (!sp || G.ui?.busy) return;
+  const s = G.career?.s || {};
+  const students = s.acadService?.students || [];
+  const armyPosted = students.filter((st) => st && st.status !== 'student' && st.path?.k === 'career' && st.unit && UNITS[st.unit.k]?.where === BASE_NAME);
+  if (sp.sub === 'guard') {
+    return G.ui.sheet((doc, done) => {
+      doc.append(el('div', { class: 'kick' }, BASE_NAME + ' \u00b7 Main Gate'), el('h2', null, 'Post Guardhouse & Entry Log'));
+      doc.append(el('p', null, `Main Gate barrier manned round the clock by the 1st River Division guard detail. ${armyPosted.length} serving officers currently on the Fort Steadfast post roll.`));
+      const ul = el('ul', null,
+        el('li', null, 'Colours & Morning Parade: 07:00 \u2013 08:30 on the Parade Ground.'),
+        el('li', null, 'Night Watch & Gate Guard: 21:00 \u2013 06:00 (4-officer relief).'),
+        el('li', null, 'Access: Official visitors, academy officers, and Sovereign command.')
+      );
+      doc.append(ul);
+      doc.append(el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => done(null) }, 'Close')));
+    });
+  }
+  if (sp.sub === 'flagstaff') {
+    return G.ui.sheet((doc, done) => {
+      doc.append(el('div', { class: 'kick' }, BASE_NAME + ' \u00b7 Parade Ground'), el('h2', null, 'Post Colours & Reviewing Stand'));
+      doc.append(el('p', null, `The colours of ${BASE_NAME} fly over the parade ground of the 1st River Division. ${armyPosted.length} posted officers fall in here by command each morning at 07:00.`));
+      doc.append(el('div', { class: 'acts' },
+        el('button', { class: 'btn primary', onclick: () => {
+          try { G.career?.log?.('Rendered salute to the Post Colours at ' + BASE_NAME + '.', 'town'); } catch (e) { /* */ }
+          done('salute');
+          G.ui?.toast?.('You render a crisp salute to the Colours of ' + BASE_NAME + '.', 3500);
+        } }, 'Render salute to the Colours'),
+        el('button', { class: 'btn', onclick: () => done(null) }, 'Close')
+      ));
+    });
+  }
+  if (sp.sub === 'motor') {
+    return G.ui.sheet((doc, done) => {
+      doc.append(el('div', { class: 'kick' }, BASE_NAME + ' \u00b7 Motor Pool'), el('h2', null, '1st River Division Transport Pool'));
+      doc.append(el('p', null, 'Eight heavy service lorries are marshalled under the motor pool shed and forecourt bays, maintained by Sapper and Line transport detachments.'));
+      const ul = el('ul', null,
+        el('li', null, 'Serviceable lorries: 8 of 8 fuelled and road-ready.'),
+        el('li', null, 'Convoy dispatch: River Road & Capitol supply circuit.'),
+        el('li', null, 'Fuel & oil reserve: Full drum rack on hand.')
+      );
+      doc.append(ul);
+      doc.append(el('div', { class: 'acts' },
+        el('button', { class: 'btn primary', onclick: () => {
+          try { G.career?.log?.('Inspected the Motor Pool at ' + BASE_NAME + ': all 8 lorries serviceable.', 'town'); } catch (e) { /* */ }
+          done('motor');
+          G.ui?.toast?.('Motor Pool inspection logged: 8/8 lorries serviceable.', 3500);
+        } }, 'Log transport inspection'),
+        el('button', { class: 'btn', onclick: () => done(null) }, 'Close')
+      ));
+    });
+  }
+  if (sp.sub === 'range') {
+    return G.ui.sheet((doc, done) => {
+      doc.append(el('div', { class: 'kick' }, BASE_NAME + ' \u00b7 South Berm'), el('h2', null, 'Fort Steadfast Rifle Range'));
+      doc.append(el('p', null, 'Twelve sandbagged firing points facing the earth backstop berm. Rangers, Special Forces, and Pathfinder detachments qualify here daily.'));
+      doc.append(el('div', { class: 'acts' },
+        el('button', { class: 'btn primary', onclick: () => {
+          done('range');
+          import('../game/range.js').then((m) => m.rangeScene(G, { acad: 'college' })).catch((e) => console.warn('fort range', e));
+        } }, 'Take a firing point on the range'),
+        el('button', { class: 'btn', onclick: () => done(null) }, 'Close')
+      ));
+    });
+  }
 }

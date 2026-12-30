@@ -1,10 +1,15 @@
-// Sound, made as it plays: rain and wind beds, the murmur of a full hall, footsteps on marble, wood and grass,
-// thunder after the flash, the gavel, the pen, the state car's engine and horn, the phone. No recordings.
+// Sound, made as it plays: persistent location-aware ambient beds (interiors, city, Navy Yard, Fort Steadfast),
+// rain and wind, footsteps on marble, wood and grass, thunder, gavel, pen, state car, phone. No recordings.
 import { clamp, bus } from './util.js';
+
+const MAX_ONESHOTS = 24;
 
 export class Sound {
   constructor(G) {
     this.G = G; this.volume = G.store.get('vol', 0.7); this.ctx = null; this.t = 0;
+    this.zone = 'city';
+    this._active = 0;
+    this._last = new WeakMap();
     bus.on('step', (e) => e.player && this.step(e));
     bus.on('thunder', (indoor) => this.thunder(indoor));
     bus.on('sfx', (k) => this.sfx(k));
@@ -18,24 +23,29 @@ export class Sound {
   start() {
     if (this.ctx) { this.ctx.resume?.(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    let c; try { c = this.ctx = new AC(); } catch (e) { return; }
+    let c;
+    try { c = this.ctx = new AC({ latencyHint: 'interactive' }); }
+    catch (e) { try { c = this.ctx = new AC(); } catch (e2) { return; } }
     this.master = c.createGain(); this.master.gain.value = this.volume;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
     this.master.connect(comp).connect(c.destination);
-    // a second of noise, used by everything
+    // 2 seconds of shared white noise, reused by beds and one-shots
     const n = c.sampleRate * 2, buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     this.noise = buf;
-    // a room: a decaying noise tail
-    const rl = Math.floor(c.sampleRate * 1.8), ir = c.createBuffer(2, rl, c.sampleRate);
-    for (let ch = 0; ch < 2; ch++) { const a = ir.getChannelData(ch); for (let i = 0; i < rl; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / rl, 3.2); }
-    this.verb = c.createConvolver(); this.verb.buffer = ir; this.verbIn = c.createGain(); this.verbIn.gain.value = 0.4; this.verbIn.connect(this.verb).connect(this.master);
-    // beds
+    // Lightweight mono room tail (0.45 s instead of 1.8 s stereo) so reverb stays warm without stalling video
+    const rl = Math.floor(c.sampleRate * 0.45), ir = c.createBuffer(1, rl, c.sampleRate);
+    const a = ir.getChannelData(0);
+    for (let i = 0; i < rl; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / rl, 3.0);
+    this.verb = c.createConvolver(); this.verb.buffer = ir; this.verbIn = c.createGain(); this.verbIn.gain.value = 0.34; this.verbIn.connect(this.verb).connect(this.master);
+    // Persistent ambient beds (steady low-CPU looped noise through fixed filter/gain pairs)
     const bed = (type, f, q) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.loopStart = Math.random(); const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(this.master); s.start(); return { s, fl, g }; };
     this.rain = bed('lowpass', 5000, 0.4); this.rainHi = c.createBiquadFilter(); this.rainHi.type = 'highpass'; this.rainHi.frequency.value = 350; this.rain.fl.disconnect(); this.rain.fl.connect(this.rainHi).connect(this.rain.g);
     this.wind = bed('bandpass', 320, 0.6);
     this.murmur = bed('bandpass', 620, 0.9);
     this.hum = bed('lowpass', 160, 0.5);
+    this.roomBed = bed('lowpass', 190, 0.5);   // steady interior room tone so rooms never drop to dead silence
+    this.locBed = bed('lowpass', 280, 0.65);   // persistent outdoor location bed (city, Esopus Navy Yard, Fort Steadfast)
     // the engine
     const o1 = c.createOscillator(), o2 = c.createOscillator(); o1.type = 'sawtooth'; o2.type = 'square';
     const ef = c.createBiquadFilter(); ef.type = 'lowpass'; ef.frequency.value = 500; ef.Q.value = 2;
@@ -44,62 +54,151 @@ export class Sound {
     if (this.engPan) ef.connect(eg).connect(this.engPan).connect(this.master); else ef.connect(eg).connect(this.master);
     o1.start(); o2.start(); this.eng = { o1, o2, ef, eg };
   }
-  setVolume(v) { this.volume = v; this.G.store.set('vol', v); if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
+  setVolume(v) {
+    this.volume = v; this.G.store.set('vol', v);
+    if (this.master && this.ctx) {
+      this._last.set(this.master.gain, v);
+      this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
+    }
+  }
   get now() { return this.ctx.currentTime; }
-  set(p, v, tc = 0.25) { p.setTargetAtTime(v, this.ctx.currentTime, tc); }
+  // Dirty-checked parameter smoothing: skip redundant WebAudio automation events on unchanged values
+  set(p, v, tc = 0.25) {
+    if (!p || !this.ctx) return;
+    const prev = this._last.get(p);
+    const eps = Math.abs(v) > 10 ? 2.0 : 0.0015;
+    if (prev !== undefined && Math.abs(prev - v) <= eps) return;
+    this._last.set(p, v);
+    p.setTargetAtTime(v, this.ctx.currentTime, tc);
+  }
+  _detectZone(cp, indoor) {
+    if (indoor) return 'indoor';
+    if (!cp) return 'city';
+    const ny = this.G.city?.navyYard;
+    if (ny && cp.x >= (ny.x0 ?? 700) - 45 && cp.x <= (ny.x1 ?? 868) + 45 && cp.z >= (ny.z0 ?? 66) - 45 && cp.z <= (ny.z1 ?? 214) + 45) return 'navyyard';
+    if (!ny && cp.x >= 660 && cp.x <= 910 && cp.z >= 30 && cp.z <= 255) return 'navyyard';
+    const ft = this.G.city?.fort;
+    if (ft && cp.x >= (ft.x0 ?? 380) - 35 && cp.x <= (ft.x1 ?? 560) + 35 && cp.z >= (ft.z0 ?? 40) - 35 && cp.z <= (ft.z1 ?? 210) + 35) return 'fort';
+    if (!ft && cp.x >= 350 && cp.x <= 590 && cp.z >= 15 && cp.z <= 240) return 'fort';
+    return 'city';
+  }
 
   update(dt) {
     const c = this.ctx; if (!c || c.state !== 'running') return;
-    this.t -= dt; if (this.t > 0) return; this.t = 0.1;
-    const G = this.G, sky = G.sky, indoor = G.camIndoor, rain = sky.w.rain;
-    this.set(this.rain.g.gain, G._rainSealed ? 0 : rain * (indoor ? 0.012 : 0.32));
+    this.t -= dt; if (this.t > 0) return; this.t = 0.15;
+    const G = this.G, sky = G.sky, indoor = !!G.camIndoor, rain = sky?.w?.rain ?? 0;
+    const cp = G.camera?.position || { x: 0, y: 0, z: 0 };
+    const nowMs = performance.now();
+    const zone = this.zone = this._detectZone(cp, indoor);
+
+    // Weather beds
+    this.set(this.rain.g.gain, G._rainSealed ? 0 : rain * (indoor ? 0.015 : 0.30));
     this.set(this.rain.fl.frequency, indoor ? 380 : 5200);
-    this.set(this.wind.g.gain, (indoor ? 0.01 : 0.05 + 0.12 * (sky.wind || 0)));
-    this.set(this.wind.fl.frequency, 220 + 220 * Math.sin(performance.now() / 2300) ** 2);
-    // a full room hums
-    let near = 0; const cp = G.camera.position;
-    for (const n of G.cast.list) if (n.shown && n.state !== 'gone' && n.dist < 16) near++;
-    const crowd = indoor ? clamp(near / 22, 0, 1) : clamp(near / 40, 0, 0.5);
-    this.set(this.murmur.g.gain, crowd * 0.09 * (0.75 + 0.25 * Math.sin(performance.now() / 900)));
-    // traffic far off, when outside
-    let td = 1e9; for (const t of G.traffic?.list || []) td = Math.min(td, Math.hypot(t.pos.x - cp.x, t.pos.z - cp.z));
-    this.set(this.hum.g.gain, indoor ? 0 : clamp(1 - td / 90, 0, 1) * 0.12 + 0.015);
-    // the engine
-    const car = G.car, dc = car ? car.body.pos.distanceTo(cp) : 1e9;
-    const on = car && (car.driving || Math.abs(car.vF) > 0.5) && dc < 60;
+    this.set(this.wind.g.gain, indoor ? 0.012 : 0.045 + 0.11 * (sky?.wind || 0));
+    this.set(this.wind.fl.frequency, 220 + 180 * Math.sin(nowMs / 3200) ** 2, 0.45);
+
+    // Persistent interior room tone vs location-aware outdoor bed
+    if (zone === 'indoor') {
+      const roomTone = (G.room?.reverb ?? 0.3) > 0.45 ? 0.026 : 0.021;
+      this.set(this.roomBed.g.gain, roomTone, 0.4);
+      this.set(this.roomBed.fl.frequency, (G.room?.reverb ?? 0.3) > 0.45 ? 215 : 175, 0.5);
+      this.set(this.locBed.g.gain, 0, 0.4);
+    } else {
+      this.set(this.roomBed.g.gain, 0, 0.4);
+      if (zone === 'navyyard') {
+        // Esopus Navy Yard waterfront: steady harbor wash + gentle swell
+        const swell = 0.85 + 0.15 * Math.sin(nowMs / 2700);
+        this.set(this.locBed.fl.frequency, 360 + 90 * Math.sin(nowMs / 3900) ** 2, 0.5);
+        this.set(this.locBed.g.gain, 0.046 * swell, 0.45);
+      } else if (zone === 'fort') {
+        // Fort Steadfast parade ground: open field air & distant base hum
+        this.set(this.locBed.fl.frequency, 250, 0.5);
+        this.set(this.locBed.g.gain, 0.036, 0.45);
+      } else {
+        // City / town / academy grounds: steady ambient air & distant town wash
+        const hr = G.clock?.hour ?? 12;
+        const night = hr < 6 || hr >= 22;
+        this.set(this.locBed.fl.frequency, night ? 210 : 285, 0.5);
+        this.set(this.locBed.g.gain, night ? 0.022 : 0.034, 0.45);
+      }
+    }
+
+    // Room/crowd murmur
+    let near = 0;
+    const castList = G.cast?.list || [];
+    for (let i = 0; i < castList.length; i++) {
+      const n = castList[i];
+      if (n.shown && n.state !== 'gone' && n.dist < 16) near++;
+    }
+    const crowd = indoor ? clamp(near / 20, 0, 1) : clamp(near / 36, 0, 0.55);
+    this.set(this.murmur.g.gain, crowd * 0.088 * (0.82 + 0.18 * Math.sin(nowMs / 1400)), 0.35);
+
+    // Distant traffic hum (keeps a low floor outdoors so streets never go flat)
+    let td = 1e9;
+    const trafficList = G.traffic?.list || [];
+    for (let i = 0; i < trafficList.length; i++) {
+      const t = trafficList[i];
+      const d = Math.hypot(t.pos.x - cp.x, t.pos.z - cp.z);
+      if (d < td) td = d;
+    }
+    this.set(this.hum.g.gain, indoor ? 0.006 : clamp(1 - td / 95, 0, 1) * 0.11 + 0.022, 0.35);
+
+    // State car engine
+    const car = G.car, dc = car?.body?.pos ? car.body.pos.distanceTo(cp) : 1e9;
+    const on = !!(car && (car.driving || Math.abs(car.vF) > 0.5) && dc < 60);
     const rpm = car?.rpm || 0.15, thr = car?.throttle || 0;
     this.set(this.eng.o1.frequency, 34 + rpm * 120, 0.08); this.set(this.eng.o2.frequency, 17 + rpm * 60, 0.08);
     this.set(this.eng.ef.frequency, 300 + thr * 900 + rpm * 400, 0.08);
     this.set(this.eng.eg.gain, on ? (car.driving ? 0.06 + thr * 0.05 : 0.05) * clamp(1 - dc / 60, 0, 1) : 0, 0.1);
   }
 
+  _trackOneShot(src, nodes) {
+    this._active++;
+    let done = false;
+    const cleanup = () => {
+      if (done) return;
+      done = true;
+      this._active = Math.max(0, this._active - 1);
+      for (let i = 0; i < nodes.length; i++) { try { nodes[i]?.disconnect?.(); } catch (e) { /* */ } }
+    };
+    if (src) src.onended = cleanup;
+    return cleanup;
+  }
+
   // ---- one-shots
   burst(dur, type, f, q, gain, { delay = 0, verb = 0, pan = 0, decay = dur } = {}) {
-    const c = this.ctx; if (!c) return;
+    const c = this.ctx; if (!c || this._active >= MAX_ONESHOTS) return null;
     const s = c.createBufferSource(); s.buffer = this.noise; s.loop = decay > 0.4; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
     const g = c.createGain(), t0 = c.currentTime + delay;
     g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(gain, t0 + 0.004); g.gain.exponentialRampToValueAtTime(0.0008, t0 + decay);
-    let out = g; if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); out = p; }
-    s.connect(fl).connect(g); out.connect(this.master); if (verb) { const v = c.createGain(); v.gain.value = verb; out.connect(v).connect(this.verbIn); }
+    const nodes = [s, fl, g];
+    let out = g; if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); out = p; nodes.push(p); }
+    s.connect(fl).connect(g); out.connect(this.master);
+    if (verb) { const v = c.createGain(); v.gain.value = verb; out.connect(v).connect(this.verbIn); nodes.push(v); }
+    this._trackOneShot(s, nodes);
     s.start(t0, Math.random() * 1.5, decay + 0.05);
     return { s, fl, g };
   }
   tone(f, dur, gain, { type = 'sine', delay = 0, verb = 0, to = null } = {}) {
-    const c = this.ctx; if (!c) return;
+    const c = this.ctx; if (!c || this._active >= MAX_ONESHOTS) return;
     const o = c.createOscillator(); o.type = type; const g = c.createGain(), t0 = c.currentTime + delay;
     o.frequency.setValueAtTime(f, t0); if (to) o.frequency.exponentialRampToValueAtTime(to, t0 + dur);
     g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(gain, t0 + 0.005); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
-    o.connect(g).connect(this.master); if (verb) { const v = c.createGain(); v.gain.value = verb; g.connect(v).connect(this.verbIn); }
+    const nodes = [o, g];
+    o.connect(g).connect(this.master);
+    if (verb) { const v = c.createGain(); v.gain.value = verb; g.connect(v).connect(this.verbIn); nodes.push(v); }
+    this._trackOneShot(o, nodes);
     o.start(t0); o.stop(t0 + dur + 0.05);
   }
   thump(f, dur, gain, o = {}) { this.tone(f, dur, gain, { ...o, to: f * 0.55 }); }
   brass(f, dur, gain, delay = 0) {   // a brass note: a buzz through a soft filter, held, with a breath at the start (not horn(): that is the car's)
-    const c = this.ctx; if (!c) return;
+    const c = this.ctx; if (!c || this._active >= MAX_ONESHOTS) return;
     const t0 = c.currentTime + delay, o = c.createOscillator(), o2 = c.createOscillator(), fl = c.createBiquadFilter(), g = c.createGain();
     o.type = 'sawtooth'; o2.type = 'triangle'; o.frequency.setValueAtTime(f * 0.985, t0); o.frequency.linearRampToValueAtTime(f, t0 + 0.05); o2.frequency.setValueAtTime(f, t0);
     fl.type = 'lowpass'; fl.frequency.setValueAtTime(f * 2.2, t0); fl.frequency.linearRampToValueAtTime(f * 4, t0 + 0.08); fl.Q.value = 0.8;
     g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(gain, t0 + 0.035); g.gain.setValueAtTime(gain * 0.85, t0 + Math.max(0.05, dur - 0.08)); g.gain.linearRampToValueAtTime(0.0001, t0 + dur);
     o.connect(fl); o2.connect(fl); fl.connect(g).connect(this.master); const v = c.createGain(); v.gain.value = 0.35; g.connect(v).connect(this.verbIn);
+    this._trackOneShot(o, [o, o2, fl, g, v]);
     o.start(t0); o2.start(t0); o.stop(t0 + dur + 0.05); o2.stop(t0 + dur + 0.05);
   }
   blip(f, dur, gain) { this.tone(f, dur, gain); }
@@ -133,7 +232,7 @@ export class Sound {
     const room = this.G.room?.reverb ?? 0.35;
     switch (k) {
       case 'gavel': for (const t of [0, 0.32]) { this.thump(210, 0.12, 0.25, { delay: t, verb: room + 0.3 }); this.burst(0.04, 'bandpass', 2600, 1, 0.12, { delay: t, verb: room }); } break;
-      case 'pen': for (let i = 0; i < 16; i++) this.burst(0.03 + Math.random() * 0.03, 'bandpass', 3800 + Math.random() * 1500, 2, 0.025, { delay: i * 0.075 + Math.random() * 0.03 }); break;
+      case 'pen': for (let i = 0; i < 12; i++) this.burst(0.03 + Math.random() * 0.03, 'bandpass', 3800 + Math.random() * 1500, 2, 0.025, { delay: i * 0.085 + Math.random() * 0.03 }); break;
       case 'stamp': this.thump(85, 0.18, 0.3, { verb: room }); this.burst(0.08, 'lowpass', 900, 0.6, 0.2); break;
       case 'click': this.burst(0.03, 'highpass', 2400, 0.7, 0.07); this.tone(1800, 0.02, 0.03); break;
       case 'door': this.thump(120, 0.14, 0.18); this.burst(0.07, 'bandpass', 1200, 0.8, 0.08, { delay: 0.02 }); break;
@@ -184,7 +283,16 @@ export class Sound {
       case 'drip': this.tone(1500, 0.07, 0.018, { to: 700 }); this.tone(2300, 0.05, 0.006, { delay: 0.01 }); break;   // a drop into the bucket
       case 'coin': for (const [f, t] of [[2093, 0], [2637, 0.07]]) this.tone(f, 0.22, 0.025, { delay: t }); this.burst(0.05, 'highpass', 5000, 0.8, 0.03); break;
       case 'bugle': for (const [f, t, d] of [[392, 0, 0.18], [523, 0.2, 0.18], [659, 0.4, 0.36], [523, 0.8, 0.18], [659, 1.0, 0.18], [784, 1.2, 0.6], [659, 1.85, 0.18], [523, 2.05, 0.55]]) this.brass(f, d, 0.045, t); break;   // the College's own call, on the four notes a bugle has
-      case 'whistle': { const c = this.ctx, t0 = c.currentTime, o = c.createOscillator(), l = c.createOscillator(), lg = c.createGain(), g = c.createGain(); o.frequency.value = 2900; l.frequency.value = 28; lg.gain.value = 140; l.connect(lg).connect(o.frequency); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.045, t0 + 0.02); g.gain.setValueAtTime(0.045, t0 + 0.42); g.gain.linearRampToValueAtTime(0.0001, t0 + 0.52); o.connect(g).connect(this.master); o.start(t0); l.start(t0); o.stop(t0 + 0.6); l.stop(t0 + 0.6); break; }   // the pea whistle
+      case 'whistle': {
+        if (this._active >= MAX_ONESHOTS) break;
+        const c = this.ctx, t0 = c.currentTime, o = c.createOscillator(), l = c.createOscillator(), lg = c.createGain(), g = c.createGain();
+        o.frequency.value = 2900; l.frequency.value = 28; lg.gain.value = 140; l.connect(lg).connect(o.frequency);
+        g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.045, t0 + 0.02); g.gain.setValueAtTime(0.045, t0 + 0.42); g.gain.linearRampToValueAtTime(0.0001, t0 + 0.52);
+        o.connect(g).connect(this.master);
+        this._trackOneShot(o, [o, l, lg, g]);
+        o.start(t0); l.start(t0); o.stop(t0 + 0.6); l.stop(t0 + 0.6);
+        break;
+      }   // the pea whistle
       case 'pock': this.thump(460, 0.075, 0.32, { verb: 0.42 }); this.burst(0.034, 'bandpass', 1850, 1.8, 0.24, { verb: 0.38 }); this.burst(0.016, 'highpass', 3200, 1.2, 0.16, { verb: 0.28 }); break;   // the ball off a paddle, across a ground
       case 'cheer': for (let i = 0; i < 6; i++) this.burst(1.3 + Math.random() * 0.7, 'bandpass', 650 + i * 210 + Math.random() * 120, 0.8, 0.032, { delay: i * 0.05 + Math.random() * 0.08, verb: 0.55, decay: 1.1 }); this.burst(0.5, 'highpass', 2600, 0.5, 0.02, { delay: 0.05, verb: 0.4 }); break;   // a crowd on its feet
       case 'groan': this.burst(1.1, 'lowpass', 520, 0.7, 0.05, { verb: 0.5, decay: 0.9 }); this.burst(0.8, 'bandpass', 380, 1.2, 0.03, { delay: 0.1, verb: 0.5 }); break;   // the other half of the crowd
