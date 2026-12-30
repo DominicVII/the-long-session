@@ -95,17 +95,20 @@ const fmtMark = (m) => m.toFixed(1);
 const lc0 = (x) => String(x || '').charAt(0).toLowerCase() + String(x || '').slice(1);
 export async function runLesson(G, o) {
   if (L) return;
+  if (!o || !o.les) { try { G.ui?.toast?.("No lesson is scheduled for this period.", 2800); } catch (e) {} return; }
   const les = o.les, s = G.career.s, t = o.teacher, pupils = o.pupils || [];
   watchCss();
-  await G.ui.fade(true, 300);
+  let _faded = false;
+  try {
+  await G.ui.fade(true, 300); _faded = true;
   const cam = G.camRig, prevMode = cam.mode === 'first' ? 'first' : 'third';
   L = { o, les, right: 0, asked: 0, stop: false, skip: false, to: null, eyes: !!o.eyes, free: false, last: ['front', null], prevMode };
   try { if (!(G.player.state === 'seat' && G.player.seat === o.seat)) G.player.sitOn(o.seat); } catch (e) { G.player.state = 'locked'; }
   // the view: your own eyes from the chair (look where you like), or the room's, following whoever speaks;
   // V or the view button switches between them, and looking about with the stick, the mouse or a finger takes over
-  const shot = (kind, who) => { if (L) L.last = [kind, who]; if (!L || L.eyes || L.free) return; const v = o.shot(kind, who); if (v) cam.setShot(v, 0.01); };
+  const shot = (kind, who) => { if (L) L.last = [kind, who]; if (!L || L.eyes || L.free || typeof o.shot !== 'function') return; try { const v = o.shot(kind, who); if (v) cam.setShot(v, 0.01); } catch (e) { /* */ } };
   const eyesOn = () => { if (!L) return; L.eyes = true; L.free = false; if (cam.mode === 'shot') { cam._resume = 'first'; cam.clearShot(0.4); } else cam.setMode('first', 0.4); const st = G.player.seat; if (st) { cam.yaw = st.yaw; cam.pitch = 0.08; } };
-  const followOn = () => { if (!L) return; L.eyes = false; L.free = false; const v = o.shot(...L.last) || o.shot('front'); if (v) cam.setShot(v, 0.45); };
+  const followOn = () => { if (!L) return; L.eyes = false; L.free = false; if (typeof o.shot !== 'function') return; try { const v = o.shot(...L.last) || o.shot('front'); if (v) cam.setShot(v, 0.45); } catch (e) { /* */ } };
   G._seatFlip = () => { if (!L) return; if (L.eyes) followOn(); else eyesOn(); };
   G._seatLook = (dx, dy) => {
     if (!L || G.ui.busy) return;
@@ -129,9 +132,11 @@ export async function runLesson(G, o) {
   const watch = setInterval(() => { if (L && !L.stop && G.player.state === 'walk' && !G.ui.busy) stopLesson(G); }, 250);
   Object.assign(L, { box, lines, qbox, acts, key, tally, watch });
   G._noMenuOnUnlock = true; G.input?.releaseLock?.(); setTimeout(() => { G._noMenuOnUnlock = false; }, 400);
-  const board = [les.board[0]]; o.paint(board);
+  const lesBoard = Array.isArray(les.board) && les.board.length ? les.board : [String(les.t || o.title || 'Lesson')];
+  const lesSteps = Array.isArray(les.steps) ? les.steps : [];
+  const board = [lesBoard[0]]; try { o.paint?.(board); } catch (e) { console.warn('lesson paint', e); }
   await G.ui.fade(false, 420);
-  const reveal = (b) => { if (b == null) return; while (board.length <= b && board.length < les.board.length) board.push(les.board[board.length]); o.paint(board); };
+  const reveal = (b) => { if (b == null) return; while (board.length <= b && board.length < lesBoard.length) board.push(lesBoard[board.length]); try { o.paint?.(board); } catch (e) { /* */ } };
   const r = rng(o.key + ':' + s.day), centre = o.centre, you = () => { const p = G.player.body.pos; return V3(p.x, p.y + 1.15, p.z); };
   const pupilSays = (ans, ok) => ans.charAt(0).toUpperCase() + ans.slice(1) + (ok ? '.' : '?');
   try {
@@ -149,11 +154,11 @@ export async function runLesson(G, o) {
     say(G, t, o.open); L.to = you(); (t.onAir ||= { look: null, talk: 0 }).look = L.to; shot('teacher');
     if ((await wait(4200)) === 'stop') return;
     let qn = 0, boards = false;
-    const half = Math.floor(les.steps.length / 2);
-    for (const [si, step] of les.steps.entries()) {
+    const half = Math.floor(lesSteps.length / 2);
+    for (const [si, step] of lesSteps.entries()) {
       if (!L || L.stop) return;
       const [k] = step;
-      if (S && !boards && si >= half && pupils.length >= 3 && les.board.length > 2) {   // take boards: three to the board, one recites
+      if (S && !boards && si >= half && pupils.length >= 3 && lesBoard.length > 2) {   // take boards: three to the board, one recites
         boards = true; const r0 = Math.floor(r() * pupils.length), at = [0, 1, 2].map((j) => pupils[(r0 + j * 2) % pupils.length]);
         L.to = centre; (t.onAir ||= { look: null, talk: 0 }).look = L.to; shot('teacher');
         if ((await wait(say(G, t, `Section, take boards. ${at.map(surOf).join(', ')}: ${S.svc === 'navy' ? 'work it through' : 'the requirement is on the board'}. The rest of you, the same, in your notebooks.`))) === 'stop') return;
@@ -195,7 +200,7 @@ export async function runLesson(G, o) {
         L.tally.textContent = `Your answers: ${L.right} of ${L.asked}`;
       }
     }
-    reveal(les.board.length - 1);
+    reveal(lesBoard.length - 1);
     if (S && marks.length) {   // the day's marks, read out (and kept: s.sectionMarks)
       const best = new Map(); for (const [k, m] of marks) best.set(k, Math.max(best.get(k) ?? 0, m));
       const list = [...best].map(([k, m]) => surOf(k) + ', ' + fmtMark(m)).join('; ');
@@ -207,6 +212,15 @@ export async function runLesson(G, o) {
     if (S && pupils.length && L && !L.stop) { const ld = S.leader || pupils[0]; shot('pupil', ld); await wait(say(G, ld, S.svc === 'navy' ? 'Section, attention on deck!' : 'Section, attention!', rankOf(ld, S.svc) + ' ' + surOf(ld))); shot('teacher'); await wait(say(G, t, S.svc === 'navy' ? 'Carry on.' : 'Dismissed.')); }
     stopLesson(G, false, true);
   } catch (e) { console.warn('lesson', e); G.errors?.push(String(e?.stack || e)); stopLesson(G, true); }
+  } catch (e) { console.warn('lesson setup', e); G.errors?.push(String(e?.stack || e)); stopLesson(G, true); }
+  finally {
+    G._noMenuOnUnlock = false;
+    if (_faded) { try { await G.ui?.fade?.(false, 200); } catch (e) {} }
+    try { document.body.classList.remove('inclass', 'watching'); } catch (e) {}
+    if (L) { try { stopLesson(G, true); } catch (e) { L = null; } }
+    try { if (G.player?.state === 'locked') G.player.state = 'walk'; } catch (e) {}
+    try { if (G.ui?.busy && !document.querySelector('#talk.on, .sheet-wrap')) G.ui.endTalk?.(); } catch (e) {}
+  }
 }
 export function stopLesson(G, quiet, done) {
   if (!L) return;

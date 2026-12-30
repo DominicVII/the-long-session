@@ -30,7 +30,7 @@ export function periodFrom(t, pt, notes, day = 0) {
 }
 
 // the live lecture: the model speaks as the instructor, from the notes where there are notes, in a form we can teach from
-const LIVE_WAIT = 35000;
+const LIVE_WAIT = 4000;   // 20261230a: cap Live Talk wait so classes never stall
 const pending = new Map();
 function parse(txt) {
   const L = [], Q = []; let head = null;

@@ -10,6 +10,8 @@
 import { IDENT } from '../actors/rig.js';
 
 export const BASE_NAME = 'Fort Steadfast';
+export const NAVY_YARD_NAME = 'Esopus Navy Yard';
+export const AIR_BASE_NAME = 'Air Force Academy';
 const h = (s) => { let x = 2166136261; for (const c of String(s)) { x ^= c.charCodeAt(0); x = Math.imul(x, 16777619); } return x >>> 0; };
 const A = (st, k) => st.apt?.[k] ?? 0.5;
 const has = (st, id) => (st.ribbons || []).some((r) => (r.id || r) === id);
@@ -25,16 +27,16 @@ export const UNITS = {
   sapper: { b: 'army', n: 'The River Engineers', tab: ['SAPPER', 0x8a1c22, 0xf2f0e6], patch: [0x8a1c22, 0xf2f0e6], where: BASE_NAME, cap: 6, std: 0.74,
     score: (st) => (A(st, 'tactics') + A(st, 'drill')) / 2, why: 'tactics and endurance' },
   line_army: { b: 'army', n: '1st River Division', tab: null, patch: [0x7a1f2b, 0xf2f0e6], where: BASE_NAME, line: true },
-  raider: { b: 'navy', n: 'Sea Raider Teams', tab: ['SEA RAIDER', 0x0f1a2e, 0xe0b84a], patch: [0x0f1a2e, 0xe0b84a], where: BASE_NAME, cap: 5, std: 0.8,
+  raider: { b: 'navy', n: 'Sea Raider Teams', tab: ['SEA RAIDER', 0x0f1a2e, 0xe0b84a], patch: [0x0f1a2e, 0xe0b84a], where: NAVY_YARD_NAME, cap: 5, std: 0.8,
     score: (st) => (A(st, 'seamanship') + A(st, 'assault')) / 2 + (has(st, 'combat') ? 0.08 : 0), why: 'seamanship and the assault course' },
-  marine: { b: 'navy', n: 'The Fleet Marines', tab: ['FLEET MARINE', 0x7a1f2b, 0xe0b84a], patch: [0x7a1f2b, 0xe0b84a], where: BASE_NAME, cap: 8, std: 0.75,
+  marine: { b: 'navy', n: 'The Fleet Marines', tab: ['FLEET MARINE', 0x7a1f2b, 0xe0b84a], patch: [0x7a1f2b, 0xe0b84a], where: NAVY_YARD_NAME, cap: 8, std: 0.75,
     score: (st) => (A(st, 'marks') + A(st, 'drill')) / 2 + (has(st, 'deploy') ? 0.04 : 0), why: 'marksmanship and drill' },
-  sub: { b: 'navy', n: 'The Submarine Service', tab: ['SUBMARINE', 0x0f1a2e, 0xc4c9d0], patch: [0x0f1a2e, 0xc4c9d0], where: 'at sea with the boats', cap: 6, std: 0.77,
+  sub: { b: 'navy', n: 'The Submarine Service', tab: ['SUBMARINE', 0x0f1a2e, 0xc4c9d0], patch: [0x0f1a2e, 0xc4c9d0], where: NAVY_YARD_NAME, cap: 6, std: 0.77,
     score: (st) => (A(st, 'seamanship') + A(st, 'tactics')) / 2, why: 'seamanship and tactics' },
-  line_navy: { b: 'navy', n: 'The Home Fleet', tab: null, patch: [0x1f3a6e, 0xe0b84a], where: 'at sea with the Home Fleet', line: true },
+  line_navy: { b: 'navy', n: 'The Home Fleet', tab: null, patch: [0x1f3a6e, 0xe0b84a], where: NAVY_YARD_NAME, line: true },
   pathfinder: { b: 'air', n: 'The Pathfinder Wing', tab: ['PATHFINDER', 0x2a3240, 0xe0b84a], patch: [0x2a3240, 0xe0b84a], where: BASE_NAME, cap: 5, std: 0.78,
     score: (st) => (A(st, 'tactics') + A(st, 'marks')) / 2, why: 'tactics and marksmanship' },
-  line_air: { b: 'air', n: '1st Air Wing', tab: null, patch: [0x4a5a72, 0xf2f0e6], where: 'the Air Force airfield', line: true },
+  line_air: { b: 'air', n: '1st Air Wing', tab: null, patch: [0x4a5a72, 0xf2f0e6], where: AIR_BASE_NAME, line: true },
   ghq: { b: 'any', n: 'General Headquarters', tab: ['HEADQUARTERS', 0x111111, 0xe0b84a], patch: [0x7a1f2b, 0xe0b84a], where: 'the Capitol' },
   faculty: { b: 'any', n: 'Academy faculty', tab: ['INSTRUCTOR', 0x2a2a2a, 0xe0b84a], patch: [0x3a2a14, 0xe0b84a], where: 'the academies' },
 };
@@ -58,6 +60,29 @@ function post(G, st, k, day, sc, won, quiet) {
   st.unit = { k, n: u.n, where: u.where, since: day, why: u.why ? u.why + (won ? '; took the place of ' + won : '') : 'posted to the line', hist: [...(st.unit?.hist || []), ...(st.unit && st.unit.k !== k ? [{ k: st.unit.k, n: st.unit.n, to: day }] : [])] };
   if (!quiet && u.tab) G.career?.log?.(`${st.rank || ''} ${st.name} earns the ${u.tab[0].toLowerCase()} tab: posted to the ${u.n}, ${u.where}.`.replace(/^ /, ''), 'town');
   return st.unit;
+}
+
+
+// Ensure every commissioned career graduate has a valid, up-to-date unit posting (backfills older saves cleanly).
+export function ensurePostings(G, day = G?.career?.s?.day || 1) {
+  const L = G?.career?.s?.acadService?.students;
+  if (!Array.isArray(L) || !L.length) return 0;
+  let fixed = 0;
+  for (const st of L) {
+    if (!st || st.status === 'student' || st.path?.k !== 'career') continue;
+    const u = st.unit && UNITS[st.unit.k];
+    if (!u) {
+      const nu = assignUnit(G, st, day, true);
+      if (st.path) st.path.where = nu.n + ', ' + nu.where;
+      fixed++;
+    } else if (st.unit.where !== u.where || st.unit.n !== u.n) {
+      st.unit.where = u.where;
+      st.unit.n = u.n;
+      if (st.path) st.path.where = u.n + ', ' + u.where;
+      fixed++;
+    }
+  }
+  return fixed;
 }
 
 // where a person serves now: their graduate record if they have one, else the posting kept for them by name
