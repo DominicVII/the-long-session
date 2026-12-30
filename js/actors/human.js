@@ -282,7 +282,7 @@ function mat(kind, key, build) {
   const m = build(); m.name = 'people:' + k; MATS.set(k, m);
   // each kit carries its own painted sheet (2 MB on the card): past two dozen, the oldest sheet is let go from the card
   // (a player still wearing it has it sent up again when next drawn)
-  if (kind === 'kit') { const kits = [...MATS.keys()].filter((x) => x.startsWith('kit:')); if (kits.length > 24) { const old = MATS.get(kits[0]); MATS.delete(kits[0]); old?.userData?.uni?.uKit?.value?.dispose?.(); } }
+  if (kind === 'kit') { const kits = [...MATS.keys()].filter((x) => x.startsWith('kit:')); if (kits.length > 96) { const old = MATS.get(kits[0]); MATS.delete(kits[0]); old?.userData?.uni?.uKit?.value?.dispose?.(); } }
   return m;
 }
 function baseMat(opts, kind, frag, vert = '', head = '') {

@@ -24,7 +24,7 @@ function surface(sport, teams) {
   const arc = (a, b, r, s, e, col = '#f4f2ea', lw = 0.09) => { x.strokeStyle = col; x.lineWidth = lw * PX; x.beginPath(); x.arc(X(a), Z(b), r * PX, s, e); x.stroke(); };
   const speckle = (n, cols, s) => { for (let i = 0; i < n; i++) { x.fillStyle = cols[i % cols.length]; x.fillRect(rnd() * w, rnd() * h, s, 1 + rnd() * s); } };
   const word = (s, a, b, rot, size, col) => { x.save(); x.translate(X(a), Z(b)); x.rotate(rot); x.fillStyle = col; x.font = '700 ' + size * PX + 'px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(s, 0, 0, (H - 3) * PX); x.restore(); };
-  if (sport === 'football' || sport === 'baseball') {
+  if (sport === 'football' || sport === 'baseball' || sport === 'soccer') {
     rect(-W / 2, -H / 2, W / 2, H / 2, '#3d6b30');
     for (let a = -W / 2, i = 0; a < W / 2; a += 2, i++) if (i % 2) rect(a, -H / 2, a + 2, H / 2, '#457835');
     speckle(26000, ['rgba(20,45,12,.35)', 'rgba(150,185,90,.22)', 'rgba(255,255,220,.08)'], 2);
@@ -212,8 +212,11 @@ function football_drip(rig, i, main, second, trim) {
 function mitts(rig, col, r = 0.052) { const m = std(col, { r: 0.75 }); for (const bone of ['handL', 'handR']) { const g = mount(rig, bone); if (g) { const x = mesh(new THREE.SphereGeometry(r, 10, 8), m, 0, -0.055, 0.005); x.scale.set(0.85, 1.25, 1); g.add(x); } } }
 
 // ---------------------------------------------------------------- the players
+function fullKit(team) {
+  return kitFor({ ...(team?.kit || {}), st: team?.state || team?.kit?.st, cols: team?.cols, nick: team?.nick, short: team?.short, name: team?.name });
+}
 function athlete(sport, team, k, i, name, key, side = null) {
-  const kit = kitFor(team.kit), numb = String(shirtNumber(sport, i, k, name, side)), main = num(team.cols[0]), trim = num(team.cols[2] || team.cols[1]), second = num(team.cols[1]);
+  const kit = fullKit(team), numb = String(shirtNumber(sport, i, k, name, side)), main = num(team.cols[0]), trim = num(team.cols[2] || team.cols[1]), second = num(team.cols[1]);
   const look = athleticLook(key + ':' + name);
   look[1] = look[2] = num(kit.base); look[11] = 6; look[20] = sport === 'baseball' ? 0xe9e7e0 : num(kit.shorts); look[22] = 0; look[29] = 0;
   if (sport === 'football' || sport === 'hockey') { look[7] = 0; look[5] = Math.max(look[5], 1.02); }
@@ -267,7 +270,7 @@ function headset(rig) {
 }
 function sideliner(kind, team, k, name, key, role) {
   const look = athleticLook(key + ':' + role + ':' + name);
-  const coach = kind === 'coach', kit = kitFor(team.kit);
+  const coach = kind === 'coach', kit = fullKit(team);
   let rig;
   if (coach) { look[1] = num(team.cols[0]); look[11] = 6; look[20] = 0x2b2e36; look[22] = 0; look[29] = 0; look[18] = 0.45 + (name.length % 4) * 0.1; rig = human(look, { detail: 0, real: true }); headset(rig); ballCap(rig, num(team.cols[0]));
     const g = mount(rig, 'handL'); if (g) { g.add(mesh(new THREE.BoxGeometry(0.02, 0.3, 0.22), std(0x8a6136, { r: 0.8 }), -0.025, -0.11, 0.06), mesh(new THREE.BoxGeometry(0.022, 0.25, 0.18), std(0xf6f4ec, { r: 0.9 }), -0.028, -0.115, 0.06)); }
@@ -326,6 +329,7 @@ export function buildMatch(G, M, frame, teams, squadNames, staff) {
   if (M.sport === 'football') { ball = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12), bm); ball.scale.set(1.65, 1, 1); bm.color.set(0x7a3f1d); const lace = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.02, 0.03), new THREE.MeshStandardMaterial({ color: 0xf4f2ea })); lace.position.y = 0.14; ball.add(lace); }
   else if (M.sport === 'basketball') { ball = new THREE.Mesh(new THREE.SphereGeometry(0.135, 20, 14), bm); bm.color.set(0xd9661c); for (const ry of [0, Math.PI / 2]) { const s = new THREE.Mesh(new THREE.TorusGeometry(0.136, 0.005, 4, 32), new THREE.MeshBasicMaterial({ color: 0x20130a })); s.rotation.y = ry; ball.add(s); } }
   else if (M.sport === 'baseball') { ball = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 10), bm); bm.color.set(0xf6f4ec); bm.emissive.set(0x333028); }
+  else if (M.sport === 'soccer') { ball = new THREE.Mesh(new THREE.SphereGeometry(0.13, 18, 14), bm); bm.color.set(0xf6f6f2); }
   else { ball = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 18), bm); bm.color.set(0x101114); }
   ball.castShadow = true; g.add(ball);
   const bat = M.sport === 'baseball' ? makeBat() : null; if (bat) g.add(bat);

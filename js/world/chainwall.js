@@ -137,14 +137,14 @@ export function startChainWalls(G) {
   // a stepped frame: dark walnut body, gilt outer bead and gilt sight edge, dark liner, the picture, glass sheen
   function framedPortrait(parent, w, h, x, y, z) {
     const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g);
-    const box = (mat, bw, bh, bd, px, py, pz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat); m.position.set(px, py, pz); m.castShadow = false; m.receiveShadow = true; g.add(m); return m; };
+    const box = (mat, bw, bh, bd, px, py, pz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat); m.position.set(px, py, pz); m.castShadow = false; m.receiveShadow = false; g.add(m); return m; };   // JAP-114: shadows off on wall frames
     const f = 0.11;
     box(walnut, w + 2 * f + 0.06, h + 2 * f + 0.06, 0.05, 0, 0, 0.025);
     box(gilt, w + 2 * f + 0.09, h + 2 * f + 0.09, 0.025, 0, 0, 0.012);          // outer gilt bead, peeking out behind
     box(gilt, w + 0.05, h + 0.05, 0.02, 0, 0, 0.052);                           // gilt sight edge
     box(liner, w + 0.02, h + 0.02, 0.012, 0, 0, 0.056);
     const pic = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ color: 0x1a1d26, roughness: 0.5 }));
-    pic.position.set(0, 0, 0.064); g.add(pic);
+    pic.position.set(0, 0, 0.064); pic.castShadow = false; pic.receiveShadow = false; g.add(pic);
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), sheenMat); sh.position.set(0, 0, 0.067); sh.renderOrder = 2; g.add(sh);
     return { g, pic };
   }
@@ -245,7 +245,14 @@ export function startChainWalls(G) {
       shooter ||= new Shooter(G.R?.r);
       const tex = shooter.shoot(lookOf(slot), typeof slot.seed === 'number' ? slot.seed : hashStr(slot.id || slot.name || 'x'));
       budget--;
-      if (tex) { const old = p.mesh.material.map; p.mesh.material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.46 }); old?.dispose?.(); }
+      if (tex) {
+        // JAP-114: swap the picture in place and free the old texture and material (a new material per refresh leaked)
+        const mat = p.mesh.material, old = mat.map;
+        if (mat.isMeshStandardMaterial && mat.map !== undefined && p.mesh.userData.chainShot) { mat.map = tex; mat.needsUpdate = true; }
+        else { p.mesh.material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.46 }); mat?.dispose?.(); }
+        p.mesh.userData.chainShot = true;
+        if (old && old !== tex) old.dispose?.();
+      }
       p.shot = want; p.name = slot.name;
     }
     // keep the banners hidden if the zone system re-shows them
