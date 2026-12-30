@@ -179,8 +179,8 @@ export function buildMotorworks(B, M, out = {}) {
         B.box(p.x + s * 0.42, 0.9, p.z - 0.06, p.x + s * 0.5, 1.25, p.z + 0.06, 'iron', { collide: false, cast: false });      // nozzle holster
         const hose = new THREE.TorusGeometry(0.32, 0.035, 6, 14, Math.PI); hose.rotateY(Math.PI / 2); hose.rotateZ(s > 0 ? 0 : Math.PI); hose.translate(p.x + s * 0.47, 0.95, p.z); B.addGeo(hose, 'black', false);
       }
-      B.spot({ kind: 'fuelpump', x: p.x, y: 1.1, z: p.z - 1.25, r: 1.7, label: 'Fill up at the pump' });
-      B.spot({ kind: 'fuelpump', x: p.x, y: 1.1, z: p.z + 1.25, r: 1.7, label: 'Fill up at the pump' });
+      B.spot({ kind: 'fuelpump', x: p.x, y: 1.1, z: p.z - 1.25, r: 1.15, label: 'Fill up at the pump' });
+      B.spot({ kind: 'fuelpump', x: p.x, y: 1.1, z: p.z + 1.25, r: 1.15, label: 'Fill up at the pump' });
     }
     // the station house: attendant's booth and the oil & tyre bay with a roller door
     const hx0 = 793, hx1 = 827, hz0 = 31, hz1 = 39.5, hh = 4.4;

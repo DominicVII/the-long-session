@@ -176,7 +176,7 @@ export function dressCollege(B, out, { tree, lamp }) {
   for (const x of [K.x0 + 8, K.x0 + 20, K.x1 - 20, K.x1 - 8]) { if (!hallsClear(x, -70)) tree(x, -70, 1.0); if (!collegeAnnexClear(x, -140) && !chapelClear(x, -140)) tree(x, -140, 1.0); }   // JAP-58: no tree in front of the Command Building doors (nor the chapel's)
   B.spot({ kind: 'acadroll', acad: 'college', key: 'college:roll', x: gx + 6.2, y: 1.1, z: -64, r: 2.2, room: 'college', label: 'The Military College: roll, service records and ceremonies' });
   B.spot({ kind: 'acadboot', acad: 'college', key: 'college:boot', x: gx - 6.2, y: 1.1, z: -64, r: 2.2, room: 'college', label: 'Boot Camp graduation, the Military College' });
-  B.spot({ kind: 'acadpin', acad: 'college', key: 'college:pin', x: gx, y: K.landing.y + 1.1, z: -133.2, r: 2.2, room: 'college', label: 'The saluting base: medal and ribbon pinning ceremony' });
+  B.spot({ kind: 'acadpin', acad: 'college', key: 'college:pin', x: gx, y: K.landing.y + 1.1, z: -133.2, r: 1.5, room: 'college', label: 'The saluting base: medal and ribbon pinning ceremony' });
   out.collegeShowcase = { obelisk: { x: 571, z: -90 }, statue: { x: 659, z: -90 }, range: { x: K.x0 + 14, z: -190 } };
 }
 
@@ -369,9 +369,13 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
     for (let k = 0; k < 3; k++) B.box(S.x0 + 2, 0.45, S.z1 - 8 + k * 2, S.x1 - 2, 0.55, S.z1 - 7.6 + k * 2, 'wood', nc);
     plaque(B, ['SEAMANSHIP GROUND'], mx, 1.4, S.z1 + 0.02, 0, 2.6, 0.4, { bg: '#14213d', fg: '#e6c66a' });
     B.box(S.x0, 0, S.z1 - 0.2, S.x1, 1.0, S.z1, 'white', nc);
+    B.spot({ kind: 'seamanship', where: 'naval', key: 'naval:seamanship', x: mx, y: 1.1, z: S.z1 - 0.8, r: 2.4, room: 'naval', label: 'The seamanship ground: rigging, helm & navigation practical' });
   }
-  for (const x of [N.x0 + 6, N.x0 + 14, N.x1 - 4]) tree(x, -190 + (x > N.x1 - 6 ? 30 : 0), 1.0);
-  lamp(N.x0 + 2, -186); lamp(N.x1 - 2, -208);
+  // the east tree and the east lamp used to stand in the east basin (x 856..871, z -214..-104): they now stand on the
+  // grass strip north of the basin, between its north coping (z -214.6) and the north wall (z -235.7), inside the east wall
+  for (const x of [N.x0 + 6, N.x0 + 14]) tree(x, -190, 1.0);
+  tree(N.x1 - 8, -225, 1.0);
+  lamp(N.x0 + 2, -186); lamp(N.x1 - 4, -225);
 
   // the grounds as places, and the spots where ceremonies are attended
   B.room('naval', 'The Naval Academy', 'Down the River Road, by the river', N.x0, N.z0, N.x1, -58, -1, 45, { indoor: false, reverb: 0.05, surface: 'stone', pri: 0 });

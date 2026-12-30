@@ -291,7 +291,9 @@ export function buildNavyYard(B, out, { tree, lamp }) {
   for (const b of Y.blocks) {
     const U = UNITS[b.k] || { n: b.k };
     yardBlock(B, b, 6.4, (U.n || b.k).toUpperCase(), b.sub, b.k === 'line_navy' ? 'facade' : 'brick');
+    B.spot({ kind: 'cmdpost', unit: b.k, key: 'navyyard:post:' + b.k, x: (b.x0 + b.x1) / 2, y: 1.0, z: b.z0 - 1.6, r: 2.0, room: 'navyyard', label: `${U.n || b.k} Command Post: qualify for ${U.tab ? U.tab[0] + ' rocker' : 'command posting'}` });
   }
+  B.spot({ kind: 'seamanship', where: 'navyyard', key: 'navyyard:seamanship', x: (Y.pier.x0 + Y.pier.x1) / 2, y: 1.0, z: Y.pier.z0 + 2.0, r: 2.4, room: 'navyyard', label: 'Esopus Wharf Seamanship Practical: rigging, helm & qualification' });
 
   // Brick foundry chimney stack beside the Ordnance workshop
   {
