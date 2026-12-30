@@ -210,7 +210,10 @@ export function dressCrowd(G) {
     if (isArmyUniform(p.look[29] | 0)) { const code = npcArmyRank(G, p); if ((p.look[37] | 0) !== code) { p.look = stampArmyRank(p.look, code); rebuild(p); } }   // a watch on duty or a marcher is already dressed by its record
     const enrolled = G.military?.formalLook(p);   // an enrolled citizen dresses by their own track, never the other
     if (enrolled) {
-      if (formal && !p._regCiv) { p._regCiv = p.look; p.look = enrolled; rebuild(p); n++; } else if (!formal && p._regCiv) { p.look = p._regCiv; p._regCiv = null; rebuild(p); }
+      const rackKey = formal ? JSON.stringify(enrolled[32] || []) : '';
+      if (formal && !p._regCiv) { p._regCiv = p.look; p.look = enrolled; p._regRackKey = rackKey; rebuild(p); n++; }
+      else if (formal && p._regCiv && p._regRackKey !== rackKey) { p.look = enrolled; p._regRackKey = rackKey; rebuild(p); n++; }
+      else if (!formal && p._regCiv) { p.look = p._regCiv; p._regCiv = null; p._regRackKey = null; rebuild(p); }
       continue;
     }
     // an academy graduate dresses as the life they chose: in the service or teaching, in uniform every day; in Congress or civil life, their own clothes, the uniform for the occasions

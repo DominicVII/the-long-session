@@ -123,6 +123,14 @@ const ribbon = (p, k, d, why) => {
   });
   return true;
 };
+// Shared award path for hands-on service qualifications in the phone and academy.
+export function awardRibbon(G, k, why, day = G?.career?.s?.day || 1) {
+  const p = militaryOf(G)?.you;
+  if (!p || !ribbonInfo(k)) return false;
+  const won = ribbon(p, k, day, why);
+  if (won) militaryOf(G).rev++;
+  return won;
+}
 const commend = (p, d, t) => { if (!p.commend.some((c) => c.t === t)) { p.commend.unshift({ d, t }); if (p.commend.length > 8) p.commend.length = 8; } };
 const blank = (n, svc, track, g, day) => cleanPerson({ n, svc, track, g, joined: day, since: day, watches: 0, clean: 0, wc: 0, handled: 0, sec: 0, tr: {}, ribbons: [], commend: [], hist: [] });
 
@@ -334,6 +342,7 @@ export function trialResult(p, kind, score, day) {
     if (score >= 70) give('range_sharp', 'Qualified sharpshooter, ' + (score | 0) + ' of 100');
     if (score >= 85) give('range_expert', 'Qualified expert, ' + (score | 0) + ' of 100');
   } else if (kind === 'pt') {
+    p.tr.ptBest = Math.max(p.tr.ptBest | 0, score | 0);
     note(p, day, 'Physical fitness test: ' + (score | 0) + ' of 300.');
     if (score >= 200) p.tr.ptN = (p.tr.ptN | 0) + 1;
     if ((p.tr.ptN | 0) >= 2) give('pt_test', 'Passed the physical fitness test on two days');
@@ -502,7 +511,7 @@ export function standWatch(G, post, o = {}) {
   const relieved = post === 'sen' ? e.sen[0] : e[post];
   // if you take a post, its holder stands down, and no one else holds two
   if (post === 'sen') e.sen = [me, ...e.sen.slice(1)]; else e[post] = me;
-  const clean = post === 'wc' ? !!(o.inspected && o.signed) : true;
+  const clean = !!(o.inspected && o.signed);
   if (post === 'wc') { e.insp = !!o.inspected; e.signed = !!o.signed; }
   e.you = post; e.relieved = relieved;
   for (const q of [b.wc, b.ood, b.sow, ...b.sen]) if (q && q.n !== relieved && names(e).includes(q.n)) credit(q, e, true, q.n === e.wc);

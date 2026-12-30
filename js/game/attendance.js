@@ -15,6 +15,7 @@ import { CrowdAudio } from './crowdaudio.js';
 import { createMatch, clockText, boxScore, statTicker, SPORTS, ORDER, SIDE, TIMEOUTS } from './leaguesim.js';
 import { bindBodies, playedMatch, conditionOf } from './leaguemind.js';
 import { W as worldRecord, payMatch } from './worldsports.js';
+import { getMatchRoster, recordLiveMatch } from './real_leagues.js';
 import { sexOfName } from './names.js';
 import { buildMatch, buildSpectators, buildBoard } from '../world/stadiumlive.js';
 
@@ -57,7 +58,7 @@ function collegiate(id = 'collegiate') {
   const naval = id === 'naval-field', air = id === 'air-field', T = naval ? NSTAD : air ? AFSTAD : STAD;
   if (!(naval ? G.city?.navalStadBoard : air ? G.city?.airStadBoard : G.city?.collegeStadBoard)) return null;
   const { cx, cz } = T, rowX = (side, r) => cx + side * (15 + r * 1.1 + 0.55), rowY = (r) => 0.5 + r * 0.55;
-  return { id, home: null, name: naval ? 'The Naval Academy Stadium' : air ? 'The Air Force Academy Stadium' : 'The Collegiate Stadium', cx, cz, y: 0.075, rot: Math.PI / 2, hx: (T.x1 - T.x0) / 2 + 2, hz: (T.z1 - T.z0) / 2 + 3,
+  return { id, home: null, name: naval ? 'The Naval Academy Stadium' : air ? 'The Air Force Academy Stadium' : 'The Military College Stadium', cx, cz, y: 0.075, rot: Math.PI / 2, hx: (T.x1 - T.x0) / 2 + 2, hz: (T.z1 - T.z0) / 2 + 3,
     bx: 18.2, by: 4.6, bw: 8.5, cam: { z: 14, y: 7.4 }, root: () => null,
     seat: () => ({ x: rowX(-1, 2), y: rowY(2) + 0.45, z: cz + 2.4, foot: rowY(2), yaw: Math.PI / 2 }),
     opts: () => ({ college: true, signs: [{ side: 0, text: 'THE ACADEMY FIELD \u00b7 HOME', x: cx - 14.9, y: 0.34, z: cz, yaw: Math.PI / 2 }, { side: 1, text: 'THE SERVICE ACADEMIES \u00b7 AWAY', x: cx + 14.9, y: 0.34, z: cz, yaw: -Math.PI / 2 }] }),
@@ -128,7 +129,7 @@ const hostStates = () => (G.seed?.states || STATE_DEF).map((s) => s.n).filter((n
 const groundIds = () => ['grand', 'collegiate', 'naval-field', 'air-field', ...hostStates().map((n) => 'host:' + n)];
 const homeOf = (id) => (id === 'grand' ? HOME : id === 'collegiate' || id === 'naval-field' || id === 'air-field' ? null : id.slice(5));
 // each career plays its own seasons: the same fixture runs differently in another life
-const salt = () => (G.career?.s ? (worldRecord(G).matchSalt ||= Math.random().toString(36).slice(2, 8)) : 'x');
+const salt = () => (G.career?.s ? (worldRecord(G).matchSalt ||= hashStr('salt:' + (G.seed?.id || 1) + ':' + (G.career.s.startDay || 1)).toString(36).slice(0, 6)) : 'x');
 export function fixtureAt(id, day, slot) {
   const start = SLATE.first + slot * SLATE.window;
   if (slot < 0 || slot >= SLATE.count || (id === 'grand' && start >= SLATE.grandLast)) return null;
@@ -143,7 +144,7 @@ export function currentFixture(id) {
   return slot >= 0 ? fixtureAt(id, dayNow(), slot) : null;
 }
 function build(sport, key, teams) {
-  const R = roster(teams, key, SIDE[sport]);
+  const R = getMatchRoster(G, sport, teams, key);
   return { M: createMatch(sport, key + ':' + salt(), teams, R.players), names: R.players, staff: R.staff, teams };
 }
 const fixtureBuild = (f) => ({ ...build(f.sport, f.key, teamsFor(homeOf(f.id), f.id + f.day + ':' + f.slot)), fixture: f });
@@ -207,6 +208,7 @@ function record(f) {
   if (S.results.length > 240) S.results.length = 240;
   for (const k of [0, 1]) { const T = ((w.fieldTable[M.name[k]] ||= {})[f.sport] ||= [0, 0, 0]), d = M.score[k] - M.score[1 - k]; T[d > 0 ? 0 : d < 0 ? 1 : 2]++; }
   settle(m, f.id, f.key, f.sport);
+  try { recordLiveMatch(G, f.sport, m.teams[0], m.teams[1], M.score[0], M.score[1], f.day, f.id, bestOf(M)); } catch (e) { /* */ }
   if (f.id === 'collegiate') { try { G.career.wire?.('Collegiate ' + SPORTS[f.sport].name.toLowerCase() + ': ' + M.name[0] + ' ' + M.score[0] + ', ' + M.name[1] + ' ' + M.score[1] + '.', 'The Sporting Courier'); } catch (e) { /* */ } }
 }
 // a couple of finished games at a time, so the city never stops for it

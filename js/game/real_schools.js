@@ -329,6 +329,20 @@ const CU = [
 ];
 
 // ------------------------------------------------------------------ programmes (degrees)
+const CATHOLIC_COURSES = [
+  ['THEO 101', 'Faith, Reason and Inquiry', 3, [], 'hum', ['Questions and methods', 'Reasoning from evidence', 'Belief and knowledge', 'The limits of an argument', 'Dialogue across traditions', 'Research and synthesis'], ['faith and reason', 'evidence', 'argument', 'tradition']],
+  ['THEO 201', 'Scripture and Interpretation', 3, ['THEO 101'], 'hum', ['Historical and literary context', 'Genre and authorship', 'Reading a passage closely', 'Tradition and interpretation', 'Comparative readings', 'Source-based essay'], ['scripture', 'genre', 'context', 'interpretation']],
+  ['PHIL 210', 'Ethics and Moral Philosophy', 3, ['THEO 101'], 'hum', ['Moral questions and reasons', 'Virtue and character', 'Duties and consequences', 'Conscience and judgment', 'Applied ethical cases', 'Defend a moral conclusion'], ['ethics', 'virtue', 'duty', 'conscience']],
+  ['HIST 230', 'Church, State and Republic', 3, ['HIST 110'], 'hum', ['Local religious communities', 'The founding generation', 'Conscience and civic law', 'Education and public life', 'Primary source workshop', 'Historical argument'], ['conscience', 'civic law', 'primary source', 'historical argument']],
+  ['THEO 301', 'Justice and the Common Good', 3, ['PHIL 210'], 'hum', ['Human dignity and institutions', 'Work and fair exchange', 'Poverty and mutual aid', 'Rights and duties', 'Public service cases', 'Policy reflection'], ['dignity', 'common good', 'justice', 'service']],
+  ['LIT 220', 'Literature, Rhetoric and Human Experience', 3, ['ENG 101'], 'hum', ['Close reading', 'Voice and structure', 'Rhetoric and audience', 'Character and choice', 'Evidence in interpretation', 'Revised critical essay'], ['close reading', 'rhetoric', 'interpretation', 'evidence']],
+  ['THEO 320', 'Religious Liberty and Civic Life', 3, ['HIST 230'], 'hum', ['Conscience and liberty', 'Pluralism and institutions', 'Rights and responsibilities', 'Case law and public reasoning', 'Structured debate', 'Research paper'], ['religious liberty', 'pluralism', 'rights', 'public reasoning']],
+  ['SCI 230', 'Science, Nature and Responsibility', 3, ['BIOL 101'], 'sci', ['Observation and measurement', 'Uncertainty and models', 'Living systems', 'Environmental stewardship', 'Evidence in public decisions', 'Laboratory report'], ['observation', 'uncertainty', 'model', 'stewardship']],
+  ['THEO 401', 'Leadership, Service and Vocation', 3, ['THEO 301'], 'hum', ['Calling and responsibility', 'Leadership and accountability', 'Listening and deliberation', 'Service placement review', 'Case conference', 'Professional reflection'], ['vocation', 'accountability', 'deliberation', 'service']],
+  ['PHIL 410', 'Senior Seminar in Philosophy and Public Life', 3, ['PHIL 210'], 'hum', ['Choose a tractable question', 'Survey primary sources', 'Build a defensible thesis', 'Workshop: objections and reply', 'Present the argument', 'Final portfolio'], ['thesis', 'primary source', 'objection', 'synthesis']],
+  ['THEO 410', 'Capstone: Faith, Work and Public Service', 3, ['THEO 401'], 'hum', ['Frame a public problem', 'Consult affected communities', 'Compare ethical approaches', 'Develop an action proposal', 'Peer review and revision', 'Oral defence and final report'], ['capstone', 'community', 'ethical approach', 'oral defence']],
+  ['COMM 310', 'Dialogue, Mediation and Civic Leadership', 3, ['LIT 220'], 'hum', ['Listening and accurate summary', 'Disagreement without caricature', 'Mediation practice', 'Meeting design', 'Facilitation and feedback', 'Community dialogue portfolio'], ['dialogue', 'mediation', 'facilitation', 'feedback']],
+];
 const CU_CORE = ['ENG 101', 'MATH 101', 'HIST 110', 'POLS 101', 'ECON 201', 'BIOL 101', 'ENG 210', 'HIST 210'];
 const PROGRAMS = {
   university: {
@@ -344,8 +358,11 @@ const PROGRAMS = {
     jour: { name: 'Bachelor of Arts, Journalism', degree: 'BA', terms: 12, minGpa: 2.0, core: CU_CORE, req: ['JOUR 101', 'JOUR 201', 'JOUR 301', 'JOUR 310', 'JOUR 410'], slots: [[], ['JOUR 101'], ['JOUR 201'], ['JOUR 301', 'JOUR 310'], [], ['JOUR 410']] },
     agr: { name: 'Bachelor of Science, Agriculture and Forestry', degree: 'BS', terms: 12, minGpa: 2.0, core: ['ENG 101', 'MATH 101', 'HIST 110', 'ECON 201', 'ENG 210'], req: ['AGRI 101', 'CHEM 101', 'BIOL 101', 'BIOL 102', 'AGRI 201', 'AGRI 210', 'AGRI 220', 'FOR 201', 'FOR 301', 'AGRI 410'], slots: [['AGRI 101', 'CHEM 101', 'BIOL 101'], ['BIOL 102', 'AGRI 201'], ['AGRI 210', 'AGRI 220', 'FOR 201'], ['FOR 301'], [], ['AGRI 410']] },
   },
+  catholic_college: {
+    ba: { name: 'Bachelor of Arts in Catholic Liberal Arts', degree: 'BA', terms: 12, minGpa: 2.0, core: ['ENG 101', 'MATH 101', 'HIST 110', 'POLS 101', 'ENG 210', 'HIST 210'], req: CATHOLIC_COURSES.map((c) => c[0]), slots: CATHOLIC_COURSES.map((c) => [c[0]]) },
+  },
 };
-const ELECTIVES = { university: ['ENG 210', 'HIST 210', 'POLS 220', 'ECON 202', 'MATH 110', 'MATH 220', 'CS 101', 'JOUR 101', 'AGRI 101', 'BIOL 101', 'LAW 101', 'PADM 200', 'HIST 110', 'LANG 101', 'LANG 102', 'PSYC 101', 'SOC 101', 'ART 101', 'MUS 101', 'PHIL 101', 'ASTR 101', 'GEOL 101', 'COMM 101', 'MATH 151', 'GEN 201', 'GEN 202', 'GEN 203', 'GEN 204', 'GEN 205', 'GEN 206'] };
+const ELECTIVES = { catholic_college: ['ENG 210', 'HIST 210', 'POLS 101', 'ECON 201', 'BIOL 101', 'MATH 101', 'LANG 101', 'PHIL 101', 'SOC 101', 'ART 101', 'MUS 101', 'COMM 101'], university: ['ENG 210', 'HIST 210', 'POLS 220', 'ECON 202', 'MATH 110', 'MATH 220', 'CS 101', 'JOUR 101', 'AGRI 101', 'BIOL 101', 'LAW 101', 'PADM 200', 'HIST 110', 'LANG 101', 'LANG 102', 'PSYC 101', 'SOC 101', 'ART 101', 'MUS 101', 'PHIL 101', 'ASTR 101', 'GEOL 101', 'COMM 101', 'MATH 151', 'GEN 201', 'GEN 202', 'GEN 203', 'GEN 204', 'GEN 205', 'GEN 206'] };
 
 // ------------------------------------------------------------------ places: buildings and rooms (physical location context)
 export const PLACES = {
@@ -390,6 +407,15 @@ export const PLACES = {
       { id: 'cs-upper', b: 'the Common School on Front Street', r: 'Upper classroom (grades 5 to 8)', depts: ['hum', 'math', 'sci', 'pe'] },
     ],
   },
+  catholic_college: {
+    name: 'St. Brigid Catholic College', campus: 'St. Brigid Catholic College, beside Esopus University',
+    rooms: [
+      { id: 'cath:theology', b: 'St. Brigid Hall', r: 'Theology and Moral Philosophy Hall', depts: ['hum'] },
+      { id: 'cath:history', b: 'St. Brigid Hall', r: 'Church and Republic History Hall', depts: ['hum'] },
+      { id: 'cath:literature', b: 'St. Brigid Hall', r: 'Literature and Rhetoric Hall', depts: ['hum'] },
+      { id: 'cath:science', b: 'St. Brigid Hall', r: 'Natural Philosophy and Science Hall', depts: ['sci', 'math'] },
+    ],
+  },
   university: {
     name: 'the University', campus: 'the University of the Republic',
     rooms: [
@@ -431,6 +457,8 @@ function buildCatalogue() {
   addCourses('naval_academy', NA.map((t) => mkCourse('naval_academy', t)));
   for (const mj of Object.values(NA_MAJORS)) addCourses('naval_academy', mj.map((t) => mkCourse('naval_academy', t)));
   addCourses('university', CU.map((t) => mkCourse('university', t)));
+  addCourses('catholic_college', CATHOLIC_COURSES.map((t) => mkCourse('catholic_college', t)));
+  addCourses('catholic_college', CU.filter((t) => ['ENG 101', 'MATH 101', 'HIST 110', 'POLS 101', 'ECON 201', 'BIOL 101', 'ENG 210', 'HIST 210', 'PHIL 101', 'COMM 101', 'LANG 101', 'SOC 101', 'ART 101', 'MUS 101'].includes(t[0])).map((t) => mkCourse('catholic_college', t)));
   const k = [];
   for (let g = 0; g <= 12; g++) for (const s of K12_SUBJECTS) {
     const L = K12_LINES[s], [title, terms] = L.by[g];
@@ -459,7 +487,8 @@ function planFor(inst, progKey) {
     else { slots[6].push('EM 211', 'HE 201'); slots[7].push('SM 210'); slots[8].push('SP 211'); slots[9].push('NN 302', 'LDR 401', 'NS 310'); slots[10].push('NS 410'); slots[11].push('HH 304', 'LANG 201'); }
     prog = { name: (majors[progKey] ? progKey : Object.keys(majors)[0]), degree: 'BS', terms: 12, minGpa: 2.0, academy: true };
   } else {
-    prog = PROGRAMS.university[progKey] || PROGRAMS.university.pa;
+    const catalogue = PROGRAMS[inst] || PROGRAMS.university;
+    prog = catalogue[progKey] || catalogue.pa || Object.values(catalogue)[0];
     slots = Array.from({ length: prog.terms }, (_, i) => [...(prog.slots[i] || [])]);
     if (!prog.grad) {
       const fill = [...(prog.core || [])];
@@ -469,7 +498,7 @@ function planFor(inst, progKey) {
         let guard = 0;
         while (slots[i].length < 5 && guard++ < 80) {
           let c;
-          if (fi < fill.length) c = fill[fi++]; else c = ELECTIVES.university[ei++ % ELECTIVES.university.length];
+          if (fi < fill.length) c = fill[fi++]; else { const list = ELECTIVES[inst] || ELECTIVES.university; c = list[ei++ % list.length]; }
           if (c && !slots.flat().includes(c)) slots[i].push(c);
           if (fi >= fill.length && ei > ELECTIVES.university.length * 2) break;
         }
@@ -487,7 +516,7 @@ function planFor(inst, progKey) {
   P.totalCredits = planned.reduce((a, p) => a + COURSES[inst][p.code].credits, 0);
   return (PLANS[key] = P);
 }
-export function majorsOf(inst) { return inst === 'military_college' ? Object.keys(MC_MAJORS) : inst === 'naval_academy' ? Object.keys(NA_MAJORS) : inst === 'university' ? Object.keys(PROGRAMS.university) : []; }
+export function majorsOf(inst) { return inst === 'military_college' ? Object.keys(MC_MAJORS) : inst === 'naval_academy' ? Object.keys(NA_MAJORS) : inst === 'university' ? Object.keys(PROGRAMS.university) : inst === 'catholic_college' ? Object.keys(PROGRAMS.catholic_college) : []; }
 
 // ------------------------------------------------------------------ calendar
 const S = (G) => G.career.s;
@@ -504,9 +533,9 @@ export function termInfo(G, day = S(G).day || 1) {
 
 // ------------------------------------------------------------------ save state
 // s.realSchools = { v:1, ep, lt, st:{ id: [inst, prog, cohortTerm, grade0, flags, seed, delta, name] }, you?:[...] }
-// inst: 0 military_college, 1 naval_academy, 2 k12 (common/high), 3 university
+// inst: 0 military_college, 1 naval_academy, 2 k12 (common/high), 3 university, 4 catholic_college
 // flags: bit0 graduated, bit1 left, bit2 retained once this year, bits 3.. female?, bit4 player
-const INSTS = ['military_college', 'naval_academy', 'k12', 'university'];
+const INSTS = ['military_college', 'naval_academy', 'k12', 'university', 'catholic_college'];
 const F = { INST: 0, PROG: 1, COH: 2, G0: 3, FL: 4, SEED: 5, DL: 6, NAME: 7 };
 const SEEN = new WeakSet();
 export function stateOf(G) {
@@ -583,11 +612,23 @@ function gatherUniversity(G, taken) {
     const terms = PROGRAMS.university[prog].terms;
     const done = (h >>> 7) % terms;   // terms already completed
     out.push({ id: 'u:' + slug(c.name), name: c.name, inst: 'university', prog, termsDone: done });
+    taken.add(c.name);
     if (out.length >= 60) break;
   }
   return out;
 }
 
+function gatherCatholicCollege(G, taken) {
+  const out = [];
+  for (const c of citizens(G)) {
+    if (!c?.name || taken.has(c.name) || c.stage === 'child' || (Number.isFinite(c.age) && c.age < 18)) continue;
+    const h = hashStr('catholic-college:' + c.name);
+    if (h % 100 >= 7) continue;
+    out.push({ id: 'c:' + slug(c.name), name: c.name, inst: 'catholic_college', prog: 'ba', termsDone: (h >>> 7) % 12 });
+    taken.add(c.name); if (out.length >= 48) break;
+  }
+  return out;
+}
 function newRec(G, p, ti) {
   const r = new Array(8).fill(0);
   r[F.SEED] = hashStr('rs:' + p.id + ':' + p.name) % 1000000;
@@ -596,6 +637,7 @@ function newRec(G, p, ti) {
   r[F.DL] = 0; r[F.FL] = 0;
   if (p.inst === 'k12') { r[F.INST] = 2; r[F.PROG] = p.grade; r[F.COH] = ti; r[F.G0] = p.grade; }
   else if (p.inst === 'university') { r[F.INST] = 3; r[F.PROG] = Math.max(0, UNI_KEY.indexOf(p.prog)); r[F.COH] = ti - p.termsDone; }
+  else if (p.inst === 'catholic_college') { r[F.INST] = 4; r[F.PROG] = 0; r[F.COH] = ti - p.termsDone; }
   else { r[F.INST] = p.inst === 'naval_academy' ? 1 : 0; const mj = majorsOf(p.inst); r[F.PROG] = Math.max(0, mj.indexOf(p.prog)); r[F.COH] = ti - (p.year - 1) * TERMS - termInYear(ti); }
   return r;
 }
@@ -607,6 +649,7 @@ export function syncStudents(G) {
   const studs = gatherStudents(G);
   const taken = new Set(studs.map((p) => p.name));
   for (const p of gatherUniversity(G, taken)) studs.push(p);
+  for (const p of gatherCatholicCollege(G, taken)) studs.push(p);
   const live = new Set();
   for (const p of studs) {
     live.add(p.id);
@@ -649,7 +692,7 @@ function replay(G, id, r, ti, opt = {}) {
   const majors = majorsOf(inst);
   const progKey = majors[r[F.PROG]] || majors[0];
   const P = planFor(inst, progKey);
-  T.program = P.prog.name; T.degree = P.prog.degree; T.major = inst === 'university' ? P.prog.name : progKey; T.plan = P;
+  T.program = P.prog.name; T.degree = P.prog.degree; T.major = inst === 'university' || inst === 'catholic_college' ? P.prog.name : progKey; T.plan = P;
   const start = r[F.COH];
   const carry = [];   // failed courses to retake
   let k = 0;          // programme term index
@@ -759,7 +802,7 @@ function transcriptOf(G, id, r, opt) {
 }
 
 // ------------------------------------------------------------------ sections, faculty, schedules
-const FAC_TITLES = { military_college: ['Professor', 'Instructor', 'Colonel', 'Lieutenant Colonel', 'Major'], naval_academy: ['Professor', 'Instructor', 'Captain', 'Commander', 'Lieutenant Commander'], university: ['Professor', 'Associate Professor', 'Lecturer'], high_school: ['Teacher', 'Mr', 'Mrs'], common_school: ['Teacher', 'Miss', 'Mrs'] };
+const FAC_TITLES = { catholic_college: ['Professor', 'Associate Professor', 'Lecturer', 'Professor of Theology'], military_college: ['Professor', 'Instructor', 'Colonel', 'Lieutenant Colonel', 'Major'], naval_academy: ['Professor', 'Instructor', 'Captain', 'Commander', 'Lieutenant Commander'], university: ['Professor', 'Associate Professor', 'Lecturer'], high_school: ['Teacher', 'Mr', 'Mrs'], common_school: ['Teacher', 'Miss', 'Mrs'] };
 function facultyPool(G, students) {
   const names = [];
   for (const c of citizens(G)) if (c?.name && !students.has(c.name) && !(c.stage === 'child') && !(Number.isFinite(c.age) && c.age < 22)) names.push(c.name);
@@ -785,7 +828,7 @@ export function sectionsFor(G, inst, ti = termIndexOf(G)) {
   }
   const fac = facultyPool(G, studentNames);
   const rooms = PLACES[inst].rooms;
-  const bells = inst === 'military_college' || inst === 'naval_academy' ? BELLS_ACAD : inst === 'university' ? BELLS_UNIV : BELLS_SCHOOL;
+  const bells = inst === 'military_college' || inst === 'naval_academy' ? BELLS_ACAD : inst === 'university' || inst === 'catholic_college' ? BELLS_UNIV : BELLS_SCHOOL;
   const sections = [];
   const codes = [...byCourse.keys()].sort();
   const roomUse = new Map();
@@ -803,7 +846,7 @@ export function sectionsFor(G, inst, ti = termIndexOf(G)) {
       if (!room) { room = cand[h % cand.length]; bell = h % bells.length; }
       roomUse.set(room.id + ':' + bell, 1);
       const fname = fac.length ? fac[h % fac.length] : null;
-      const days = inst === 'university' ? (h % 2 ? [0, 2, 4] : [1, 3]) : [0, 1, 2, 3, 4];
+      const days = inst === 'university' || inst === 'catholic_college' ? (h % 2 ? [0, 2, 4] : [1, 3]) : [0, 1, 2, 3, 4];
       sections.push({ id: inst + ':' + code + ':' + (s + 1), inst, code, title: co.title, section: s + 1, kind: co.kind, instructor: fname ? { name: fname, title: facultyTitle(inst, fname, h) } : { name: 'Faculty', title: 'Instructor' }, room: { id: room.id, building: room.b, room: room.r }, bell, from: bells[bell][0], to: bells[bell][1], time: hhmm(bells[bell][0]) + '-' + hhmm(bells[bell][1]), days, students: ids.slice(s * cap, (s + 1) * cap) });
     }
   }
