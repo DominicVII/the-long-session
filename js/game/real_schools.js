@@ -744,6 +744,9 @@ function replay(G, id, r, ti, opt = {}) {
   T.standing = T.graduated ? 'Graduated' : T.gpaCredits && T.gpa < 2.0 ? 'Academic Probation' : lastTerm && lastTerm.gpa >= 3.5 ? "Dean's List" : T.gpa >= 3.5 && T.gpaCredits ? "Dean's List" : 'Good Standing';
   T.graduation = gradCheck(T, P);
   if (r[F.FL] & 1 && !T.graduated && T.graduation.eligible) T.graduated = true;
+  if (T.graduated && (id === 'you' || (r[F.FL] & 16))) {
+    import('./alma.js').then((m) => m.registerAlma?.(G, inst, { status: 'graduated', degree: T.degree || null, major: T.major || null, day: G?.career?.s?.day || 1, silent: true })).catch(() => {});
+  }
   return T;
 }
 function gradCheck(T, P) {

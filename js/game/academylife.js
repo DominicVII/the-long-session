@@ -340,7 +340,10 @@ function graduateRecord(G, id, r, day, pick) {
   const ch = choosePosting(G, id, r, pick);
   r[R.ST] = 1; r[R.BR] = Math.max(1, BRC.indexOf(ch.branch)); r[R.CODE] = ch.code; r[R.GD] = day; r[R.Y] = 4;
   commissionO1(G, id, r, day);
-  if (id === 'you' && G.career.s.academyLife?.player) G.career.s.academyLife.player.voluntary = false;
+  if (id === 'you') {
+    if (G.career.s.academyLife?.player) G.career.s.academyLife.player.voluntary = false;
+    import('./alma.js').then((m) => m.registerAlma?.(G, recAcad(r), { status: 'graduated', degree: 'BS', day })).catch(() => {});
+  }
 }
 // the officer-school rule: a commission comes only on graduating the academy. O-1 in the service record.
 function commissionO1(G, id, r, day) {
@@ -441,6 +444,7 @@ export function playerEnroll(G, acad) {
   for (let i = 0; i < 6; i++) r[R.G0 + i] = 50;   // a fair start, earned up by attending
   r[R.CIT] = -1;
   L.you = r; L.player.voluntary = true; L.player.enrolledAt = day; applyHomes(G);
+  import('./alma.js').then((m) => m.registerAlma?.(G, acad, { status: 'enrolled', day })).catch(() => {});
   G.career.log?.('You registered at ' + ACAD[acad].short + ' as a ' + ACAD[acad].who + ', ' + ACAD[acad].years[0] + '.', 'town');
   return { ok: true, text: 'You are registered at ' + ACAD[acad].short + '. The campus is your home until you graduate.' };
 }

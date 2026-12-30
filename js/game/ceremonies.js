@@ -746,8 +746,8 @@ export function startCeremonies(G) {
   const D = G.director;
   if (D?.spots) {
     D.spots.push(
-      { kind: 'ceremony', cer: 'sotu', x: 2, y: Y + 0.9, z: 32.6, r: 3.4, label: 'The House chamber: the joint session' },
-      { kind: 'ceremony', cer: 'sotu', x: 2, y: YP + 1, z: 50.6, r: 3.0, label: 'The well of the House: the joint session' },
+      { kind: 'ceremony', cer: 'sotu', x: 12, y: Y + 0.9, z: 29.2, r: 2.6, label: 'The House chamber: the joint session' },
+      { kind: 'ceremony', cer: 'sotu', x: 2, y: YP + 1, z: 47.0, r: 2.6, label: 'The well of the House: the joint session' },
       { kind: 'ceremony', cer: 'ball', x: 0, y: Y + 1, z: 7.5, r: 4.0, label: 'The Rotunda: the State Ball' },
       { kind: 'ceremony', cer: 'parade', x: PP.STAND.cx, y: ROUTE.y + 1, z: 6.4, r: 3.0, label: 'The reviewing stand on the Capital Avenue' },
     );

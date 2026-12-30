@@ -245,8 +245,8 @@ let hooked = false;
 export function initShowcase(G) {
   try {
     const spots = G.director?.spots; if (!spots) return;
-    spots.push({ kind: 'as:range:college', x: RANGE.college.x, y: 1.1, z: RANGE.college.z, r: 3.0, label: 'The Military College marksmanship range: step to the firing line' });
-    spots.push({ kind: 'as:range:naval', x: RANGE.naval.x, y: 1.1, z: RANGE.naval.z, r: 3.0, label: 'The Naval Academy marksmanship range: step to the firing line' });
+    spots.push({ kind: 'as:range:college', x: RANGE.college.x, y: 1.1, z: RANGE.college.z - 7.2, r: 2.6, label: 'The Military College marksmanship range: step to the firing line' });
+    spots.push({ kind: 'as:range:naval', x: RANGE.naval.x, y: 1.1, z: RANGE.naval.z - 7.6, r: 2.6, label: 'The Naval Academy marksmanship range: step to the firing line' });
     spots.push({ kind: 'as:uniform:college', x: 672.4, y: 1.1, z: -168.5, r: 1.8, label: 'The Military College Uniform Code' });
     spots.push({ kind: 'as:uniform:naval', x: 781.5, y: 1.1, z: -89.0, r: 1.8, label: 'The Naval Academy Uniform Code' });
     if (!hooked) { hooked = true; const prev = G.director.useSpot?.bind(G.director);
