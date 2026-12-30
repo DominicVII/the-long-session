@@ -20,6 +20,7 @@ import * as PG from './pong.js';
 import * as CP from './courtplay.js';
 import { spendIndex } from './economy.js';
 import { teamIdentity } from './leagueid.js';
+import { FIELD_SPORTS, getLeague, standingsOf } from './real_leagues.js';
 
 export const fmt = (n) => (n < 0 ? '\u2212' : '') + '\u0192' + Math.round(Math.abs(n || 0)).toLocaleString('en-US');
 export const price = (n) => '\u0192' + (+n || 0).toFixed(2);
@@ -27,9 +28,11 @@ export const price = (n) => '\u0192' + (+n || 0).toFixed(2);
 // the dials of each sport: season money in florins, prices per head
 export const SPORTS = {
   pong:       { name: 'Pong League', tv: 1.0, fans: 1.0, ticket: 1.5, premium: 8, concession: 0.8, squadBase: 0 },
-  football:   { name: 'Republic Football', tv: 1.6, fans: 3.0, ticket: 2.5, premium: 14, concession: 0.9, squadBase: 110000, homeGames: 8 },
-  baseball:   { name: 'Republic Baseball', tv: 1.2, fans: 2.0, ticket: 1.0, premium: 6, concession: 0.7, squadBase: 90000, homeGames: 30 },
-  basketball: { name: 'Republic Basketball', tv: 1.1, fans: 1.4, ticket: 1.75, premium: 10, concession: 0.85, squadBase: 60000, homeGames: 16 },
+  football:   { name: 'Republic Football', tv: 1.6, fans: 3.0, ticket: 2.5, premium: 14, concession: 0.9, squadBase: 0, homeGames: 8 },
+  baseball:   { name: 'Republic Baseball', tv: 1.2, fans: 2.0, ticket: 1.0, premium: 6, concession: 0.7, squadBase: 0, homeGames: 18 },
+  basketball: { name: 'Republic Basketball', tv: 1.1, fans: 1.4, ticket: 1.75, premium: 10, concession: 0.85, squadBase: 0, homeGames: 16 },
+  hockey:     { name: 'Republic Hockey', tv: 1.15, fans: 1.6, ticket: 1.9, premium: 11, concession: 0.85, squadBase: 0, homeGames: 16 },
+  soccer:     { name: 'Republic Soccer', tv: 1.35, fans: 2.4, ticket: 1.6, premium: 10, concession: 0.8, squadBase: 0, homeGames: 14 },
 };
 // the clubs the television's sports channels already name. No standings are kept for them yet, so their form is
 // even until a league adapter says otherwise (registerLeague).
@@ -83,21 +86,43 @@ function pongClubs(G) {
     };
   });
 }
-function broadcastClubs(G, sport) {
-  const d = SPORTS[sport];
-  return BROADCAST[sport].map((name, i) => {
-    const key = sport + ':' + i, o = own(G, key), pop = /^Esopus/.test(name) ? 5 : avgPop(G);
+function realFieldClubs(G, sport) {
+  const d = SPORTS[sport] || SPORTS.football;
+  const lg = getLeague(G, sport);
+  if (!lg) return [];
+  const table = standingsOf(G, sport, false);
+  const rankMap = new Map(table.map((c, i) => [c.key, i + 1]));
+  const states = G.seed?.states || [];
+  const avg = avgPop(G);
+  return lg.clubs.filter((c) => !c.isAcademy).map((c, i) => {
+    const o = own(G, c.key);
+    const stObj = states.find((s) => s.n === c.state);
+    const pop = stObj?.pop || avg;
+    const played = c.w + c.l + c.t;
+    const baseRoster = c.roster.map((p) => ({
+      name: p.name, pos: p.pos, num: p.num, age: p.age, rating: p.rating,
+      salary: book(G)?.salaries?.[p.name] ?? p.salary ?? 4000,
+      starter: o.starters ? o.starters.includes(p.name) : !!p.starter,
+    }));
+    const extra = (o.roster || []).filter((n) => !baseRoster.some((p) => p.name === n)).map((n) => ({
+      name: n, pos: 'SUB', num: 99, age: 24, rating: 74,
+      salary: book(G)?.salaries?.[n] ?? 4000,
+      starter: (o.starters || []).includes(n),
+    }));
+    const roster = [...baseRoster, ...extra];
     return {
-      key, sport, id: i, team: null, name, state: '', owner: '', ground: name.split(' ')[0] + ' ' + { football: 'Field', baseball: 'Park', basketball: 'Hall' }[sport],
-      colour: ['#2563eb', '#16a34a', '#ea580c', '#7c3aed', '#c9a45c', '#b91c1c'][i % 6], fans: Math.round(pop * 1000 * d.fans), market: pop / avgPop(G),
-      w: 0, l: 0, winPct: 0.5, streak: 0, rank: 0, of: BROADCAST[sport].length, played: 0, titles: 0, champion: false, homeGames: d.homeGames,
-      roster: (o.roster || []).map((n) => ({ name: n, age: null, rating: null, salary: book(G)?.salaries?.[n] ?? 4000, starter: (o.starters || []).includes(n) })),
+      key: c.key, sport, id: i, team: c, realClub: c, name: c.name, state: c.state, owner: '', ground: c.ground,
+      colour: c.col || c.cols?.[0] || '#2f6db3', cols: c.cols, pattern: c.pattern,
+      fans: Math.round(pop * 1000 * d.fans), market: Math.max(0.25, pop / avg),
+      w: c.w, l: c.l, t: c.t, winPct: played ? (c.w + c.t * 0.5) / played : 0.5,
+      streak: c.streak || 0, rank: rankMap.get(c.key) || (i + 1), of: table.length, played,
+      titles: c.titles || 0, champion: false, homeGames: d.homeGames, roster,
     };
   });
 }
 export function listFranchises(G) {
   const out = leagues.has('pong') ? leagues.get('pong').list(G) : pongClubs(G);
-  for (const sport of Object.keys(BROADCAST)) out.push(...(leagues.has(sport) ? leagues.get(sport).list(G) : broadcastClubs(G, sport)));
+  for (const sport of FIELD_SPORTS) out.push(...(leagues.has(sport) ? leagues.get(sport).list(G) : realFieldClubs(G, sport)));
   for (const [id, d] of leagues) if (!SPORTS[id]) out.push(...d.list(G));
   return out;
 }

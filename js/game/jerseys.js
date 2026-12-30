@@ -28,17 +28,29 @@ function _applyCustom(team, kit) {
   const ov = _customKitsRef[id];
   return ov ? { ...kit, ...ov, key: kit.key + ':custom:' + JSON.stringify(ov) } : kit;
 }
+function _strHash(s) { let h = 2166136261; for (const ch of String(s || '')) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 export function kitFor(team) {
   let kit;
-  if (team?.acad === 'college') kit = { key: 'acad:college', base: '#8c1d2c', second: '#2b2f36', trim: '#d4af37', pattern: 'hoop', name: 'Military College Generals', short: 'GENERALS', shorts: '#24272c', socks: '#8c1d2c', stars: 4 };
-  else if (team?.acad === 'naval') kit = { key: 'acad:naval', base: '#0c172c', second: '#d4af37', trim: '#f7f3e8', pattern: 'admiral5', name: 'Naval Academy Admirals', short: 'ADMIRALS', shorts: '#0c172c', socks: '#0c172c', stars: 5 };
-  else if (team?.acad === 'airforce') kit = { key: 'acad:airforce', base: '#1c3f6e', second: '#c4ccd6', trim: '#d4af37', pattern: 'sash', name: 'Air Force Academy Bombers', short: 'BOMBERS', shorts: '#162f52', socks: '#1c3f6e', wings: true };
-  else if (team?.st === 'Nieuw Oranje' || /Kings$/.test(team?.name || '')) kit = { key: 'league:kings', base: '#e8721c', second: '#14161c', trim: '#d4af37', pattern: 'sleeves', name: 'Nieuw Oranje Kings', short: 'KINGS', shorts: '#14161c', socks: '#e8721c', crown: true };
+  const rawId = String(team?.id ?? team?.kitId ?? team?.key ?? '');
+  const acad = team?.acad || (rawId === 'mc-gen' || rawId === 'acad:college' ? 'college' : rawId === 'mc-adm' || rawId === 'acad:naval' ? 'naval' : rawId === 'mc-avi' || rawId === 'acad:airforce' ? 'airforce' : null);
+  const st = team?.st || team?.state;
+  const cols = Array.isArray(team?.cols) && team.cols.length >= 2 ? team.cols : null;
+  if (acad === 'college') kit = { key: 'acad:college', base: cols?.[0] || '#8c1d2c', second: cols?.[1] || '#2b2f36', trim: cols?.[2] || '#d4af37', pattern: 'hoop', name: 'Military College Generals', short: 'GENERALS', shorts: '#24272c', socks: '#8c1d2c', stars: 4 };
+  else if (acad === 'naval') kit = { key: 'acad:naval', base: cols?.[0] || '#0c172c', second: cols?.[1] || '#d4af37', trim: cols?.[2] || '#f7f3e8', pattern: 'admiral5', name: 'Naval Academy Admirals', short: 'ADMIRALS', shorts: '#0c172c', socks: '#0c172c', stars: 5 };
+  else if (acad === 'airforce') kit = { key: 'acad:airforce', base: cols?.[0] || '#1c3f6e', second: cols?.[1] || '#c4ccd6', trim: cols?.[2] || '#d4af37', pattern: 'sash', name: team?.name || 'Air Force Academy Aviators', short: (team?.nick || 'AVIATORS').toUpperCase(), shorts: '#162f52', socks: '#1c3f6e', wings: true };
+  else if (st === 'Nieuw Oranje' || /Kings$/.test(team?.name || '')) kit = { key: 'league:kings', base: cols?.[0] || '#e8721c', second: cols?.[1] || '#14161c', trim: cols?.[2] || '#d4af37', pattern: 'sleeves', name: 'Nieuw Oranje Kings', short: 'KINGS', shorts: '#14161c', socks: '#e8721c', crown: true };
   else {
-    const id = (team?.id ?? 0) | 0, pats = ['stripes', 'sash', 'hoop', 'sleeves', 'halves'];
-    if (team?.st) { const I = teamIdentity(team.st), [base, second, trim] = I.cols; kit = { key: 'league:' + I.st, base, second, trim, pattern: pats[id % pats.length], name: I.st + ' ' + I.nick, short: I.nick.toUpperCase(), shorts: id % 3 === 0 ? second : base, socks: base }; }
-    else { const base = hexs(team?.col), second = lum(base) > 0.62 ? '#1d2330' : '#f3efe4', trim = id % 2 ? '#d4af37' : second; kit = { key: 'league:' + id, base, second, trim, pattern: pats[id % pats.length], name: team?.name || 'League', short: (team?.name || 'LEAGUE').split(' ').pop().toUpperCase(), shorts: id % 3 === 0 ? second : base, socks: base }; }
+    const id = typeof team?.id === 'number' ? (team.id | 0) : (_strHash(rawId || st || team?.name || '0') % 997);
+    const pats = ['stripes', 'sash', 'hoop', 'sleeves', 'halves'];
+    if (st) {
+      const I = teamIdentity(st), base = cols?.[0] || I.cols[0], second = cols?.[1] || I.cols[1], trim = cols?.[2] || I.cols[2];
+      kit = { key: 'league:' + I.st + ':' + base, base, second, trim, pattern: team?.pattern || pats[id % pats.length], name: team?.name || (I.st + ' ' + I.nick), short: (team?.nick || I.nick).toUpperCase(), shorts: id % 3 === 0 ? second : base, socks: base };
+    } else {
+      const base = hexs(cols?.[0] || team?.col), second = cols?.[1] || (lum(base) > 0.62 ? '#1d2330' : '#f3efe4'), trim = cols?.[2] || (id % 2 ? '#d4af37' : second);
+      kit = { key: 'league:' + (rawId || id) + ':' + base, base, second, trim, pattern: team?.pattern || pats[id % pats.length], name: team?.name || 'League', short: (team?.nick || team?.short || (team?.name || 'LEAGUE').split(' ').pop()).toUpperCase(), shorts: id % 3 === 0 ? second : base, socks: base };
+    }
   }
+  if (cols && acad) kit.key += ':' + cols[0];
   return _applyCustom(team, kit);
 }
 function weave(x, w, h) { for (let y = 0; y < h; y += 3) for (let xx = (y / 3) % 2 ? 0 : 1; xx < w; xx += 3) { x.fillStyle = 'rgba(255,255,255,.045)'; x.fillRect(xx, y, 1.5, 1.5); x.fillStyle = 'rgba(0,0,0,.05)'; x.fillRect(xx + 1.5, y + 1.5, 1.5, 1.5); } }
@@ -287,4 +299,34 @@ export function makeAthlete(team, player, seed = 1) {
     },
     poseState: PS,
   };
+}
+
+// Crisp inline SVG jersey card for UI rosters, matchups, and team previews
+export function renderJerseySVG(kit, playerName = '', num = 1, sport = 'football') {
+  const k = kit || { base: '#2f6db3', second: '#f3efe4', trim: '#d4af37', pattern: 'stripes', short: 'CLUB' };
+  const base = hexs(k.base), second = hexs(k.second || '#f3efe4'), trim = hexs(k.trim || '#d4af37');
+  const ink = lum(base) > 0.6 ? '#14181f' : '#fbf8f0';
+  const last = String(playerName || '').trim().split(/\s+/).pop().toUpperCase().slice(0, 11);
+  const word = String(k.short || 'CLUB').toUpperCase().slice(0, 9);
+  const uid = 'jp_' + _strHash(base + second + trim + k.pattern + num);
+  let pat = '';
+  if (k.pattern === 'stripes') pat = `<g fill="${second}" opacity="0.88"><rect x="34" y="14" width="10" height="96"/><rect x="55" y="14" width="10" height="96"/><rect x="76" y="14" width="10" height="96"/></g>`;
+  else if (k.pattern === 'hoop') pat = `<rect x="20" y="50" width="80" height="18" fill="${second}"/><rect x="20" y="48" width="80" height="3" fill="${trim}"/><rect x="20" y="68" width="80" height="3" fill="${trim}"/>`;
+  else if (k.pattern === 'sash') pat = `<polygon points="24,14 42,14 96,108 78,108" fill="${second}" opacity="0.9"/>`;
+  else if (k.pattern === 'halves') pat = `<rect x="60" y="14" width="42" height="96" fill="${second}" opacity="0.9"/>`;
+  else if (k.pattern === 'sleeves') pat = `<rect x="6" y="18" width="24" height="34" fill="${second}"/><rect x="90" y="18" width="24" height="34" fill="${second}"/>`;
+  else if (k.pattern === 'admiral5') pat = `<rect x="22" y="88" width="76" height="6" fill="#d4af37"/><rect x="22" y="96" width="76" height="2" fill="#d4af37"/><rect x="22" y="100" width="76" height="2" fill="#d4af37"/>`;
+  const sleeveless = sport === 'basketball';
+  const bodyPath = sleeveless
+    ? 'M32,14 L46,14 Q60,26 74,14 L88,14 L92,38 L88,46 L88,108 L32,108 L32,46 L28,38 Z'
+    : 'M30,14 L46,14 Q60,26 74,14 L90,14 L112,32 L102,50 L88,42 L88,108 L32,108 L32,42 L18,50 L8,32 Z';
+  return `<svg viewBox="0 0 120 116" width="78" height="76" aria-label="${word} #${num} jersey" style="display:block;flex:none;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))">
+    <defs><clipPath id="${uid}"><path d="${bodyPath}"/></clipPath></defs>
+    <path d="${bodyPath}" fill="${base}" stroke="${trim}" stroke-width="2.2"/>
+    <g clip-path="url(#${uid})">${pat}<rect x="24" y="12" width="72" height="5" fill="${trim}" opacity="0.8"/></g>
+    <path d="M46,14 Q60,28 74,14" fill="none" stroke="${trim}" stroke-width="3.2"/>
+    <text x="60" y="38" text-anchor="middle" font-family="Georgia,serif" font-weight="800" font-size="9.5" letter-spacing="0.8" fill="${trim}">${word}</text>
+    <text x="60" y="75" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="34" stroke="${trim}" stroke-width="1.6" paint-order="stroke" fill="${ink}">${num}</text>
+    ${last ? `<text x="60" y="98" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="8.5" letter-spacing="0.6" fill="${ink}" opacity="0.92">${last}</text>` : ''}
+  </svg>`;
 }

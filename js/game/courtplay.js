@@ -32,7 +32,8 @@ export function court(G) {
 // the two Academy sides, with anyone entered or placed on them
 export function acadTeams(G, season) {
   const L = PG.lg(G), T = classicTeams(G, season ?? L.season), C = L.court;
-  if (C?.acad && (season == null || season === L.season)) for (const k of ['college', 'naval']) for (const p of C.acad[k] || []) if (!T[k].players.some((q) => q.name === p.name)) T[k].players.push(p);
+  const enrolled = new Set((G.career?.s?.acadService?.students || []).filter((x) => x?.status === 'student').map((x) => x.name));
+  if (C?.acad && (season == null || season === L.season)) for (const k of ['college', 'naval']) for (const p of C.acad[k] || []) if (enrolled.has(p.name) && !T[k].players.some((q) => q.name === p.name)) T[k].players.push(p);
   return T;
 }
 const compTeams = (G, comp) => { if (comp === 'acad') { const T = acadTeams(G); return [T.college, T.naval]; } return PG.lg(G).teams; };
