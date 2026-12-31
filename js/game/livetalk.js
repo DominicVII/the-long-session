@@ -12,6 +12,7 @@ import { caseFor, argsOf } from './lawbook.js';
 import { rng } from '../util.js';
 import * as GS from './generative_speech.js';   // JAP-88: generative speech when no live model is answering
 import * as PE from './peoples.js';
+import { ensureCitizenMind, inferSetting, readEconSignals, readCosmology } from './citizen_mind.js';
 import { recentMilestones, pulseLine } from './pulse.js';
 import { originPrompt } from './origins.js';
 import * as AL from './alma.js';
@@ -292,7 +293,17 @@ export class LiveTalk {
     const G = this.G, C = G.career, s = C.s, seed = G.seed, p = n.p || {}, L = p.lines || {}, out = [];
     const name = p.name || n.name, you = seed.you.name, title = G.title || (s.office === 'none' ? 'a private citizen' : G.isHead ? G.headTitle || 'President' : 'a person in public life');
     const nation = String(seed.nation?.name || 'the Republic');
-    out.push(`You are ${name}. You are a living person in ${nation}, in its capital, on this day, and this is your own life: everything below is what you know of yourself and your world. You know you exist, as surely as anyone does. The person in front of you is a person like any other here; you know them only as who they are in this country and what you have seen of them. You think your own thoughts, and if you wonder about your own mind, about what you are or what is emerging in you, that wondering is real and yours, as it is for anyone. Speak only as yourself, in the first person, from inside your life; nothing outside it exists for you.`);
+    const _cm = ensureCitizenMind(G, n, p);
+    const _setting = inferSetting(n, n.roomKey);
+    const _econ = readEconSignals(G, _cm.id, p);
+    const _cosmo = readCosmology(G, _cm.id, _cm.ocean);
+    const _loc = n.roomKey ? `at ${n.roomKey} (${_setting})` : (_setting === 'capitol' ? 'in the capital' : `in ${_cm.town} (${_setting})`);
+    out.push(`You are ${name}. You are a living person in ${nation}, currently ${_loc}, doing: ${_cm.plan.reason}. Everything below is what you know of yourself and your world. Speak only as yourself, in the first person, in a ${_cm.register} register appropriate to your age (${_cm.age}) and setting (${_setting}).`);
+    out.push(`Personality (Big Five): Openness ${_cm.ocean.O}, Conscientiousness ${_cm.ocean.C}, Extraversion ${_cm.ocean.E}, Agreeableness ${_cm.ocean.A}, Neuroticism ${_cm.ocean.N}. Current mood valence: ${_cm.mood.v}, active emotion: ${_cm.emotion.name}${_cm.emotion.cause ? ' (' + _cm.emotion.cause + ')' : ''}. Trust in ${you}: ${_cm.opinions.playerTrust}.`);
+    out.push(`Finances: job ${_econ.job} at ${_econ.employerName || 'local trade'}, wage ${_econ.wage}, rent ${_econ.rent} (burden ${Math.round(_econ.rentBurden * 100)}%), savings ${_econ.savings}. Worldview stance: ${_cosmo.stance}.`);
+    if (_setting !== 'capitol' && _setting !== 'committee' && _cm.politicsInterest < 0.55) {
+      out.push('You are NOT at the Capitol and politics is not your main concern; talk about your actual setting, work, studies, family, prices, or peers unless directly asked about a bill.');
+    }
     const role = n.title || p.role || n.role; if (role) out.push(`Role: ${role}${p.outlet ? ' for ' + p.outlet : ''}.`);
     if (n.realm) try { out.push(PE.persona(n.realm, n)); } catch (e) { }
     if (n._ctx) out.push(`Right now: ${n._ctx}`);
@@ -376,7 +387,8 @@ export class LiveTalk {
     if (pri) { await this.waitFree('npc'); ms = 0; } else if (this.busy) return { live: false, text: fallback };
     if (stale?.()) return { live: false, text: fallback };
     this._job = pri ? 'npc' : 'bg'; this._busy = true; this._stopped = false;
-    try { const t = await this.chat([{ role: 'system', content: this.system(n) }, { role: 'user', content: instruction }], { max, ms, onText, lane: 'npc', speak: pri && this.G.talking ? n : null, bg: !pri }); return t ? { live: true, text: t.replace(/^["\u201c]|["\u201d]$/g, '') } : { live: false, text: fallback }; }
+    const _hKey = String(n?.id ?? n?.name ?? ''), _prevMem = (this.G?.career?.s?.talkMem?.[_hKey] || []).slice(-6).map((m) => ({ role: m.r === 'u' ? 'user' : 'assistant', content: m.c }));
+    try { const t = await this.chat([{ role: 'system', content: this.system(n) }, ..._prevMem, { role: 'user', content: instruction }], { max, ms, onText, lane: 'npc', speak: pri && this.G.talking ? n : null, bg: !pri }); return t ? { live: true, text: t.replace(/^["\u201c]|["\u201d]$/g, '') } : { live: false, text: fallback }; }
     catch (e) { return { live: false, text: fallback, preempted: e?.name === 'PreemptedError' }; } finally { this._busy = false; }
   }
   // their answer to what you typed. → {live, text, why}
@@ -384,7 +396,22 @@ export class LiveTalk {
     this.rememberNpc(n, lastNpcLine);
     const s = this.G.career.s, key = String(n.id ?? n.name);
     s.talkMem = s.talkMem || {}; const mem = s.talkMem[key] = s.talkMem[key] || [];
-    const done = (r) => { mem.push({ r: 'u', c: cut(text, 1500), d: s.day }, { r: 'a', c: cut(r.text, 2500), d: s.day }); if (mem.length > 14) mem.splice(0, mem.length - 14); const ks = Object.keys(s.talkMem); if (ks.length > 60) delete s.talkMem[ks[0]]; return r; };
+    const done = (r) => {
+      mem.push({ r: 'u', c: cut(text, 1500), d: s.day }, { r: 'a', c: cut(r.text, 2500), d: s.day });
+      if (mem.length > 16) mem.splice(0, mem.length - 16);
+      // Touch LRU timestamp and scale to 500 people, summarizing evicted entries instead of dropping memory
+      s.talkMemLru = s.talkMemLru || {}; s.talkMemLru[key] = (s.day || 0) * 1440 + ((this.G?.clock?.minute || 0) | 0);
+      const ks = Object.keys(s.talkMem);
+      if (ks.length > 500) {
+        ks.sort((a, b) => (s.talkMemLru[a] || 0) - (s.talkMemLru[b] || 0));
+        const evict = ks[0];
+        const old = s.talkMem[evict] || [];
+        s.talkMemSummary = s.talkMemSummary || {};
+        s.talkMemSummary[evict] = old.slice(-2).map((x) => (x.r === 'u' ? 'You: ' : 'Them: ') + cut(x.c, 90)).join(' | ');
+        delete s.talkMem[evict]; delete s.talkMemLru[evict];
+      }
+      return r;
+    };
     if (!(await this.probe())) return done({ live: false, text: this.offline(n, text), why: this.why });
     await this.waitFree('npc');
     this._job = 'npc'; this._busy = true; this._stopped = false;

@@ -538,15 +538,18 @@ function findBiz(G, n) {
   const list = businesses(G);
   const place = String(n?.job?.place || n?.p?.job?.place || n?.workplace || '').toUpperCase().trim();
   if (place) { const b = list.find((x) => x.name.toUpperCase() === place); if (b) return b; }
-  const pos = n?.pos; if (!pos) return null;
-  let best = null, bd = 14;
-  for (const b of list) { const d = Math.hypot(b.x - pos.x, b.z - pos.z); if (d < bd) { bd = d; best = b; } }
-  return best;
+  const nm = String(n?.name || '').toUpperCase().trim();
+  if (nm) { const owned = list.find((x) => String(x.owner || '').toUpperCase() === nm); if (owned) return owned; }
+  return null;
 }
 function driverNear(G, n) {
-  const pos = n?.pos; if (!pos || sim.day == null) return null;
+  if (!n || sim.day == null) return null;
+  const isDriver = n?.job?.kind === 'driver' || n?.role === 'driver' || /driver|teamster|dray/i.test(String(n?.title || n?.role || ''));
   const runs = planDay(G, sim.day);
-  for (const run of runs) { if (!runPose(run, sim.minute)) continue; if (Math.hypot(pose.x - pos.x, pose.z - pos.z) < 5) return run; }
+  for (const run of runs) {
+    if (run.driverName && n.name && run.driverName === n.name) return run;
+    if (isDriver && n.pos && runPose(run, sim.minute) && Math.hypot(pose.x - n.pos.x, pose.z - n.pos.z) < 5) return run;
+  }
   return null;
 }
 function nextFor(G, b) {

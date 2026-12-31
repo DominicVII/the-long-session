@@ -8,6 +8,7 @@ import { kitFor } from '../game/jerseys.js';
 import { FIELD, HOOP, NET, DIAMOND, SIDE, GOAL_X, shirtNumber } from '../game/leaguesim.js';
 import { uniformLook } from '../game/academies.js';
 import { C, playPhase, actionOf, poseTarget, clamp, sstep, ease, wrap } from './sportpose.js';   // JAP-108
+import { sampleBallFlight, classifyAthleteState, applyAthleteMotionAndFace, updateCrowdSpectator } from '../game/sport_physics.js';
 
 const num = (c) => parseInt(String(c).replace('#', ''), 16);
 const W = FIELD.x * 2 + 1, H = FIELD.z * 2 + 1, PX = 36;   // the surface, and canvas pixels to a metre
@@ -514,6 +515,10 @@ export function buildMatch(G, M, frame, teams, squadNames, staff) {
         }
         // celebrations that hop the body (kept from the earlier build, now eased in by the pose weights)
         if (A.team !== undefined && seg.swingAt === i) batterHelmet(A, num(teams[A.team].cols[0]));
+        const camP = G?.camera?.position;
+        const distSq = camP ? ((mp.x - camP.x) ** 2 + (mp.z - camP.z) ** 2) : 100;
+        const motion = classifyAthleteState(phase, F.act, sp, seg.who === team, A.lie > 0.35);
+        applyAthleteMotionAndFace(A.rig, motion, distSq, dt);
         A.rig.mesh.updateMatrixWorld();
       }
       // coaches pace and gesture; the bench sits until something happens
@@ -571,7 +576,8 @@ export function buildMatch(G, M, frame, teams, squadNames, staff) {
       } else { flag.visible = false; thrown = 0; }
       // the ball
       end(seg.a, from); end(seg.b, to);
-      P.lerpVectors(from, to, u); P.y += (seg.h || 0) * 4 * u * (1 - u);
+      const isLoose = !held_(seg.b) && !held_(seg.a) && (seg.cue === 'miss' || seg.cue === 'loose' || seg.cue === 'bounce');
+      sampleBallFlight(M.sport, from, to, seg.h || 0, u, (seg.cue || '') + ':' + (seg.line || '') + ':' + Math.round(from.x * 10), isLoose, P);
       const carrier = seg.a?.p !== undefined && seg.a.p === seg.b?.p ? list[seg.a.p] : null;
       if (carrier && M.sport === 'basketball' && seg.dribble) P.y = 0.14 + Math.abs(Math.sin(t * 7.5)) * 0.85;
       if (carrier && M.sport === 'football' && carrier.lie > 0.3) P.y = 0.25;
@@ -663,14 +669,8 @@ export function buildSpectators(G, seats, teams, key, opts = {}) {
     update(t) {
       const now = performance.now() / 1000, any = now < Math.max(until[0], until[1], groan[0], groan[1]);
       if (!any && settled) return; settled = !any;
-      for (const r of rigs) {
-        const b = r.rig.bones; if (!b?.upperArmL) continue;
-        const up = now < until[r.side] && Math.sin(r.phase * 3.3) > -0.55, sad = now < groan[r.side], w = Math.sin(t * 9 + r.phase) * 0.3;
-        sit(r, up);
-        r.rig.mesh.position.y = r.y + (up ? Math.max(0, Math.sin(t * 8 + r.phase)) * 0.14 : 0);
-        b.upperArmL.rotation.set(up ? -2.55 + w : sad ? -2.3 : 0, 0, up ? 0.3 : sad ? 0.5 : 0); b.upperArmR.rotation.set(up ? -2.55 - w : sad ? -2.3 : 0, 0, up ? -0.3 : sad ? -0.5 : 0);
-        b.foreArmL.rotation.x = b.foreArmR.rotation.x = up ? -0.4 : sad ? -2 : -0.8;
-      }
+      const camP = G?.camera?.position || null;
+      for (const r of rigs) updateCrowdSpectator(r, t, now, until, groan, camP, sit);
     },
     dispose() { dropGroup(G, g); },
   };

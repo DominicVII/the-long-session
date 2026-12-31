@@ -18,6 +18,7 @@
 //
 // Saved compactly: only what has changed from who a person was born as, quantised, with bounded memories.
 import { standingOf } from './jobmerit.js';
+import * as CitizenMind from './citizen_mind.js';
 
 const VERSION = 1;
 const VALUES = ['duty', 'honesty', 'ambition', 'empathy', 'thrift', 'courage', 'faith'];
@@ -853,7 +854,7 @@ export function serializeJupiterSentience() {
   const S = R.S || {};
   return { v: VERSION, c, kids: S.kids || {} };
 }
-function persist() { const s = career(); if (!s) return; const out = serializeJupiterSentience(); s.jupiterSentience = out; R.S = out; }
+function persist() { const s = career(); if (!s) return; const out = serializeJupiterSentience(); s.jupiterSentience = out; R.S = out; try { CitizenMind.persistCitizenMinds(R.G); } catch (e) { /* */ } }
 
 export function restoreJupiterSentience(data = null) {
   const s = career(); if (!s) return 0;
@@ -879,7 +880,9 @@ export function initJupiterSentience(G, opt = {}) {
   R.careerRef = G.career?.s || null;
   R.G = G; R.cast = G.cast || null; R.people = new Map(); R.byName = new Map(); R.stats = { decisions: 0, reevaluations: 0, overrides: 0 }; R.lastDay = null; R.lastGrown = 0;
   store();
+  CitizenMind.preloadAdapters().catch(() => {});
   restoreJupiterSentience();
+  try { CitizenMind.restoreCitizenMinds(G); } catch (e) { /* */ }
   indexCast();
   if (R.cast) wrapGoalFor(R.cast);
   syncChildren();
@@ -907,6 +910,7 @@ export const api = {
   get size() { return R.people.size; },
   citizen: (x) => { const c = ensureCitizenSentience(x); return c; },
   list: () => [...R.people.values()].map((c) => ({ id: c.id, name: c.name, act: c.intent?.act || null, doing: c.intent?.doing || null, grade: c.grade.score })),
+  citizenMind: CitizenMind,
   _R: R,
 };
 export default api;

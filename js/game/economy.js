@@ -23,6 +23,8 @@ import { SCHOOLS_BASE, HEALTH_BASE, mountFinance } from './school_finance.js';
 import * as ORD from './ordnance.js';
 import { timberDay, buildIndex, mountTimber, SEV_BASE } from './timber.js';
 import { musicDay, mountMusic } from './music.js';
+import { supplyEconDay, mountSupplyEcon } from './supply_econ.js';
+import { econSignals } from './econ_signals.js';
 const TOWN = {}; import('./town.js').then((m) => { TOWN.view = m.townView; }).catch(() => { });
 
 const fmt = (n) => '\u0192' + Math.round(n).toLocaleString('en-US');
@@ -211,6 +213,8 @@ function settle(G, E, r, first) {
   if (!first) try { const tb = timberDay(G); E.revBy.timber = tb.tax; if (tb.cause) cause.push(tb.cause); } catch (e) { console.warn('timber day', e); }
   // the music trade works its day: amusement duty on records, radio and tickets is owed to the treasury
   if (!first) try { const mu = musicDay(G); E.revBy.music = mu.tax; } catch (e) { console.warn('music day', e); }
+  // cross-industry supply chains & business P&L: timber->construction, music->venues, sports->hospitality
+  if (!first) try { const se = supplyEconDay(G); E.revBy.commerce = se.tax; } catch (e) { console.warn('supply econ day', e); }
   E.rev = Object.values(E.revBy).reduce((a, b) => a + b, 0);
   // the bond houses: they lend at a rate that climbs with the debt against a year's output, with prices, with doubt
   const yearOut = Math.max(1, E.gdp * 365), ratio = (E.debt || 0) / yearOut, H0 = E.hist[Math.max(0, E.hist.length - 30)];
@@ -469,24 +473,24 @@ export function economyView(G, b, redraw) {
   { const tb = el('div', { 'data-timber-host': '1' }); b.append(tb); try { mountTimber(G, tb, redraw); } catch (e) { console.warn('timber', e); } }
   { const hb = el('div', { 'data-health-host': '1' }); b.append(hb); if (G.hospitals) import('../ui/hospitalsui.js').then((m) => m.mountHealth(G, hb)).catch((e) => console.warn('hospitals', e)); }
   { const mu = el('div', { 'data-music-host': '1' }); b.append(mu); try { mountMusic(G, mu, redraw); } catch (e) { console.warn('music', e); } }
+  { const se = el('div', { 'data-supplyecon-host': '1' }); b.append(se); try { mountSupplyEcon(G, se, el, head, row); } catch (e) { console.warn('supply_econ', e); } }
   { const ib = el('div', { 'data-inst-host': '1' }); b.append(ib); import('./institutions.js').then((m) => { try { ib.replaceChildren(...m.institutionsBlock(G, () => redraw())); } catch (e) { console.warn('institutions', e); } }); }
 }
 
 // what a person in the street, at a counter or in the chamber makes of it
 export function ecoLine(G, n) {
   const s = G.career.s, E = s.eco; if (!E) return null;
-  const r = rng('ecol' + s.day + (n?.name || '')), job = n?.job?.kind || '';
-  const U = (E.unemp * 100).toFixed(0), B = Number(s.bread).toFixed(2), w = E.why[0]?.t || '';
-  const tr = (k) => { const h = E.sec[k].hist; return h.length > 1 ? h[h.length - 1] - h[Math.max(0, h.length - 6)] : 0; };
-  const sec = job === 'bakery' ? 'mill' : job === 'wharf' || job === 'chandlery' ? 'dock' : job === 'iron' ? 'coal' : 'town';
-  const t = tr(sec), my = t > 0.02 ? 'Trade is up this week' : t < -0.02 ? 'Trade is down this week' : 'Trade is holding';
-  const lines = [
-    `${my}. ${E.unemp > 0.1 ? `One in ten is looking for work and they come in to look, not to buy.` : E.unemp < 0.05 ? 'Everyone who wants work has it, and I cannot keep a boy behind the counter for what I pay.' : `About ${U} in a hundred are out of work.`} Bread is ${B}.`,
-    `${w} That is what the papers say. What I say is ${s.bread > 2.6 ? 'that the loaf is dearer than it was and my customers buy half.' : 'that people are buying, and that is enough for me.'}`,
-    E.works ? `They have men on the river wall and the roads. Those men drink coffee and buy boots. I have no complaint.` : `If the government put men to work on the river wall they would spend it here. Nobody asked me.`,
-    (E.inflM || 0) > 0.05 ? `Prices go up faster than my wages. ${E.cover === 'mint' ? 'They are paying the government\u2019s bills from the mint, and we pay it at the counter.' : 'Everything costs more every week.'}` : (E.yield || 0) > 0.07 ? `The bank wants ${Math.round(E.yield * 100)} in the hundred for a loan now. Nobody here is building anything at that.` : (E.debt || 0) > 0 && (E.ratio || 0) > 0.4 ? 'The government owes more every month. Somebody pays that back, and it is never them.' : E.tariff > 0.12 ? `With the tariff at ${Math.round(E.tariff * 100)}, foreign cloth costs twice what it did. The mill boys are glad; I am not.` : (s.money?.treasury || 0) < 0 ? 'The treasury is in the red, they say. Then it will be our purses next.' : E.tax > 0.16 ? `The tax at ${Math.round(E.tax * 100)} in the hundred is the first thing out of every wage.` : 'Taxes I can live with. It is the price of flour that keeps me up.',
-  ];
-  return lines[Math.floor(r() * lines.length)];
+  const sig = econSignals(G, n?.id || n?.name || null);
+  const U = (E.unemp * 100).toFixed(0), B = Number(s.bread || 1).toFixed(2);
+  if (sig && sig.employerName) {
+    const healthWord = sig.employerHealth >= 0.7 ? 'doing brisk business' : sig.employerHealth <= 0.35 ? 'feeling the squeeze' : 'holding steady';
+    const rentPct = Math.round((sig.rentBurden || 0) * 100);
+    const evt = sig.recentEvents?.[0]?.cause ? ' ' + sig.recentEvents[0].cause : '';
+    return 'At ' + sig.employerName + ' (' + sig.job + ') we are ' + healthWord + '. I earn ƒ' + Number(sig.wage || 0).toFixed(2) + ' a day and rent takes ' + rentPct + '% of it; bread is ƒ' + B + ' with unemployment at ' + U + '%.' + evt;
+  }
+  const tr = (k) => { const h = E.sec[k]?.hist || []; return h.length > 1 ? h[h.length - 1] - h[Math.max(0, h.length - 6)] : 0; };
+  const t = tr('town'), my = t > 0.02 ? 'Main Street trade is up this week' : t < -0.02 ? 'Main Street trade is down this week' : 'Trade is holding steady';
+  return my + ': unemployment sits at ' + U + '%, wages index ' + Number(E.wage || 1).toFixed(2) + ', and bread is ƒ' + B + '.';
 }
 // for anyone voiced through live talk: one line of the economy, as a person would know it
 export function ecoBrief(G) {

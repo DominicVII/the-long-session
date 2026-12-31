@@ -152,9 +152,27 @@ function stateActs(G, s) {
 }
 
 // the head of state, when it is not you, signs what reaches their desk
+export function headSignDecision(G, s, a) {
+  const headParty = (G.seed?.people || []).find((p) => p.name === s.headName)?.party || s.headParty || 'FED';
+  const sameParty = a.party && a.party === headParty ? 0.24 : (a.party && a.party !== 'IND' ? -0.14 : 0);
+  const hMargin = Array.isArray(a.house) && (a.house[0] + a.house[1]) > 0 ? (a.house[0] - a.house[1]) / (a.house[0] + a.house[1]) : 0;
+  const sMargin = Array.isArray(a.senate) && (a.senate[0] + a.senate[1]) > 0 ? (a.senate[0] - a.senate[1]) / (a.senate[0] + a.senate[1]) : 0;
+  const fiscalDrag = (a.cost || 0) > 400 && (s.money?.treasury ?? 1000) < 500 ? -0.16 : 0;
+  const reliefBoost = /relief|grain|bread|harbour/i.test(a.title || '') && (s.bread || 2) > 2.2 ? 0.14 : 0;
+  const pubBoost = ((s.approval ?? 60) - 50) / 250 + ((s.mood ?? 0) / 200);
+  const prob = clamp(0.56 + sameParty + hMargin * 0.35 + sMargin * 0.25 + fiscalDrag + reliefBoost + pubBoost, 0.08, 0.96);
+  const seedSalt = G.seed?.from?.seedNo ?? s.saveSeed ?? 0;
+  const sign = rng('hs:' + a.id + ':' + s.day + ':' + seedSalt)() < prob;
+  return { sign, prob: Math.round(prob * 100) / 100, headParty };
+}
+
 export function headSigns(G, s) {
   if (s.office === 'sov' || !s.desk?.length) return;
-  for (const a of s.desk) { const sign = rng('hs' + a.id + s.day)() < 0.8; enact(s, { title: a.title, day: s.day, text: { id: a.id, domain: a.domain, sponsor: a.sponsor, state: a.state, why: a.why, cost: a.cost, clauses: (a.clauses || []).slice(0, 8), house: a.house, senate: a.senate }, fate: sign ? `signed by ${G.headTitle} ${lastName(s.headName || '')}` : `vetoed by ${G.headTitle} ${lastName(s.headName || '')}` }); G.career.note(`${G.headTitle} ${s.headName} ${sign ? 'signed' : 'vetoed'} the ${a.title}.`); }
+  for (const a of s.desk) {
+    const { sign } = headSignDecision(G, s, a);
+    enact(s, { title: a.title, day: s.day, text: { id: a.id, domain: a.domain, sponsor: a.sponsor, state: a.state, why: a.why, cost: a.cost, clauses: (a.clauses || []).slice(0, 8), house: a.house, senate: a.senate }, fate: sign ? `signed by ${G.headTitle} ${lastName(s.headName || '')}` : `vetoed by ${G.headTitle} ${lastName(s.headName || '')}` });
+    G.career.note(`${G.headTitle} ${s.headName} ${sign ? 'signed' : 'vetoed'} the ${a.title}.`);
+  }
   s.desk = [];
 }
 
@@ -191,8 +209,24 @@ export async function electionNight(G) {
     const incP = (inc && partyOf(inc.n)) || r.pick(parties), served = inc ? Math.floor((E - 1 - congOf(G, inc.f)) / OFF[k].term) + 1 : 0, lim = s.law?.limits?.[LIM[k]] || 0;
     const ch = challenger(st, other(incP), key, 0);
     const noLim = k === 'sov' && (s.law?.amended || []).includes('limits');   // the amendment abolishing limits on the chair binds for every holder, whoever they are
-    if (inc && (noLim || !lim || served < lim) && r() > 0.08) decide(key, { name: inc.n, party: incP, inc: true }, ch, clamp(54 + benefactorSway(G, inc.n) - benefactorSway(G, ch.name) + (r() - 0.5) * 30, 10, 90));
-    else { const a2 = challenger(st, incP, key, 1); decide(key, a2, ch, clamp(50 + benefactorSway(G, a2.name) - benefactorSway(G, ch.name) + (r() - 0.5) * 30, 10, 90)); }
+    const stObj = (seed.states || []).find((x) => x.n === st) || {};
+    const econScore = clamp(((2.2 - (s.bread || 2)) * 8) + ((s.mood || 0) * 0.18) - ((stObj.unrest || 0) * 0.12), -14, 14);
+    const recOf = (nm) => Object.values(s.leg?.memberRecords || {}).find((m) => m && m.name === nm) || null;
+    const dynOf = (nm) => { const sn = String(nm || '').split(/\s+/).pop(); const d = s.dynasty?.legislative?.[sn]; return d ? clamp((d.nameRecognition - 40) * 0.12, -4, 8) : 0; };
+    const recordBoost = (nm, isInc) => {
+      const mr = recOf(nm);
+      const scandalDrag = (s.scandals || []).some((sc) => sc && sc.who === nm) ? -12 : 0;
+      const voteRep = mr ? ((mr.partyLoyalty - 0.5) * 8 + (mr.votes?.length ? 2 : 0)) : 0;
+      return (isInc ? econScore * 0.65 + 2.5 : -econScore * 0.35) + voteRep + dynOf(nm) + scandalDrag;
+    };
+    if (inc && (noLim || !lim || served < lim) && r() > 0.08) {
+      const share = clamp(50 + recordBoost(inc.n, true) - recordBoost(ch.name, false) + benefactorSway(G, inc.n) - benefactorSway(G, ch.name) + (r() - 0.5) * 18, 10, 90);
+      decide(key, { name: inc.n, party: incP, inc: true }, ch, share);
+    } else {
+      const a2 = challenger(st, incP, key, 1);
+      const share = clamp(50 + recordBoost(a2.name, false) - recordBoost(ch.name, false) + benefactorSway(G, a2.name) - benefactorSway(G, ch.name) + (r() - 0.5) * 18, 10, 90);
+      decide(key, a2, ch, share);
+    }
   }
   // the register changes hands
   for (const x of results) { const inc = holderOf(G, x.key); if (!inc || inc.n !== x.won.name) give(G, x.key, x.won.name, inc ? (inc.n === seed.you.name ? (x.won.you ? 'stood again' : yours && yours.key !== x.key && yours.won.you ? `left for ${seatTitle(G, yours.key)}` : yours && yours.key === x.key ? `was beaten by ${x.won.name}` : 'did not stand again') : `was beaten by ${x.won.name}`) : 'elected', x.won.you ? 'you' : null); }
