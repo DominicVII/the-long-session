@@ -1,6 +1,7 @@
 // Sound, made as it plays: persistent location-aware ambient beds (interiors, city, Navy Yard, Fort Steadfast),
 // rain and wind, footsteps on marble, wood and grass, thunder, gavel, pen, state car, phone. No recordings.
 import { clamp, bus } from './util.js';
+import { BUGLE_CALLS, scheduledBaseCall, isMarchingHour } from './game/mil_audio.js';
 
 const MAX_ONESHOTS = 24;
 
@@ -10,6 +11,11 @@ export class Sound {
     this.zone = 'city';
     this._active = 0;
     this._last = new WeakMap();
+    this._lastCallKey = '';
+    this._nextHarborAt = 0;
+    this._nextMarchAt = 0;
+    this._marchBeat = 0;
+    this._harborIdx = 0;
     bus.on('step', (e) => e.player && this.step(e));
     bus.on('thunder', (indoor) => this.thunder(indoor));
     bus.on('sfx', (k) => this.sfx(k));
@@ -19,6 +25,8 @@ export class Sound {
     bus.on('notify', () => this.chime());
     bus.on('land', (v) => this.thump(70, 0.12, clamp(v / 12, 0.1, 0.5)));
     bus.on('splash', () => this.splash());
+    bus.on('bugle', (name) => this.bugleCall(name));
+    bus.on('pa', (msg, naval) => this.paAnnounce(msg, naval));
   }
   start() {
     if (this.ctx) { this.ctx.resume?.(); return; }
@@ -80,6 +88,10 @@ export class Sound {
     const ft = this.G.city?.fort;
     if (ft && cp.x >= (ft.x0 ?? 380) - 35 && cp.x <= (ft.x1 ?? 560) + 35 && cp.z >= (ft.z0 ?? 40) - 35 && cp.z <= (ft.z1 ?? 210) + 35) return 'fort';
     if (!ft && cp.x >= 350 && cp.x <= 590 && cp.z >= 15 && cp.z <= 240) return 'fort';
+    const af = this.G.city?.airAcademy;
+    if (af && cp.x >= (af.x0 ?? 726) - 35 && cp.x <= (af.x1 ?? 820) + 35 && cp.z >= (af.z0 ?? -432) - 35 && cp.z <= (af.z1 ?? -340) + 35) return 'afacademy';
+    if (!af && cp.x >= 690 && cp.x <= 855 && cp.z >= -465 && cp.z <= -305) return 'afacademy';
+    if (cp.x >= 740 && cp.x <= 890 && cp.z >= -250 && cp.z <= -55) return 'navalacademy';
     return 'city';
   }
 
@@ -110,9 +122,14 @@ export class Sound {
         const swell = 0.85 + 0.15 * Math.sin(nowMs / 2700);
         this.set(this.locBed.fl.frequency, 360 + 90 * Math.sin(nowMs / 3900) ** 2, 0.5);
         this.set(this.locBed.g.gain, 0.046 * swell, 0.45);
-      } else if (zone === 'fort') {
-        // Fort Steadfast parade ground: open field air & distant base hum
-        this.set(this.locBed.fl.frequency, 250, 0.5);
+      } else if (zone === 'navalacademy') {
+        // Naval Academy waterfront & basin: gentle harbor lap + open parade air
+        const swell = 0.88 + 0.12 * Math.sin(nowMs / 3100);
+        this.set(this.locBed.fl.frequency, 330 + 70 * Math.sin(nowMs / 4200) ** 2, 0.5);
+        this.set(this.locBed.g.gain, 0.040 * swell, 0.45);
+      } else if (zone === 'fort' || zone === 'afacademy') {
+        // Fort Steadfast / Air Force Academy parade ground: open field air & base hum
+        this.set(this.locBed.fl.frequency, zone === 'afacademy' ? 275 : 250, 0.5);
         this.set(this.locBed.g.gain, 0.036, 0.45);
       } else {
         // City / town / academy grounds: steady ambient air & distant town wash
@@ -142,6 +159,34 @@ export class Sound {
       if (d < td) td = d;
     }
     this.set(this.hum.g.gain, indoor ? 0.006 : clamp(1 - td / 95, 0, 1) * 0.11 + 0.022, 0.35);
+
+    // Scheduled military & naval base soundscapes (bugle calls, 1MC/PA, harbor ambience, marching cadence)
+    if (zone !== 'indoor' && zone !== 'city' && this._active < MAX_ONESHOTS - 6) {
+      const hr = ((G.clock?.minute ?? 0) % 1440) / 60;
+      const gDay = G.career?.s?.day || 1;
+      const call = scheduledBaseCall(zone, hr);
+      if (call) {
+        const ck = gDay + ':' + zone + ':' + call.key;
+        if (this._lastCallKey !== ck) {
+          this._lastCallKey = ck;
+          if (call.pipe) this.boatswainPipe(call.pipe);
+          if (call.bugle) this.bugleCall(call.bugle, call.pipe ? 0.85 : 0);
+          if (call.pa) this.paAnnounce(call.pa, zone === 'navyyard' || zone === 'navalacademy', !!call.pipe);
+        }
+      }
+      // Harbor ambience at Esopus Navy Yard & Naval Academy basin (gulls, foghorn, rigging clank)
+      if ((zone === 'navyyard' || zone === 'navalacademy') && nowMs >= this._nextHarborAt) {
+        const kinds = ['gull', 'rigging', 'foghorn', 'gull', 'rigging'];
+        const kind = kinds[this._harborIdx++ % kinds.length];
+        this.harborCue(kind);
+        this._nextHarborAt = nowMs + 8500 + ((this._harborIdx * 2731) % 7500);
+      }
+      // Cadence & formation marching footsteps during PT / parade / drill hours (120 BPM)
+      if (isMarchingHour(zone, hr) && nowMs >= this._nextMarchAt && this._active < MAX_ONESHOTS - 8) {
+        this.marchStep(this._marchBeat++);
+        this._nextMarchAt = nowMs + 500;
+      }
+    }
 
     // State car engine
     const car = G.car, dc = car?.body?.pos ? car.body.pos.distanceTo(cp) : 1e9;
@@ -333,6 +378,107 @@ export class Sound {
       case 'organ_charge': for (const [f, t, d] of [[392, 0, 0.14], [523, 0.15, 0.14], [659, 0.30, 0.14], [784, 0.45, 0.28], [659, 0.76, 0.14], [784, 0.92, 0.48]]) { this.tone(f, d, 0.09, { delay: t, type: 'triangle', verb: 0.5 }); this.tone(f * 2, d, 0.035, { delay: t, type: 'sine', verb: 0.45 }); } break;
       case 'stadium_horn': this.brass(261.6, 0.65, 0.12, 0); this.brass(329.6, 0.65, 0.10, 0.04); this.brass(392.0, 0.75, 0.11, 0.08); break;
       case 'rally_beat': this.thump(140, 0.08, 0.14, { verb: 0.35 }); this.burst(0.04, 'bandpass', 1200, 1.2, 0.08, { delay: 0.18, verb: 0.35 }); break;
+      case 'reveille': this.bugleCall('reveille'); break;
+      case 'retreat': this.bugleCall('retreat'); break;
+      case 'taps': this.bugleCall('taps'); break;
+      case 'bosun': this.boatswainPipe('all_hands'); break;
+      case 'foghorn': this.harborCue('foghorn'); break;
+      case 'gull': this.harborCue('gull'); break;
     }
   }
+
+  // Procedural bugle calls on real schedule (Reveille, Retreat, Taps, Mess, Colors) — respects MAX_ONESHOTS
+  bugleCall(name = 'reveille', startOffset = 0) {
+    const c = this.ctx; if (!c || c.state !== 'running') return;
+    const seq = BUGLE_CALLS[name] || BUGLE_CALLS.reveille;
+    // Play notes via lightweight setTimeout scheduling so long calls like Taps never saturate MAX_ONESHOTS
+    for (let i = 0; i < seq.length; i++) {
+      const [f, t, d, gs] = seq[i];
+      const ms = Math.max(0, Math.round((startOffset + t) * 1000));
+      setTimeout(() => {
+        if (!this.ctx || this.ctx.state !== 'running' || this._active >= MAX_ONESHOTS - 2) return;
+        this.brass(f, d, 0.036 * gs, 0);
+      }, ms);
+    }
+  }
+  // Procedural US Navy Boatswain's Pipe ("All Hands", "Attention", "Watch Relief")
+  boatswainPipe(kind = 'watch') {
+    const c = this.ctx; if (!c || c.state !== 'running' || this._active >= MAX_ONESHOTS - 3) return;
+    const t0 = c.currentTime;
+    const o = c.createOscillator(), lfo = c.createOscillator(), lfoG = c.createGain(), g = c.createGain();
+    o.type = 'sine';
+    lfo.frequency.value = kind === 'all_hands' ? 24 : 18;
+    lfoG.gain.value = 110;
+    lfo.connect(lfoG).connect(o.frequency);
+    o.frequency.setValueAtTime(2450, t0);
+    o.frequency.exponentialRampToValueAtTime(3480, t0 + 0.18);
+    o.frequency.setValueAtTime(3480, t0 + 0.45);
+    o.frequency.exponentialRampToValueAtTime(2600, t0 + 0.68);
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(0.032, t0 + 0.03);
+    g.gain.setValueAtTime(0.030, t0 + 0.58);
+    g.gain.linearRampToValueAtTime(0.0001, t0 + 0.72);
+    o.connect(g).connect(this.master);
+    const v = c.createGain(); v.gain.value = 0.25; g.connect(v).connect(this.verbIn);
+    this._trackOneShot(o, [o, lfo, lfoG, g, v]);
+    o.start(t0); lfo.start(t0); o.stop(t0 + 0.76); lfo.stop(t0 + 0.76);
+  }
+  // Procedural 1MC / Base PA chime + subtle intercom static burst + HUD toast
+  paAnnounce(text, naval = false, piped = false) {
+    const c = this.ctx;
+    if (c && c.state === 'running' && this._active < MAX_ONESHOTS - 4) {
+      if (!piped) {
+        if (naval) {
+          this.tone(784, 0.22, 0.024, { type: 'sine', verb: 0.2 });
+          this.tone(659, 0.28, 0.022, { type: 'sine', delay: 0.18, verb: 0.2 });
+        } else {
+          this.tone(660, 0.20, 0.022, { type: 'triangle', verb: 0.2 });
+          this.tone(523, 0.28, 0.020, { type: 'triangle', delay: 0.16, verb: 0.2 });
+        }
+      }
+      // Brief bandpass PA mic key click
+      this.burst(0.06, 'bandpass', 1800, 2.2, 0.018, { delay: piped ? 0.7 : 0.36 });
+    }
+    if (text && this.G?.ui?.toast) {
+      try { this.G.ui.toast(text, 5200); } catch (e) { /* */ }
+    }
+  }
+  // Procedural Harbor Ambience: sea gulls, deep foghorn/ship horn, rigging halyard clank & timber creak
+  harborCue(kind = 'gull') {
+    const c = this.ctx; if (!c || c.state !== 'running' || this._active >= MAX_ONESHOTS - 4) return;
+    const t0 = c.currentTime;
+    if (kind === 'gull') {
+      const o = c.createOscillator(), fl = c.createBiquadFilter(), g = c.createGain();
+      o.type = 'sawtooth';
+      fl.type = 'bandpass'; fl.frequency.value = 2100; fl.Q.value = 3.2;
+      o.frequency.setValueAtTime(1650, t0);
+      o.frequency.exponentialRampToValueAtTime(2550, t0 + 0.14);
+      o.frequency.exponentialRampToValueAtTime(1320, t0 + 0.42);
+      g.gain.setValueAtTime(0, t0);
+      g.gain.linearRampToValueAtTime(0.016, t0 + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0006, t0 + 0.46);
+      o.connect(fl).connect(g).connect(this.master);
+      const v = c.createGain(); v.gain.value = 0.28; g.connect(v).connect(this.verbIn);
+      this._trackOneShot(o, [o, fl, g, v]);
+      o.start(t0); o.stop(t0 + 0.5);
+    } else if (kind === 'foghorn') {
+      // Distant resonant ship / harbor foghorn (low dual-harmonic brass drone)
+      this.tone(92, 1.85, 0.024, { type: 'sawtooth', verb: 0.42 });
+      this.tone(138, 1.75, 0.014, { type: 'triangle', delay: 0.04, verb: 0.38 });
+    } else {
+      // Rigging halyard metallic ping against mast + subtle wooden hull creak
+      this.tone(1180, 0.24, 0.010, { type: 'triangle', verb: 0.22 });
+      this.tone(1690, 0.16, 0.007, { type: 'sine', delay: 0.09, verb: 0.18 });
+      this.tone(108, 0.32, 0.012, { type: 'sine', delay: 0.18, to: 82 });
+    }
+  }
+  // Procedural 120 BPM formation marching footsteps & subtle cadence downbeat
+  marchStep(beat = 0) {
+    const c = this.ctx; if (!c || c.state !== 'running' || this._active >= MAX_ONESHOTS - 6) return;
+    const left = (beat & 1) === 0;
+    const downbeat = (beat % 4) === 0;
+    this.burst(0.055, 'bandpass', left ? 1150 : 1320, 1.1, downbeat ? 0.028 : 0.020, { verb: 0.08 });
+    if (downbeat) this.thump(92, 0.09, 0.022, { verb: 0.06 });
+  }
+
 }

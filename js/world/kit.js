@@ -73,7 +73,7 @@ export const STREAM = {
     if (tri > 1200) R = Math.min(R, 170);
     if (far) R = Math.min(R, 95);
     const s = { im, far, src, xs, ys, zs, cells, n, R, R2: far ? 560 : R, rad };
-    for (const m of [im, far]) if (m) { m.count = 0; m.layers.set(1); m.boundingSphere = new THREE.Sphere(); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); }
+    for (const m of [im, far]) if (m) { m.count = 0; m.layers.set(1); m.userData.streamed = true; m.boundingSphere = new THREE.Sphere(); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); }
     this.sets.push(s); this.x = 1e9;
     return s;
   },
@@ -82,17 +82,27 @@ export const STREAM = {
     if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
     m.updateMatrixWorld(true);
     const sp = m.geometry.boundingSphere.clone().applyMatrix4(m.matrixWorld);
-    this.statics.push({ m, x: sp.center.x, z: sp.center.z, r: sp.radius });
+    m.userData.streamed = true;
+    this.statics.push({ m, x: sp.center.x, z: sp.center.z, r: sp.radius, origShadow: m.castShadow });
     this.x = 1e9;
   },
-  // fog: the scene's FogExp2 density; past about 2/density the fog is all there is
-  update(cam, fog = 0.002, force = false) {
+  // fog: the scene's FogExp2 density; maxFar & lodScale come from the active quality tier
+  update(cam, fog = 0.002, force = false, maxFar = 1200, lodScale = 1, shadowSpan = 88) {
     const moved = Math.hypot(cam.x - this.x, cam.z - this.z), fogd = Math.abs(fog - this.fog) / Math.max(1e-4, this.fog);
-    if (!force && moved < 7 && fogd < 0.15) return false;
-    this.x = cam.x; this.z = cam.z; this.fog = fog;
-    const cut = Math.min(2400, 2.0 / Math.max(1e-4, fog));
-    for (const st of this.statics) { const far = Math.hypot(st.x - cam.x, st.z - cam.z) - st.r > cut; st.m.layers.set(far ? 1 : 0); }
-    for (const s of this.sets) this.fill(s, cam.x, cam.z, Math.min(s.R, cut), Math.min(s.R2, cut));
+    if (!force && moved < 7 && fogd < 0.15 && this._far === maxFar && this._lod === lodScale) return false;
+    this.x = cam.x; this.z = cam.z; this.fog = fog; this._far = maxFar; this._lod = lodScale;
+    const cut = Math.min(maxFar, 2.0 / Math.max(1e-4, fog));
+    const shCut = shadowSpan * 1.18;
+    for (const st of this.statics) {
+      const d = Math.hypot(st.x - cam.x, st.z - cam.z) - st.r;
+      const far = d > cut;
+      st.m.layers.set(far ? 1 : 0);
+      if (st.origShadow) {
+        const wantSh = !far && d < shCut;
+        if (st.m.castShadow !== wantSh) st.m.castShadow = wantSh;
+      }
+    }
+    for (const s of this.sets) this.fill(s, cam.x, cam.z, Math.min(s.R * lodScale, cut), Math.min(s.R2 * lodScale, cut));
     return true;
   },
   fill(s, cx, cz, R, R2) {
@@ -359,7 +369,7 @@ export class Builder {
         // outdoors, a kind repeated often is streamed by distance (STREAM, above); indoors the rooms decide
         if (e.zone === 'out' && (list.length > 6 || e.far)) {
           let far = null;
-          if (e.far) { far = new THREE.InstancedMesh(e.far, mat, list.length); far.name = k + ':far'; far.castShadow = e.cast; far.receiveShadow = true; far.userData.zone = e.zone; scene.add(far); meshes.push(far); }
+          if (e.far) { far = new THREE.InstancedMesh(e.far, mat, list.length); far.name = k + ':far'; far.castShadow = false; far.receiveShadow = true; far.userData.zone = e.zone; scene.add(far); meshes.push(far); }
           if (!e.geo.boundingSphere) e.geo.computeBoundingSphere();
           STREAM.addSet(k, im, far, list, e.geo.boundingSphere.radius);
           continue;

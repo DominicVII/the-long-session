@@ -6,6 +6,7 @@ import { rng, clamp, hashStr, fmtTime, bus, freeLast } from '../util.js';
 import { stageBill, advanceBill, toSenate, senateVote, voteToday, stageText } from './billstage.js';
 import { draftBill, argsOf } from './lawbook.js';
 import { carry } from './amend.js';
+import { ensureLegislature, memberVoteModifier, recordRollCall, whipCount, legislatureDay } from './legislature_depth.js';
 import { registry as corpusRegistry, enlivenWaiting, refresh as corpusRefresh } from './corpus.js';
 
 export const REALMS = { reach: 'the Reach', marches: 'the Free Marches', horn: 'the Horn League', pale: 'the Pale', rift: 'the Rift', isles: 'the Salt Isles' };
@@ -178,7 +179,16 @@ export class Career {
     // (a delegation comes only while talks are open with a realm: diplomacy.js puts it on the day)
     s.events = [];
     s.goals = [];
-    if (s.desk.length) s.goals.push({ key: 'desk', t: s.desk.length > 1 ? 'Sign or veto the acts on your desk' : 'Sign or veto the act on your desk', room: 'exec', done: false });
+    // F6: event-driven goals from live world state & promises (no identical boilerplate every day)
+    const eventDrivenGoals = true;
+    if (s.desk.length) s.goals.push({ key: 'desk', t: s.desk.length > 1 ? `Sign or veto ${s.desk.length} acts on your desk` : `Sign or veto the ${s.desk[0].title || 'act'} on your desk`, room: 'exec', done: false });
+    const hotDispute = (s.geo?.disputes || []).find((d) => d && d.stage !== 'resolved' && d.heat >= 45);
+    if (hotDispute) s.goals.push({ key: 'border', t: `Address the ${hotDispute.provinceName} border dispute (${hotDispute.stage})`, room: 'sitroom', done: false });
+    if (s.un?.activeRes) s.goals.push({ key: 'un', t: 'Attend the tabled United Nations resolution roll call', room: 'un', done: false });
+    const expiringTr = (s.geo?.treatyRegistry || []).find((t) => t && t.status === 'expiring');
+    if (expiringTr) s.goals.push({ key: 'treaty', t: `Review expiring ${expiringTr.kind} treaty (${expiringTr.a}–${expiringTr.b})`, room: 'exec', done: false });
+    const openPromise = (s.promises || []).find((pr) => pr && !pr.done);
+    if (openPromise) s.goals.push({ key: 'promise', t: `Keep your commitment: ${openPromise.text}`, done: false });
     s.goals.push({ key: 'cabinet', t: 'Convene the cabinet', room: 'cabinet', done: false }, { key: 'press', t: 'Take questions in the Press Room', room: 'press', done: false }, { key: 'mail', t: 'Clear your inbox', done: false }, ...(voteToday(s) ? [{ key: 'vote', t: `Carry the ${s.bill.title} at 5 pm`, room: 'floor', done: false }] : []));
     s.flags = { reachStance: null, families: [] };
     s.mail = this.inventMail(r);
@@ -260,13 +270,15 @@ export class House {
     let V = b; try { V = b.gain ? b : argsOf(this.c, b) || b; } catch (e) { V = b; }
     const gain = new Set(V.gain || []), lose = new Set(V.lose || []);
     const base = this.seats.map((st, i) => {
-      const r = rng('lean' + b.id + ':' + i);
+      const seedSalt = this.c.seed?.from?.seedNo ?? s.saveSeed ?? 0;
+      const r = rng('lean' + b.id + ':' + i + ':' + seedSalt);
       let l = fit(st.party, b.pos) * 0.8 + (st.party === b.party ? 0.32 : opp(st.party) ? -0.1 : 0) + (r() - 0.5) * 0.7;
       l += gain.has(st.state) ? 0.22 : lose.has(st.state) ? -0.26 : 0;   // a member answers to home first
       if (st.id != null) {
         const p = this.c.person(st.id), rel = this.c.rel(st.id), tr = p?.traits || {};
         l += rel[0] / 100 * 0.14 + ((tr.loyalty ?? 50) - 50) / 420 * (st.party === b.party ? 1 : -1);
       }
+      try { l += memberVoteModifier({ career: this.c, seed: this.c.seed }, st, b) * 0.5; } catch (e) { /* safe fallback */ }
       return l;
     });
     // calibrate: the count opens a few short of a majority (fewer when you are popular, more when the country is sour)
@@ -310,7 +322,8 @@ export class House {
   // the roll: undecided seats break by a coin weighted by their lean
   roll() {
     const b = this.bill, s = this.c.s;
-    const r = rng('roll' + b.id + ':' + s.day);
+    const seedSalt = this.c.seed?.from?.seedNo ?? s.saveSeed ?? 0;
+    const r = rng('roll' + b.id + ':' + s.day + ':' + seedSalt + ':' + Math.round(s.approval ?? 60));
     const list = this.seats.map((st, i) => {
       let v = this.vote(i);
       if (v === 'u') v = r() < 0.5 + this.lean[i] * 6 ? 'y' : 'n';
@@ -321,13 +334,16 @@ export class House {
     const passed = aye > no;
     // the Senate takes it up the same evening, leaning on the House margin and your standing
     const sen = this.c.seed.senate || [];
-    const rs = rng('senate' + b.id);
+    const rs = rng('senate' + b.id + ':' + seedSalt + ':' + Math.round(s.standing ?? 50));
     const margin = (aye - no) / list.length;
     let sAye = 0;
     for (const [, party] of sen) { const l = fit(party, b.pos) * 0.7 + (party === b.party ? 0.3 : -0.08) + margin * 2.2 + (s.approval - 60) / 400 + (rs() - 0.5) * 0.8; if (l > -0.02) sAye++; }
     if (s.office === 'senate' && s.mySVote && s.mySVoteDay === s.day) sAye += s.mySVote === 'y' ? 1 : 0;
     const sN = sen.length + (s.office === 'senate' && s.mySVote && s.mySVoteDay === s.day ? 1 : 0);
     const senate = { aye: sAye, no: sN - sAye, passed: sAye > sN - sAye };
-    return { aye, no, passed, list, senate };
+    const res = { aye, no, passed, list, senate };
+    try { recordRollCall({ career: this.c, seed: this.c.seed }, b, res); } catch (e) { /* safe fallback */ }
+    return res;
   }
+  whipSheet() { return whipCount({ career: this.c, seed: this.c.seed }, this.bill); }
 }

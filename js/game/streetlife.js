@@ -37,7 +37,7 @@ export async function heardOf(G, town) {
 // ------------------------------------------------------------------ anyone in the street
 function personaOf(G, p) {
   if (p.persona?.name) return p.persona;
-  const r = rng('pp:' + (p.pid ||= Math.floor(Math.random() * 1e9))), fem = p.look % 2 === 1;
+  const r = rng('pp:' + (p.pid ||= Math.floor(rng('sl:' + (G?.career?.s?.day || 1))() * 1e9))), fem = p.look % 2 === 1;
   p.persona = { name: `${pk(fem ? FIRST_F : FIRST_M, r)} ${pk(LAST, r)}`, trade: pk(TRADES, r), fem, temper: r(), asked: {} };
   return p.persona;
 }
@@ -70,22 +70,22 @@ export async function passerScene(G, sp) {
 const ACTORS_A = ['a baker', 'a dockworker', 'a cadet on liberty', 'a street musician', 'a cab driver', 'a shopkeeper', 'a retired colonel', 'a newspaper boy', 'a young student', 'a horse trader', 'a travelling merchant', 'a factory foreman', 'a local artist', 'a league fan in team colours', 'a telegraph clerk', 'a stray hound and its owner'];
 const SPOTS_W = ['by the lamp-post', 'near the corner awning', 'outside the corner shop', 'beside the kerb', 'by the fountain steps', 'across the crossing', 'under the arcade'];
 const SUBJECTS = [
-  { kind: 'windfall', verb: 'dropped a ledger and a satchel of bills in the wind', stakes: () => 5 + Math.floor(Math.random() * 45) },
+  { kind: 'windfall', verb: 'dropped a ledger and a satchel of bills in the wind', stakes: () => 5 + Math.floor(rng('sl:' + (G?.career?.s?.day || 1))() * 45) },
   { kind: 'debate', verb: 'started a loud, spontaneous argument over the day’s news and prices', stakes: () => 0 },
   { kind: 'motor', verb: 'has a sputtering motorcar stuck halfway across the lane', stakes: () => 0 },
-  { kind: 'wager', verb: 'is taking wild on-the-spot street bets on tonight’s games', stakes: () => 10 + Math.floor(Math.random() * 40) },
-  { kind: 'auction', verb: 'is holding an impromptu kerbside auction of oddities and heirlooms', stakes: () => 8 + Math.floor(Math.random() * 32) },
+  { kind: 'wager', verb: 'is taking wild on-the-spot street bets on tonight’s games', stakes: () => 10 + Math.floor(rng('sl:' + (G?.career?.s?.day || 1))() * 40) },
+  { kind: 'auction', verb: 'is holding an impromptu kerbside auction of oddities and heirlooms', stakes: () => 8 + Math.floor(rng('sl:' + (G?.career?.s?.day || 1))() * 32) },
   { kind: 'commotion', verb: 'is chasing a runaway crate rolling straight down the slope', stakes: () => 0 },
   { kind: 'celebration', verb: 'just heard unexpected good news and is buying a round for strangers', stakes: () => 0 },
   { kind: 'heckler', verb: 'is calling out politicians and passing notables from an upturned barrel', stakes: () => 0 },
-  { kind: 'discovery', verb: 'turned up an old brass Republic medallion wedged between the paving stones', stakes: () => 15 + Math.floor(Math.random() * 35) },
+  { kind: 'discovery', verb: 'turned up an old brass Republic medallion wedged between the paving stones', stakes: () => 15 + Math.floor(rng('sl:' + (G?.career?.s?.day || 1))() * 35) },
   { kind: 'injury', verb: 'twisted an ankle stepping off the kerb and dropped a stack of parcels', stakes: () => 0 },
-  { kind: 'performer', verb: 'struck up an unplanned street tune that drew half the block', stakes: () => 1 + Math.floor(Math.random() * 5) },
+  { kind: 'performer', verb: 'struck up an unplanned street tune that drew half the block', stakes: () => 1 + Math.floor(rng('sl:' + (G?.career?.s?.day || 1))() * 5) },
   { kind: 'rumour', verb: 'is whispering a hot tip about the markets and the evening vote', stakes: () => 0 },
 ];
 
 function generateRandomEvent(G, town) {
-  const s = S(G), r = () => Math.random();
+  const s = S(G), r = rng('street:' + (s.day || 1) + ':' + town + ':' + (s.events?.length || 0));
   const fem = r() < 0.5;
   const whoName = `${pk(fem ? FIRST_F : FIRST_M, r)} ${pk(LAST, r)}`;
   const role = pk(ACTORS_A, r);
@@ -96,7 +96,8 @@ function generateRandomEvent(G, town) {
   const bread = Number(s.eco?.bread ?? 2.4).toFixed(2);
   const title = `${cap(role)} ${where}`;
   const hint = `${whoName} (${role}) ${subj.verb}. (Bread is ƒ${bread} today; ${crowdN} people have stopped to watch.)`;
-  const wildOdds = 0.25 + r() * 0.65;
+  const econOut = s.eco?.sec?.town?.out ?? 1.0, appr = (s.approval ?? 50) / 100, moodF = ((s.mood ?? 0) + 100) / 200;
+  const wildOdds = Math.max(0.18, Math.min(0.88, 0.32 + econOut * 0.16 + appr * 0.22 + moodF * 0.12 + (r() - 0.5) * 0.14));
   const repSwing = +(1 + r() * 4).toFixed(1);
   const opts = [
     {
@@ -116,7 +117,7 @@ function generateRandomEvent(G, town) {
     },
     {
       t: 'Talk it through calmly with ' + whoName.split(' ')[0],
-      odds: 0.55 + r() * 0.35,
+      odds: Math.max(0.35, Math.min(0.92, 0.48 + appr * 0.26 + moodF * 0.14 + (r() - 0.5) * 0.1)),
       rep: +(0.8 + r() * 2.2).toFixed(1),
       min: 5 + Math.floor(r() * 10),
       out: `${whoName} listens, nods, and shakes your hand before the crowd drifts back to its business.`,
@@ -145,7 +146,7 @@ export async function eventScene(G, sp) {
   const i = await G.ui.say({ name: E.t, role: `${e.town} · ${e.where}`, line: E.hint, choices: opts });
   const o = opts[i]; if (!o) return G.ui.endTalk();
   if (o.cash && (s.cash || 0) < -o.cash) { G.ui.endTalk(); G.ui.toast('Your purse is short.'); return; }
-  const ok = o.odds == null || Math.random() < o.odds;
+  const ok = o.odds == null || rng('sl:' + (G?.career?.s?.day || 1))() < o.odds;
   if (o.cash) s.cash += o.cash;
   if (ok && o.winCash) s.cash += o.winCash;
   if (o.min) G.clock.minute += o.min;
@@ -160,12 +161,12 @@ function spawn(G, town) {
   const A = G.crowd?.areas.find((a) => a.name === (town === 'Esopus' ? 'esopus' : town)); if (!A) return;
   const pos = G.player.body.pos;
   for (let tries = 0; tries < 30; tries++) {
-    const l = A.lanes[Math.floor(Math.random() * A.lanes.length)], u = Math.random(), x = l.x0 + (l.x1 - l.x0) * u, z = l.z0 + (l.z1 - l.z0) * u, d = Math.hypot(x - pos.x, z - pos.z);
+    const l = A.lanes[Math.floor(rng('sl:' + (G?.career?.s?.day || 1))() * A.lanes.length)], u = rng('sl:' + (G?.career?.s?.day || 1))(), x = l.x0 + (l.x1 - l.x0) * u, z = l.z0 + (l.z1 - l.z0) * u, d = Math.hypot(x - pos.x, z - pos.z);
     if (d < 22 || d > 85) continue;
     const E = generateRandomEvent(G, town);
     const g = G.crowd.gather(x, z, E.n), sp = { kind: 'event', x, y: pos.y + 1, z, r: 6, label: E.t, room: G.room?.key };
     const street = d < 45 ? 'just up the street' : 'a block or so off';
-    active = { E, g, sp, x, z, town, t: E.t, hint: E.hint, where: street, until: G.clock.minute + 20 + Math.floor(Math.random() * 25) };
+    active = { E, g, sp, x, z, town, t: E.t, hint: E.hint, where: street, until: G.clock.minute + 20 + Math.floor(rng('sl:' + (G?.career?.s?.day || 1))() * 25) };
     G.director.spots.push(sp);
     // Quiet non-blocking brief toast (3.2s) and NEVER hijack G.waypoint so notifications stay completely clear
     G.ui.toast(`${E.t}, ${street}.`, '', 3200);
@@ -265,7 +266,7 @@ function startPolicePatrols(G) {
 
 export function startStreetLife(G) {
   import('./population_growth.js').then((m) => { try { m.ensureRegister(G); } catch (e) { console.warn('population', e); } try { startPolicePatrols(G); } catch (e) { console.warn('police patrols', e); } }).catch(() => { try { startPolicePatrols(G); } catch (e) { console.warn('police patrols', e); } });
-  let last = 0, nextGap = 35 + Math.floor(Math.random() * 55);
+  let last = 0, nextGap = 35 + Math.floor(rng('sl:' + (G?.career?.s?.day || 1))() * 55);
   setInterval(() => {
     try {
       const town = townHere(G); if (!G.crowd?.ready) return;
@@ -273,13 +274,13 @@ export function startStreetLife(G) {
       if (!town || active || G.ui.layers?.size) return;
       const h = ((G.clock.minute % 1440) + 1440) % 1440 / 60; if (h < 7 || h > 22) return;
       if (G.clock.minute - last < nextGap) return;
-      if (Math.random() < 0.35) { last = G.clock.minute; nextGap = 35 + Math.floor(Math.random() * 70); spawn(G, town); }
+      if (rng('sl:' + (G?.career?.s?.day || 1))() < 0.35) { last = G.clock.minute; nextGap = 35 + Math.floor(rng('sl:' + (G?.career?.s?.day || 1))() * 70); spawn(G, town); }
     } catch (e) { console.warn('streetlife', e); }
   }, 6000);
   // gossip in the morning feed: what the towns are saying about you
   bus.on('newday', () => setTimeout(async () => {
     const s = S(G), d = (s.deeds || []).find((x) => s.day - x.day <= 2 && x.d >= 2); if (!d || !G.minds) return;
-    const ppl = (G.seed.people || []).filter((p) => p.state === s.you?.state); const p = ppl[Math.floor(Math.random() * ppl.length)];
+    const ppl = (G.seed.people || []).filter((p) => p.state === s.you?.state); const p = ppl[Math.floor(rng('sl:' + (G?.career?.s?.day || 1))() * ppl.length)];
     try { G.minds.post(p || null, `Heard from ${d.town}: ${d.t.replace(/\.$/, '')}. Whatever you think of the politics, that was decent.`, 'human'); } catch (e) { }
   }, 7000));
 }
@@ -306,17 +307,17 @@ export function tickFreeWillFlow(G) {
   if (!hubs.length) return;
   for (const n of list) {
     if (!n || n.seat || n.talking || n.watching || n.role === 'Guard' || n._fwLock > now) continue;
-    if (Math.random() > 0.14) continue;
+    if (rng('sl:' + (G?.career?.s?.day || 1))() > 0.14) continue;
     // Choose easiest high-gravity hub (water-flow weighting: attraction / distance)
     let best = null, bestScore = -1;
     for (const h of hubs) {
       const dist = Math.hypot((h.x - (n.x || 0)), (h.z - (n.z || 0))) + 18;
-      const sc = (h.w * (0.65 + Math.random() * 0.7)) / Math.pow(dist, 0.55);
+      const sc = (h.w * (0.65 + rng('sl:' + (G?.career?.s?.day || 1))() * 0.7)) / Math.pow(dist, 0.55);
       if (sc > bestScore) { bestScore = sc; best = h; }
     }
     if (best) {
-      n.goal = { x: best.x + (Math.random() - 0.5) * 14, z: best.z + (Math.random() - 0.5) * 14 };
-      n._fwLock = now + 22000 + Math.random() * 25000;
+      n.goal = { x: best.x + (rng('sl:' + (G?.career?.s?.day || 1))() - 0.5) * 14, z: best.z + (rng('sl:' + (G?.career?.s?.day || 1))() - 0.5) * 14 };
+      n._fwLock = now + 22000 + rng('sl:' + (G?.career?.s?.day || 1))() * 25000;
     }
   }
 }

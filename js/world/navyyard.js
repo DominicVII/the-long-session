@@ -77,14 +77,22 @@ function yardBlock(B, r, h, title, sub, mat = 'brick') {
     const y0 = 1.15 + k * 3.1;
     for (let x = x0 + 2.0; x < x1 - 1.6; x += 3.0) {
       for (const z of [z0 - 0.03, z1 + 0.03]) {
+        // the north doorway (cx ± 1.1, up to 2.6 m): no ground-floor window may sit in it
+        if (z < z0 && y0 < 2.6 && Math.abs(x - cx) < 1.1 + 0.65 + 0.2) continue;
         B.box(x - 0.65, y0, z - 0.02, x + 0.65, y0 + 1.8, z + 0.02, 'window', ncn);
         B.box(x - 0.72, y0 - 0.1, z - 0.05, x + 0.72, y0, z + 0.05, 'ashlar', ncn);
+        B.box(x - 0.72, y0 + 1.8, z - 0.05, x + 0.72, y0 + 1.92, z + 0.05, 'ashlar', ncn);
       }
     }
   }
   // North entrance door, stone portico canopy, and brass-lettered navy signboard
   B.box(cx - 1.1, 0, z0 - 0.05, cx + 1.1, 2.6, z0 + 0.02, 'woodDark', nc);
-  B.box(cx - 2.0, 2.8, z0 - 1.7, cx + 2.0, 3.0, z0, 'ashlar', nc);
+  for (const sx of [-1, 1]) B.box(cx + sx * 1.1, 0, z0 - 0.09, cx + sx * 1.28, 2.78, z0 - 0.02, 'ashlar', ncn);
+  B.box(cx - 1.28, 2.6, z0 - 0.09, cx + 1.28, 2.78, z0 - 0.02, 'ashlar', ncn);
+  B.box(cx - 0.02, 0.05, z0 - 0.065, cx + 0.02, 2.55, z0 - 0.05, 'black', ncn);
+  // end walls: windows in rows, and corner quoins
+  for (const x of [x0 - 0.03, x1 + 0.03]) for (let k = 0; k < rows; k++) { const y0 = 1.15 + k * 3.1; for (const dz of [-2.4, 2.4]) B.box(x - 0.02, y0, cz + dz - 0.6, x + 0.02, y0 + 1.8, cz + dz + 0.6, 'window', ncn); }
+  for (const x of [x0, x1]) for (const z of [z0, z1]) B.box(x - 0.2, 0.75, z - 0.2, x + 0.2, h, z + 0.2, 'ashlar', ncn);  B.box(cx - 2.0, 2.8, z0 - 1.7, cx + 2.0, 3.0, z0, 'ashlar', nc);
   for (const sx of [-1, 1]) {
     B.box(cx + sx * 1.8 - 0.1, 0, z0 - 1.6, cx + sx * 1.8 + 0.1, 2.8, z0 - 1.4, 'white', nc);
   }

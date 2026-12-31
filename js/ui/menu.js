@@ -136,8 +136,9 @@ export class Menu {
 
   tab_settings(b) {
     const G = this.G, st = G.store, set = el('div', { class: 'set' });
-    const sel = el('select', { 'aria-label': 'Graphics' }, ...['low', 'medium', 'high', 'ultra'].map(q => el('option', { value: q, selected: G.R.qualityName === q ? true : null }, q[0].toUpperCase() + q.slice(1))));
-    sel.addEventListener('change', () => { st.set('quality', sel.value); st.set('qualityPinned', true); G.R.setQuality(sel.value); G.R.resize(); });
+    const curMode = G.R.mode || G.R.qualityName;
+    const sel = el('select', { 'aria-label': 'Graphics' }, ...['auto', 'low', 'medium', 'high', 'ultra'].map(q => el('option', { value: q, selected: curMode === q ? true : null }, q[0].toUpperCase() + q.slice(1))));
+    sel.addEventListener('change', () => { st.set('quality', sel.value); st.set('qualityPinned', sel.value !== 'auto'); G.R.setQuality(sel.value); G.R.resize(); });
     const sens = el('input', { type: 'range', min: '0.3', max: '2.5', step: '0.05', value: String(G.input.sens), 'aria-label': 'Look sensitivity' });
     sens.addEventListener('input', () => { G.input.sens = +sens.value; st.set('sens', G.input.sens); });
     const inv = el('input', { type: 'checkbox', checked: G.input.invertY ? true : null, 'aria-label': 'Invert look' });

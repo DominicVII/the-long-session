@@ -119,6 +119,9 @@ export function unAnnalsOf(G) {
   if (!Array.isArray(A.speeches)) A.speeches = [];
   if (!Array.isArray(A.treaties)) A.treaties = [];
   if (!Array.isArray(A.signatories)) A.signatories = [];
+  if (!Array.isArray(A.vetoes)) A.vetoes = [];
+  if (!Array.isArray(A.complianceReports)) A.complianceReports = [];
+  if (!Array.isArray(A.committeeReports)) A.committeeReports = [];
   if (typeof A.seq !== 'number') A.seq = A.resolutions.length;
 
   const existing = new Set(A.signatories.map((x) => x.id));
@@ -329,4 +332,169 @@ export function unCharterSheet(G) {
     unAnnalsView(G, doc);
     doc.append(el('div', { class: 'acts' }, el('button', { class: 'btn primary', onclick: () => done('close') }, 'Close the Charter')));
   });
+}
+
+// ---- Additive UN Depth: Main Committees, Full Resolution Text, Veto/Compliance/Committee Annals ----
+const MAX_VETO_ANNALS = 40;
+const MAX_COMPLIANCE_ANNALS = 60;
+const MAX_COMMITTEE_ANNALS = 60;
+
+export const UN_MAIN_COMMITTEES = Object.freeze({
+  first:  { id: 'first',  num: 'First Committee',  name: 'Disarmament and International Security', kinds: ['ceasefire', 'arms', 'peacekeeping'] },
+  second: { id: 'second', num: 'Second Committee', name: 'Economic and Financial Affairs',         kinds: ['maritime', 'tariff', 'sanctions'] },
+  third:  { id: 'third',  num: 'Third Committee',  name: 'Social, Humanitarian and Relief',        kinds: ['corridor'] },
+  fourth: { id: 'fourth', num: 'Fourth Committee', name: 'Territorial and Border Settlement',      kinds: ['border'] },
+  sixth:  { id: 'sixth',  num: 'Sixth Committee',  name: 'Legal and Charter Affairs',              kinds: ['sovereignty', 'guarantee'] },
+});
+
+export function committeeForKind(kind) {
+  for (const c of Object.values(UN_MAIN_COMMITTEES)) {
+    if (c.kinds.includes(kind)) return c;
+  }
+  return UN_MAIN_COMMITTEES.sixth;
+}
+
+export function generateResolutionText(G, res = {}) {
+  const day = res.day ?? G?.career?.s?.day ?? 1;
+  const sessionNo = Math.max(1, Math.floor((day - 1) / 365) + 1);
+  const chamber = String(res.chamber || 'GA').toUpperCase() === 'SC' ? 'SC' : 'GA';
+  const seq = String(res.id || res.code || '1').replace(/[^0-9]/g, '') || '1';
+  const docNumber = chamber === 'SC' ? `S/RES/${seq} (Sess. ${sessionNo})` : `A/RES/${sessionNo}/${seq}`;
+  const cmte = committeeForKind(res.kind);
+  const sponsorName = res.sponsorName || (res.sponsor === 'us' ? (G?.seed?.nation?.name || 'The Republic') : (NATIONS[res.sponsor]?.name || res.sponsor || 'The Republic'));
+  const targetName = res.targetName || (res.target ? (NATIONS[res.target]?.name || res.target) : 'all member states');
+  const againstName = res.againstName || (res.against ? (NATIONS[res.against]?.name || res.against) : null);
+  const organ = chamber === 'SC' ? 'The Security Council' : 'The General Assembly';
+  const title = res.title || 'Resolution on International Peace and Order';
+
+  const preambular = [
+    `Guided by the purposes and principles of the Charter of the United Nations signed at Esopus, and reaffirming the sovereign equality of every member state under Article I,`,
+    `Recalling prior resolutions entered into the Annals of the United Nations concerning ${cmte.name.toLowerCase()},`,
+    againstName
+      ? `Expressing grave concern over the continuing tensions between ${targetName} and ${againstName} and their consequences for regional stability and commerce,`
+      : `Bearing in mind the vital interest of ${targetName} and the assembled member states in lawful order and open dealing,`,
+    `Noting the report of the ${cmte.num} (${cmte.name}) and the representations laid before the ${chamber === 'SC' ? 'Council' : 'Assembly'} by ${sponsorName},`,
+  ];
+
+  const operativeByKind = {
+    ceasefire: [
+      `Calls upon ${targetName}${againstName ? ` and ${againstName}` : ''} to observe an immediate and unconditional cessation of hostilities on land and sea;`,
+      `Directs all military commanders to disengage along existing lines within seventy-two hours and permit neutral observers safe passage;`,
+      `Requests the Secretary-General to convene bilateral peace talks at Esopus and report compliance within fifteen days;`,
+    ],
+    peacekeeping: [
+      `Authorizes the deployment of a neutral United Nations Peacekeeping Force to establish and patrol a demilitarized buffer zone affecting ${targetName};`,
+      `Mandates that all armed parties withdraw heavy ordnance beyond the demarcated line for a period of one hundred eighty days;`,
+      `Requests member states to furnish logistics and observer detachments under the Charter flag;`,
+    ],
+    border: [
+      `Recognizes and enters into the Open Registry of the United Nations the lawful frontier settlement pertaining to ${targetName}${againstName ? ` and ${againstName}` : ''};`,
+      `Calls upon all signatories to respect the demarcated boundary and submit any local dispute to peaceful arbitration;`,
+      `Directs the Secretariat to record this territorial ruling in the permanent Annals and World Atlas;`,
+    ],
+    sanctions: [
+      `Decides that member states shall impose targeted commercial and arms restrictions upon ${targetName} until full compliance with Charter obligations is verified;`,
+      `Exempts grain, medicine, and humanitarian relief shipments inspected under United Nations seal;`,
+      `Establishes a Sanctions Monitoring Panel to review compliance every thirty days;`,
+    ],
+    maritime: [
+      `Reaffirms the freedom of navigation and innocent passage across all high seas, straits, and commercial sea lanes;`,
+      `Calls upon coastal and maritime powers to refrain from arbitrary seizures, blockades, or discriminatory harbour dues;`,
+      `Encourages joint hydrographic charting and anti-piracy patrols registered with the Secretariat;`,
+    ],
+    corridor: [
+      `Establishes a protected grain and humanitarian relief corridor for civilian populations affected by dearth or displacement;`,
+      `Urges all member states to guarantee unimpeded transit for relief convoys bearing United Nations credentials;`,
+      `Requests periodic accounting of grain tonnage and refugee assistance delivered under this mandate;`,
+    ],
+    tariff: [
+      `Recommends a mutual tariff truce and ceiling on emergency customs surcharges among signatory states;`,
+      `Invites the Economic Committee to publish a quarterly schedule of fair-dealing commercial benchmarks;`,
+      `Affirms that reciprocal trade concessions shall be filed openly under Article IV of the Charter;`,
+    ],
+    arms: [
+      `Calls upon member states to observe verifiable restraint in the expansion of offensive armaments and naval tonnage;`,
+      `Invites signatory powers to file annual declarations of standing forces with the First Committee;`,
+      `Encourages bilateral confidence-building inspections along shared frontiers;`,
+    ],
+    guarantee: [
+      `Affirms the collective commitment of the Security Council to uphold the territorial integrity and political independence of ${targetName};`,
+      `Declares that any armed violation of ${targetName}'s recognized borders shall trigger immediate emergency consultation of the Council;`,
+      `Calls upon neighbouring powers to register non-aggression assurances under Article IV;`,
+    ],
+  };
+
+  const opCore = operativeByKind[res.kind] || [
+    `Reaffirms the sovereign rights and lawful obligations of ${targetName} and every signatory state under the Charter;`,
+    `Calls upon member states to settle all pending disputes through open counsel, mediation, or arbitration;`,
+    `Directs that all compacts concluded pursuant to this resolution be filed in the Open Registry;`,
+  ];
+  const operative = [
+    ...opCore,
+    `Requests the Secretary-General to monitor adherence to this resolution and enter a formal compliance audit into the Annals within thirty days;`,
+    `Decides to remain actively seized of the matter.`,
+  ].map((line, i) => `${i + 1}. ${line}`);
+
+  return {
+    docNumber,
+    organ,
+    chamber,
+    sessionNo,
+    day,
+    title,
+    committee: { id: cmte.id, num: cmte.num, name: cmte.name },
+    sponsor: sponsorName,
+    target: targetName,
+    preambular,
+    operative,
+    complianceDueDay: day + 30,
+    fullText: `${docNumber} — ${title}\n${organ},\n${preambular.join('\n')}\n${operative.join('\n')}`,
+  };
+}
+
+export function recordUNVeto(G, entry = {}) {
+  if (!G || !entry) return null;
+  const A = unAnnalsOf(G);
+  const rec = {
+    day: entry.day ?? G.career?.s?.day ?? 1,
+    code: String(entry.code || 'SC-RES').slice(0, 40),
+    title: String(entry.title || 'Resolution').slice(0, 140),
+    vetoBy: String(entry.vetoBy || 'Permanent Member').slice(0, 80),
+    reason: String(entry.reason || 'Vital national security interest invoked under Article III.').slice(0, 260),
+  };
+  A.vetoes.unshift(rec);
+  if (A.vetoes.length > MAX_VETO_ANNALS) A.vetoes.length = MAX_VETO_ANNALS;
+  return rec;
+}
+
+export function recordUNComplianceReport(G, entry = {}) {
+  if (!G || !entry) return null;
+  const A = unAnnalsOf(G);
+  const rec = {
+    day: entry.day ?? G.career?.s?.day ?? 1,
+    code: String(entry.code || 'UN-RES').slice(0, 40),
+    title: String(entry.title || 'Resolution').slice(0, 140),
+    target: String(entry.target || 'Member States').slice(0, 80),
+    status: String(entry.status || 'compliant').slice(0, 32),
+    note: String(entry.note || '').slice(0, 240),
+  };
+  A.complianceReports.unshift(rec);
+  if (A.complianceReports.length > MAX_COMPLIANCE_ANNALS) A.complianceReports.length = MAX_COMPLIANCE_ANNALS;
+  return rec;
+}
+
+export function recordUNCommitteeReport(G, entry = {}) {
+  if (!G || !entry) return null;
+  const A = unAnnalsOf(G);
+  const rec = {
+    day: entry.day ?? G.career?.s?.day ?? 1,
+    code: String(entry.code || 'UN-RES').slice(0, 40),
+    committee: String(entry.committee || 'Main Committee').slice(0, 80),
+    aye: Number.isFinite(entry.aye) ? entry.aye : 0,
+    nay: Number.isFinite(entry.nay) ? entry.nay : 0,
+    amendment: String(entry.amendment || '').slice(0, 180),
+  };
+  A.committeeReports.unshift(rec);
+  if (A.committeeReports.length > MAX_COMMITTEE_ANNALS) A.committeeReports.length = MAX_COMMITTEE_ANNALS;
+  return rec;
 }

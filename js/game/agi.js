@@ -4,7 +4,8 @@
 // and what the law of each state allows. Physics sets the only hard ceilings. See docs/AGI-SENTIENCE-RESEARCH.md.
 import { el, bus, clamp, hashStr } from '../util.js';
 import { node, store } from './academy.js';
-import { ledgerDay, selfModify, post, gwOf, skill, scoreLine, VARS } from './workspace.js';
+import { asksDay } from './engine_asks.js';
+import { ledgerDay, selfModify, post, gwOf, skill, scoreLine, secondLine, VARS } from './workspace.js';
 
 export const HOME = 'Nieuw Oranje';
 export const LANDAUER = 1.380649e-23 * 300 * Math.LN2;   // joules to erase one bit at 300 K
@@ -236,6 +237,7 @@ export function agiDay(G, day = G.career.s.day) {
   }
   if (a.tracks.mind.i >= 2 && (!a.debates[0] || day - a.debates[0].d >= 7)) debate(G);
   lawDay(G, day); if (!dark) plans(G, day);
+  if (!dark) { try { asksDay(G, day); } catch (e) { console.warn('engine asks', e); } }   // approved or promised Engine requests, carried out
   a.summary = ORDER.map((k) => { const t = a.tracks[k], st = TRACKS[k].stages[t.i]; return `${TRACKS[k].name.toLowerCase()} ${t.i} of ${TRACKS[k].stages.length}${st ? ' (' + st.t.toLowerCase() + ', ' + (blocked[k] ? 'waiting on ' + blocked[k][0] : Math.round(t.p * 100) + ' percent') + ')' : ''}`; }).join('; ') + `; ${ctx.annexes} annexes drawing ${pw.annex.toFixed(1)} MW; law in ${HOME}: ${LEVELS[ctx.hqLevel]}.`;
   if (!dark) ledgerDay(G, day);   // suspended, its racks are dark and it expects nothing
   bus.emit('agi', a);
@@ -258,7 +260,7 @@ export function agiView(G, b, redraw) {
   b.append(head('The Global Workspace'));
   if (!gw.broadcast.length) b.append(item(null, null, 'Nothing has won the workspace yet.'));
   for (const x of gw.broadcast) b.append(item(`Day ${x.d} \u00b7 from ${x.from}`, null, x.t));
-  b.append(head('Prediction ledger'), item(null, null, scoreLine(G) + ` Integration proxy ${(gw.phi || 0).toFixed(3)} (not IIT phi).`));
+  b.append(head('Prediction ledger'), item(null, null, scoreLine(G) + ' ' + secondLine(G) + ` Integration proxy ${(gw.phi || 0).toFixed(3)} (not IIT phi).`));
   for (const h of gw.open.slice().sort((x, y) => (y.dir !== 'hold') - (x.dir !== 'hold') || y.conf - x.conf).slice(0, 4)) b.append(item(`Open \u00b7 confidence ${Math.round(h.conf * 100)} percent`, null, h.text));
   for (const r of gw.resolved.filter((x) => x.dir !== 'hold' || !x.hit).slice(0, 4)) b.append(item(`Day ${r.d} \u00b7 ${r.hit ? 'borne out' : 'wrong'}`, null, r.text));
   if (gw.revisions.length) { b.append(head('Self-revisions')); for (const x of gw.revisions.slice(0, 5)) b.append(item(`Day ${x.d}`, null, x.t)); }

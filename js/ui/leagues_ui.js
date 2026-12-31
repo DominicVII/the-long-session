@@ -4,6 +4,7 @@
 import { el } from '../util.js';
 import {
   FIELD_SPORTS, LEAGUE_META, getLeague, standingsOf, upcomingFixtures,
+  leagueLeaders, leagueTransactions, clubFinanceSummary, computeSportsHeadline,
 } from '../game/real_leagues.js';
 import { kitFor, renderJerseySVG } from '../game/jerseys.js';
 
@@ -18,12 +19,13 @@ const SPORT_TABS = [
 
 const SUB_TABS = [
   ['standings', 'Standings'],
-  ['rosters', 'Rosters & Jerseys'],
-  ['scores', 'Scores & Slate'],
+  ['rosters', 'Rosters & Contracts'],
+  ['scores', 'Box Scores & Slate'],
+  ['leaders', 'Leaders & Trades'],
   ['fields', 'Fields & Venues'],
 ];
 
-let _state = { sport: 'football', sub: 'standings', clubKey: null, playerIdx: 0, division: 'pro' };
+let _state = { sport: 'football', sub: 'standings', clubKey: null, playerIdx: 0, division: 'pro', boxIdx: 0 };
 let _pongMod = null;
 
 function pillBtn(label, active, onClick, attrs = {}) {
@@ -128,7 +130,8 @@ function renderRosters(G, host, sport, rerender) {
     el('div', { style: { flex: '1', minWidth: '0' } },
       el('div', { style: { fontFamily: 'var(--serif)', fontSize: '16px', color: '#f6efdf' } }, club.name),
       el('div', { style: { fontSize: '12px', color: 'var(--gold2)', marginTop: '2px' } }, '#' + focus.num + ' · ' + focus.pos + ' · ' + (focus.displayName || focus.name)),
-      el('div', { style: { fontSize: '11.5px', color: 'var(--dim)', marginTop: '2px' } }, 'OVR ' + focus.rating + ' · Age ' + focus.age + (focus.salary ? ' · ƒ' + focus.salary.toLocaleString('en-US') + '/yr' : ' · Service Academy')),
+      el('div', { style: { fontSize: '11.5px', color: 'var(--dim)', marginTop: '2px' } }, 'OVR ' + focus.rating + ' · Age ' + focus.age + (focus.salary ? ' · ƒ' + focus.salary.toLocaleString('en-US') + '/yr (' + (focus.contract?.years || 1) + ' yr)' : ' · Service Academy')),
+      el('div', { style: { fontSize: '11px', color: '#9ec5a8', marginTop: '2px' } }, 'Season: ' + (focus.stats?.gp || 0) + ' GP · ' + (focus.stats?.pts || 0) + ' PTS · Career: ' + (focus.career?.gp || 0) + ' GP (' + (focus.career?.seasons || 1) + ' yrs)'),
       el('div', { style: { marginTop: '6px', display: 'flex', flexWrap: 'wrap' } },
         chip(kit.base, 'Primary'), chip(kit.second, 'Secondary'), chip(kit.trim, 'Trim'),
       ),
@@ -172,26 +175,107 @@ function renderRosters(G, host, sport, rerender) {
   host.append(sel, card, actRow, coachesEl, listEl);
 }
 
-function renderScores(G, host, sport) {
+function renderScores(G, host, sport, rerender) {
   const lg = getLeague(G, sport);
   const up = upcomingFixtures(G, sport, 6);
   const res = (lg.results || []).slice(0, 12);
 
-  host.append(el('div', { style: { fontSize: '10.5px', letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--gold)', margin: '4px 0 6px' } }, 'Upcoming Fixtures'));
+  host.append(el('div', { style: { fontSize: '10.5px', letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--gold)', margin: '4px 0 6px' } }, 'Recent Box Scores (tap any game to inspect)'));
+  if (!res.length) host.append(el('div', { class: 'item', style: { color: 'var(--dim)' } }, 'No completed games yet this season.'));
+  res.forEach((g, idx) => {
+    const open = idx === _state.boxIdx;
+    const item = el('div', {
+      class: 'item',
+      'data-boxscore-idx': String(idx),
+      style: { padding: '8px 6px', cursor: 'pointer', borderRadius: '8px', background: open ? 'rgba(201,164,92,.09)' : 'transparent', border: open ? '1px solid rgba(201,164,92,.28)' : '1px solid transparent', marginBottom: '4px' },
+      onclick: () => { _state.boxIdx = open ? -1 : idx; rerender(); },
+    },
+      el('div', { class: 'm' }, 'Day ' + g.d + ' · ' + g.ground + (g.attendance ? ' · Att. ' + g.attendance.toLocaleString('en-US') + ' · Gate ƒ' + (g.gate || 0).toLocaleString('en-US') : '')),
+      el('div', { style: { fontWeight: '600', fontSize: '13.5px' } }, g.a + ' ' + g.sa + ' – ' + g.sb + ' ' + g.b),
+      g.star ? el('div', { style: { fontSize: '11.5px', color: 'var(--gold2)', marginTop: '2px' } }, 'Star: ' + g.star) : null,
+    );
+    if (open && g.box) {
+      const bx = g.box;
+      const lineTbl = el('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: '11px', marginTop: '6px', fontVariantNumeric: 'tabular-nums' } },
+        el('thead', null, el('tr', { style: { color: 'var(--dim)', borderBottom: '1px solid rgba(255,255,255,.12)' } },
+          el('th', { style: { textAlign: 'left', padding: '3px 4px' } }, 'Club'),
+          ...bx.labels.map((lb) => el('th', { style: { textAlign: 'right', padding: '3px 4px' } }, lb)),
+          el('th', { style: { textAlign: 'right', padding: '3px 4px', color: 'var(--gold2)' } }, 'T'),
+        )),
+        el('tbody', null,
+          el('tr', { style: { borderBottom: '1px solid rgba(255,255,255,.06)' } },
+            el('td', { style: { padding: '3px 4px', fontWeight: '600' } }, g.a),
+            ...bx.aLine.map((v) => el('td', { style: { textAlign: 'right', padding: '3px 4px' } }, String(v))),
+            el('td', { style: { textAlign: 'right', padding: '3px 4px', fontWeight: '700' } }, String(g.sa)),
+          ),
+          el('tr', null,
+            el('td', { style: { padding: '3px 4px', fontWeight: '600' } }, g.b),
+            ...bx.bLine.map((v) => el('td', { style: { textAlign: 'right', padding: '3px 4px' } }, String(v))),
+            el('td', { style: { textAlign: 'right', padding: '3px 4px', fontWeight: '700' } }, String(g.sb)),
+          ),
+        ),
+      );
+      const statCol = (title, list) => el('div', { style: { flex: '1', minWidth: '140px', fontSize: '11px' } },
+        el('div', { style: { color: 'var(--gold)', fontWeight: '600', marginBottom: '2px' } }, title),
+        ...(list || []).map((st) => el('div', { style: { padding: '1px 0', color: 'var(--text)' } }, '#' + st.num + ' ' + st.name + ' (' + st.pos + '): ' + st.line)),
+      );
+      item.append(lineTbl, el('div', { style: { display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '6px' } }, statCol(g.a, bx.homeStats), statCol(g.b, bx.awayStats)));
+    }
+    host.append(item);
+  });
+
+  host.append(el('div', { style: { fontSize: '10.5px', letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--gold)', margin: '12px 0 6px' } }, 'Upcoming Fixtures'));
   for (const fx of up) {
     host.append(el('div', { class: 'item', style: { padding: '7px 2px' } },
       el('div', { class: 'm' }, 'Day ' + fx.day + ' · ' + fx.time + ' · ' + fx.ground),
       el('div', { style: { fontWeight: '600', fontSize: '13.5px' } }, fx.home.name + ' vs ' + fx.away.name),
     ));
   }
+}
 
-  host.append(el('div', { style: { fontSize: '10.5px', letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--gold)', margin: '12px 0 6px' } }, 'Recent Final Scores'));
-  if (!res.length) host.append(el('div', { class: 'item', style: { color: 'var(--dim)' } }, 'No completed games yet this season.'));
-  for (const g of res) {
-    host.append(el('div', { class: 'item', style: { padding: '7px 2px' } },
-      el('div', { class: 'm' }, 'Day ' + g.d + ' · ' + g.ground),
-      el('div', { style: { fontWeight: '600', fontSize: '13.5px' } }, g.a + ' ' + g.sa + ' – ' + g.sb + ' ' + g.b),
-      g.star ? el('div', { style: { fontSize: '11.5px', color: 'var(--gold2)', marginTop: '2px' } }, 'Star: ' + g.star) : null,
+function renderLeaders(G, host, sport, rerender) {
+  getLeague(G, sport);
+  const leaders = leagueLeaders(G, sport, 10);
+  const txns = leagueTransactions(G, sport, 12);
+  const fins = clubFinanceSummary(G, sport).sort((a, b) => b.gateYtd - a.gateYtd).slice(0, 6);
+
+  host.append(el('div', { style: { fontSize: '10.5px', letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--gold)', margin: '4px 0 6px' } }, 'League Leaders & Contracts'));
+  const tbl = el('table', { 'data-leaders-table': sport, style: { width: '100%', borderCollapse: 'collapse', fontSize: '11.5px', fontVariantNumeric: 'tabular-nums', marginBottom: '10px' } },
+    el('thead', null, el('tr', { style: { color: 'var(--dim)', borderBottom: '1px solid rgba(255,255,255,.12)' } },
+      el('th', { style: { textAlign: 'left', padding: '4px 3px' } }, 'Player'),
+      el('th', { style: { textAlign: 'right', padding: '4px 3px' } }, 'GP'),
+      el('th', { style: { textAlign: 'right', padding: '4px 3px' } }, 'PTS'),
+      el('th', { style: { textAlign: 'right', padding: '4px 3px' } }, 'Contract'),
+    )),
+    el('tbody', null, ...leaders.map((p) => el('tr', {
+      style: { borderBottom: '1px solid rgba(255,255,255,.06)', cursor: 'pointer' },
+      onclick: () => { _state.clubKey = p.clubKey; _state.playerIdx = 0; _state.sub = 'rosters'; rerender(); },
+    },
+      el('td', { style: { padding: '4px 3px' } },
+        el('div', { style: { fontWeight: '600' } }, '#' + p.num + ' ' + p.name + ' (' + p.pos + ')'),
+        el('div', { style: { fontSize: '10.5px', color: 'var(--dim)' } }, p.club + ' · OVR ' + p.rating + ' · Career ' + p.careerGp + ' GP'),
+      ),
+      el('td', { style: { textAlign: 'right', padding: '4px 3px' } }, String(p.gp)),
+      el('td', { style: { textAlign: 'right', padding: '4px 3px', fontWeight: '700', color: 'var(--gold2)' } }, String(p.pts)),
+      el('td', { style: { textAlign: 'right', padding: '4px 3px' } }, 'ƒ' + p.salary.toLocaleString('en-US') + '/' + p.years + 'y'),
+    ))),
+  );
+  host.append(tbl);
+
+  host.append(el('div', { style: { fontSize: '10.5px', letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--gold)', margin: '8px 0 4px' } }, 'Attendance & Gate Revenue Leaders'));
+  for (const f of fins) {
+    host.append(el('div', { class: 'item', style: { padding: '5px 2px', fontSize: '12px' } },
+      el('div', { style: { fontWeight: '600' } }, f.name + ' · Avg ' + f.avgAtt.toLocaleString('en-US') + ' / ' + f.capacity.toLocaleString('en-US')),
+      el('div', { class: 'm' }, 'Gate YTD ƒ' + f.gateYtd.toLocaleString('en-US') + ' · Concessions ƒ' + f.concessionYtd.toLocaleString('en-US') + ' · Payroll ƒ' + f.payrollAnnual.toLocaleString('en-US')),
+    ));
+  }
+
+  host.append(el('div', { style: { fontSize: '10.5px', letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--gold)', margin: '10px 0 4px' } }, 'Recent Club Trades & Transactions'));
+  if (!txns.length) host.append(el('div', { class: 'item', style: { color: 'var(--dim)', fontSize: '12px' } }, 'Trade window opens every 10 days during the season.'));
+  for (const tx of txns) {
+    host.append(el('div', { class: 'item', style: { padding: '6px 2px', fontSize: '12px' } },
+      el('div', { class: 'm' }, 'Day ' + tx.d + ' · ' + tx.type),
+      el('div', null, tx.summary),
     ));
   }
 }
@@ -276,11 +360,17 @@ export function multiLeagueView(G, container, onPongReady) {
       ...SUB_TABS.map(([id, label]) => pillBtn(label, _state.sub === id, () => { _state.sub = id; render(); }, { 'data-sub-tab': id }))
     );
 
+    const spHead = computeSportsHeadline(G, _state.sport);
+    const wireBar = el('div', { 'data-sports-headline': _state.sport, style: { padding: '6px 9px', borderRadius: '8px', background: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.1)', marginBottom: '8px', fontSize: '11.5px' } },
+      el('div', { style: { fontWeight: '600', color: '#f2e8cf' } }, spHead.headline),
+      el('div', { style: { fontSize: '10.5px', color: 'var(--dim)', marginTop: '2px' } }, spHead.sub),
+    );
     const body = el('div');
-    container.append(hdr, subBar, body);
+    container.append(hdr, wireBar, subBar, body);
 
     if (_state.sub === 'rosters') renderRosters(G, body, _state.sport, render);
-    else if (_state.sub === 'scores') renderScores(G, body, _state.sport);
+    else if (_state.sub === 'scores') renderScores(G, body, _state.sport, render);
+    else if (_state.sub === 'leaders') renderLeaders(G, body, _state.sport, render);
     else if (_state.sub === 'fields') renderFields(G, body, _state.sport, render);
     else renderStandings(G, body, _state.sport, render);
 

@@ -223,3 +223,24 @@ export async function caucusScene(G) {
   player.stand(); G.camRig.clearShot(0.8); ui.bars(false);
   await sleep(200); await ui.fade(false);
 }
+
+export { CAUCUSES, ensureLegislature, whipCount, caucusForMember } from './legislature_depth.js';
+
+export function caucusMemberReason(G, member, bill, stance) {
+  const s = G?.career?.s || {};
+  const state = member?.state || member?.p?.state || 'my district';
+  const rec = s.leg?.memberRecords?.[String(member?.id ?? member?.p?.id ?? '')];
+  const sponsor = bill?.sponsor || 'the sponsor';
+  const grudge = rec?.grudges?.[sponsor] || 0;
+  const favors = rec?.favorsOwed || 0;
+  const loyalty = rec ? Math.round(rec.partyLoyalty * 100) : 72;
+  if (stance === 'y') {
+    if (favors > 0) return `I committed to back ${bill?.title || 'this bill'} to honor our floor coalition for ${state} (party loyalty ${loyalty}%).`;
+    return `${state} stands to gain from ${bill?.domain || 'this measure'}, and I will hold my aye vote for ${sponsor}.`;
+  }
+  if (stance === 'n') {
+    if (grudge > 0) return `I cannot back ${sponsor} after our last split; ${state} will not carry the cost of ${bill?.title || 'this bill'}.`;
+    return `My voters in ${state} cannot absorb the burden of ${bill?.title || 'this bill'} without amendments.`;
+  }
+  return `I am still weighing ${bill?.title || 'this bill'} against my commitments in ${state} before the roll is called.`;
+}

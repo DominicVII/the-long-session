@@ -285,3 +285,7 @@ export function startTreaties(G) {
     try { const s = G.career?.s, V = s?.exec?.vote; if (!V || !G.running) return; const m = ((G.clock.minute % 1440) + 1440) % 1440; if (s.day > V.day || (s.day === V.day && m >= 18 * 60)) vote(G); } catch (e) { console.warn('treaty vote', e); }
   }, 3000);
 }
+
+export { ensureTreatyRegistry, registerTreaty, renewTreaty } from './world_depth.js';
+
+export { ratifyTreaty, addTreatyReservation, withdrawFromTreaty } from './world_depth.js';
