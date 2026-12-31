@@ -10,6 +10,7 @@ import { academicWordCount } from './academic_lexicon.js';
 // Nothing of this is written to the save: the speech memory lives only while the page is open.
 // When a live model IS connected, the live path is untouched; this engine answers only when the model is not there.
 import { NOUNS, ADJS, VERBS, VERBS_WIDE, ADVS, DISCOURSE, IDIOMS, TIMES } from './speech_lexicon.js';
+import { ensureCitizenMind, selectTopicForContext, inferSetting } from './citizen_mind.js';
 
 // ------------------------------------------------------------------ lexicon parsing
 const parseTagged = (s) => s.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [w, d = '', r = 'n', t = '0'] = l.split('|'); return { w, d: d.split(' ').filter(Boolean), r, s: t }; });
@@ -151,8 +152,12 @@ const personaCache = new WeakMap();
 export function personaOf(G, n) {
   const p = personOf(G, n);
   const name = p.name || n?.name || n?.title || 'someone';
+  const _dayNow = G?.career?.s?.day ?? 0;
+  const _cm = ensureCitizenMind(G, n || name, p);
+  const _relNow = (n?.id != null && G?.career?.rel) ? (() => { try { return G.career.rel(n.id)[0]; } catch (e) { return p.rel?.[0] ?? 10; } })() : (p.rel?.[0] ?? 10);
+  const _sig = `${name}|${_dayNow}|${_cm.convo.count}|${Math.round(_relNow)}|${_cm.emotion.name}`;
   const cached = n && typeof n === 'object' ? personaCache.get(n) : null;
-  if (cached && cached.name === name && cached.day === (G?.career?.s?.day ?? 0) >> 3) return cached;
+  if (cached && cached._sig === _sig) return cached;
   const seed = hash('voice:' + name + ':' + (p.id ?? n?.id ?? ''));
   const r = mulberry(seed);
   const role = String(n?.role || ''), title = String(n?.title || p.role || ''), bg = String(p.bg || ''), job = String(n?.job?.trade || n?.job?.g?.name || n?.job?.name || n?.job?.place || '');
@@ -184,8 +189,12 @@ export function personaOf(G, n) {
   const clean = (t) => String(t || '').replace(/\bthemselves\b/g, 'myself').replace(/\btheir\b/g, 'my').replace(/\bthey\b/g, 'I').replace(/\bthem\b/g, 'me').replace(/\bI (is|are|was going to be)\b/g, 'I am').replace(/[“”"][^“”"]*[“”"]/g, '').replace(/@\w+/g, '').replace(/\s+/g, ' ').trim();
   const memTexts = [];
   for (const m of [...(p.thoughts || []), ...(p.experiences || []), ...(p.mem || [])].slice(0, 12)) { const t = clean(typeof m === 'string' ? m : m?.t); if (t.length > 14 && t.length < 170 && !/\u2026/.test(t)) memTexts.push(t); }
+  // Fold recent conversation turns and episodic memories from citizen_mind & talkMem
+  for (const tr of (_cm.convo?.turns || []).slice(-4)) { if (tr?.topic) memTexts.unshift(`we spoke on Day ${tr.day} about ${tr.topic}`); }
+  const _tm = G?.career?.s?.talkMem?.[String(n?.id ?? name)];
+  if (Array.isArray(_tm) && _tm.length) { const lastU = [..._tm].reverse().find((x) => x.r === 'u'); if (lastU?.c) memTexts.unshift('you mentioned ' + clean(lastU.c).slice(0, 90)); }
   const persona = {
-    name, first: firstName(name), seed, day: (G?.career?.s?.day ?? 0) >> 3,
+    _sig, name, first: firstName(name), seed, day: _dayNow,
     role, title, bg, job, desc, age, formality, blunt, evasive, verbosity, optimism, breadth,
     domains: doms, conviction: trait('conviction'), ambition: trait('ambition'), temper: trait('temper'), loyalty: trait('loyalty'), vanity: trait('vanity'), discretion: trait('discretion'),
     goal: clean(p.goal?.t), fear: clean(p.fear?.t), need: clean(p.need), will: clean(p.will?.line),
@@ -402,7 +411,7 @@ function np(r, dom, P, o = {}) {
 // ------------------------------------------------------------------ world facts, phrased as clauses
 function factFor(r, dom, P, W) {
   const f = [];
-  if (W.bill && (dom === 'civ' || dom === 'law' || dom === 'new' || r() < 0.2)) {
+  if (W.bill && (dom === 'civ' || dom === 'law')) {
     const stage = W.bill.stage === 'floor' ? 'is on the floor' : W.bill.stage === 'committee' ? 'is still in committee' : 'is before the House';
     f.push({ s: 'the ' + W.bill.title, v: stage, kind: 'state' });
     f.push({ s: 'the ' + W.bill.title, kind: 'topic' });
@@ -600,20 +609,22 @@ function echoOf(r, said) {
   const k = kw.sort((a, b) => b.length - a.length)[0]; return ECHO_FORM[k] || (/s$/.test(k) && !/ss$/.test(k) ? k : 'the ' + k);
 }
 
+const TOPIC_TO_DOMAIN = {
+  lecture: 'sci', homework: 'sci', exams: 'sci', professor: 'sci', campus: 'nei', dating: 'fam', sports: 'spo',
+  drills: 'mil', leave: 'mil', chow: 'foo', gear: 'mil', fitness: 'spo',
+  family: 'fam', work: 'wrk', prices: 'eco', food: 'foo', weather: 'wea', neighborhood: 'nei', errands: 'nei',
+  faith: 'phi', community: 'nei', charity: 'phi', health: 'fam',
+  politics: 'civ', bills: 'civ', votes: 'civ', press: 'new', economy: 'eco', cosmology: 'phi',
+};
 function chooseDomain(r, P, W, R, hint) {
   if (hint && DOMAINS.includes(hint)) return hint;
   if (R && R.doms.length && r() < 0.8) return pick(r, R.doms);
-  // inner drives steer the subject: ambition pulls to one's work, fear to what threatens it, the hour to food or rest
-  const pool = [...P.domains];
-  if (W.tod === 'night') pool.push('fam', 'phi');
-  if (W.hour >= 11 && W.hour <= 13) pool.push('foo', 'foo');
-  if (W.wet) pool.push('wea');
-  if (P.ambition > 0.7) pool.push('phi', P.domains[0]);
-  if (W.place === 'the Ground') pool.push('spo', 'spo');
-  if (W.place === 'the Academy') pool.push('mil', 'sci');
-  if (W.place === 'the Exchange') pool.push('eco', 'eco');
-  if (W.place === 'the Capitol') pool.push('civ');
-  return pick(r, pool);
+  const setting = inferSetting({ role: P.role, room: W.place }, W.place);
+  const cm = ensureCitizenMind(null, P.name || P.seed, { name: P.name, role: P.role, age: P.age });
+  const picked = selectTopicForContext(null, cm, { setting, roomKey: W.place });
+  const mapped = TOPIC_TO_DOMAIN[picked.topic];
+  if (mapped && DOMAINS.includes(mapped)) return mapped;
+  return pick(r, P.domains.length ? P.domains : ['nei']);
 }
 
 const SUBJ_HINT = { bill: 'civ', vote: 'civ', you: 'civ', realm: 'mil', bread: 'eco', prices: 'eco', river: 'wea', weather: 'wea', league: 'spo', lunch: 'foo', work: 'wrk', trade: 'wrk', family: 'fam', gossip: 'new', film: 'nei', sunday: 'phi', town: 'nei' };
@@ -1054,7 +1065,7 @@ function showTray(G, n, text) {
   const ln = document.createElement('div'); ln.textContent = text; ln.style.marginBottom = '6px';
   const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px';
   const mk = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'flex:1;background:rgba(201,164,92,.18);color:#f6efdf;border:1px solid rgba(201,164,92,.6);border-radius:4px;padding:3px 6px;cursor:pointer;font:inherit'; b.onclick = fn; return b; };
-  row.appendChild(mk('Reply', () => { approachStats.answered++; hideTray(); try { import('./talk.js').then((m) => m.talkTo(G, n)).catch(() => {}); } catch (e) { } }));
+  row.appendChild(mk('Reply', () => { approachStats.answered++; n._approachContext = { text, at: Date.now() }; hideTray(); try { import('./talk.js').then((m) => m.talkTo(G, n)).catch(() => {}); } catch (e) { } }));
   row.appendChild(mk('Not now', () => { approachStats.ignored++; hideTray(); }));
   trayEl.append(hd, ln, row); trayEl.style.display = 'block';
   clearTimeout(trayEl._t); trayEl._t = setTimeout(() => { if (trayEl.style.display !== 'none') approachStats.ignored++; hideTray(); }, 14000);
@@ -1247,7 +1258,22 @@ const TOPIC_KEYS = [
 export function topicOfSaid(said, W, P, A) {
   const t = String(said || '');
   if (!t.trim()) return null;
-  for (const [re, key, dom] of TOPIC_KEYS) if (re.test(t)) {
+  // Score all matching topics by intent cues, specificity, and position (last clause / question focus wins over incidental first keyword)
+  let bestMatch = null, bestScore = -1;
+  const isQuestion = /\?|^(why|how|what|who|where|when|do you|are you|did you|will you|can you)/i.test(t.trim());
+  for (const [re, key, dom] of TOPIC_KEYS) {
+    const gRe = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+    let m, hits = 0, lastIdx = -1, maxLen = 0;
+    while ((m = gRe.exec(t)) !== null) { hits++; lastIdx = m.index; maxLen = Math.max(maxLen, m[0].length); }
+    if (!hits) continue;
+    let sc = hits * 3 + maxLen * 0.25 + (lastIdx / Math.max(1, t.length)) * 2.2;
+    if (isQuestion && (key === 'yourself' || key === 'plans' || key === 'work' || key === 'prices' || key === 'classes' || key === 'family')) sc += 1.2;
+    // De-prioritize incidental 'bill' if user is asking about personal/everyday topics
+    if (key === 'bill' && /\b(dollar|pay|rent|grocery|food|electric|utility)\s+bill\b/i.test(t)) sc -= 6;
+    if (sc > bestScore) { bestScore = sc; bestMatch = [re, key, dom]; }
+  }
+  if (bestMatch) {
+    const [re, key, dom] = bestMatch;
     let label = null;
     if (key === 'bill') label = W?.bill ? 'the ' + W.bill.title : 'the bill';
     else if (key === 'family') label = 'my family';

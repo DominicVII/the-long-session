@@ -278,6 +278,31 @@ export function weatherable(mat, puddles = true, macro = null, surf = null) {
 // Open water: wind ripples in several directions, a slow current, silt in the colour, and rain rings when it pours.
 // The waves live in the normal only (the surface stays flat for the physics); they fade with distance so the far
 // water reads as a calm sheet with the sky in it, the near water as moving and broken.
+function addFoliageSway(mat, amp = 0.035) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.uniforms.uFTime = weather.uTime;
+    sh.uniforms.uFWind = weather.uWind;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uFTime; uniform float uFWind;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          vec4 fwp = modelMatrix * vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            fwp = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+          #endif
+          float fh = clamp(transformed.y * 0.8, 0.0, 1.0);
+          float fw = sin(uFTime * 2.1 + fwp.x * 0.7 + fwp.z * 0.55) * (0.35 + uFWind * 0.85) * ${amp.toFixed(4)} * fh;
+          transformed.x += fw;
+          transformed.z += fw * 0.65;
+        }`);
+  };
+  const prevKey = mat.customProgramCacheKey?.bind(mat);
+  mat.customProgramCacheKey = () => (prevKey ? prevKey() : mat.name || 'fol') + ':sway' + amp;
+  return mat;
+}
+
 export function waterMaterial() {
   const m = new THREE.MeshPhysicalMaterial({ color: 0x2a3d36, roughness: 0.06, metalness: 0.0, ior: 1.333, specularIntensity: 1, envMapIntensity: 1.0 });
   m.onBeforeCompile = (sh) => {
@@ -321,9 +346,16 @@ export function waterMaterial() {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.16, clamp(length(vWPos - cameraPosition)/400.0, 0.0, 1.0)) + uRain*0.05;`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-      ${WATER_LIGHT}`);
+      ${WATER_LIGHT}
+      {
+        vec3 wV = normalize(cameraPosition - vWPos);
+        float wNdotV = clamp(dot(normalize(vec3(0.0, 1.0, 0.0)), wV), 0.0, 1.0);
+        float wFres = 0.02 + 0.98 * pow(1.0 - wNdotV, 4.2);
+        vec3 wSkyRef = mix(uRZen, uRHor, smoothstep(0.0, 0.65, 1.0 - wV.y));
+        reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, wSkyRef * (0.48 + 0.52 * wFres), wFres * 0.55);
+      }`);
   };
-  m.customProgramCacheKey = () => 'water3';
+  m.customProgramCacheKey = () => 'water4';
   m.userData.uv = 1; m.name = 'water';
   return m;
 }
@@ -505,14 +537,14 @@ export function buildMaterials(onStep) {
     ['server', () => std('server', { color: 0x1a1d22, roughness: 0.4, metalness: 0.6 })],
     ['water', () => waterMaterial()],
     ['bark', () => std('bark', { color: 0x4a3a2c, roughness: 0.95 }, 'plaster', 1, { outdoor: true, puddles: false })],
-    ['leaf', () => std('leaf', { color: 0x3b5a2a, roughness: 0.85 }, 'grass', 2, { outdoor: true, puddles: false })],
+    ['leaf', () => addFoliageSway(std('leaf', { color: 0x3b5a2a, roughness: 0.85 }, 'grass', 2, { outdoor: true, puddles: false }), 0.045)],
     ['gravel', () => std('gravel', { color: 0xcfc4ae, roughness: 0.95 }, 'concrete', 0.9, { outdoor: true, puddles: true })],
     ['soil', () => std('soil', { color: 0x3a2a1c, roughness: 1 })],
     ['bloomRed', () => std('bloomRed', { color: 0xb52a2e, roughness: 0.8 })],
     ['bloomGold', () => std('bloomGold', { color: 0xe0b23a, roughness: 0.8 })],
     ['bloomWhite', () => std('bloomWhite', { color: 0xeee8dc, roughness: 0.8 })],
     ['bloomBlue', () => std('bloomBlue', { color: 0x4a5fa8, roughness: 0.8 })],
-    ['hedge', () => std('hedge', { color: 0x2c4a22, roughness: 0.9 }, 'grass', 1.5, { outdoor: true, puddles: false })],
+    ['hedge', () => addFoliageSway(std('hedge', { color: 0x2c4a22, roughness: 0.9 }, 'grass', 1.5, { outdoor: true, puddles: false }), 0.028)],
     ['roofSlate', () => std('roofSlate', { color: 0x4b525a, roughness: 0.7 }, 'concrete', 2, { outdoor: true, puddles: false })],
     ['roofCopper', () => std('roofCopper', { color: 0x6aa18c, roughness: 0.55, metalness: 0.35 }, 'concrete', 2, { outdoor: true, puddles: false })],
     ['paint', () => std('paint', { color: 0xffffff, roughness: 0.5 })],

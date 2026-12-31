@@ -558,8 +558,161 @@ export function buildWorldMapModel(G) {
       capitalXY: capXY, biome: NATION_BIOME[n.id] || NATION_BIOME[n.home] || 'riverfront',
     };
   });
-  return { day: s.day ?? null, source, provinces, states, nations, wars, alliances, land, reach, un, colorOf, nameOfId, reg };
+  const base = { day: s.day ?? null, source, provinces, states, nations, wars, alliances, land, reach, un, colorOf, nameOfId, reg };
+  const rts = buildRtsForces(G, base);
+  base.forces = rts.forces;
+  base.vectors = rts.vectors;
+  return base;
 }
+
+// ---- RTS force counters & operational vectors (deterministic, pure read) ------------------------------
+const SEA_LANES = {
+  us: [-52, 34, '1st Atlantic Flotilla'],
+  reach: [16, 44, 'Reach Coastal Squadron'],
+  horn: [24, 15, 'Horn Strait Fleet'],
+  isles: [60, 22, 'Isles Home Fleet'],
+  pale: [-6, 18, 'Pale Gulf Flotilla'],
+  marches: [36, 40, 'Marches River Patrol'],
+  rift: [52, 30, 'Rift Offshore Squadron'],
+};
+
+export function buildRtsForces(G, model) {
+  const s = G?.career?.s || {}, w = G?.seed?.world || {};
+  const heat = Number(w.heat || 0);
+  const warPairs = model.wars.filter((x) => !x.ceasefire);
+  const atWar = new Set();
+  for (const x of warPairs) { atWar.add(x.a); atWar.add(x.b); }
+  const mobilized = !!(s.conflict?.acts || []).some((a) => a.k === 'mobilize' || a.k === 'war' || a.k === 'strike');
+  const forces = [];
+
+  for (const n of model.nations) {
+    const [cx, cy] = n.capitalXY;
+    const h = hashStr('force:' + n.id);
+    const activeWar = atWar.has(n.id);
+    const isUs = n.id === 'us';
+    const baseStr = Math.max(1, Math.min(4, Math.round((n.held || 1) / 2) + (isUs ? 1 : 0) + (activeWar ? 1 : 0)));
+    const readiness = Math.max(62, Math.min(100, (isUs ? (mobilized ? 96 : 84) : 74) + (activeWar ? 12 : 0) + Math.round(heat * 0.1) + (h % 9) - 4));
+    // Army corps counter near capital
+    forces.push({
+      id: 'army:' + n.id,
+      kind: 'army',
+      code: activeWar || (isUs && mobilized) ? 'ARM' : 'INF',
+      owner: n.id,
+      name: isUs ? '1st Republic Corps' : n.name + ' Field Army',
+      x: cx + (isUs ? 26 : ((h % 3) - 1) * 16),
+      y: cy + (isUs ? -18 : 20),
+      strength: baseStr,
+      readiness,
+      status: activeWar ? 'engaged' : (isUs && mobilized) ? 'mobilized' : 'garrison',
+    });
+    // Frontier garrison on a second held province if they hold >= 3
+    const provs = model.provinces.filter((p) => p.owner === n.id && !p.capital && p.x != null);
+    if (provs.length && (isUs || activeWar || provs.some((p) => p.contestedBy.length || p.coreOwner !== p.owner))) {
+      const fp = provs.find((p) => p.contestedBy.length) || provs.find((p) => p.coreOwner !== p.owner) || provs[0];
+      forces.push({
+        id: 'guard:' + fp.id,
+        kind: 'army',
+        code: fp.contestedBy.length ? 'ARM' : 'INF',
+        owner: n.id,
+        provinceId: fp.id,
+        name: fp.name + (fp.contestedBy.length ? ' Frontline Div' : ' Frontier Guard'),
+        x: fp.x + 14,
+        y: fp.y + 10,
+        strength: Math.max(1, Math.min(4, baseStr - (fp.contestedBy.length ? 0 : 1))),
+        readiness: Math.min(100, readiness + (fp.contestedBy.length ? 6 : -3)),
+        status: fp.contestedBy.length ? 'engaged' : 'patrol',
+      });
+    }
+    // Air wing for major powers
+    if (isUs || activeWar || n.id === 'reach' || n.id === 'marches' || n.id === 'horn') {
+      forces.push({
+        id: 'air:' + n.id,
+        kind: 'air',
+        code: 'AIR',
+        owner: n.id,
+        name: isUs ? 'Republic Air Wing' : n.name + ' Air Command',
+        x: cx - (isUs ? 26 : 18),
+        y: cy - 22,
+        strength: Math.max(1, Math.min(4, isUs ? 3 : activeWar ? 3 : 2)),
+        readiness: Math.min(100, readiness + 2),
+        status: activeWar ? 'sortie' : 'standby',
+      });
+    }
+    // Naval squadron on sea lane
+    const sl = SEA_LANES[n.id];
+    if (sl) {
+      forces.push({
+        id: 'navy:' + n.id,
+        kind: 'navy',
+        code: 'NAV',
+        owner: n.id,
+        name: sl[2],
+        x: px(sl[0]),
+        y: py(sl[1]),
+        strength: Math.max(1, Math.min(4, isUs || n.id === 'isles' || n.id === 'horn' ? 3 : 2)),
+        readiness: Math.min(100, readiness),
+        status: activeWar ? 'blockade' : 'patrol',
+      });
+    }
+  }
+
+  // UN Peacekeeper counters on UN-mandated provinces/rulings
+  const seenUn = new Set();
+  for (const p of model.provinces) {
+    if (p.unZone && p.x != null) {
+      seenUn.add(p.id);
+      forces.push({
+        id: 'un:' + p.id,
+        kind: 'un',
+        code: 'UN',
+        owner: 'un',
+        provinceId: p.id,
+        name: 'UN Peacekeepers · ' + p.name,
+        x: p.x - 16,
+        y: p.y - 14,
+        strength: 2,
+        readiness: 92,
+        status: 'peacekeeping',
+      });
+    }
+  }
+  for (const r of model.un.rulings || []) {
+    if (/peacekeep|demilitar/.test(String(r.type || ''))) {
+      const p = r.province ? model.provinces.find((x) => x.id === r.province || x.name === r.province) : null;
+      const key = p ? p.id : (r.target || r.code || 'zone');
+      if (seenUn.has(key)) continue;
+      seenUn.add(key);
+      const [ux, uy] = p ? [p.x, p.y] : nationAnchor(model, r.target || 'reach');
+      forces.push({
+        id: 'un:' + key,
+        kind: 'un',
+        code: 'UN',
+        owner: 'un',
+        provinceId: p?.id || null,
+        name: 'UN Mission · ' + (p ? p.name : model.nameOfId(r.target || 'reach')),
+        x: ux - 18,
+        y: uy - 16,
+        strength: 2,
+        readiness: 90,
+        status: 'peacekeeping',
+      });
+    }
+  }
+
+  // Operational vectors: active war clash arrows + strategic supply/trade corridors
+  const vectors = [];
+  for (const wr of model.wars) {
+    const [ax, ay] = nationAnchor(model, wr.a), [bx, by] = nationAnchor(model, wr.b);
+    vectors.push({ id: 'war:' + wr.a + '|' + wr.b, kind: wr.ceasefire ? 'ceasefire' : 'clash', a: wr.a, b: wr.b, ax, ay, bx, by, label: (wr.ceasefire ? 'Ceasefire: ' : 'Frontline: ') + model.nameOfId(wr.a) + ' → ' + model.nameOfId(wr.b) });
+  }
+  for (const al of model.alliances) {
+    if (!['alliance', 'treaty', 'trade'].includes(al.t)) continue;
+    const [ax, ay] = nationAnchor(model, al.a), [bx, by] = nationAnchor(model, al.b);
+    vectors.push({ id: 'corridor:' + al.a + '|' + al.b, kind: 'corridor', a: al.a, b: al.b, ax, ay, bx, by, label: titleCase(al.t) + ' Corridor: ' + model.nameOfId(al.a) + ' ↔ ' + model.nameOfId(al.b) });
+  }
+  return { forces, vectors };
+}
+
 
 // ---- layers ------------------------------------------------------------------------------------------
 function nationAnchor(model, id) {
@@ -690,6 +843,62 @@ export function drawSovereignLayers(svg, G, model, layers, onSelect) {
     caps.append(m);
   }
   g.append(caps);
+
+  // RTS Tactical Layer: NATO-style military & UN force counters + animated operational vectors
+  const rtsOn = layers.units !== false;
+  const rtsG = sv('g', { 'data-wm-layer': 'units', display: rtsOn ? '' : 'none' });
+  if (defs && !defs.querySelector('#' + uid + 'ArrRed')) {
+    const mkArr = (id, fill) => sv('marker', { id, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' }, sv('path', { d: 'M0,1 L10,5 L0,9 z', fill }));
+    defs.append(mkArr(uid + 'ArrRed', '#ff5247'), mkArr(uid + 'ArrCyan', '#5dd3ff'));
+  }
+  // Tactical vectors (animated clash vectors & supply corridors)
+  for (const v of model.vectors || []) {
+    const mx = (v.ax + v.bx) / 2, my = (v.ay + v.by) / 2 - (v.kind === 'clash' ? 38 : 22);
+    if (v.kind === 'clash') {
+      rtsG.append(sv('path', {
+        d: 'M' + v.ax.toFixed(1) + ',' + v.ay.toFixed(1) + ' Q' + mx.toFixed(1) + ',' + my.toFixed(1) + ' ' + v.bx.toFixed(1) + ',' + v.by.toFixed(1),
+        fill: 'none', stroke: '#ff5247', 'stroke-width': 2.6, 'stroke-dasharray': '8 5', 'marker-end': 'url(#' + uid + 'ArrRed)',
+        class: 'wm-rts-march', 'data-wm-vector': v.id, 'pointer-events': 'none', opacity: 0.92,
+      }));
+    } else if (v.kind === 'corridor' && layers.alliances) {
+      rtsG.append(sv('path', {
+        d: 'M' + v.ax.toFixed(1) + ',' + v.ay.toFixed(1) + ' Q' + mx.toFixed(1) + ',' + my.toFixed(1) + ' ' + v.bx.toFixed(1) + ',' + v.by.toFixed(1),
+        fill: 'none', stroke: '#5dd3ff', 'stroke-width': 1.2, 'stroke-dasharray': '3 6',
+        class: 'wm-rts-corridor', 'data-wm-vector': v.id, 'pointer-events': 'none', opacity: 0.45,
+      }));
+    }
+  }
+  // NATO-style force chits (Army, Navy, Air, UN Peacekeepers)
+  for (const f of model.forces || []) {
+    const col = f.kind === 'un' ? '#2c7ec8' : (model.colorOf[f.owner] || '#6b7d8c');
+    const border = f.status === 'engaged' ? '#ff6454' : f.kind === 'un' ? '#9fd4ff' : '#e6d7a8';
+    const cg = sv('g', {
+      transform: 'translate(' + f.x.toFixed(1) + ',' + f.y.toFixed(1) + ')',
+      'data-wm-unit': f.id, 'data-wm-unit-kind': f.kind, 'data-wm-unit-owner': f.owner,
+      class: 'wm-rts-unit', style: clickable, tabindex: 0, role: 'button', 'aria-label': f.name + ' (' + f.code + ', readiness ' + f.readiness + '%)',
+    });
+    // Chit body
+    cg.append(sv('rect', { x: -12, y: -7.5, width: 24, height: 15, rx: 2.5, fill: '#0b1622', 'fill-opacity': 0.92, stroke: border, 'stroke-width': f.status === 'engaged' ? 1.6 : 1.1 }));
+    // Owner color band on left
+    cg.append(sv('rect', { x: -12, y: -7.5, width: 4.2, height: 15, rx: 1.5, fill: col }));
+    // Symbol / code
+    const sym = f.kind === 'navy' ? '⚓' : f.kind === 'air' ? '▲' : f.kind === 'un' ? 'UN' : f.code;
+    cg.append(txt(2, 1.5, sym, { fill: f.kind === 'un' ? '#bfe3ff' : '#f4ecd8', 'font-size': f.kind === 'navy' || f.kind === 'air' ? 7.2 : 6.2, 'font-weight': 700, 'pointer-events': 'none' }));
+    // Strength pips along bottom edge
+    for (let i = 0; i < Math.min(4, f.strength); i++) {
+      cg.append(sv('rect', { x: -6 + i * 4.5, y: 4.3, width: 3.2, height: 1.9, rx: 0.5, fill: f.status === 'engaged' ? '#ff7c6b' : '#d6b45a', 'pointer-events': 'none' }));
+    }
+    const tt = sv('title'); tt.textContent = f.name + ' · ' + f.code + ' · Strength ' + f.strength + '/4 · Readiness ' + f.readiness + '% (' + f.status + ')'; cg.append(tt);
+    const selObj = f.provinceId ? { type: 'province', id: f.provinceId } : (f.owner !== 'un' ? { type: 'nation', id: f.owner } : { type: 'nation', id: 'us' });
+    cg.addEventListener('click', pick(selObj));
+    rtsG.append(cg);
+  }
+  g.append(rtsG);
+
+  // Selection pulsing tactical ring placeholder (updated live on select)
+  const selG = sv('g', { 'data-wm-selection-ring': '1', 'pointer-events': 'none' });
+  g.append(selG);
+
   svg.append(g);
   return g;
 }
@@ -857,7 +1066,21 @@ function mediaOrFallback(url, fallback, kind, place) {
 // optional lazy hook to Neptune's Place Atlas (js/game/place_atlas.js): real 640x400 JPEG photo + relief map when
 // getPlaceAtlas matches this place; the procedural plate/inset stay as the instant fallback (and on any load error).
 let _placeAtlasP = null;
-function loadPlaceAtlas() {
+let _registeredPlaceAtlas = null;
+export function registerPlaceAtlas(mod) { _registeredPlaceAtlas = mod || null; _placeAtlasP = Promise.resolve(_registeredPlaceAtlas); }
+function hasPlaceAtlasSignal(G) {
+  if (_registeredPlaceAtlas || G?.__placeAtlas || globalThis.ONUM_PLACE_ATLAS) return true;
+  if (globalThis.__ONUM_HAS_PLACE_ATLAS) return true;
+  try {
+    if (typeof document !== 'undefined' && document.querySelector?.('script[src*="place_atlas"], link[href*="place_atlas"]')) return true;
+    if (typeof performance !== 'undefined' && performance.getEntriesByType?.('resource')?.some((r) => /place_atlas\.js/.test(r.name))) return true;
+  } catch { /* ignore */ }
+  return false;
+}
+function loadPlaceAtlas(G) {
+  const direct = _registeredPlaceAtlas || G?.__placeAtlas || globalThis.ONUM_PLACE_ATLAS;
+  if (direct) return Promise.resolve(direct);
+  if (!hasPlaceAtlasSignal(G)) return Promise.resolve(null);
   if (!_placeAtlasP) _placeAtlasP = import('../game/place_atlas.js').then((m) => m || null, () => null);
   return _placeAtlasP;
 }
@@ -866,8 +1089,8 @@ function atlasLookupKeys(place) {
   if (place.type === 'capital') return place.id === 'us' ? ['nieuw_oranje'] : [place.name, place.id];
   return [place.name, String(place.id || '').replace(/^(province|state):/, '')];
 }
-function upgradeFromPlaceAtlas(place, media, fMap, fPhoto) {
-  loadPlaceAtlas().then((m) => {
+function upgradeFromPlaceAtlas(place, media, fMap, fPhoto, G) {
+  loadPlaceAtlas(G).then((m) => {
     if (!m || typeof m.getPlaceAtlas !== 'function') return;
     let e = null;
     for (const k of atlasLookupKeys(place)) { try { e = m.getPlaceAtlas(k); } catch { e = null; } if (e) break; }
@@ -944,7 +1167,7 @@ export function placeDossier(G, sel, model = buildWorldMapModel(G)) {
   const fMap = fig('Local geographical map', mediaOrFallback(media.map, placeInsetSVG(G, model, place), 'map', place), 'wm-inset');
   const fPhoto = fig('Photo plate', mediaOrFallback(media.photo, placePhotoSVG(place), 'photo', place), 'wm-photo');
   grid.append(fMap, fPhoto);
-  if (!media.map || !media.photo) upgradeFromPlaceAtlas(place, media, fMap, fPhoto);
+  if (!media.map || !media.photo) upgradeFromPlaceAtlas(place, media, fMap, fPhoto, G);
   box.append(grid);
 
   const n = place.nation || (place.prov ? model.nations.find((x) => x.id === place.prov.owner) : null);
@@ -985,72 +1208,324 @@ export function placeDossier(G, sel, model = buildWorldMapModel(G)) {
   return box;
 }
 
-// ---- the interactive panel ----------------------------------------------------------------------------
-const LAYER_DEF = [['borders', 'Sovereign Borders'], ['land', 'Land & Frontlines'], ['alliances', 'Alliances & Treaties'], ['un', 'UN Mandates']];
-const DEFAULT_LAYERS = { borders: true, land: true, alliances: true, un: true };
+// ---- the interactive panel (RTS Strategic Command Map) -----------------------------------------------
+const LAYER_DEF = [['borders', 'Sovereign Borders'], ['land', 'Land & Frontlines'], ['units', 'Force Counters'], ['alliances', 'Alliances & Treaties'], ['un', 'UN Mandates']];
+const DEFAULT_LAYERS = { borders: true, land: true, units: true, alliances: true, un: true };
+
+export const RTS_MODES = [
+  { id: 'political', label: 'Political', layers: { borders: true, land: true, units: false, alliances: false, un: false } },
+  { id: 'military', label: 'Tactical / Military', layers: { borders: true, land: true, units: true, alliances: true, un: true } },
+  { id: 'diplomacy', label: 'Diplomacy & Alliances', layers: { borders: true, land: false, units: false, alliances: true, un: false } },
+  { id: 'un', label: 'UN Mandates', layers: { borders: true, land: false, units: true, alliances: false, un: true } },
+  { id: 'terrain', label: 'Terrain', layers: { borders: false, land: false, units: false, alliances: false, un: false } },
+];
+
+function ensureRtsStyle() {
+  if (typeof document === 'undefined' || document.querySelector('style[data-wm-rts-style]')) return;
+  const st = document.createElement('style');
+  st.dataset.wmRtsStyle = '1';
+  st.textContent = [
+    '@keyframes wmRtsMarch{to{stroke-dashoffset:-26}}',
+    '@keyframes wmRtsPulse{0%,100%{opacity:.95;stroke-width:2.6}50%{opacity:.4;stroke-width:4.4}}',
+    '.wm-rts-march{animation:wmRtsMarch 1.4s linear infinite}',
+    '.wm-rts-corridor{animation:wmRtsMarch 4.2s linear infinite}',
+    '.wm-rts-pulse{animation:wmRtsPulse 1.5s ease-in-out infinite}',
+    '.wm-rts-unit{transition:filter .14s ease}',
+    '.wm-rts-unit:hover{filter:drop-shadow(0 0 5px rgba(255,227,154,.95))}',
+    '[data-wm-prov]:hover,[data-wm-nation]:hover{filter:brightness(1.22) drop-shadow(0 0 4px rgba(255,227,154,.75))}',
+    '[data-wm-viewport]{cursor:grab;user-select:none;overflow:hidden;border-radius:10px;border:1px solid #2b4459;background:#071a28;position:relative}',
+    '[data-wm-viewport][data-dragging="1"]{cursor:grabbing}',
+  ].join('\n');
+  document.head.append(st);
+}
 
 function legendAndFeeds(G, model, root, onSelect) {
-  const leg = h('div', 'display:flex;flex-wrap:wrap;gap:6px;margin:6px 0'); leg.dataset.wmLegend = '1';
+  const row = h('div', 'display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:8px');
+  const c1 = h('div', css.panel); c1.dataset.wmFeed = 'sovereigns';
+  c1.append(h('div', css.k, 'Sovereign Nations (' + model.nations.length + ')'));
+  const nlist = h('div', 'display:flex;flex-wrap:wrap;gap:5px;margin-top:4px');
   for (const n of model.nations) {
-    const b = h('button', 'cursor:pointer;display:flex;align-items:center;gap:5px;border:1px solid #3b5266;background:#132433;color:#e8e2d0;border-radius:6px;padding:3px 7px;font-size:11.5px');
-    b.dataset.wmLegendNation = n.id;
-    b.append(h('span', 'display:inline-block;width:11px;height:11px;border-radius:3px;background:' + n.color + ';border:1px solid #fff4d0'), n.name + ' · ' + n.held + ' prov. (' + Math.round(n.share * 100) + '%) · ' + posture(n, model));
+    const b = h('button', css.btn(false) + ';font-size:11.5px;padding:3px 7px'); b.dataset.wmNationBtn = n.id; b.dataset.wmLegendNation = n.id;
+    b.append(h('span', 'display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:middle;background:' + n.color), n.name + ' (' + n.held + ')');
     b.onclick = () => onSelect({ type: 'nation', id: n.id });
-    leg.append(b);
+    nlist.append(b);
   }
-  root.append(leg);
-  const cols = h('div', 'display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px');
-  const feed = h('div', ''); feed.dataset.wmFeed = '1';
-  feed.append(h('div', css.h, 'Territorial Dynamics & History'));
-  if (model.reach.settled) { const e = h('div', css.small + ';color:#bfe8c8', '☮ ' + model.reach.title + (model.reach.day ? ' (Day ' + model.reach.day + ')' : '') + ' — the war with the Reach is finished history.' + (model.reach.entries.find((x) => x.text)?.text ? ' ' + model.reach.entries.find((x) => x.text).text : '')); e.dataset.wmReachPeace = '1'; feed.append(e); }
-  else feed.append(h('div', css.small + ';color:#ffb0a0', '⚔ The Republic and the Reach are at war.'));
-  for (const p of model.provinces.filter((p) => p.coreOwner !== p.owner)) feed.append(h('div', css.small, '⚑ ' + p.name + ': core of ' + model.nameOfId(p.coreOwner) + ', held by ' + model.nameOfId(p.owner) + (p.lastChangedDay != null && p.lastChangedDay > 1 ? ' (Day ' + p.lastChangedDay + ')' : '')));
-  for (const p of model.provinces.filter((p) => p.contestedBy.length)) feed.append(h('div', css.small + ';color:#ff9f8a', '⚔ ' + p.name + ' contested by ' + p.contestedBy.map(model.nameOfId).join(', ')));
-  for (const e of model.land.slice(0, 10)) feed.append(h('div', css.small, dayTxt(e.day) + (e.province ? e.province + ': ' : '') + [e.from ? model.nameOfId(e.from) : null, e.to ? '→ ' + model.nameOfId(e.to) : null].filter(Boolean).join(' ') + (e.text ? ' (' + e.text + ')' : '')));
-  if (!model.provinces.some((p) => p.coreOwner !== p.owner) && !model.land.length) feed.append(h('div', css.small + ';opacity:.75', 'No annexations or border transfers recorded — every nation holds its own core territory.'));
-  for (const w of model.wars) feed.append(h('div', css.small + ';color:#ffb0a0', '⚔ Active ' + (w.ceasefire ? 'ceasefire' : 'war') + ': ' + model.nameOfId(w.a) + ' – ' + model.nameOfId(w.b) + (w.since ? ' since Day ' + w.since : '')));
-  cols.append(feed);
-  const unp = h('div', ''); unp.dataset.wmUnPanel = '1';
-  unp.append(h('div', css.h, 'UN Mandates & Resolutions'));
-  const zones = model.provinces.filter((p) => p.unZone);
-  if (!model.un.rulings.length && !model.un.resolutions.length && !zones.length) unp.append(h('div', css.small + ';opacity:.75', model.un.present ? 'No territorial rulings or resolutions entered yet.' : 'The United Nations has not yet entered rulings into the record.'));
-  for (const p of zones) unp.append(h('div', css.small, 'UN zone · ' + p.name + ' (' + (typeof p.unZone === 'string' ? p.unZone : 'peacekeeping') + ')'));
-  for (const r of model.un.rulings.slice(0, 10)) unp.append(h('div', css.small, dayTxt(r.day) + (r.code ? r.code + ' · ' : '') + (r.title || titleCase(r.type.replace(/_/g, ' '))) + ' [' + r.type + ']' + (r.active ? '' : ' · closed') + (r.target ? ' · ' + model.nameOfId(r.target) : '') + (r.provinces.length ? ' · ' + r.provinces.map((id) => model.provinces.find((p) => p.id === id)?.name || id).join(', ') : '')));
-  for (const r of model.un.resolutions.slice(0, 8)) unp.append(h('div', css.small, dayTxt(r.day) + r.code + ' (' + r.chamber + ') · ' + r.title + ' — ' + r.outcome));
-  cols.append(unp);
-  root.append(cols);
+  c1.append(nlist);
+
+  const c2 = h('div', css.panel); c2.dataset.wmFeed = 'land';
+  c2.append(h('div', css.k, 'Land-taking & Frontlines'));
+  const activeW = model.wars.filter((w) => !w.ceasefire);
+  if (activeW.length) for (const w of activeW) c2.append(h('div', css.small + ';color:#ffcbc4', '⚔ Active war: ' + model.nameOfId(w.a) + ' vs ' + model.nameOfId(w.b) + (w.since != null ? ' (since Day ' + w.since + ')' : '')));
+  else c2.append(h('div', css.small + ';color:#bfe8c8', 'No active war on the world map.'));
+  if (model.reach.settled) c2.append(h('div', css.small + ';color:#bfe8c8;margin-top:3px', '☮ Peace of the Reach — finished history' + (model.reach.day ? ' (Day ' + model.reach.day + ')' : '') + '.'));
+  const annex = model.provinces.filter((p) => p.coreOwner !== p.owner);
+  if (annex.length) for (const p of annex) { const b = h('button', css.btn(false) + ';display:block;width:100%;text-align:left;margin-top:4px;font-size:11.5px', '⚑ ' + p.name + ': ' + model.nameOfId(p.coreOwner) + ' → ' + model.nameOfId(p.owner)); b.onclick = () => onSelect({ type: 'province', id: p.id }); c2.append(b); }
+  else if (model.land.length) for (const e of model.land.slice(0, 4)) c2.append(h('div', css.small + ';margin-top:3px', '• ' + histLine(model, e)));
+  else c2.append(h('div', css.small + ';opacity:.8;margin-top:3px', 'No provinces have changed hands yet.'));
+
+  const c3 = h('div', css.panel); c3.dataset.wmFeed = 'un';
+  c3.append(h('div', css.k, 'Alliances & UN Mandates'));
+  if (model.alliances.length) for (const a of model.alliances.slice(0, 5)) c3.append(h('div', css.small, '• ' + titleCase(a.t) + ': ' + model.nameOfId(a.a) + ' ↔ ' + model.nameOfId(a.b)));
+  else c3.append(h('div', css.small + ';opacity:.8', 'No formal international alliances recorded yet.'));
+  if (model.un.rulings.length) for (const r of model.un.rulings.slice(0, 4)) c3.append(h('div', css.small + ';color:#cde8ff;margin-top:3px', '🇺🇳 ' + (r.code ? r.code + ' · ' : '') + (r.title || r.type)));
+  else c3.append(h('div', css.small + ';opacity:.75;margin-top:3px', model.un.present ? 'UN active; no territorial sanctions or peacekeeping zones in force.' : 'UN mandates appear here as the Council acts.'));
+
+  row.append(c1, c2, c3);
+  root.append(row);
 }
 
 function atlasStates(G) { return (G?.seed?.states || []).map((st) => ({ ...(STATE_DEF.find((d) => d.n === st.n) || {}), ...st })).filter((s) => s.col != null); }
 
 export function worldMapView(G, container, opts = {}) {
-  const ui = { layers: { ...DEFAULT_LAYERS, ...(opts.layers || {}) }, sel: opts.select || null };
-  const root = h('div', css.panel); root.dataset.wmRoot = '1';
-  let select = () => {};
-  root.addEventListener('wm-select', (e) => select(e.detail));
+  ensureRtsStyle();
+  const root = h('div', (opts.warTable ? '' : 'background:linear-gradient(180deg,#0b1622 0%,#0f1f30 100%);border:1px solid #2b4459;border-radius:10px;padding:12px;') + 'color:#e6edf5;font-family:system-ui,-apple-system,sans-serif'); root.dataset.wmRoot = '1';
+  const initMode = RTS_MODES.some((m) => m.id === opts.mode) ? opts.mode : (opts.warTable ? 'military' : 'military');
+  const modeDef = RTS_MODES.find((m) => m.id === initMode) || RTS_MODES[1];
+  const ui = {
+    mode: initMode,
+    layers: { ...DEFAULT_LAYERS, ...modeDef.layers, ...(opts.layers || {}) },
+    sel: opts.initialTarget ? { type: 'nation', id: opts.initialTarget } : null,
+    cam: { zoom: 1, cx: WORLD.W / 2, cy: WORLD.H / 2 },
+    cursorLL: null,
+  };
+
+  const clampCam = () => {
+    ui.cam.zoom = Math.max(1, Math.min(3.5, +ui.cam.zoom.toFixed(2)));
+    const vw = WORLD.W / ui.cam.zoom, vh = WORLD.H / ui.cam.zoom;
+    const minX = vw / 2, maxX = WORLD.W - vw / 2;
+    const minY = vh / 2, maxY = WORLD.H - vh / 2;
+    ui.cam.cx = Math.max(minX, Math.min(maxX, ui.cam.cx));
+    ui.cam.cy = Math.max(minY, Math.min(maxY, ui.cam.cy));
+  };
+
   const render = () => {
     const model = buildWorldMapModel(G);
     root.replaceChildren();
-    root.append(h('div', 'font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#c9a24a;font-weight:700', 'Sovereign World Map' + (model.day != null ? ' · Day ' + model.day : '') + ' · ' + model.nations.length + ' sovereign nations · ' + model.provinces.length + ' provinces'));
-    const bar = h('div', 'display:flex;flex-wrap:wrap;gap:6px;margin:8px 0'); bar.dataset.wmLayerbar = '1';
-    for (const [k, label] of LAYER_DEF) { const b = h('button', css.btn(ui.layers[k]), label); b.dataset.wmLayerToggle = k; b.setAttribute('aria-pressed', String(!!ui.layers[k])); b.onclick = () => { ui.layers[k] = !ui.layers[k]; render(); }; bar.append(b); }
+    const activeWars = model.wars.filter((w) => !w.ceasefire);
+    const theaterStatus = activeWars.length ? 'ACTIVE WAR (' + activeWars.length + ')' : G?.career?.s?.conflict ? 'OPERATIONS' : 'PEACETIME';
+    const statusCol = activeWars.length ? '#c62828' : G?.career?.s?.conflict ? '#b27b16' : '#1f6f50';
+
+    // Top RTS Header + Telemetry
+    const hdr = h('div', 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px');
+    hdr.append(
+      h('div', 'font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:#c9a24a;font-weight:700',
+        (opts.warTable ? 'RTS War Table · Tactical Theater' : 'Sovereign World Map · RTS Command') +
+        (model.day != null ? ' · Day ' + model.day : '') + ' · ' + model.nations.length + ' nations · ' + model.provinces.length + ' provinces · ' + (model.forces?.length || 0) + ' units'),
+      h('span', 'font-size:10.5px;font-weight:700;letter-spacing:.12em;padding:2px 8px;border-radius:4px;color:#fff;background:' + statusCol, theaterStatus)
+    );
+    root.append(hdr);
+
+    // RTS Map Mode Strip
+    const modebar = h('div', 'display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:4px 0 6px'); modebar.dataset.wmModebar = '1';
+    modebar.append(h('span', 'font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;color:#8ea6bc;margin-right:4px', 'Mode:'));
+    for (const m of RTS_MODES) {
+      const b = h('button', css.btn(ui.mode === m.id) + ';font-size:11.5px;padding:3px 9px', m.label);
+      b.dataset.wmMode = m.id;
+      b.setAttribute('aria-pressed', String(ui.mode === m.id));
+      b.onclick = () => { ui.mode = m.id; ui.layers = { ...DEFAULT_LAYERS, ...m.layers }; render(); };
+      modebar.append(b);
+    }
+    root.append(modebar);
+
+    // Layer Toggle Strip (kept for fine control & backwards compatibility)
+    const bar = h('div', 'display:flex;flex-wrap:wrap;gap:5px;margin:0 0 6px'); bar.dataset.wmLayerbar = '1';
+    for (const [k, label] of LAYER_DEF) {
+      const b = h('button', css.btn(ui.layers[k]) + ';font-size:11px;padding:3px 8px', label);
+      b.dataset.wmLayerToggle = k; b.setAttribute('aria-pressed', String(!!ui.layers[k]));
+      b.onclick = () => { ui.layers[k] = !ui.layers[k]; render(); };
+      bar.append(b);
+    }
     root.append(bar);
+
+    // RTS Camera HUD Toolbar
+    const hud = h('div', 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:7px 7px 0 0;background:rgba(9,20,30,.95);border:1px solid #2b4459;border-bottom:none');
+    hud.dataset.wmHud = '1';
+    const zGrp = h('div', 'display:flex;flex-wrap:wrap;align-items:center;gap:4px');
+    const telemetry = h('div', 'font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#a8c5dc');
+    telemetry.dataset.wmTelemetry = '1';
+
+    let svg = null;
+    const applyCamera = () => {
+      clampCam();
+      const vw = WORLD.W / ui.cam.zoom, vh = WORLD.H / ui.cam.zoom;
+      const vx = ui.cam.cx - vw / 2, vy = ui.cam.cy - vh / 2;
+      if (svg) {
+        svg.setAttribute('viewBox', vx.toFixed(1) + ' ' + vy.toFixed(1) + ' ' + vw.toFixed(1) + ' ' + vh.toFixed(1));
+        svg.dataset.wmZoom = ui.cam.zoom.toFixed(2);
+      }
+      const llTxt = ui.cursorLL ? (Math.abs(ui.cursorLL[1]).toFixed(1) + '°' + (ui.cursorLL[1] >= 0 ? 'N' : 'S') + ' ' + Math.abs(ui.cursorLL[0]).toFixed(1) + '°' + (ui.cursorLL[0] >= 0 ? 'E' : 'W')) : 'Drag to pan · Wheel to zoom';
+      const selPlace = resolvePlace(model, ui.sel);
+      telemetry.textContent = 'ZOOM ' + ui.cam.zoom.toFixed(1) + '× · ' + (selPlace ? 'LOCK: ' + selPlace.name.toUpperCase() + ' · ' : '') + llTxt;
+    };
+
+    const mkHudBtn = (label, attr, val, fn) => {
+      const b = h('button', css.btn(false) + ';font-size:11px;padding:2px 8px', label);
+      b.dataset[attr] = val;
+      b.onclick = fn;
+      return b;
+    };
+    zGrp.append(
+      mkHudBtn('+', 'wmZoom', 'in', () => { ui.cam.zoom *= 1.35; applyCamera(); }),
+      mkHudBtn('−', 'wmZoom', 'out', () => { ui.cam.zoom /= 1.35; applyCamera(); }),
+      mkHudBtn('Reset', 'wmZoom', 'reset', () => { ui.cam = { zoom: 1, cx: WORLD.W / 2, cy: WORLD.H / 2 }; applyCamera(); }),
+      mkHudBtn('Focus Republic', 'wmFocus', 'republic', () => { const us = model.nations.find((n) => n.id === 'us'); if (us) { ui.cam = { zoom: 2.1, cx: us.capitalXY[0], cy: us.capitalXY[1] }; applyCamera(); } }),
+      mkHudBtn('Focus Frontline', 'wmFocus', 'frontline', () => {
+        const w0 = activeWars[0];
+        if (w0) { const [ax, ay] = nationAnchor(model, w0.a), [bx, by] = nationAnchor(model, w0.b); ui.cam = { zoom: 2.0, cx: (ax + bx) / 2, cy: (ay + by) / 2 }; }
+        else { const cont = model.provinces.find((p) => p.contestedBy.length || p.coreOwner !== p.owner); if (cont) ui.cam = { zoom: 2.2, cx: cont.x, cy: cont.y }; else { const r = model.nations.find((n) => n.id === 'reach'); ui.cam = { zoom: 1.9, cx: r ? r.capitalXY[0] : WORLD.W / 2, cy: r ? r.capitalXY[1] : WORLD.H / 2 }; } }
+        applyCamera();
+      })
+    );
+    hud.append(zGrp, telemetry);
+    root.append(hud);
+
     const openPick = (pick) => {
       if (typeof pick !== 'string') return;
       if (pick.startsWith('realm:')) return select({ type: 'nation', id: canonId(model.reg, pick.slice(6)) });
       const st = model.states.find((x) => x.name === pick); if (st) return select({ type: 'state', id: st.id });
     };
-    const svg = drawWorldMap(G, { sel: null, mode: 'lean', view: 'world' }, openPick, { states: atlasStates(G), home: G?.career?.s?.officeState || G?.seed?.you?.state, natName: titleCase(G?.seed?.nation?.name || 'The Republic'), hosted: true });
-    svg.style.maxHeight = opts.maxHeight || '66vh';
-    root.append(svg);
+
+    const viewport = h('div', 'border-radius:0 0 10px 10px'); viewport.dataset.wmViewport = '1';
+    svg = drawWorldMap(G, { sel: null, mode: 'lean', view: 'world' }, openPick, { states: atlasStates(G), home: G?.career?.s?.officeState || G?.seed?.you?.state, natName: titleCase(G?.seed?.nation?.name || 'The Republic'), hosted: true });
+    svg.style.maxHeight = opts.maxHeight || '58vh';
+    svg.style.borderRadius = '0 0 9px 9px';
+    svg.style.border = 'none';
+    if (ui.mode === 'military') svg.style.filter = 'contrast(1.06) saturate(1.08)';
+    viewport.append(svg);
+    root.append(viewport);
+
+    // Command / Selection Strip right beneath the RTS viewport
+    const cmdBar = h('div', 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;margin-top:6px;border-radius:8px;background:rgba(12,24,36,.92);border:1px solid #2b4459');
+    cmdBar.dataset.wmCmdbar = '1';
+    root.append(cmdBar);
+
     const dossierHost = h('div', ''); dossierHost.dataset.wmDossierHost = '1';
-    select = (sel) => { ui.sel = sel; dossierHost.replaceChildren(placeDossier(G, sel, model)); };
+
+    const drawSelectionRing = () => {
+      const ringHost = svg.querySelector('g[data-wm-selection-ring]');
+      if (!ringHost) return;
+      ringHost.replaceChildren();
+      const place = resolvePlace(model, ui.sel);
+      if (!place) return;
+      const [sx, sy] = place.xy;
+      const rr = place.prov ? place.prov.r + 7 : 22;
+      ringHost.append(
+        sv('circle', { cx: sx.toFixed(1), cy: sy.toFixed(1), r: rr, fill: 'none', stroke: '#ffe39a', 'stroke-width': 2.6, 'stroke-dasharray': '7 4', class: 'wm-rts-pulse' }),
+        sv('circle', { cx: sx.toFixed(1), cy: sy.toFixed(1), r: rr + 5, fill: 'none', stroke: '#5dd3ff', 'stroke-width': 1.1, opacity: 0.7 })
+      );
+    };
+
+    const renderCmdBar = () => {
+      cmdBar.replaceChildren();
+      const place = resolvePlace(model, ui.sel);
+      if (!place) {
+        cmdBar.append(
+          h('div', 'font-size:12px;color:#b8cbe0', 'Click any nation, capital, province, or military counter on the map to lock tactical telemetry & orders.'),
+          h('div', 'font-size:11px;color:#7fa1be', 'Tip: Mouse wheel to zoom · Click & drag to pan')
+        );
+        return;
+      }
+      const nationId = place.prov ? place.prov.owner : place.nation?.id || 'us';
+      const nat = model.nations.find((n) => n.id === nationId);
+      const localUnits = (model.forces || []).filter((f) => (place.prov ? f.provinceId === place.prov.id : f.owner === nationId));
+      const info = h('div', 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12.5px');
+      info.append(
+        h('span', 'display:inline-block;width:10px;height:10px;border-radius:2px;background:' + (nat?.color || '#c9a24a')),
+        h('strong', 'color:#fff', place.name),
+        h('span', 'color:#9cb7cf;font-size:11.5px',
+          (place.prov ? 'Held by ' + model.nameOfId(place.prov.owner) : place.type === 'capital' ? 'Capital of ' + (nat?.name || '') : (nat?.held || 0) + ' provinces') +
+          (nat?.standing != null ? ' · Standing ' + (nat.standing >= 0 ? '+' : '') + nat.standing : '') +
+          ' · ' + localUnits.length + ' unit' + (localUnits.length === 1 ? '' : 's')
+        )
+      );
+      const btns = h('div', 'display:flex;flex-wrap:wrap;gap:6px');
+      const bZoom = h('button', css.btn(false) + ';font-size:11.5px;padding:3px 9px', 'Zoom To');
+      bZoom.dataset.wmCmd = 'zoom';
+      bZoom.onclick = () => { ui.cam = { zoom: 2.3, cx: place.xy[0], cy: place.xy[1] }; applyCamera(); };
+      const bDos = h('button', css.btn(false) + ';font-size:11.5px;padding:3px 9px', 'Inspect Dossier');
+      bDos.dataset.wmCmd = 'dossier';
+      bDos.onclick = () => { dossierHost.replaceChildren(placeDossier(G, ui.sel, model)); dossierHost.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }); };
+      btns.append(bZoom, bDos);
+      if (nationId && nationId !== 'us') {
+        const bWar = h('button', css.btn(true) + ';font-size:11.5px;padding:3px 10px', opts.warTable ? 'Target in War Command' : 'Open War Command');
+        bWar.dataset.wmCmd = 'war';
+        bWar.onclick = () => {
+          if (typeof opts.onSelectTarget === 'function') opts.onSelectTarget(nationId);
+          else import('../game/sitroom.js').then((m) => m.situationTable?.(G, nationId)).catch(() => {});
+        };
+        btns.append(bWar);
+      }
+      cmdBar.append(info, btns);
+    };
+
+    let select = (sel) => {
+      ui.sel = sel;
+      drawSelectionRing();
+      renderCmdBar();
+      applyCamera();
+      dossierHost.replaceChildren(placeDossier(G, sel, model));
+      if (typeof opts.onSelectTarget === 'function' && sel) {
+        const p = resolvePlace(model, sel);
+        const nid = p?.prov ? p.prov.owner : p?.nation?.id;
+        if (nid && nid !== 'us' && REALM_NAMES[nid]) opts.onSelectTarget(nid);
+      }
+    };
+
     drawSovereignLayers(svg, G, model, ui.layers, select);
-    // founding realm labels / capitals: open the nation dossier too
     for (const k of FOUNDING_IDS) svg.querySelector('[data-realm="' + k + '"]')?.addEventListener('click', () => select({ type: 'nation', id: k }));
-    legendAndFeeds(G, model, root, select);
-    if (ui.sel) dossierHost.append(placeDossier(G, ui.sel, model));
-    else dossierHost.append(h('div', css.small + ';opacity:.8;margin-top:6px', 'Click a nation, capital, province or Republic state for its sovereign dossier, local geographical map and photo plate.'));
+
+    // Mouse-wheel zoom & click-drag pan
+    viewport.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const fx = (e.clientX - rect.left) / rect.width, fy = (e.clientY - rect.top) / rect.height;
+      const oldW = WORLD.W / ui.cam.zoom, oldH = WORLD.H / ui.cam.zoom;
+      const wx = (ui.cam.cx - oldW / 2) + fx * oldW, wy = (ui.cam.cy - oldH / 2) + fy * oldH;
+      ui.cam.zoom *= e.deltaY < 0 ? 1.2 : 1 / 1.2;
+      clampCam();
+      const newW = WORLD.W / ui.cam.zoom, newH = WORLD.H / ui.cam.zoom;
+      ui.cam.cx = wx - (fx - 0.5) * newW;
+      ui.cam.cy = wy - (fy - 0.5) * newH;
+      applyCamera();
+    }, { passive: false });
+
+    let drag = null;
+    viewport.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      drag = { x: e.clientX, y: e.clientY, cx: ui.cam.cx, cy: ui.cam.cy, moved: false };
+    });
+    viewport.addEventListener('pointermove', (e) => {
+      const rect = svg.getBoundingClientRect();
+      if (rect.width && rect.height) {
+        const vw = WORLD.W / ui.cam.zoom, vh = WORLD.H / ui.cam.zoom;
+        const wx = (ui.cam.cx - vw / 2) + ((e.clientX - rect.left) / rect.width) * vw;
+        const wy = (ui.cam.cy - vh / 2) + ((e.clientY - rect.top) / rect.height) * vh;
+        const lon = ((wx - WORLD.PAD) / (WORLD.W - WORLD.PAD * 2)) * 220 - 110;
+        const lat = 70 - ((wy - WORLD.PAD) / (WORLD.H - WORLD.PAD * 2)) * 88;
+        ui.cursorLL = [lon, lat];
+      }
+      if (!drag) { applyCamera(); return; }
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) > 5) { drag.moved = true; viewport.dataset.dragging = '1'; }
+      if (drag.moved && rect.width && rect.height) {
+        const vw = WORLD.W / ui.cam.zoom, vh = WORLD.H / ui.cam.zoom;
+        ui.cam.cx = drag.cx - (dx / rect.width) * vw;
+        ui.cam.cy = drag.cy - (dy / rect.height) * vh;
+        applyCamera();
+      }
+    });
+    const endDrag = () => { if (drag?.moved) setTimeout(() => { viewport.dataset.dragging = '0'; }, 30); drag = null; };
+    viewport.addEventListener('pointerup', endDrag);
+    viewport.addEventListener('pointerleave', endDrag);
+
+    drawSelectionRing();
+    renderCmdBar();
+    applyCamera();
+
+    if (!opts.compact) legendAndFeeds(G, model, root, select);
+    if (ui.sel && !opts.compact) dossierHost.append(placeDossier(G, ui.sel, model));
+    else if (!opts.compact) dossierHost.append(h('div', css.small + ';opacity:.8;margin-top:6px', 'Click a nation, capital, province or Republic state for its sovereign dossier, local geographical map and photo plate.'));
     root.append(dossierHost);
   };
   render();
@@ -1059,7 +1534,7 @@ export function worldMapView(G, container, opts = {}) {
   return root;
 }
 export const renderWorldMap = worldMapView;
-export function openWorldMap(G) { return G.ui.sheet((doc, done) => { doc.style.maxWidth = 'min(1100px, 97vw)'; worldMapView(G, doc); const b = h('button', css.btn(false), 'Close'); b.onclick = () => done(null); doc.append(h('div', 'margin-top:8px', b)); }); }
+export function openWorldMap(G) { return G.ui.sheet((doc, done) => { doc.dataset.timestop = '1'; doc.style.maxWidth = 'min(1220px, 98vw)'; worldMapView(G, doc); const b = h('button', 'background:#132638;color:#f4ebd9;border:1px solid #355068;border-radius:6px;padding:6px 14px;font-weight:600;cursor:pointer', 'Close'); b.onclick = () => done(null); doc.append(h('div', 'margin-top:8px', b)); }); }
 
 // called at the end of drawWorldMap: sovereign tint/markers on the plain atlas chart, and the interactive
 // sovereign panel mounted beneath it when the atlas (Phone → World) shows the world view.

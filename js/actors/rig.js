@@ -1,6 +1,7 @@
 // Procedural characters: a skinned body built from a saved "look" (skin, suit, shirt, hair, height, build,
 // frame, hair style, glasses, eyes, beard, wear, face shape, age), one draw call per character.
 import * as THREE from 'three';
+import { attachFacialMorphs, faceProfileOf } from './face52.js';
 import { sexOfName, firstFor } from '../game/names.js';
 import { rng, clamp, smooth, lerp } from '../util.js';
 import { humanGeometry, HUMAN } from './human.js';
@@ -40,7 +41,7 @@ export function judicialRobeLook(look, chief, sen = 1) {
 export function unpackLook(a) {
   if (!a) a = [];
 // women wear women's dress (blouse and skirt), men wear men's (a suit); never mixed
-  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: false /* JAP-74: everyone is clean-shaven */, wear: ((a[29] >= 1 && a[29] <= 4) || a[29] === 7 || a[29] === 8 || a[29] === 10 || a[29] === 11) ? 'suit_tie' : a[29] === 9 ? 'shirt_sleeves' : a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null, uniform: a[29] || 0, instPin: a[30] || 0, eggs: !!a[31], ribbons: Array.isArray(a[32]) ? a[32] : null, svc: a[33] | 0, robeSen: a[34] | 0, bare: !!a[35], record: !!a[36], armyRank: a[37] | 0, tape: typeof a[38] === 'string' ? a[38] : '', unit: Array.isArray(a[39]) ? a[39] : null };   // look[38] the name tape, look[39] the command's tab and patch (game/commands.js)   // JAP-83: look[37] the Army rank code (armyRankCode)
+  return { skin: a[0] ?? 0xc8a07a, suit: a[1] ?? 0x23262b, shirt: a[2] ?? 0xe8e8e2, hair: a[3] ?? 0x3a2a20, height: a[4] ?? 1.76, build: a[5] ?? 1, fem: !!a[6], style: a[7] ?? 1, glasses: !!a[8], eye: a[9] ?? 0x4a3a2a, beard: (!a[6] && !a[29] && !!a[10]), wear: ((a[29] >= 1 && a[29] <= 4) || a[29] === 7 || a[29] === 8 || a[29] === 10 || a[29] === 11) ? 'suit_tie' : a[29] === 9 ? 'shirt_sleeves' : a[6] ? (['blouse_skirt', 'skirt_suit', 'trouser_suit'][a[19] ?? 0] || 'blouse_skirt') : (['suit_open', 'suit_tie', 'three_piece', 'suit_tie', 'shirt_vest', 'shirt_sleeves', 'jumper'][a[11] ?? 1] || 'suit_tie'), faceW: a[12] ?? 1, jawW: a[13] ?? 1, browH: a[14] ?? 1, noseL: a[15] ?? 1, lipF: a[16] ?? 1, cheek: a[17] ?? 1, age: a[18] ?? 0.4, trou: a[20] ?? null, child: a[21] ?? 0, hat: a[22] ?? 0, hatBand: a[23] ?? null, hatC: a[24] ?? null, sash: a[25] ?? null, armband: a[26] ?? null, chain: a[27] ?? 0, pendant: a[28] ?? null, uniform: a[29] || 0, instPin: a[30] || 0, eggs: !!a[31], ribbons: Array.isArray(a[32]) ? a[32] : null, svc: a[33] | 0, robeSen: a[34] | 0, bare: !!a[35], record: !!a[36], armyRank: a[37] | 0, tape: typeof a[38] === 'string' ? a[38] : '', unit: Array.isArray(a[39]) ? a[39] : null };   // look[38] the name tape, look[39] the command's tab and patch (game/commands.js)   // JAP-83: look[37] the Army rank code (armyRankCode)
 }
 
 // A name and a body that agree. The world's first names, by whom they usually belong to; a name in neither list
@@ -186,6 +187,16 @@ export const IDENT = { of: null };
 export function characterGeometry(lookArr, opts = {}) {
   if (opts.name && IDENT.of) { try { lookArr = IDENT.of(lookArr, opts.name); } catch (e) { /* the figure is built without the tapes */ } }
   const L = unpackLook(lookArr);
+  const _fp = faceProfileOf(opts.name ?? opts.seed ?? 0, { fem: L.fem, age: L.age, uniformed: !!L.uniform });
+  // Blend unique per-citizen facial proportions so no two citizens share identical faces
+  L.faceW = clamp((L.faceW ?? 1) * 0.65 + _fp.skullW * 0.35, 0.84, 1.18);
+  L.jawW = clamp((L.jawW ?? 1) * 0.6 + _fp.jawW * 0.4, 0.82, 1.22);
+  L.browH = clamp((L.browH ?? 1) * 0.6 + _fp.browH * 0.4, 0.82, 1.20);
+  L.noseL = clamp((L.noseL ?? 1) * 0.6 + _fp.noseL * 0.4, 0.82, 1.22);
+  L.lipF = clamp((L.lipF ?? 1) * 0.6 + _fp.lipF * 0.4, 0.78, 1.26);
+  L.cheek = clamp((L.cheek ?? 1) * 0.6 + _fp.cheek * 0.4, 0.82, 1.22);
+  if (!L.fem && !L.uniform && !L.child && _fp.beardStyle > 0 && !L.beard) L.beard = _fp.beardStyle > 1;
+  L.faceProfile = _fp;
   const D = clamp(opts.detail ?? 0, 0, 2) | 0, R = (...v) => v[D], od = (n) => Math.max(1, Math.round(n / [1, 2, 4][D]));
   // the people nearest the camera: a realistic body, face, clothes and hair on the same skeleton (see human.js). It takes
   // its joints, and the pieces worn over the body (hats, glasses, uniform dress, pins), from a mid-detail sculpted figure.
@@ -194,7 +205,7 @@ export function characterGeometry(lookArr, opts = {}) {
     const base = characterGeometry(lookArr, { ...opts, detail: 1, real: false, tagAcc: true });
     try {
       const hg = humanGeometry(base.L, base.J, base.sc, opts, { geo: base.geo, tags: base.tags }, { CHAR_LIGHT, characterMaterial });
-      if (hg) { base.geo.dispose(); applyClothTier(hg, lookArr, base.L, opts); return { geo: hg, J: base.J, dims: base.dims, L: base.L, sc: base.sc, real: true }; }   // JAP-105
+      if (hg) { base.geo.dispose(); applyClothTier(hg, lookArr, base.L, opts); attachFacialMorphs(hg, base.dims, base.J); return { geo: hg, J: base.J, dims: base.dims, L: base.L, sc: base.sc, real: true }; }   // JAP-105
     } catch (e) { console.warn('people', e); }
     base.geo.dispose();
   }
@@ -2070,6 +2081,7 @@ export function characterGeometry(lookArr, opts = {}) {
     upperArm: (J.upperArmL[1] - J.foreArmL[1]) * sc, foreArm: (J.foreArmL[1] - J.handL[1]) * sc, eyeY: 1.676 * sc, headTop: 1.782 * sc, shX: shX * sc,
   };
   applyClothTier(geo, lookArr, L, opts);   // JAP-105: civilian cloth by means
+  if (D === 0) attachFacialMorphs(geo, dims, J);
   return { geo, J, dims, L, sc, tags: opts.tagAcc ? m.tags : null };
 }
 
@@ -2279,7 +2291,10 @@ if (isHair > 0.5) {
   vec3 keyC = vec3(1.0, 0.93, 0.84) * uKeyI;
   reflectedLight.indirectDiffuse *= 1.0 - 0.42 * uKeyI;
   reflectedLight.directDiffuse += diffuseColor.rgb * diffuseColor.rgb * keyC * wrapK * 1.6 + diffuseColor.rgb * keyC * wrapK * 0.35;
-  reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.6, 0.18, 0.1) * isSkin * uKeyI * 0.22 * smoothstep(0.0, 0.25, wrapK) * (1.0 - smoothstep(0.25, 0.6, wrapK));   // the warm band at the edge of shadow on skin
+  // Dual-lobe subsurface-style skin scattering: warm haemoglobin scatter at shadow terminator + rim translucency (ears/nose/cheeks)
+  float sssBand = smoothstep(-0.1, 0.28, wrapK) * (1.0 - smoothstep(0.28, 0.68, wrapK));
+  float sssRim = pow(1.0 - saturate(dot(normal, geometryViewDir)), 2.4) * saturate(dot(geometryViewDir, -uKeyDir) * 0.5 + 0.5);
+  reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.68, 0.20, 0.11) * isSkin * uKeyI * (0.28 * sssBand + 0.16 * sssRim);
   float sp = pow(saturate(dot(normal, ((uKeyDir + geometryViewDir) / max(length(uKeyDir + geometryViewDir), 1e-5)))), mix(10.0, 28.0, isSkin)) * (isSkin * 0.09 + isHair * 0.05);
   reflectedLight.directSpecular += keyC * sp;
   // a catchlight in the eyes: the wet surface of the eye shows the key as a bright point
