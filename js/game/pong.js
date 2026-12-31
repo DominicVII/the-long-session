@@ -642,9 +642,20 @@ function watch(G, res, L, A0, B0) {
   else { say(CALL, `Good evening, and welcome to ${A0.st}. The ${A0.name} against the ${B0.name}, ${A0.name} ${ord(pos(A0))} in the table, ${B0.name} ${ord(pos(B0))}. ${PA?.name} for the home side, ${PB?.name} for the visitors. Best of three sets.`, true);
     queue.push([COL, (() => { const ra = rating(PA), rb = rating(PB), fav = ra >= rb ? PA : PB, dog = fav === PA ? PB : PA; return `${fn(fav)} comes in at ${recA(fav)}. ${Math.abs(ra - rb) < 4 ? 'There is nothing between these two on paper.' : `${fn(dog)} will want the rallies short; the longer it goes, the more it favours ${fn(fav)}.`}${yourSide ? ` The ${nick(yourSide)}\u2019s owners will be watching this one closely.` : ''}`; })()]); }
   // the Vox: a line from someone watching, in their own words for their own side
-  const cheer = (k, e, n) => { const mineSide = sideOf(n) === k, p = P[k], o = P[1 - k], sc = e?.sc || st?.sc || [0, 0];
-    return mineSide ? pick([`COME ON ${nick(S[k]).toUpperCase()}`, `${fn(p)}!!!`, `that\u2019s it ${fn(p)}`, `${sc[k]}\u2013${sc[1 - k]} let\u2019s go`, `${ln(o)} can\u2019t live with that`, `told you all ${fn(p)} was the real thing`, `${S[k].st} stand up`])
-      : pick([`how did ${fn(o)} miss that`, `wake up ${nick(S[1 - k])}`, `ugh`, `${fn(o)} you\u2019re killing me`, `still time`, `lucky`, `that was a let, everyone saw it`]); };
+  const cheer = (k, e, n) => {
+    const mineSide = sideOf(n) === k, p = P[k], o = P[1 - k], sc = e?.sc || st?.sc || [0, 0];
+    const diff = sc[k] - sc[1 - k], fromSt = n?.p?.state || S[sideOf(n)]?.st || "the stands";
+    if (mineSide) {
+      return diff >= 3
+        ? `${fn(p)} stretching it to ${sc[k]}–${sc[1 - k]} — ${fromSt} loves this!`
+        : diff < 0
+        ? `Huge point back for ${nick(S[k])} (${sc[k]}–${sc[1 - k]}), keep pushing ${fn(p)}!`
+        : `${fn(p)} puts ${nick(S[k])} at ${sc[k]}–${sc[1 - k]} — ${ln(o)} felt that one!`;
+    }
+    return diff >= 3
+      ? `${fn(o)} down ${sc[1 - k]}–${sc[k]} now — ${nick(S[1 - k])} need a timeout!`
+      : `Tough exchange against ${fn(p)} (${sc[k]}–${sc[1 - k]}), answer right back ${fn(o)}.`;
+  };
   const chatter = () => { if (!VW.length) return; const n = VW[Math.floor(r() * VW.length)], k = sideOf(n), sc = st?.sc || [0, 0];
     post(n, pick([`watching from ${n.p?.state || 'home'}`, `${nick(S[k])} all the way`, `${sc[0]}\u2013${sc[1]}, still anybody\u2019s`, `${fn(P[k])} looks sharp tonight`, `my whole street has this on`, `can\u2019t believe it\u2019s a school night`, `who has the ${nick(S[1 - k])}? anyone?`, `${COL.name.split(' ')[1]} talks too much`, `the ${A0.st} crowd is loud tonight`])); };
   // you speak: your remark is commentary on this moment of the match, and the people watching answer it as that

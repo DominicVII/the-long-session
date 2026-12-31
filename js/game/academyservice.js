@@ -60,21 +60,31 @@ export function serviceOf(G) {
   if (!A.students.length) seedRosters(G, A);
   ensureGarrisonSeeded(G, A);
   namesakes(G, A);
-  lineageSurnames(A);
+  lineageSurnames(G, A);
   return A;
 }
-// 20261230c: a "child of" entry names the student's own parent, so the parent carries the student's family surname
-// (the roll used to draw the parent's surname separately, so a cadet Reyes could be the child of a Commodore Okafor).
-// Rewritten in place for old saves, after namesakes() and bursary renames, so it always follows the name on the roll.
-function lineageSurnames(A) {
+// 20261231a: read parents from G.genealogy.familyOf(G, id) first, with MARS's student-surname fallback.
+// A "child of" entry names the student's own parent, so the parent carries the family surname from genealogy or the roll.
+function surnameFromName(name) {
+  return String(name || '').trim().split(/\s+/).slice(1).filter((w) => !/^[A-Z]\.$/.test(w)).join(' ');
+}
+function lineageSurnames(G, A) {
   const RANKS = /^child of (Colour Sergeant|Sergeant|Lieutenant|Captain|Major|Commodore|Commandant) (.+?)(, decorated for gallantry|, retired)?$/;
+  const famOf = G?.genealogy?.familyOf;
   for (const st of A.students) {
     if (!st.lineage || !st.lineageName) continue;
-    // family name: everything after the given name, skipping roll middle initials ("Maarten I. Hasbrouck" -> Hasbrouck,
-    // "Lijsbet J. Ten Broeck" -> Ten Broeck)
-    const sur = String(st.name).trim().split(/\s+/).slice(1).filter((w) => !/^[A-Z]\.$/.test(w)).join(' ');
     const m = RANKS.exec(st.lineageName);
-    if (!sur || !m || m[2] === sur) continue;
+    if (!m) continue;
+    let sur = '';
+    if (typeof famOf === 'function') {
+      try {
+        const fam = famOf(G, st.citizenId || ('cit_acad_' + st.id)) || famOf(G, st.id) || famOf(G, st.name);
+        const parentName = fam?.father?.name || fam?.mother?.name || fam?.parents?.[0]?.name || '';
+        sur = surnameFromName(parentName) || (fam?.surname ? String(fam.surname).trim() : '');
+      } catch (_) { /* fall back to roll surname */ }
+    }
+    if (!sur) sur = surnameFromName(st.name);
+    if (!sur || m[2] === sur) continue;
     st.lineageName = 'child of ' + m[1] + ' ' + sur + (m[3] || '');
   }
 }

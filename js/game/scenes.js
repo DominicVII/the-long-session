@@ -109,20 +109,36 @@ export function actSheet(G, a) {
   });
 }
 async function writeSig(elx, text) { elx.textContent = ''; for (let i = 1; i <= text.length; i++) { elx.textContent = text.slice(0, i); await sleep(38); } }
+export function publicReactionByGroup(G, a, kind) {
+  const s = G.career?.s || {}, yourParty = G.seed?.you?.party || 'OWN';
+  const hTot = Math.max(1, (a.house?.[0] || 0) + (a.house?.[1] || 0));
+  const popularity = ((a.house?.[0] || 91) / hTot) - 0.5; // -0.5..+0.5
+  const aligned = a.party === yourParty;
+  const isRelief = /relief|grain|bread|wage/i.test(a.title || '');
+  const baseDelta = kind === 'veto' ? (aligned ? -2.4 : 1.4) : (aligned ? 1.8 : -0.4);
+  const oppDelta = kind === 'veto' ? (aligned ? 0.8 : -2.2) : (aligned ? -0.5 : 1.6);
+  const indepDelta = (kind === 'veto' ? -popularity * 4.5 : popularity * 4.0) + (isRelief && kind !== 'veto' ? 1.4 : 0);
+  const totalApproval = Math.round((baseDelta * 0.4 + oppDelta * 0.25 + indepDelta * 0.35) * 10) / 10;
+  const moodDelta = Math.round((totalApproval * 0.9 + (isRelief && kind !== 'veto' ? 2.2 : 0)) * 10) / 10;
+  return { baseDelta, oppDelta, indepDelta, totalApproval, moodDelta };
+}
 function decide(G, a, kind, need) {
   const C = G.career, s = C.s, yourParty = G.seed.you.party;
   s.desk.shift();
   C.keep('desk', kind !== 'veto');
+  const react = publicReactionByGroup(G, a, kind);
   if (kind === 'sign' || kind === 'trade') {
-    C.nudge('approval', a.party === yourParty ? 1.5 : 1, 0, 100); C.nudge('mood', /Relief/.test(a.title) ? 4 : 1.5);
+    C.nudge('approval', react.totalApproval, 0, 100); C.nudge('mood', react.moodDelta);
     if (/Relief/.test(a.title)) { s.money.treasury -= 420; s.bread = Math.max(1, s.bread - 0.25); }
     enact(s, { title: a.title, day: s.day, aye: a.house[0], no: a.house[1], fate: 'signed', text: { id: a.id, domain: a.domain, sponsor: a.sponsor, state: a.state, why: a.why, cost: a.cost, clauses: (a.clauses || []).slice(0, 8), house: a.house, senate: a.senate } });
     if (kind === 'trade') { s.standing = clamp(s.standing + 3, 0, 100); C.nudge('approval', -0.8, 0, 100); C.note(`Signed the ${a.title} — and named two of your own to the bench and the board.`); C.wire(`Two appointments and a signature: the ${a.title} is law`, 'The Commonwealth Courier'); }
     else { C.note(`Signed the ${a.title}.`); C.wire(`The President signs the ${a.title}`, 'The Republic Record'); }
     C.log(`You signed the ${a.title}${kind === 'trade' ? ', for two appointments' : ''}.`, 'desk');
   } else {
-    C.nudge('approval', -1.5, 0, 100); C.nudge('mood', -2);
-    const over = a.house[0] >= need;
+    C.nudge('approval', react.totalApproval, 0, 100); C.nudge('mood', react.moodDelta);
+    recordExecutiveVeto(G, a);
+    const ovrRes = attemptVetoOverride(G, a);
+    const over = !!ovrRes?.overridden;
     enact(s, { title: a.title, day: s.day, aye: a.house[0], no: a.house[1], fate: over ? 'law over your veto' : 'vetoed', text: { id: a.id, domain: a.domain, sponsor: a.sponsor, state: a.state, why: a.why, cost: a.cost, clauses: (a.clauses || []).slice(0, 8), house: a.house, senate: a.senate } });
     C.note(`Vetoed the ${a.title}. ${over ? 'They overrode you.' : 'The veto stands.'}`);
     C.wire(over ? `Congress overrides the President on the ${a.title}` : `The President vetoes the ${a.title}; the veto stands`, 'The Oranje Tribune');

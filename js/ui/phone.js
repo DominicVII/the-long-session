@@ -42,16 +42,17 @@ const APPS = [
   ['household', 'Your house', '⌂'], ['classes', 'Classes', '✎'], ['atlas', 'The Atlas', '⌖'], ['gov', 'The government', '⚖'], ['intel', 'Foreign Intelligence', '◈'], ['map', 'Map', '◎'], ['car', 'Car', '⛟'], ['vox', 'Vox', '❝'],
   ['svc', 'Service', '⚔'], ['service', 'Service & Watch', '⚓'], ['srecord', 'Service Record', '🎖'], ['almanac', 'Service Almanac', '📖'], ['registrar', 'Academy Registrar', '🎓'],
   ['research', 'Research Archive', '⚗'],
-  ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['stadium', 'Stadium', '🏟'], ['worldsport', 'World Sport', '◍'], ['bets', 'The Book', '⛃'], ['taxi', "King's Taxi", '☛'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['craft', 'Craft book', '❖'], ['settings', 'Settings', '⚙'],
+  /* jupiter-forge */ ['forge', 'The Forge', '⚒'],
+  ['offices', 'Offices', '⚖'], ['corridor', 'Around the Capitol', '⌂'], ['papers', 'The Papers', '▤'], ['polls', 'The Polls', '▲'], ['league', 'The League', '◐'], ['stadium', 'Stadium', '🏟'], ['worldsport', 'World Sport', '◍'], ['bets', 'The Book', '⛃'], ['taxi', "King's Taxi", '☛'], ['ballot', 'The Ballot', '☐'], ['journal', 'Journal', '✎'], ['record', 'Statutes', '§'], ['lore', 'Lore', '❦'], ['craft', 'Craft book', '❖'], ['family', 'Family', '♡'], ['settings', 'Settings', '⚙'],
 ];
 // the home screen: the car, the house and the bill first; then the day's own row; then folders
-const TOP = ['car', 'house', 'bill', 'svc'], ROW2 = ['diplomacy', 'mail', 'calls', 'schedule'];
+const TOP = ['car', 'house', 'bill', 'svc'], ROW2 = ['family', 'diplomacy', 'mail', 'calls', 'schedule'];
 const FOLDERS = [
   ['gov', 'Government', '⚖', ['exec', 'intel', 'give', 'advisors', 'gov', 'bill', 'house', 'committees', 'party', 'greatest', 'offices', 'record', 'ballot', 'polls', 'corridor', 'service', 'srecord', 'almanac', 'registrar', 'research']],
   ['money', 'Markets', '≋', ['finance', 'market', 'forbes', 'economy', 'wire', 'orgs', 'papers']],
-  ['life', 'Life & town', '⌂', ['work', 'craft', 'household', 'gatherings', 'faith', 'alma', 'law', 'library', 'travel', 'map', 'league', 'stadium', 'worldsport', 'bets', 'taxi', 'vox', 'journal']],
+  ['life', 'Life & town', '⌂', ['work', 'craft', 'family', 'household', 'gatherings', 'faith', 'alma', 'law', 'library', 'travel', 'map', 'league', 'stadium', 'worldsport', 'bets', 'taxi', 'vox', 'journal']],
   ['world', 'The world', '⌖', ['atlas', 'diplomacy', 'un']],
-  ['mind', 'Learning', '✧', ['classes', 'alma', 'academy', 'lore', 'craft']],
+  ['mind', 'Learning', '✧', ['classes', 'alma', 'academy', 'lore', 'craft', /* jupiter-forge */ 'forge']],
 ];
 const appOf = (k) => APPS.find((a) => a[0] === k);
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -62,7 +63,7 @@ export class Phone {
     this.G = G; this.el = $('#phone'); import('../game/billstage.js').then((m) => { this.BS = m; }); import('../game/letters.js').then((m) => { this.L = m; bus.on('newday', () => setTimeout(() => { try { m.deliver(G); } catch (e) { } }, 50)); try { m.deliver(G); } catch (e) { } }); this.isOpen = false; this.notes = []; this.app = null; this.stack = []; this._lgT = 0; bus.on('league', () => { if (!this.isOpen || (this.app !== 'league' && this.app !== 'bets')) return; const now = performance.now(); if (now - this._lgT < 800) return; this._lgT = now; if (this._busyControl()) { this._deferredRender = true; return; } this.render(); });
     window.addEventListener('keydown', (e) => {
       if (!this.isOpen) return;
-      const a = document.activeElement; if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) return;
+      const a = document.activeElement; if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') && !(e.code === 'Tab' || e.code === 'Escape' || e.code === 'KeyP')) return;   // Tab / Esc put the phone away even from its search box
       // JAP-81: in the Stadium app, Esc / B-as-Backspace go back one step (to the phone home), as the B button does
       if (this.app === 'stadium' && e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); if (this._stadBack) this._stadBack(); else this.back(); return; }
       if (e.code === 'Tab' || e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); e.stopPropagation(); this.close(); }
@@ -217,17 +218,14 @@ export class Phone {
       case 'Offices': return out(() => import('../game/offices.js').then((m) => m.officesSheet(G)));
       case 'Academy': return go('academy');
       case 'Engine': return out(() => import('../game/engine.js').then((m) => m.engineRoom(G)));
-      case 'Family': return out(() => G.ui.sheet((doc, done) => {
-        const f = G.career.s.family || G.seed.you.family || {}, rows = [...(f.parents || []), ...(f.siblings || []), ...(f.children || []).map((c) => typeof c === 'string' ? c : `${c.name}${c.age ? ', ' + c.age : ''}`)];
-        doc.append(el('div', { class: 'kick' }, 'Your family'), el('h2', null, G.seed.you.name), el('p', null, f.marital ? `Married: ${f.marital}.` : 'Unmarried.'));
-        if (rows.length) for (const r of rows) doc.append(el('div', { class: 'item' }, r)); else doc.append(el('p', { class: 'note' }, 'Your people are at home. They write when they write.'));
-        doc.append(el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => done(null) }, 'Close')));
-      }));
+      case 'Family': return go('family');   // [jupiter/family]
     }
   }
 
   // ------------------------------------------------------------- the Academy Registrar: cadet and midshipman registration, grades, curriculum calendar, Graduation Day
+  app_family(b) { import('./family_app.js').then((m) => m.familyAppView(this.G, b, () => this.render())).catch((e) => console.warn('family app', e)); }   // [jupiter/family]
   app_research(b) { import('../game/real_research.js').then((m) => m.researchView(this.G, b, () => this.render())).catch((e) => console.warn('research', e)); }
+  /* jupiter-forge */ app_forge(b) { import('./forge_app.js').then((m) => m.forgeView(this.G, b, { onChange: () => {} })).catch((e) => console.warn('forge', e)); }
   app_registrar(b) { import('../game/academylife.js').then((m) => m.registrarView(this.G, b, () => this.render())).catch((e) => console.warn('registrar', e)); }
 
   // ------------------------------------------------------------- your service, the watch bill and the log

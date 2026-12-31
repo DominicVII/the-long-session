@@ -90,8 +90,9 @@ function buildCrowd() {
     const cit = pool[idx];
     if (!cit) break;
     const look = cit.look ? [...cit.look] : randomLook('cit:' + cit.name, { fem: idx % 2 === 1 });
-    const det = s.tier === 0 ? 0 : 1;
-    const rig = buildCharacter(look, { detail: det });
+    // Keep front-row spectators at full detail; mid/upper tiers use sculpted LOD so the bowl stays well under 1M tris
+    const det = s.tier === 0 ? (idx < 8 ? 0 : 1) : 2;
+    const rig = buildCharacter(look, { detail: det, real: idx < 8 });
     rig.mesh.position.set(s.x, s.y, s.z);
     rig.mesh.rotation.y = s.yaw;
     const b = rig.bones || {};

@@ -258,3 +258,12 @@ export function startRegalia(G) {
   const tick = () => { const now = performance.now(); if (now - last > 4000) { last = now; try { dressCrowd(G); } catch (e) { } } requestAnimationFrame(tick); };
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(tick);
 }
+
+export function regaliaAcademicHonors(G) {
+  const ad = G?.career?.s?.almaDepth;
+  if (!ad) return { degrees: [], commissions: [], distinguished: false };
+  const degrees = Object.values(ad.degrees || {});
+  const commissions = Object.values(ad.commissions || {});
+  const distinguished = degrees.some((d) => d.distinguishedGraduate) || commissions.some((c) => c.distinguished);
+  return { degrees, commissions, distinguished };
+}
