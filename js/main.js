@@ -16,6 +16,7 @@ import { startAgiWorks } from './world/agiworks.js';
 import { startProceedings } from './game/proceedings.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Renderer } from './render/renderer.js';
+import { PerfSupervisor, disposeObject } from './render/perf.js';
 import { startPortraits } from './render/portraitstudio.js';
 import { startChainWalls, startArtFinish } from './world/chainwall.js';   // JAP-98
 import { buildMaterials, weather } from './world/materials.js';
@@ -57,6 +58,9 @@ import { LiveTalk } from './game/livetalk.js';
 import { Minds } from './game/minds.js';
 import { Radio } from './radio.js';
 import { Voices } from './game/voices.js';
+import { preloadFamilyAdapters, setFamilyAdapters } from './game/family_adapter.js';
+import { inheritAppearance, inheritAppearanceFromParents, inheritPersonality } from './game/family_heredity.js';
+import { familyDialogueContext, generateFamilyLine, reactToFamilyEvent, checkFamilyGreeting } from './game/family_dialogue.js';
 import { startPadNav } from './ui/padnav.js';
 import { careerOf, applyTitle, officeGoals, headSigns } from './game/careers.js';
 import { Phone } from './ui/phone.js';
@@ -128,11 +132,12 @@ async function boot() {
   // ---- renderer and scene
   const canvas = $('#view');
   const coarse = G.coarse = matchMedia('(pointer: coarse)').matches;
-  const q = store.get('quality', coarse ? 'medium' : 'high');
+  const q = store.get('quality', coarse ? 'medium' : 'auto');
   const R = G.R = new Renderer(canvas, q);
-  // a device that can't keep up even at the lowest resolution gets the next tier down, unless you picked one yourself
-  R.canDrop = () => G.running && !G.testing && !document.hidden && !store.get('qualityPinned', false);
-  R.onDrop = (name) => { store.set('quality', name); G.ui?.toast(`Graphics set to ${name[0].toUpperCase() + name.slice(1)} to keep the game smooth. You can change it in Settings.`, '', '', 7000); };
+  G.disposeObject = disposeObject;
+  // Auto, and any tier above Medium, may step down to protect 60 FPS; the saved Graphics setting stays what you picked
+  R.canDrop = () => G.running && !G.testing && !document.hidden;
+  R.onDrop = (name) => { G.ui?.toast(`Graphics eased to ${name[0].toUpperCase() + name.slice(1)} to keep the game smooth.`, '', 5000); };
   R.r.info.autoReset = false;
   const scene = G.scene = new THREE.Scene();
   const camera = G.camera = new THREE.PerspectiveCamera(62, 1, 0.08, 2600);
@@ -143,6 +148,18 @@ async function boot() {
   const surfP = R.qualityName === 'low' ? null : import('./world/surfaces.js').then((S) => S.loadSurfaces(R)).catch((e) => { console.warn('surfaces', e); return null; });
   await step(0.3, 'Raising the sky…');
   const sky = G.sky = new Sky(R.r, scene);
+  sky.applyQuality(R.q);
+  // Dormant tier hooks for the citizens-depth branch (neptune/citizens-depth-on-20261230b). Current citizen code ignores these values.
+  // After merging, its NPC update can read C.faceDetailDist, C.npcMidHz and C.npcFarHz (or G.citizenGfx).
+  G.citizenGfx = R.q;
+  R.onQualityChange = (name, tier) => {
+    G.citizenGfx = tier;
+    sky.applyQuality(tier);
+    if (!G.camera) return;
+    STREAM.update(G.camera.position, scene.fog?.density ?? 0.002, true, tier.far, tier.lodScale, tier.shadowSpan);
+    G.trees?.update(G.camera.position, tier.far, tier.lodScale);
+    G.perf?.update(G.camera.position, tier, !!G.camIndoor, true);
+  };
   // JAP-95: the opening sky comes from the natural atmosphere once the clock exists (below), never from the lore seed
 
   // ---- world
@@ -232,6 +249,36 @@ async function boot() {
   try { G.refreshFirstConsulStatues?.(); } catch (e) { console.warn('first consul statue', e); }   // JAP-85
   saver.loadedAt = saved?.at || 0;
   G.minds = new Minds(G); G.voices = new Voices(G); G.radio = new Radio(G); G.livetalk = new LiveTalk(G); G.housePanels = (t) => housePanels(G, t); G.livetalk.probe().catch(() => {});
+  G.familyPeople = { inheritAppearance, inheritAppearanceFromParents, inheritPersonality, familyDialogueContext, generateFamilyLine, reactToFamilyEvent, checkFamilyGreeting, setFamilyAdapters, preloadFamilyAdapters };
+  preloadFamilyAdapters().catch(() => {});
+  // Wire family lifecycle events (birth, death, wedding, divorce) so Neptune's citizens react immediately
+  const onFamBus = (kind) => (ev) => {
+    try {
+      const payload = { ...(ev && typeof ev === 'object' ? ev : {}), type: kind, kind, day: ev?.day ?? G.career?.s?.day ?? 0 };
+      const subjectId = ev?.id ?? ev?.subjectId ?? ev?.childId ?? ev?.spouseId ?? ev?.personId ?? null;
+      const targets = new Set();
+      if (subjectId) targets.add(subjectId);
+      if (ev?.fatherId) targets.add(ev.fatherId);
+      if (ev?.motherId) targets.add(ev.motherId);
+      if (ev?.spouseId) targets.add(ev.spouseId);
+      if (subjectId && G.genealogy?.familyOf) {
+        const f = G.genealogy.familyOf(G, subjectId);
+        for (const rel of [f?.father, f?.mother, f?.spouse, ...(f?.siblings || []), ...(f?.children || [])]) {
+          if (rel?.id) targets.add(rel.id);
+        }
+      }
+      if (G.cast?.list) {
+        for (const n of G.cast.list.slice(0, 24)) {
+          const nid = n?.id ?? n?.p?.id;
+          if (nid && (targets.has(nid) || n.dist < 24)) targets.add(nid);
+        }
+      }
+      for (const tid of targets) reactToFamilyEvent(G, tid, { ...payload, subjectId, subjectName: ev?.name || ev?.subjectName || ev?.spouseName || null });
+      // For newborns, generate inherited face/voice profile through heritableTraits + voices.js layering
+      if (kind === 'birth' && subjectId) inheritAppearance(G, subjectId);
+    } catch (e) { console.warn('family event react', kind, e); }
+  };
+  for (const kind of ['birth', 'death', 'wedding', 'divorce']) bus.on('family:' + kind, onFamBus(kind));
   city.flood?.set(G.career.s.flood);
   // a decreed uniform is worn by everyone in public life, you included; your own clothes wait in the wardrobe
   const uniformOn = () => { const u = G.career?.s?.uniform; return u && u.by && !u.revoked ? u : null; };
@@ -310,6 +357,11 @@ async function boot() {
   await step(1, 'Ready.');
   import('./game/motors.js').then((m) => { try { m.startMotors(G); } catch (e) { console.warn('motors', e); } }).catch((e) => console.warn('motors', e));
   import('./game/jupiter_sentience.js').then((m) => { try { m.initJupiterSentience(G, { bus }); } catch (e) { console.warn('jupiter sentience', e); } }).catch((e) => console.warn('jupiter sentience', e));   // JAP-90: the Jupiter Sentience, every real person's own conscience and choices
+  /* jupiter-forge */ import('./engine/forge.js').then((m) => { try { m.initForge(G, { bus, fromSave: !!saved }); } catch (e) { console.warn('forge', e); } }).catch((e) => console.warn('forge', e));
+  G.perf = new PerfSupervisor(scene);
+  G.perf.indexScene(scene);
+  G.perf.update(camera.position, R.q, !!G.camIndoor, true);
+  setTimeout(() => { try { G.perf?.indexScene(scene); G.perf?.update(camera.position, R.q, !!G.camIndoor, true); } catch (e) { /* late props */ } }, 2500);
   G.ready = true;
 
   // ---- start screen
@@ -346,7 +398,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = new URL(import.meta.url).searchParams.get('v') || "20261230c";   // the build is the stamp this very file was loaded with, so it can never fall behind
+  { const BUILD = new URL(import.meta.url).searchParams.get('v') || "20261231a";   // the build is the stamp this very file was loaded with, so it can never fall behind
     G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
@@ -479,7 +531,7 @@ async function boot() {
   const promptEl = $('#prompt');
   G.focus = () => focus;
   function frame(now) {
-    requestAnimationFrame(frame);
+    if (now === undefined) now = performance.now();   // [WebXR] setAnimationLoop drives desktop + XR
     // rAF stamps can run behind performance.now(): never let a frame step backwards
     if (last < 0 || now < last) last = now;
     const ms = Math.min(250, now - last); last = now;
@@ -591,14 +643,19 @@ async function boot() {
     if (player.state === 'seat' && player.seat && G._satOn !== player.seat) { G._satOn = player.seat; if (camRig.mode === 'first') { camRig.yaw = player.seat.yaw; camRig.pitch = 0.06; } } else if (player.state !== 'seat') G._satOn = null;
     camTarget.sprint = input.is('sprint') && player.state === 'walk'; camTarget.facing = player.yaw; camTarget.indoor = player.indoor; camTarget.autoCenter = input.lastDevice !== 'kb';
     carT.yaw = car.yaw; carT.speed = car.vF; camTarget.car = car.driving ? carT : null;
-    camRig.update(dt, camTarget);
-    try { (G.fpGesture ||= createFirstPersonGesture(camera, () => player)).update(dt, camRig.mode); } catch (e) { if (!G._fpErr) { G._fpErr = true; console.warn('fp gesture', e); } }   // JAP-105
+    if (G.xr?.active) {
+      G.xr.update(dt, t, ms, now);   // [WebXR]
+    } else {
+      camRig.update(dt, camTarget);
+      try { (G.fpGesture ||= createFirstPersonGesture(camera, () => player)).update(dt, camRig.mode); } catch (e) { if (!G._fpErr) { G._fpErr = true; console.warn('fp gesture', e); } }   // JAP-105
+    }
     if (G.honoredCull && performance.now() - (G._honC || 0) > 500) { G._honC = performance.now(); try { G.honoredCull(); } catch (e) {} }   // JAP-107
     if (G.honoredTick && ((G._honT = (G._honT || 0) + dt) > 2)) { G._honT = 0; G.honoredTick(); try { G.portraitPlates?.update?.(); } catch (e) {} }   // JAP-105
-    sky.dome.position.copy(camera.position);
-    const camRoom = B.roomAt(camera.position.x, camera.position.y, camera.position.z);
+    const _camP = G.xr?.active ? G.xr.headPos : camera.position;   // [WebXR]
+    sky.dome.position.copy(_camP);
+    const camRoom = B.roomAt(_camP.x, _camP.y, _camP.z);
     G.camIndoor = camRoom ? camRoom.indoor : false;
-    const camIn = insideCapitol(camera.position.x, camera.position.y, camera.position.z);
+    const camIn = insideCapitol(_camP.x, _camP.y, _camP.z);
     // only the Kings Bend Ground is roofed over (canopy and skylight): seal its own footprint, not the streets round it.
     // The Collegiate Stadium and the other League grounds are open to the sky.
     const _st = G.city?.stadium; const _inArena = !!_st && camera.position.x > _st.x0 && camera.position.x < _st.x1 && camera.position.z > _st.z0 && camera.position.z < _st.z1 && camera.position.y < (G.stadium?.CAN0 ?? 17.8) + 0.5;
@@ -615,7 +672,8 @@ async function boot() {
     // ---- everyone else
     const mm = Math.floor(clock.minute);
     if (mm !== lastMin) { lastMin = mm; cast.day = dayInfo(); }
-    castCtx.minute = clock.minute; castCtx.playerSpeed = player.lastSpeed; castCtx.showIn = G.zones.showIn; castCtx.showOut = G.zones.showOut; castCtx.wet = sky.w.rain > 0.3; castCtx.time = t; castCtx.camRoom = camRoom?.key || null;
+    castCtx.minute = clock.minute; castCtx.playerSpeed = player.lastSpeed; castCtx.showIn = G.zones.showIn; castCtx.showOut = G.zones.showOut; castCtx.wet = sky.w.rain > 0.3; castCtx.time = t; castCtx.camRoom = camRoom?.key || null; castCtx.lodScale = R.q.lodScale || 1;
+    castCtx.faceDetailDist = R.q.faceDetailDist; castCtx.npcMidHz = R.q.npcMidHz; castCtx.npcFarHz = R.q.npcFarHz;
     if (!G.airborneThrottle?.active) {   // MARS: skip ground NPC/crowd updates while airborne for 60 FPS
       cast.update(dt, castCtx);
       G._chat?.();
@@ -634,11 +692,12 @@ async function boot() {
     try { natWx.apply(dt); } catch (e) { if (!natWx._warned) { natWx._warned = 1; console.warn('natural weather', e); } }
     const flash = sky.update(dt, ((clock.minute % 1440) + 1440) % 1440, player.body.pos, t, G.camIndoor);
     if (_inArena) { if (sky.rain) sky.rain.visible = false; if (sky.rainU?.uAmt) sky.rainU.uAmt.value = 0; }
-    STREAM.update(camera.position, scene.fog?.density ?? 0.002);
+    STREAM.update(camera.position, scene.fog?.density ?? 0.002, false, R.q.far, R.q.lodScale, R.q.shadowSpan);
+    G.perf?.update(camera.position, R.q, G.camIndoor);
     CHAR_LIGHT.uKeyI.value = 0.2 + 0.4 * sky.indoor;
     R.grade.uniforms.uFlash.value = flash * (G.camIndoor ? 0.25 : 1);
     if (flash > 0.6 && !G._thunder) { G._thunder = true; bus.emit('thunder', G.camIndoor); } else if (flash < 0.2) G._thunder = false;
-    if (G.trees) { G.trees.sway.uWind.value = sky.wind; G.trees.sway.uDir.value.copy(sky.windDir); G.trees.update(camera.position); }
+    if (G.trees) { G.trees.sway.uWind.value = sky.wind; G.trees.sway.uDir.value.copy(sky.windDir); G.trees.update(camera.position, R.q.far, R.q.lodScale); }
     G.lights.update(dt, camera.position, sky.night ?? 0, sky.w.rain);
     G.realism?.update(dt, sky, camera.position, ((clock.minute % 1440) + 1440) % 1440, !G.camIndoor);
     townNight(sky.night ?? 0);
@@ -710,6 +769,7 @@ async function boot() {
     if (f.npc && (f.npc.title || f.npc.doing)) promptEl.append(el('div', { style: { fontSize: '11px', opacity: '.75', marginTop: '2px' } }, [f.npc.title, f.npc.doing].filter(Boolean).join(' \u00b7 ')));
     promptEl.classList.remove('hide');
   }
+  G.act = act;   // [WebXR]
   async function act(f) {
     if (f.kind === 'exit') return exitCar(false);
     if (f.kind === 'car') return enterCar();
@@ -879,6 +939,8 @@ async function boot() {
   try { startLives(G); } catch (e) { console.warn('lives', e); }
   import('./game/errands.js').then((m) => { G.errands = m; try { m.startErrands(G); } catch (e) { console.warn('errands', e); } }).catch((e) => console.warn(e));
   import('./game/court.js').then((m) => { G.court = m; }).catch((e) => console.warn(e));
+  // [jupiter/family] Generational dynasties, family life & romance progression
+  import('./game/genealogy.js').then((m) => m.startGenealogy(G)).then(() => import('./game/family.js')).then((m) => m.startFamily(G)).then(() => import('./game/romance.js')).then((m) => m.startRomance(G)).catch((e) => console.warn('family', e));
   import('./world/kit.js').then((m) => { G.shelves = m.SHELVES; }).catch(() => { });
   import('./game/billstage.js').then((m) => { G.billStage = m.stageText; }).catch(() => { });
   import('./game/cinema.js').then((m) => { G.cinema = m; try { m.startCinema(G); } catch (e) { console.warn('cinema', e); } }).then(() => import('./world/cinemarex.js')).then((m) => { try { m.startCinemaRex(G); } catch (e) { console.warn('cinema rex', e); } }).catch((e) => console.warn(e));
@@ -978,7 +1040,8 @@ async function boot() {
       for (const g of list) goalEl.append(el('li', { class: (g.done ? 'done' : '') + (g.failed ? ' failed' : '') + (g.now ? ' now' : '') }, el('i'), el('span', null, g.t)));
     }
   }
-  requestAnimationFrame(frame);
+  import('./xr/xr.js').then((m) => m.initWebXR(G)).catch((e) => console.warn('webxr', e));   // [WebXR]
+  R.r.setAnimationLoop(frame);   // [WebXR] drives both desktop rAF and WebXR sessions
 
   // ---- saving: on the hour of the game, when the tab hides, and at the start of each day
   setInterval(() => { if (G.running && !ui.busy && !director.ending) saver.save('auto'); }, 60000);   // JAP-107: gentler autosave cadence; the save itself waits for idle / standing still
@@ -996,6 +1059,7 @@ async function boot() {
     G.career = new Career(seed, sv?.career || null); try { G.restyle?.(G.career.s.look?.length ? G.career.s.look : seed.you.look); } catch (e) { } for (const n of cast.list) if (n.p) G.career.know(n.p); G.minds = new Minds(G); G.wireCareer();
     saver.loadedAt = sv?.at || Date.now();
     try { G.jupiterSentience?.init(G, { bus }); } catch (e) { console.warn('jupiter sentience', e); }   // JAP-90: rebind to the loaded career
+    /* jupiter-forge */ try { G.forge?.initForge(G, { bus, fromSave: why !== 'fresh' }); } catch (e) { console.warn('forge', e); }
     clock.day = G.career.s.day; clock.minute = sv?.career?.minute ?? G.career.s.minute; clock.speed = 1; clock.paused = false;
     director.last = clock.minute; director.rolling = null; director.ending = false; director.boardKey = ''; director.drawBoard();
     natWx.load(sv?.atmo || null); natWx.apply(0.016); const wx = sky.wKey; cast.wet = wx === 'rain' || wx === 'storm' || wx === 'snow';   // JAP-95
