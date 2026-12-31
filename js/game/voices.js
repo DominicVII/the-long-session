@@ -2,6 +2,8 @@
 // pace of their own that stays theirs. Nothing is recorded and nothing leaves the machine.
 import { hashStr, roundFloatText, bus } from '../util.js';
 import { accentOf } from './origins.js';
+import { hereditaryVoiceStyle } from './family_heredity.js';
+import { voiceProfileOf } from '../actors/face52.js';
 
 export function chunks(t, max = 180) {
   const sents = t.match(/[^.!?;:]+[.!?;:]*["')\]]*\s*/g) || [t], out = []; let cur = '';
@@ -109,7 +111,7 @@ export class Voices {
     } catch (e) { /* */ }
   }
   _hush(except) { const a = this._activeActor; if (a && a !== except) this._mouth(a, 0, false); if (a !== except) { this._activeActor = null; this._started = false; } }
-  _release() { const a = this._activeActor; if (a) this._mouth(a, 0, false); this._activeActor = null; this._started = false; this._stopWatch(); }
+  _release() { const a = this._activeActor; if (a) { this._mouth(a, 0, false); try { a.anim?.face52?.speak(null); } catch (x) { /* */ } } this._activeActor = null; this._started = false; this._stopWatch(); }
   _bind(u, gen, actor, text, cb) {
     u.onstart = (e) => {
       if (gen !== this._gen) return;
@@ -118,6 +120,7 @@ export class Voices {
         const d = Math.max(0.9, Math.min(2.4, String(text || '').length * 0.045));
         this._mouth(actor, d, true);
         if (actor.onAir) { actor.onAir.wordPulse = 1; actor.onAir.charIndex = 0; }
+        try { actor.anim?.face52?.speak(String(text || ''), { wpm: Math.round((u.rate || 1) * 155) }); } catch (x) { /* */ }
       }
       this._startWatch();
       try { cb.onStart?.(e); } catch (x) { /* */ }
@@ -129,6 +132,15 @@ export class Voices {
       if (a) {
         this._mouth(a, 0.7, true);
         if (a.onAir) { a.onAir.wordPulse = (a.onAir.wordPulse || 0) + 1; if (e && e.charIndex != null) a.onAir.charIndex = e.charIndex; }
+        try {
+          const ci = e?.charIndex ?? 0;
+          const rest = String(text || '').slice(ci);
+          const m = /^[A-Za-z'\-]+/.exec(rest);
+          if (m && m[0]) {
+            a.anim?.face52?.onWordBoundary(m[0], Math.round((u.rate || 1) * 160));
+            bus.emit('voice-viseme', { actor: a, word: m[0], charIndex: ci, gen });
+          }
+        } catch (x) { /* */ }
       }
       try { cb.onBoundary?.(e); } catch (x) { /* */ }
       try { bus.emit('voice-boundary', { actor: a, charIndex: e?.charIndex, gen }); } catch (x) { /* */ }
@@ -193,7 +205,8 @@ export class Voices {
   }
   // the voice, pitch and pace that belong to this person (the same every time)
   style(n) {
-    const h = hashStr(String(n?.id ?? n?.p?.id ?? n?.name ?? 'x')) >>> 0, fem = isFem(n), age = n?.look?.[18] ?? n?.p?.look?.[18] ?? 0.45;
+    const cid = String(n?.id ?? n?.p?.id ?? n?.name ?? 'x'), h = hashStr(cid) >>> 0, fem = isFem(n), age = n?.look?.[18] ?? n?.p?.look?.[18] ?? 0.45;
+    const vp = voiceProfileOf(cid, { fem, age });
     // a woman speaks in a woman's voice and a man in a man's: never the other's. If the machine has none of the right
     // kind, the nearest voice is pitched up or down so that it still reads as theirs.
     // a child, boy or girl, has a high voice: the lighter voices, pitched up
@@ -203,13 +216,16 @@ export class Voices {
     if (this.cloud) { const loc = base.filter((v) => v.localService === true); if (loc.some((v) => sexOf(v) === want)) base = loc; }
     const pool = base.filter((v) => sexOf(v) === want), unknown = base.filter((v) => sexOf(v) === '?');
     const L = pool.length ? pool : unknown.length ? unknown : base;
+    const pickedVoice = L.length ? L[vp.voiceSlot % L.length] : null;
     const shift = pool.length ? 0 : (fem ? 0.35 : -0.3);
     const a = age > 2 ? (age - 45) / 400 : (age - 0.45) * 0.25;
     let acc = { pace: 0, pitch: 0 }; try { if (this.G?.career && n) acc = accentOf(this.G, n); } catch (e) { /* no origin */ }
-    return { voice: L.length ? L[h % L.length] : null,
-      pitch: Math.max(0.3, Math.min(1.9, 1 + shift + ((h >> 4) % 100) / 100 * 0.24 - 0.12 - a + (kid ? 0.32 : 0) + (acc.pitch || 0))),
-      rate: Math.max(0.6, Math.min(2.4, (0.94 + ((h >> 9) % 100) / 100 * 0.2) * this.rate * (1 + (acc.pace || 0)))),
+    const out = { voice: pickedVoice, profile: vp,
+      pitch: Math.max(0.3, Math.min(1.9, vp.pitch + shift + (kid ? 0.32 : 0) + (acc.pitch || 0) * 0.5)),
+      rate: Math.max(0.6, Math.min(2.4, vp.rate * this.rate * (1 + (acc.pace || 0) * 0.5))),
       volume: Math.max(0, Math.min(1, (this.G.sound?.volume ?? 0.7) + 0.2)) };
+    // Heredity takes priority for children with two recorded parents; contextual voice settings still apply.
+    try { return hereditaryVoiceStyle(this.G, n, out, { kid, shift, accentPitch: (acc.pitch || 0) * 0.5, rateMultiplier: this.rate * (1 + (acc.pace || 0) * 0.5) }); } catch (_) { return out; }
   }
   _utt(t, st) { const u = new SpeechSynthesisUtterance(t); if (st.voice) u.voice = st.voice; u.pitch = st.pitch; u.rate = st.rate; u.volume = st.volume; return u; }
   // has this line just been spoken, sentence by sentence, as it streamed in? then it is not spoken again

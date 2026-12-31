@@ -35,9 +35,27 @@ function block(B, r, h, name, sub, mat = 'brick') {
   B.box(x0, 0, z0, x1, h, z1, mat);
   B.box(x0 - 0.3, h, z0 - 0.3, x1 + 0.3, h + 0.35, z1 + 0.3, 'concrete', nc);
   { const g = new THREE.BoxGeometry(x1 - x0 + 0.8, 0.4, z1 - z0 + 0.8); g.translate(cx, h + 0.55, (z0 + z1) / 2); B.addGeo(g, 'roofSlate', true); }
-  for (let k = 0; k < 2; k++) { const y0 = 0.9 + k * (h / 2); for (let x = x0 + 1.6; x < x1 - 1.2; x += 2.6) for (const z of [z0 - 0.03, z1 + 0.03]) B.box(x - 0.55, y0, z - 0.02, x + 0.55, y0 + 1.5, z + 0.02, 'window', ncn); }
+  // windows in rows, never in the doorway: on the north face a ground-floor window that would meet the door is left out,
+  // and every window gets a stone sill and lintel
+  const doorHalf = 0.9 + 0.2;
+  for (let k = 0; k < 2; k++) { const y0 = 0.9 + k * (h / 2); for (let x = x0 + 1.6; x < x1 - 1.2; x += 2.6) for (const z of [z0 - 0.03, z1 + 0.03]) {
+    const north = z < z0; if (north && y0 < 2.4 && Math.abs(x - cx) < doorHalf + 0.55) continue;
+    B.box(x - 0.55, y0, z - 0.02, x + 0.55, y0 + 1.5, z + 0.02, 'window', ncn);
+    const zo = north ? -1 : 1;
+    B.box(x - 0.66, y0 - 0.1, z + zo * 0.05 - 0.05, x + 0.66, y0, z + zo * 0.05 + 0.05, 'concrete', ncn);
+    B.box(x - 0.64, y0 + 1.5, z + zo * 0.04 - 0.04, x + 0.64, y0 + 1.62, z + zo * 0.04 + 0.04, 'concrete', ncn);
+  } }
+  // side walls: a window or two on each end wall
+  for (const x of [x0 - 0.03, x1 + 0.03]) for (let k = 0; k < 2; k++) { const y0 = 0.9 + k * (h / 2); const zc = (z0 + z1) / 2; for (const dz of [-2.2, 2.2]) B.box(x - 0.02, y0, zc + dz - 0.5, x + 0.02, y0 + 1.5, zc + dz + 0.5, 'window', ncn); }
+  // a stone base course and corner pilasters
+  B.box(x0 - 0.08, 0, z0 - 0.08, x1 + 0.08, 0.55, z1 + 0.08, 'concrete', ncn);
+  for (const x of [x0, x1]) for (const z of [z0, z1]) B.box(x - 0.22, 0, z - 0.22, x + 0.22, h, z + 0.22, 'concrete', ncn);
   // the door and its canopy, the name over it
   B.box(cx - 0.9, 0, z0 - 0.05, cx + 0.9, 2.4, z0 + 0.02, 'woodDark', nc);
+  // door frame: jambs and a lintel, and a panel line down the middle of the double door
+  for (const sx of [-1, 1]) B.box(cx + sx * 0.9, 0, z0 - 0.09, cx + sx * 1.08, 2.58, z0 - 0.02, 'white', ncn);
+  B.box(cx - 1.08, 2.4, z0 - 0.09, cx + 1.08, 2.58, z0 - 0.02, 'white', ncn);
+  B.box(cx - 0.02, 0.05, z0 - 0.065, cx + 0.02, 2.35, z0 - 0.05, 'black', ncn);
   B.box(cx - 1.6, 2.6, z0 - 1.6, cx + 1.6, 2.75, z0, 'concrete', nc);
   for (const sx of [-1, 1]) B.box(cx + sx * 1.45 - 0.08, 0, z0 - 1.5, cx + sx * 1.45 + 0.08, 2.6, z0 - 1.34, 'white', nc);
   B.box(cx - 1.8, 0, z0 - 2.2, cx + 1.8, 0.12, z0, 'concrete', { tag: 'walk', cast: false });
@@ -124,7 +142,14 @@ export function buildFort(B, out, { tree, lamp }) {
     sign(B, ['FORT STEADFAST'], wx, 16.4, wz - 3.22, Math.PI, 5.4, 0.9, { bg: '#f2f0e6', fg: '#1f2a1c', size: 70 }); }
   { const cx = 404, cz = 70; B.box(cx - 6, 0, cz - 9, cx + 6, 6.5, cz + 9, 'white'); { const g = new THREE.BoxGeometry(13, 0.5, 19); g.translate(cx, 6.75, cz); B.addGeo(g, 'roofSlate', true); }
     B.box(cx - 1.5, 6.5, cz - 10.5, cx + 1.5, 12, cz - 7.5, 'white'); { const sp = new THREE.ConeGeometry(2.2, 4.5, 4); sp.rotateY(Math.PI / 4); sp.translate(cx, 14.25, cz - 9); B.addGeo(sp, 'roofSlate', true); }
-    B.box(cx - 1.0, 0, cz - 9.05, cx + 1.0, 3.0, cz - 8.98, 'woodDark', nc); sign(B, ['POST CHAPEL'], cx, 3.6, cz - 9.08, Math.PI, 4, 0.55, { size: 56 }); }
+    B.box(cx - 1.0, 0, cz - 9.05, cx + 1.0, 3.0, cz - 8.98, 'woodDark', nc); sign(B, ['POST CHAPEL'], cx, 3.6, cz - 9.08, Math.PI, 4, 0.55, { size: 56 });
+    for (const sx of [-1, 1]) B.box(cx + sx * 1.0, 0, cz - 9.1, cx + sx * 1.18, 3.18, cz - 9.02, 'concrete', ncn);
+    B.box(cx - 1.18, 3.0, cz - 9.1, cx + 1.18, 3.18, cz - 9.02, 'concrete', ncn);
+    // tall lancet windows either side of the door and along both side walls, clear of the doorway
+    for (const sx of [-1, 1]) { B.box(cx + sx * 3.4 - 0.55, 1.6, cz - 9.04, cx + sx * 3.4 + 0.55, 4.6, cz - 8.99, 'window', ncn); B.box(cx + sx * 3.4 - 0.66, 1.48, cz - 9.1, cx + sx * 3.4 + 0.66, 1.6, cz - 8.98, 'concrete', ncn); }
+    for (const sx of [-1, 1]) for (const dz of [-5.5, -1.5, 2.5, 6.0]) B.box(cx + sx * 6 - 0.04, 1.8, cz + dz - 0.55, cx + sx * 6 + 0.04, 4.8, cz + dz + 0.55, 'window', ncn);
+    B.box(cx - 6.1, 0, cz - 9.1, cx + 6.1, 0.6, cz + 9.1, 'concrete', ncn);
+    for (const sx of [-1, 1]) B.box(cx + sx * 1.7 - 0.45, 0, cz - 10.4, cx + sx * 1.7 + 0.45, 0.16, cz - 9.0, 'concrete', { tag: 'walk', cast: false }); }
   // trees along the avenue, lamps along the drive
   for (const z of [56, 116]) { tree(gx - 9, z, 0.9); tree(gx + 9, z, 0.9); }
   for (const z of [76, 96]) { tree(F.parade.x0 - 4, z, 0.9); tree(F.parade.x1 + 4, z, 0.9); }

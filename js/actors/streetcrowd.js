@@ -132,7 +132,8 @@ export class StreetCrowd {
         p.t += p.v * dt / L2; p.ph = (p.ph + p.v * dt / 1.55) % 1;
         if (p.t >= 1) { if (p.leg === 'out') { p.leg = 'lane'; p.u = p.d0.u; } else { this.spawn(A, p, false); continue; } }
         const x = ax + (bx - ax) * Math.min(1, p.t), z = az + (bz - az) * Math.min(1, p.t); p.x = x; p.z = z;
-        const fx = x - px, fz = z - pz; if (fx * fx + fz * fz > 180 * 180) continue;
+        const cFar = Math.min(180, (this.G?.R?.q?.far || 320) * 0.6);
+      const fx = x - px, fz = z - pz; if (fx * fx + fz * fz > cFar * cFar) continue;
         const L0 = this.lookOf(p); if (L0 < 0 || !this.im[L0]) continue;
         const f = Math.floor(p.ph * FR) % FR, im = this.im[L0][f], k = counts[L0][f]++; if (k >= im.instanceMatrix.count) continue;
         _q.setFromAxisAngle(UP, Math.atan2(bx - ax, bz - az)); im.setMatrixAt(k, _m.compose(_v.set(x, 0.15, z), _q, _s)); if (wet && p.brolly < wet) this.umb.setMatrixAt(nu++, _m); continue;

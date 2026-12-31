@@ -4,6 +4,15 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { clamp, lerp, smooth, damp, rng } from '../util.js';
 import { weather } from './materials.js';
 
+// Pre-allocated scratch colors/vectors so Sky.update allocates zero objects per frame.
+const _cZenDay = new THREE.Color(0x285eb2), _cZenNight = new THREE.Color(0x04070e);
+const _cHorDay = new THREE.Color(0xb4cde2), _cHorDusk = new THREE.Color(0xf29352), _cHorNight = new THREE.Color(0x090f1a);
+const _cGreyDay = new THREE.Color(0x5e6770), _cGreyNight = new THREE.Color(0x0a0d12);
+const _cSunDay = new THREE.Color(1.0, 0.965, 0.91), _cSunDusk = new THREE.Color(1.0, 0.54, 0.25);
+const _cWhite = new THREE.Color(0xffffff), _cSnow = new THREE.Color(0.95, 0.96, 1.0);
+const _zen = new THREE.Color(), _hor = new THREE.Color(), _grey = new THREE.Color(), _greyHi = new THREE.Color();
+const _sunCol = new THREE.Color(), _fogCol = new THREE.Color(), _ld = new THREE.Vector3();
+
 const SKY_VS = `varying vec3 vDir; void main(){ vDir = normalize((modelMatrix * vec4(position,0.0)).xyz); vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }`;
 const SKY_FS = `
 uniform vec3 uSun, uZen, uHor, uSunCol; uniform float uCloud, uTime, uNight, uFlash, uDark;
@@ -165,13 +174,14 @@ export class Sky {
     const night = 1 - smooth(-0.18, 0.02, elev);
     const u = this.uniforms;
     u.uSun.value.copy(sd); u.uNight.value = night; u.uCloud.value = W.cloud; u.uTime.value = time;
-    const zen = new THREE.Color(0x2f62b0).lerp(new THREE.Color(0x05080f), night);
-    const hor = new THREE.Color(0xaec8de).lerp(new THREE.Color(0xf09a5c), dusk * 0.85).lerp(new THREE.Color(0x0b111c), night);
-    const grey = new THREE.Color(0x5d666f).lerp(new THREE.Color(0x0a0d12), night);
-    zen.lerp(grey, W.cloud * 0.85); hor.lerp(grey.clone().multiplyScalar(1.25), W.cloud * 0.8);
-    u.uZen.value.copy(zen); u.uHor.value.copy(hor);
-    const sunCol = new THREE.Color(1, 0.96, 0.9).lerp(new THREE.Color(1, 0.55, 0.28), dusk);
-    u.uSunCol.value.copy(sunCol);
+    _zen.copy(_cZenDay).lerp(_cZenNight, night);
+    _hor.copy(_cHorDay).lerp(_cHorDusk, dusk * 0.9).lerp(_cHorNight, night);
+    _grey.copy(_cGreyDay).lerp(_cGreyNight, night);
+    _greyHi.copy(_grey).multiplyScalar(1.22);
+    _zen.lerp(_grey, W.cloud * 0.85); _hor.lerp(_greyHi, W.cloud * 0.78);
+    u.uZen.value.copy(_zen); u.uHor.value.copy(_hor);
+    _sunCol.copy(_cSunDay).lerp(_cSunDusk, dusk);
+    u.uSunCol.value.copy(_sunCol);
 
     // lightning
     this.flash = Math.max(0, this.flash - dt * 3.5);
@@ -190,13 +200,13 @@ export class Sky {
     const moon = night > 0.5;
     const L = this.sun;
     if (!moon) {
-      L.color.copy(sunCol);
-      L.intensity = (lerp(0, 3.2, day) * (1 - W.dim) + fl * 4) * (1 - this.indoor);
+      L.color.copy(_sunCol);
+      L.intensity = (lerp(0, 3.25, day) * (1 - W.dim) + fl * 4) * (1 - this.indoor);
     } else {
-      L.color.setRGB(0.55, 0.65, 0.9);
-      L.intensity = (0.25 * (1 - W.cloud * 0.7) + fl * 4) * (1 - this.indoor);
+      L.color.setRGB(0.52, 0.64, 0.92);
+      L.intensity = (0.26 * (1 - W.cloud * 0.7) + fl * 4) * (1 - this.indoor);
     }
-    const ld = moon ? new THREE.Vector3(-sd.x, Math.abs(sd.y) + 0.35, -sd.z).normalize() : sd;
+    const ld = moon ? _ld.set(-sd.x, Math.abs(sd.y) + 0.35, -sd.z).normalize() : sd;
     // shadow frustum follows the focus, snapped to texels to avoid shimmer
     const span = L.shadow.camera.right - L.shadow.camera.left, texel = span / L.shadow.mapSize.x;
     const fx = Math.round(focus.x / texel) * texel, fz = Math.round(focus.z / texel) * texel;
@@ -204,9 +214,9 @@ export class Sky {
     L.position.set(fx + ld.x * 150, focus.y + Math.max(ld.y, 0.12) * 150, fz + ld.z * 150);
     L.target.updateMatrixWorld();
 
-    this.hemi.color.copy(zen).lerp(new THREE.Color(0xffffff), 0.35);
-    this.hemi.groundColor.setRGB(0.32, 0.27, 0.22).multiplyScalar(lerp(0.15, 1, day));
-    this.hemi.intensity = (lerp(0.08, 0.75, day) * (1 - W.dim * 0.35) + fl * 0.8) * (1 - this.indoor * 0.45);
+    this.hemi.color.copy(_zen).lerp(_cWhite, 0.32);
+    this.hemi.groundColor.setRGB(0.34, 0.28, 0.22).multiplyScalar(lerp(0.14, 1, day));
+    this.hemi.intensity = (lerp(0.09, 0.78, day) * (1 - W.dim * 0.35) + fl * 0.8) * (1 - this.indoor * 0.45);
     // the sun's shadow map is drawn at most once a frame (a second pass of the scene never redraws it), and every
     // other frame when nothing near moves fast; coming out of doors or a long move redraws it at once
     const sm = this.renderer.shadowMap; sm.autoUpdate = false;
@@ -217,9 +227,9 @@ export class Sky {
       this._shOff = false;
     } else this._shOff = true;
 
-    // fog
-    const fogCol = hor.clone().lerp(grey, 0.3);
-    this.scene.fog.color.copy(fogCol);
+    // fog (atmospheric perspective tint)
+    _fogCol.copy(_hor).lerp(_grey, 0.26);
+    this.scene.fog.color.copy(_fogCol);
     this.scene.fog.density = lerp(W.fog, 0.0025, this.indoor);
     u.uDark.value = 0;
 
@@ -227,7 +237,7 @@ export class Sky {
     this.rainU.uTime.value = time; this.rainU.uCam.value.copy(focus);
     this.rainU.uWind.value.set(this.windDir.x * this.wind * 3, this.windDir.y * this.wind * 3);
     this.rainU.uAmt.value = W.rain * (1 - this.indoor);
-    this.rainU.uCol.value.setRGB(0.62, 0.68, 0.76).lerp(new THREE.Color(0.95, 0.96, 1.0), this.snowMix || 0).multiplyScalar(lerp(0.25, 1, day) + fl);
+    this.rainU.uCol.value.setRGB(0.62, 0.68, 0.76).lerp(_cSnow, this.snowMix || 0).multiplyScalar(lerp(0.25, 1, day) + fl);
     if (this.rainU.uSnow) this.rainU.uSnow.value = this.snowMix || 0;
     this.rain.visible = W.rain * (1 - this.indoor) > 0.02;
 
@@ -251,6 +261,24 @@ export class Sky {
     this.scene.background = null;
     this.dayLight = day; this.night = night;
     return fl;
+  }
+
+  applyQuality(q) {
+    if (!q || !this.sun?.shadow) return;
+    const s = this.sun.shadow;
+    const sz = q.shadow || 2048;
+    if (s.mapSize.x !== sz || s.mapSize.y !== sz) {
+      s.mapSize.set(sz, sz);
+      if (s.map) { s.map.dispose(); s.map = null; }
+    }
+    const span = q.shadowSpan || 72;
+    const cam = s.camera;
+    if (cam.right !== span) {
+      cam.left = -span; cam.right = span; cam.top = span; cam.bottom = -span;
+      cam.near = 1; cam.far = Math.max(260, span * 3.5);
+      cam.updateProjectionMatrix();
+    }
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   get label() { return this.natLabel || WEATHER[this.wKey]?.label || ''; }

@@ -15,6 +15,48 @@ export class UI {
       else if (e.code === 'ArrowUp' || e.code === 'ArrowLeft') { this.move(-1); e.preventDefault(); }
       else if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); this.pick(this.hl); }
     });
+    // Esc backs out of a conversation or prompt, and of a prompt left on screen after its choice was made.
+    // Tab never walks the focus into the conversation's text box; while the phone is up beside a prompt, Tab or Esc
+    // puts the phone away even when the cursor is in one of its fields.
+    window.addEventListener('keydown', (e) => {
+      const esc = e.code === 'Escape' || e.key === 'Escape', tab = e.code === 'Tab';
+      if (!esc && !tab) return;
+      if (document.querySelector('#flight-sortie, #naval-combat')) return;
+      const G = typeof window !== 'undefined' ? window.__onu : null;
+      const phone = G?.phone;
+      if (phone?.isOpen) {
+        if (e.repeat) return;
+        if (esc && phone.app === 'stadium') { e.preventDefault(); if (phone._stadBack) phone._stadBack(); else phone.back(); return; }
+        e.preventDefault();
+        // swallow this keypress: otherwise the same Tab / Esc reaches the game next frame and reopens the phone or opens the menu
+        this._swallow = e.code;
+        phone.close();
+        if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur?.();
+        return;
+      }
+      if (tab) {
+        if (this.layers.has('dialog')) {
+          e.preventDefault();
+          const a = document.activeElement; if (a && a.closest && a.closest('#dialog')) a.blur?.();
+          // the text box had the keys, so the game never saw this Tab: open the phone here, as Tab does otherwise
+          if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && !this.layers.has('sheet') && !this.layers.has('menu')) phone?.open();
+        }
+        return;
+      }
+      if (G?.menu?.isOpen || this.layers.has('menu') || this.layers.has('sheet') || this.layers.has('boot')) return;
+      if (!this.layers.has('dialog')) return;
+      e.preventDefault(); e.stopPropagation();
+      this._swallow = 'Escape';
+      if (e.repeat) return;
+      this.backOut();
+    }, true);
+    // bubble phase, after the game's own key listener has recorded the press: drop a key this panel just handled
+    window.addEventListener('keydown', (e) => {
+      if (!this._swallow || e.code !== this._swallow) return;
+      this._swallow = null;
+      for (const c of ['Tab', 'Escape', 'KeyP']) { this.input?.edge?.delete(c); this.input?.down?.delete(c); }
+    });
+    window.addEventListener('keyup', () => { this._swallow = null; });
   }
   // hold V in a conversation to speak aloud; let go to send
   micKeys() { if (this._mk) return; this._mk = 1;
@@ -122,6 +164,22 @@ export class UI {
     const res = this._res; this.choices = null; this._res = null;
     bus.emit('ui-pick');
     res?.(i);
+  }
+  // Esc in a conversation: take the leave / back / not-now choice when the prompt offers one, otherwise end it safely
+  backOut() {
+    if (!this.layers.has('dialog')) return false;
+    if (this._res && this.choices) {
+      const back = /^(\d\s*)?(goodbye|carry on|not yet|not now|leave|leave it|stand up|go on|no\b|never mind|close|put the|back|step outside|step back|step out|dismissed|return later|continue|done|stop waiting|thank you)/i;
+      let i = -1;
+      for (let k = this.choices.length - 1; k >= 0; k--) { const c = this.choices[k]; if (c && !c.dis && back.test(String(c.t || '').trim())) { i = k; break; } }
+      if (i >= 0) { this.pick(i); return true; }
+      const res = this._res; this._res = null;
+      this.endTalk();
+      res(null);
+      return true;
+    }
+    this.endTalk();
+    return true;
   }
   endTalk() { if (this._rec) { try { this._rec.onend = null; this._rec.stop(); } catch (e) { } this._rec = null; } this._listen = null; clearInterval(this._tw); this.dEl.classList.add('hide'); clear(this.dEl); this.choices = null; this.close('dialog'); }
 

@@ -146,16 +146,18 @@ export function operatorSpends(G) {
 // ---- cabbie chatter, from the town as it is
 function chatter(G, q) {
   const s = G.career.s, P = pulse(G), L = [];
-  if (q.rush) L.push('Rush hour, sir. Everyone in the Republic wants a cab at once.');
-  if (q.late) L.push('Late fare. The night rate, I am afraid; the wife keeps the books.');
-  if (P.weather === 'storm') L.push('Storm surcharge tonight. Nobody walks in this.');
-  else if (P.wet) L.push('Rain brings them all out with their hands up. Fares go up with it.');
-  if (q.trafficK > 1.18) L.push('Traffic thick on the ring road today.');
-  if (s.bread > 2.7) L.push('Bread at ' + Number(s.bread).toFixed(2) + '. Even the cabbies feel it.');
-  const M = (s.milestones || [])[0]; if (M) L.push('Did you hear? ' + M.t + '.');
-  if (P.leagueNight) L.push('League night. Half my fares are going to the Ground.');
-  if (!L.length) L.push("The King's Taxi, at your service anywhere on the road.");
-  return L[Math.floor(Math.random() * Math.min(L.length, 3))];
+  const dest = q.destLabel || q.to || 'town';
+  const fareStr = q.fare ? 'ƒ' + Number(q.fare).toFixed(2) : 'standard fare';
+  if (q.rush) L.push('Peak-hour run toward ' + dest + ' (' + fareStr + ') — streets are packed across the district.');
+  if (q.late) L.push('Night-shift meter on the way to ' + dest + ' (' + fareStr + '). Quiet roads after hours.');
+  if (P.weather === 'storm') L.push('Storm surcharge to ' + dest + ' — wind and rain have emptied the pavements.');
+  else if (P.wet) L.push('Wet roads heading to ' + dest + '; fares climb whenever rain hits the cobbles.');
+  if (q.trafficK > 1.18) L.push('Heavy drayage and traffic on the ring road today (index ' + q.trafficK.toFixed(2) + 'x).');
+  if (s.bread > 2.5) L.push('Bread at ƒ' + Number(s.bread).toFixed(2) + ' on Day ' + (s.day || 1) + ' — fuel and livery costs are up too.');
+  const M = (s.milestones || [])[0]; if (M) L.push('Word on the stand today: ' + M.t + '.');
+  if (P.leagueNight) L.push('Match night at Kings Bend Ground — half the evening fares are headed to the stadium.');
+  if (!L.length) L.push('Clear run to ' + dest + ' on Day ' + (s.day || 1) + ' (' + fareStr + ').');
+  return L[((s.day || 1) + Math.floor((G.clock?.minute || 0) / 15)) % L.length];
 }
 
 // ---- the ride

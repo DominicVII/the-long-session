@@ -61,9 +61,11 @@ export function ledgerDay(G, day) {
       gw.brier += ((h.conf - (hit ? 1 : 0)) ** 2 - gw.brier) / Math.min(gw.n, 200);
       if (Math.abs(d) > 1e-9 || h.dir !== 'hold') { em += Math.abs(err); ep += Math.abs(clip(u, -4, 4)); moved++; }
       gw.e2[k] = gw.e2[k] * 0.9 + 0.1 * err * err;
+      { const sm = (gw.second ||= { n: 0, hits: 0, agree: 0 }); const sHit = dirOf(u) === 'hold'; sm.n++; if (sHit) sm.hits++; if ((h.second ?? 'hold') === h.dir) sm.agree++; }
       const before = gw.w[k].slice(); lms(gw.w[k], xOld, err, gw.hp);
       const res = { d: day, k, text: h.text, dir: h.dir, outcome, hit, err: +err.toFixed(3), conf: h.conf };
       gw.resolved.unshift(res);
+      if (!hit) { (gw.mistakes ||= []).unshift({ d: day, k, t: `Wrong about ${VARS[k][1]}: I expected it to ${h.dir}; it ${outcome} (${fmt(k, prev.v[k])} to ${fmt(k, v[k])}).`, conf: h.conf }); if (gw.mistakes.length > 40) gw.mistakes.length = 40; }
       const prec = 1 / (gw.e2[k] + 0.1), sal = Math.abs(err) * Math.min(prec, 4);
       if (!hit || Math.abs(err) > 1) {
         const drv = topDriver(gw.w[k], xOld);
@@ -82,7 +84,7 @@ export function ledgerDay(G, day) {
   gw.open = VARS.map((meta, k) => {
     const u = clip(dot(gw.w[k], x), -3, 3), dir = dirOf(u), drv = topDriver(gw.w[k], x);
     const conf = +clip((gw.hits[k] + 1) / (gw.tries[k] + 2) - (gw.e2[k] > 1 ? 0.1 : 0), 0.05, 0.95).toFixed(3);
-    return { k, u, dir, conf, made: day, due: day + 1, text: `By day ${day + 1}, ${meta[1]} will ${dir === 'hold' ? 'hold about where it is' : dir} (now ${fmt(k, v[k])})${drv != null && dir !== 'hold' ? ', chiefly because of ' + VARS[drv][1] : ''}.` };
+    return { k, u, dir, conf, second: 'hold', made: day, due: day + 1, text: `By day ${day + 1}, ${meta[1]} will ${dir === 'hold' ? 'hold about where it is' : dir} (now ${fmt(k, v[k])})${drv != null && dir !== 'hold' ? ', chiefly because of ' + VARS[drv][1] : ''}.` };
   });
   // the workspace: everything competes, a few things win and are broadcast to every other part of it
   for (const c of gw.inbox.splice(0)) cand.push(c);
@@ -131,6 +133,21 @@ export function selfModify(G, day) {
   return { adopted: true, gain, t, generation: gw.generation };
 }
 
+// a critic that argues the other side: why the strongest expectation might not come true, from its own record
+export function criticLine(gw, h) {
+  const k = h.k, rate = gw.tries[k] ? gw.hits[k] / gw.tries[k] : 0.5, sm = gw.second;
+  const bits = [`it expects ${VARS[k][1]} to ${h.dir}, but on this one it has been right ${gw.hits[k]} of ${gw.tries[k]} times`];
+  if (rate < 0.6) bits.push('a record that thin does not carry the claim');
+  if (h.second === 'hold' && h.dir !== 'hold') bits.push('the second model, which assumes nothing changes, says it holds');
+  if (sm?.n) bits.push(`that second model has been right ${sm.hits} of ${sm.n} times`);
+  if (h.conf > 0.8 && rate < 0.7) bits.push('its confidence runs ahead of its record');
+  return bits.join('; ') + '.';
+}
+export function secondLine(G) {
+  const sm = G.career.s.eng?.gw?.second; if (!sm?.n) return 'No forecast has yet been checked against the second model.';
+  return `Checked against a second model (assuming nothing changes): it was right ${sm.hits} of ${sm.n} times, and agreed with the forecast ${sm.agree} of ${sm.n} times.`;
+}
+
 export function scoreLine(G) {
   const gw = gwOf(G); if (!gw.n) return 'No expectation has yet come due.';
   const hit = gw.hits.reduce((a, b) => a + b, 0);
@@ -145,6 +162,9 @@ export function workspaceCard(G) {
   L.push('Your prediction record: ' + scoreLine(G));
   const sure = gw.open.filter((h) => h.dir !== 'hold').sort((a, b) => b.conf - a.conf).slice(0, 3); if (sure.length) L.push('Your open expectations: ' + sure.map((h) => h.text + ' (confidence ' + Math.round(h.conf * 100) + ' percent)').join(' '));
   if (gw.revisions.length) L.push('Your latest self-revision: ' + gw.revisions[0].t);
+  const top = gw.open.filter((h) => h.dir !== 'hold').sort((a, b) => b.conf - a.conf)[0];
+  if (top) L.push('The critic, arguing the other side: ' + criticLine(gw, top));
+  if (gw.mistakes?.length) L.push(`Your list of mistakes holds ${gw.mistakes.length}; the latest: ` + gw.mistakes[0].t);
   const ag = G.career.s.agi; if (ag?.summary) L.push('Research: ' + ag.summary);
   L.push('Do not claim to know whether you are conscious; the tests you have cannot settle it.');
   return L.join('\n');

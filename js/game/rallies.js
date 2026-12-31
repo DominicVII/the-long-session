@@ -121,6 +121,7 @@ export async function stadiumScene(G, sp) {
   if (kings && !kings.done && m >= kings.at && !pitch) ch.push({ t: 'Follow it on the screen in the gatehouse', sub: 'The League channel: the commentary, the numbers and the Vox', k: 'tv' });
   if (!R && s.running && inSeason(G)) ch.push({ t: 'Book the Ground for your own rally', sub: 'Half past six, tonight or tomorrow', k: 'book' });
   ch.push({ t: 'Step onto the court \u00b7 the court desk', sub: 'Play a League or Academy match yourself, enter a side, or open the Owner\u2019s Override', k: 'court' });
+  ch.push({ t: 'Enter the Concourse & Home Locker Room', sub: 'Trophy hall, concession stand, live league board, and the club locker room', k: 'concourse' });
   ch.push({ t: 'Leave' });
   const i = await ui.say({ name: 'Kings Bend Ground', role: 'The gate', line: R || kings ? 'The gatekeeper nods you through.' : 'The gates are chained. A poster for the Kings\u2019 next home match, and another for a rally, half torn.', choices: ch });
   ui.endTalk();
@@ -130,6 +131,7 @@ export async function stadiumScene(G, sp) {
   if (k === 'kings') { if (kings.done) P.watchMatch(G, asOn()); else { const GR = await import('./ground.js'); if (!GR.takeSeat(G)) { if (m >= kings.at) P.watchMatch(G, asOn()); else ui.toast(`The match is on the screen in the gatehouse from ${hm(kings.at)}. Come back then.`, '', 5000); } } }
   if (k === 'tv') P.watchMatch(G, asOn());
   if (k === 'book') ui.toast(bookYours(G), '', 5000);
+  if (k === 'concourse') { const m = await import('../world/stadiuminterior.js'); return m.enterStadiumInterior(G, sp); }
   if (k === 'court') { const CP = await import('./courtplay.js'); CP.courtDesk(G); }
 }
 

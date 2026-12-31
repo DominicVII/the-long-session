@@ -7,6 +7,7 @@ import { bus, rng, clamp, firstName, lastName } from '../util.js';
 import { lean, bread, worstRealm, billNow } from './topics.js';
 import { townLine } from './pulse.js';
 import * as GS from './generative_speech.js';   // JAP-88
+import { generateFamilyLine, tickFamilyEvents, tickFamilyGreetings } from './family_dialogue.js';
 
 // what people talk about depends on who they are: the Capitol's people talk shop (you come up now and then, as one
 // subject of many); townspeople talk about their own lives, the League, prices, the weather and each other
@@ -83,8 +84,10 @@ export function startChatter(G) {
     // at the Ground on a League night, they talk about the match in front of them
     if (n.watching && G._groundChat) { let t = null; for (let i = 0; i < 5 && (!t || cv.used.has(t)); i++) t = G._groundChat(n, prev, r); if (t && !cv.used.has(t)) { cv.used.add(t); cv.heard.push(`${n.p?.name || n.name}: ${t}`); cv.last = n; cv.turn++; cv.at = performance.now() + 1400 + t.length * 62; say(n, t); heard(k, n, t, 'league'); return; } }
     let text = cv.turn === 0 ? opener(G, n, cv.subj, r) : reply(G, n, prev, cv.subj, r);
+    let famText = null; try { famText = generateFamilyLine(G, n, { subj: cv.subj, turn: cv.turn, partner: prev }); } catch (_) { }
     // JAP-88: NPC-to-NPC talk is generated from each speaker's own drives, memories and surroundings (the old lines stay as a safety net)
-    try { const agree = prev ? (Math.sign(lean(G, n, cv.subj)) === Math.sign(lean(G, prev, cv.subj)) || Math.abs(lean(G, n, cv.subj)) < 0.15) : undefined; const g = GS.banter(G, n, { turn: cv.turn, prev: cv.heard.length ? cv.heard[cv.heard.length - 1].replace(/^[^:]+: /, '') : '', subj: cv.subj, agree, toName: '' }); if (g) text = g; } catch (e) { console.warn('generative banter', e); }
+    if (famText) text = famText;
+    else { try { const agree = prev ? (Math.sign(lean(G, n, cv.subj)) === Math.sign(lean(G, prev, cv.subj)) || Math.abs(lean(G, n, cv.subj)) < 0.15) : undefined; const g = GS.banter(G, n, { turn: cv.turn, prev: cv.heard.length ? cv.heard[cv.heard.length - 1].replace(/^[^:]+: /, '') : '', subj: cv.subj, agree, toName: '' }); if (g) text = g; } catch (e) { console.warn('generative banter', e); } }
     for (let tries = 0; text && cv.used.has(text) && tries < 6; tries++) text = r() < 0.5 ? reply(G, n, prev || n, cv.subj, r) : own(G, n, r);
     if (cv.turn > 0 && r() < 0.18 && !text) text = own(G, n, r) || text;
     // the town's clock and news come into the talk: the weather, the Ground, what happened this week
@@ -104,6 +107,7 @@ export function startChatter(G) {
     if (G.talking || G.ui?.busy || G.proceedings?.watching || t < (G._hush || 0)) return;
     if (G.proceedings?.room && G.proceedings.sits?.(G.proceedings.room)) return;   // the room you are in is sitting: nobody talks over it
     const P = near(); if (!P) return;
+    try { tickFamilyEvents(G, C.list || [], t); tickFamilyGreetings(G, C.list || [], P, t); } catch (_) { }
     // anyone standing or sitting together near you can strike up a conversation, not only the Capitol's knots
     if (!G._pairsAt || t > G._pairsAt) { G._pairsAt = t + 2500; G._pairs ||= new Map();
       const idle = (C.list || []).filter((m) => m.shown && !m.knot && !CAP_ROLES.has(m.role) && !C.quiet?.(m) && (m.state === 'idle' || m.state === 'sit') && Math.hypot(m.pos.x - P.x, m.pos.z - P.z) < 12);   // nobody chats across a sitting

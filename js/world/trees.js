@@ -257,18 +257,20 @@ export function buildForest(scene, list, M, opts = {}) {
     const n = trees.filter((t) => t.sp === i).length || 1;
     const wood = new THREE.InstancedMesh(k.wood, bark, n), leaves = new THREE.InstancedMesh(k.leaves, leafMat, n), far = new THREE.InstancedMesh(farCrown(k.ctr, k.crownR), farMat, n);
     const trunkFar = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.22, k.ctr.y, 5).translate(0, k.ctr.y / 2, 0), bark, n);
-    for (const im of [wood, leaves, far, trunkFar]) { im.castShadow = true; im.receiveShadow = true; im.count = 0; im.frustumCulled = false; scene.add(im); meshes.push(im); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); }
+    for (const im of [wood, leaves, far, trunkFar]) { im.castShadow = (im === wood || im === leaves); im.receiveShadow = true; im.userData.streamed = true; im.count = 0; im.frustumCulled = false; scene.add(im); meshes.push(im); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); }
     leaves.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); far.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
     return { wood, leaves, far, trunkFar };
   });
-  let lx = 1e9, lz = 1e9;
-  const update = (cam) => {
-    if (Math.hypot(cam.x - lx, cam.z - lz) < 6) return;
-    lx = cam.x; lz = cam.z;
+  let lx = 1e9, lz = 1e9, lFar = -1, lLod = -1;
+  const update = (cam, farDist = 440, lodScale = 1) => {
+    if (Math.hypot(cam.x - lx, cam.z - lz) < 6 && lFar === farDist && lLod === lodScale) return;
+    lx = cam.x; lz = cam.z; lFar = farDist; lLod = lodScale;
+    const nearCut = near * lodScale;
     const nn = sets.map(() => 0), nf = sets.map(() => 0);
     for (const t of trees) {
       const s = sets[t.sp], d = Math.hypot(t.x - cam.x, t.z - cam.z);
-      if (d < near) { const i = nn[t.sp]++; s.wood.setMatrixAt(i, t.m); s.leaves.setMatrixAt(i, t.m); s.leaves.setColorAt(i, t.c); }
+      if (d > farDist) continue;
+      if (d < nearCut) { const i = nn[t.sp]++; s.wood.setMatrixAt(i, t.m); s.leaves.setMatrixAt(i, t.m); s.leaves.setColorAt(i, t.c); }
       else { const i = nf[t.sp]++; s.far.setMatrixAt(i, t.m); s.trunkFar.setMatrixAt(i, t.m); s.far.setColorAt(i, t.c); }
     }
     sets.forEach((s, i) => {

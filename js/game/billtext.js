@@ -4,6 +4,7 @@
 import { el, dateOf } from '../util.js';
 import { sections as fiscSections } from './fiscal.js';
 import * as AMD from './amend.js';
+import { structuredBillSections } from './legislature_depth.js';
 import { argsOf } from './lawbook.js';
 
 const ORD = (n) => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
@@ -58,6 +59,8 @@ export function billText(G, b, opt = {}) {
   out.push({ k: 'congress', t: b.stateLeg ? `${UP(b.state || 'THE STATE')} GENERAL ASSEMBLY\n${session} SESSION` : `${UP(ORD(congress))} CONGRESS\n${session} SESSION` });
   out.push({ k: 'number', t: b.stateLeg ? `A. B. ${b.id ?? 1}` : `H. R. ${b.id ?? 1}` });
   out.push({ k: 'long', t: `To provide for ${clauses[0] || (b.domain ? 'the regulation of ' + b.domain : 'the general welfare')}${clauses.length > 1 ? ', and for other purposes' : ''}.` });
+  const meta = structuredBillSections(G, b);
+  if (meta?.reportNo) out.push({ k: 'report', t: `${meta.reportNo}${meta.committeeDisposition ? ' — ' + meta.committeeDisposition : ''}` });
   if (!enrolled) {
     out.push({ k: 'chamber', t: b.stateLeg ? `IN THE GENERAL ASSEMBLY OF ${UP(b.state || 'THE STATE')}` : 'IN THE HOUSE OF REPRESENTATIVES' });
     out.push({ k: 'intro', t: `${dateOf(Math.max(1, b.introDay ?? day - 9), year0).text}\n${b.sponsor ? CAP(b.sponsor) + (b.state && !b.stateLeg ? ', of ' + b.state + ',' : '') : 'The Speaker'}${b.cosponsor ? ' (for themself and ' + b.cosponsor + ')' : ''}${b.byRequest ? ' (by request)' : ''} introduced the following bill; which was referred to ${b.stateLeg ? 'the Committee on ' + CAP(String(b.domain || 'state affairs').replace(/^the /i, '')) : committeeFor(b)}.` });
@@ -162,3 +165,5 @@ export function billFold(G, b, opt = {}) {
   if (opt.open) build(); d.addEventListener('toggle', () => { if (d.open) build(); });
   return d;
 }
+
+export function structuredBillText(G, b) { return structuredBillSections(G, b); }

@@ -248,6 +248,10 @@ const SEAMANSHIP_EVOLUTIONS = [
 ];
 
 export async function seamanshipDrill(G, where = "naval") {
+  try { return await seamanshipRun(G, where); }
+  finally { try { G?.ui?.endTalk?.(); } catch (e) { /* */ } }
+}
+async function seamanshipRun(G, where = "naval") {
   if (!G?.ui?.say) return;
   const loc = where === "navyyard" ? NAVY_YARD_NAME + " Wharf" : "Naval Academy Seamanship Ground";
   let score = 0;
@@ -256,9 +260,10 @@ export async function seamanshipDrill(G, where = "naval") {
       name: "Chief Boatswain’s Mate",
       role: loc,
       line: `${ev.title}: ${ev.prompt}`,
-      choices: ev.choices.map((c) => ({ t: c.t })),
+      choices: [...ev.choices.map((c) => ({ t: c.t })), { t: "Leave the drill" }],
     });
-    const chosen = ev.choices[typeof pick === "number" ? pick : 0] || ev.choices[0];
+    if (typeof pick !== "number" || pick >= ev.choices.length) return;   // left the drill: nothing is scored
+    const chosen = ev.choices[pick] || ev.choices[0];
     if (chosen.ok) score++;
     await G.ui.say({
       name: "Chief Boatswain’s Mate",
@@ -275,6 +280,11 @@ export async function seamanshipDrill(G, where = "naval") {
 }
 
 export async function commandPostSheet(G, unitKey) {
+  // the prompt stays on screen until it is ended: always take it down when the visit is over, whichever way it ends
+  try { return await commandPostVisit(G, unitKey); }
+  finally { try { G?.ui?.endTalk?.(); } catch (e) { /* */ } }
+}
+async function commandPostVisit(G, unitKey) {
   const U = UNITS[unitKey];
   if (!U || !G?.ui?.say) return;
   const s = G.career?.s || {};
@@ -338,8 +348,10 @@ export async function commandPostSheet(G, unitKey) {
       choices: [
         { t: "Execute commander’s intent on the ground, secure the objective, and re-establish comms once stabilized." },
         { t: "Halt indefinitely and abandon the objective until new written orders arrive." },
+        { t: "Step back from the board for now" },
       ],
     });
+    if (q !== 0 && q !== 1) return;   // stepped back, or backed out with Esc: no board is recorded
     if (q === 0) {
       awardTab(G, unitKey);
       const nowTabs = earnedTabsOf(G).map((k) => UNITS[k]?.tab?.[0] || k).join(" + ");
