@@ -13,6 +13,7 @@ import { buildNavalCampus, navalClear } from './navalcampus.js';
 import { buildFort, fortClear, FORT } from './fortsteadfast.js';
 import { buildNavyYard, navyYardClear, NAVY_YARD } from './navyyard.js';
 import { buildAirfield, buildNavalCombatDock } from './aircraft.js';   // MARS: airfield & naval combat dock
+import { registerBaseInteriorSpots } from './base_interiors.js';   // VENUS-INTERIORS
 import { buildUnHq, unHqClear, UN_HQ } from './unhq.js';
 import { carMesh, carFar } from '../vehicle.js';
 import { buildMotorworks } from './motorworks.js';
@@ -439,6 +440,7 @@ export function buildCity(B, M, seed = null) {
   try { buildCollege(B, out, { tree, lamp }); } catch (e) { console.warn('college', e); }
   try { buildUnHq(B, out, { tree, lamp }); } catch (e) { console.warn('un hq', e); }
   try { buildAirfield(B, out); buildNavalCombatDock(B, out); } catch (e) { console.warn('airfield/naval dock', e); }   // MARS
+  try { registerBaseInteriorSpots(B, out); } catch (e) { console.warn('base interiors', e); }   // VENUS-INTERIORS
 
   // ---------------- Esopus ----------------
   {

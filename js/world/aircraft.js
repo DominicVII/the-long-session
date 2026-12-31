@@ -446,45 +446,166 @@ function airfieldSign(B, text, w, h, x, y, z, ry) {
 
 export function buildAirfield(B, out) {
   const A = AIRFIELD;
-  // Runway 09/27 tarmac
+  const nc = { collide: false, cast: false };
+  const ncc = { collide: false };
+  // Ground: the horizon plane north of z -300 sits at y -0.02 and reads as a bare sheet under the paving.
+  // A grass field under the whole airfield gives the runway, apron and buildings real ground.
+  B.box(A.x0, -0.3, A.z0, A.x1, -0.01, A.z1, 'grass', { tag: 'ground', cast: false });
+
+  // Runway 09/27 tarmac, with paved shoulders either side (UFC 3-260-01 Table 3-2, shoulders)
+  B.box(A.runway.x0, -0.08, A.runway.z0 - 3, A.runway.x1, 0.03, A.runway.z0, 'asphalt', { tag: 'walk', cast: false });
+  B.box(A.runway.x0, -0.08, A.runway.z1, A.runway.x1, 0.03, A.runway.z1 + 3, 'asphalt', { tag: 'walk', cast: false });
   B.box(A.runway.x0, -0.08, A.runway.z0, A.runway.x1, 0.06, A.runway.z1, 'concrete', { tag: 'walk', cast: false });
   // Centerline dashes
   for (let x = A.runway.x0 + 18; x < A.runway.x1 - 18; x += 18) {
-    B.box(x, 0.062, A.runway.cz - 0.35, x + 9, 0.075, A.runway.cz + 0.35, 'white', { collide: false, cast: false });
+    B.box(x, 0.062, A.runway.cz - 0.35, x + 9, 0.075, A.runway.cz + 0.35, 'white', nc);
   }
-  // Taxiway linking apron to runway
+  // Edge stripes
+  for (const z of [A.runway.z0 + 0.4, A.runway.z1 - 1.0]) B.box(A.runway.x0 + 2, 0.062, z, A.runway.x1 - 2, 0.074, z + 0.6, 'white', nc);
+  // Threshold bars at both ends, and the runway designation numbers 09 (west) and 27 (east)
+  for (const x0 of [A.runway.x0 + 3, A.runway.x1 - 9]) for (let k = 0; k < 6; k++) {
+    const z = A.runway.z0 + 2.2 + k * 4.6;
+    B.box(x0, 0.062, z, x0 + 6, 0.074, z + 1.6, 'white', nc);
+  }
+  const SEG = { 0: 'abcdef', 2: 'abged', 7: 'abc', 9: 'abcdfg' };
+  // 7-segment digits: 9 m tall along the runway (x), 4.5 m wide across it (z), strokes 1 m. The pair sits side by side across the runway.
+  const digit = (d, cx, cz, flip) => {
+    const on = SEG[d], w = 4.5, h = 9, t = 1.0;
+    const X = (v) => flip ? -v : v;   // the 27 end is read from the east, so its digits are turned around
+    const seg = (k, x0, z0, x1, z1) => { if (!on.includes(k)) return; const a = cx + X(x0), b = cx + X(x1); const c = cz + X(z0), d = cz + X(z1); B.box(Math.min(a, b), 0.062, Math.min(c, d), Math.max(a, b), 0.074, Math.max(c, d), 'white', nc); };
+    seg('a', h / 2 - t, -w / 2, h / 2, w / 2);
+    seg('g', -t / 2, -w / 2, t / 2, w / 2);
+    seg('d', -h / 2, -w / 2, -h / 2 + t, w / 2);
+    seg('f', 0, -w / 2, h / 2, -w / 2 + t);
+    seg('b', 0, w / 2 - t, h / 2, w / 2);
+    seg('e', -h / 2, -w / 2, 0, -w / 2 + t);
+    seg('c', -h / 2, w / 2 - t, 0, w / 2);
+  };
+  digit(0, A.runway.x0 + 16, A.runway.cz - 3.2, false); digit(9, A.runway.x0 + 16, A.runway.cz + 3.2, false);
+  digit(2, A.runway.x1 - 16, A.runway.cz + 3.2, true); digit(7, A.runway.x1 - 16, A.runway.cz - 3.2, true);
+  // Runway edge lights: white, raised just off the shoulder
+  for (let x = A.runway.x0 + 2; x <= A.runway.x1 - 2; x += 20) for (const z of [A.runway.z0 - 1.6, A.runway.z1 + 1.6]) {
+    B.box(x - 0.18, 0.03, z - 0.18, x + 0.18, 0.55, z + 0.18, 'white', nc);
+  }
+
+  // Taxiway linking apron to runway, with a holding-position line (two solid, two dashed yellow-white bars) before the runway
   B.box(712, -0.08, A.runway.z1, 728, 0.06, A.apron.z0, 'concrete', { tag: 'walk', cast: false });
-  // Concrete flight apron
+  B.box(719.7, 0.062, A.runway.z1 + 0.5, 720.3, 0.074, A.apron.z0 - 0.5, 'white', nc);
+  for (const dz of [2.2, 2.8]) B.box(712.5, 0.062, A.runway.z1 + dz, 727.5, 0.074, A.runway.z1 + dz + 0.25, 'white', nc);
+  // Concrete flight apron, with a yellow-white taxilane centreline and parking lead-in lines
   B.box(A.apron.x0, -0.08, A.apron.z0, A.apron.x1, 0.06, A.apron.z1, 'concrete', { tag: 'walk', cast: false });
+  B.box(A.apron.x0 + 2, 0.062, -481.2, A.apron.x1 - 2, 0.074, -480.8, 'white', nc);
   // Walkway from AF Academy north wall to apron
   B.box(768, -0.08, A.apron.z1, 778, 0.06, -432, 'pavers', { tag: 'walk', cast: false });
 
-  // Army Aviation Helipad
+  // Army Aviation Helipad, joined to the apron by a short taxi lane
   const H = A.helipad;
+  B.box(A.apron.x1, -0.08, -486, H.cx - H.r, 0.05, -478, 'concrete', { tag: 'walk', cast: false });
   B.box(H.cx - H.r, -0.08, H.cz - H.r, H.cx + H.r, 0.08, H.cz + H.r, 'concrete', { tag: 'walk', cast: false });
   // White "H" marking on helipad
-  B.box(H.cx - 4.2, 0.082, H.cz - 4.5, H.cx - 3.2, 0.095, H.cz + 4.5, 'white', { collide: false, cast: false });
-  B.box(H.cx + 3.2, 0.082, H.cz - 4.5, H.cx + 4.2, 0.095, H.cz + 4.5, 'white', { collide: false, cast: false });
-  B.box(H.cx - 3.5, 0.082, H.cz - 0.5, H.cx + 3.5, 0.095, H.cz + 0.5, 'white', { collide: false, cast: false });
+  B.box(H.cx - 4.2, 0.082, H.cz - 4.5, H.cx - 3.2, 0.095, H.cz + 4.5, 'white', nc);
+  B.box(H.cx + 3.2, 0.082, H.cz - 4.5, H.cx + 4.2, 0.095, H.cz + 4.5, 'white', nc);
+  B.box(H.cx - 3.5, 0.082, H.cz - 0.5, H.cx + 3.5, 0.095, H.cz + 0.5, 'white', nc);
 
-  // Parked static aircraft on apron & helipad (visual presence in the world)
+  // ---- buildings. Doors are recorded in out.airfield.doors for interiors.
+  const doors = [];
+  // Hangar: open on one face. side 'e' = door on +x face, 'w' = door on -x face. Walls are real (collide).
+  const hangar = (name, x0, z0, x1, z1, h, side, doorW) => {
+    const t = 0.4, cz = (z0 + z1) / 2;
+    B.box(x0, -0.05, z0, x1, 0.04, z1, 'concrete', { tag: 'floor', cast: false });
+    if (side === 'e') B.box(x0, 0, z0, x0 + t, h, z1, 'ashlar', { tag: 'wall' }); else B.box(x1 - t, 0, z0, x1, h, z1, 'ashlar', { tag: 'wall' });
+    B.box(x0, 0, z0, x1, h, z0 + t, 'ashlar', { tag: 'wall' });
+    B.box(x0, 0, z1 - t, x1, h, z1, 'ashlar', { tag: 'wall' });
+    const fx0 = side === 'e' ? x1 - t : x0, fx1 = side === 'e' ? x1 : x0 + t;
+    B.box(fx0, 0, z0, fx1, h, cz - doorW / 2, 'ashlar', { tag: 'wall' });
+    B.box(fx0, 0, cz + doorW / 2, fx1, h, z1, 'ashlar', { tag: 'wall' });
+    B.box(fx0, h - 1.6, cz - doorW / 2, fx1, h, cz + doorW / 2, 'ashlar', { tag: 'wall' });
+    // sliding door leaves parked open either side of the opening, on the outer face
+    const ox = side === 'e' ? 0.05 : -0.12;
+    for (const s of [-1, 1]) {
+      const a = cz + s * (doorW / 2), b = cz + s * (doorW / 2 + Math.min(3, (z1 - z0) / 2 - doorW / 2 - 0.4));
+      B.box(fx0 + ox, 0.05, Math.min(a, b), fx1 + ox + 0.07, h - 1.7, Math.max(a, b), 'iron', nc);
+    }
+    B.box(x0 - 0.4, h, z0 - 0.4, x1 + 0.4, h + 0.5, z1 + 0.4, 'roofSlate', ncc);
+    // clerestory band on the long walls
+    B.box(x0 + 1, h - 1.3, z0 - 0.04, x1 - 1, h - 0.4, z0, 'window', nc);
+    B.box(x0 + 1, h - 1.3, z1, x1 - 1, h - 0.4, z1 + 0.04, 'window', nc);
+    const dx = side === 'e' ? x1 : x0;
+    doors.push({ name, x: dx, z: cz, width: doorW, height: h - 1.6, facing: side === 'e' ? '+x' : '-x', face: side });
+  };
+  // west of the apron: FVII7 hangar, door facing east onto the apron
+  hangar('HANGAR 1 · FVII7', 622, -500, 647, -476, 8.5, 'e', 16);
+  // east of the helipad: Wraith hangar (28 m span) and the helicopter hangar, doors facing west
+  hangar('HANGAR 2 · V-9 WRAITH', 850, -517, 878, -479, 9.5, 'w', 32);
+  hangar('HANGAR 3 · ARH-66', 850, -473, 878, -454, 7.5, 'w', 14);
+
+  // Control tower, south-west corner: shaft, glazed cab, roof and a red beacon
+  {
+    const tx = 634, tz = -457;
+    B.box(tx - 3, 0, tz - 3, tx + 3, 16, tz + 3, 'concrete', { tag: 'wall' });
+    B.box(tx - 4.2, 16, tz - 4.2, tx + 4.2, 19.2, tz + 4.2, 'window', { tag: 'wall' });
+    B.box(tx - 4.6, 19.2, tz - 4.6, tx + 4.6, 19.8, tz + 4.6, 'roofSlate', ncc);
+    B.box(tx - 0.3, 19.8, tz - 0.3, tx + 0.3, 21.2, tz + 0.3, 'iron', nc);
+    B.box(tx - 3.02, 0.5, tz - 1.0, tx - 2.98, 3.4, tz + 1.0, 'iron', nc);   // door on the west face, visual
+    doors.push({ name: 'Control tower', x: tx - 3, z: tz, width: 2.0, height: 3.0, facing: '-x', face: 'w' });
+  }
+  // Operations and briefing building, south of the apron, door on the north face toward the apron
+  {
+    const x0 = 652, x1 = 676, z0 = -458.5, z1 = -453, cx = (x0 + x1) / 2;
+    B.box(x0, 0, z0, x1, 4.6, z1, 'brick', { tag: 'wall' });
+    B.box(x0 - 0.3, 4.6, z0 - 0.3, x1 + 0.3, 5.0, z1 + 0.3, 'roofSlate', ncc);
+    B.box(cx - 1.1, 0, z0 - 0.05, cx + 1.1, 2.8, z0, 'iron', nc);
+    for (const x of [cx - 7, cx - 4, cx + 4, cx + 7]) B.box(x - 1.1, 1.2, z0 - 0.04, x + 1.1, 3.0, z0, 'window', nc);
+    for (const x of [cx - 6, cx, cx + 6]) B.box(x - 1.1, 1.2, z1, x + 1.1, 3.0, z1 + 0.04, 'window', nc);
+    B.box(cx - 2.2, 2.9, z0 - 1.6, cx + 2.2, 3.05, z0, 'concrete', nc);
+    doors.push({ name: 'Operations and briefing', x: cx, z: z0, width: 2.2, height: 2.8, facing: '-z', face: 'n' });
+  }
+  // Fuel farm, south-east: bund wall, three horizontal tanks on saddles, pipe rack
+  {
+    const x0 = 792, x1 = 814, z0 = -458.6, z1 = -453;
+    B.box(x0, 0, z0, x1, 0.9, z0 + 0.3, 'concrete', { tag: 'wall' });
+    B.box(x0, 0, z1 - 0.3, x1, 0.9, z1, 'concrete', { tag: 'wall' });
+    B.box(x0, 0, z0, x0 + 0.3, 0.9, z1, 'concrete', { tag: 'wall' });
+    B.box(x1 - 0.3, 0, z0, x1, 0.9, z1, 'concrete', { tag: 'wall' });
+    for (const x of [796, 803, 810]) {
+      const g = new THREE.CylinderGeometry(1.5, 1.5, 4.2, 14); g.rotateX(Math.PI / 2); g.translate(x, 2.0, (z0 + z1) / 2);
+      B.addGeo(g, 'white', true);
+      for (const dz of [-1.4, 1.4]) B.box(x - 1.2, 0, (z0 + z1) / 2 + dz - 0.2, x + 1.2, 0.8, (z0 + z1) / 2 + dz + 0.2, 'concrete', nc);
+    }
+    B.phys.addBox(x0, 0, z0, x1, 3.5, z1, 'wall');
+  }
+
+  // Perimeter fence: posts and two rails, with a gate where the walkway from the Academy comes in
+  {
+    const fx0 = A.x0 + 0.6, fx1 = A.x1 - 0.6, fz0 = A.z0 + 0.6, fz1 = A.z1 - 0.6;
+    const railX = (x0, x1, z) => { B.box(x0, 2.2, z - 0.05, x1, 2.35, z + 0.05, 'iron', nc); B.box(x0, 1.1, z - 0.05, x1, 1.22, z + 0.05, 'iron', nc); B.phys.addBox(x0, 0, z - 0.1, x1, 2.4, z + 0.1, 'fence'); };
+    const railZ = (z0, z1, x) => { B.box(x - 0.05, 2.2, z0, x + 0.05, 2.35, z1, 'iron', nc); B.box(x - 0.05, 1.1, z0, x + 0.05, 1.22, z1, 'iron', nc); B.phys.addBox(x - 0.1, 0, z0, x + 0.1, 2.4, z1, 'fence'); };
+    railX(fx0, fx1, fz0); railX(fx0, 766.5, fz1); railX(779.5, fx1, fz1);
+    railZ(fz0, fz1, fx0); railZ(fz0, fz1, fx1);
+    for (let x = fx0; x <= fx1; x += 6) { B.box(x - 0.08, 0, fz0 - 0.08, x + 0.08, 2.5, fz0 + 0.08, 'iron', nc); if (x < 766.5 || x > 779.5) B.box(x - 0.08, 0, fz1 - 0.08, x + 0.08, 2.5, fz1 + 0.08, 'iron', nc); }
+    for (let z = fz0; z <= fz1; z += 6) for (const x of [fx0, fx1]) B.box(x - 0.08, 0, z - 0.08, x + 0.08, 2.5, z + 0.08, 'iron', nc);
+    for (const x of [766.5, 779.5]) B.box(x - 0.3, 0, fz1 - 0.3, x + 0.3, 3.4, fz1 + 0.3, 'concrete', { tag: 'wall' });
+    B.box(766.2, 3.4, fz1 - 0.35, 779.8, 3.8, fz1 + 0.35, 'concrete', nc);
+  }
+
+  // Parked aircraft, inside their hangars, noses toward the hangar doors
   try {
     const fvii7 = createFVII7Mesh({ seed: 101 });
-    fvii7.root.position.set(682, 1.35, -482);
+    fvii7.root.position.set(634, 1.35, -488);
     fvii7.root.rotation.y = Math.PI * 0.5;
     fvii7.parts.burner.visible = false;
     fvii7.root.userData.zone = 'out';
     B.extra.push(fvii7.root);
 
     const wraith = createWraithMesh({ seed: 102 });
-    wraith.root.position.set(748, 1.25, -482);
-    wraith.root.rotation.y = Math.PI * 0.5;
+    wraith.root.position.set(864, 1.25, -498);
+    wraith.root.rotation.y = -Math.PI * 0.5;
     wraith.root.userData.zone = 'out';
     B.extra.push(wraith.root);
 
     const phantom = createPhantomHeloMesh({ seed: 103 });
-    phantom.root.position.set(H.cx, 1.1, H.cz);
-    phantom.root.rotation.y = -Math.PI * 0.35;
+    phantom.root.position.set(864, 1.1, -463.5);
+    phantom.root.rotation.y = -Math.PI * 0.5;
     phantom.root.userData.zone = 'out';
     B.extra.push(phantom.root);
   } catch (e) { console.warn('airfield parked aircraft', e); }
@@ -492,13 +613,13 @@ export function buildAirfield(B, out) {
   // Signboards
   airfieldSign(B, 'REPUBLIC AIRFIELD · RUNWAY 09/27', 9.0, 0.9, 773, 2.6, -456, 0);
 
-  // Three non-overlapping boarding spots (spaced > 30 m apart, completely clear of all other spots)
-  B.spot({ x: 682, y: 1.0, z: -468, kind: 'airfield', key: 'airfield:fvii7', room: 'af:airfield', label: 'Board FVII7 Sovereign Multirole Fighter', aircraft: 'fvii7', r: 4.5 });
-  B.spot({ x: 748, y: 1.0, z: -468, kind: 'airfield', key: 'airfield:wraith', room: 'af:airfield', label: 'Board V-9 Wraith Stealth Bomber', aircraft: 'wraith', r: 4.5 });
-  B.spot({ x: H.cx, y: 1.0, z: H.cz + 11.5, kind: 'airfield', key: 'airfield:phantom', room: 'af:airfield', label: 'Board ARH-66 Phantom Stealth Helicopter', aircraft: 'phantom', r: 4.5 });
+  // Boarding spots, just outside each hangar door
+  B.spot({ x: 651, y: 1.0, z: -488, kind: 'airfield', key: 'airfield:fvii7', room: 'af:airfield', label: 'Board FVII7 Sovereign Multirole Fighter', aircraft: 'fvii7', r: 4.5 });
+  B.spot({ x: 846, y: 1.0, z: -498, kind: 'airfield', key: 'airfield:wraith', room: 'af:airfield', label: 'Board V-9 Wraith Stealth Bomber', aircraft: 'wraith', r: 4.5 });
+  B.spot({ x: 846, y: 1.0, z: -463.5, kind: 'airfield', key: 'airfield:phantom', room: 'af:airfield', label: 'Board ARH-66 Phantom Stealth Helicopter', aircraft: 'phantom', r: 4.5 });
 
   B.room('af:airfield', 'Republic Airfield', 'Runway 09/27, flight apron & helipad', A.x0, A.z0, A.x1, A.z1, -1, 60, { indoor: false, reverb: 0.08, surface: 'concrete', pri: 1 });
-  out.airfield = A;
+  out.airfield = { ...A, doors };
 }
 
 // ---- Naval Combat Boarding Bollard at Esopus Wharf (clear of all existing spots/buildings) ----

@@ -467,7 +467,7 @@ function buildAthleticComplex(B, out, T, gx, K) {
 
   // ---------------- brick and limestone outer facade with the grand entry arches
   const facade = (x0, z0, x1, z1) => { B.box(x0, 0, z0, x1, 6.2, z1, 'brick', { tag: 'wall' }); B.box(x0 - 0.08, 4.6, z0 - 0.08, x1 + 0.08, 5.0, z1 + 0.08, 'cac:lime', ncn); B.box(x0 - 0.12, 6.2, z0 - 0.12, x1 + 0.12, 6.6, z1 + 0.12, 'cac:lime', ncn); };
-  facade(T.x0, T.z0, T.x1, T.z0 + 0.6); facade(T.x0, T.z0, T.x0 + 0.6, T.z1); facade(T.x1 - 0.6, T.z0, T.x1, T.z1);
+  facade(T.x0, T.z0, T.x1, T.z0 + 0.6); facade(T.x0, T.z0 + 0.6, T.x0 + 0.6, T.z1 - 0.6); facade(T.x1 - 0.6, T.z0 + 0.6, T.x1, T.z1 - 0.6);   // side walls butt the north and south walls instead of overlapping them at the corners
   facade(T.x0, T.z1 - 0.6, gx - 9.6, T.z1); facade(gx + 9.6, T.z1 - 0.6, T.x1, T.z1);
   for (let x = T.x0 + 3; x < T.x1 - 2; x += 6) for (const zf of [T.z0 - 0.12, T.z1 + 0.12]) if (Math.abs(x - gx) > 9.6) B.box(x - 0.35, 0, zf - 0.14, x + 0.35, 6.2, zf + 0.14, 'brick', ncn);
   for (let z = T.z0 + 3; z < T.z1 - 2; z += 6) for (const xf of [T.x0 - 0.12, T.x1 + 0.12]) B.box(xf - 0.14, 0, z - 0.35, xf + 0.14, 6.2, z + 0.35, 'brick', ncn);

@@ -1,7 +1,7 @@
 // Procedural animation: locomotion with foot IK, look-at, breathing, blinking, talking, sitting,
 // kneeling, staggering, driving and a few gestures. No keyframes: every pose is computed.
 import * as THREE from 'three';
-import { clamp, lerp, smooth, damp, wrapAngle } from '../util.js';
+import { clamp, lerp, smooth, damp, wrapAngle, hashStr } from '../util.js';
 import { stepLength, gaitWeights, sampleLeg, pelvisHeight, contactPoses, swingScale, footHeight, footRoll } from './gait.js';
 import { Face52Controller } from './face52.js';
 import { ClipBlender, BodyPhysics } from './mocap.js';
@@ -27,6 +27,11 @@ const _bp = new THREE.Vector3(), _bq = new THREE.Quaternion(), _bq2 = new THREE.
 export class Animator {
   constructor(rig, { gait = 0.5, seed = 1 } = {}) {
     this.rig = rig; this.b = rig.bones; this.d = rig.dims; this.mesh = rig.mesh;
+    // Citizen ids can be strings (for example Bureau staff). Convert them deterministically before seeding the animation.
+    if (typeof seed !== 'number' || !Number.isFinite(seed)) {
+      const numeric = typeof seed === 'string' && seed.trim() !== '' ? Number(seed) : NaN;
+      seed = Number.isFinite(numeric) ? numeric : seed != null ? hashStr(String(seed)) : 1;
+    }
     this.gait = gait; this.t = (seed % 100) * 0.37;
     this.phase = (seed % 13) / 13; this.walk = 0; this.run = 0; this.speed = 0;
     this.lean = 0; this.bank = 0; this.prevYaw = null; this.turn = 0;

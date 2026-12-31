@@ -50,11 +50,11 @@ void main(){
 
 // Weather presets: cloud cover, rain, wind, fog density, light dimming.
 export const WEATHER = {
-  clear:  { cloud: 0.05, rain: 0, wind: 0.25, fog: 0.0016, dim: 0,    label: 'Clear' },
-  cloudy: { cloud: 0.55, rain: 0, wind: 0.4,  fog: 0.0022, dim: 0.25, label: 'Cloudy' },
-  rain:   { cloud: 0.85, rain: 0.55, wind: 0.6, fog: 0.004, dim: 0.5, label: 'Rain' },
-  storm:  { cloud: 1.0,  rain: 1.0, wind: 1.0,  fog: 0.0065, dim: 0.68, label: 'Storm' },
-  snow:   { cloud: 0.92, rain: 0.7, wind: 0.45, fog: 0.006,  dim: 0.55, label: 'Snow' },
+  clear:  { cloud: 0.05, rain: 0, wind: 0.25, fog: 0.00006, dim: 0,    label: 'Clear' },
+  cloudy: { cloud: 0.55, rain: 0, wind: 0.4,  fog: 0.00009, dim: 0.25, label: 'Cloudy' },
+  rain:   { cloud: 0.85, rain: 0.55, wind: 0.6, fog: 0.00028, dim: 0.5, label: 'Rain' },
+  storm:  { cloud: 1.0,  rain: 1.0, wind: 1.0,  fog: 0.0005, dim: 0.68, label: 'Storm' },
+  snow:   { cloud: 0.92, rain: 0.7, wind: 0.45, fog: 0.0006,  dim: 0.55, label: 'Snow' },
   fog:    { cloud: 0.7,  rain: 0, wind: 0.1,  fog: 0.018, dim: 0.35, label: 'Fog' },
 };
 

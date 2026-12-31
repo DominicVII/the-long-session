@@ -310,7 +310,10 @@ export class NaturalWeather {
     T.cloud = a.cloud;
     T.rain = a.precip === 'none' ? 0 : snowing ? clamp(0.35 + 0.6 * a.precipRate, 0, 1) : clamp(0.2 + 0.8 * a.precipRate, 0, 1);
     T.wind = clamp(a.windMph / 30, 0.08, 1.3);
-    T.fog = clamp(0.0014 + 0.016 * a.fog + 0.004 * a.precipRate + 0.0008 * a.cloud, 0.0012, 0.02);
+    // Aerial perspective as FogExp2: contrast left at distance d is exp(-(density*d)^2), so meteorological visibility
+    // (2% contrast) is about 1.978/density. The old floor of 0.0012 gave ~1.6 km visibility, a milky wash from any
+    // height. Clear days in the Hudson Valley run 20-40 km: ~0.00006-0.0001. Rain/snow thicken it; fog stays dense.
+    T.fog = clamp(0.000055 + 0.00005 * a.cloud + 0.0004 * a.precipRate + 0.016 * a.fog, 0.00005, 0.02);
     T.dim = clamp(0.68 * a.cloud * a.cloud + 0.15 * a.precipRate, 0, 0.72);
     T.snow = snowing ? 1 : 0;
     T.thunder = !!a.thunder;

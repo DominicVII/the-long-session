@@ -19,7 +19,7 @@ function postSchedule(G, S, hour, weekend) {
     doing: hour >= 7 && hour < 19 ? 'reviewing the day watch and field reports' : 'keeping the overnight watch',
   });
   if (!weekend && hour >= 8 && hour < 17) {
-    if (S.director) posts.push({ person: S.director, key: 'director', title: S.director.bureauTitle, x: 437, z: -163.4, yaw: Math.PI, doing: 'reviewing the morning intelligence brief' });
+    if (S.director) posts.push({ person: S.director, key: 'director', title: S.director.bureauTitle, x: 437.85, z: -166.25, yaw: 0, doing: 'reviewing the morning intelligence brief' });
     if (S.duty[2]) posts.push({ person: S.duty[2], key: 'reception', title: S.duty[2].bureauTitle, x: 435, z: -149, yaw: 0, doing: 'receiving visitors and keeping the registry' });
     if (hour >= 9 && S.duty[3]) posts.push({ person: S.duty[3], key: 'analyst', title: S.duty[3].bureauTitle, x: 453.5, z: -151.62, yaw: Math.PI, doing: 'comparing field reports with the open-source record' });
   }
@@ -46,7 +46,7 @@ function syncPosts(G) {
       n = G.cast.spawn({
         id: 'ia:hq:' + id, name: c.name, title: post.title, role: 'public', seed,
         look: Array.isArray(c.look) ? c.look.slice() : randomLook(seed, { fem: !!c.fem }),
-        party: c.party || 'IND', x: post.x, y: 0.05, z: post.z, yaw: post.yaw,
+        party: c.party || 'IND', x: post.x, y: 0.15, z: post.z, yaw: post.yaw,
       });
     } catch (e) { console.warn('intel hq staff', e); continue; }
     if (!n) continue;

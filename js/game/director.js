@@ -253,6 +253,11 @@ export class Director {
       case 'stadium': return import('./rallies.js').then((m) => m.stadiumScene(G, sp));
       case 'stadintx': return import('../world/stadiuminterior.js').then((m) => m.exitStadiumInterior(G));
       case 'stadboard': case 'stadlocker': case 'stadconcess': return import('../world/stadiuminterior.js').then((m) => m.stadiumInteriorSpot(G, sp));
+      // VENUS-INTERIORS
+      case 'baseint': return import('../world/base_interiors.js').then((m) => m.enterBaseInterior(G, sp));
+      case 'baseintx': return import('../world/base_interiors.js').then((m) => m.exitBaseInterior(G));
+      case 'baseintprop': return import('../world/base_interiors.js').then((m) => m.baseInteriorSpot(G, sp));
+      // /VENUS-INTERIORS
       case 'hostground': return import('./broadcast.js').then((m) => m.hostGroundScene(G, sp));
       case 'cinema': return import('../world/cinemarex.js').then((m) => m.enterCinema(G, sp));
       case 'rexticket': return import('../world/cinemarex.js').then((m) => m.ticketScene(G));

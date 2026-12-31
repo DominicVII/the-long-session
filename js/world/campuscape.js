@@ -227,7 +227,16 @@ export function terrainHeight(x, z) {
   if (rv < 260 && (z < PB.z0 || z > PB.z1)) { const bank = sstep(18, 200, rv); h = h * (0.25 + 0.75 * bank) + bank * 0; }
   // blend down to the flat outer fields at the boundary
   h *= sstep(0, 60, d);
-  return -0.015 + h;
+  // The northern shelf: the Air Force Academy (z -432..-340), its stadium and Republic Airfield (z -560..-452) stand
+  // on level ground north of the playable rectangle. The foothills used to rise straight out of the z -300 boundary
+  // (5-15 m over the airfield), and the flat outer field planes are hidden, so from the ground the camera sat under
+  // the terrain skirt: its underside is culled and the sky below the horizon showed through as a pale, water-like
+  // sheet outside the fence. Keep the shelf flat at field level and let the hills start beyond it.
+  const shelf = (1 - sstep(-640, -780, z)) * sstep(-300, -320, z) * sstep(440, 520, x) * (1 - sstep(990, 1060, x));
+  h *= 1 - shelf;
+  // gentle meadow undulation on the shelf so it does not read as a bare slab (a few tens of cm, fading at the boundary)
+  const meadow = shelf * sstep(0, 40, d) * ((fbm(x / 70 + 11, z / 70 + 5, 3) - 0.5) * 0.22 + (fbm(x / 23 - 3, z / 23 + 8, 2) - 0.5) * 0.06);
+  return -0.015 + h + meadow - shelf * 0.16;   // shelf sits just under the airfield grass (top -0.01) and the academy lawn
 }
 
 export function buildHorizon(scene, quality = 'high') {
@@ -287,4 +296,11 @@ export function buildCampusOverhaul(B, out) {
   try { buildConnectingWings(B); } catch (e) { console.warn('jap94 wings', e); }
   try { buildAssaultGround(B, out); } catch (e) { console.warn('jap94 assault', e); }
   try { buildCampusGrounds(B, lamp); } catch (e) { console.warn('jap94 grounds', e); }
+  // Visible turf on the northern shelf around the Air Force Academy and Republic Airfield. The terrain skirt there
+  // is drawn with the dry olive field vertex colour, which at eye level reads as a pale khaki sheet; the same grass
+  // material the airfield uses gives real turf. It sits above the skirt (top -0.035) and just under the airfield
+  // grass (top -0.01), and its collider keeps the player from falling through the land outside the fence.
+  try {
+    B.box(524, -0.3, -640, 986, -0.035, -300, 'grass', { tag: 'ground', collide: true, cast: false });
+  } catch (e) { console.warn('northern shelf ground', e); }
 }
