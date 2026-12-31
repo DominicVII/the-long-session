@@ -1,8 +1,10 @@
+import { rng } from '../util.js';
 // A bill's passage takes weeks, not a day. It is referred to committee and heard for some days, the committee votes
 // to report it, it is debated on the floor, the House calls the roll on its vote day, and if it carries it goes to
 // the Senate, which takes its own time before it votes. Only then does it reach the desk. The House takes up the
 // next bill once it is done with one, so there is always something in committee or on the floor, and something in
 // the Senate behind it.
+import { referBillToCommittee, runCommitteeMarkup, generateFloorDebate, conveneConference, recordExecutiveVeto, attemptVetoOverride, worldSalt } from './legislature_depth.js';
 import { fit } from './state.js';
 import * as AMD from './amend.js';
 
@@ -68,9 +70,29 @@ export function toSenate(C, res, r) {
 export function senateVote(G, quiet) {
   const C = G.career, s = C.s, sb = s.senateBill; if (!sb || sb.done) return null;
   sb.done = true;
-  const sen = { ...(sb.senate || { aye: 0, no: 0 }) };
-  if (s.office === 'senate' && s.mySVote && s.mySVoteFor === sb.id) { if (s.mySVote === 'y') sen.aye++; else sen.no++; }
-  sen.passed = sen.aye > sen.no;
+  // F3: recalculate each senator's vote fresh on the day of the Senate roll call
+  const roster = G.seed?.senate || [];
+  let sen;
+  if (roster.length) {
+    const rs = rng('senate-live:' + sb.id + ':' + s.day + ':' + worldSalt(G));
+    const hTot = Math.max(1, (sb.house?.[0] || 0) + (sb.house?.[1] || 0));
+    const margin = ((sb.house?.[0] || 0) - (sb.house?.[1] || 0)) / hTot;
+    let aye = 0, no = 0;
+    const roll = [];
+    for (let i = 0; i < roster.length; i++) {
+      const [sName, party] = roster[i];
+      const l = fit(party, sb.pos) * 0.7 + (party === sb.party ? 0.30 : -0.08) + margin * 1.8 + ((s.approval ?? 60) - 60) / 360 + ((s.mood ?? 0) / 220) + (rs() - 0.5) * 0.72;
+      const v = l > -0.02 ? 'y' : 'n';
+      if (v === 'y') aye++; else no++;
+      roll.push({ name: sName, party, v });
+    }
+    if (s.office === 'senate' && s.mySVote && s.mySVoteFor === sb.id) { if (s.mySVote === 'y') aye++; else no++; }
+    sen = { aye, no, passed: aye > no, roll, recalcSenateRoll: true, day: s.day };
+  } else {
+    sen = { ...(sb.senate || { aye: 0, no: 0 }) };
+    if (s.office === 'senate' && s.mySVote && s.mySVoteFor === sb.id) { if (s.mySVote === 'y') sen.aye++; else sen.no++; }
+    sen.passed = sen.aye > sen.no;
+  }
   const st = (s.statute || []).find((x) => x.text?.id === sb.id && x.fate === 'before the Senate');
   if (st) st.fate = sen.passed ? 'carried' : 'failed in the Senate';
   C.log(`The Senate ${sen.passed ? 'passed' : 'rejected'} the ${sb.title}, ${sen.aye} to ${sen.no}.`, 'vote');
@@ -102,3 +124,5 @@ export function stageSteps(s, b = s.bill) {
   if (st === 'floor' && steps[2].state === 'now') steps[2].d = `day ${b.stageDay} of ${P.floor}`;
   return steps;
 }
+
+export { referBillToCommittee, runCommitteeMarkup, generateFloorDebate, conveneConference, recordExecutiveVeto, attemptVetoOverride };

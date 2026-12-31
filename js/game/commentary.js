@@ -38,17 +38,17 @@ export function sceneNow(G) {
 // what people there say back, from the snapshot and what you said
 function fallbackReply(scene, said, who, i) {
   const t = said.toLowerCase(), sc = scene.sc || [0, 0];
+  const speaker = who?.name || 'The analyst', favA = (String(speaker).length % 2 === 0);
   if (scene.kind === 'tv' || scene.kind === 'ground') {
-    const lead = sc[0] === sc[1] ? 'level' : `${sc[0] > sc[1] ? nick({ name: scene.a, st: '' }) : nick({ name: scene.b, st: '' })} ahead`;
-    const pool = [
-      `At ${sc[0]}\u2013${sc[1]}, ${lead}? I see it differently, but go on.`,
-      `${scene.pa || scene.a} has not put a foot wrong this rally. That is what I would be talking about.`,
-      `You may be right. ${sc[0]}\u2013${sc[1]} and ${scene.done ? 'it is done' : 'still to play'}.`,
-      `Ha. Say that again when ${scene.pb || scene.b} gets going.`,
-    ];
-    if (/lucky|let/.test(t)) pool.unshift('Lucky? That was placed, every inch of it.');
-    if (/win|beat/.test(t)) pool.unshift(`We will see who wins it. ${sc[0]}\u2013${sc[1]} says nothing yet.`);
-    return pool[(i + said.length) % pool.length];
+    const diff = Math.abs(sc[0] - sc[1]);
+    const leader = sc[0] > sc[1] ? (scene.pa || scene.a) : (scene.pb || scene.b);
+    const trailer = sc[0] > sc[1] ? (scene.pb || scene.b) : (scene.pa || scene.a);
+    const mySide = favA ? (scene.pa || scene.a) : (scene.pb || scene.b);
+    if (/lucky|let/.test(t)) return speaker + ': Nothing lucky about ' + leader + ' leading ' + sc[0] + '\u2013' + sc[1] + ' — that placement came straight off their form.';
+    if (/win|beat/.test(t)) return speaker + ': At ' + sc[0] + '\u2013' + sc[1] + (diff >= 3 ? ', ' + leader + ' has real daylight over ' + trailer : ', ' + mySide + ' is still right in this') + '.';
+    return diff === 0
+      ? speaker + ': Dead level at ' + sc[0] + '\u2013' + sc[1] + ' — watch ' + mySide + ' on the next exchange.'
+      : speaker + ': ' + leader + ' leads ' + trailer + ' ' + sc[0] + '\u2013' + sc[1] + (scene.done ? ' at the final whistle.' : ', and ' + trailer + ' needs an answer quickly.');
   }
   if (scene.kind === 'sitting') return [`On ${scene.clause ? 'that clause' : 'the bill'}, the House will want more than that.`, `The ${scene.bill || 'bill'} turns on the undecided, and they heard you.`][i % 2];
   return ['Heard, and noted by everyone here.', 'That is one way to see it.'][i % 2];
