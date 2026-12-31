@@ -20,6 +20,7 @@ import { Animator } from './anim.js';
 import { realmOf, dressFor, lookFor, nameFor, PEOPLES, NAME, CAPITAL, VISITORS } from '../game/peoples.js';
 import { insideCapitol } from '../world/capitol.js';
 import * as GS from '../game/generative_speech.js';   // JAP-88
+import { ensureCitizenMind, getCitizenMind, generateAmbientLine, tickCitizenMinds } from '../game/citizen_mind.js';
 import { clamp, damp, dampAngle, lerp, rng, hashStr, bus, freeLast, lastName } from '../util.js';
 // keep-out areas while a parade or ceremony is on: { x0, x1, z0, z1, on() } (game/grand_parade.js, game/graduation_live.js)
 export const CORDONS = [];
@@ -169,6 +170,13 @@ class NPC {
     if (!this.geos[l]) { if (!this.cast.mayBuild(l)) return; this.geos[l] = characterGeometry(this.look, { detail: l, seed: this.seed, tie: this.tie, pin: this.pin, real: l === 0, name: this.name || this.p?.name }).geo; fresh = true; }
     // switch to the new mesh before the cache trims: built() drops levels nobody is using, and this one is now in use
     this.rig.mesh.geometry = this.geos[l]; this.lvl = l;
+    // Sync morphTargetInfluences/Dictionary when swapping between detail 0 (ARKit-52 morphs) and sculpted LODs (no morphs)
+    if (this.geos[l].morphAttributes?.position?.length) {
+      this.rig.mesh.updateMorphTargets();
+    } else {
+      this.rig.mesh.morphTargetInfluences = undefined;
+      this.rig.mesh.morphTargetDictionary = undefined;
+    }
     // the realistic figure (detail 0) brings its own materials, and its head at its true size
     const ud = this.geos[l].userData; this.rig.mesh.material = ud.mats || characterMaterial();
     if (this.rig.bones?.head) this.rig.bones.head.scale.setScalar(ud.real ? 1 : this.headK ?? 1.07);
@@ -737,7 +745,7 @@ export class Cast {
   remove(n) {
     const i = this.list.indexOf(n); if (i >= 0) this.list.splice(i, 1);
     if (n.seat) n.seat.taken = null; if (n.knot) n.knot.members.delete(n);
-    if (n.rig) { this.scene.remove(n.rig.mesh); for (const g of n.geos) g?.dispose(); }
+    if (n.rig) { this.scene.remove(n.rig.mesh); n.rig.mesh.traverse((o) => { if (o.isMesh && o !== n.rig.mesh) o.geometry?.dispose?.(); }); for (const g of n.geos) g?.dispose(); }
     for (const L of [this.lvl0, this.lvl1]) { const j = L.indexOf(n); if (j >= 0) L.splice(j, 1); }
     if (n.id != null) this.byId.delete(n.id);
   }
@@ -868,7 +876,8 @@ export class Cast {
     for (const n of this.list) {
       if (n.state === 'gone') { n.show(false); continue; }
       const zoneOK = n.inside ? C.showIn : C.showOut;
-      let vis = zoneOK && n.dist < (n.inside ? 75 : 150);
+      const lodS = C.lodScale || 1;
+      let vis = zoneOK && n.dist < (n.inside ? 75 : 145 * lodS);
       if (vis && n.inside && n.dist > 9 && C.camRoom && n.roomKey && !visRooms.has(n.roomKey)) vis = false;
       if (vis && !n.rig) { if (n.dist < 5) n.ensureRig(); else { (this._want ||= []).push(n); vis = false; } }   // the rest wait their turn, nearest first (below)
       n.show(vis);
@@ -880,18 +889,31 @@ export class Cast {
       // level of geometry and of animation
       // JAP-64: every NPC near or at mid range wears the same realistic figure and face as the player (detail 0); only the
       // far crowd keeps the simplified sculpted levels
-      const want = n.dist < 28 || (n.focus && n.held && n.dist < 6) ? 0 : n.dist < 44 ? 1 : 2;   // the close-up face is built when a conversation starts, under the camera's move
+      const gfx = C.faceDetailDist != null ? C : (globalThis.__onu?.citizenGfx || {});
+      const faceDist = gfx.faceDetailDist ?? 16;
+      const midHz = gfx.npcMidHz ?? 12;
+      const farHz = gfx.npcFarHz ?? 3;
+      const d0 = faceDist, d1 = 42 * lodS;
+      const want = n.dist < d0 || (n.focus && n.held && n.dist < 6) ? 0 : n.dist < d1 ? 1 : 2;   // the close-up face is built when a conversation starts, under the camera's move
       if (want !== n.lvl) { if (want < n.lvl || n.dist > (n.lvl === 1 ? 30 : 10)) n.setLevel(want); }
       if (n.onScreen || n.dist < 4) {
-        n.anim.lod = n.dist < 11 ? 0 : n.dist < 28 ? 1 : 2;
-        n.anim.ik = n.state === 'walk' && n.dist < 11;
-        // JAP-72: distance-tiered pose cadence. Within 25 m every frame; 25-65 m at 15 Hz; beyond 65 m at 4 Hz.
-        // Whoever is talking with you, held, or right beside you keeps the full rate. The frames skipped are added up
-        // and handed to the next update, so walks, blinks and gestures keep their pace. Geometry and faces are untouched.
-        const full = n.dist < 25 || n.dist < 4 || n.focus || n.held || n.talkPlayer > 0;
-        const period = full ? 0 : n.dist < 65 ? 1 / 15 : 0.25;
+        n.anim.lod = n.dist < Math.min(15, faceDist) ? 0 : n.dist < 38 * lodS ? 1 : 2;
+        n.anim.ik = n.state === 'walk' && n.dist < Math.min(14, faceDist);
+        // Distance-tiered pose cadence & LOD: < faceDist every frame (full ARKit-52 + morphs + IK); mid-range at midHz; > 48 m at farHz.
+        const full = n.dist < faceDist || n.focus || n.held || n.talkPlayer > 0;
+        const period = full ? 0 : n.dist < 48 ? 1 / midHz : 1 / farHz;
         n._poseAcc = (n._poseAcc || 0) + dt;
         if (period === 0 || n._poseAcc >= period - 1e-4) {
+          if (n.anim.lod === 0) {
+            const cm = getCitizenMind(n.id ?? n.p?.id ?? n.name);
+            if (cm) {
+              n.ctx.emotion = cm.emotion?.name || 'neutral';
+              n.ctx.emotionWeight = cm.emotion?.intensity ?? 0.3;
+              n.ctx.moodValence = cm.mood?.v ?? 0;
+              n.ctx.fatigue = cm.needs?.fatigue ?? 0.2;
+              n.ctx.hurried = cm.plan?.activity === 'work' && cm.econ?.rentBurden > 0.45;
+            }
+          }
           n.anim.update(Math.min(n._poseAcc, 0.35), n.ctx);
           n._poseAcc = 0;
         }
@@ -902,9 +924,16 @@ export class Cast {
         if (d < R2 && d > 1e-4 && Math.abs(pp.y - n.pos.y) < 1.4) {
           const k = (R2 - d) / d; pp.x += dx * k * 0.85; pp.z += dz * k * 0.85;
           if (n.state === 'idle') { n.pos.x -= dx * k * 0.15; n.pos.z -= dz * k * 0.15; }
-          if (C.playerSpeed > 2.6 && n.anim.stag < 0.2) { n.anim.stagger(_v.set(-dx, 0, -dz), 0.9); this.bark(n, 'bump', true); }
+          if (C.playerSpeed > 2.6 && n.anim.stag < 0.2) { n.anim.stagger(_v.set(-dx, 0, -dz), 0.9); n.anim.ragdoll(_v.set(-dx * 3.5, 0.15, -dz * 3.5)); this.bark(n, 'bump', true); }
         }
       }
+    }
+    // Time-sliced autonomous citizen mind & daily plan updates (~2 Hz, 18 minds/slice)
+    this._mindAcc = (this._mindAcc || 0) + dt;
+    if (this._mindAcc >= 0.5) {
+      this._mindAcc = 0;
+      const Gw = GS.world();
+      if (Gw) tickCitizenMinds(Gw, this.list, pp, { maxPerTick: 18 });
     }
     // greetings as you pass
     this.barkCool -= dt;
@@ -927,11 +956,17 @@ export class Cast {
       const Gw = GS.world();
       let m = { ok: false }; try { m = GS.hasSomethingToSay(n, { G: Gw, toPlayer: true }); } catch (e) { }
       if (!m.ok) { n.barkT = C.time + 25; return; }
-      try { text = GS.passing(Gw || { seed: this.seed, clock: { minute: C.minute } }, n); GS.noteSpoke(n, Gw); } catch (e) { console.warn('generative passing', e); }
+      try {
+        const Gctx = Gw || { seed: this.seed, clock: { minute: C.minute } };
+        const cm = ensureCitizenMind(Gctx, n, n.p);
+        const amb = generateAmbientLine(Gctx, cm, { npc: n, roomKey: n.roomKey });
+        text = amb?.text || GS.passing(Gctx, n);
+        GS.noteSpoke(n, Gw);
+      } catch (e) { console.warn('citizen ambient', e); }
     }
     if (!text) { n.barkT = C.time + 60; return; }
     n.barkT = C.time + (why === 'bump' ? 8 : 70 + Math.random() * 60); this.barkCool = why === 'bump' ? 2 : 7;
-    const out = (t) => { n.talkPlayer = Math.min(3.2, 0.9 + t.length * 0.045); bus.emit('bark', { npc: n, name: n.p?.name || n.name, text: t, why }); };
+    const out = (t) => { n.talkPlayer = Math.min(3.2, 0.9 + t.length * 0.045); try { n.anim?.speak(t); } catch (e) {} bus.emit('bark', { npc: n, name: n.p?.name || n.name, text: t, why }); };
     // in their own words when the model is there and free; the record's line otherwise
     if (this.live && why !== 'bump' && n.p) this.live(n, why, text).then(out); else out(text);
   }

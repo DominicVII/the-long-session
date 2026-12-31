@@ -10,6 +10,13 @@
 // propose a pact, a treaty, an alliance or a research exchange, condemn a nation, mediate a quarrel, or sanction.
 import { clamp, rng, bus, el } from '../util.js';
 import { REALMS } from './state.js';
+import {
+  ensureProvinceDepth, applyCessionEffects, tickProvinces,
+  ensureBorderDisputes, tickBorderDisputes, openBorderNegotiation as _openNegotiation,
+  referBorderArbitration as _referArbitration, callBorderPlebiscite as _callPlebiscite,
+  ensureTreatyRegistry, registerTreaty, renewTreaty, tickTreaties,
+  ensureNationSim, tickWorldSimulation, worldSimulationSnapshot,
+} from './world_depth.js';
 
 const cap = (t) => String(t || '').charAt(0).toUpperCase() + String(t || '').slice(1);
 const pk = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
@@ -81,6 +88,9 @@ function ensureTerritories(g, day) {
   }
   if (!Array.isArray(g.landLog)) g.landLog = [];
   if (!Array.isArray(g.history)) g.history = [];
+  for (const prov of Object.values(g.territories)) ensureProvinceDepth(prov, day || 1);
+  ensureBorderDisputes(g);
+  ensureTreatyRegistry(g, day || 1);
   syncProvincesSchema(g);
 }
 
@@ -101,6 +111,11 @@ function syncProvincesSchema(g) {
       unZone: !!(t.unPeacekeepers && t.pkUntil >= day),
       unStatus: t.unStatus || 'sovereign',
       lastChangedDay: t.since || 1,
+      population: t.population ?? 200,
+      economy: t.economy ?? 50,
+      loyalty: t.loyalty ?? 75,
+      unrest: t.unrest ?? 10,
+      tradeVolume: t.tradeVolume ?? 45,
       history: (g.landLog || []).filter((e) => e.id === t.id).map((e) => ({ day: e.day, from: e.from, to: e.to, why: e.why, unStatus: e.unStatus })),
     };
   });
@@ -115,6 +130,7 @@ function transferProvince(G, g, prov, to, why, o = {}) {
   prov.owner = to;
   prov.since = day;
   prov.unStatus = o.unStatus || (to === prov.core ? 'restored' : 'disputed');
+  const cession = applyCessionEffects(G, g, prov, from, to, why, day);
   const rec = { day, id: prov.id, name: prov.name, from, to, why: String(why || 'annexation'), unStatus: prov.unStatus };
   g.landLog.unshift(rec);
   if (g.landLog.length > 80) g.landLog.length = 80;
@@ -525,6 +541,13 @@ function step(G, g, day, silent) {
     setRel(g, x, y, rel(g, x, y) + (rest - rel(g, x, y)) * 0.01); }
   // each nation acts on some days, never waiting for anyone; ours acts for itself unless its authority is in the chair
   for (const k of live(g)) { if (k === 'us' && !silent && holdsAuthority(G) && r() < 0.5) continue; if (r() < 0.42) decide(G, g, k, r, day, silent); }
+  try {
+    tickProvinces(G, g, day);
+    tickBorderDisputes(G, g, day, silent);
+    tickTreaties(G, g, day, silent);
+    tickWorldSimulation(G, g, day, silent);
+    syncProvincesSchema(g);
+  } catch (e) { console.warn('world_depth step', e); }
 }
 
 // ------------------------------------------------------------------ ripple effects on our republic
@@ -683,3 +706,10 @@ export function envoyAnswer(G, n, c) {
   if (!r) return 'I will carry your words home.';
   return r.ok ? r.line + ' I will see the papers drawn up, ' + (G.address || 'sir') + '.' : r.line + ' Perhaps another season, ' + (G.address || 'sir') + '.';
 }
+
+export function openBorderNegotiation(G, disputeId) { return _openNegotiation(G, disputeId); }
+export function referBorderArbitration(G, disputeId) { return _referArbitration(G, disputeId, transferProvince); }
+export function callBorderPlebiscite(G, disputeId) { return _callPlebiscite(G, disputeId, transferProvince); }
+export { ensureBorderDisputes, ensureTreatyRegistry, registerTreaty, renewTreaty, ensureNationSim, worldSimulationSnapshot };
+
+export { ratifyTreaty, addTreatyReservation, withdrawFromTreaty, applyUtiPossidetis, recognizeSovereignty } from './world_depth.js';

@@ -16,6 +16,7 @@ import { clamp, rng, el } from '../util.js';
 import { REALMS } from './state.js';
 import { listForeignNations, NATIONS, FOUNDING, RISEN, generateDelegation, titleFor, speakForeign } from './foreign_nations.js';
 import { geoOf, nameOf } from './geopolitics.js';
+import { generateResolutionText, committeeForKind } from './un_charter.js';
 
 export const UN_VERSION = 1;
 export const UN_HALL = 'the UN Assembly Hall';
@@ -25,6 +26,7 @@ const cap = (t) => { t = String(t || ''); return t.charAt(0).toUpperCase() + t.s
 const r1 = (v) => Math.round(v * 10) / 10;
 const pk = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
 const dayOf = (G) => G?.career?.s?.day ?? 1;
+const unSalt = (G) => `${G?.seed?.from?.seedNo ?? G?.career?.s?.saveSeed ?? 0}:${Math.round(G?.career?.s?.un?.standing ?? 50)}:${G?.career?.s?.un?.resolutions?.length ?? 0}`;
 
 // ------------------------------------------------------------------ resolution kinds
 // chamber: where it is voted. binding: a Security Council decision binds; a General Assembly resolution recommends.
@@ -41,6 +43,7 @@ export const UN_KINDS = {
   guarantee:    { t: 'Sovereignty guarantee', chamber: 'SC', topic: 'law', words: ['honour', 'law', 'friend'] },
 };
 export const GA_KINDS = Object.keys(UN_KINDS).filter((k) => UN_KINDS[k].chamber !== 'SC');
+export const IMPORTANT_GA_KINDS = Object.freeze(['ceasefire', 'border', 'arms', 'sovereignty', 'peacekeeping', 'sanctions']);
 export const SC_KINDS = ['ceasefire', 'peacekeeping', 'sanctions', 'arms', 'border', 'guarantee'];
 
 export const ROSTRUM_TOPICS = {
@@ -87,7 +90,12 @@ export function ensureUN(G) {
   if (!Array.isArray(u.peace)) u.peace = [];
   if (!Number.isFinite(u.seq)) u.seq = u.resolutions.length;
   if (!Number.isFinite(u.tickDay)) u.tickDay = s.day ?? 1;
+  if (!u.delegateMemory || typeof u.delegateMemory !== 'object') u.delegateMemory = {};
+  if (!Array.isArray(u.vetoLedger)) u.vetoLedger = [];
+  if (!Array.isArray(u.compliance)) u.compliance = [];
+  if (!Array.isArray(u.autonomousLog)) u.autonomousLog = [];
   syncDelegates(G, u);
+  if (G && typeof G === 'object') G.un = u;
   return u;
 }
 
@@ -212,7 +220,7 @@ export function unWars(G) { ensureUN(G); return warsNow(G).map((w) => ({ a: w.a,
 // ------------------------------------------------------------------ voting
 // how a member votes on a resolution, from its own interests
 function voteScore(G, m, res, wars) {
-  const s = G.career.s, r = rng('un:vote:' + m.id + ':' + res.id + ':' + s.day);
+  const s = G.career.s, r = rng('un:vote:' + m.id + ':' + res.id + ':' + s.day + ':' + unSalt(G));
   const sponsor = res.sponsor || 'us', target = res.target || null;
   const K = res.kind;
   let sc = 0;
@@ -266,6 +274,7 @@ function voteScore(G, m, res, wars) {
   // the ambassador's own temper
   const d = u?.delegates?.find((x) => x.id === m.id);
   if (d) { const I = innerOf(G, d); sc += ((I.drives?.conscience ?? 0.5) - 0.5) * 12 + ((I.drives?.ambition ?? 0.5) - 0.5) * -6 + (I.mood || 0) * 6; }
+  sc += delegateMemoryModifier(u, m.id, res);
   sc += (r() - 0.5) * 24;
   return sc;
 }
@@ -282,15 +291,26 @@ function rollCall(G, res, chamber) {
   const rep = votes.find((x) => x.id === 'us');
   if (rep) { rep.vote = res.republicVote || (res.sponsor === 'us' ? 'aye' : 'abstain'); }
   const aye = votes.filter((x) => x.vote === 'aye').length, nay = votes.filter((x) => x.vote === 'nay').length, abstain = votes.filter((x) => x.vote === 'abstain').length;
+  const isProcedural = !!res.procedural;
+  const isImportantGA = chamber === 'GA' && !isProcedural && IMPORTANT_GA_KINDS.includes(res.kind);
   let vetoBy = null;
-  if (chamber === 'SC') {
-    // permanent members: the Republic and the founding signatories. A nay from one of them is a veto.
+  if (chamber === 'SC' && !isProcedural) {
+    // Charter Art. 27(3): substantive Security Council votes fail on a permanent member's nay (abstention is not a veto)
     const vetoer = votes.find((x) => x.vote === 'nay' && x.id !== res.sponsor && (x.id === 'us' || FOUNDING.includes(x.id)) && x.id !== undefined);
     if (vetoer && res.sponsor !== vetoer.id) vetoBy = vetoer.id;
   }
-  const need = chamber === 'SC' ? Math.floor(members.length / 2) + 1 : Math.floor((aye + nay) / 2) + 1;
+  // Charter Art. 18(2) & GA Rule 83: two-thirds of members present and voting for important questions; Art. 27(2) majority for SC
+  const presentAndVoting = Math.max(1, aye + nay);
+  const need = chamber === 'SC'
+    ? Math.floor(members.length / 2) + 1
+    : isImportantGA
+      ? Math.ceil((presentAndVoting * 2) / 3)
+      : Math.floor(presentAndVoting / 2) + 1;
   const carried = !vetoBy && aye >= need && aye > nay;
-  return { votes, aye, nay, abstain, vetoBy, carried, need };
+  const voteRule = chamber === 'SC'
+    ? (isProcedural ? 'SC Procedural (Art. 27(2), no veto)' : 'SC Substantive (Art. 27(3), permanent veto applies)')
+    : (isImportantGA ? 'GA Important Question (Art. 18(2), two-thirds present & voting)' : 'GA Ordinary Question (Art. 18(3), simple majority)');
+  return { votes, aye, nay, abstain, vetoBy, carried, need, isProcedural, isImportantGA, voteRule };
 }
 
 // ------------------------------------------------------------------ effects
@@ -363,7 +383,17 @@ function applyEffects(G, res) {
       if (b && atWarWith(wars, a, b)) pairs.push([a, b]);
       else if (!b) for (const w of wars) if (w.a === a || w.b === a) pairs.push([w.a, w.b]);
       if (!pairs.length && a === 'us' && !b) for (const w of wars) if (w.a === 'us' || w.b === 'us') pairs.push([w.a, w.b]);
-      for (const [x, y] of pairs) { const e = unEndWar(G, x, y, 'ceasefire under ' + res.code + ', ' + res.title); if (e.ended) out.notes.push('War ended: ' + memberName(G, x) + ' and ' + memberName(G, y) + '.'); }
+      for (const [x, y] of pairs) {
+        const resp = ceasefireResponse(G, x, y, res);
+        if (resp.outcome === 'accepted') {
+          const e = unEndWar(G, x, y, 'ceasefire under ' + res.code + ', ' + res.title);
+          if (e.ended) out.notes.push('Both ' + memberName(G, x) + ' and ' + memberName(G, y) + ' accepted the ceasefire; hostilities ended.');
+        } else if (resp.outcome === 'delayed') {
+          out.notes.push(memberName(G, resp.holdout) + ' requested conditional disengagement terms; ceasefire delayed pending verification.');
+        } else {
+          out.notes.push(memberName(G, resp.holdout) + ' defied ' + res.code + ' and continued operations, triggering UN non-compliance.');
+        }
+      }
       if (!pairs.length) out.notes.push('No war was under way between the parties; the resolution stands as a pledge of peace.');
       if (target && target !== 'us') shiftRel(G, target, 6);
       if (b && b !== 'us') shiftRel(G, b, 6);
@@ -440,9 +470,12 @@ export function unPropose(G, o = {}) {
     id: 'r' + ((u.seq || 0) + 1), code: nextCode(u, chamber), kind, chamber, day: s.day,
     title: String(o.title || (UN_KINDS[kind].t + (target ? ': ' + memberName(G, target) : ''))).slice(0, 120),
     sponsor: o.sponsor && members.includes(o.sponsor) ? o.sponsor : 'us', target, against,
-    status: 'tabled', binding: chamber === 'SC', remarks: [],
+    status: 'tabled', binding: chamber === 'SC' && !o.procedural, procedural: !!o.procedural, remarks: [],
   };
   if (o.holder) res.holder = o.holder;
+  const cmte = committeeForKind(res.kind);
+  res.committee = { id: cmte.id, num: cmte.num, name: cmte.name, stage: 'referred' };
+  res.document = generateResolutionText(G, { ...res, sponsorName: memberName(G, res.sponsor), targetName: res.target ? memberName(G, res.target) : null, againstName: res.against ? memberName(G, res.against) : null });
   u.resolutions.unshift(res); if (u.resolutions.length > MAX_RES) u.resolutions.length = MAX_RES;
   u.activeRes = res.id;
   u.session.meetings++;
@@ -461,15 +494,17 @@ function remarkFor(G, m, res, phase) {
   const wars = warsNow(G);
   const mine = warsOfMember(wars, m.id);
   const toSponsor = res ? stanceBetween(G, m.id, res.sponsor || 'us') : stanceBetween(G, m.id, 'us');
-  const r = rng('un:remark:' + m.id + ':' + (res?.id || 'floor') + ':' + s.day + ':' + phase);
+  const r = rng('un:remark:' + m.id + ':' + (res?.id || 'floor') + ':' + s.day + ':' + phase + ':' + unSalt(G));
   const subj = res ? (res.target ? memberName(G, res.target) : 'the question') : 'the business of the day';
   const lean = leanOf(G, m.id);
   let stance;
   if (res) { const sc = voteScore(G, m, res, wars); stance = m.id === res.sponsor ? 'for' : sc >= 8 ? 'for' : sc <= -8 ? 'against' : 'undecided'; } else stance = toSponsor > 20 ? 'for' : toSponsor < -20 ? 'against' : 'undecided';
   const topicWord = topic ? topic.t.toLowerCase() : 'the session';
+  const priority = ({ trade: 'open sea lanes and harbour commerce', arms: 'frontier deterrence and garrison strength', science: 'technical exchange and academy parity', balance: 'treaty equilibrium and Charter law' })[lean] || 'sovereign stability';
   const lines = {
     for: [
-      'In ' + UN_HALL + ', ' + m.name + ' speaks for ' + topicWord + '. It is what our people have asked for.',
+      'In ' + UN_HALL + ', ' + m.name + ' speaks for ' + topicWord + ' — our priority remains ' + priority + '.',
+      'For ' + m.name + ', ' + topicWord + ' aligns directly with our mandate on ' + priority + ' (Day ' + s.day + ').',
       m.name + ' will vote aye. ' + cap(topicWord) + ' serves every nation in this hall, ours included.',
       'We came to ' + UN_HALL + ' to settle this, not to prolong it. ' + m.name + ' supports the resolution on ' + topicWord + '.',
     ],
@@ -516,6 +551,7 @@ export function unVote(G, resId = null, o = {}) {
   if (!res) return { ok: false, line: 'There is no resolution on the table.' };
   if (res.status !== 'tabled') return { ok: false, line: res.code + ' has already been voted (' + res.status + ').', res };
   if (o.republicVote) res.republicVote = o.republicVote;
+  if (typeof o.procedural === 'boolean') res.procedural = o.procedural;
   const chamber = o.chamber === 'SC' || o.chamber === 'GA' ? o.chamber : res.chamber;
   const R = rollCall(G, res, chamber);
   res.chamber = chamber;
@@ -523,7 +559,17 @@ export function unVote(G, resId = null, o = {}) {
   res.aye = R.aye; res.nay = R.nay; res.abstain = R.abstain;
   res.vetoBy = R.vetoBy; res.status = R.vetoBy ? 'vetoed' : R.carried ? 'adopted' : 'rejected';
   res.voted = s.day;
-  if (R.vetoBy) u.vetoes++;
+  res.voteRule = R.voteRule;
+  if (R.vetoBy) {
+    u.vetoes++;
+    const vReason = vetoReasonFor(G, R.vetoBy, res);
+    res.vetoExplanation = vReason;
+    u.vetoLedger.unshift({ day: s.day, code: res.code, title: res.title, vetoBy: R.vetoBy, vetoByName: memberName(G, R.vetoBy), reason: vReason });
+    if (u.vetoLedger.length > 24) u.vetoLedger.length = 24;
+    charterCall('recordUNVeto', G, { day: s.day, code: res.code, title: res.title, vetoBy: memberName(G, R.vetoBy), reason: vReason });
+  }
+  updateDelegateMemories(u, res, R, s.day);
+  if (res.status === 'adopted') registerComplianceMandate(G, u, res, s.day);
   u.lastVoteDay = s.day;
   if (u.activeRes === res.id) u.activeRes = null;
   delete res.republicVote;
@@ -637,6 +683,9 @@ export function unTick(G, dt = 0) {
   for (const x of u.sanctions) if (x.target === 'us') treasury(G, -2 * days);
   // standing drifts back toward neutral
   u.standing = r1(u.standing + (50 - u.standing) * 0.01 * days);
+  try { unComplianceAudit(G); } catch (e) { /* safe */ }
+  try { if (u.activeRes) { const ar = findRes(u, u.activeRes); if (ar && ar.status === 'tabled' && (!ar.remarks || ar.remarks.length < 3)) unRemarks(G, ar.id, 2); } } catch (e) { /* safe */ }
+  try { unAutonomousTick(G); } catch (e) { /* safe */ }
   return u;
 }
 
@@ -748,3 +797,320 @@ export function unRostrumSpeech(G, topic = null) {
 }
 
 export default { ensureUN, unDossier, unOverview, unGeneralAssemblySheet, unSecurityCouncilSheet, unRostrumSpeech, unTick, unPropose, unVote, unRemarks, unSpeak, unMembers, unWars, unEndWar, startUN };
+
+// ------------------------------------------------------------------ Additive UN Depth: Memory, Blocs, Committee, Veto Fallout, Compliance
+const MAX_MEM_VOTES = 24;
+const MAX_COMPLIANCE = 24;
+const BLOC_MAP = {
+  us: 'republic_aligned',
+  marches: 'maritime_trade',
+  horn: 'maritime_trade',
+  isles: 'maritime_trade',
+  reach: 'continental_security',
+  pale: 'northern_compact',
+  rift: 'non_aligned',
+};
+
+export function delegateBlocOf(id) {
+  if (BLOC_MAP[id]) return BLOC_MAP[id];
+  const r = rng('unbloc:' + String(id || 'x'));
+  const pool = ['maritime_trade', 'continental_security', 'non_aligned', 'northern_compact'];
+  return pool[Math.floor(r() * pool.length)];
+}
+
+export function ensureDelegateMemory(u, id) {
+  if (!u || !id) return null;
+  u.delegateMemory ||= {};
+  let m = u.delegateMemory[id];
+  if (!m) {
+    m = u.delegateMemory[id] = {
+      id,
+      bloc: delegateBlocOf(id),
+      votes: [],
+      grudges: {},
+      gratitude: {},
+      complianceScore: 82,
+      vetoesCast: 0,
+    };
+  }
+  return m;
+}
+
+function delegateMemoryModifier(u, memberId, res) {
+  if (!u || !memberId || !res) return 0;
+  const mem = u.delegateMemory?.[memberId];
+  if (!mem) return 0;
+  let mod = 0;
+  const sp = res.sponsor || 'us';
+  // Grudges and gratitude toward sponsor
+  if (mem.grudges?.[sp]) mod -= clamp(mem.grudges[sp] * 4, 0, 16);
+  if (mem.gratitude?.[sp]) mod += clamp(mem.gratitude[sp] * 3, 0, 12);
+  // Bloc solidarity with sponsor
+  if (delegateBlocOf(sp) === mem.bloc) mod += 5;
+  // Consistency with recent votes on same resolution kind
+  const prior = (mem.votes || []).filter((v) => v.kind === res.kind);
+  if (prior.length) {
+    const ayes = prior.filter((v) => v.vote === 'aye').length;
+    mod += ((ayes / prior.length) - 0.5) * 8;
+  }
+  // Committee endorsement boost if reviewed in committee
+  if (res.committeeReport?.favorable) mod += 5;
+  else if (res.committeeReport && !res.committeeReport.favorable) mod -= 4;
+  return r1(clamp(mod, -22, 22));
+}
+
+function vetoReasonFor(G, vetoerId, res) {
+  const name = memberName(G, vetoerId);
+  if (res.target === vetoerId) return `${name} invokes Article III against measures directly encroaching upon its sovereign jurisdiction.`;
+  if (res.kind === 'sanctions') return `${name} rejects coercive commercial sanctions as destabilizing to regional trade and treaty obligations.`;
+  if (res.kind === 'peacekeeping' || res.kind === 'border') return `${name} objects to external territorial mandates without prior bilateral consent of the affected realms.`;
+  return `${name} casts a formal Security Council veto citing vital national security interests under Article III.`;
+}
+
+function updateDelegateMemories(u, res, R, day) {
+  if (!u || !R?.votes) return;
+  const sp = res.sponsor || 'us';
+  for (const row of R.votes) {
+    const mem = ensureDelegateMemory(u, row.id);
+    if (!mem) continue;
+    mem.votes.unshift({ code: res.code, kind: res.kind, day, vote: row.vote, sponsor: sp, status: res.status });
+    if (mem.votes.length > MAX_MEM_VOTES) mem.votes.length = MAX_MEM_VOTES;
+    if (R.vetoBy === row.id) mem.vetoesCast = (mem.vetoesCast || 0) + 1;
+    // If someone vetoed a resolution this delegate supported, record a grudge
+    if (R.vetoBy && R.vetoBy !== row.id && row.vote === 'aye') {
+      mem.grudges[R.vetoBy] = clamp((mem.grudges[R.vetoBy] || 0) + 2, 0, 10);
+    }
+    // If a member voted for sanctions against this delegate, record grudge
+    if (res.kind === 'sanctions' && res.target === row.id && sp !== row.id) {
+      mem.grudges[sp] = clamp((mem.grudges[sp] || 0) + 3, 0, 10);
+    }
+    // If a member voted aye on a resolution sponsored by this delegate, record gratitude
+    if (row.id !== sp && row.vote === 'aye' && res.status === 'adopted') {
+      const spMem = ensureDelegateMemory(u, sp);
+      if (spMem) spMem.gratitude[row.id] = clamp((spMem.gratitude[row.id] || 0) + 1, 0, 10);
+    }
+  }
+}
+
+export function unCommitteeReview(G, resId = null) {
+  const u = ensureUN(G);
+  if (!u) return { ok: false, line: 'UN unavailable.' };
+  const res = resId ? findRes(u, resId) : unActiveResolution(G);
+  if (!res || res.status !== 'tabled') return { ok: false, line: 'No tabled resolution to refer to committee.' };
+  const day = dayOf(G);
+  const cmte = committeeForKind(res.kind);
+  const r = rng('uncmte:' + res.code + ':' + day + ':' + unSalt(G));
+  const members = unMembers(G);
+  let aye = 0, nay = 0, abstain = 0;
+  for (const m of members) {
+    const sc = delegateMemoryModifier(u, m.id, res) + (r() - 0.46) * 26;
+    if (sc >= 4) aye++; else if (sc <= -8) nay++; else abstain++;
+  }
+  const amendments = [
+    'added a thirty-day Secretariat verification clause',
+    'clarified Article I sovereign-ratification safeguards',
+    'inserted humanitarian grain and medical exemptions',
+    'established a joint neutral observer panel',
+  ];
+  const amendment = amendments[Math.floor(r() * amendments.length)];
+  const favorable = aye >= nay;
+  res.committee = { id: cmte.id, num: cmte.num, name: cmte.name, stage: 'reported' };
+  res.committeeReport = { day, committee: `${cmte.num} (${cmte.name})`, aye, nay, abstain, favorable, amendment };
+  if (res.document && Array.isArray(res.document.operative)) {
+    res.document.committeeAmendment = amendment;
+  }
+  charterCall('recordUNCommitteeReport', G, { day, code: res.code, committee: res.committeeReport.committee, aye, nay, amendment });
+  return { ok: true, res, report: res.committeeReport };
+}
+
+export function unEmergencyReferral(G, resId) {
+  const u = ensureUN(G);
+  if (!u) return { ok: false, line: 'UN unavailable.' };
+  const prev = findRes(u, resId);
+  if (!prev || prev.status !== 'vetoed') return { ok: false, line: 'Only a vetoed Security Council resolution can be referred under Uniting for Peace.' };
+  const res = unPropose(G, {
+    kind: prev.kind,
+    chamber: 'GA',
+    target: prev.target,
+    against: prev.against,
+    sponsor: 'us',
+    title: `Emergency Assembly Referral: ${prev.title}`,
+  });
+  return { ok: true, res };
+}
+
+function registerComplianceMandate(G, u, res, day) {
+  if (!u || !res) return;
+  u.compliance ||= [];
+  u.compliance.unshift({
+    code: res.code,
+    kind: res.kind,
+    title: res.title,
+    target: res.target || 'all',
+    against: res.against || null,
+    adoptedDay: day,
+    dueDay: day + 30,
+    untilDay: day + 180,
+    lastAuditDay: day,
+    status: 'compliant',
+    violations: 0,
+    note: 'Mandate entered into force; Secretariat monitoring active.',
+  });
+  if (u.compliance.length > MAX_COMPLIANCE) u.compliance.length = MAX_COMPLIANCE;
+}
+
+export function unComplianceAudit(G) {
+  const u = ensureUN(G);
+  if (!u || !Array.isArray(u.compliance) || !u.compliance.length) return [];
+  const day = dayOf(G);
+  const wars = warsNow(G);
+  const audited = [];
+  for (const c of u.compliance) {
+    if (day > c.untilDay) { c.status = 'expired'; continue; }
+    if (day - (c.lastAuditDay || 0) < 10) continue;
+    c.lastAuditDay = day;
+    let violated = false;
+    if (c.kind === 'ceasefire' && c.target && c.against && atWarWith(wars, c.target, c.against)) violated = true;
+    if (c.kind === 'peacekeeping' && c.target && warsOfMember(wars, c.target).length > 0) violated = true;
+    if (violated) {
+      c.violations = (c.violations || 0) + 1;
+      c.status = 'non_compliant';
+      c.note = `Hostilities persist in breach of ${c.code}; Secretariat has issued a formal notice of non-compliance.`;
+      if (c.target && c.target !== 'all') {
+        const mem = ensureDelegateMemory(u, c.target);
+        if (mem) mem.complianceScore = clamp((mem.complianceScore ?? 80) - 6, 0, 100);
+      }
+    } else {
+      c.status = 'compliant';
+      c.note = `All parties verified in adherence to ${c.code} as of Day ${day}.`;
+      if (c.target && c.target !== 'all') {
+        const mem = ensureDelegateMemory(u, c.target);
+        if (mem) mem.complianceScore = clamp((mem.complianceScore ?? 80) + 1, 0, 100);
+      }
+    }
+    audited.push(c);
+    charterCall('recordUNComplianceReport', G, { day, code: c.code, title: c.title, target: c.target === 'all' ? 'Member States' : memberName(G, c.target), status: c.status, note: c.note });
+  }
+  return audited;
+}
+
+export function unResolutionDocument(G, resId = null) {
+  const u = ensureUN(G);
+  if (!u) return null;
+  const res = resId ? findRes(u, resId) : (unActiveResolution(G) || u.resolutions[0] || null);
+  if (!res) return null;
+  if (!res.document) {
+    res.document = generateResolutionText(G, {
+      ...res,
+      sponsorName: memberName(G, res.sponsor),
+      targetName: res.target ? memberName(G, res.target) : null,
+      againstName: res.against ? memberName(G, res.against) : null,
+    });
+  }
+  return res.document;
+}
+
+// ------------------------------------------------------------------ Autonomous UN Delegates Daily Tick
+function logUNAuto(G, u, actor, action, why, day) {
+  const rec = { day, arena: 'un', actor: String(actor).slice(0, 80), action: String(action).slice(0, 160), why: String(why).slice(0, 180) };
+  u.autonomousLog ||= [];
+  u.autonomousLog.unshift(rec);
+  if (u.autonomousLog.length > 48) u.autonomousLog.length = 48;
+  const s = G?.career?.s;
+  if (s) {
+    s.autonomousLog ||= [];
+    s.autonomousLog.unshift(rec);
+    if (s.autonomousLog.length > 80) s.autonomousLog.length = 80;
+  }
+  return rec;
+}
+
+export function unAutonomousTick(G) {
+  const u = ensureUN(G);
+  if (!u) return [];
+  const day = dayOf(G);
+  if (u.lastAutoDay === day) return [];
+  u.lastAutoDay = day;
+  const r = rng('unauto:' + day + ':' + unSalt(G));
+  const members = unMembers(G).filter((m) => !m.republic);
+  if (!members.length) return [];
+  const events = [];
+
+  // 1. If a tabled resolution has waited >= 2 days, delegates review it in committee and bring it to a vote
+  const active = unActiveResolution(G);
+  if (active && active.status === 'tabled') {
+    if (!active.committeeReport && day - (active.day || day) >= 1) {
+      const cr = unCommitteeReview(G, active.id);
+      if (cr.ok) {
+        events.push(logUNAuto(G, u, cr.report.committee, `Reported ${active.code} ("${active.title}") out of committee (${cr.report.aye}-${cr.report.nay})`, `Delegates amended the draft (${cr.report.amendment}) to build plenary support.`, day));
+      }
+    } else if (day - (active.day || day) >= 2 && r() < 0.65) {
+      const vr = unVote(G, active.id);
+      if (vr.ok) {
+        events.push(logUNAuto(G, u, active.chamber === 'SC' ? 'Security Council' : 'General Assembly', `Voted on ${active.code}: ${vr.status} (${vr.aye} aye, ${vr.nay} nay, ${vr.abstain} abstain)`, vr.vetoBy ? `Blocked by permanent-member veto from ${memberName(G, vr.vetoBy)}.` : `Applied ${vr.voteRule || 'Charter voting rules'}.`, day));
+        // Autonomous Uniting for Peace reaction if vetoed
+        if (vr.status === 'vetoed' && r() < 0.55) {
+          const em = unEmergencyReferral(G, active.id);
+          if (em.ok) {
+            events.push(logUNAuto(G, u, 'General Assembly Coalition', `Invoked Uniting for Peace on ${active.code} -> ${em.res.code}`, `Delegations bypassed the Security Council deadlock following ${memberName(G, vr.vetoBy)}'s veto.`, day));
+          }
+        }
+      }
+    }
+    return events;
+  }
+
+  // 2. Otherwise, a foreign delegation autonomously drafts & tables its own resolution based on its bloc & motives
+  if (!active && r() < 0.28) {
+    const sponsor = members[Math.floor(r() * members.length)];
+    const mem = ensureDelegateMemory(u, sponsor.id);
+    const wars = warsNow(G);
+    let kind = 'maritime', chamber = 'GA', target = null, against = null, why = '';
+    if (wars.length) {
+      kind = 'ceasefire'; chamber = 'SC'; target = wars[0].a; against = wars[0].b;
+      why = `Active hostilities between ${memberName(G, target)} and ${memberName(G, against)} threatened regional trade.`;
+    } else if (mem && Object.keys(mem.grudges || {}).length) {
+      const rival = Object.keys(mem.grudges).sort((a, b) => (mem.grudges[b] || 0) - (mem.grudges[a] || 0))[0];
+      kind = 'sanctions'; chamber = 'SC'; target = rival;
+      why = `Persistent diplomatic grievances (${mem.grudges[rival]}) led ${sponsor.name} to seek Council pressure.`;
+    } else if (mem?.bloc === 'maritime_trade') {
+      kind = r() > 0.5 ? 'maritime' : 'tariff'; chamber = 'GA';
+      why = `The Maritime Trade bloc pushed open sea lanes and tariff ceilings.`;
+    } else {
+      kind = r() > 0.5 ? 'corridor' : 'arms'; chamber = 'GA';
+      why = `${sponsor.name} sought multilateral safeguards under its ${mem?.bloc || 'non_aligned'} posture.`;
+    }
+    const res = unPropose(G, { kind, chamber, sponsor: sponsor.id, target, against });
+    events.push(logUNAuto(G, u, sponsor.delegate ? `${sponsor.delegate.title} ${sponsor.delegate.name} (${sponsor.name})` : sponsor.name, `Tabled ${res.code}: "${res.title}" in the ${chamber === 'SC' ? 'Security Council' : 'General Assembly'}`, why, day));
+  }
+  return events;
+}
+
+// F4: Belligerent ceasefire decision (accept, delay, or break) from motives, standing, and compliance score
+export function ceasefireResponse(G, a, b, res) {
+  const u = ensureUN(G), s = G.career.s;
+  const evalSide = (id) => {
+    if (id === 'us') return { id, decision: 'accept', score: 0.9 };
+    const mem = ensureDelegateMemory(u, id);
+    const comp = (mem?.complianceScore ?? 75) / 100;
+    const rel = stanceBetween(G, id, res?.sponsor || 'us') / 120;
+    const lean = leanOf(G, id);
+    const r = rng('cf:' + id + ':' + (res?.code || '0') + ':' + s.day + ':' + unSalt(G))();
+    const p = clamp(0.55 + comp * 0.25 + rel * 0.18 + (lean === 'arms' ? -0.14 : 0.06) + (res?.chamber === 'SC' ? 0.10 : 0), 0.15, 0.95);
+    if (r < p) return { id, decision: 'accept', score: r1(p) };
+    if (r < Math.min(0.96, p + 0.22)) return { id, decision: 'delay', score: r1(p) };
+    return { id, decision: 'break', score: r1(p) };
+  };
+  const ra = evalSide(a), rb = evalSide(b);
+  if (ra.decision === 'break' || rb.decision === 'break') {
+    const holdout = ra.decision === 'break' ? a : b;
+    const mem = ensureDelegateMemory(u, holdout);
+    if (mem) mem.complianceScore = clamp((mem.complianceScore ?? 80) - 10, 0, 100);
+    return { outcome: 'broken', holdout, sides: [ra, rb] };
+  }
+  if (ra.decision === 'delay' || rb.decision === 'delay') {
+    const holdout = ra.decision === 'delay' ? a : b;
+    return { outcome: 'delayed', holdout, sides: [ra, rb] };
+  }
+  return { outcome: 'accepted', holdout: null, sides: [ra, rb] };
+}

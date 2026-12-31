@@ -693,3 +693,14 @@ export function roomMouse(G, o) {
     get pos() { return pos; }, setPos(p, f) { pos = p; if (f) fov = f; if (view) aim(); },
   };
 }
+
+export function witnessGroundedClaim(G, b) {
+  const s = G?.career?.s || {};
+  const ref = s.leg?.referrals?.[String(b?.id ?? b?.title)];
+  const clause0 = b?.clauses?.[0] ? String(b.clauses[0]).replace(/\.$/, '') : 'its operative section';
+  const amendCount = (b?.amended || []).length + (ref?.markupAmendments?.length || 0);
+  if (ref?.reportNo) {
+    return `Under ${ref.reportNo}, ${b?.sponsor || 'the sponsor'} introduced ${b?.title || 'this measure'} on Day ${b?.introDay || ref.referredDay || s.day} to enact ${clause0}${amendCount ? `, with ${amendCount} recorded amendment(s) in the file` : ''}.`;
+  }
+  return `The record shows ${b?.sponsor || 'the sponsor'} filed ${b?.title || 'this bill'} regarding ${b?.domain || 'public policy'} (${clause0}); our testimony rests on those written clauses.`;
+}
