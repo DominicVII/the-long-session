@@ -142,6 +142,15 @@ function lsMeta(key, snap, jsonLen, gz) {
 }
 function lsPointer(key) { try { const raw = localStorage.getItem(key); if (!raw) return null; const v = JSON.parse(raw); return v && v.ptr ? v : null; } catch (e) { return null; } }
 const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+async function settleWithin(p, ms) {
+  let timer;
+  try {
+    return await Promise.race([
+      Promise.resolve(p).then((value) => ({ done: true, value }), () => ({ done: true, value: false })),
+      new Promise((resolve) => { timer = setTimeout(() => resolve({ done: false, value: false }), ms); }),
+    ]);
+  } finally { clearTimeout(timer); }
+}
 const caps = (name) => (window.claude?.use ? window.claude.use(name) : Promise.resolve(null));
 // the download permission is asked for once, at load, so it is ready by the time you press the button
 let _dl, _dlP = null;
@@ -287,9 +296,22 @@ export class Saver {
         this._autoIdled = false;
       }
     }
+    // A manual save reuses an in-flight manual save only for the same career and only if it succeeds.
+    if (reason === 'manual' && !this.frozen) {
+      while (this._saving) {
+        const pending = this._saving;
+        const reusable = this._savingReason === 'manual' && this._savingCareer === this.G.career;
+        const ok = await pending.catch(() => false);
+        if (reusable && ok) return true;
+        if (this._saving === pending) this._saving = null;
+      }
+    }
     if (this._saving) return this._saving;
-    this._saving = this._saveInner(reason).finally(() => { this._saving = null; });
-    return this._saving;
+    this._savingReason = reason;
+    this._savingCareer = this.G.career;
+    const pending = this._saveInner(reason).finally(() => { if (this._saving === pending) this._saving = null; });
+    this._saving = pending;
+    return pending;
   }
   async _saveInner(reason = 'auto') {
     const G = this.G;
@@ -302,9 +324,23 @@ export class Saver {
     let json;
     try { json = safeStringify(snap); } catch (e) { console.warn('save serialize failed', e); return false; }
     requestPersistentStorage();
-    // IndexedDB first, compressed, off the main thread's critical path; the 4 s guard stays
+    // IndexedDB first, compressed, off the main thread's critical path.
+    // Large careers can take more than 4 s to commit, especially just after loading an imported file.
+    // Keep waiting for that same transaction: abandoning it falls back to localStorage, which cannot hold a long career.
     let packed = json; try { packed = await packForIdb(json); } catch (e) { packed = json; }
-    const idbOk = await timeout(idbSet(LS, packed), 4000).catch(() => false);
+    let write = idbSet(LS, packed);
+    let result = await settleWithin(write, 4000);
+    if (!result.done) result = await settleWithin(write, 56000);
+    if (result.done && !result.value) {
+      // The transaction really failed. Reopen the connection and retry once; the previous stored save remains until success.
+      const old = _idb;
+      _idb = null;
+      if (old) Promise.resolve(old).then((db) => { try { db?.close(); } catch (e) { /* already closed */ } }).catch(() => {});
+      write = idbSet(LS, packed);
+      result = await settleWithin(write, 60000);
+    }
+    const idbOk = !!result.value;
+    this.lastSaveError = idbOk ? null : (result.done ? 'IndexedDB write failed' : 'IndexedDB write timed out');
     let lsOk = false;
     if (idbOk) {
       // the old full localStorage copy (if any) is no longer needed and is what used to hit the 5 MB wall

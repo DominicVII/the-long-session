@@ -181,7 +181,7 @@ export class Director {
     if (sp.kind === 'collegeboard') return 'Read the board and the map';
     if (sp.kind === 'acadrange') return 'The marksmanship range: take a firing point';
     if (sp.kind === 'collegecourse') return 'The assault course: run it against the clock';
-    if (['navalboard', 'acadroll', 'navalgrad', 'acadboot', 'navalpin', 'acadpin', 'navyyard', 'fortspot', 'unhq'].includes(sp.kind)) return sp.label;
+    if (['navalboard', 'acadroll', 'navalgrad', 'acadboot', 'navalpin', 'acadpin', 'navyyard', 'fortspot', 'unhq', 'airfield', 'navalcombat'].includes(sp.kind)) return sp.label;
     if (sp.kind === 'motorcar') { const m = this.G.motors?.CATALOG?.find((c) => c.id === sp.car); return m ? 'Look over the ' + m.name : 'Look over the car'; }
     return sp.label;
   }
@@ -232,6 +232,8 @@ export class Director {
       case 'navalboard': case 'acadroll': case 'navalgrad': case 'acadboot': case 'navalpin': case 'acadpin': return import('./academyservice.js').then((m) => m.useSpot(G, sp));
       case 'navyyard': return import('../world/navyyard.js').then((m) => m.useNavyYardSpot(G, sp));
       case 'fortspot': return import('../world/fortsteadfast.js').then((m) => m.useFortSpot(G, sp));
+      case 'airfield': return import('./flight.js').then((m) => m.startSortie(G, { aircraft: sp.aircraft || 'fvii7', mission: sp.aircraft === 'wraith' ? 'stealth_strike' : sp.aircraft === 'phantom' ? 'cas_recon' : 'air_superiority' }));   // MARS
+      case 'navalcombat': return import('./navalcombat.js').then((m) => m.startNavalCombat(G));   // MARS
       case 'cmdpost': return import('./commands.js').then((m) => m.commandPostSheet(G, sp.unit));
       case 'seamanship': return import('./commands.js').then((m) => m.seamanshipDrill(G, sp.where));
       case 'unhq': return import('../world/unhq.js').then((m) => m.useUnSpot(G, sp));

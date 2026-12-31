@@ -181,6 +181,7 @@ class NPC {
 
   // ---- plans
   setGoal(g) {
+    g = this.safeGoal(g);
     this.goal = g; this.goalKey = g.key;
     if (this.knot) { this.knot.members.delete(this); this.knot = null; }
     if (g.type === 'gone' && this.state === 'gone') return;
@@ -202,7 +203,18 @@ class NPC {
     return { x: g.x, y: g.y, z: g.z };
   }
   // put straight at the goal (start of day, or teleports while nobody is looking)
+  safeGoal(g) {
+    if (!g || typeof g !== 'object') {
+      return { type: 'spot', key: 'stay:' + (this.id ?? this.seed ?? 'npc'), x: this.pos?.x ?? 0, y: this.pos?.y ?? 0, z: this.pos?.z ?? 0, yaw: this.yaw };
+    }
+    if (g.key == null || g.key === '') {
+      // Copy rather than mutate a goal that may belong to a shared schedule.
+      return { ...g, key: (g.type || 'spot') + ':' + [g.x ?? this.pos?.x ?? 0, g.y ?? this.pos?.y ?? 0, g.z ?? this.pos?.z ?? 0].join(',') };
+    }
+    return g;
+  }
   placeAt(g) {
+    g = this.safeGoal(g);
     this.goal = g; this.goalKey = g.key; this.path = null; this.vel.set(0, 0, 0);
     if (g.type === 'seat') { const s = g.seat; if (seatOccupiedBy(s, this, this.cast)) { this.state = 'idle'; this.where(); return; } if (this.seat && this.seat !== s && this.seat.taken === this) this.seat.taken = null; s.taken = this; this.seat = s; this.pos.set(s.x, s.foot ?? s.y - 0.46, s.z); this.yaw = s.yaw; this.state = 'sit'; if (this.anim) this.anim.sit = 1; }
     else if (g.type === 'gone') { this.state = 'gone'; this.show(false); }
@@ -736,7 +748,21 @@ export class Cast {
     for (const n of this.list) {
       n.script = null; n.held = null; n.talkPlayer = 0; n.seat = null; n.knot = null; n.path = null;
       const g = this.goalFor(n, minute);
-      if (g.key === 'wander') { if (n.wset) { const w = this.wanderGoal(n); n.placeAt(w); } else n.placeAt({ type: 'gone', key: 'gone' }); }
+      // Dynamic NPCs can have no scheduled post at this hour. Keep them where they are,
+      // just as update() does, and continue placing the rest of the cast.
+      if (!g || typeof g !== 'object') {
+        const pos = n.pos;
+        n.goal = { type: 'spot', key: 'stay:' + (n.id ?? n.seed ?? 'npc'), x: pos?.x ?? 0, y: pos?.y ?? 0, z: pos?.z ?? 0, yaw: n.yaw };
+        n.goalKey = n.goal.key;
+        if (n.state !== 'gone') n.state = 'idle';
+        n.path = null;
+        n.vel?.set(0, 0, 0);
+        continue;
+      }
+      if (g.key === 'wander') {
+        const w = n.wset ? this.wanderGoal(n) : null;
+        n.placeAt(w || { type: 'gone', key: 'gone' });
+      }
       else n.placeAt(g);
     }
     this.minute = minute; this.lastMin = Math.floor(minute);
@@ -811,7 +837,12 @@ export class Cast {
       for (const n of this.list) {
         if (n.held) continue;
         const g = this.goalFor(n, C.minute);
-        if (!g) continue;   // no post for this hour (a street figure without one): leave them where they are
+        if (!g || typeof g !== 'object') continue;   // no post for this hour (a street figure without one): leave them where they are
+        if (g.key == null || g.key === '') {
+          const safe = n.safeGoal(g);
+          if (safe.key !== n.goalKey) n.setGoal(safe);
+          continue;
+        }
         if (g.key === 'wander') { if (n.state === 'gone' || n.goal?.type !== 'wander') n.setGoal(this.wanderGoal(n)); continue; }
         if (g.key !== n.goalKey) n.setGoal(g);
       }

@@ -185,13 +185,31 @@ async function openRealtimeBoard(G, mode0) {
     field = r; rtField.textContent = 'Leave the field'; rtPlaying.army = true; drawFoot();
   });
   root.__field = () => field;
-  const rtFoot = [rtField, rtPlay, rtSpd, rtCast, rtPanel, rtReset, camOver, camOrbit, camIn, camOut, camClose, rtHelp];
+  // MARS: equal combat entry points for Navy (warship command) & Air (FVII7 / V-9 Wraith / ARH-66 Phantom)
+  const rtNavalCmd = btn('\u2693 Take the helm', async () => {
+    const N = await import('../game/navalcombat.js');
+    await N.startNavalCombat(G);
+  });
+  const rtAirSortie = btn('\u2708 Fly FVII7', async () => {
+    const F = await import('../game/flight.js');
+    await F.startSortie(G, { aircraft: 'fvii7', mission: 'air_superiority' });
+  });
+  const rtBomberSortie = btn('\u2708 V-9 Wraith', async () => {
+    const F = await import('../game/flight.js');
+    await F.startSortie(G, { aircraft: 'wraith', mission: 'stealth_strike' });
+  });
+  const rtHeloSortie = btn('\u2708 ARH-66 Phantom', async () => {
+    const F = await import('../game/flight.js');
+    await F.startSortie(G, { aircraft: 'phantom', mission: 'cas_recon' });
+  });
+  const rtFoot = [rtField, rtNavalCmd, rtAirSortie, rtBomberSortie, rtHeloSortie, rtPlay, rtSpd, rtCast, rtPanel, rtReset, camOver, camOrbit, camIn, camOut, camClose, rtHelp];
   function drawFoot() {
     foot.replaceChildren();
     if (mode === 'campaign') { foot.append(...campFoot); return; }
     rtPlay.textContent = rtPlaying[mode] ? 'Pause' : 'Play'; rtSpd.textContent = 'Pace ' + paceName(rtSpeed[mode]);
     const bc = mode === 'army' && view === viewA && cast;
     rtField.style.display = mode === 'army' && view === viewA ? '' : 'none';
+    rtNavalCmd.style.display = mode === 'naval' ? '' : 'none';
     rtCast.style.display = bc ? '' : 'none'; rtCast.textContent = cast?.on ? 'Free camera' : '\u25b6 Broadcast camera';
     rtPanel.textContent = sideHidden ? 'Show panel' : 'Hide panel'; rtHelp.style.display = window.innerWidth < 760 ? 'none' : '';
     for (const b of [camOrbit, camIn, camOut]) b.style.display = bc && cast.on ? 'none' : '';

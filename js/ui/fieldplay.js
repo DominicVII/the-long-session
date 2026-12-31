@@ -11,6 +11,8 @@ import { soldierHit, armyOrder, armyUnitOrder, ARMY_ORDERS } from '../game/realt
 import { RANKS, fieldCommandRole } from '../game/military.js';
 import { buildCharacter } from '../actors/rig.js';
 import { Animator } from '../actors/anim.js';
+import { createCombatFX } from '../game/combatfx.js';   // MARS: AAA combat feel
+import { createCoverState, toggleSnapCover, stepCoverPeek, coverExposureFactor } from '../game/infantrytactics.js';   // MARS: cover & peek
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
@@ -228,12 +230,14 @@ export function takeField(G, view, getSim, opts = {}) {
     if (P.mag <= 0) { reload(); return; }
     P.mag--; P.shots++; P.coolT = GUN.rof; flash.intensity = 6; fireShow = 0.3;
     try { G.sound?.play?.('rifle'); } catch (e) { /* */ }
+    try { if (cfx) { cfx.trauma(0.14); cfx.recoil(0.012, 0); const o = view.camera.position; const d = view.camera.getWorldDirection(new THREE.Vector3()); cfx.spawnMuzzleFlash(o.x + d.x * 1.4, o.y + d.y * 1.4 - 0.12, o.z + d.z * 1.4, 0.35, 0.045); cfx.spawnTracer(o.x + d.x * 1.6, o.y + d.y * 1.6 - 0.1, o.z + d.z * 1.6, d.x * 360, d.y * 360, d.z * 360, 0.55, 0xffe07a, 0.65); } } catch { /* */ }
     const h = underAim(true);
     // the kick comes after the round has left: it lifts the next one, not this one
     P.recoil = Math.min(0.03, (P.recoil || 0) + (pistol ? 0.012 : 0.004) * (P.prone ? 0.4 : P.crouch ? 0.7 : 1));
     if (!h) return;
     try { view.world.killMan?.(h.e, h.m); } catch (e) { /* */ }
     hitMark(h.foe);
+    try { if (cfx) { if (h.foe) { cfx.kill(h.e.u.label, 100); cfx.spawnImpactSparks(h.m.x, (h.m.y || 0) + 1.0, h.m.z, 7); } else cfx.hit('hit'); } } catch { /* */ }
     soldierHit(sim, h.e.u, name);
     if (h.foe) { P.hits++; P.kills.push(h.e.u.label); say(name + ' drops a man of the ' + h.e.u.label + ' of ' + sim.names[h.e.u.side] + ' at ' + Math.round(h.t) + ' m.'); }
     else { P.ff = (P.ff || 0) + 1; say(name + ' has shot one of our own, a man of the ' + h.e.u.label + '.'); G.ui?.toast?.('Friendly fire: that was one of ours.', 2500); }
@@ -241,10 +245,16 @@ export function takeField(G, view, getSim, opts = {}) {
 
   let padBreath = false, aimN = 0;
   function bandage() { if (!P.bleed) { G.ui?.toast?.('You are not bleeding.', 1800); return; } P.bandT = 4; say(name + ' stops to dress a wound.'); }
+  // MARS: pooled AAA combat FX + snap-to-cover/peek state
+  let cfx = null; const cov = createCoverState();
+  try { cfx = createCombatFX(THREE, view.scene, view.renderer?.domElement?.parentNode || document.body, { seed: 9091 }); } catch { /* */ }
+  const onCovKey = (e) => { if (e.code === 'KeyF') { const r = toggleSnapCover(cov, P.x, P.z, [{ x: P.x + 1.5, z: P.z + 1.5, kind: 'berm', nx: 0, nz: 1 }], 5); G.ui?.toast?.(r.snapped ? 'Snapped to cover (Q/E to peek, F to leave)' : 'Left cover', 1800); } };
+  window.addEventListener('keydown', onCovKey);
   let padMove = 0, last = performance.now(), raf = 0;
   function frame(now) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000); last = now; const sim = getSim(); if (!sim || P.done) return;
+    try { stepCoverPeek(cov, (keys.has('KeyE') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0), dt); cfx?.update(dt); } catch { /* */ }
     if (sim.over) { stop('over'); return; }
     // controller
     const gp = navigator.getGamepads?.()?.find?.((g) => g && g.connected);
@@ -397,7 +407,7 @@ export function takeField(G, view, getSim, opts = {}) {
   const bar = (v) => '<span style="display:inline-block;width:80px;height:7px;background:#333;border-radius:3px;vertical-align:1px"><span style="display:block;height:100%;width:' + Math.round(v) + '%;background:' + (v > 50 ? '#8bc34a' : v > 25 ? '#e0b040' : '#e05040') + ';border-radius:3px"></span></span>';
 
   function stop(why) {
-    if (P.done) return; P.done = true; cancelAnimationFrame(raf);
+    if (P.done) return; P.done = true; cancelAnimationFrame(raf); try { window.removeEventListener('keydown', onCovKey); cfx?.dispose?.(); } catch { /* */ }
     window.removeEventListener('keydown', kd, true); window.removeEventListener('keyup', ku, true);
     document.removeEventListener('mousemove', lm, true); if (document.pointerLockElement === cv) document.exitPointerLock?.();
     cv.removeEventListener('contextmenu', cm, true); cv.removeEventListener('pointerdown', pd, true); cv.removeEventListener('pointermove', pm, true); cv.removeEventListener('pointerup', pu, true); cv.removeEventListener('wheel', wh, true);

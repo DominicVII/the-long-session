@@ -706,6 +706,8 @@ export class Phone {
       ] : []),
       ...((G.city?.unHq || G.city?.unHQ || G.city?.un) ? [['Ride to the United Nations', 'United Nations Headquarters', { x: (G.city.unHq || G.city.unHQ || G.city.un).gate?.x ?? 250, y: 0.15, z: ((G.city.unHq || G.city.unHQ || G.city.un).gate?.z ?? -100) + 6, yaw: Math.PI }, { x: ((G.city.unHq || G.city.unHQ || G.city.un).gate?.x ?? 250) + 3.4, y: 0.2, z: ((G.city.unHq || G.city.unHQ || G.city.un).gate?.z ?? -100) + 12, yaw: Math.PI }]] : []),
       ...(G.city?.fort ? [['Ride to Fort Steadfast', 'the main gate of Fort Steadfast', { x: G.city.fort.gate.x, y: 0.15, z: G.city.fort.gate.z - 8, yaw: 0 }, { x: G.city.fort.gate.x + 3.2, y: 0.2, z: G.city.fort.gate.z - 14, yaw: 0 }]] : []),
+      ...(G.city?.airfield ? [['Ride to Republic Airfield (FVII7 · Wraith · Phantom)', 'Republic Airfield apron', { x: 716, y: 0.15, z: -462, yaw: Math.PI }, { x: 722, y: 0.2, z: -456, yaw: Math.PI }]] : []),   // MARS
+      ...(G.city?.navalCombatDock ? [['Ride to Esopus Wharf (Naval Combat)', 'Esopus Wharf Naval Command', { x: 1068, y: 0.15, z: 11.5, yaw: Math.PI / 2 }, { x: 1060, y: 0.2, z: 10, yaw: Math.PI / 2 }]] : []),   // MARS
       ...(G.city?.stadium?.gate ? [['Ride to the Pong Stadium', 'Kings Bend Ground (Pong Stadium)', { x: G.city.stadium.gate.x + 1.5, y: 0.15, z: G.city.stadium.gate.z, yaw: Math.PI / 2 }, { x: G.city.stadium.gate.x + 4.5, y: 0.2, z: G.city.stadium.gate.z, yaw: Math.PI / 2 }]] : []),
     ];
     for (const [t, where, to, carAt, spotKind] of dests) col.append(el('button', { class: 'btn', onclick: async () => {

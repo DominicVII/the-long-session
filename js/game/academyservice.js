@@ -60,8 +60,25 @@ export function serviceOf(G) {
   if (!A.students.length) seedRosters(G, A);
   ensureGarrisonSeeded(G, A);
   namesakes(G, A);
+  lineageSurnames(A);
   return A;
 }
+// 20261230c: a "child of" entry names the student's own parent, so the parent carries the student's family surname
+// (the roll used to draw the parent's surname separately, so a cadet Reyes could be the child of a Commodore Okafor).
+// Rewritten in place for old saves, after namesakes() and bursary renames, so it always follows the name on the roll.
+function lineageSurnames(A) {
+  const RANKS = /^child of (Colour Sergeant|Sergeant|Lieutenant|Captain|Major|Commodore|Commandant) (.+?)(, decorated for gallantry|, retired)?$/;
+  for (const st of A.students) {
+    if (!st.lineage || !st.lineageName) continue;
+    // family name: everything after the given name, skipping roll middle initials ("Maarten I. Hasbrouck" -> Hasbrouck,
+    // "Lijsbet J. Ten Broeck" -> Ten Broeck)
+    const sur = String(st.name).trim().split(/\s+/).slice(1).filter((w) => !/^[A-Z]\.$/.test(w)).join(' ');
+    const m = RANKS.exec(st.lineageName);
+    if (!sur || !m || m[2] === sur) continue;
+    st.lineageName = 'child of ' + m[1] + ' ' + sur + (m[3] || '');
+  }
+}
+
 // two people on the rolls, or a cadet and a citizen of the town, never answer to the same name: a later namesake is
 // entered on the roll with a middle initial, as rolls tell namesakes apart. A student's own entry in the world roster
 // (game/academylife.js registers each one there, id cit_acad_...) is that student, not a namesake; a bursary scholar is
@@ -90,7 +107,8 @@ function namesakes(G, A) {
 function makeStudent(G, acad, k, year) {
   const key = acad + ':' + k + ':' + seedNo(G), r = rng('svc:' + key);
   const fem = r() < 0.3;
-  const name = pick(fem ? FIRST_F : FIRST_M, hashStr('f' + key)) + ' ' + pick(LAST, hashStr('l' + key));
+  const famName = pick(LAST, hashStr('l' + key));
+  const name = pick(fem ? FIRST_F : FIRST_M, hashStr('f' + key)) + ' ' + famName;
   const lr = r();
   let lineage = null;
   if (lr < 0.08) lineage = acad === 'naval' ? 'commodore' : 'commandant';
@@ -98,7 +116,7 @@ function makeStudent(G, acad, k, year) {
   else if (lr < 0.34) lineage = 'officer';
   const apt = {};
   for (const c of Object.keys(COMPETITIONS)) apt[c] = 0.35 + r() * 0.55;
-  const parentSur = pick(LAST, hashStr('p' + key));
+  const parentSur = famName;   // the parent shares the student's family name (Van Alst, Ten Broeck and all)
   const parentRank = lineage === 'veteran' ? pick(['Sergeant', 'Lieutenant', 'Captain', 'Colour Sergeant'], hashStr('r' + key)) : lineage === 'officer' ? pick(['Captain', 'Major', 'Lieutenant'], hashStr('r' + key)) : lineage === 'commodore' ? 'Commodore' : 'Commandant';
   return { id: 'svc:' + acad + ':' + k, acad, k, name, fem, seed: 700000 + (hashStr(key) % 90000), year, branch: acad === 'naval' ? 'Navy' : acad === 'air' ? 'Air Force' : 'Army',
     lineage, lineageName: lineage ? 'child of ' + parentRank + ' ' + parentSur + (lineage === 'veteran' ? ', decorated for gallantry' : lineage === 'officer' ? '' : ', retired') : null,

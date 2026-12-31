@@ -45,6 +45,8 @@ export class Input {
 
   requestLock() {
     if (this.touchOn || this.locked || this.holdCursor) return;   // held free for the stadium broadcast bar
+    // The cursor is also held free for combat overlays, so their Exit button can be clicked.
+    if (document.querySelector('#flight-sortie, #naval-combat')) return;
     try { const p = this.canvas.requestPointerLock?.({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => { try { const q = this.canvas.requestPointerLock(); if (q && q.catch) q.catch(() => { /* not allowed here: drag-look remains */ }); } catch (e) { /* not allowed here */ } }); } catch (e) { /* drag-look remains */ }
   }
   releaseLock() { if (document.pointerLockElement) document.exitPointerLock?.(); }
@@ -120,4 +122,29 @@ export class Input {
     const isOrig = this.is.bind(this);
     this.is = (a) => (a === 'sprint' && this._touchSprint) || (this.touchDown && this.touchDown.has(a)) || isOrig(a);
   }
+}
+
+// Combat overlays take Escape before menus, dialogs and the world can consume it.
+// Consume the whole keypress so exiting a sortie does not also open the world's pause menu.
+if (typeof window !== 'undefined' && window.addEventListener) {
+  let consumed = false;
+  const isEscape = (e) => e.code === 'Escape' || e.key === 'Escape' || e.key === 'Esc';
+  window.addEventListener('keydown', (e) => {
+    if (!isEscape(e)) return;
+    const overlays = [...document.querySelectorAll('#flight-sortie, #naval-combat')];
+    const top = [...overlays].reverse().find((el) => typeof el.__exitCombat === 'function');
+    if (top || (consumed && e.repeat)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      consumed = true;
+      if (top && !e.repeat) top.__exitCombat();
+    } else consumed = false;
+  }, true);
+  window.addEventListener('keyup', (e) => {
+    if (isEscape(e) && consumed) {
+      consumed = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
 }

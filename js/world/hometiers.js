@@ -405,7 +405,7 @@ export function refreshHomeTier(G, tier) {
       });
       if (n) {
         const goal = { type: 'spot', key: 'home:staff:' + st.id, x: st.x, y: Y0, z: st.z, yaw: fg?.ry ?? 0 };
-        n.homeGoal = goal;
+        n.homeGoal = goal; n.dryGoal = goal; n.wetGoal = goal;
         try { n.placeAt?.(goal); } catch {}
         n.doing = st.role.toLowerCase();
         if (st.lines?.length) {

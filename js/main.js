@@ -346,7 +346,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = new URL(import.meta.url).searchParams.get('v') || "20261230b";   // the build is the stamp this very file was loaded with, so it can never fall behind
+  { const BUILD = new URL(import.meta.url).searchParams.get('v') || "20261230c";   // the build is the stamp this very file was loaded with, so it can never fall behind
     G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
@@ -360,7 +360,9 @@ async function boot() {
     $('#boot').classList.add('hide'); $('#hud').classList.remove('hide');
     if (coarse) { input.setupTouch($('#touch')); $('#hud-tl').addEventListener('click', () => $('#goals').classList.toggle('flip')); } else input.requestLock();
     sound.start();
-    G.running = true;
+    G.startSortie = (opts) => import('./game/flight.js').then((m) => m.startSortie(G, opts));   // MARS: clean sortie API
+  G.startNavalCombat = (opts) => import('./game/navalcombat.js').then((m) => m.startNavalCombat(G, opts));   // MARS
+  G.running = true;
     intro(!!saved);
     // what was built after the doors opened (the office's own rooms, the trees, the river) is warmed too, a moment later, in the background
     setTimeout(() => warm(true), 1500); setTimeout(() => warm(true), 8000);
@@ -614,10 +616,12 @@ async function boot() {
     const mm = Math.floor(clock.minute);
     if (mm !== lastMin) { lastMin = mm; cast.day = dayInfo(); }
     castCtx.minute = clock.minute; castCtx.playerSpeed = player.lastSpeed; castCtx.showIn = G.zones.showIn; castCtx.showOut = G.zones.showOut; castCtx.wet = sky.w.rain > 0.3; castCtx.time = t; castCtx.camRoom = camRoom?.key || null;
-    cast.update(dt, castCtx);
-    G._chat?.();
-    traffic.update(dt, blocks, clock.minute);
-    crowd.update(dt, player.body.pos, clock.minute, sky.w.rain || 0);
+    if (!G.airborneThrottle?.active) {   // MARS: skip ground NPC/crowd updates while airborne for 60 FPS
+      cast.update(dt, castCtx);
+      G._chat?.();
+      traffic.update(dt, blocks, clock.minute);
+      crowd.update(dt, player.body.pos, clock.minute, sky.w.rain || 0);
+    }
     for (const f of G.tickers) f(dt, blocks, clock.minute);
     if (G.running) director.tick(dt);
 
@@ -806,8 +810,26 @@ async function boot() {
   // the mouse goes back into the game only when nothing is open: one panel often hands straight on to another
   // (the desk to its computer), and capturing it in between left the pointer dead over the second
   bus.on('ui', (on) => { $('#app').classList.toggle('busy', !!on); if (on) { input.releaseLock(); return; } input.edge.clear(); setTimeout(() => { if (G.running && !coarse && !menu.isOpen && !ui.busy && !G.proceedings?.watching) input.requestLock(); }, 180); });
-  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && (ui.busy || menu.isOpen || document.getElementById('dress'))) input.releaseLock(); });
-  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.running && !coarse && !ui.busy && !menu.isOpen && !G.testing && !G.proceedings?.watching && !G._noMenuOnUnlock && !tvOpen() && !document.getElementById('dress') && !G.pocket?.notesOpen && !document.getElementById('pocket-note')) menu.open(); });
+  const inCombat = () => !!document.querySelector('#flight-sortie, #naval-combat');
+  G._releaseCursorForCombat = () => {
+    if (document.pointerLockElement) { G._combatUnlock = true; input.releaseLock(); }
+  };
+  G._leaveCombat = () => {
+    input.edge.delete('Escape'); input.down.delete('Escape');
+    G._combatLeftAt = performance.now();
+    if (document.pointerLockElement) { G._combatUnlock = true; input.releaseLock(); }
+  };
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement && (ui.busy || menu.isOpen || document.getElementById('dress') || inCombat())) {
+      if (inCombat()) G._combatUnlock = true;
+      input.releaseLock();
+    } else if (document.pointerLockElement) G._combatUnlock = false;
+  });
+  document.addEventListener('pointerlockchange', () => {
+    if (!document.pointerLockElement && G._combatUnlock) { G._combatUnlock = false; return; }
+    if (inCombat()) return;
+    if (!document.pointerLockElement && G._combatLeftAt && performance.now() - G._combatLeftAt < 1500) return;
+    if (!document.pointerLockElement && G.running && !coarse && !ui.busy && !menu.isOpen && !G.testing && !G.proceedings?.watching && !G._noMenuOnUnlock && !tvOpen() && !document.getElementById('dress') && !G.pocket?.notesOpen && !document.getElementById('pocket-note')) menu.open(); });
   bus.on('crash', (imp) => { camRig.shake(clamp(imp / 14, 0.15, 0.8)); });
   bus.on('ped', (n) => { cast.bark(n, 'bump', true); G.career.nudge('approval', -0.05, 0, 100); });
   bus.on('sunk', () => { ui.toast('The state car went into the water. Your driver has it fished out and waiting on the bank.'); G.career.nudge('approval', -0.3, 0, 100); });
@@ -967,6 +989,8 @@ async function boot() {
   // ---- a different term: from a file, the account, or day one again
   G.applySave = async (sv, why) => {
     await ui.fade(true, 500);
+    // Finish any write of the previous career before replacing it.
+    if (saver._saving) await saver._saving.catch(() => false);
     if (car.driving) exitCar(true);
     if (why === 'fresh') { await saver.wipe(); phone.notes.length = 0; }
     G.career = new Career(seed, sv?.career || null); try { G.restyle?.(G.career.s.look?.length ? G.career.s.look : seed.you.look); } catch (e) { } for (const n of cast.list) if (n.p) G.career.know(n.p); G.minds = new Minds(G); G.wireCareer();
@@ -981,7 +1005,10 @@ async function boot() {
     cast.resetDay(clock.minute); lastMin = -1; goalKey = ''; statKey = ''; G.waypoint = null;
     const at = sv?.player; if (at && Number.isFinite(at.x)) G.teleport(at.x, at.y, at.z, at.yaw ?? 0); else G.teleport(START.x, START.y, START.z, START.yaw);
     const cp = sv?.car && Number.isFinite(sv.car.x) ? sv.car : city.carSpawn; car.place(cp.x, cp.y ?? 0.2, cp.z, cp.yaw ?? 0);
-    if (why !== 'fresh') await saver.save('manual');
+    if (why !== 'fresh') {
+      saver.holdAuto = false;   // a valid career was just brought in
+      await saver.save('manual');
+    }
     await sleep(300); await ui.fade(false, 700);
     ui.toast(why === 'fresh' ? `Day ${clock.day}. From the beginning.` : `Day ${clock.day} · ${fmtTime(clock.minute % 1440)}. Picked up where that record left off.`, 'gold');
   };
