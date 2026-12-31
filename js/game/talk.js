@@ -92,9 +92,17 @@ async function converse(G, n) {
   const M = G.minds, feel = p && M ? M.feel(p) : null, inner = p && M ? (M.of(p).brain.inner || M.innerLine(p)) : null;
   lifeOf(G, n); const back = recall(G, n);
   let line = met ? `${met} ${PE.opener(n.realm, G.address || 'sir')}` : (feel && feel.attend < -0.2 && inner ? `(${inner}.) ` : '').replace(/\.\.\) /, '.) ') + (back || greeting(G, n));
-  if (G.inShop) { try { const SI = await import('../world/shopinterior.js'); const sl = SI.shopTalkLine(G, n); if (sl) line = sl; const cx = SI.shopTalkCtx(G, n); if (cx) n._ctx = n._ctx || cx; } catch (e) { } }
-  if (n.pit) { line = n.pit.line(); n._ctx = n._ctx || n.pit.ctx(); }   // a trader in the Grain Exchange pit
-  if (n.hosp || n.mil) { const d = n.hosp || n.mil; line = d.line(); n._ctx = n._ctx || d.ctx(); }   // staff and patients on a hospital ward; a watch on duty
+  // Fix #6: Memory comes first—never let role-specific openers overwrite a remembered greeting
+  const _appendRole = (roleLine) => { if (!roleLine) return; line = back ? (line + ' ' + roleLine) : roleLine; };
+  if (G.inShop) { try { const SI = await import('../world/shopinterior.js'); const sl = SI.shopTalkLine(G, n); _appendRole(sl); const cx = SI.shopTalkCtx(G, n); if (cx) n._ctx = n._ctx || cx; } catch (e) { } }
+  if (n.pit) { _appendRole(n.pit.line()); n._ctx = n._ctx || n.pit.ctx(); }   // a trader in the Grain Exchange pit
+  if (n.hosp || n.mil) { const d = n.hosp || n.mil; _appendRole(d.line()); n._ctx = n._ctx || d.ctx(); }   // staff and patients on a hospital ward; a watch on duty
+  // Fix #7: If the citizen approached you, continue the exact thread they started
+  if (n._approachContext && Date.now() - n._approachContext.at < 30000) {
+    const _ac = n._approachContext; n._approachContext = null;
+    line = _ac.text;
+    n._ctx = (n._ctx ? n._ctx + ' ' : '') + 'You just approached them saying: "' + _ac.text + '". Continue that exact thread.';
+  }
   // how they meet you this minute: their body, their mood, what is between you, and sometimes a question of their own
   if (!met && !n.realm) { try { const al = AL.greet(G, n); if (al) line = line + ' ' + al; } catch (e) { } }
   const ps = PS.open(G, n); if (ps.pre) line = line + ' ' + ps.pre; let testQ = ps.test; if (testQ) line += ' ' + testQ; let recs = null;
@@ -128,6 +136,7 @@ async function converse(G, n) {
     if (n.mil) ch.push(...n.mil.choices());
     try { for (const c of GEO.envoyChoices(G, n)) ch.push(c); } catch (e) { }   // an envoy: how their country stands, and direct diplomacy
     try { const OS = await import('./officestaff.js'); for (const c of OS.staffChoices(G, n)) ch.push(c); } catch (e) { }
+    try { const FD = await import('./family_dialogue.js'); for (const c of FD.familyTalkChoices(G, n)) ch.push(c); } catch (e) { }
     ch.push({ t: 'Where are you from?', k: 'origin' });
     ch.push({ t: n.role === 'guard' ? 'Carry on.' : 'Goodbye.', k: 'bye' });
     const sayP = ui.say({ name, role, rel: header(), line, you: youSaid, note: talkNote, choices: ch.map(c => ({ t: c.t, sub: c.sub })), ask: 'Or say something in your own words…' });
@@ -140,6 +149,9 @@ async function converse(G, n) {
     if (i && typeof i === 'object') {   // your own words, answered live by the model on this machine when it is there
       const LT = G.livetalk; turn--;
       // a request to go or do something: they decide, and if they agree they really do it (errands.js)
+      // [jupiter/family] free-text romance, marriage & kids intent detection
+      const romRes = G.romance?.freeTextIntent ? await G.romance.freeTextIntent(G, n, p, i.text) : null;
+      if (romRes) { youSaid = `You: ${i.text}`; line = speak(n, romRes.reply); continue; }
       const RQ = G.errands?.requestOf?.(G, i.text);
       if (RQ) { const out = G.errands.ask(G, n, RQ); youSaid = `You: ${i.text}`; line = speak(n, out.line); talkNote = out.yes && RQ.k !== 'release' ? 'They will do it, until about ' + (G.errands.until(n) || 'later') + '.' : null;
         if (LT?.up) { liveAsk = { ins: `${G.seed.you.name} just asked you: "${i.text}". You have decided ${out.yes ? 'to do it' : 'not to'}${out.yes ? '' : ' (' + out.line + ')'}. Say so in your own voice, one or two sentences, and do not change your decision.`, fb: out.line }; line = '\u2026'; }
@@ -173,13 +185,14 @@ async function converse(G, n) {
     if (k === 'origin') { youSaid = 'You: Where are you from?'; PS.notice(G, n, 'person'); const fb = OR.originAnswer(G, n); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks where you are from. ${OR.originPrompt(G, n)} Answer in your own voice, one to three sentences, true to where you were born and where you live now.`, fb }; line = '\u2026'; } else line = speak(n, GS.replyTo(G, n, 'Where are you from?')); continue; }   // JAP-88
     if (k === 'heard') { youSaid = `You: ${ch[i].t}`; let hl = null; try { const GS = await import('./gossip.js'); hl = GS.heardLine(G, n); } catch (e) { } try { const LL = G.lore?.mouthLine?.(n); const nm = n.name || n.p?.name; if (LL) hl = hl && hl !== LL ? hl + ' ' + LL : LL; } catch (e) { } line = speak(n, hl || GS.generate(G, n, { intent: 'rumour' })); continue; }
     if (k === 'cssched' || k === 'csbills' || k === 'csbiz' || k === 'csdiary' || k === 'csres') { youSaid = `You: ${ch[i].t}`; const OS = await import('./officestaff.js'); line = speak(n, OS.staffAnswer(G, n, k)); continue; }
+    if (k === 'family_ask' || k === 'family_event' || k === 'family_ancestors' || k === 'family_feud') { youSaid = `You: ${ch[i].t}`; const FD = await import('./family_dialogue.js'); line = speak(n, FD.answerFamilyChoice(G, n, ch[i])); continue; }
     if (k === 'bye') { const bye = farewell(n); speak(n, bye); ui.say({ name, role, rel: header(), line: bye, choices: [] }); await waitShort(G, 900); return; }
     if (k === 'mind') { PS.notice(G, n, 'person'); const told = lineOf('thought', 'now', 'want', 'hope', 'vision'); const mm = p && M ? M.of(p) : null; const fb = told || (mm && (mm.thoughts[0]?.t || mm.brain.inner)) || 'Nothing I would say in a hallway, sir.'; if (p && M) M.train(p, { intent: 'question', aboutThem: true }); if (G.livetalk?.up) { liveAsk = { ins: `${G.address} asks what is on your mind. Tell them, honestly and in your own voice, in two to four sentences.`, fb }; line = '\u2026'; } else line = speak(n, GS.replyTo(G, n, 'What is on your mind?')); continue; }   // JAP-88
     if (k === 'life') { PS.notice(G, n, 'person'); line = speak(n, GS.replyTo(G, n, smallTalkQ(p.life || {}))); s.talked[n.id + ':life'] = 1; if (n.id != null) C.bumpRel(n.id, 4); continue; }
     if (k === 'brief') { try { const AD = await import('./advisors.js'), A = await AD.advise(G, n.staff?.k); recs = A.recs.length ? A.recs : null; line = speak(n, A.read + (recs ? ' Here is what I would do.' : '')); } catch (e) { line = speak(n, brief(G, n.staff?.k)); } continue; }
     if (k === 'rec') { const r = ch[i].r; recs = null; youSaid = `You: ${r.t}${r.act ? '.' : '?'}`; line = speak(n, r.act ? (await r.act()) || 'Done.' : `${r.effect}${r.no ? ' ' + r.no : ''}`); continue; }
     if (k === 'next') { line = speak(n, nextThing(G)); continue; }
-    if (['woo', 'date', 'propose', 'unwoo'].includes(k)) { youSaid = `You: ${ch[i].t}`; line = speak(n, G.court.courtAct(G, n, p, k)); continue; }
+    if (k.startsWith('rom:') || ['woo', 'date', 'propose', 'unwoo'].includes(k)) { youSaid = `You: ${ch[i].t}`; line = speak(n, await G.court.courtAct(G, n, p, k)); continue; }
     if (k === 'court') { const PT = await import('./party.js'); youSaid = `You: ${ch[i].t}`; line = speak(n, PT.court(G, { id: p.id })); continue; }
     if (k === 'hand') {
       s.asked['hand:' + n.name] = 1; C.nudge('approval', 0.15, 0, 100);
@@ -263,7 +276,7 @@ async function whip(G, n, name, role, header) {
     if (k === 'trade') { PS.notice(G, n, 'took'); C.bumpRel(n.id, 4, 0, -1); C.note(`You owe ${p.name} a favour for the vote on the ${b.title}.`); }
     else if (k === 'lean') { C.bumpRel(n.id, -8, 6); PS.notice(G, n, 'pressed'); } else C.bumpRel(n.id, 3);
     C.log(`${p.name} came over on the ${b.title}${moved ? `, with ${moved} more` : ''}.`, 'whip'); bus.emit('whip');
-    const yes = { party: 'All right. For the party. Put me down.', place: `For ${town}, then. Put me down.`, trade: 'Fine. You owe me, and I will collect.', lean: '…Fine. But I will remember too, sir.' }[k];
+    const yes = whipReplyVoice(p, b, town, k, C.s.day);
     return speak(n, yes + (moved ? ` ${moved === 1 ? 'One more' : moved + ' more'} will come with me.` : ''));
   }
   if (x < pr + 0.12 && s.asked[n.id] !== 'think') { s.asked[n.id] = 'think'; house.push(house.seatOf(n.id), 0.035); bus.emit('whip'); return speak(n, 'I will think about it. Ask me again before five.'); }
@@ -376,4 +389,25 @@ export function phoneWhip(G, id, k) {
   if (x < pr + 0.1) { C.house.push(C.house.seatOf(id), 0.03); bus.emit('whip'); return { ok: false, line: 'Let me think about it. Come and find me before the bell.' }; }
   C.bumpRel(id, -2);
   return { ok: false, line: ({ party: 'You rang me for that? No, sir.', place: `${town} will manage. No.`, trade: 'Not over the telephone. No.' })[k] };
+}
+
+export function whipReplyVoice(p, b, town, k, day = 1) {
+  const tr = p?.traits || {};
+  const warm = (tr.warmth ?? 50) > 60, blunt = (tr.temper ?? 50) > 62, loyal = (tr.loyalty ?? 50) > 65;
+  const st = p?.state || town || 'my district', title = b?.title || 'the bill';
+  const r = rng('whipvoice:' + String(p?.id ?? p?.name ?? '0') + ':' + k + ':' + day);
+  const pools = {
+    party: loyal
+      ? [`I have never broken with the caucus yet, and I will not start on ${title}.`, `Mark me aye for the party whip — ${st} expects us to hold the line.`]
+      : [`All right — I will stand with the party on ${title} this once.`, `Put ${st} in the aye column for the caucus, though I have my doubts.`],
+    place: [`If ${title} delivers for ${town || st}, you have my vote.`, `For the people of ${town || st}, I will vote aye when the clerk calls my name.`, `${town || st} has waited long enough — count me in.`],
+    trade: blunt
+      ? [`Done. You have my aye on ${title}, and I will be in your office when my bill comes up.`, `You bought ${st}'s vote — keep your end of the ledger.`]
+      : [`Very well. I will back ${title}, and I trust you will remember ${st} when I ask.`, `Agreed — one hand washes the other in this House.`],
+    lean: warm
+      ? [`You drive a hard bargain, sir. Put me down aye, though I will not forget how you asked.`, `Fine — I will cast the aye vote, but our accounts are not settled.`]
+      : [`Do not mistake my vote on ${title} for friendship. Put me down.`, `You have my aye today. Do not lean on ${st} like that twice.`],
+  };
+  const arr = pools[k] || pools.party;
+  return arr[Math.floor(r() * arr.length)];
 }

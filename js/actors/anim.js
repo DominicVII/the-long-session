@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { clamp, lerp, smooth, damp, wrapAngle } from '../util.js';
 import { stepLength, gaitWeights, sampleLeg, pelvisHeight, contactPoses, swingScale, footHeight, footRoll } from './gait.js';
+import { Face52Controller } from './face52.js';
+import { ClipBlender, BodyPhysics } from './mocap.js';
 
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
@@ -34,6 +36,25 @@ export class Animator {
     this.blinkT = 1 + (seed % 7) * 0.4; this.blink = 0; this.blinkDur = 0.16; this.doubleBlink = false;
     this.eye = new THREE.Vector2(); this.eyeTargetX = 0; this.eyeTargetY = 0; this.saccT = 0.8 + (seed % 5) * 0.3; this.sacc = new THREE.Vector2(); this.seedN = seed % 97;
     this.idleT = 3 + (seed % 5); this.idlePose = 0; this.idleTarget = 0;
+    this.face52 = new Face52Controller(seed);
+    this.clips = new ClipBlender();
+    this.physics = new BodyPhysics();
+    this._prevSeated = false;
+    this._lookOverride = null;
+    // Shared documented human API (inherited automatically by every human on rig.js)
+    const api = {
+      playClip: (name, opts) => this.playClip(name, opts),
+      stopClip: (name, fade) => this.stopClip(name, fade),
+      setExpression: (nameOrWeights, weight) => this.setExpression(nameOrWeights, weight),
+      setBlendshape: (name, weight) => this.setBlendshape(name, weight),
+      setARKit: (weights) => this.setARKit(weights),
+      speak: (textOrViseme, opts) => this.speak(textOrViseme, opts),
+      lookAt: (target) => this.lookAt(target),
+      ragdoll: (impulse, opts) => this.ragdoll(impulse, opts),
+      applyImpact: (impulse, opts) => this.ragdoll(impulse, opts),
+    };
+    this.api = api;
+    if (rig) { rig.api = api; Object.assign(rig, api); }
     this.T = {}; for (const n of POSE_BONES) this.T[n] = new THREE.Euler();
     this.hipOff = new THREE.Vector3();
     this.lock = [_lock(), _lock()]; this._ikOn = false; this.air = 0; this.hipBase = null; this.hipDrop = 0; this.hipX0 = this.b.hips.position.x;
@@ -47,6 +68,16 @@ export class Animator {
 
   // the length of one step this body takes at a speed (a stride is two)
   stepLen(sp) { const d = this.d; return stepLength(sp) * ((d.thigh + d.shin + d.ankle) / 0.9) * (0.95 + 0.1 * this.gait); }
+
+  playClip(name, opts = {}) { return this.clips.play(name, opts); }
+  stopClip(name, fade = 0.25) { this.clips.stop(name, fade); }
+  setExpression(nameOrWeights, weight = 1) { this.face52.setExpression(nameOrWeights, weight); }
+  setBlendshape(name, weight = 1) { if (name) this.face52.setARKit({ [name]: weight }); }
+  setARKit(weights) { this.face52.setARKit(weights); }
+  speak(textOrViseme, opts = {}) { this.face52.speak(textOrViseme, opts); }
+  lookAt(target) { this._lookOverride = target || null; }
+  ragdoll(impulse, opts = {}) { this.physics.applyImpact(impulse, opts); }
+  applyImpact(impulse, opts = {}) { this.physics.applyImpact(impulse, opts); }
 
   stagger(dir, amt = 1) { this.stag = Math.min(1.2, this.stag + amt); this.stagDir.copy(dir).setY(0).normalize(); }
 
@@ -261,8 +292,9 @@ export class Animator {
     }
 
     // ---- head look-at
-    if (ctx.look && this.lod < 2) {
-      _v1.copy(ctx.look);
+    const lookTgt = ctx.look || this._lookOverride;
+    if (lookTgt && this.lod < 2) {
+      _v1.copy(lookTgt);
       mesh.updateMatrixWorld();
       b.neck.getWorldPosition(_v2);
       _v1.sub(_v2);
@@ -295,6 +327,50 @@ export class Animator {
       T.eyeL.y = this.eye.x; T.eyeR.y = this.eye.x; T.eyeL.x = this.eye.y; T.eyeR.x = this.eye.y;
     }
 
+    // ---- Shared Mocap ClipBlender, context clips (idle variety, sit/stand transitions, tired/hurried walk) & BodyPhysics
+    if (this.lod < 2) {
+      const isSeatedNow = seated > 0.5;
+      if (isSeatedNow !== this._prevSeated) {
+        this.clips.play(isSeatedNow ? 'stand_to_sit' : 'sit_to_stand', { fade: 0.18, loop: false });
+        this._prevSeated = isSeatedNow;
+      }
+      if (this.lod === 0) {
+        // Subtle living breathing & idle variety when standing still
+        if (stand > 0.7 && mv < 0.08 && !ctx.talk && !this.clips.has('idle_phone') && !this.clips.has('idle_arms_crossed')) {
+          if (!this.clips.has('idle_breathe')) this.clips.play('idle_breathe', { fade: 0.6, weight: 0.85 });
+          if (!this.clips.has('idle_shift')) this.clips.play('idle_shift', { fade: 0.8, weight: 0.7 });
+        }
+        // Context-aware walking overlays (tired / hurried)
+        if (mv > 0.35 && ctx.fatigue > 0.65 && !this.clips.has('walk_tired')) this.clips.play('walk_tired', { fade: 0.4, weight: 0.7 });
+        else if ((mv <= 0.35 || !(ctx.fatigue > 0.65)) && this.clips.has('walk_tired')) this.clips.stop('walk_tired', 0.35);
+        if (mv > 0.7 && ctx.hurried && !this.clips.has('walk_hurried')) this.clips.play('walk_hurried', { fade: 0.3, weight: 0.8 });
+        else if ((mv <= 0.7 || !ctx.hurried) && this.clips.has('walk_hurried')) this.clips.stop('walk_hurried', 0.3);
+        // Conversational gestures when talking
+        if (ctx.talk > 0.25 && stand > 0.5 && !this.clips.has('talk_gestures')) this.clips.play('talk_gestures', { fade: 0.35, weight: 0.65 });
+        else if ((!(ctx.talk > 0.25) || stand <= 0.5) && this.clips.has('talk_gestures')) this.clips.stop('talk_gestures', 0.4);
+      }
+      this.clips.update(dt, T);
+      this.physics.update(dt, T, this.hipOff);
+    }
+
+    // ---- face: 52-ARKit + 15-Oculus-Viseme + One Euro Filter at LOD 0; lightweight fallback at LOD 1+
+    if (this.lod === 0) {
+      if (ctx.emotion) this.face52.setExpression(ctx.emotion, ctx.emotionWeight ?? 0.8);
+      this.face52.update(dt, {
+        talk: ctx.talk || ctx.mouth || 0,
+        moodValence: ctx.moodValence,
+        fatigue: ctx.fatigue,
+        eyeYaw: this.eye.x,
+        eyePitch: this.eye.y,
+      });
+      this.face52.applyToRig(this.rig, T);
+      // Sync lid bone convention (sculpted lid vs realistic lid)
+      const blL = this.face52.getChannel('eyeBlinkLeft'), blR = this.face52.getChannel('eyeBlinkRight');
+      const isReal = !!mesh.geometry?.userData?.real;
+      T.lidL.x = isReal ? blL * 0.72 + this.kneel * 0.45 : -0.69 + blL * 1.22 + this.kneel * 0.75;
+      T.lidR.x = isReal ? blR * 0.72 + this.kneel * 0.45 : -0.69 + blR * 1.22 + this.kneel * 0.75;
+      T.jaw.x = Math.max(clamp(ctx.mouth || 0, 0, 1) * 0.16, this.face52.getChannel('jawOpen') * 0.26);
+    } else if (false) {
     // ---- face: blink and jaw. A blink closes quickly (~60 ms) and opens a little slower (~110 ms); now and then a
     // second blink follows the first, and people blink a touch more while talking.
     this.blinkT -= dt;
@@ -314,6 +390,12 @@ export class Animator {
     const lid = mesh.geometry?.userData?.real ? lidClose * 0.72 + this.kneel * 0.45 : -0.69 + lidClose * 1.22 + this.kneel * 0.75;
     T.lidL.x = lid; T.lidR.x = lid;
     T.jaw.x = clamp(ctx.mouth || 0, 0, 1) * 0.22;
+    } else if (this.lod === 1) {
+      const isReal = !!mesh.geometry?.userData?.real;
+      T.lidL.x = isReal ? this.kneel * 0.45 : -0.69 + this.kneel * 0.75;
+      T.lidR.x = T.lidL.x;
+      T.jaw.x = clamp(ctx.mouth || 0, 0, 1) * 0.18;
+    }
 
     // ---- apply FK targets with smoothing (in motion the stride is itself smooth, and easing it would only blunt a
     // runner's knees and arms, so moving bodies follow it closely)
@@ -336,7 +418,7 @@ export class Animator {
     if (this.landT > 0) { this.landT = Math.max(0, this.landT - dt * 3); base -= Math.sin(this.landT * Math.PI) * 0.12; }
     const doIK = this.ik && stand > 0.3 && ctx.grounded !== false && this.lod === 0 && ctx.ground;
     this.hipBase = this.hipBase == null || this.snap ? base : damp(this.hipBase, base, doIK ? 14 : 10, dt);
-    let hipY = this.hipBase + bobY;
+    let hipY = this.hipBase + bobY + (this.hipOff?.y || 0);
     const offHT = d.hipY - (d.thigh + d.shin + d.ankle);   // how far the hips bone sits above the hip joints
     b.hips.position.x = this.hipX0 + shiftX;
 

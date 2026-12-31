@@ -340,6 +340,7 @@ function hydrateLeague(G, sport) {
     season: G.career?.s?.league?.season || 1,
     clubs,
     results: [],
+    transactions: [],
     lastSimDay: 0,
   };
   store.leagues[sport] = lg;
@@ -348,18 +349,220 @@ function hydrateLeague(G, sport) {
   return lg;
 }
 
-function teamStrength(club) {
-  const starters = club.roster.filter((p) => p.starter);
-  const list = starters.length ? starters : club.roster;
+
+const TICKET_BASE = { football: 2.5, baseball: 1.0, basketball: 1.75, hockey: 1.9, soccer: 1.6 };
+const PERIOD_LABELS = {
+  football: ['Q1', 'Q2', 'Q3', 'Q4'],
+  baseball: ['1', '2', '3', '4', '5', '6', '7', '8', '9'],
+  basketball: ['Q1', 'Q2', 'Q3', 'Q4'],
+  hockey: ['P1', 'P2', 'P3'],
+  soccer: ['1H', '2H'],
+};
+
+function ensureClubDepth(club, sport, day) {
+  if (!club.finances) {
+    const payroll = (club.roster || []).reduce((a, p) => a + (p.salary || 0), 0);
+    club.finances = {
+      ticketPrice: TICKET_BASE[sport] || 1.5,
+      gateYtd: 0,
+      concessionYtd: 0,
+      payrollAnnual: payroll,
+      attendanceTotal: 0,
+      homeGames: 0,
+    };
+  }
+  for (const p of club.roster || []) {
+    p.stats ||= { gp: 0, pts: 0, act: 0 };
+    if (!p.contract) {
+      const yrs = club.isAcademy ? Math.max(1, 23 - (p.age || 20)) : 1 + (hashStr('yr:' + p.name + sport) % 4);
+      p.contract = {
+        salary: p.salary || 0,
+        years: yrs,
+        signedDay: Math.max(1, (day || 1) - (hashStr('sd:' + p.name) % 120)),
+        role: p.starter ? 'Starter' : 'Rotation',
+      };
+    }
+    if (!p.career) {
+      const prevSeasons = club.isAcademy ? Math.max(0, (p.age || 19) - 18) : Math.max(0, (p.age || 22) - 20);
+      const prevGp = prevSeasons * (sport === 'football' ? 14 : sport === 'baseball' ? 28 : 24);
+      const rateFactor = (p.rating || 70) / 72;
+      p.career = {
+        seasons: prevSeasons + 1,
+        gp: prevGp + (p.stats.gp || 0),
+        pts: Math.round(prevGp * (sport === 'basketball' ? 11 : sport === 'football' ? 0.6 : 0.45) * rateFactor) + (p.stats.pts || 0),
+        act: Math.round(prevGp * (sport === 'football' ? 75 : sport === 'basketball' ? 4.2 : 1.1) * rateFactor) + (p.stats.act || 0),
+        clubs: [club.name],
+      };
+    }
+  }
+}
+
+function splitScoreIntoPeriods(total, n, r, step = 1) {
+  const arr = new Array(n).fill(0);
+  if (total <= 0) return arr;
+  let rem = total;
+  // Distribute in authentic increments (e.g. 7/3 for football, 1 for others)
+  while (rem > 0) {
+    const idx = Math.floor(r() * n);
+    if (step === 7 && rem >= 7 && r() < 0.68) { arr[idx] += 7; rem -= 7; }
+    else if (step === 7 && rem >= 3 && r() < 0.85) { arr[idx] += 3; rem -= 3; }
+    else if (step === 2 && rem >= 2) { const chunk = Math.min(rem, 2 + Math.floor(r() * 5) * 2); arr[idx] += chunk; rem -= chunk; }
+    else { arr[idx] += 1; rem -= 1; }
+  }
+  return arr;
+}
+
+function sideBoxLines(sport, club, score, r) {
+  const starters = (club.roster || []).filter((p) => p.starter);
+  const pool = starters.length ? starters : (club.roster || []);
+  const pick = pool.slice(0, Math.min(4, pool.length));
+  const lines = [];
+  let remPts = score;
+  for (let i = 0; i < pick.length; i++) {
+    const p = pick[i];
+    p.stats ||= { gp: 0, pts: 0, act: 0 };
+    const share = i === pick.length - 1 ? 0.45 : (0.22 + r() * 0.16);
+    if (sport === 'football') {
+      const tds = i === 0 ? Math.min(Math.floor(score / 7), Math.max(0, Math.round((score / 7) * 0.55))) : Math.min(2, Math.max(0, Math.floor(r() * 1.4)));
+      const yds = Math.round((i === 0 ? 155 : 52) + (p.rating - 65) * 2.1 + r() * 85);
+      p.stats.pts += tds; p.stats.act += yds;
+      if (p.career) { p.career.pts += tds; p.career.act += yds; }
+      lines.push({ num: p.num, name: p.displayName || p.name, pos: p.pos, line: yds + ' yds, ' + tds + ' TD' });
+    } else if (sport === 'baseball') {
+      const ab = 3 + (r() < 0.5 ? 1 : 0);
+      const h = Math.min(ab, Math.floor(r() * 3.1));
+      const rbi = Math.min(remPts, h > 0 ? Math.floor(r() * (h + 1)) : 0);
+      remPts = Math.max(0, remPts - rbi);
+      p.stats.pts += rbi; p.stats.act += h;
+      if (p.career) { p.career.pts += rbi; p.career.act += h; }
+      lines.push({ num: p.num, name: p.displayName || p.name, pos: p.pos, line: h + '-' + ab + ', ' + rbi + ' RBI' });
+    } else if (sport === 'basketball') {
+      const pts = Math.max(4, Math.min(remPts, Math.round(score * share)));
+      remPts = Math.max(0, remPts - pts);
+      const reb = 2 + Math.floor(r() * 9);
+      const ast = 1 + Math.floor(r() * 7);
+      p.stats.pts += pts; p.stats.act += reb;
+      if (p.career) { p.career.pts += pts; p.career.act += reb; }
+      lines.push({ num: p.num, name: p.displayName || p.name, pos: p.pos, line: pts + ' PTS, ' + reb + ' REB, ' + ast + ' AST' });
+    } else if (sport === 'hockey') {
+      const g = Math.min(remPts, r() < 0.45 ? 1 : r() < 0.15 ? 2 : 0);
+      remPts = Math.max(0, remPts - g);
+      const a = Math.floor(r() * 2.2);
+      p.stats.pts += g + a; p.stats.act += g;
+      if (p.career) { p.career.pts += g + a; p.career.act += g; }
+      lines.push({ num: p.num, name: p.displayName || p.name, pos: p.pos, line: g + 'G, ' + a + 'A' });
+    } else {
+      const g = Math.min(remPts, r() < 0.35 ? 1 : 0);
+      remPts = Math.max(0, remPts - g);
+      const sot = g + Math.floor(r() * 3);
+      p.stats.pts += g; p.stats.act += sot;
+      if (p.career) { p.career.pts += g; p.career.act += sot; }
+      lines.push({ num: p.num, name: p.displayName || p.name, pos: p.pos, line: g + 'G, ' + sot + ' SOT' });
+    }
+  }
+  return lines;
+}
+
+function buildBoxScore(sport, a, b, sa, sb, day) {
+  const r = rng('rl-box:' + sport + ':' + day + ':' + a.id + ':' + b.id);
+  const labels = PERIOD_LABELS[sport] || ['1', '2'];
+  const step = sport === 'football' ? 7 : sport === 'basketball' ? 2 : 1;
+  return {
+    labels,
+    aLine: splitScoreIntoPeriods(sa, labels.length, r, step),
+    bLine: splitScoreIntoPeriods(sb, labels.length, r, step),
+    homeStats: sideBoxLines(sport, a, sa, r),
+    awayStats: sideBoxLines(sport, b, sb, r),
+  };
+}
+
+function calcAttendanceAndGate(G, sport, home, away, day) {
+  const cap = home.capacity || 8500;
+  const hGp = home.w + home.l + home.t || 1;
+  const aGp = away.w + away.l + away.t || 1;
+  const hPct = (home.w + home.t * 0.5) / hGp;
+  const aPct = (away.w + away.t * 0.5) / aGp;
+  const spend = clamp(G?.career?.s?.eco?.sec?.town?.out ?? 1.0, 0.5, 1.5);
+  const jitter = 0.92 + ((hashStr('att:' + sport + ':' + home.id + ':' + day) % 15) / 100);
+  const fill = clamp((0.46 + hPct * 0.34 + aPct * 0.14) * (0.85 + spend * 0.15) * jitter, 0.25, 0.99);
+  const attendance = Math.round(cap * fill);
+  const tPrice = home.finances?.ticketPrice || TICKET_BASE[sport] || 1.5;
+  const gate = Math.round(attendance * tPrice);
+  const concessions = Math.round(attendance * 0.72 * spend);
+  if (home.finances) {
+    home.finances.attendanceTotal += attendance;
+    home.finances.homeGames += 1;
+    home.finances.gateYtd += gate;
+    home.finances.concessionYtd += concessions;
+  }
+  return { attendance, gate, concessions };
+}
+
+function runTradeWindow(lg, day) {
+  if (day % 10 !== 0) return;
+  const pro = (lg.clubs || []).filter((c) => !c.isAcademy && (c.roster || []).length >= 6);
+  if (pro.length < 4) return;
+  const sorted = pro.slice().sort((a, b) => {
+    const pa = (a.w + a.t * 0.5) / Math.max(1, a.w + a.l + a.t);
+    const pb = (b.w + b.t * 0.5) / Math.max(1, b.w + b.l + b.t);
+    return pb - pa;
+  });
+  const contender = sorted[hashStr('tr-c:' + lg.sport + ':' + day) % Math.min(3, sorted.length)];
+  const rebuilder = sorted[sorted.length - 1 - (hashStr('tr-r:' + lg.sport + ':' + day) % Math.min(3, sorted.length))];
+  if (!contender || !rebuilder || contender.id === rebuilder.id) return;
+  // Find a veteran starter on rebuilder and a younger bench/starter on contender at similar slot
+  const vetIdx = rebuilder.roster.findIndex((p) => p.starter && (p.age || 25) >= 24);
+  const prosIdx = contender.roster.findIndex((p) => !p.starter && (p.age || 25) <= 26);
+  if (vetIdx < 0 || prosIdx < 0) return;
+  const vet = rebuilder.roster[vetIdx];
+  const prospect = contender.roster[prosIdx];
+  // Swap players cleanly
+  rebuilder.roster[vetIdx] = { ...prospect, starter: true };
+  contender.roster[prosIdx] = { ...vet, starter: true };
+  if (rebuilder.roster[vetIdx].career && !rebuilder.roster[vetIdx].career.clubs.includes(rebuilder.name)) {
+    rebuilder.roster[vetIdx].career.clubs.push(rebuilder.name);
+  }
+  if (contender.roster[prosIdx].career && !contender.roster[prosIdx].career.clubs.includes(contender.name)) {
+    contender.roster[prosIdx].career.clubs.push(contender.name);
+  }
+  lg.transactions ||= [];
+  lg.transactions.unshift({
+    d: day,
+    type: 'TRADE',
+    sport: lg.sport,
+    contender: contender.name,
+    rebuilder: rebuilder.name,
+    toContender: '#' + vet.num + ' ' + (vet.displayName || vet.name) + ' (' + vet.pos + ', ' + vet.rating + ')',
+    toRebuilder: '#' + prospect.num + ' ' + (prospect.displayName || prospect.name) + ' (' + prospect.pos + ', ' + prospect.rating + ')',
+    summary: contender.name + ' acquire ' + (vet.displayName || vet.name) + ' (' + vet.pos + ') from ' + rebuilder.name + ' for ' + (prospect.displayName || prospect.name) + '.',
+  });
+  if (lg.transactions.length > 40) lg.transactions.length = 40;
+}
+
+function teamStrength(club, day = 1, isHome = false) {
+  const starters = (club.roster || []).filter((p) => p.starter);
+  const list = starters.length ? starters : (club.roster || []);
   if (!list.length) return 72;
-  return list.reduce((a, p) => a + (p.rating || 72), 0) / list.length;
+  let sum = 0;
+  for (const p of list) {
+    // Fatigue & minor injury availability from deterministic seeded wear (no fixed outcomes)
+    const fatigue = clamp((p.fatigue || 0), 0, 1);
+    const injured = p.injuredUntil && day < p.injuredUntil ? 0.82 : 1.0;
+    sum += (p.rating || 72) * (1 - fatigue * 0.08) * injured;
+  }
+  const base = sum / list.length;
+  // Recent form (streak), coaching bonus, and home crowd boost
+  const form = clamp((club.streak || 0) * 0.45, -2.5, 2.5);
+  const coachBonus = clamp(((club.coaches?.length || 1) - 1) * 0.35 + (club.coachBoost || 0), -1.5, 3.0);
+  const fill = club.finances?.homeGames ? clamp((club.finances.attendanceTotal / club.finances.homeGames) / Math.max(1000, club.capacity || 8500), 0.3, 1.0) : 0.65;
+  const crowdBonus = isHome ? (0.4 + fill * 1.4) : 0;
+  return base + form + coachBonus + crowdBonus;
 }
 
 function simScore(sport, a, b, day, slot) {
   const r = rng('rl-game:' + sport + ':' + day + ':' + slot + ':' + a.id + ':' + b.id);
-  const diff = (teamStrength(a) - teamStrength(b)) * 0.14;
-  const homeEdge = 0.08;
-  const adv = diff + homeEdge;
+  const diff = (teamStrength(a, day, true) - teamStrength(b, day, false)) * 0.14;
+  const adv = diff;
   if (sport === 'football') {
     const tdA = Math.max(0, Math.round(2.4 + adv * 1.1 + (r() - 0.5) * 3.2));
     const tdB = Math.max(0, Math.round(2.2 - adv * 1.1 + (r() - 0.5) * 3.2));
@@ -431,7 +634,9 @@ function starLine(sport, winnerClub, sa, sb, day) {
   return '#' + pick.num + ' ' + pick.name + ' (' + pick.pos + ', ' + g + (g === 1 ? ' goal)' : ' goals)');
 }
 
-function applyResult(lg, a, b, sa, sb, day, ground, star) {
+function applyResult(lg, a, b, sa, sb, day, ground, star, G = null) {
+  ensureClubDepth(a, lg.sport, day);
+  ensureClubDepth(b, lg.sport, day);
   a.pf += sa; a.pa += sb; b.pf += sb; b.pa += sa;
   if (sa > sb) {
     a.w++; b.l++;
@@ -444,11 +649,25 @@ function applyResult(lg, a, b, sa, sb, day, ground, star) {
   } else {
     a.t++; b.t++; a.streak = 0; b.streak = 0;
   }
-  for (const p of a.roster) { if (p.starter) { p.stats ||= { gp: 0, pts: 0, act: 0 }; p.stats.gp++; } }
-  for (const p of b.roster) { if (p.starter) { p.stats ||= { gp: 0, pts: 0, act: 0 }; p.stats.gp++; } }
+  const rWear = rng('rl-wear:' + lg.sport + ':' + day + ':' + a.id + ':' + b.id);
+  for (const cl of [a, b]) {
+    for (const p of cl.roster) {
+      if (p.starter) {
+        p.stats ||= { gp: 0, pts: 0, act: 0 }; p.stats.gp++;
+        if (p.career) p.career.gp++;
+        p.fatigue = clamp((p.fatigue || 0) * 0.72 + 0.16, 0, 1);
+        if ((!p.injuredUntil || day >= p.injuredUntil) && rWear() < 0.015) p.injuredUntil = day + 3 + Math.floor(rWear() * 6);
+      } else {
+        p.fatigue = clamp((p.fatigue || 0) * 0.5, 0, 1);
+      }
+    }
+  }
+  const box = buildBoxScore(lg.sport, a, b, sa, sb, day);
+  const { attendance, gate, concessions } = calcAttendanceAndGate(G, lg.sport, a, b, day);
   lg.results.unshift({
     d: day, sport: lg.sport, ground: ground || a.ground,
     aKey: a.key, bKey: b.key, a: a.name, b: b.name, sa, sb, star: star || '',
+    attendance, gate, concessions, box,
   });
   if (lg.results.length > 80) lg.results.length = 80;
 }
@@ -473,14 +692,15 @@ export function advanceLeagueToDay(G, sport, targetDay) {
       const a = pro[i0], b = pro[i1];
       const [sa, sb] = simScore(sport, a, b, d, g);
       const win = sa >= sb ? a : b;
-      applyResult(lg, a, b, sa, sb, d, a.ground, starLine(sport, win, Math.max(sa, sb), Math.min(sa, sb), d));
+      applyResult(lg, a, b, sa, sb, d, a.ground, starLine(sport, win, Math.max(sa, sb), Math.min(sa, sb), d), G);
     }
     if (acad.length >= 2 && (d + hashStr(sport)) % 2 === 0) {
       const a = acad[d % acad.length], b = acad[(d + 1) % acad.length];
       const [sa, sb] = simScore(sport, a, b, d, 9);
       const win = sa >= sb ? a : b;
-      applyResult(lg, a, b, sa, sb, d, a.ground, starLine(sport, win, Math.max(sa, sb), Math.min(sa, sb), d));
+      applyResult(lg, a, b, sa, sb, d, a.ground, starLine(sport, win, Math.max(sa, sb), Math.min(sa, sb), d), G);
     }
+    runTradeWindow(lg, d);
   }
   lg.lastSimDay = day;
 }
@@ -600,4 +820,80 @@ export function recordLiveMatch(G, sport, homeTeam, awayTeam, sa, sb, day, groun
   const b = findClub(G, sport, awayTeam?.kit?.id || awayTeam?.state || awayTeam?.name);
   if (!a || !b || a === b) return;
   applyResult(lg, a, b, sa, sb, day || G?.career?.s?.day || 1, ground || a.ground, star);
+}
+
+// Pure read: league stat leaders across pro clubs (does not mutate state)
+export function leagueLeaders(G, sport, limit = 10) {
+  const lg = G?.career?.s?.realLeagues?.leagues?.[sport];
+  if (!lg) return [];
+  const rows = [];
+  for (const c of lg.clubs || []) {
+    if (c.isAcademy) continue;
+    for (const p of c.roster || []) {
+      const st = p.stats || { gp: 0, pts: 0, act: 0 };
+      rows.push({
+        name: p.displayName || p.name,
+        pos: p.pos,
+        num: p.num,
+        club: c.name,
+        clubKey: c.key,
+        rating: p.rating || 70,
+        gp: st.gp || 0,
+        pts: st.pts || 0,
+        act: st.act || 0,
+        salary: p.contract?.salary ?? p.salary ?? 0,
+        years: p.contract?.years ?? 1,
+        careerGp: p.career?.gp ?? st.gp ?? 0,
+        careerPts: p.career?.pts ?? st.pts ?? 0,
+      });
+    }
+  }
+  rows.sort((a, b) => (b.pts - a.pts) || (b.act - a.act) || (b.rating - a.rating));
+  return rows.slice(0, limit);
+}
+
+// Pure read: recent trades & transactions (does not mutate state)
+export function leagueTransactions(G, sport, limit = 15) {
+  const lg = G?.career?.s?.realLeagues?.leagues?.[sport];
+  if (!lg || !Array.isArray(lg.transactions)) return [];
+  return lg.transactions.slice(0, limit);
+}
+
+// Pure read: club attendance, gate & payroll summary (does not mutate state)
+export function clubFinanceSummary(G, sport) {
+  const lg = G?.career?.s?.realLeagues?.leagues?.[sport];
+  if (!lg) return [];
+  return (lg.clubs || []).filter((c) => !c.isAcademy).map((c) => {
+    const f = c.finances || {};
+    const avgAtt = f.homeGames ? Math.round((f.attendanceTotal || 0) / f.homeGames) : 0;
+    return {
+      key: c.key,
+      name: c.name,
+      ground: c.ground,
+      capacity: c.capacity || 8500,
+      homeGames: f.homeGames || 0,
+      avgAtt,
+      gateYtd: f.gateYtd || 0,
+      concessionYtd: f.concessionYtd || 0,
+      payrollAnnual: f.payrollAnnual || (c.roster || []).reduce((a, p) => a + (p.salary || 0), 0),
+    };
+  });
+}
+
+// Pure state-computed sports coverage headline & recap from actual box scores, attendance & trades (zero canned text).
+export function computeSportsHeadline(G, sport) {
+  const lg = G?.career?.s?.realLeagues?.leagues?.[sport];
+  const meta = LEAGUE_META[sport] || { short: String(sport).toUpperCase(), name: String(sport) };
+  if (!lg || !lg.results?.length) {
+    return { headline: meta.name + ': Season ' + (lg?.season || 1) + ' slate ready', sub: (lg?.clubs?.length || 0) + ' clubs registered across the Republic.' };
+  }
+  const g = lg.results[0];
+  const win = g.sa >= g.sb ? g.a : g.b;
+  const lose = g.sa >= g.sb ? g.b : g.a;
+  const hi = Math.max(g.sa, g.sb), lo = Math.min(g.sa, g.sb);
+  const verb = g.sa === g.sb ? 'draws level with' : (hi - lo >= (sport === 'basketball' ? 14 : sport === 'football' ? 14 : 3) ? 'routs' : 'edges');
+  const headline = 'Day ' + g.d + ' ' + meta.short + ': ' + win + ' ' + verb + ' ' + lose + ' ' + hi + '–' + lo + ' before ' + (g.attendance || 0).toLocaleString('en-US') + ' at ' + g.ground;
+  const tx = lg.transactions?.[0];
+  const sub = (g.star ? 'Box lead: ' + g.star + ' · ' : '') + 'Gate ƒ' + (g.gate || 0).toLocaleString('en-US') + (tx ? ' · Wire: ' + tx.summary : '');
+  return { headline, sub, day: g.d };
 }

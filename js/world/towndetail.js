@@ -126,6 +126,11 @@ const D = {
   bin: () => mergeGeometries([cyl(0.26, 0.22, 0.85, 12, 0, 0.43, 0), cyl(0.28, 0.28, 0.06, 12, 0, 0.88, 0)]),
   news: () => mergeGeometries([box(0.5, 0.9, 0.42, 0, 0.6, 0), box(0.44, 0.3, 0.02, 0, 0.82, 0.22), box(0.04, 0.2, 0.04, -0.2, 0.1, 0), box(0.04, 0.2, 0.04, 0.2, 0.1, 0)]),
   cornice: () => mergeGeometries(Array.from({ length: 6 }, (_, i) => box(0.12, 0.22, 0.28, -0.75 + i * 0.3, 0, 0.14))),
+  awning: () => mergeGeometries([box(3.4, 0.08, 1.35, 0, 0, 0.65).rotateX(0.32), box(3.4, 0.24, 0.05, 0, -0.34, 1.24)]),
+  crate: () => mergeGeometries([box(0.56, 0.36, 0.42, -0.3, 0.18, 0.24), box(0.52, 0.34, 0.4, 0.28, 0.17, 0.24), box(0.48, 0.3, 0.36, 0, 0.5, 0.22)]),
+  bench: () => mergeGeometries([box(1.75, 0.07, 0.48, 0, 0.46, 0), box(1.75, 0.38, 0.06, 0, 0.72, -0.22), box(0.08, 0.46, 0.46, -0.76, 0.23, 0), box(0.08, 0.46, 0.46, 0.76, 0.23, 0)]),
+  lantern: () => mergeGeometries([cyl(0.12, 0.16, 0.4, 8, 0, 0.2, 0), cyl(0.055, 0.075, 3.3, 8, 0, 2.05, 0), box(0.42, 0.06, 0.42, 0, 3.72, 0), new THREE.ConeGeometry(0.28, 0.26, 4).rotateY(Math.PI / 4).translate(0, 4.24, 0)]),
+  lglass: () => box(0.28, 0.34, 0.28, 0, 3.92, 0),
 };
 const CAR_COLS = [0x1d2a3a, 0x5a1f1f, 0x2d4a3a, 0xd8d0bc, 0x16181a, 0x7a6a4a, 0x3a4f6a, 0x8a3a24];
 
@@ -196,12 +201,42 @@ export function dressTown(T) {
       if (b.interior === 'cafe' && w > 6) for (const da of [-2.2, 2.2]) { const [tx, tz] = fc.at(mid + da, 2.3); inst('td:table', D.table, metalK, tx, 0.15, tz, 0, 1, 1, 1, true); for (const c of [0, Math.PI]) inst('td:chair', D.chair, seatK, tx + Math.sin(c + fc.ry) * 0.6, 0.15, tz + Math.cos(c + fc.ry) * 0.6, c + fc.ry + Math.PI, 1, 1, 1, true); inst('td:paras' + (Math.abs(Math.floor(tx)) % 3), D.parasol, clothK[Math.abs(Math.floor(tx)) % 3], tx, 0.15, tz, 0, 1, 1, 1, true); B.phys.addCyl(tx, tz, 0.4, 0, 1, 'prop'); }
       else if (R() < 0.25) { const [bx, bz] = fc.at(x1 - 0.8, 0.35); inst('td:bike', D.bike, feK, bx, 0.15, bz, fc.ry + Math.PI / 2 + 0.08); }
       else if (R() < 0.2) { const [bx, bz] = fc.at(x0 + 0.9, 0.5); inst('td:news', D.news, mc.paint(0x2a5a3a, 0.5), bx, 0.15, bz, fc.ry); }
+      // Instanced shopfront awnings & grocer/bakery produce crates (flush to facade, clear of doors & roads)
+      if (w >= 4.2 && ['cafe', 'bakery', 'grocer', 'cloth', 'books', 'fancy'].includes(b.interior)) {
+        const ci = Math.abs(Math.floor(x0 + f)) % clothK.length;
+        fc.inst('td:awn' + ci, D.awning, clothK[ci], mid, 3.45, 0, Math.min(1.4, (w - 0.8) / 3.4), 1, 1);
+      }
+      if (w >= 4.5 && (b.interior === 'grocer' || b.interior === 'bakery') && R() < 0.55) {
+        const [cx, cz] = fc.at(x0 + 0.85, 0.12);
+        if (!doors.some((d) => Math.hypot(d[0] - cx, d[1] - cz) < 1.8)) inst('td:crate', D.crate, potK, cx, 0.15, cz, fc.ry);
+      }
     }
   }
   // ---- along the high street: shelters, telephone boxes, bins; tree grates wherever a tree stands in the pavement
   if (T.main != null) for (let x = xa + 30; x < xb - 10; x += 96) { if (nearX(x, rd + 6)) continue; inst('td:shelter', D.shelter, greyK, x, 0.15, T.main - rd - 2.6, Math.PI, 1, 1, 1, true); B.phys.addBox(x - 1.8, 0, T.main - rd - 3.5, x + 1.8, 2.5, T.main - rd - 3.3, 'wall'); inst('td:phone', D.phonebox, boothK, x + 26, 0.15, T.main + rd + 2.8, 0, 1, 1, 1, true); B.phys.addBox(x + 25.5, 0, T.main + rd + 2.3, x + 26.5, 2.4, T.main + rd + 3.3, 'wall'); }
   for (const z of zs) for (let x = xa + 12; x < xb - 6; x += 44) if (!nearX(x, rd + 4)) inst('td:bin', D.bin, mc.paint(0x2f3a2c, 0.6), x, 0.15, z + (R() < 0.5 ? -1 : 1) * (rd + 0.7));
   for (const t of out.trees) if (t.street) inst('td:grate', D.grate, ironK, t.x, 0, t.z);
+  // Instanced cast-iron street benches & heritage street lanterns along the main high street
+  if (T.main != null) {
+    if (!M['td:lampGlow']) {
+      const lgm = new THREE.MeshStandardMaterial({ color: 0xfff3d4, emissive: 0xffd27d, emissiveIntensity: 0.15, roughness: 0.25 });
+      lgm.userData.day = 0.15; lgm.userData.night = 1.65; LIT.push(lgm); M['td:lampGlow'] = lgm;
+    }
+    for (let x = xa + 18; x < xb - 12; x += 28) {
+      if (nearX(x, rd + 5)) continue;
+      for (const s of [-1, 1]) {
+        const lz = T.main + s * (rd + 0.85);
+        if (onStadFront(x, lz) || doors.some((d) => Math.hypot(d[0] - x, d[1] - lz) < 2.6)) continue;
+        inst('td:lantern', D.lantern, ironK, x, 0.15, lz, 0);
+        inst('td:lglass', D.lglass, 'td:lampGlow', x, 0.15, lz, 0);
+      }
+      const bz = T.main - rd - 1.35;
+      if ((Math.floor(x / 28) % 2 === 0) && !onStadFront(x + 8, bz) && !nearX(x + 8, rd + 6) && !doors.some((d) => Math.hypot(d[0] - (x + 8), d[1] - bz) < 2.8)) {
+        inst('td:bench', D.bench, seatK, x + 8, 0.15, bz, 0);
+        B.phys.addBox(x + 7.1, 0, bz - 0.3, x + 8.9, 0.9, bz + 0.3, 'prop');
+      }
+    }
+  }
   // ---- pigeons on the squares
   for (const sq of T.squares || []) for (let k = 0; k < 28; k++) { const a = R() * 6.3, r = 5.5 + R() * 9; inst('td:pigeon', D.pigeon, mc.paint(k % 5 ? 0x6a6e78 : 0xd8d4cc, 0.8), sq.x + Math.cos(a) * r, 0.18, sq.z + Math.sin(a) * r, R() * 6.3); }
 }

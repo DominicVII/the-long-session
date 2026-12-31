@@ -309,3 +309,220 @@ export function almaView(G, b, redraw, opt = {}) {
     el('span', { style: { fontSize: '12.5px', opacity: 0.75 } }, S.note)));
   b.append(box);
 }
+
+// ------------------------------------------------------------------ Additive Alma Mater Depth: Transcripts, Honors, Commissioning, Multiple Degrees, Alumni Favors & Reunions
+const MAX_ALMA_FAVORS = 24;
+const MAX_ALMA_REUNIONS = 24;
+
+const SCHOOL_CURRICULA = Object.freeze({
+  college:    { degree: 'B.S. in Military Science',      branch: 'Army',       courses: [['MS-101', 'Military History & Campaigning'], ['MS-204', 'Fortification & Field Engineering'], ['MS-302', 'Tactics & Combined Arms'], ['MS-315', 'Constitutional Law & Command'], ['MS-401', 'Grand Strategy & Logistics'], ['MS-410', 'Staff Leadership Practicum']] },
+  naval:      { degree: 'B.S. in Naval Architecture',    branch: 'Navy',       courses: [['NS-101', 'Seamanship & Navigation'], ['NS-205', 'Marine Steam & Propulsion'], ['NS-301', 'Naval Gunnery & Fire Control'], ['NS-318', 'Maritime Law & Blockade'], ['NS-402', 'Fleet Tactics & Amphibious Ops'], ['NS-412', 'Bridge Watch & Hydrography']] },
+  airforce:   { degree: 'B.S. in Aeronautical Science',  branch: 'Air Force',  courses: [['AS-101', 'Aerodynamics & Flight Mechanics'], ['AS-204', 'Air Navigation & Meteorology'], ['AS-302', 'Airframe Systems & Propulsion'], ['AS-310', 'Air Power Doctrine'], ['AS-401', 'Strategic Reconnaissance'], ['AS-415', 'Squadron Command Seminar']] },
+  catholic:   { degree: 'B.A. in Philosophy & Letters',  branch: null,         courses: [['PH-101', 'Classical Rhetoric & Logic'], ['TH-202', 'Moral Theology & Natural Law'], ['HI-215', 'Ecclesiastical & Civic History'], ['LT-304', 'Latin Jurisprudence'], ['PH-320', 'Political Ethics'], ['SE-401', 'Senior Thesis in Letters']] },
+  university: { degree: 'J.D. / B.A. in Statecraft',     branch: null,         courses: [['GV-101', 'Constitutional Jurisprudence'], ['EC-204', 'Public Finance & Central Banking'], ['DP-301', 'International Law & Treaties'], ['HI-312', 'History of the Republic'], ['LW-402', 'Statutory Drafting & Legislation'], ['GV-420', 'Executive Administration']] },
+  grantham:   { degree: 'B.S. in Applied Sciences',      branch: null,         courses: [['MA-101', 'Analytical Calculus'], ['PH-202', 'Classical Mechanics & Optics'], ['CH-214', 'Industrial Chemistry'], ['EN-305', 'Civil & Rail Engineering'], ['CS-320', 'Computational Systems'], ['SC-401', 'Laboratory Thesis']] },
+  hudson:     { degree: 'B.A. in Commerce & Maritime',   branch: null,         courses: [['CM-101', 'Mercantile Accounting'], ['EC-205', 'Maritime Insurance & Freight'], ['LW-301', 'Admiralty & Commercial Law'], ['FI-315', 'Sovereign Debt & Bond Markets'], ['TR-402', 'Customs & Tariff Policy'], ['CM-410', 'Port Administration']] },
+  kingston:   { degree: 'B.A. in Civic Arts & Law',      branch: null,         courses: [['CV-101', 'Municipal & Provincial Law'], ['HI-204', 'History of the River Counties'], ['OR-215', 'Parliamentary Oratory'], ['EC-302', 'Agrarian & Regional Economy'], ['LW-318', 'Evidence & Trial Practice'], ['CV-405', 'Public Service Practicum']] },
+  provincial: { degree: 'B.A. in General Studies',       branch: null,         courses: [['GS-101', 'Foundations of Composition'], ['HI-201', 'Provincial Government'], ['EC-210', 'Agricultural Economics'], ['MA-215', 'Surveying & Statistics'], ['LW-305', 'Local Magistracy'], ['GS-401', 'Capstone Colloquium']] },
+});
+
+const FAVOR_CATALOG = Object.freeze({
+  endorsement:     { label: 'Public Endorsement',       cooldown: 14, standing: 2, approval: 1, note: 'Alumni association published a warm statement of support.' },
+  briefing:        { label: 'Specialist Policy Briefing', cooldown: 10, standing: 1, approval: 0, note: 'Fellow alumni scholars delivered an confidential technical memo.' },
+  introduction:    { label: 'Quiet Introduction',       cooldown: 12, standing: 2, approval: 0, note: 'An alumnus arranged a private introduction with key civic leaders.' },
+  fundraising:     { label: 'Alumni Reception',         cooldown: 20, standing: 1, approval: 1, note: 'Classmates hosted a well-attended reception on your behalf.' },
+  academic_letter: { label: 'Fellowship Recommendation', cooldown: 15, standing: 2, approval: 0, note: 'Senior faculty signed an academic commendation for the record.' },
+});
+
+const gradeLetter = (gp) => (gp >= 3.85 ? 'A' : gp >= 3.55 ? 'A-' : gp >= 3.2 ? 'B+' : gp >= 2.85 ? 'B' : gp >= 2.5 ? 'B-' : 'C+');
+const latinHonors = (gpa) => (gpa >= 3.85 ? 'Summa Cum Laude' : gpa >= 3.65 ? 'Magna Cum Laude' : gpa >= 3.45 ? 'Cum Laude' : null);
+
+export function ensureAlmaDepth(G) {
+  const s = G?.career?.s;
+  if (!s) return null;
+  const ad = (s.almaDepth && typeof s.almaDepth === 'object') ? s.almaDepth : (s.almaDepth = {});
+  if (!ad.transcripts || typeof ad.transcripts !== 'object') ad.transcripts = {};
+  if (!ad.degrees || typeof ad.degrees !== 'object') ad.degrees = {};
+  if (!ad.commissions || typeof ad.commissions !== 'object') ad.commissions = {};
+  if (!Array.isArray(ad.favors)) ad.favors = [];
+  if (!Array.isArray(ad.reunions)) ad.reunions = [];
+  return ad;
+}
+
+export function academicTranscriptOf(G, instOrKey = null) {
+  const ad = ensureAlmaDepth(G);
+  if (!ad) return null;
+  const primary = mine(G);
+  const k = normalizeAlmaKey(instOrKey || primary?.k || 'university') || 'university';
+  if (ad.transcripts[k]) return ad.transcripts[k];
+
+  const cur = SCHOOL_CURRICULA[k] || SCHOOL_CURRICULA.university;
+  const sch = school(k);
+  const day = G.career?.s?.day || 1;
+  const r = rng(`transcript:${k}:${G.seed?.you?.name || 'sov'}`);
+  const courses = cur.courses.map(([code, title], idx) => {
+    const gp = Math.round((3.1 + r() * 0.9) * 100) / 100;
+    return {
+      code,
+      title,
+      credits: 3 + (idx >= 4 ? 1 : 0),
+      gradePoints: Math.min(4.0, gp),
+      letter: gradeLetter(Math.min(4.0, gp)),
+      term: `Term ${(idx % 3) + 1}`,
+    };
+  });
+  let totalPts = 0, totalCr = 0;
+  for (const c of courses) { totalPts += c.gradePoints * c.credits; totalCr += c.credits; }
+  const gpa = Math.round((totalPts / Math.max(1, totalCr)) * 100) / 100;
+  const classSize = 48 + Math.floor(r() * 72);
+  const percentile = Math.min(99, Math.max(55, Math.round((gpa / 4.0) * 96 + (r() - 0.5) * 6)));
+  const classRank = Math.max(1, Math.round(((100 - percentile) / 100) * classSize) + 1);
+  const honors = latinHonors(gpa);
+  const distinguishedGraduate = !!cur.branch && (classRank / classSize) <= 0.12;
+
+  const tr = {
+    schoolKey: k,
+    schoolName: sch?.name || k,
+    degree: cur.degree,
+    gpa,
+    totalCredits: totalCr,
+    classSize,
+    classRank,
+    percentile,
+    honors,
+    distinguishedGraduate,
+    courses,
+    recordedDay: day,
+  };
+  ad.transcripts[k] = tr;
+  if (!ad.degrees[k]) {
+    ad.degrees[k] = { schoolKey: k, schoolName: tr.schoolName, degree: tr.degree, gpa, honors, distinguishedGraduate, day };
+  }
+  if (cur.branch && !ad.commissions[k]) {
+    ad.commissions[k] = {
+      schoolKey: k,
+      branch: cur.branch,
+      commissionRank: cur.branch === 'Navy' ? 'Ensign' : 'Second Lieutenant',
+      distinguished: distinguishedGraduate,
+      billet: cur.branch === 'Navy' ? 'Esopus Naval Squadron' : cur.branch === 'Air Force' ? '1st Reconnaissance Wing' : 'Fort Steadfast Garrison',
+      commissionedDay: day,
+    };
+  }
+  return tr;
+}
+
+export function recordDegree(G, instOrKey, meta = {}) {
+  const k = normalizeAlmaKey(instOrKey);
+  if (!k) return null;
+  registerAlma(G, k, { status: meta.status || 'graduated', degree: meta.degree, major: meta.major, day: meta.day });
+  const tr = academicTranscriptOf(G, k);
+  const ad = ensureAlmaDepth(G);
+  if (ad && tr) {
+    ad.degrees[k] = {
+      ...ad.degrees[k],
+      degree: meta.degree || tr.degree,
+      major: meta.major || null,
+      gpa: tr.gpa,
+      honors: tr.honors,
+      distinguishedGraduate: tr.distinguishedGraduate,
+      day: meta.day ?? G.career?.s?.day ?? 1,
+    };
+  }
+  return ad?.degrees?.[k] || tr;
+}
+
+export function commissioningRecordOf(G, instOrKey = null) {
+  const ad = ensureAlmaDepth(G);
+  if (!ad) return [];
+  if (instOrKey) {
+    const k = normalizeAlmaKey(instOrKey);
+    if (k) academicTranscriptOf(G, k);
+    return k && ad.commissions[k] ? [ad.commissions[k]] : [];
+  }
+  // Ensure commissions exist for all attended service academies
+  for (const e of allMine(G)) {
+    if (SCHOOL_CURRICULA[e.k]?.branch) academicTranscriptOf(G, e.k);
+  }
+  return Object.values(ad.commissions);
+}
+
+export function alumniNetworkOf(G, instOrKey = null) {
+  const primary = mine(G);
+  const k = normalizeAlmaKey(instOrKey || primary?.k || 'university') || 'university';
+  const sch = school(k);
+  const peers = alumni(G, { k, state: primary?.state || null }, 10);
+  const favorKeys = Object.keys(FAVOR_CATALOG);
+  return peers.map((p, i) => {
+    const fk = favorKeys[i % favorKeys.length];
+    return {
+      id: p.id ?? null,
+      name: p.name || 'Fellow Alumnus',
+      role: p.role || p.office || 'Alumnus',
+      schoolKey: k,
+      schoolName: sch?.name || k,
+      greeting: `Good to see a fellow ${sch?.short || sch?.name || k} graduate — our class still remembers your record.`,
+      offeredFavor: fk,
+      favorLabel: FAVOR_CATALOG[fk].label,
+    };
+  });
+}
+
+export function requestAlumniFavor(G, instOrKey, favorKind = 'endorsement') {
+  const ad = ensureAlmaDepth(G);
+  if (!ad) return { ok: false, line: 'No career state.' };
+  const k = normalizeAlmaKey(instOrKey || mine(G)?.k || 'university') || 'university';
+  const f = FAVOR_CATALOG[favorKind] || FAVOR_CATALOG.endorsement;
+  const day = G.career?.s?.day || 1;
+  const recent = ad.favors.find((x) => x.schoolKey === k && x.kind === favorKind && (day - x.day) < f.cooldown);
+  if (recent) return { ok: false, line: `Your ${school(k)?.name || k} alumni chapter needs ${f.cooldown - (day - recent.day)} more days before another ${f.label.toLowerCase()}.` };
+  const rec = { day, schoolKey: k, schoolName: school(k)?.name || k, kind: favorKind, label: f.label, note: f.note };
+  ad.favors.unshift(rec);
+  if (ad.favors.length > MAX_ALMA_FAVORS) ad.favors.length = MAX_ALMA_FAVORS;
+  if (G.career?.s) {
+    G.career.s.standing = Math.min(100, (G.career.s.standing || 50) + f.standing);
+    G.career.s.approval = Math.min(100, (G.career.s.approval || 60) + f.approval);
+  }
+  return { ok: true, favor: rec, line: f.note };
+}
+
+export function reunionStatusOf(G, day = G?.career?.s?.day || 1) {
+  const attended = allMine(G);
+  const schools = attended.length ? attended : (mine(G) ? [mine(G)] : [{ k: 'university' }]);
+  const cycleDay = ((day - 1) % 60) + 1;
+  const isReunionWindow = cycleDay >= 55 || cycleDay <= 3;
+  const nextReunionIn = cycleDay < 55 ? 55 - cycleDay : 0;
+  return {
+    day,
+    yearCycle: Math.floor((day - 1) / 60) + 1,
+    isReunionWindow,
+    nextReunionIn,
+    schools: schools.map((s) => ({ k: s.k, name: school(s.k)?.name || s.k })),
+  };
+}
+
+export function attendReunion(G, instOrKey = null) {
+  const ad = ensureAlmaDepth(G);
+  if (!ad) return { ok: false, line: 'No career state.' };
+  const k = normalizeAlmaKey(instOrKey || mine(G)?.k || 'university') || 'university';
+  const day = G.career?.s?.day || 1;
+  const cycle = Math.floor((day - 1) / 60) + 1;
+  if (ad.reunions.some((r) => r.schoolKey === k && r.cycle === cycle)) {
+    return { ok: false, line: `You have already attended this year's reunion at ${school(k)?.name || k}.` };
+  }
+  const tr = academicTranscriptOf(G, k);
+  const rec = {
+    day,
+    cycle,
+    schoolKey: k,
+    schoolName: school(k)?.name || k,
+    honorsNoted: tr?.honors || 'Good Standing',
+    note: `Attended the Annual Alumni Reunion at ${school(k)?.name || k}; toasted classmates and renewed ties across the hall.`,
+  };
+  ad.reunions.unshift(rec);
+  if (ad.reunions.length > MAX_ALMA_REUNIONS) ad.reunions.length = MAX_ALMA_REUNIONS;
+  if (G.career?.s) {
+    G.career.s.standing = Math.min(100, (G.career.s.standing || 50) + 2);
+    G.career.s.mood = Math.min(50, (G.career.s.mood || 0) + 3);
+  }
+  return { ok: true, reunion: rec, line: rec.note };
+}

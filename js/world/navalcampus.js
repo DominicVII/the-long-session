@@ -270,7 +270,7 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
     B.box(H.x0 - 0.2, hH, H.z0 - 0.2, H.x1 + 0.2, hH + 1.1, zf + 0.2, 'ashlar', nc);
     for (let x = H.x0; x < H.x1; x += 1.2) B.box(x + 0.2, hH + 0.2, zf + 0.2, x + 0.45, hH + 0.9, zf + 0.3, 'white', ncn);   // balusters of the parapet
     const win = (x, y0) => { B.box(x - 0.8, y0, zf, x + 0.8, y0 + 2.6, zf + 0.03, 'window', ncn); B.box(x - 1.0, y0 + 2.6, zf, x + 1.0, y0 + 2.95, zf + 0.14, 'white', ncn); B.box(x - 0.95, y0 - 0.14, zf, x + 0.95, y0, zf + 0.18, 'white', ncn); };
-    for (let x = H.x0 + 3; x < H.x1 - 2; x += 3.8) for (const y0 of [1.8, 6.0, 10.6]) win(x, y0);
+    for (let x = H.x0 + 3; x < H.x1 - 2; x += 3.8) for (const y0 of [1.8, 6.0, 10.6]) { if (y0 < 5.4 && x + 0.8 > gx - 1.6 && x - 0.8 < gx + 1.6) continue; win(x, y0); }   // no window in the portico doorway
     for (let z = H.z0 + 3; z < zf - 2; z += 3.8) for (const y0 of [1.8, 6.0, 10.6]) { B.box(H.x0 - 0.03, y0, z - 0.8, H.x0, y0 + 2.6, z + 0.8, 'window', ncn); B.box(H.x1, y0, z - 0.8, H.x1 + 0.03, y0 + 2.6, z + 0.8, 'window', ncn); }
     for (let x = H.x0 + 3; x < H.x1 - 2; x += 3.8) for (const y0 of [1.8, 6.0, 10.6]) B.box(x - 0.8, y0, H.z0 - 0.03, x + 0.8, y0 + 2.6, H.z0, 'window', ncn);
     // portico: six columns, entablature and pediment, broad steps (the saluting base)
@@ -298,7 +298,9 @@ export function buildNavalCampus(B, out, { tree, lamp }) {
     B.box(C.x0, 0, C.z0, C.x1, 10, C.z1, 'ashlar'); B.box(C.x0 - 0.1, 0, C.z0 - 0.1, C.x1 + 0.1, 1.0, C.z1 + 0.1, 'granite', nc);
     B.box(C.x0 - 0.3, 10, C.z0 - 0.3, C.x1 + 0.3, 10.6, C.z1 + 0.3, 'white', nc);
     { const sh = new THREE.Shape([new THREE.Vector2(-(C.x1 - C.x0) / 2, 0), new THREE.Vector2((C.x1 - C.x0) / 2, 0), new THREE.Vector2(0, 3)]); const g = new THREE.ExtrudeGeometry(sh, { depth: C.z1 - C.z0, bevelEnabled: false }); g.translate((C.x0 + C.x1) / 2, 10.6, C.z0);   /* the gable spans the hall's width and runs its length */ B.addGeo(g, 'roofSlate', true); }
-    for (let z = C.z0 + 3; z < C.z1 - 2; z += 4.2) for (const y0 of [1.6, 6.0]) { B.box(C.x1, y0, z - 0.75, C.x1 + 0.03, y0 + 2.6, z + 0.75, 'window', ncn); B.box(C.x1, y0 + 2.6, z - 0.95, C.x1 + 0.14, y0 + 2.9, z + 0.95, 'white', ncn); }
+    const mz0 = (C.z0 + C.z1) / 2;
+    for (let z = C.z0 + 3; z < C.z1 - 2; z += 4.2) for (const y0 of [1.6, 6.0]) { if (y0 < 4.2 && z + 0.75 > mz0 - 1.1 && z - 0.75 < mz0 + 1.1) continue;   // no window in the navy door
+      B.box(C.x1, y0, z - 0.75, C.x1 + 0.03, y0 + 2.6, z + 0.75, 'window', ncn); B.box(C.x1, y0 + 2.6, z - 0.95, C.x1 + 0.14, y0 + 2.9, z + 0.95, 'white', ncn); }
     const mz = (C.z0 + C.z1) / 2;
     B.box(C.x1, 0.2, mz - 1.1, C.x1 + 0.06, 4.2, mz + 1.1, 'carpetBlue', ncn);
     for (const dz of [-2.0, 2.0]) B.column(C.x1 + 1.6, mz + dz, 0.2, 4.4, 0.26, 'white', true);

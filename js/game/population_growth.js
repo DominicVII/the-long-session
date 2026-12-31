@@ -1,3 +1,4 @@
+import { faceProfileOf } from '../actors/face52.js';
 // JAP-89: real citizens on the street, and a population that grows only from its own children.
 //
 //  - The citizen register (G.seed.npcs) is the one list of real people. Every street walker, gathered onlooker and
@@ -38,7 +39,9 @@ function lookFor(key, fem, age, parents = []) {
   const pl = parents.filter((p) => Array.isArray(p?.look));
   const skin = pl.length && r() < 0.85 ? pl[Math.floor(r() * pl.length)].look[0] : pk(SKIN);
   const hair = pl.length && r() < 0.8 ? pl[Math.floor(r() * pl.length)].look[3] : pk(HAIR);
-  const L = [skin, pk(SUIT), pk([0xf2f2ee, 0xe8eef6, 0xf4efe3, 0xdfe7ef]), hair, fem ? 1.58 + r() * 0.16 : 1.68 + r() * 0.2, 0.9 + r() * 0.22, fem ? 1 : 0, Math.floor(r() * 7), r() < 0.2 ? 1 : 0, 0x4a3a2a, !fem && age > 25 && r() < 0.35 ? 1 : 0, fem ? 1 : 5];
+  const fp = faceProfileOf(key, { fem, age });
+  const EYES = [0x4a3a2a, 0x3d5a7a, 0x5a6a3a, 0x2a1a10, 0x6b4e2e, 0x4c6b58];
+  const L = [skin, pk(SUIT), pk([0xf2f2ee, 0xe8eef6, 0xf4efe3, 0xdfe7ef]), hair, +fp.height.toFixed(3), +fp.build.toFixed(3), fem ? 1 : 0, fp.hairStyle % 7, r() < 0.2 ? 1 : 0, pk(EYES), !fem && age > 25 && fp.beardStyle > 0 ? 1 : 0, fem ? 1 : 5, +fp.skullW.toFixed(4), +fp.jawW.toFixed(4), +fp.browH.toFixed(4), +fp.noseL.toFixed(4), +fp.lipF.toFixed(4), +fp.cheek.toFixed(4), Math.max(0, Math.min(1, (age - 18) / 70))];
   if (age < 18) { const k = 0.55 + (age / 18) * 0.45; L[4] = +((fem ? 1.62 : 1.74) * k).toFixed(3); L[10] = 0; L[8] = age > 7 && r() < 0.12 ? 1 : 0; L[7] = fem ? 4 : 0; }
   L[18] = Math.max(0, Math.min(1, (age - 18) / 70));
   return L;
@@ -347,6 +350,7 @@ export function tickDay(G, day = G.career.s.day) {
       if ((mo.family?.children || []).length >= 6) continue;
       if (R('fert:' + d + ':' + fa.id + ':' + mo.id)() < 0.11 / YEAR) birth(G, fa, mo, d);
     }
+    try { G.family?.tickFamilyDay?.(G, d); } catch (e) { console.warn('family tick', e); }   // [jupiter/family]
     L.last = d;
   }
   G._streetPool = null;
@@ -419,11 +423,11 @@ export async function citizenTalk(G, sp, SL) {
     const known = G.isHead ? ' They know your face from every front page.' : v >= 20 ? ' They know who you are, and smile.' : v <= -6 ? ' They know who you are, and their face closes.' : '';
     const greet = met ? '“You again. We spoke before.”' : child ? '“Hello.”' : `“Yes? I’m ${doingWord}.”`;
     const asked = {};
-    const opts = () => [{ t: child ? 'Where are you off to?' : 'What do you do?', k: 'do' }, { t: 'Where do you live?', k: 'home' }, { t: 'Tell me about your family.', k: 'fam' }, { t: 'How has your life gone?', k: 'life' }, { t: `What is the talk in ${town}?`, k: 'talk' }, { t: 'What do you make of me?', k: 'me' }, { t: 'Good day.', k: 'bye' }].filter((o) => !asked[o.k] || o.k === 'bye');
+    const opts = () => [{ t: child ? 'Where are you off to?' : 'What do you do?', k: 'do' }, { t: 'Where do you live?', k: 'home' }, { t: 'Tell me about your family.', k: 'fam' }, { t: 'How has your life gone?', k: 'life' }, { t: `What is the talk in ${town}?`, k: 'talk' }, { t: 'What do you make of me?', k: 'me' }, ...(!child && G.court?.courtChoices ? G.court.courtChoices(G, { id: c.id, name: c.name, role: 'town', p: c }, c) : []), { t: 'Good day.', k: 'bye' }].filter((o) => !asked[o.k] || o.k === 'bye' || String(o.k).startsWith('rom:'));
     let line = `${c.name}, ${c.age}, ${trade}.${known} ${greet}`;
     for (let round = 0; round < 8; round++) {
       const ch = opts(), i = await G.ui.say({ name: c.name, role: `${child ? 'Aged ' + c.age : cap(c.job?.trade || 'Citizen')} · ${c.home?.town || town} · ${vx.handle}`, line, choices: ch });
-      const k = ch[i]?.k; if (!k || k === 'bye') break; asked[k] = 1;
+      const k = ch[i]?.k; if (!k || k === 'bye') break; if (String(k).startsWith('rom:')) { line = await G.court.courtAct(G, { id: c.id, name: c.name, role: 'town', p: c }, c, k); continue; } asked[k] = 1;
       if (k === 'do') line = child ? `“I go to ${c.age < 5 ? 'the nursery' : 'school'}. I’m ${c.age}.”` : `“${cap(c.job.trade)}, at ${c.job.employer}. ${c.job.start}:00 to ${c.job.end}:00, about ƒ${c.job.wage} a week.${E.unemp > 0.09 ? ' Glad of it, the way things are.' : ' It keeps the house.'}”`;
       if (k === 'home') line = `“${cap(c.home?.addr || c.home?.street || 'Here')}, in ${c.home?.town || town}.${F.sp ? ` With ${c.fem ? 'my husband' : 'my wife'}, ${F.sp}.` : ''}”`;
       if (k === 'fam') {
