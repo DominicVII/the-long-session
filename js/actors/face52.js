@@ -291,6 +291,31 @@ export function attachFacialMorphs(geo, dims, J) {
 // ------------------------------------------------------------------ Face52Controller
 // Drives 52 ARKit channels with One Euro smoothing, Oculus 15-viseme speech sync,
 // OCC emotions, micro-expressions, blinks, saccades, and gaze.
+
+// Preallocated PAD-contextual micro-expression pools ([arkitIndex, weight]) — zero per-frame allocations
+const _MICRO_POS = [
+  [[ARKIT_INDEX.mouthSmileLeft, 0.16], [ARKIT_INDEX.mouthSmileRight, 0.11], [ARKIT_INDEX.cheekSquintLeft, 0.08]],
+  [[ARKIT_INDEX.browOuterUpLeft, 0.14], [ARKIT_INDEX.browOuterUpRight, 0.11], [ARKIT_INDEX.mouthSmileLeft, 0.09], [ARKIT_INDEX.mouthSmileRight, 0.09]],
+  [[ARKIT_INDEX.eyeSquintLeft, 0.12], [ARKIT_INDEX.eyeSquintRight, 0.10], [ARKIT_INDEX.mouthDimpleLeft, 0.10]],
+];
+const _MICRO_NEG = [
+  [[ARKIT_INDEX.browInnerUp, 0.20], [ARKIT_INDEX.mouthPressLeft, 0.15], [ARKIT_INDEX.mouthPressRight, 0.15]],
+  [[ARKIT_INDEX.browDownLeft, 0.15], [ARKIT_INDEX.browDownRight, 0.12], [ARKIT_INDEX.mouthFrownLeft, 0.11]],
+  [[ARKIT_INDEX.noseSneerLeft, 0.10], [ARKIT_INDEX.mouthPressLeft, 0.14], [ARKIT_INDEX.mouthPressRight, 0.12]],
+];
+const _MICRO_ALERT = [
+  [[ARKIT_INDEX.eyeWideLeft, 0.16], [ARKIT_INDEX.eyeWideRight, 0.16], [ARKIT_INDEX.browInnerUp, 0.15]],
+  [[ARKIT_INDEX.browOuterUpLeft, 0.18], [ARKIT_INDEX.browOuterUpRight, 0.15], [ARKIT_INDEX.jawForward, 0.06]],
+];
+const _MICRO_NEUT = [
+  [[ARKIT_INDEX.browInnerUp, 0.15]],
+  [[ARKIT_INDEX.mouthSmileLeft, 0.12], [ARKIT_INDEX.mouthSmileRight, 0.08]],
+  [[ARKIT_INDEX.browOuterUpLeft, 0.14], [ARKIT_INDEX.browOuterUpRight, 0.10]],
+  [[ARKIT_INDEX.mouthPressLeft, 0.14], [ARKIT_INDEX.mouthPressRight, 0.14]],
+  [[ARKIT_INDEX.eyeSquintLeft, 0.12], [ARKIT_INDEX.eyeSquintRight, 0.12]],
+];
+const _SYLLABLE_CYCLE = ['viseme_aa', 'viseme_DD', 'viseme_E', 'viseme_PP', 'viseme_O', 'viseme_SS', 'viseme_I', 'viseme_nn'];
+
 export class Face52Controller {
   constructor(seed = 1) {
     this.seed = seed | 0;
@@ -322,6 +347,11 @@ export class Face52Controller {
     this._saccT = 0.7 + (Math.abs(seed) % 5) * 0.25;
     this.saccadeX = 0;
     this.saccadeY = 0;
+    this.gazeX = 0;
+    this.gazeY = 0;
+    this._prevEyeYaw = 0;
+    this._prevEyePitch = 0;
+    this._microTotalDur = 0.65;
     // Deterministic PRNG for facial life
     this._rngState = ((seed | 0) * 2654435761) >>> 0 || 1337;
   }
@@ -424,64 +454,105 @@ export class Face52Controller {
       T[ARKIT_INDEX.eyeBlinkRight] += ft * 0.45;
     }
 
-    // 2. Micro-expressions (brief, subtle asymmetric facial shifts every few seconds)
+    // 2. PAD-driven micro-expressions (mood valence, arousal & dominance -> asymmetric FACS beats)
+    const arousal = ctx.moodArousal ?? 0.35;
+    const valence = ctx.moodValence ?? 0;
+    const dominance = ctx.moodDominance ?? 0.5;
+    if (arousal > 0.62) {
+      const ar = (arousal - 0.62) * 0.45;
+      T[ARKIT_INDEX.eyeWideLeft] += ar;
+      T[ARKIT_INDEX.eyeWideRight] += ar;
+    }
+    if (dominance > 0.72 && valence < 0.1) {
+      const dm = (dominance - 0.72) * 0.35;
+      T[ARKIT_INDEX.browDownLeft] += dm;
+      T[ARKIT_INDEX.browDownRight] += dm * 0.9;
+    }
     this._microT -= clampedDt;
     if (this._microT <= 0) {
-      this._microT = 3.2 + this._rand() * 5.0;
-      this._microDur = 0.55 + this._rand() * 0.5;
-      const pick = Math.floor(this._rand() * 5);
-      this._microMap = pick === 0 ? { browInnerUp: 0.18 }
-        : pick === 1 ? { mouthSmileLeft: 0.14, mouthSmileRight: 0.1 }
-        : pick === 2 ? { browOuterUpLeft: 0.16, browOuterUpRight: 0.12 }
-        : pick === 3 ? { mouthPressLeft: 0.16, mouthPressRight: 0.16 }
-        : { eyeSquintLeft: 0.14, eyeSquintRight: 0.14 };
+      const cadence = 1.15 - clamp01(arousal) * 0.42; // higher arousal = more frequent micro-expressions
+      this._microT = (2.6 + this._rand() * 4.4) * cadence;
+      this._microTotalDur = 0.42 + this._rand() * 0.48;
+      this._microDur = this._microTotalDur;
+      const pool = arousal > 0.68 ? _MICRO_ALERT
+        : valence > 0.18 ? _MICRO_POS
+        : valence < -0.18 ? _MICRO_NEG
+        : _MICRO_NEUT;
+      this._microMap = pool[Math.floor(this._rand() * pool.length)];
     }
     if (this._microDur > 0 && this._microMap) {
       this._microDur -= clampedDt;
-      const env = Math.sin(clamp01(this._microDur / 0.65) * Math.PI);
-      for (const k in this._microMap) {
-        const idx = ARKIT_INDEX[k];
-        if (idx != null) T[idx] += this._microMap[k] * env;
+      const env = Math.sin(clamp01(this._microDur / Math.max(0.1, this._microTotalDur)) * Math.PI);
+      const pairs = this._microMap;
+      for (let i = 0; i < pairs.length; i++) {
+        T[pairs[i][0]] += pairs[i][1] * env;
       }
     }
 
-    // 3. Natural blinking (asymmetric close/open curve, occasional double blinks)
+    // 3. Physiological eye saccades, gaze-shift blinks & unified gaze output
+    const inYaw = ctx.eyeYaw || 0;
+    const inPitch = ctx.eyePitch || 0;
+    const gazeJump = Math.hypot(inYaw - this._prevEyeYaw, inPitch - this._prevEyePitch);
+    this._prevEyeYaw = inYaw;
+    this._prevEyePitch = inPitch;
+
+    this._saccT -= clampedDt;
+    if (this._saccT <= 0) {
+      const talking = this.speaking || (ctx.talk > 0.1);
+      const fixating = !!ctx.lookActive;
+      // Fixation microsaccades (small, crisp) vs idle exploratory saccades
+      this._saccT = talking ? (0.40 + this._rand() * 0.95)
+        : fixating ? (0.55 + this._rand() * 1.35)
+        : (0.85 + this._rand() * 2.1);
+      const r = fixating ? 0.038 : talking ? 0.065 : 0.15;
+      this.saccadeX = (this._rand() - 0.5) * 2 * r;
+      this.saccadeY = (this._rand() - 0.45) * 1.35 * r;
+    }
+    const gx = inYaw + this.saccadeX;
+    const gy = inPitch + this.saccadeY;
+    this.gazeX = gx;
+    this.gazeY = gy;
+    if (gx > 0) { T[ARKIT_INDEX.eyeLookOutLeft] = clamp01(gx * 2.2); T[ARKIT_INDEX.eyeLookInRight] = clamp01(gx * 2.2); }
+    else { T[ARKIT_INDEX.eyeLookInLeft] = clamp01(-gx * 2.2); T[ARKIT_INDEX.eyeLookOutRight] = clamp01(-gx * 2.2); }
+    if (gy > 0) {
+      T[ARKIT_INDEX.eyeLookDownLeft] = clamp01(gy * 2.5);
+      T[ARKIT_INDEX.eyeLookDownRight] = clamp01(gy * 2.5);
+      // Upper-eyelid tracks downward gaze naturally
+      const lidTrack = clamp01(gy * 0.55);
+      T[ARKIT_INDEX.eyeBlinkLeft] = clamp01(T[ARKIT_INDEX.eyeBlinkLeft] + lidTrack);
+      T[ARKIT_INDEX.eyeBlinkRight] = clamp01(T[ARKIT_INDEX.eyeBlinkRight] + lidTrack);
+    } else {
+      const up = clamp01(-gy * 2.5);
+      T[ARKIT_INDEX.eyeLookUpLeft] = up;
+      T[ARKIT_INDEX.eyeLookUpRight] = up;
+      // Slight brow/lid lift when looking upward
+      T[ARKIT_INDEX.eyeWideLeft] = clamp01(T[ARKIT_INDEX.eyeWideLeft] + up * 0.18);
+      T[ARKIT_INDEX.eyeWideRight] = clamp01(T[ARKIT_INDEX.eyeWideRight] + up * 0.18);
+    }
+
+    // 4. Natural blinking (asymmetric close/open curve, double blinks, gaze-shift blinks, arousal rate)
     this._blinkT -= clampedDt;
-    if (this._blinkT <= 0 && this._blinkPhase <= 0) {
-      this._blinkDur = 0.12 + this._rand() * 0.06;
+    const gazeShiftBlink = gazeJump > 0.26 && this._blinkPhase <= 0 && this._rand() < 0.45;
+    if ((this._blinkT <= 0 || gazeShiftBlink) && this._blinkPhase <= 0) {
+      this._blinkDur = 0.115 + this._rand() * 0.055;
       this._blinkPhase = this._blinkDur;
-      this._doubleBlink = this._rand() < 0.16;
-      this._blinkT = this._doubleBlink ? this._blinkDur + 0.12 : 2.1 + this._rand() * 3.8;
+      this._doubleBlink = !gazeShiftBlink && this._rand() < 0.16;
+      const rateScale = 1.15 - clamp01(arousal) * 0.35 - (ctx.talk > 0.1 ? 0.15 : 0);
+      this._blinkT = this._doubleBlink ? this._blinkDur + 0.12 : (2.0 + this._rand() * 3.6) * rateScale;
     }
     let blinkVal = 0;
     if (this._blinkPhase > 0) {
       this._blinkPhase = Math.max(0, this._blinkPhase - clampedDt);
       const u = 1 - this._blinkPhase / this._blinkDur;
-      // Fast close (0..0.35), smooth open (0.35..1.0)
-      blinkVal = u < 0.35 ? u / 0.35 : 1 - (u - 0.35) / 0.65;
+      // Fast ballistic close (0..0.34), smooth slower open (0.34..1.0)
+      blinkVal = u < 0.34 ? u / 0.34 : 1 - (u - 0.34) / 0.66;
       blinkVal = blinkVal * blinkVal * (3 - 2 * blinkVal);
     }
     T[ARKIT_INDEX.eyeBlinkLeft] = clamp01(Math.max(T[ARKIT_INDEX.eyeBlinkLeft], blinkVal));
     T[ARKIT_INDEX.eyeBlinkRight] = clamp01(Math.max(T[ARKIT_INDEX.eyeBlinkRight], blinkVal * 0.98));
 
-    // 4. Eye saccades & gaze
-    this._saccT -= clampedDt;
-    if (this._saccT <= 0) {
-      const talking = this.speaking || (ctx.talk > 0.1);
-      this._saccT = talking ? (0.45 + this._rand() * 1.1) : (0.9 + this._rand() * 2.1);
-      const r = talking ? 0.06 : 0.16;
-      this.saccadeX = (this._rand() - 0.5) * 2 * r;
-      this.saccadeY = (this._rand() - 0.45) * 1.4 * r;
-    }
-    const gx = (ctx.eyeYaw || 0) + this.saccadeX;
-    const gy = (ctx.eyePitch || 0) + this.saccadeY;
-    if (gx > 0) { T[ARKIT_INDEX.eyeLookOutLeft] = clamp01(gx * 2.2); T[ARKIT_INDEX.eyeLookInRight] = clamp01(gx * 2.2); }
-    else { T[ARKIT_INDEX.eyeLookInLeft] = clamp01(-gx * 2.2); T[ARKIT_INDEX.eyeLookOutRight] = clamp01(-gx * 2.2); }
-    if (gy > 0) { T[ARKIT_INDEX.eyeLookDownLeft] = clamp01(gy * 2.5); T[ARKIT_INDEX.eyeLookDownRight] = clamp01(gy * 2.5); }
-    else { T[ARKIT_INDEX.eyeLookUpLeft] = clamp01(-gy * 2.5); T[ARKIT_INDEX.eyeLookUpRight] = clamp01(-gy * 2.5); }
-
-    // 5. Speech Visemes (15 Oculus viseme set)
-    let vis = null, visW = 0;
+    // 5. Coarticulated Speech Visemes (15 Oculus viseme set with anticipatory lookahead)
+    let vis = null, visW = 0, nextVis = null, nextW = 0;
     if (this.visemeQueue.length > 0) {
       this.visemeClock += clampedDt;
       while (this.visemeQueue.length > 1 && this.visemeClock >= this.visemeQueue[1].t) {
@@ -490,6 +561,17 @@ export class Face52Controller {
       const cur = this.visemeQueue[0];
       if (cur && this.visemeClock <= cur.t + cur.dur) {
         vis = cur.v; visW = cur.w;
+        // Anticipatory coarticulation: pre-shape lips up to 75 ms before next viseme onset
+        const nxt = this.visemeQueue[1];
+        if (nxt) {
+          const timeToNext = nxt.t - this.visemeClock;
+          if (timeToNext > 0 && timeToNext < 0.075) {
+            const blend = 1 - timeToNext / 0.075;
+            nextVis = nxt.v;
+            nextW = nxt.w * blend * 0.55;
+            visW *= (1 - blend * 0.35);
+          }
+        }
       } else {
         this.visemeQueue.length = 0;
         this.speaking = false;
@@ -497,17 +579,30 @@ export class Face52Controller {
     } else if (this.activeVisemeW > 0.01 && this.activeViseme !== 'viseme_sil') {
       vis = this.activeViseme; visW = this.activeVisemeW;
     } else if (ctx.talk > 0.05) {
-      // Speech active without explicit boundary words: synthesize smooth syllable viseme cycle
+      // Speech active without explicit boundary words: coarticulated syllable viseme cycle
       const ph = this.t * 8.2 + (this.seed % 11);
-      const cycle = ['viseme_aa', 'viseme_DD', 'viseme_E', 'viseme_PP', 'viseme_O', 'viseme_SS', 'viseme_I', 'viseme_nn'];
-      vis = cycle[Math.floor(ph) % cycle.length];
-      visW = clamp01(ctx.talk * (0.45 + 0.55 * Math.abs(Math.sin(ph * Math.PI))));
+      const i0 = Math.floor(ph) % _SYLLABLE_CYCLE.length;
+      const frac = ph - Math.floor(ph);
+      vis = _SYLLABLE_CYCLE[i0];
+      const env = 0.45 + 0.55 * Math.abs(Math.sin(frac * Math.PI));
+      visW = clamp01(ctx.talk * env);
+      if (frac > 0.65) {
+        nextVis = _SYLLABLE_CYCLE[(i0 + 1) % _SYLLABLE_CYCLE.length];
+        nextW = clamp01(ctx.talk * (frac - 0.65) * 1.4);
+      }
     }
     if (vis && VISEME_TO_ARKIT[vis] && visW > 0.01) {
       const vm = VISEME_TO_ARKIT[vis];
       for (const k in vm) {
         const idx = ARKIT_INDEX[k];
         if (idx != null) T[idx] = clamp01(T[idx] * 0.45 + vm[k] * visW);
+      }
+      if (nextVis && VISEME_TO_ARKIT[nextVis] && nextW > 0.01) {
+        const nvm = VISEME_TO_ARKIT[nextVis];
+        for (const k in nvm) {
+          const idx = ARKIT_INDEX[k];
+          if (idx != null) T[idx] = clamp01(T[idx] + nvm[k] * nextW * 0.55);
+        }
       }
       T[ARKIT_INDEX.browInnerUp] = clamp01(T[ARKIT_INDEX.browInnerUp] + 0.08 * visW * Math.max(0, Math.sin(this.t * 3.4)));
     }

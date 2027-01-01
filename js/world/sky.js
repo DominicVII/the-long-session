@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { clamp, lerp, smooth, damp, rng } from '../util.js';
 import { weather } from './materials.js';
+import { aaaUniforms } from '../render/aaa.js';
 
 // Pre-allocated scratch colors/vectors so Sky.update allocates zero objects per frame.
 const _cZenDay = new THREE.Color(0x285eb2), _cZenNight = new THREE.Color(0x04070e);
@@ -15,31 +16,129 @@ const _sunCol = new THREE.Color(), _fogCol = new THREE.Color(), _ld = new THREE.
 
 const SKY_VS = `varying vec3 vDir; void main(){ vDir = normalize((modelMatrix * vec4(position,0.0)).xyz); vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }`;
 const SKY_FS = `
-uniform vec3 uSun, uZen, uHor, uSunCol; uniform float uCloud, uTime, uNight, uFlash, uDark;
+uniform vec3 uSun, uZen, uHor, uSunCol; uniform float uCloud, uTime, uNight, uFlash, uDark, uSkyTier;
 varying vec3 vDir;
 float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
 float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
 float fbm(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return s; }
+float fbm3(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<3;i++){ s+=a*n(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return s; }
+float fbm2(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<2;i++){ s+=a*n(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return s; }
+
+// Hillaire 2020-inspired analytic Rayleigh + Mie + Ozone physical atmosphere (High/Ultra)
+vec3 physAtmosphere(vec3 d, vec3 sunDir) {
+  float mu = clamp(dot(d, sunDir), -1.0, 1.0);
+  float y = max(d.y, 0.0);
+  float sunE = sunDir.y;
+
+  // Optical airmass (Kasten-Young / Chapman approximation)
+  float viewAir = 1.0 / (y + 0.14 * pow(max(y * 90.0 + 3.885, 0.1), -1.253));
+  float sunAir  = 1.0 / (max(sunE, 0.015) + 0.14 * pow(max(max(sunE, 0.0) * 90.0 + 3.885, 0.1), -1.253));
+
+  // Physical sea-level scattering/absorption ratios (Rayleigh, Mie, Ozone Chappuis band)
+  vec3 betaR = vec3(5.8e-3, 13.5e-3, 33.1e-3);
+  vec3 betaM = vec3(2.4e-3);
+  vec3 betaO = vec3(0.65e-3, 1.88e-3, 0.085e-3);
+
+  float odR = viewAir * 0.42;
+  float odM = viewAir * (0.22 + uCloud * 0.55);
+  float odO = viewAir * 0.34;
+
+  vec3 transView = exp(-(betaR * odR + betaM * odM + betaO * odO) * 20.0);
+  vec3 transSun  = exp(-(betaR * sunAir * 0.28 + betaM * sunAir * 0.18 + betaO * sunAir * 0.26) * 18.0);
+
+  // Normalized Rayleigh & Henyey-Greenstein Mie phase functions
+  float phaseR = 0.75 * (1.0 + mu * mu);
+  float g = 0.76;
+  float mDen = max(1.0 + g * g - 2.0 * g * mu, 0.012);
+  float phaseM = (1.0 - g * g) / (4.0 * 3.14159265 * mDen * sqrt(mDen));
+
+  // Physically scaled linear radiance (zenith ~0.25, horizon ~0.72 so PMREM IBL & Bloom stay balanced)
+  vec3 denom = max(betaR + betaM + betaO, vec3(1e-5));
+  vec3 inRayleigh = (betaR / denom) * phaseR * 0.62;
+  vec3 inMie = (betaM / denom) * clamp(phaseM, 0.0, 2.2) * 0.32 * (1.0 - uCloud * 0.72);
+  vec3 skyDay = (inRayleigh + inMie) * (1.0 - transView) * (transSun * 1.15 + vec3(0.08, 0.12, 0.20));
+  // Subtle multiple-scattering horizon lift (prevents overly dark zenith/horizon seam)
+  skyDay += vec3(0.14, 0.22, 0.36) * pow(1.0 - y, 3.2) * smoothstep(-0.05, 0.35, sunE) * 0.48;
+
+  // Twilight ozone cobalt zenith + warm golden-hour horizon belt
+  float dayFac = smoothstep(-0.14, 0.16, sunE);
+  float twi = smoothstep(0.28, -0.02, sunE) * smoothstep(-0.18, 0.02, sunE);
+  vec3 nightSky = mix(vec3(0.012, 0.019, 0.036), vec3(0.004, 0.007, 0.016), pow(y, 0.55));
+  vec3 col = mix(nightSky, skyDay, dayFac);
+  col += vec3(0.03, 0.06, 0.18) * twi * pow(y, 0.6) * 0.55;
+  float omy = 1.0 - y; float omy2 = omy * omy;
+  col += vec3(0.45, 0.18, 0.06) * twi * (omy2 * omy2) * (0.35 + 0.65 * max(mu, 0.0));
+
+  // Overcast cloud-deck desaturation
+  vec3 overcast = mix(uHor, uZen, pow(y, 0.7)) * 0.85;
+  col = mix(col, overcast, uCloud * 0.65);
+
+  // Physically attenuated solar disk & aureole
+  float sd = max(mu, 0.0);
+  float disk = smoothstep(0.99945, 0.99982, sd) * 9.0;
+  float aureole = pow(sd, 64.0) * 0.28 + pow(sd, 10.0) * 0.06;
+  col += max(transSun, uSunCol * 0.45) * (disk * (1.0 - uCloud * 0.94) + aureole * (1.0 - uCloud * 0.75)) * (1.0 - uNight);
+  return col;
+}
+
 void main(){
   vec3 d = normalize(vDir);
   float y = d.y;
-  float t = pow(1.0 - max(y, 0.0), 2.6);
-  vec3 col = mix(uZen, uHor, t);
-  if (y < 0.0) col = mix(uHor, uHor*0.35, clamp(-y*4.0,0.0,1.0));
   float sd = max(dot(d, uSun), 0.0);
-  col += uSunCol * (pow(sd, 900.0) * 18.0 * (1.0-uCloud*0.95) + pow(sd, 12.0) * 0.35 + pow(sd, 3.0)*0.08) * (1.0 - uNight);
+  vec3 col;
+
+  if (uSkyTier > 0.5) {
+    if (y >= 0.0) {
+      col = physAtmosphere(d, uSun);
+    } else {
+      // Ground-albedo bounce hemisphere for 1-bounce PMREM outdoor GI
+      vec3 horCol = physAtmosphere(normalize(vec3(d.x, 0.005, d.z)), uSun);
+      float dayLit = smoothstep(-0.08, 0.25, uSun.y) * (1.0 - uCloud * 0.45);
+      vec3 groundBounce = vec3(0.18, 0.21, 0.15) * (uSunCol * dayLit * 0.85 + uZen * 0.35);
+      col = mix(horCol, groundBounce, smoothstep(0.0, -0.35, y));
+    }
+  } else {
+    float t = pow(1.0 - max(y, 0.0), 2.6);
+    col = mix(uZen, uHor, t);
+    if (y < 0.0) col = mix(uHor, uHor*0.35, clamp(-y*4.0,0.0,1.0));
+    col += uSunCol * (pow(sd, 900.0) * 18.0 * (1.0-uCloud*0.95) + pow(sd, 12.0) * 0.35 + pow(sd, 3.0)*0.08) * (1.0 - uNight);
+  }
+
   // stars
   if (uNight > 0.01 && y > 0.0) { vec2 sp = d.xz / (y + 0.25) * 180.0; float s = step(0.9985, h(floor(sp))); col += vec3(s) * uNight * (1.0-uCloud) * 0.9 * smoothstep(0.0,0.3,y); }
-  // clouds on a virtual plane
+
+  // clouds
   if (y > -0.02) {
     vec2 cp = d.xz / (y + 0.12) * 1.6 + vec2(uTime*0.012, uTime*0.004);
-    float c = fbm(cp);
+    // High uses 3-octave base + 2-octave self-shadow (5 total, matching baseline); Ultra adds full 5-octave + cirrus
+    float c = (uSkyTier > 0.5 && uSkyTier < 1.5) ? fbm3(cp) : fbm(cp);
     float cov = mix(0.62, 0.18, uCloud);
     float m = smoothstep(cov, cov + 0.32, c) * smoothstep(-0.02, 0.18, y);
-    float lit = clamp(dot(uSun, vec3(0.0,1.0,0.0))*0.8 + 0.3, 0.0, 1.0);
-    vec3 cc = mix(uHor * 0.55, vec3(1.0, 0.98, 0.95) * mix(0.35, 1.0, lit), smoothstep(cov, cov+0.6, c+0.25));
-    cc = mix(cc, cc * 0.35, uCloud * 0.75);
-    cc += uSunCol * pow(sd, 6.0) * 0.4 * (1.0 - uCloud);
+    float lit = clamp(uSun.y * 0.8 + 0.3, 0.0, 1.0);
+    vec3 cc;
+    if (uSkyTier > 0.5) {
+      vec2 sunStep = uSun.xz / (max(uSun.y, 0.18) + 0.25) * 0.16;
+      float cSun = uSkyTier > 1.5 ? fbm(cp + sunStep) : fbm2(cp + sunStep);
+      float shadow = exp(-max(cSun - c, 0.0) * 4.5);
+      float powder = 1.0 - exp(-max(c - cov, 0.0) * 5.0);
+      vec3 darkBase = mix(uHor * 0.42, uZen * 0.48, 0.4) * mix(0.18, 0.9, lit);
+      vec3 brightTop = mix(vec3(0.98, 0.97, 0.96), uSunCol, 0.35) * mix(0.28, 1.08, lit);
+      cc = mix(darkBase, brightTop, clamp(shadow * (0.55 + 0.45 * powder), 0.0, 1.0));
+      cc = mix(cc, cc * 0.42, uCloud * 0.68);
+      float sd3 = sd * sd * sd;
+      float sd12 = sd3 * sd3; sd12 = sd12 * sd12;
+      cc += uSunCol * (sd12 * 0.65 + sd3 * 0.14) * (1.0 - uCloud * 0.7) * (1.0 - uNight);
+      // High-altitude wispy cirrus layer (Ultra only)
+      if (uSkyTier > 1.5) {
+        float cirrus = fbm3(d.xz / (y + 0.22) * 3.4 + vec2(uTime*0.005, -uTime*0.002));
+        float cm = smoothstep(0.58, 0.85, cirrus) * smoothstep(0.06, 0.35, y) * 0.28 * (1.0 - uCloud * 0.5);
+        col = mix(col, mix(uHor, vec3(1.0, 0.98, 0.96) * lit, 0.7), cm);
+      }
+    } else {
+      cc = mix(uHor * 0.55, vec3(1.0, 0.98, 0.95) * mix(0.35, 1.0, lit), smoothstep(cov, cov+0.6, c+0.25));
+      cc = mix(cc, cc * 0.35, uCloud * 0.75);
+      cc += uSunCol * pow(sd, 6.0) * 0.4 * (1.0 - uCloud);
+    }
     col = mix(col, cc, m * mix(0.85, 1.0, uCloud));
     col = mix(col, uHor*0.6, uCloud*0.55*smoothstep(0.35,0.0,y));
   }
@@ -68,7 +167,7 @@ export class Sky {
     this.wind = 1; this.gust = 0;
     this.uniforms = {
       uSun: { value: new THREE.Vector3(0, 1, 0) }, uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() },
-      uSunCol: { value: new THREE.Color() }, uCloud: { value: 1 }, uTime: { value: 0 }, uNight: { value: 0 }, uFlash: { value: 0 }, uDark: { value: 0 },
+      uSunCol: { value: new THREE.Color() }, uCloud: { value: 1 }, uTime: { value: 0 }, uNight: { value: 0 }, uFlash: { value: 0 }, uDark: { value: 0 }, uSkyTier: aaaUniforms.uSkyTier,
     };
     const geo = new THREE.SphereGeometry(1, 48, 24);
     this.dome = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false, depthTest: true }));
@@ -156,7 +255,7 @@ export class Sky {
     return this.sunDir;
   }
 
-  update(dt, minute, focus, time, indoorTarget) {
+  update(dt, minute, focus, time, indoorTarget, camFwd = null) {
     this.minute = minute;
     this.indoor = damp(this.indoor, indoorTarget ? 1 : 0, 9, dt);
     // blend weather
@@ -207,9 +306,18 @@ export class Sky {
       L.intensity = (0.26 * (1 - W.cloud * 0.7) + fl * 4) * (1 - this.indoor);
     }
     const ld = moon ? _ld.set(-sd.x, Math.abs(sd.y) + 0.35, -sd.z).normalize() : sd;
-    // shadow frustum follows the focus, snapped to texels to avoid shimmer
+    // Camera-forward frustum-fitted shadow center (extends forward shadow distance ~38% at 0 extra draws), texel-snapped
     const span = L.shadow.camera.right - L.shadow.camera.left, texel = span / L.shadow.mapSize.x;
-    const fx = Math.round(focus.x / texel) * texel, fz = Math.round(focus.z / texel) * texel;
+    let cx = focus.x, cz = focus.z;
+    if (camFwd) {
+      const hLen = Math.hypot(camFwd.x, camFwd.z);
+      if (hLen > 0.15) {
+        const push = span * 0.19 * Math.min(1, hLen);
+        cx += (camFwd.x / hLen) * push;
+        cz += (camFwd.z / hLen) * push;
+      }
+    }
+    const fx = Math.round(cx / texel) * texel, fz = Math.round(cz / texel) * texel;
     L.target.position.set(fx, focus.y, fz);
     L.position.set(fx + ld.x * 150, focus.y + Math.max(ld.y, 0.12) * 150, fz + ld.z * 150);
     L.target.updateMatrixWorld();
@@ -248,7 +356,7 @@ export class Sky {
 
     // environment map: outdoor sky captured when it changed enough; indoor uses the warm room
     const wq = Math.round(W.cloud * 10) + Math.round(night * 10) * 11;
-    if (Math.abs(minute - this._envMinute) > 6 || wq !== this._envW) {
+    if (Math.abs(minute - this._envMinute) > 12 || wq !== this._envW) {
       this._envMinute = minute; this._envW = wq;
       this.envDome.material = this.dome.material;
       const rt = this.pmrem.fromScene(this.envScene, 0, 0.1, 1000);
@@ -259,6 +367,16 @@ export class Sky {
     this.scene.environment = wantIndoor ? this.indoorEnv : this.outdoorEnv;
     this.scene.environmentIntensity = wantIndoor ? lerp(0.35, 0.55, day) : lerp(0.08, 1.0, day) * (1 - W.dim * 0.4);
     this.scene.background = null;
+    // Sync shared AAA aerial perspective uniforms (zero allocations)
+    aaaUniforms.uSunDir.value.copy(sd);
+    aaaUniforms.uSunCol.value.copy(_sunCol);
+    aaaUniforms.uZen.value.copy(_zen);
+    aaaUniforms.uHor.value.copy(_hor);
+    aaaUniforms.uIndoor.value = this.indoor;
+    aaaUniforms.uCloud.value = W.cloud;
+    aaaUniforms.uNight.value = night;
+    aaaUniforms.uFogDensity.value = this.scene.fog.density;
+
     this.dayLight = day; this.night = night;
     return fl;
   }
@@ -271,6 +389,9 @@ export class Sky {
       s.mapSize.set(sz, sz);
       if (s.map) { s.map.dispose(); s.map = null; }
     }
+    s.radius = q.pcss || 1.0;
+    this.uniforms.uSkyTier.value = q.skyTier || 0;
+    this._envMinute = -999; // refresh PMREM IBL when sky tier changes
     const span = q.shadowSpan || 72;
     const cam = s.camera;
     if (cam.right !== span) {

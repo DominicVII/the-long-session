@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { rng, clamp } from '../util.js';
 import { weather } from './materials.js';
+import { realism } from './realism.js';
+import { aaaUniforms } from '../render/aaa.js';
 
 const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion();
 
@@ -218,10 +220,31 @@ function swayShader(mat, sway, key, leaves) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         { vec4 ip = instanceMatrix * vec4(0.0,0.0,0.0,1.0); float ph = ip.x*0.31 + ip.z*0.17;
           float h = max(0.0, position.y - 2.0);
-          float s = (sin(uTime*1.3 + ph) * 0.6 + sin(uTime*2.9 + ph*1.7) * 0.25) * uWind;
-          ${leaves ? 'float fl = sin(uTime*7.0 + position.x*3.1 + position.z*2.3 + ph) * 0.035 * (0.3 + uWind);' : 'float fl = 0.0;'}
+          float gust = 0.72 + 0.45 * sin(uTime * 0.85 - dot(ip.xz, uDir) * 0.045);
+          float s = (sin(uTime*1.3 + ph) * 0.6 + sin(uTime*2.9 + ph*1.7) * 0.25) * uWind * gust;
+          ${leaves ? 'float fl = sin(uTime*7.0 + position.x*3.1 + position.z*2.3 + ph) * 0.035 * (0.3 + uWind * gust);' : 'float fl = 0.0;'}
           transformed.x += uDir.x * (s * 0.05 * h + uWind * 0.03 * h) + fl; transformed.z += uDir.y * (s * 0.05 * h + uWind * 0.03 * h) - fl;
           transformed.y -= abs(s) * 0.012 * h + fl * 0.5; }`);
+    if (leaves) {
+      sh.uniforms.uFoliageSSS = aaaUniforms.uFoliageSSS;
+      sh.uniforms.uSunDir = realism.uSunDir;
+      sh.uniforms.uSunCol = realism.uSunCol;
+      sh.uniforms.uSunUp = realism.uSunUp;
+      sh.uniforms.uIndoor = realism.uIndoor;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLeafWPos;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvLeafWPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uFoliageSSS, uSunUp, uIndoor; uniform vec3 uSunDir, uSunCol; varying vec3 vLeafWPos;')
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+          if (uFoliageSSS > 0.5 && uIndoor < 0.5) {
+            vec3 lV = normalize(cameraPosition - vLeafWPos);
+            float bv = max(dot(lV, -uSunDir), 0.0);
+            float back = bv * bv * bv;
+            float wrap = clamp(0.35 + 0.65 * uSunDir.y, 0.0, 1.0);
+            reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.58, 0.78, 0.24) * uSunCol * (back * 0.68 + wrap * 0.14) * uSunUp * (1.0 - uIndoor);
+          }`);
+    }
   };
   mat.customProgramCacheKey = () => key;
 }

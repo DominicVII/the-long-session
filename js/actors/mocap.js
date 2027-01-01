@@ -204,6 +204,57 @@ export const CLIPS = {
       'neck.y': [[0, 0], [0.22, 0.08], [0.5, -0.08], [1, 0]],
     },
   },
+  loco_start: {
+    dur: 0.42, loop: false, additive: true,
+    tracks: {
+      'spine.x':    [[0, 0], [0.28, 0.085], [0.7, 0.04], [1, 0]],
+      'chest.x':    [[0, 0], [0.3, 0.06], [1, 0]],
+      'head.x':     [[0, 0], [0.32, -0.05], [1, 0]],
+      'hips.z':     [[0, 0], [0.35, 0.03], [1, 0]],
+      'upperArmL.x':[[0, 0], [0.3, 0.12], [1, 0]],
+      'upperArmR.x':[[0, 0], [0.3, -0.14], [1, 0]],
+    },
+  },
+  loco_stop: {
+    dur: 0.46, loop: false, additive: true,
+    tracks: {
+      'spine.x':    [[0, 0], [0.25, -0.075], [0.65, 0.025], [1, 0]],
+      'chest.x':    [[0, 0], [0.28, -0.05], [0.7, 0.015], [1, 0]],
+      'head.x':     [[0, 0], [0.3, 0.045], [1, 0]],
+      'clavL.z':    [[0, 0], [0.35, 0.03], [1, 0]],
+      'clavR.z':    [[0, 0], [0.35, -0.03], [1, 0]],
+    },
+  },
+  turn_left: {
+    dur: 0.48, loop: false, additive: true,
+    tracks: {
+      'head.y':     [[0, 0], [0.25, 0.22], [0.7, 0.08], [1, 0]],
+      'neck.y':     [[0, 0], [0.28, 0.12], [0.72, 0.04], [1, 0]],
+      'chest.y':    [[0, 0], [0.38, 0.14], [0.78, 0.05], [1, 0]],
+      'spine.z':    [[0, 0], [0.35, -0.05], [1, 0]],
+      'hips.z':     [[0, 0], [0.38, 0.035], [1, 0]],
+    },
+  },
+  turn_right: {
+    dur: 0.48, loop: false, additive: true,
+    tracks: {
+      'head.y':     [[0, 0], [0.25, -0.22], [0.7, -0.08], [1, 0]],
+      'neck.y':     [[0, 0], [0.28, -0.12], [0.72, -0.04], [1, 0]],
+      'chest.y':    [[0, 0], [0.38, -0.14], [0.78, -0.05], [1, 0]],
+      'spine.z':    [[0, 0], [0.35, 0.05], [1, 0]],
+      'hips.z':     [[0, 0], [0.38, -0.035], [1, 0]],
+    },
+  },
+  pivot_180: {
+    dur: 0.56, loop: false, additive: true,
+    tracks: {
+      'hips.y':     [[0, 0], [0.35, 0.18], [0.75, -0.04], [1, 0]],
+      'spine.x':    [[0, 0], [0.3, 0.09], [0.7, -0.02], [1, 0]],
+      'chest.y':    [[0, 0], [0.32, -0.16], [0.75, 0.04], [1, 0]],
+      'upperArmL.z':[[0, 0], [0.35, 0.14], [1, 0]],
+      'upperArmR.z':[[0, 0], [0.35, -0.14], [1, 0]],
+    },
+  },
 };
 
 // External retargeted clips registry (e.g. CC0 Quaternius / MIT Rocketbox clips retargeted via SkeletonUtils.retargetClip)
@@ -213,6 +264,19 @@ export function registerExternalClip(name, clip) {
 }
 
 // ------------------------------------------------------------------ ClipBlender
+
+function getParsedTracks(clip) {
+  if (clip._parsed) return clip._parsed;
+  const out = [];
+  const tracks = clip.tracks;
+  for (const key in tracks) {
+    const dot = key.indexOf('.');
+    if (dot > 0) out.push({ bone: key.slice(0, dot), axis: key.slice(dot + 1), keys: tracks[key] });
+  }
+  clip._parsed = out;
+  return out;
+}
+
 export class ClipBlender {
   constructor() {
     this.active = new Map(); // name -> { clip, time, speed, loop, weight, targetW, fadeRate, additive }
@@ -274,15 +338,14 @@ export class ClipBlender {
 
       const u = st.time / Math.max(0.05, st.clip.dur);
       const w = st.weight;
-      const tracks = st.clip.tracks;
-      for (const key in tracks) {
-        const dot = key.indexOf('.');
-        const bone = key.slice(0, dot), axis = key.slice(dot + 1);
-        const e = T[bone];
+      const parsed = getParsedTracks(st.clip);
+      for (let i = 0; i < parsed.length; i++) {
+        const tr = parsed[i];
+        const e = T[tr.bone];
         if (!e) continue;
-        const val = sampleTrack(tracks[key], u, st.loop);
-        if (st.additive) e[axis] += val * w;
-        else e[axis] = lerp(e[axis], val, w);
+        const val = sampleTrack(tr.keys, u, st.loop);
+        if (st.additive) e[tr.axis] += val * w;
+        else e[tr.axis] = lerp(e[tr.axis], val, w);
       }
     }
   }
@@ -365,6 +428,187 @@ export class BodyPhysics {
     this.energy = Math.max(0, this.energy - h * 0.8);
     if (this.fall <= 0.001 && Math.abs(this.pitch) < 0.003 && Math.abs(this.roll) < 0.003 && Math.abs(this.pitchV) < 0.01 && Math.abs(this.rollV) < 0.01 && this.armFlail <= 0.001) {
       this.active = false;
+    }
+  }
+}
+
+
+// ------------------------------------------------------------------ Inertializer (Dead Blending)
+// Replaces abrupt pose pops & linear crossfades with a velocity-clamped, C2-continuous
+// critically damped spring offset decay (Holden / UE5 Dead Blending).
+// Preallocates fixed Float32Arrays (bones * 3 axes) for zero per-frame GC allocations.
+const AXES = ['x', 'y', 'z'];
+
+export class Inertializer {
+  constructor(boneNames) {
+    this.bones = boneNames;
+    const n = boneNames.length * 3;
+    this.n = n;
+    this.prev = new Float32Array(n);     // previous output pose
+    this.vel = new Float32Array(n);      // previous output velocity (clamped)
+    this.off = new Float32Array(n);      // current decaying offset x0
+    this.offVel = new Float32Array(n);   // current decaying offset velocity v0
+    this.omega = 16.0;                   // natural frequency (~4 / blendDuration)
+    this.active = false;
+    this.inited = false;
+    this._pendingTrigger = 0;
+  }
+
+  // Request an inertialized transition over `duration` seconds (applied on next apply() call)
+  trigger(duration = 0.22) {
+    const dur = clamp(duration, 0.08, 0.55);
+    this._pendingTrigger = Math.max(this._pendingTrigger, dur);
+  }
+
+  reset() {
+    this.off.fill(0);
+    this.offVel.fill(0);
+    this.vel.fill(0);
+    this.active = false;
+    this.inited = false;
+    this._pendingTrigger = 0;
+  }
+
+  // Apply inertialization to target Euler map `T` in-place and record kinematics for next frame.
+  apply(dt, T) {
+    const bones = this.bones, prev = this.prev, vel = this.vel, off = this.off, offVel = this.offVel;
+    const h = clamp(dt, 1e-4, 0.05);
+
+    if (!this.inited) {
+      let idx = 0;
+      for (let i = 0; i < bones.length; i++) {
+        const e = T[bones[i]];
+        if (e) { prev[idx] = e.x; prev[idx + 1] = e.y; prev[idx + 2] = e.z; }
+        idx += 3;
+      }
+      this.inited = true;
+      this._pendingTrigger = 0;
+      return;
+    }
+
+    // If a transition was triggered, absorb the discontinuity (prev - target) into the offset buffer
+    if (this._pendingTrigger > 0) {
+      const dur = this._pendingTrigger;
+      this._pendingTrigger = 0;
+      // Critically damped spring reaches < 2% residual at t = dur when omega ≈ 4.5 / dur
+      this.omega = clamp(4.5 / dur, 8.0, 42.0);
+      let idx = 0;
+      let any = false;
+      for (let i = 0; i < bones.length; i++) {
+        const e = T[bones[i]];
+        if (e) {
+          for (let a = 0; a < 3; a++) {
+            const tv = e[AXES[a]];
+            // Dead-blending velocity clamp prevents joint explosion on rapid state changes
+            const dx = clamp(prev[idx + a] - tv, -1.35, 1.35);
+            const dv = clamp(vel[idx + a], -6.5, 6.5);
+            off[idx + a] = dx;
+            offVel[idx + a] = dv;
+            if (Math.abs(dx) > 1e-4 || Math.abs(dv) > 1e-3) any = true;
+          }
+        }
+        idx += 3;
+      }
+      if (any) this.active = true;
+    }
+
+    // Critically damped spring analytical step:
+    //   x(h) = (x0 + (v0 + w*x0)*h) * exp(-w*h)
+    //   v(h) = (v0 - w*(v0 + w*x0)*h) * exp(-w*h)
+    const w = this.omega;
+    const expW = this.active ? Math.exp(-w * h) : 0;
+    const invH = 1 / h;
+    let maxRem = 0;
+    let idx = 0;
+
+    for (let i = 0; i < bones.length; i++) {
+      const e = T[bones[i]];
+      if (!e) { idx += 3; continue; }
+      for (let a = 0; a < 3; a++) {
+        const ax = AXES[a];
+        let val = e[ax];
+        if (this.active) {
+          const x0 = off[idx + a], v0 = offVel[idx + a];
+          if (x0 !== 0 || v0 !== 0) {
+            const c = v0 + w * x0;
+            const nx = (x0 + c * h) * expW;
+            const nv = (v0 - w * c * h) * expW;
+            off[idx + a] = nx;
+            offVel[idx + a] = nv;
+            val += nx;
+            e[ax] = val;
+            const rem = Math.abs(nx);
+            if (rem > maxRem) maxRem = rem;
+          }
+        }
+        vel[idx + a] = clamp((val - prev[idx + a]) * invH, -8.0, 8.0);
+        prev[idx + a] = val;
+      }
+      idx += 3;
+    }
+
+    if (this.active && maxRem < 1e-4) {
+      off.fill(0);
+      offVel.fill(0);
+      this.active = false;
+    }
+  }
+}
+
+// ------------------------------------------------------------------ Lightweight Pose-Search Motion Matcher
+// Scores locomotion transition candidates (starts, stops, turns, pivots) against the citizen's
+// instantaneous feature vector [speed, accel, turnRate, stand] with hysteresis cooldowns.
+// Zero per-frame allocations; triggers Inertializer on clip switches.
+export class PoseSearchMatcher {
+  constructor() {
+    this.prevSpeed = 0;
+    this.wasMoving = false;
+    this.cooldown = 0;
+    this.lastClip = null;
+  }
+
+  update(dt, speed, turnRate, stand, clips, inertializer) {
+    if (!clips || dt <= 1e-5) return;
+    if (this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
+
+    const h = Math.min(dt, 0.1);
+    const accel = (speed - this.prevSpeed) / Math.max(h, 1e-3);
+    this.prevSpeed = speed;
+
+    if (stand < 0.7) {
+      this.wasMoving = speed > 0.35;
+      return;
+    }
+
+    const movingNow = speed > 0.32;
+    let pick = null;
+    let blendDur = 0.20;
+
+    if (this.cooldown <= 0) {
+      // Feature-space nearest match for locomotion transitions
+      const absTurn = Math.abs(turnRate);
+      if (!this.wasMoving && movingNow && accel > 0.65) {
+        pick = 'loco_start';
+        blendDur = 0.18;
+      } else if (this.wasMoving && !movingNow && accel < -0.55) {
+        pick = 'loco_stop';
+        blendDur = 0.22;
+      } else if (absTurn > 3.1 && speed > 0.45) {
+        pick = 'pivot_180';
+        blendDur = 0.20;
+      } else if (absTurn > 1.35 && speed < 0.8) {
+        pick = turnRate > 0 ? 'turn_left' : 'turn_right';
+        blendDur = 0.20;
+      }
+    }
+
+    this.wasMoving = movingNow;
+
+    if (pick && !clips.has(pick)) {
+      if (inertializer) inertializer.trigger(blendDur);
+      clips.play(pick, { fade: 0.12, loop: false, weight: 0.85, additive: true });
+      this.lastClip = pick;
+      this.cooldown = 0.55;
     }
   }
 }

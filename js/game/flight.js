@@ -7,7 +7,7 @@
 //     Effective Translational Lift (ETL 8..16 m/s), Vortex Ring State (VRS) when descending rapidly at low airspeed,
 //     and toggleable Auto-Hover Assist (H).
 // Pure-JS deterministic simulation core (no Math.random) is importable in Node ESM tests.
-import { createRng } from './combatfx.js';
+import { createRng, computeRotorWashIntensity } from './combatfx.js';
 
 export const FLIGHT_SPECS = {
   fvii7: {
@@ -728,6 +728,7 @@ export async function startSortie(G, opts = {}) {
 
   let last = performance.now(), elapsed = 0;
   let fpsFrames = 0, fpsAccum = 0, fpsVal = 60;
+  let trailTimer = 0, washTimer = 0, camLagRoll = 0, camLagPitch = 0;
 
   function frame(now) {
     if (!running) return;
@@ -826,6 +827,9 @@ export async function startSortie(G, opts = {}) {
       }
       o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
       o.mesh.position.set(o.x, o.y, o.z);
+      if (o.kind === 'missile' && trailTimer <= 0) {
+        fx.spawnContrail(o.x, o.y, o.z, -o.vx * 0.04, 0.5, -o.vz * 0.04, 0.85, 0xe8edf2, 0.55);
+      }
       o.mesh.lookAt(o.x + o.vx, o.y + o.vy, o.z + o.vz);
 
       let hit = false;
@@ -867,22 +871,42 @@ export async function startSortie(G, opts = {}) {
       bayOpen: ac.bayOpen, pitch: pitchIn, roll: rollIn,
     }, dt);
 
-    fx.update(dt);
+    // Wingtip contrails / vortex condensation (high-G or high-altitude) & ARH-66 rotor wash dust
+    trailTimer -= dt;
+    if (trailTimer <= 0) {
+      trailTimer = 0.065;
+      if (spec.kind !== 'helicopter' && ac.speed > 75 && (Math.abs(ac.roll) > 0.36 || ac.y > 110 || ac.afterburner)) {
+        const span = aircraftId === 'wraith' ? 14.5 : 5.4;
+        const rx = Math.cos(ac.yaw) * span, rz = -Math.sin(ac.yaw) * span;
+        fx.spawnContrail(ac.x + rx, ac.y, ac.z + rz, 0, 0.2, 0, ac.afterburner ? 1.15 : 0.85);
+        fx.spawnContrail(ac.x - rx, ac.y, ac.z - rz, 0, 0.2, 0, ac.afterburner ? 1.15 : 0.85);
+      }
+    }
+    washTimer -= dt;
+    if (spec.kind === 'helicopter' && washTimer <= 0) {
+      washTimer = 0.08;
+      const wash = computeRotorWashIntensity(ac.y, ac.collective, 11.9);
+      if (wash > 0.06) fx.spawnRotorWash(ac.x, 0, ac.z, wash, 7.2);
+    }
 
-    // Camera (Chase or Cockpit) + Trauma Shake & Recoil Kick
+    // Camera (Chase or Cockpit) + G-force inertia lag + Coherent Trauma Shake & Recoil Kick
+    camLagRoll += (ac.roll * 0.22 - camLagRoll) * Math.min(1, dt * 5.0);
+    camLagPitch += (ac.pitch * 0.14 - camLagPitch) * Math.min(1, dt * 5.0);
     const cp = Math.cos(ac.pitch), sp = Math.sin(ac.pitch);
     _fwd.set(Math.sin(ac.yaw) * cp, sp, Math.cos(ac.yaw) * cp);
     if (camMode === 'cockpit') {
       _camPos.set(ac.x + _fwd.x * 2.6 + fx.state.shakeX * 0.25, ac.y + 1.15 + fx.state.shakeY * 0.25, ac.z + _fwd.z * 2.6);
-      _lookAt.set(_camPos.x + _fwd.x * 60, _camPos.y + (_fwd.y + fx.state.recoilPitch) * 60, _camPos.z + _fwd.z * 60);
+      _lookAt.set(_camPos.x + _fwd.x * 60, _camPos.y + (_fwd.y + fx.state.recoilPitch + fx.state.shakePitch * 0.5) * 60, _camPos.z + _fwd.z * 60);
     } else {
-      const dist = aircraftId === 'wraith' ? 32 : 20;
-      _camPos.set(ac.x - _fwd.x * dist + fx.state.shakeX, ac.y + 6.5 - _fwd.y * dist * 0.4 + fx.state.shakeY, ac.z - _fwd.z * dist);
+      const dist = (aircraftId === 'wraith' ? 32 : 20) + (ac.afterburner ? 2.4 : 0);
+      _camPos.set(ac.x - _fwd.x * dist + fx.state.shakeX, ac.y + 6.5 - _fwd.y * dist * 0.4 + fx.state.shakeY - camLagPitch * 2.5, ac.z - _fwd.z * dist);
       _lookAt.set(ac.x + _fwd.x * 18, ac.y + 1.5, ac.z + _fwd.z * 18);
     }
     camera.position.copy(_camPos);
     camera.lookAt(_lookAt);
-    camera.rotation.z += fx.state.shakeRoll + fx.state.recoilRoll;
+    camera.rotation.z += fx.state.shakeRoll + fx.state.recoilRoll - camLagRoll;
+
+    fx.update(dt, camera);
 
     // HUD updates
     const hdg = ((Math.round((ac.yaw * 180) / Math.PI) % 360) + 360) % 360;

@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { clamp, lerp, smooth, damp, wrapAngle, hashStr } from '../util.js';
 import { stepLength, gaitWeights, sampleLeg, pelvisHeight, contactPoses, swingScale, footHeight, footRoll } from './gait.js';
 import { Face52Controller } from './face52.js';
-import { ClipBlender, BodyPhysics } from './mocap.js';
+import { ClipBlender, BodyPhysics, Inertializer, PoseSearchMatcher } from './mocap.js';
+import { SpringBoneSystem } from './spring_bones.js';
 
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3(), _v5 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
@@ -16,7 +17,8 @@ const _ikPole = new THREE.Vector3(), _ikSide = new THREE.Vector3(), _ikK = new T
 const _LEGS = [['thighL', 'shinL', 'footL', 1, 0], ['thighR', 'shinR', 'footR', -1, 0.5]];
 const _leg = () => ({ u: 0, h: 0, k: 0, f: 0, stance: true });
 const _lock = () => ({ on: false, x: 0, z: 0, ox: 0, oz: 0 });
-const _ikTarget = () => ({ th: '', sh: '', ft: '', side: 1, x: 0, y: 0, z: 0, pitch: 0, gy: 0 });
+const _ikNorm = new THREE.Vector3(0, 1, 0), _ikTanF = new THREE.Vector3(), _ikTanR = new THREE.Vector3();
+const _ikTarget = () => ({ th: '', sh: '', ft: '', side: 1, x: 0, y: 0, z: 0, pitch: 0, gy: 0, nx: 0, ny: 1, nz: 0 });
 const FWD = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0);
 
 function basisQuat(X, Y, Z, out) { _m.makeBasis(X, Y, Z); return out.setFromRotationMatrix(_m); }
@@ -44,6 +46,9 @@ export class Animator {
     this.face52 = new Face52Controller(seed);
     this.clips = new ClipBlender();
     this.physics = new BodyPhysics();
+    this.inertializer = new Inertializer(POSE_BONES);
+    this.motionMatcher = new PoseSearchMatcher();
+    this.springs = new SpringBoneSystem(rig, seed);
     this._prevSeated = false;
     this._lookOverride = null;
     // Shared documented human API (inherited automatically by every human on rig.js)
@@ -74,8 +79,8 @@ export class Animator {
   // the length of one step this body takes at a speed (a stride is two)
   stepLen(sp) { const d = this.d; return stepLength(sp) * ((d.thigh + d.shin + d.ankle) / 0.9) * (0.95 + 0.1 * this.gait); }
 
-  playClip(name, opts = {}) { return this.clips.play(name, opts); }
-  stopClip(name, fade = 0.25) { this.clips.stop(name, fade); }
+  playClip(name, opts = {}) { if (this.inertializer) this.inertializer.trigger(Math.min(0.32, Math.max(0.12, opts.fade ?? 0.22))); return this.clips.play(name, opts); }
+  stopClip(name, fade = 0.25) { if (this.inertializer) this.inertializer.trigger(Math.min(0.32, Math.max(0.12, fade))); this.clips.stop(name, fade); }
   setExpression(nameOrWeights, weight = 1) { this.face52.setExpression(nameOrWeights, weight); }
   setBlendshape(name, weight = 1) { if (name) this.face52.setARKit({ [name]: weight }); }
   setARKit(weights) { this.face52.setARKit(weights); }
@@ -336,10 +341,12 @@ export class Animator {
     if (this.lod < 2) {
       const isSeatedNow = seated > 0.5;
       if (isSeatedNow !== this._prevSeated) {
+        if (this.inertializer) this.inertializer.trigger(0.24);
         this.clips.play(isSeatedNow ? 'stand_to_sit' : 'sit_to_stand', { fade: 0.18, loop: false });
         this._prevSeated = isSeatedNow;
       }
       if (this.lod === 0) {
+        if (this.motionMatcher) this.motionMatcher.update(dt, sp, this.turn, stand, this.clips, this.inertializer);
         // Subtle living breathing & idle variety when standing still
         if (stand > 0.7 && mv < 0.08 && !ctx.talk && !this.clips.has('idle_phone') && !this.clips.has('idle_arms_crossed')) {
           if (!this.clips.has('idle_breathe')) this.clips.play('idle_breathe', { fade: 0.6, weight: 0.85 });
@@ -356,18 +363,33 @@ export class Animator {
       }
       this.clips.update(dt, T);
       this.physics.update(dt, T, this.hipOff);
+      if (this.inertializer) {
+        if (this.snap) this.inertializer.reset();
+        else this.inertializer.apply(dt, T);
+      }
+      if (this.lod === 0 && this.springs && !this.snap) {
+        this.springs.update(dt, mesh, yaw, this.hipBase ?? d.hipY, T);
+      }
     }
 
     // ---- face: 52-ARKit + 15-Oculus-Viseme + One Euro Filter at LOD 0; lightweight fallback at LOD 1+
     if (this.lod === 0) {
       if (ctx.emotion) this.face52.setExpression(ctx.emotion, ctx.emotionWeight ?? 0.8);
-      this.face52.update(dt, {
-        talk: ctx.talk || ctx.mouth || 0,
-        moodValence: ctx.moodValence,
-        fatigue: ctx.fatigue,
-        eyeYaw: this.eye.x,
-        eyePitch: this.eye.y,
-      });
+      const fCtx = this._faceCtx || (this._faceCtx = { talk: 0, moodValence: 0, moodArousal: 0.35, moodDominance: 0.5, fatigue: 0.2, eyeYaw: 0, eyePitch: 0, lookActive: false });
+      fCtx.talk = ctx.talk || ctx.mouth || 0;
+      fCtx.moodValence = ctx.moodValence;
+      fCtx.moodArousal = ctx.moodArousal;
+      fCtx.moodDominance = ctx.moodDominance;
+      fCtx.fatigue = ctx.fatigue;
+      fCtx.eyeYaw = this.eye.x;
+      fCtx.eyePitch = this.eye.y;
+      fCtx.lookActive = this.lookW > 0.1;
+      this.face52.update(dt, fCtx);
+      // Unify eyeball bone angles with Face52 physiological saccades (zero desync between eyes & lids)
+      if (b.eyeL && b.eyeR) {
+        const gx = clamp(this.face52.gazeX, -0.46, 0.46), gy = clamp(this.face52.gazeY, -0.28, 0.28);
+        T.eyeL.y = gx; T.eyeR.y = gx; T.eyeL.x = gy; T.eyeR.x = gy;
+      }
       this.face52.applyToRig(this.rig, T);
       // Sync lid bone convention (sculpted lid vs realistic lid)
       const blL = this.face52.getChannel('eyeBlinkLeft'), blR = this.face52.getChannel('eyeBlinkRight');
@@ -444,7 +466,7 @@ export class Animator {
         const xf = d.thigh * Math.sin(hF) + d.shin * Math.sin(hF - kF) + 0.02 * sc, E = d.thigh * Math.cos(hF) + d.shin * Math.cos(hF - kF);
         const lx = side * d.hipX * lerp(1.04, 0.62, runB * mv) + side * shift * 0.01 + this._latM[li];
         let wx = mesh.position.x + right.x * lx + fwd.x * xf, wz = mesh.position.z + right.z * lx + fwd.z * xf;
-        const fh = footHeight(fF, d.ankle, sc), planted = s.stance && mv > 0.3 && air < 0.5;
+        const fh = footHeight(fF, d.ankle, sc), planted = air < 0.5 && ((s.stance && mv > 0.05) || (mv <= 0.05 && Math.abs(this.turn) < 0.65));
         const rl = footRoll(fF, d.ankle, sc), ax = wx - fwd.x * rl, az = wz - fwd.z * rl;   // where this ankle stands with the foot flat
         if (planted) {
           if (!lk.on) { lk.on = true; lk.x = ax; lk.z = az; }
@@ -459,7 +481,30 @@ export class Animator {
         let gy = ctx.ground(wx, wz, mesh.position.y + 0.55);
         if (!(gy > -1e8) || gy < mesh.position.y - 0.9) gy = mesh.position.y;
         const ty = gy + (planted ? fh : Math.max(Hj - E, fh + 0.004));
-        const tg = targets[li]; tg.th = th; tg.sh = sh; tg.ft = ft; tg.side = side; tg.x = wx; tg.y = ty; tg.z = wz; tg.pitch = fF; tg.gy = gy;
+        // Ground slope normal estimation for planted feet (adapts ankle pitch & roll to slopes/ramps)
+        let nx = 0, ny = 1, nz = 0;
+        if (planted) {
+          const probeF = 0.14 * sc, probeR = 0.08 * sc;
+          let gyF = ctx.ground(wx + fwd.x * probeF, wz + fwd.z * probeF, gy + 0.32);
+          let gyR = ctx.ground(wx + right.x * probeR, wz + right.z * probeR, gy + 0.32);
+          if (!(gyF > -1e8) || Math.abs(gyF - gy) > 0.12) gyF = gy;
+          if (!(gyR > -1e8) || Math.abs(gyR - gy) > 0.08) gyR = gy;
+          _ikTanF.set(fwd.x * probeF, gyF - gy, fwd.z * probeF);
+          _ikTanR.set(right.x * probeR, gyR - gy, right.z * probeR);
+          _ikNorm.crossVectors(_ikTanF, _ikTanR);
+          if (_ikNorm.y < 0) _ikNorm.negate();
+          const nLen = _ikNorm.length();
+          if (nLen > 1e-5) {
+            _ikNorm.multiplyScalar(1 / nLen);
+            // Clamp slope normal to ~28 deg so sharp curb/stair edges never hyper-flex ankles
+            if (_ikNorm.y < 0.88) {
+              const sXY = Math.sqrt((1 - 0.88 * 0.88) / Math.max(1e-5, _ikNorm.x * _ikNorm.x + _ikNorm.z * _ikNorm.z));
+              _ikNorm.set(_ikNorm.x * sXY, 0.88, _ikNorm.z * sXY);
+            }
+            nx = _ikNorm.x; ny = _ikNorm.y; nz = _ikNorm.z;
+          }
+        }
+        const tg = targets[li]; tg.th = th; tg.sh = sh; tg.ft = ft; tg.side = side; tg.x = wx; tg.y = ty; tg.z = wz; tg.pitch = fF; tg.gy = gy; tg.nx = nx; tg.ny = ny; tg.nz = nz;
         // how high the hips may stand for this foot to be reached
         const jx = mesh.position.x + right.x * side * d.hipX, jz = mesh.position.z + right.z * side * d.hipX;
         const dh2 = (wx - jx) * (wx - jx) + (wz - jz) * (wz - jz);
@@ -472,8 +517,20 @@ export class Animator {
       mesh.updateMatrixWorld();
       b.hips.getWorldQuaternion(_q3);
       for (const L of targets) this.solveLeg(L, fwd, _q3);
+    } else if (this.lod === 1 && this.ik && stand > 0.3 && ctx.grounded !== false && ctx.ground) {
+      // LOD 1 (16-48 m, 12 Hz): lightweight foot-plant pelvis adaptation (2 cheap ground probes, no full IK)
+      this._ikOn = false;
+      const rx = Math.cos(yaw) * d.hipX, rz = -Math.sin(yaw) * d.hipX;
+      let gyL = ctx.ground(mesh.position.x + rx, mesh.position.z + rz, mesh.position.y + 0.5);
+      let gyR = ctx.ground(mesh.position.x - rx, mesh.position.z - rz, mesh.position.y + 0.5);
+      if (!(gyL > -1e8) || gyL < mesh.position.y - 0.8) gyL = mesh.position.y;
+      if (!(gyR > -1e8) || gyR < mesh.position.y - 0.8) gyR = mesh.position.y;
+      const minG = Math.min(gyL, gyR);
+      const drop = clamp(mesh.position.y - minG, 0, 0.32 * sc);
+      this.hipDrop = damp(this.hipDrop, drop, 12, dt);
+      b.hips.position.y = hipY - this.hipDrop; b.hips.position.z = hipZ;
     } else {
-      // farther off, or seated, or in the air: the legs are as the pose above set them
+      // farther off (LOD 2), or seated, or in the air: the legs are as the pose above set them
       this._ikOn = false; this.hipDrop = 0;
       b.hips.position.y = hipY; b.hips.position.z = hipZ;
     }
@@ -534,8 +591,11 @@ export class Animator {
     const Xs = _ikXs.crossVectors(Ys, Zs);
     const qS = basisQuat(Xs, Ys, Zs, _ikQS);
     shin.quaternion.copy(qT).invert().multiply(qS);
-    // foot flat on the ground, pitched for heel strike / toe off
-    const Zf = _ikZf.copy(fwd); const Yf = _ikYf.copy(UP); const Xf = _ikXf.crossVectors(Yf, Zf);
+    // foot aligned to terrain slope normal, then pitched for heel strike / toe off
+    const Yf = _ikYf.set(L.nx ?? 0, L.ny ?? 1, L.nz ?? 0).normalize();
+    const Zf = _ikZf.copy(fwd).addScaledVector(Yf, -fwd.dot(Yf));
+    if (Zf.lengthSq() < 1e-6) Zf.copy(fwd); else Zf.normalize();
+    const Xf = _ikXf.crossVectors(Yf, Zf).normalize();
     const qF = basisQuat(Xf, Yf, Zf, _ikQF);
     qF.multiply(_q1.setFromAxisAngle(_v5.set(1, 0, 0), L.pitch));
     foot.quaternion.copy(qS).invert().multiply(qF);

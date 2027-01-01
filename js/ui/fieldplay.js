@@ -234,6 +234,14 @@ export function takeField(G, view, getSim, opts = {}) {
     const h = underAim(true);
     // the kick comes after the round has left: it lifts the next one, not this one
     P.recoil = Math.min(0.03, (P.recoil || 0) + (pistol ? 0.012 : 0.004) * (P.prone ? 0.4 : P.crouch ? 0.7 : 1));
+    try {
+      if (cfx) {
+        const mx = _o.x + _d.x * 0.9, my = _o.y + _d.y * 0.9 - 0.12, mz = _o.z + _d.z * 0.9;
+        cfx.spawnMuzzleFlash(mx, my, mz, pistol ? 0.55 : 0.85, 0.055);
+        cfx.spawnTracer(mx, my, mz, _d.x * 220, _d.y * 220, _d.z * 220, 0.45, 0xffe07a, 0.85);
+        cfx.trauma(pistol ? 0.12 : 0.08);
+      }
+    } catch { /* */ }
     if (!h) return;
     try { view.world.killMan?.(h.e, h.m); } catch (e) { /* */ }
     hitMark(h.foe);
@@ -254,7 +262,7 @@ export function takeField(G, view, getSim, opts = {}) {
   function frame(now) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000); last = now; const sim = getSim(); if (!sim || P.done) return;
-    try { stepCoverPeek(cov, (keys.has('KeyE') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0), dt); cfx?.update(dt); } catch { /* */ }
+    try { stepCoverPeek(cov, (keys.has('KeyE') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0), dt); cfx?.update(dt, view.camera); } catch { /* */ }
     if (sim.over) { stop('over'); return; }
     // controller
     const gp = navigator.getGamepads?.()?.find?.((g) => g && g.connected);

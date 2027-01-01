@@ -155,7 +155,38 @@ function mats(enemy = false) {
     dark: new THREE.MeshStandardMaterial({ color: darkHex, roughness: 0.6, metalness: 0.5 }),
     trim: new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.4, metalness: 0.35 }),
     canopy: new THREE.MeshStandardMaterial({ color: 0x8c7840, roughness: 0.12, metalness: 0.72, transparent: true, opacity: 0.56 }),
-    burner: new THREE.MeshBasicMaterial({ color: 0xff9a33, transparent: true, opacity: 0.85, depthWrite: false }),
+    burner: new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: { uTime: { value: 0 }, uAB: { value: 0 } },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uAB;
+        varying vec2 vUv;
+        void main() {
+          // Axial Mach-diamond shock nodes + turbulent heat-haze shimmer (USAF F135 afterburner plume)
+          float axial = clamp(1.0 - vUv.y, 0.0, 1.0);
+          float shimmer = sin(vUv.y * 34.0 - uTime * 52.0) * 0.5 + 0.5;
+          float diamonds = pow(max(0.0, sin(vUv.y * 18.85 - uTime * 14.0)), 4.0) * (0.45 + 0.55 * uAB);
+          float edge = sin(vUv.x * 3.14159265);
+          float fade = pow(1.0 - vUv.y, 1.35) * smoothstep(0.0, 0.14, vUv.y);
+          vec3 core = mix(vec3(1.0, 0.48, 0.12), vec3(0.72, 0.86, 1.0), clamp(diamonds * 0.85 + uAB * 0.35, 0.0, 1.0));
+          vec3 col = core * (0.85 + 0.55 * shimmer + 0.65 * diamonds);
+          float alpha = fade * (0.55 + 0.45 * edge) * (0.65 + 0.35 * uAB);
+          if (alpha < 0.02) discard;
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
+        }
+      `,
+    }),
     rotor: new THREE.MeshStandardMaterial({ color: 0x1a1e24, roughness: 0.5, metalness: 0.35 }),
   };
 }
@@ -231,7 +262,11 @@ export function createFVII7Mesh(opts = {}) {
       const th = st.throttle ?? 0.5;
       const ab = st.afterburner ? 1.55 : 1.0;
       burner.visible = th > 0.18;
-      burner.scale.set(0.75 + th * 0.35, 0.4 + th * 1.15 * ab + Math.sin(t * 48) * 0.08, 0.75 + th * 0.35);
+      if (M.burner.uniforms) {
+        M.burner.uniforms.uTime.value = t;
+        M.burner.uniforms.uAB.value = st.afterburner ? 1.0 : Math.max(0, (th - 0.5) * 1.2);
+      }
+      burner.scale.set(0.75 + th * 0.35, 0.45 + th * 1.25 * ab + Math.sin(t * 48) * 0.08, 0.75 + th * 0.35);
       pilot.update(t, st.pitch || 0, st.roll || 0, th);
     },
   };

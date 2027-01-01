@@ -7,12 +7,15 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { clamp } from '../util.js';
+import { patchPCSS, AerialPerspectiveShader, aaaUniforms } from './aaa.js';
+
+patchPCSS(THREE);
 
 export const QUALITY = {
-  low:    { pr: 0.75, ao: false, bloom: false, shadow: 1024, soft: false, msaa: 0, crowd: 40,  far: 220, lights: 4,  shadowSpan: 55,  lodScale: 0.65, faceDetailDist: 8,  npcMidHz: 8,  npcFarHz: 2 },
-  medium: { pr: 1.0,  ao: false, bloom: false, shadow: 1536, soft: true,  msaa: 2, crowd: 70,  far: 320, lights: 6,  shadowSpan: 72,  lodScale: 0.85, faceDetailDist: 12, npcMidHz: 10, npcFarHz: 3 },
-  high:   { pr: 1.25, ao: true,  bloom: true,  shadow: 2048, soft: true,  msaa: 4, crowd: 100, far: 440, lights: 8,  shadowSpan: 88,  lodScale: 1.0,  faceDetailDist: 16, npcMidHz: 12, npcFarHz: 3 },
-  ultra:  { pr: 1.5,  ao: true,  bloom: true,  shadow: 3072, soft: true,  msaa: 4, crowd: 140, far: 600, lights: 10, shadowSpan: 112, lodScale: 1.25, faceDetailDist: 20, npcMidHz: 15, npcFarHz: 4 },
+  low:    { pr: 0.75, ao: false, bloom: false, atmo: false, pcss: 1.0, skyTier: 0, foliageSSS: 0, waterDetail: 0, shadow: 1024, soft: false, msaa: 0, crowd: 40,  far: 220, lights: 4,  shadowSpan: 55,  lodScale: 0.65, faceDetailDist: 8,  npcMidHz: 8,  npcFarHz: 2 },
+  medium: { pr: 1.0,  ao: false, bloom: false, atmo: false, pcss: 1.0, skyTier: 0, foliageSSS: 0, waterDetail: 0, shadow: 1536, soft: true,  msaa: 2, crowd: 70,  far: 320, lights: 6,  shadowSpan: 72,  lodScale: 0.85, faceDetailDist: 12, npcMidHz: 10, npcFarHz: 3 },
+  high:   { pr: 1.25, ao: true,  bloom: true,  atmo: true,  pcss: 2.2, skyTier: 1, foliageSSS: 1, waterDetail: 1, shadow: 2048, soft: true,  msaa: 4, crowd: 100, far: 440, lights: 8,  shadowSpan: 88,  lodScale: 1.0,  faceDetailDist: 16, npcMidHz: 12, npcFarHz: 3 },
+  ultra:  { pr: 1.5,  ao: true,  bloom: true,  atmo: true,  pcss: 3.4, skyTier: 2, foliageSSS: 1, waterDetail: 1, shadow: 3072, soft: true,  msaa: 4, crowd: 140, far: 600, lights: 10, shadowSpan: 112, lodScale: 1.25, faceDetailDist: 20, npcMidHz: 15, npcFarHz: 4 },
 };
 
 // Citizen hooks for the citizens-depth branch: faceDetailDist = metres within which high face detail (ARKit-52) runs;
@@ -54,8 +57,8 @@ export class Renderer {
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     r.localClippingEnabled = true;   // the state car's coachwork is cut away behind the windscreen when you sit inside it
     r.outputColorSpace = THREE.SRGBColorSpace;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.04;
+    r.toneMapping = THREE.AgXToneMapping ?? THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.06;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.info.autoReset = true;
@@ -90,6 +93,11 @@ export class Renderer {
       this.qualityName = QUALITY[setting] ? setting : 'medium';
     }
     this.q = QUALITY[this.qualityName];
+    aaaUniforms.uFoliageSSS.value = this.q.foliageSSS || 0;
+    aaaUniforms.uWaterDetail.value = this.q.waterDetail || 0;
+    aaaUniforms.uSkyTier.value = this.q.skyTier || 0;
+    this.r.toneMapping = this.q.skyTier > 0 ? (THREE.AgXToneMapping ?? THREE.ACESFilmicToneMapping) : THREE.ACESFilmicToneMapping;
+    this.r.toneMappingExposure = this.q.skyTier > 0 ? 1.06 : 1.04;
     this.r.shadowMap.type = this.q.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.r.shadowMap.needsUpdate = true;
     this.scale = 1;
@@ -104,6 +112,7 @@ export class Renderer {
   buildComposer(scene, camera) {
     this.scene = scene; this.camera = camera;
     if (this.ao) { this.ao.dispose?.(); this.ao = null; }
+    if (this.atmoPass) { this.atmoPass.dispose?.(); this.atmoPass = null; }
     if (this.bloom) { this.bloom.dispose?.(); this.bloom = null; }
     if (this.composer) { this.composer.dispose?.(); this.composer = null; }
     if (this._rt) {
@@ -142,14 +151,35 @@ export class Renderer {
       ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 10 });
       c.addPass(ao);
     }
+    this.atmoPass = null;
+    if (this.q.atmo && rt.depthTexture) {
+      const ap = this.atmoPass = new ShaderPass(AerialPerspectiveShader);
+      ap.uniforms.tDepth.value = rt.depthTexture;
+      const apDraw = ap.render.bind(ap);
+      ap.render = (r, wb, rb, dt, mask) => {
+        if (this._rt?.depthTexture) ap.uniforms.tDepth.value = this._rt.depthTexture;
+        const cam = this.camera;
+        if (cam) {
+          ap.uniforms.uInvViewProj.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
+          ap.uniforms.uCamPos.value.copy(cam.position);
+          const n = cam.near || 0.15, f = cam.far || 440;
+          const zNdc = (f + n) / (f - n) - (2 * f * n) / ((f - n) * 48.0);
+          ap.uniforms.uMinDepth.value = clamp(zNdc * 0.5 + 0.5, 0.0, 0.999);
+        }
+        apDraw(r, wb, rb, dt, mask);
+      };
+      c.addPass(ap);
+    }
     this.bloom = null;
     if (this.q.bloom) {
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.24, 0.5, 0.94);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.22, 0.55, 0.96);
       c.addPass(this.bloom);
     }
     c.addPass(new OutputPass());
     this.grade = new ShaderPass(GradeShader);
     this.grade.uniforms.uRes.value.set(w * pr, h * pr);
+    this.grade.uniforms.uCA.value = this.q.skyTier > 0 ? 0.0007 : 0.0;
+    this.grade.uniforms.uGrain.value = this.q.skyTier > 0 ? 0.022 : 0.0;
     c.addPass(this.grade);
   }
 
@@ -192,6 +222,11 @@ export class Renderer {
 
     // 1) Fast zero-stutter effect shed on High/Ultra before FPS drops
     if (aboveMedium && now - this._t0 > 4000 && this._overMs > 2200) {
+      if (this.atmoPass && this.atmoPass.enabled) {
+        this.atmoPass.enabled = false;
+        this._overMs = 0;
+        return;
+      }
       if (this.ao && this.ao.enabled) {
         this.ao.enabled = false;
         this._overMs = 0;
@@ -238,6 +273,9 @@ export class Renderer {
         this._underMs = 0;
       } else if (this.ao && !this.ao.enabled) {
         this.ao.enabled = true;
+        this._underMs = 0;
+      } else if (this.atmoPass && !this.atmoPass.enabled) {
+        this.atmoPass.enabled = true;
         this._underMs = 0;
       } else if (this.mode === 'auto' && now - this._lastDrop > 25000) {
         const ceilIdx = TIER_ORDER.indexOf(this._ceiling);

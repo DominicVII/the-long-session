@@ -252,7 +252,8 @@ export function syncUNDelegates(G) {
       n.p.lines.want = resTitle ? `${entry.want} Watching the resolution on ${resTitle}.` : entry.want;
     }
     if (cast.summon) {
-      if (phase === 'session' && pose.seat && !pose.seat.taken) {
+      // A delegate keeping its own seat must remain seated when delegations are synchronized again.
+      if (phase === 'session' && pose.seat && (!pose.seat.taken || pose.seat.taken === n)) {
         cast.summon(n, { type: 'seat', key: 'un:seat:' + entry.realm, seat: pose.seat });
       } else {
         cast.summon(n, { type: 'spot', key: 'un:' + phase + ':' + entry.realm, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw });

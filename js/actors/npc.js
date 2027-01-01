@@ -17,6 +17,7 @@ function streetLook(L, seed) {
   return L;
 }
 import { Animator } from './anim.js';
+import { seatTick, seatPlaced } from './seat_exit.js';
 import { realmOf, dressFor, lookFor, nameFor, PEOPLES, NAME, CAPITAL, VISITORS } from '../game/peoples.js';
 import { insideCapitol } from '../world/capitol.js';
 import * as GS from '../game/generative_speech.js';   // JAP-88
@@ -124,7 +125,7 @@ export function seatOccupiedBy(seat, self = null, cast = null) {
 export function releaseSeat(seat, cast = null) {
   if (!seat) return;
   const list = cast?.list || [];
-  for (const n of list) if (n.seat === seat && n.state !== 'gone') { n.seat = null; if (n.state === 'sit') { n.state = 'idle'; if (n.anim) n.anim.sit = 0; } if (n.script?.seat === seat) n.script = null; }
+  for (const n of list) if (n.seat === seat && n.state !== 'gone') { n.seat = null; if (n.state === 'sit') { n.state = 'idle'; } if (n.script?.seat === seat) n.script = null; }
   seat.taken = null;
 }
 
@@ -194,6 +195,8 @@ class NPC {
     if (this.knot) { this.knot.members.delete(this); this.knot = null; }
     if (g.type === 'gone' && this.state === 'gone') return;
     if (this.state === 'gone') { const e = g.enter || this.cast.exitFor(this); this.pos.set(e.x, e.y, e.z); this.state = 'idle'; this.inside = insideCapitol(e.x, e.y + 0.5, e.z); }
+    const leaving = this.seat;
+    if (leaving) this._seatMemo = leaving;
     const tgt = this.targetOf(g);
     const from = { x: this.pos.x, y: this.pos.y, z: this.pos.z };
     let pts;
@@ -202,7 +205,7 @@ class NPC {
       from.x = ap.x; from.y = ap.y; from.z = ap.z;
       pts = [{ x: ap.x, y: ap.y, z: ap.z }, ...this.cast.nav.route(from, tgt)];
     } else pts = this.cast.nav.route(from, tgt);
-    if (g.type === 'seat') { if (seatOccupiedBy(g.seat, this, this.cast)) { this.goal = null; this.goalKey = null; this.state = this.state === 'walk' ? 'idle' : this.state; return; } g.seat.taken = this; }
+    if (g.type === 'seat') { if (seatOccupiedBy(g.seat, this, this.cast)) { this.goal = null; this.goalKey = null; if (leaving || this._seatExit) { this.path = null; this.pi = 0; this.state = 'idle'; } else this.state = this.state === 'walk' ? 'idle' : this.state; return; } g.seat.taken = this; }
     this.path = pts; this.pi = 0; this.segFrom = { x: this.pos.x, y: this.pos.y, z: this.pos.z }; this.state = 'walk'; this.stuck = 0;
   }
   targetOf(g) {
@@ -222,6 +225,12 @@ class NPC {
     return g;
   }
   placeAt(g) {
+    const prior = this.seat || this._seatMemo || this._seatExit?.seat || null;
+    const rejected = g?.type === 'seat' ? g.seat : null;
+    this._placeAt(g);
+    seatPlaced(this, prior, rejected, approach);
+  }
+  _placeAt(g) {
     g = this.safeGoal(g);
     this.goal = g; this.goalKey = g.key; this.path = null; this.vel.set(0, 0, 0);
     if (g.type === 'seat') { const s = g.seat; if (seatOccupiedBy(s, this, this.cast)) { this.state = 'idle'; this.where(); return; } if (this.seat && this.seat !== s && this.seat.taken === this) this.seat.taken = null; s.taken = this; this.seat = s; this.pos.set(s.x, s.foot ?? s.y - 0.46, s.z); this.yaw = s.yaw; this.state = 'sit'; if (this.anim) this.anim.sit = 1; }
@@ -304,7 +313,8 @@ class NPC {
       const P = C?.G?.player?.body?.pos || this._G?.player?.body?.pos;
       if (P && this.state !== 'walk' && this.state !== 'drill' && this.state !== 'sit') { const want = Math.atan2(P.x - this.pos.x, P.z - this.pos.z); let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += d * Math.min(1, dt * 5); }
     } else if (this.saluteLag != null) { this.saluteLag = null; ctx.salute = 0; }
-    if (this.state === 'walk') this.follow(dt, C);
+    if (seatTick(this, dt, approach, seatOccupiedBy)) { /* rising and clearing the previous chair come before the scheduled route */ }
+    else if (this.state === 'walk') this.follow(dt, C);
     else if (this.state === 'drill') {
       // moved by its squad (in step, in its file), not by a path: the stride is taken from the ground actually covered,
       // so a marching, running or wheeling squad walks, and nobody glides
@@ -910,6 +920,8 @@ export class Cast {
               n.ctx.emotion = cm.emotion?.name || 'neutral';
               n.ctx.emotionWeight = cm.emotion?.intensity ?? 0.3;
               n.ctx.moodValence = cm.mood?.v ?? 0;
+              n.ctx.moodArousal = cm.mood?.a ?? 0.35;
+              n.ctx.moodDominance = cm.mood?.d ?? 0.5;
               n.ctx.fatigue = cm.needs?.fatigue ?? 0.2;
               n.ctx.hurried = cm.plan?.activity === 'work' && cm.econ?.rentBurden > 0.45;
             }

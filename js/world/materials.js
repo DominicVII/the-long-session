@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { makeNoise, rng, clamp, lerp } from '../util.js';
 import { realism, WET_COMMON, WET_REFLECT, WATER_LIGHT, WEATHER_SURFACE, bindRealism } from './realism.js';
+import { aaaUniforms } from '../render/aaa.js';
 
 const N = makeNoise(7);
 export const weather = { uWet: { value: 0 }, uTime: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uWind: { value: 0.4 }, uNight: { value: 0 } };
@@ -306,11 +307,11 @@ function addFoliageSway(mat, amp = 0.035) {
 export function waterMaterial() {
   const m = new THREE.MeshPhysicalMaterial({ color: 0x2a3d36, roughness: 0.06, metalness: 0.0, ior: 1.333, specularIntensity: 1, envMapIntensity: 1.0 });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uWTime = weather.uTime; sh.uniforms.uRain = weather.uRain; sh.uniforms.uWWind = weather.uWind; bindRealism(sh);
+    sh.uniforms.uWTime = weather.uTime; sh.uniforms.uRain = weather.uRain; sh.uniforms.uWWind = weather.uWind; sh.uniforms.uWaterDetail = aaaUniforms.uWaterDetail; bindRealism(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      uniform float uWTime; uniform float uRain; uniform float uWWind; varying vec3 vWPos;
+      uniform float uWTime; uniform float uRain; uniform float uWWind; uniform float uWaterDetail; varying vec3 vWPos; vec3 _wNormW;
       ${WET_COMMON}
       float wh2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
       float wn2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(wh2(i),wh2(i+vec2(1,0)),f.x), mix(wh2(i+vec2(0,1)),wh2(i+vec2(1,1)),f.x), f.y); }
@@ -341,7 +342,7 @@ export function waterMaterial() {
         { float dist = length(vWPos - cameraPosition); float fade = 1.0 / (1.0 + dist*0.025);
           vec2 g = waveGrad(vWPos.xz, uWTime, 0.6 + uWWind*1.2) * (0.35 + 0.65*fade);
           g += rainRings(vWPos.xz, uWTime) * 0.22 * uRain * fade;
-          vec3 nW = normalize(vec3(-g.x, 1.0, -g.y));
+          vec3 nW = normalize(vec3(-g.x, 1.0, -g.y)); _wNormW = nW;
           normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz); }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.16, clamp(length(vWPos - cameraPosition)/400.0, 0.0, 1.0)) + uRain*0.05;`)
@@ -349,10 +350,21 @@ export function waterMaterial() {
       ${WATER_LIGHT}
       {
         vec3 wV = normalize(cameraPosition - vWPos);
-        float wNdotV = clamp(dot(normalize(vec3(0.0, 1.0, 0.0)), wV), 0.0, 1.0);
-        float wFres = 0.02 + 0.98 * pow(1.0 - wNdotV, 4.2);
-        vec3 wSkyRef = mix(uRZen, uRHor, smoothstep(0.0, 0.65, 1.0 - wV.y));
-        reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, wSkyRef * (0.48 + 0.52 * wFres), wFres * 0.55);
+        vec3 wN = uWaterDetail > 0.5 ? normalize(_wNormW) : vec3(0.0, 1.0, 0.0);
+        float wNdotV = clamp(dot(wN, wV), 0.0, 1.0);
+        float wOm = 1.0 - wNdotV; float wOm2 = wOm * wOm;
+        float wFres = 0.02 + 0.98 * wOm2 * wOm2 * wOm;
+        vec3 wRef = reflect(-wV, wN);
+        vec3 wSkyRef = mix(uRHor, uRZen, sqrt(clamp(wRef.y, 0.0, 1.0)));
+        reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, wSkyRef * (0.52 + 0.65 * wFres), wFres * (uWaterDetail > 0.5 ? 0.72 : 0.55));
+        if (uWaterDetail > 0.5 && uRIndoor < 0.5) {
+          vec3 wH = normalize(uRSunDir + wV);
+          float ndh = max(dot(wN, wH), 0.0);
+          if (ndh > 0.65) {
+            float glint = (pow(ndh, 420.0) * 3.8 + pow(ndh, 48.0) * 0.22) * (1.0 - uRCloud * 0.85) * uRSunUp * (1.0 - uRNight);
+            reflectedLight.directSpecular += uRSunCol * glint;
+          }
+        }
       }`);
   };
   m.customProgramCacheKey = () => 'water4';

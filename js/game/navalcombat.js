@@ -2,7 +2,7 @@
 // Grounded in real-world US Navy ballistics (5"/62 Mk 45 shell drag & time-of-flight + ballistic lead)
 // and real US Navy Damage Control practice (NSTM Ch. 079: Class A/B Fires, Progressive Flooding, Repair Parties).
 // Pure-JS deterministic simulation core (no Math.random) is importable in Node ESM tests.
-import { createRng } from './combatfx.js';
+import { createRng, KELVIN_WAKE_HALF_ANGLE_RAD } from './combatfx.js';
 
 export const TELEGRAPH = [
   { label: 'FULL ASTERN', mult: -0.45 },
@@ -647,14 +647,38 @@ export async function startNavalCombat(G, opts = {}) {
       const s = sim.ships[i];
       const m = shipMeshes.get(s.id);
       if (!m) continue;
+      const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
+      const halfLen = s.type === 'cruiser' ? 28 : s.type === 'destroyer' ? 22 : 15;
+      const halfBeam = s.type === 'cruiser' ? 6.5 : 5.0;
       const wh = ocean.waveHeight(s.x, s.z, sim.time);
+      const whBow = ocean.waveHeight(s.x + sy * halfLen, s.z + cy * halfLen, sim.time);
+      const whStern = ocean.waveHeight(s.x - sy * halfLen, s.z - cy * halfLen, sim.time);
+      const whPort = ocean.waveHeight(s.x - cy * halfBeam, s.z + sy * halfBeam, sim.time);
+      const whStbd = ocean.waveHeight(s.x + cy * halfBeam, s.z - sy * halfBeam, sim.time);
+      const pitchWave = Math.atan2(whBow - whStern, halfLen * 2) * 0.72;
+      const rollWave = Math.atan2(whPort - whStbd, halfBeam * 2) * 0.65;
+      const helmHeel = -s.rudder * Math.min(1, Math.abs(s.speed) / 14) * 0.055;
       const sinkY = s.alive ? 0 : -s.sinkingT * 14;
       const listZ = (s.flooding * 0.0025) + (s.alive ? 0 : s.sinkingT * 0.65);
-      m.root.position.set(s.x, wh * 0.55 + sinkY, s.z);
-      m.root.rotation.set(Math.sin(sim.time * 1.1 + i) * 0.02, s.yaw, Math.cos(sim.time * 0.9 + i) * 0.025 + listZ);
+      m.root.position.set(s.x, wh * 0.58 + sinkY, s.z);
+      m.root.rotation.order = 'YXZ';
+      m.root.rotation.set(pitchWave, s.yaw, rollWave + helmHeel + listZ);
       m.update(sim.time, { turretYaw: s.turretYaw, rudder: s.rudder });
-      if (emitWake && s.alive && Math.abs(s.speed) > 2.5) {
-        wakes.emit(s.x - Math.sin(s.yaw) * 20, s.z - Math.cos(s.yaw) * 20, s.yaw, s.type === 'corvette' ? 0.75 : 1.15);
+      if (emitWake && s.alive) {
+        if (Math.abs(s.speed) > 2.5) {
+          const sc = s.type === 'corvette' ? 0.75 : 1.15;
+          // Centerline stern turbulent wash + Kelvin 19.47 deg V-wake diverging twin foam arms
+          wakes.emit(s.x - sy * halfLen, s.z - cy * halfLen, s.yaw, sc);
+          const bowX = s.x + sy * (halfLen * 0.82), bowZ = s.z + cy * (halfLen * 0.82);
+          wakes.emit(bowX - cy * halfBeam, bowZ + sy * halfBeam, s.yaw - KELVIN_WAKE_HALF_ANGLE_RAD, sc * 0.65);
+          wakes.emit(bowX + cy * halfBeam, bowZ - sy * halfBeam, s.yaw + KELVIN_WAKE_HALF_ANGLE_RAD, sc * 0.65);
+          if (Math.abs(s.speed) > 7.5) {
+            fx.spawnBowSpray(bowX, wh * 0.5 + 0.8, bowZ, sy * s.speed * 0.35, cy * s.speed * 0.35, Math.min(1, Math.abs(s.speed) / 16));
+          }
+        }
+        if (s.fire > 12) {
+          fx.spawnSmokePlume(s.x, 5.5, s.z, 1.3 + s.fire * 0.015, true);
+        }
       }
     }
     wakes.update(dt);
@@ -665,6 +689,7 @@ export async function startNavalCombat(G, opts = {}) {
         const p = sim.projectiles[i];
         _obj.position.set(p.x, p.y, p.z);
         _obj.scale.setScalar(p.kind === 'missile' ? 1.4 : p.kind === 'torp' ? 1.2 : 0.9);
+        if (emitWake && p.kind === 'missile') fx.spawnContrail(p.x, p.y, p.z, 0, 0.5, 0, 0.9, 0xebeff2, 0.5);
         _obj.updateMatrix();
         pMesh.setMatrixAt(i, _obj.matrix);
       } else {
@@ -673,7 +698,7 @@ export async function startNavalCombat(G, opts = {}) {
     }
     pMesh.instanceMatrix.needsUpdate = true;
 
-    fx.update(dt);
+    fx.update(dt, camera);
 
     // Camera (Chase or Bridge)
     const p = sim.player;
