@@ -398,7 +398,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = new URL(import.meta.url).searchParams.get('v') || "20261231b";   // the build is the stamp this very file was loaded with, so it can never fall behind
+  { const BUILD = new URL(import.meta.url).searchParams.get('v') || "20270101a";   // the build is the stamp this very file was loaded with, so it can never fall behind
     G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
@@ -690,7 +690,8 @@ async function boot() {
     // ---- the world ticks on
     sky.shadowEvery = R.qualityName === 'ultra' || car.driving ? 1 : 2;   // moving fast, the shadows keep up every frame
     try { natWx.apply(dt); } catch (e) { if (!natWx._warned) { natWx._warned = 1; console.warn('natural weather', e); } }
-    const flash = sky.update(dt, ((clock.minute % 1440) + 1440) % 1440, player.body.pos, t, G.camIndoor);
+    camera.getWorldDirection(G._skyCamFwd || (G._skyCamFwd = new THREE.Vector3()));
+    const flash = sky.update(dt, ((clock.minute % 1440) + 1440) % 1440, player.body.pos, t, G.camIndoor, G._skyCamFwd);
     if (_inArena) { if (sky.rain) sky.rain.visible = false; if (sky.rainU?.uAmt) sky.rainU.uAmt.value = 0; }
     STREAM.update(camera.position, scene.fog?.density ?? 0.002, false, R.q.far, R.q.lodScale, R.q.shadowSpan);
     G.perf?.update(camera.position, R.q, G.camIndoor);
