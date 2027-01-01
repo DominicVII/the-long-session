@@ -134,6 +134,27 @@ async function boot() {
   const coarse = G.coarse = matchMedia('(pointer: coarse)').matches;
   const q = store.get('quality', coarse ? 'medium' : 'auto');
   const R = G.R = new Renderer(canvas, q);
+  // GPU context loss (driver reset, memory pressure): never leave the player on a black scene.
+  // Save the term, then reload once the context is back (or after 4 s if it never returns).
+  {
+    let lostAt = 0, timer = 0;
+    const recover = async () => {
+      clearTimeout(timer);
+      try { if (G.ready && G.saver) await G.saver.save('auto'); } catch (e) { console.warn('context-loss save failed', e); }
+      location.reload();
+    };
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      lostAt = performance.now();
+      console.warn('[render] WebGL context lost; saving and recovering');
+      timer = setTimeout(recover, 4000);
+    }, false);
+    canvas.addEventListener('webglcontextrestored', () => {
+      if (!lostAt) return;
+      console.warn('[render] WebGL context restored; reloading on the saved term');
+      recover();
+    }, false);
+  }
   G.disposeObject = disposeObject;
   // Auto, and any tier above Medium, may step down to protect 60 FPS; the saved Graphics setting stays what you picked
   R.canDrop = () => G.running && !G.testing && !document.hidden;
@@ -398,7 +419,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = new URL(import.meta.url).searchParams.get('v') || "20270101a";   // the build is the stamp this very file was loaded with, so it can never fall behind
+  { const BUILD = new URL(import.meta.url).searchParams.get('v') || "20270101b";   // the build is the stamp this very file was loaded with, so it can never fall behind
     G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
