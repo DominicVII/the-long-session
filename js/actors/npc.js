@@ -3,7 +3,7 @@
 // and a seated House that fills for the five o'clock vote.
 import * as THREE from 'three';
 import { buildCharacter, characterGeometry, characterMaterial, randomLook, pinFor, fitLook, judicialRobeLook } from './rig.js';
-import { wealthTierOf, rememberTier, crowdTier } from '../game/attire.js';   // JAP-105
+import { wealthTierOf, rememberTier, crowdTier, personalizeAttire } from '../game/attire.js';   // JAP-105
 import { firstFor } from '../game/names.js';
 // what townspeople put on in the morning is their own affair: most are not in suits. Shirtsleeves and a pair of
 // work trousers, a knit jumper, a waistcoat; a blouse and a coloured skirt; now and then someone in their good suit.
@@ -132,7 +132,9 @@ export function releaseSeat(seat, cast = null) {
 class NPC {
   constructor(cast, d) {
     this.cast = cast; this.id = d.id ?? null; this.p = d.p || null; this.name = d.name; this.role = d.role; this.kind = d.kind || d.role;
-    this.title = d.title || null; this.look = d.look; this.gait = d.gait ?? 0.5; this.seed = d.seed; this.tie = d.tie ?? 0x2a2d33; this.pin = d.pin || null; this.party = d.party || 'IND';
+    this.title = d.title || null; this.look = Array.isArray(d.look) ? d.look.slice() : d.look; this.gait = d.gait ?? 0.5; this.seed = d.seed; this.tie = d.tie ?? 0x2a2d33; this.pin = d.pin || null; this.party = d.party || 'IND';
+    this.attire = personalizeAttire(this, this.look, { tie: this.tie });
+    if (this.attire) this.tie = this.attire.tie;
     this.pos = new THREE.Vector3(d.x, d.y, d.z); this.yaw = d.yaw ?? 0; this.vel = new THREE.Vector3();
     const r = rng(d.seed * 31 + 7); this.r = r;
     this.speed = 1.22 + r() * 0.26 - (this.look[18] ?? 0.4) * 0.12;
@@ -154,7 +156,7 @@ class NPC {
   ensureRig() {
     if (this.rig) return;
     try { rememberTier(this.look, wealthTierOf(this)); } catch (e) { /* JAP-105 */ }
-    const r = buildCharacter(this.look, { detail: 2, seed: this.seed, tie: this.tie, pin: this.pin, material: characterMaterial(), name: this.name || this.p?.name });
+    const r = buildCharacter(this.look, { detail: 2, seed: this.seed, tie: this.tie, attire: this.attire, pin: this.pin, material: characterMaterial(), name: this.name || this.p?.name });
     r.mesh.position.copy(this.pos); this.pos = r.mesh.position; r.mesh.rotation.y = this.yaw;
     r.mesh.visible = false; r.mesh.castShadow = false;
     this.headK = r.bones.head.scale.x;
@@ -168,7 +170,7 @@ class NPC {
   setLevel(l) {
     if (!this.rig || l === this.lvl) return;
     let fresh = false;
-    if (!this.geos[l]) { if (!this.cast.mayBuild(l)) return; this.geos[l] = characterGeometry(this.look, { detail: l, seed: this.seed, tie: this.tie, pin: this.pin, real: l === 0, name: this.name || this.p?.name }).geo; fresh = true; }
+    if (!this.geos[l]) { if (!this.cast.mayBuild(l)) return; this.geos[l] = characterGeometry(this.look, { detail: l, seed: this.seed, tie: this.tie, attire: this.attire, pin: this.pin, real: l === 0, name: this.name || this.p?.name }).geo; fresh = true; }
     // switch to the new mesh before the cache trims: built() drops levels nobody is using, and this one is now in use
     this.rig.mesh.geometry = this.geos[l]; this.lvl = l;
     // Sync morphTargetInfluences/Dictionary when swapping between detail 0 (ARKit-52 morphs) and sculpted LODs (no morphs)

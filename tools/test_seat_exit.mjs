@@ -26,7 +26,7 @@ class V {
 }
 const context=vm.createContext({
   THREE:{Vector3:V,Vector2:V},...util,...helper,
-  insideCapitol:()=>true,CORDONS:[],console,Math
+  insideCapitol:()=>true,CORDONS:[],personalizeAttire:()=>null,console,Math
 });
 vm.runInContext(src.slice(start,end).replace(/^export /gm,'')+'\nthis.NPC=NPC;this.approach=approach;this.releaseSeat=releaseSeat;',context);
 const {NPC,approach,releaseSeat}=context;
@@ -56,11 +56,15 @@ test('schedules still determine when to rise and where to go',()=>{
   const dest={type:'spot',key:'next',x:3,y:0,z:3};
   n.setGoal(dest);n.tick(.05,n.cast.C);
   assert.equal(Math.hypot(n.pos.x,n.pos.z),0,'rises before stepping');
-  let cleared=false;
+  let cleared=false, minFwd=Infinity;
   run(n,8,()=>{
-   if(n.goal===dest&&!n._seatExit&&Math.hypot(n.pos.x-approach(seat).x,n.pos.z-approach(seat).z)<.05)cleared=true;
+   const dx=n.pos.x-seat.x, dz=n.pos.z-seat.z;
+   const fwd=dx*Math.sin(yaw)+dz*Math.cos(yaw);
+   if(n._seatExit) minFwd=Math.min(minFwd, fwd);
+   if(n.goal===dest&&!n._seatExit&&Math.hypot(dx,dz)>=.52)cleared=true;
   });
   assert(cleared,'stepped clear of the chair first');
+  assert(minFwd>=-0.05,'never passed backward through the chair back (minFwd='+minFwd.toFixed(2)+')');
   assert.equal(n.goal,dest);assert.equal(n.state,'idle');
   assert(Math.hypot(n.pos.x-3,n.pos.z-3)<.2);
  }
@@ -104,5 +108,30 @@ test('office staff spawned at a chair sit down or step out according to schedule
   if(sitting){assert.equal(n.state,'sit');assert.equal(n.ctx.sit,1);}
   else{assert.notEqual(n.state,'sit');assert(Math.hypot(n.pos.x,n.pos.z)>.55);}
  }
+});
+
+test('steps sideways when a desk collider blocks the front',()=>{
+ const {n,seat,cast}=setup(0);
+ // Place a desk directly in front of the chair (+Z)
+ cast.phys={query:(x0,z0,x1,z1,out)=>{out.length=0; out.push({t:0,tag:'desk',x0:-1,x1:1,z0:0.35,z1:1.2,y0:0,y1:0.9});}};
+ n.setGoal({type:'spot',key:'across',x:3,y:0,z:3});
+ let minFwd=Infinity, maxSide=0;
+ run(n,2,()=>{
+  const fwd=(n.pos.z-seat.z), side=Math.abs(n.pos.x-seat.x);
+  if(n._seatExit){ minFwd=Math.min(minFwd,fwd); maxSide=Math.max(maxSide,side); }
+ });
+ assert(minFwd>=-0.05,'did not step backward through chair back');
+ assert(maxSide>=0.45,'stepped sideways around the desk');
+});
+
+test('avoids neighboring chairs on exit',()=>{
+ const {n,seat,cast}=setup(0);
+ // Block front and right side with a desk and neighboring chair
+ cast.phys={query:(x0,z0,x1,z1,out)=>{out.length=0; out.push({t:0,tag:'desk',x0:-1,x1:1,z0:0.35,z1:1.2,y0:0,y1:0.9});}};
+ cast.B.seats=[seat, {x:0.7,y:0.46,z:0.2,yaw:0,kind:'chair'}];
+ n.setGoal({type:'spot',key:'left',x:-3,y:0,z:2});
+ let chosenX=0;
+ run(n,1.2,()=>{ if(n._seatExit) chosenX=n._seatExit.target.x; });
+ assert(chosenX < -0.4, 'chose open left side away from neighboring chair (x='+chosenX.toFixed(2)+')');
 });
 console.log(count+' seat regression tests passed.');
