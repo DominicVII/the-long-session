@@ -67,7 +67,19 @@ export function buildSovereignQuarters(B, opt = {}) {
     out.bed = { x: -41.2, y: Y, z: bz1 + 1.2 };
   }
   B.instance('dresser', FG.dresser, 'walnut', -48.9, Y, -17, Math.PI / 2); P.addBox(-49.2, Y, -17.7, -48.6, Y + 0.9, -16.3, 'dresser');
-  B.box(-30.2, Y, -24.8, -28.5, Y + 2.3, -22.6, 'walnut'); P.addBox(-30.2, Y, -24.8, -28.5, Y + 2.3, -22.6, 'wardrobe');
+  // wardrobe: warm grained wood, framed doors on the two faces toward the room
+  B.box(-30.2, Y, -24.8, -28.5, Y + 2.3, -22.6, 'wood'); P.addBox(-30.2, Y, -24.8, -28.5, Y + 2.3, -22.6, 'wardrobe');
+  { const nc = { collide: false, cast: false };
+    B.box(-30.25, Y + 2.3, -24.85, -28.5, Y + 2.38, -22.55, 'woodPanel', nc);       // cornice
+    B.box(-30.24, Y, -24.84, -28.5, Y + 0.1, -22.56, 'woodDark', nc);               // plinth
+    for (const z of [-24.7, -23.66, -22.72]) {
+      const z1 = z === -24.7 ? -23.74 : z === -23.66 ? -22.72 : null; if (z1 == null) continue;
+      B.box(-30.225, Y + 0.2, z, -30.2, Y + 2.18, z1, 'woodPanel', nc);
+    }
+    for (const x of [-30.1, -29.31]) B.box(x, Y + 0.2, -22.6, x + (x === -30.1 ? 0.75 : 0.71), Y + 2.18, -22.575, 'woodPanel', nc);
+    for (const z of [-23.82, -23.58]) B.box(-30.26, Y + 1.0, z - 0.015, -30.225, Y + 1.22, z + 0.015, 'brass', nc);
+    for (const x of [-29.42, -29.24]) B.box(x - 0.015, Y + 1.0, -22.575, x + 0.015, Y + 1.22, -22.54, 'brass', nc);
+  }
   B.spot({ kind: 'wardrobe', x: -30.6, y: Y + 1.0, z: -23.7, r: 1.8, room: 'sovbed', label: 'The wardrobe' });
   B.instance('armchair', G.armchair, 'leather', -33.5, Y, -12.5, Math.PI * 0.25); P.addCyl(-33.5, -12.5, 0.5, Y, Y + 0.9, 'chair');
   B.box(-46, Y + 0.004, -23.5, -35, Y + 0.014, -11, 'carpetRed', { collide: false, cast: false });

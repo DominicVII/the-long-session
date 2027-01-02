@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>One Nation, Under, ME. · Build 20270101c</title>
-<meta name="onum-build" content="20270101c">
+<title>One Nation, Under, ME. · Build 20270101d</title>
+<meta name="onum-build" content="20270101d">
 <link rel="icon" href="assets/onu-icon.png">
 <meta name="claude:search" content="A third-person political life game in a fictional republic's Capitol, rebuilt with real-time lighting, weather, physics and procedurally animated characters. Walk the halls, talk to members in their own words, whip a roll call, sign or veto acts at your desk, and drive out to a home town. An open-world political simulator and sandbox.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -78,7 +78,7 @@ kbd{font-family:var(--sans);font-size:11px;border:1px solid rgba(255,255,255,.35
 .toast{padding:8px 14px;font-size:13px;line-height:1.4;text-align:center;animation:tin .3s ease-out;max-width:100%}
 .toast.gold{border-color:var(--line)}
 @keyframes tin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
-#subtitle{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);max-width:min(760px,92vw);text-align:center;font-size:17px;line-height:1.45;text-shadow:0 1px 3px #000,0 0 12px rgba(0,0,0,.8)}
+#subtitle{position:absolute;left:50%;bottom:max(12px,9%);transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:min(760px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow-wrap:anywhere;text-align:center;font-size:17px;line-height:1.45;text-shadow:0 1px 3px #000,0 0 12px rgba(0,0,0,.8)}
 #subtitle .who{color:var(--gold2);font-weight:600}
 #letterbox:before,#letterbox:after{content:"";position:absolute;left:0;right:0;height:0;background:#000;transition:height .5s ease}
 #letterbox:before{top:0}#letterbox:after{bottom:0}
@@ -304,6 +304,6 @@ body.touch #hud-tl{pointer-events:auto;cursor:pointer}
     </div>
   </div>
 </div>
-<script type="module" src="js/main.js?v=20270101c"></script>
+<script type="module" src="js/main.js?v=20270101d"></script>
 </body>
 </html>

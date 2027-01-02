@@ -4,6 +4,7 @@
 // whoever you talk to, the athletes on court and the officials. Everyone further off keeps the lighter sculpted figure.
 // Hats, glasses, ribbons, boards, pins and sashes are the sculpted figure's own pieces, moved onto the new body's surface.
 import * as THREE from 'three';
+import { fitHumanHeadwear } from './headwear.js';
 
 export const HUMAN = { ready: false, failed: false, loading: null };
 // figures built before the people arrived (the officials at the Ground, a player on court) ask to be told when they do
@@ -663,6 +664,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
     C: new Float32Array(NV * 3), T2: new Float32Array(NV * 3), BD: new Float32Array(NV * 2), MX: new Float32Array(NV), R: new Float32Array(NV).fill(0.6), S: new Float32Array(NV),
     RS: kit ? new Float32Array(NV * 3) : null, RN: kit ? new Float32Array(NV * 3) : null, I: NV > 65535 ? new Uint32Array(NI) : new Uint16Array(NI) };
   let nv = 0, ni = 0;
+  let accessoryFit = null;
   // JAP-64: which built vertices are hair (left out of the head's size, for hats) and which are worn sleeves (the cuff
   // surface the uniform's sleeve lace and Austrian knots must sit on)
   const isHairV = new Uint8Array(NV), isSleeveV = new Uint8Array(NV);
@@ -772,7 +774,8 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   // ---- the sculpted figure's own pieces: hats, glasses, uniform dress, pins, sashes, chains
   if (acc) {
     const st = ni;
-    ({ nv, ni } = moveAccessories(proc, acc, B, nv, ni, J, sc, { hair: isHairV, sleeve: isSleeveV, uniform: !!L.uniform, eggs: !!L.eggs, robe: isRobe(L.uniform), hat: L.hat, bare: !!L.bare, cover: covered(L) }));
+    accessoryFit = { hatParts: [], wreaths: [], hair: isHairV, sleeve: isSleeveV, uniform: !!L.uniform, eggs: !!L.eggs, robe: isRobe(L.uniform), hat: L.hat, bare: !!L.bare, cover: covered(L) };
+    ({ nv, ni } = moveAccessories(proc, acc, B, nv, ni, J, sc, accessoryFit));
     addGroup(env.characterMaterial(), st);
   }
   // ---- the geometry
@@ -838,7 +841,7 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
   // (a greatcoat keeps the woven cloth, as service dress does, so its collar, cuffs and straps match it)
   if ((SKIRT_UNI[L.uniform] || L.uniform || L.svc) && L.uniform !== 10 && !opts.kit)   /* every uniform is plain wool: no suit pinstripe, printed buttons or patterned tie */ { try { solidDressWool(g); } catch (e) { console.warn('wool', e); } }
   if (isRobe(L.uniform) && !opts.kit) { try { judicialRobe(g, L, sc, J); } catch (e) { console.warn('robe', e); } }
-  try { coverHair(g, L, sc, J); } catch (e) { console.warn('cover', e); }
+  try { coverHair(g, sc, J, proc, accessoryFit); } catch (e) { console.warn('cover', e); }
   g.userData.ms = performance.now() - t0;
   return g;
 }
@@ -1177,6 +1180,11 @@ function moveAccessories(proc, acc, B, nv, ni, J, sc, info = {}) {
       B.R[nv] = ar[v]; B.S[nv] = as[v];
     }
     for (let t = R.i0; t < R.i1; t++) { const v = idx[t]; B.I[ni++] = v >= R.v0 && v < R.v1 ? first + (v - R.v0) : first; }
+    if (R.k === 'hat' && info.hatParts) {
+      for (const S of proc.geo.userData.hatParts || []) if (S.v0 >= R.v0 && S.v1 <= R.v1) info.hatParts.push({ ...S, dst: first + S.v0 - R.v0 });
+    } else if (R.k === 'wreath' && info.cover && info.wreaths) {
+      info.wreaths.push({ v0: R.v0, v1: R.v1, dst: first });
+    }
   }
   return { nv, ni };
 }
@@ -1474,48 +1482,9 @@ const len3 = (a) => Math.hypot(a[0], a[1], a[2]);
 const norm3 = (a) => { const l = len3(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const cross3 = (a, b) => [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]];
 
-// JAP-68: hair must never poke through the top of a peaked cap / naval or military cover. The cover is fitted to the
-// realistic head, but a full haircut can rise through its flat crown (a brown patch in the middle of the white naval
-// cover). Any hair above the cover's crown is pressed down just under it, and hair inside the crown is kept inside it.
-function coverHair(g, L, sc, J) {
-  const cover = covered(L);
-  if (!cover || !J.eyeL) return;
-  const mats = g.userData.mats, idx = g.index.array, P = g.attributes.position.array, SI = g.attributes.skinIndex.array, SW = g.attributes.skinWeight.array;
-  const hairV = new Set(), accV = new Set();
-  g.groups.forEach((q) => {
-    const nm = mats[q.materialIndex]?.name || '';
-    // hair, and the scalp skin under it (a close crop shows the scalp itself through the crown)
-    if (nm.startsWith('people:hair:') || (nm.startsWith('people:skin:') && q.materialIndex === 0)) { for (let t = q.start; t < q.start + q.count; t++) hairV.add(idx[t]); }
-    else if (q.materialIndex > 0 && !nm.startsWith('people:')) { for (let t = q.start; t < q.start + q.count; t++) accV.add(idx[t]); }
-  });
-  if (!hairV.size || !accV.size) return;
-  const eyeY = J.eyeL[1] * sc;
-  // the cover: accessory vertices on the head above the brow band
-  const capV = [];
-  for (const v of accV) {
-    let hw = 0; for (let k = 0; k < 4; k++) if (SI[v*4+k] === BI.head) hw += SW[v*4+k];
-    if (hw > 0.5 && P[v*3+1] > eyeY + 0.03 * sc) capV.push(v);
-  }
-  if (capV.length < 20) return;
-  let capTop = -9, cx = 0, cz = 0;
-  for (const v of capV) { capTop = Math.max(capTop, P[v*3+1]); cx += P[v*3]; cz += P[v*3+2]; }
-  cx /= capV.length; cz /= capV.length;
-  // crown underside: the cap top centre is the lowest point of the flat crown top; use the top's lower rim
-  const topBand = capV.filter((v) => P[v*3+1] > capTop - 0.03 * sc);
-  let rimLo = capTop; for (const v of topBand) rimLo = Math.min(rimLo, P[v*3+1]);
-  const limit = rimLo - 0.004 * sc;
-  // crown radius by angle near the top, to keep hair inside the crown walls
-  const NA = 36, CR = new Float32Array(NA).fill(9);
-  for (const v of topBand) { const x = P[v*3] - cx, z = P[v*3+2] - cz, a = Math.atan2(x, z), r = Math.hypot(x, z); const i = ((Math.round((a + Math.PI) / (2 * Math.PI) * NA) % NA) + NA) % NA; CR[i] = Math.min(CR[i], r); }
-  let moved = 0;
-  for (const v of hairV) {
-    const y = P[v*3+1];
-    if (y <= limit) continue;
-    P[v*3+1] = limit - (y - limit) * 0.05;   // squash the poking dome flat just under the crown
-    moved++;
-  }
-  g.attributes.position.needsUpdate = true;
-  g.userData.coverHair = { moved, limit }; console.warn('COVER', moved, limit, rimLo, capTop, capV.length);
+// Fit every cover and hat to the skin of this head and keep only the hair below its band.
+function coverHair(g, sc, J, proc, fit) {
+  if (fit?.hatParts.length) fitHumanHeadwear(g, sc, J, proc, fit.hatParts, fit.wreaths);
 }
 
 // ------------------------------------------------------------------ the crowds' bodies (the battlefield, the parade ground)

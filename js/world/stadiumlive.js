@@ -2,6 +2,7 @@
 // Everything lives in one group per match, in field space (leaguesim.js), and is disposed of when you leave.
 import * as THREE from 'three';
 import { buildCharacter, randomLook, realify } from '../actors/rig.js';
+import { attachHeadwear } from '../actors/headwear.js';
 import { whenHuman } from '../actors/human.js';
 import { Animator } from '../actors/anim.js';
 import { kitFor } from '../game/jerseys.js';
@@ -137,6 +138,32 @@ const tubeThrough = (pts, rad, m) => mesh(new THREE.TubeGeometry(new THREE.Catmu
 function mount(rig, bone) { const b = rig.bones?.[bone]; if (!b) return null; const g = new THREE.Group(); g.scale.setScalar(rig.dims?.sc ?? 1); b.add(g); return g; }
 
 // ---------------------------------------------------------------- headgear (head joint at the origin: eyes y .11, crown y .217, nose z .10)
+// Fit separately attached sports headgear to the skull and reapply the fit if the athlete becomes realistic.
+function fitSportsGear(rig, h, kind, spec) {
+  attachHeadwear(rig, kind, h, ({ H, J }) => {
+    // Full helmets extend down over the face and neck: preserve their vertical shape and face guards.
+    if (kind === 'football' || kind === 'hockey') {
+      const sc = rig.dims?.sc ?? 1;
+      const sx = (H.A + spec.clear) / spec.rx, sz = (H.B + spec.clear) / spec.rz;
+      h.scale.set(sc * sx, sc, sc * sz);
+      h.position.set(sc * (H.cx - J.head[0]), 0, sc * (H.cz - J.head[2] + 0.006 * sz));
+      return;
+    }
+    const sx = (H.A + spec.clear) / spec.rx;
+    const sz = (H.B + spec.clear) / spec.rz;
+    const bottom = H.eye + spec.bottom - J.head[1];
+    const top = Math.max(bottom + 0.04, H.top + spec.topClear - J.head[1]);
+    const sy = (top - bottom) / (spec.top - spec.anchor);
+    const sc = rig.dims?.sc ?? 1;
+    h.scale.set(sc * sx, sc * sy, sc * sz);
+    h.position.set(
+      sc * (H.cx - J.head[0]),
+      sc * (bottom - sy * spec.anchor),
+      sc * (H.cz - J.head[2] + 0.006 * sz),
+    );
+  });
+}
+
 function footballHelmet(rig, col, trim) {
   const h = mount(rig, 'head'); if (!h) return;
   const shell = std(col, { r: 0.18, m: 0.45, x: { side: THREE.DoubleSide } }), bar = std(0x2b3038, { r: 0.32, m: 0.85 }), stripe = std(trim, { r: 0.25, m: 0.3 }), strap = std(0xf2f0ea, { r: 0.7 });
@@ -150,6 +177,7 @@ function footballHelmet(rig, col, trim) {
   for (const [y, zf, w] of [[0.07, 0.146, 0.094], [0.036, 0.15, 0.09], [0.004, 0.136, 0.078]]) h.add(tubeThrough([[-w, y + 0.006, 0.066], [-w * 0.68, y, zf - 0.02], [0, y - 0.003, zf], [w * 0.68, y, zf - 0.02], [w, y + 0.006, 0.066]], 0.0052, bar));
   for (const x of [-0.042, 0.042]) h.add(tubeThrough([[x, 0.072, 0.14], [x, 0.036, 0.146], [x, 0.004, 0.132]], 0.0048, bar));
   h.add(tubeThrough([[-0.093, 0.055, 0.045], [-0.055, 0.008, 0.085], [0, -0.008, 0.1], [0.055, 0.008, 0.085], [0.093, 0.055, 0.045]], 0.0065, strap));
+  fitSportsGear(rig, h, 'football', { rx: 0.113, rz: 0.136, clear: 0.016, anchor: 0.168, top: 0.244, bottom: 0.030, topClear: 0.018 });
 }
 function hockeyHelmet(rig, col, trim) {
   const h = mount(rig, 'head'); if (!h) return;
@@ -160,6 +188,7 @@ function hockeyHelmet(rig, col, trim) {
   h.add(dome, back, tubeThrough([[0, 0.2, 0.09], [0, 0.243, -0.01], [0, 0.2, -0.115]], 0.008, std(trim)));
   const visor = mesh(new THREE.CylinderGeometry(0.108, 0.108, 0.058, 20, 1, true, -Math.PI * 0.33, Math.PI * 0.66), new THREE.MeshStandardMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.3, roughness: 0.05, metalness: 0.4, side: THREE.DoubleSide, depthWrite: false }), 0, 0.122, 0.018);
   h.add(visor);
+  fitSportsGear(rig, h, 'hockey', { rx: 0.104, rz: 0.128, clear: 0.012, anchor: 0.158, top: 0.240, bottom: 0.028, topClear: 0.014 });
 }
 function ballCap(rig, col, helmet = false) {
   const h = mount(rig, 'head'); if (!h) return;
@@ -169,6 +198,9 @@ function ballCap(rig, col, helmet = false) {
   h.add(crown, brim);
   if (helmet) { const flap = mesh(new THREE.SphereGeometry(1, 14, 8), m, -0.098, 0.096, -0.005); flap.scale.set(0.014, 0.055, 0.05); h.add(flap); }
   else h.add(mesh(new THREE.SphereGeometry(0.008, 8, 6), m, 0, 0.241, -0.006));
+  fitSportsGear(rig, h, 'cap', helmet
+    ? { rx: 0.108, rz: 0.128, clear: 0.012, anchor: 0.14 + 0.105 * Math.cos(Math.PI * 0.47), top: 0.245, bottom: 0.026, topClear: 0.014 }
+    : { rx: 0.097, rz: 0.118, clear: 0.004, anchor: 0.152 + 0.088 * Math.cos(Math.PI * 0.44), top: 0.240, bottom: 0.026, topClear: 0.006 });
 }
 // shoulder pads over the jersey, football pants with a side stripe, and gloves
 function pads(rig, col, trim, size = 1) {

@@ -242,7 +242,19 @@ const TEX = {
   }, { normal: 1.5 }),
 };
 
-export function tex(name) { return T[name] || (T[name] = TEX[name]()); }
+export function tex(name) {
+  if (T[name]) return T[name];
+  try {
+    if (!Object.prototype.hasOwnProperty.call(TEX, name)) throw new Error('unknown texture');
+    return (T[name] = TEX[name]());
+  } catch (e) {
+    console.warn('texture fallback', name, e?.message || e);
+    const c = document.createElement('canvas'); c.width = c.height = 4;
+    const g = c.getContext('2d'); g.fillStyle = '#d8d2c6'; g.fillRect(0, 0, 4, 4);
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+    return (T[name] = { map, normalMap: null, roughnessMap: null });
+  }
+}
 export const TEX_NAMES = Object.keys(TEX);
 
 // Make an outdoor material respond to rain: darker, glossier, puddles in hollows.
@@ -499,6 +511,9 @@ export function buildMaterials(onStep) {
   const defs = [
     ['marble', () => std('marble', { color: 0xffffff, roughness: 1 }, 'marbleFloor', 2)],
     ['checker', () => std('checker', { color: 0xffffff, roughness: 1 }, 'marbleChecker', 4)],
+    // civic floors and the intelligence bureau ask for the floors by their texture names
+    ['marbleFloor', () => M.marble],
+    ['marbleChecker', () => M.checker],
     ['marbleWall', () => std('marbleWall', { color: 0xf2eee4, roughness: 0.35 }, 'marbleFloor', 3, { normalScale: 0.3 })],
     ['ashlar', () => std('ashlar', { color: 0xf1ebe0, roughness: 1 }, 'ashlar', 3.2, { outdoor: true, puddles: false, macro: [[0.84, 0.83, 0.81], [1.06, 1.05, 1.03]] })],
     ['ashlarIn', () => std('ashlarIn', { color: 0xe8e0d0, roughness: 1 }, 'ashlar', 3.2)],

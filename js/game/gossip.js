@@ -319,7 +319,7 @@ function caption() {
   if (typeof document === 'undefined') return null;
   if (!capEl) {
     capEl = document.createElement('div'); capEl.id = 'overheard';
-    capEl.style.cssText = 'position:fixed;pointer-events:none;z-index:4;max-width:260px;padding:3px 8px;border-radius:9px;font:italic 12.5px/1.35 Georgia,serif;color:rgba(245,238,220,.86);background:rgba(18,16,14,.55);text-shadow:0 1px 2px rgba(0,0,0,.7);opacity:0;transition:opacity .45s;transform:translate(-50%,-100%);text-align:center';
+    capEl.style.cssText = 'position:fixed;pointer-events:none;z-index:4;max-width:min(260px,calc(100vw - 24px));box-sizing:border-box;overflow-wrap:anywhere;padding:3px 8px;border-radius:9px;font:italic 12.5px/1.35 Georgia,serif;color:rgba(245,238,220,.86);background:rgba(18,16,14,.55);text-shadow:0 1px 2px rgba(0,0,0,.7);opacity:0;transition:opacity .45s;transform:translate(-50%,-100%);text-align:center';
     document.body.appendChild(capEl);
   }
   return capEl;
@@ -337,11 +337,18 @@ function overheard(G) {
   const x = (_v.x * 0.5 + 0.5) * window.innerWidth, y = (-_v.y * 0.5 + 0.5) * window.innerHeight;
   const txt = `“${best.cv.line}”`;
   if (el._t !== txt) { el._t = txt; el.textContent = txt; stats.overheard++; }
-  let cx = clamp(x, 150, window.innerWidth - 150), cy = clamp(y, 48, window.innerHeight - 20);
+  const pad = 12;
+  const hw = (el.offsetWidth || 220) / 2, hh = el.offsetHeight || 24;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const clampX = (v) => Math.max(pad + hw, Math.min(vw - pad - hw, v));
+  const clampY = (v) => Math.max(pad + hh, Math.min(vh - pad, v));
+  let cx = clampX(x), cy = clampY(y);
   // keep clear of the corner panels (day top-left, standing top-right, Today agenda, minimap)
   for (const sel of ['#hud-tl', '#hud-tr', '#goals', '#minimap']) { const p = document.querySelector(sel); if (!p) continue; const rc = p.getBoundingClientRect(); if (rc.width < 20 || rc.height < 10) continue;
-    const hw = (el.offsetWidth || 220) / 2 + 8, hh = (el.offsetHeight || 24) + 6;
-    if (cx + hw > rc.left && cx - hw < rc.right && cy > rc.top && cy - hh < rc.bottom) { cx = rc.left < window.innerWidth / 2 ? rc.right + hw + 6 : rc.left - hw - 6; } }
+    const hw2 = hw + 8, hh2 = hh + 6;
+    if (cx + hw2 > rc.left && cx - hw2 < rc.right && cy > rc.top && cy - hh2 < rc.bottom) { cx = rc.left < vw / 2 ? rc.right + hw2 + 6 : rc.left - hw2 - 6; } }
+  // panel avoidance can push the bubble past an edge: clamp again so every edge keeps padding
+  cx = clampX(cx); cy = clampY(cy);
   el.style.left = cx.toFixed(0) + 'px'; el.style.top = cy.toFixed(0) + 'px';
   el.style.opacity = String(clamp(1 - best.d / 7.5, 0.25, 0.9));
 }

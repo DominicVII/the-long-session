@@ -26,6 +26,59 @@ function basisQuat(X, Y, Z, out) { _m.makeBasis(X, Y, Z); return out.setFromRota
 const POSE_BONES = ['hips', 'spine', 'chest', 'neck', 'head', 'jaw', 'lidL', 'lidR', 'eyeL', 'eyeR', 'clavL', 'upperArmL', 'foreArmL', 'handL', 'clavR', 'upperArmR', 'foreArmR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
 
 const _bp = new THREE.Vector3(), _bq = new THREE.Quaternion(), _bq2 = new THREE.Quaternion(), _bq3 = new THREE.Quaternion(), _be = new THREE.Euler();
+// Sword salute wrist orientation, in the body's frame: +z (the thumb side) up and forward,
+// the fingers (-y) across toward the body's left.
+const _swordWrist = (() => {
+  const z = new THREE.Vector3(-0.18, 0.86, 0.48).normalize();
+  const y = new THREE.Vector3(-1, 0, 0);
+  y.addScaledVector(z, -y.dot(z)).normalize();
+  const x = new THREE.Vector3().crossVectors(y, z).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+})();
+
+// The figure has no finger bones. While the sabre is drawn, curl the right hand's vertices
+// around the grip once, and restore the open hand when it is sheathed.
+function swordHand(A, closed) {
+  const mesh = A.rig?.mesh, hand = A.rig?.bones?.handR;
+  const cur = A._swordHand;
+  if (cur && (!closed || cur.geo !== mesh?.geometry)) {
+    const pos = cur.geo.attributes.position;
+    for (let j = 0; j < cur.idx.length; j++) pos.setXYZ(cur.idx[j], cur.open[j * 3], cur.open[j * 3 + 1], cur.open[j * 3 + 2]);
+    pos.needsUpdate = true;
+    A._swordHand = null;
+  }
+  if (!closed || A._swordHand || !mesh?.geometry || !hand || !mesh.skeleton) return;
+  const geo = mesh.geometry, pos = geo.attributes.position, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+  const hi = mesh.skeleton.bones.indexOf(hand);
+  if (!pos || !si || !sw || hi < 0 || pos.isInterleavedBufferAttribute) return;
+  const toHand = new THREE.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[hi], mesh.bindMatrix);
+  const fromHand = toHand.clone().invert();
+  const sc = A.rig.dims?.sc || 1, idx = [], open = [], shut = [], v = new THREE.Vector3(), o = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    let w = 0;
+    for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === hi) w += sw.getComponent(i, k);
+    if (w < 0.5) continue;
+    o.fromBufferAttribute(pos, i); v.copy(o).applyMatrix4(toHand);
+    const x = v.x / sc, y = v.y / sc, z = v.z / sc;
+    // gather the spread fingers together
+    const gather = clamp((-y - 0.035) / 0.05, 0, 1);
+    let nx = x, ny = y, nz = z + (0.014 - z) * 0.62 * gather;
+    const knuckle = 0.072, along = -y;
+    if (along > knuckle) {
+      const R = 0.034, theta = Math.min((along - knuckle) / R, 3.9);
+      // back of the hand is -x; the fingers curl toward the palm (+x) and around the grip
+      const r = Math.max(0.012, R - (x + 0.012));
+      nx = 0.022 - r * Math.cos(theta);
+      ny = -knuckle - r * Math.sin(theta);
+    }
+    v.set(x + (nx - x) * Math.min(1, w), y + (ny - y) * Math.min(1, w), z + (nz - z) * Math.min(1, w)).multiplyScalar(sc).applyMatrix4(fromHand);
+    idx.push(i); open.push(o.x, o.y, o.z); shut.push(v.x, v.y, v.z);
+  }
+  for (let j = 0; j < idx.length; j++) pos.setXYZ(idx[j], shut[j * 3], shut[j * 3 + 1], shut[j * 3 + 2]);
+  pos.needsUpdate = true;
+  A._swordHand = { geo, idx, open };
+}
+
 export class Animator {
   constructor(rig, { gait = 0.5, seed = 1 } = {}) {
     this.rig = rig; this.b = rig.bones; this.d = rig.dims; this.mesh = rig.mesh;
@@ -576,14 +629,24 @@ export class Animator {
         b.hips.add(bl);
       }
       if (bl) {
+        // waving keeps the sword sheathed unless the sword salute itself is active
         bl.visible = this.salute > 0.35;
         for (const c of this.rig.cutlass.children || []) if (c.userData?.hilt) c.visible = !bl.visible;   // the hilt leaves the scabbard with the blade
+        swordHand(this, bl.visible && !!b.handR);
         if (bl.visible && b.handR) {
+          // The hand is one bone: turn the wrist so the thumb side points up and forward.
+          // The sabre stays fixed across the palm, in the hand bone's own frame.
           mesh.updateMatrixWorld();
-          _bp.set(0, -0.06, 0.03); b.handR.localToWorld(_bp);   // the hilt in the palm, where the hand closes on it (as rifles and drill cutlasses are held)
-          b.hips.getWorldQuaternion(_bq); mesh.getWorldQuaternion(_bq2);
-          _be.set(-0.08, 0, 0); _bq3.setFromEuler(_be); _bq2.multiply(_bq3);   // upright, tipped a touch forward, in the body's facing
-          b.hips.worldToLocal(bl.position.copy(_bp)); bl.quaternion.copy(_bq.invert().multiply(_bq2));
+          const body = mesh.getWorldQuaternion(_bq2);
+          _bq3.copy(body).multiply(_swordWrist);
+          b.handR.parent.getWorldQuaternion(_bq).invert().multiply(_bq3);
+          const k = clamp((this.salute - 0.35) / 0.4, 0, 1);
+          b.handR.quaternion.slerp(_bq, k);
+          if (bl.parent !== b.handR) b.handR.add(bl);
+          const hs = this.rig.dims?.sc || 1;
+          bl.position.set(0.012 * hs, -0.08 * hs, 0.014 * hs);
+          bl.rotation.set(Math.PI / 2, 0, 0);   // through the closed fist, out on the thumb side (+z)
+          bl.scale.setScalar(hs);
         }
       }
     }

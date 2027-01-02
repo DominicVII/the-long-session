@@ -5,6 +5,7 @@ import { attachFacialMorphs, faceProfileOf } from './face52.js';
 import { sexOfName, firstFor } from '../game/names.js';
 import { rng, clamp, smooth, lerp } from '../util.js';
 import { humanGeometry, HUMAN } from './human.js';
+import { hatSpec, civilianHatSpec, fitSculptedHeadwear } from './headwear.js';
 import { applyClothTier } from '../game/attire.js';   // JAP-105
 
 // eyeL/eyeR come last so every earlier bone keeps its index (baked crowd poses and saves of poses are unaffected)
@@ -734,6 +735,7 @@ export function characterGeometry(lookArr, opts = {}) {
   };
 
   // ----- the head surface: rows are denser across the face; two rows pin the line of the mouth
+  m.fitSkull = [m.count, 0]; m.fitSkullI = [m.I.length, 0];
   {
     const LON = R(60, 30, 18), rowsD = [];
     // columns crowd the front of the face, and most of all the eyes, whose corners need them; the back is under hair.
@@ -825,6 +827,7 @@ export function characterGeometry(lookArr, opts = {}) {
     const n = rows.length;
     for (let i = 0; i < n - 1; i++) for (let j = 0; j < LON; j++) { const a = rows[i][j], b = rows[i][(j + 1) % LON], c = rows[i + 1][j], d = rows[i + 1][(j + 1) % LON]; m.I.push(a, b, c, b, d, c); }
 
+    m.fitSkull[1] = m.count; m.fitSkullI[1] = m.I.length;
     // beard, close up: a shell along the head's own rows, as built, but on finer columns than the head's, so the
     // cheek line is smooth. It runs on under the skin past its edge, so it comes out of the skin along a smooth
     // line with the skin's colour, and it carries the same weights as the skin, so it moves with the jaw
@@ -960,6 +963,7 @@ export function characterGeometry(lookArr, opts = {}) {
   }
 
   // hair
+  m.fitHairV = [m.count, 0]; m.fitHairI = [m.I.length, 0];
   {
     // styles follow the original list: 0 short back and sides, 1 side parting, 2 pinned up, 3 thinning, 4 long, 5 cropped curls, 6 swept back
     const st = L.style, fem2 = fem;
@@ -1055,10 +1059,13 @@ export function characterGeometry(lookArr, opts = {}) {
     }
     if (fem2 && st === 2) { const g = new THREE.SphereGeometry(0.045, R(12, 7, 5), R(10, 5, 4)); m.geo(g, new THREE.Matrix4().makeTranslation(0, 1.735, -0.1), hair, W(['head', 1]), 2.6, (v) => v.x * 12 + v.y * 4); }
   }
+  m.fitHairV[1] = m.count; m.fitHairI[1] = m.I.length;
   // a peaked cap (uniform): a band round the head just above the brows, a crown that flares out over it to a flat top
   // a little higher at the front, a glossy black peak that follows the band and slopes down over the eyes, and a
   // brass badge on the band. Coloured as the tunic, the band in the facing colour.
   tag('hat');
+  m.fitHats = [];
+  const militaryHatStart = m.count;
   const ARMYU = L.uniform === 4 || L.uniform === 11, ARMY_SOV = ARMYU && ((L.armyRank | 0) === 30 || (L.armyRank | 0) === 20 || (!(L.armyRank | 0) && L.eggs));   // JAP-83: O-12 King / Sovereign keeps the established Sovereign cover
   const ARMY_OFF = (L.armyRank | 0) >= 11;
   if ((L.hat === 1 || UNI) && !L.bare && L.uniform !== 8 && (L.uniform !== 11 || true)) {   // JAP-68: look[35] = No Cover / Barehead; JAP-83: Army fatigues wear the billed service cover too   // JAP-68: look[35] = No Cover / Barehead, so a dress uniform can be worn without its peaked cover
@@ -1155,9 +1162,17 @@ export function characterGeometry(lookArr, opts = {}) {
       const c = Math.cos(tilt), sn = Math.sin(tilt), yy = by - yb;
       m.cls = 0; m.geo(g, new THREE.Matrix4().makeTranslation(bx * c - yy * sn - 0.006 + 0.004, yb + bx * sn + yy * c, bz).multiply(new THREE.Matrix4().makeRotationY(0.95)), C(0xc19a45), w, 0.3); m.cls = 2; }
   }
+  if (m.count > militaryHatStart) {
+    const field = L.uniform === 8;
+    const spec = field
+      ? hatSpec('field', HC[2] + 0.004, 0.084, 0.122, HC[1] + 0.06, 0.060)
+      : hatSpec('peaked', HC[2] - 0.004, 0.09, 0.112, HC[1] + 0.052, 0.080);
+    m.fitHats.push({ ...spec, v0: militaryHatStart, v1: m.count });
+  }
   // other hats, each a people's own: 2 a tall fur cap, 3 a soft felt hat with a wide brim and a dished crown, 4 a
   // knitted cap with a turned-up cuff, 5 a flat round cap on a gilt band, 6 a flat-crowned black hat with a narrow brim;
   // and from the hatter and the regalia: 7 a silk top hat, 8 a bowler, 9 a wreath of gilt laurel, 10 a crown
+  const civilianHatStart = m.count;
   if (L.hat >= 2 && L.hat <= 10) {
     const NA = R(32, 18, 10), cz = HC[2] - 0.004, w = W(['head', 1]), rx = 0.094, rz = 0.116, yb0 = HC[1] + 0.048;
     const col = C(L.hatC ?? [0, 0, 0x2b2118, 0x4a3828, 0x2a3346, 0x6a1a22, 0x141414, 0x121214, 0x1c1815, 0xd8b04a, 0xdcb048][L.hat]), band = C(L.hatBand ?? [0, 0, 0x2b2118, 0x1a1410, 0x2a3346, 0xb08d40, 0x141414, 0x09090a, 0x0e0c0a, 0x9a7424, 0x7a1020][L.hat]);
@@ -1291,6 +1306,11 @@ export function characterGeometry(lookArr, opts = {}) {
       { const g = new THREE.BoxGeometry(0.0052, 0.027, 0.0052); m.geo(g, new THREE.Matrix4().makeTranslation(0, apex + 0.022 + 0.0135, cz), gold, w, 0.2); }
       { const g = new THREE.BoxGeometry(0.018, 0.0052, 0.0052); m.geo(g, new THREE.Matrix4().makeTranslation(0, apex + 0.022 + 0.018, cz), gold, w, 0.2); }
     }
+  }
+  if (m.count > civilianHatStart) {
+    const spec = civilianHatSpec(L.hat, HC);
+    if (spec) m.fitHats.push({ ...spec, v0: civilianHatStart, v1: m.count });
+    else if (L.hat === 9) m.fitLaurel = [civilianHatStart, m.count];
   }
   tag('glasses');
   // glasses: two rims, a bridge that rests on the nose, hinges just clear of the temples, and arms that run
@@ -2075,6 +2095,14 @@ export function characterGeometry(lookArr, opts = {}) {
 
   const geo = m.build();
   geo.scale(sc, sc, sc);
+  Object.assign(geo.userData, {
+    hatParts: m.fitHats, skull: m.fitSkull, skullI: m.fitSkullI,
+    hairI: m.fitHairI, hairV: m.fitHairV, laurel: m.fitLaurel || null,
+  });
+  // The tagged source stays in its original shape; the realistic figure maps those same pieces onto its own skull.
+  if (!opts.tagAcc && m.fitHats.length) {
+    try { fitSculptedHeadwear(geo, sc, J); } catch (e) { console.warn('cover', e); }
+  }
   geo.computeBoundingSphere(); geo.boundingSphere.radius = 1.4 * sc; geo.boundingSphere.center.set(0, 0.9 * sc, 0);
   const dims = {
     sc, thigh: (J.thighL[1] - J.shinL[1]) * sc, shin: (J.shinL[1] - J.footL[1]) * sc, ankle: J.footL[1] * sc, hipY: J.hips[1] * sc, hipX: hipX * sc,
@@ -2207,6 +2235,7 @@ export function realify(rig, lookArr, opts = {}) {
   if (!res.real) { res.geo.dispose(); return false; }
   const old = rig.mesh.geometry; rig.mesh.geometry = res.geo; rig.mesh.material = res.geo.userData.mats; old.dispose();
   rig.bones.head.scale.setScalar(1); rig.real = true;
+  for (const apply of rig.attachedHeadwear || []) apply();
   return true;
 }
 export const CHAR_LIGHT = { uKeyI: { value: 0.6 }, uKeyDir: { value: new THREE.Vector3(-0.55, 0.6, 0.6).normalize() } };

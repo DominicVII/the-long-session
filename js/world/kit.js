@@ -131,6 +131,8 @@ export const STREAM = {
 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+const MAT_ALIAS = { marbleFloor: 'marble', marbleChecker: 'checker' };
+
 export class Builder {
   constructor(phys, mats) {
     this.phys = phys; this.m = mats;
@@ -147,8 +149,20 @@ export class Builder {
     this.zone = 'out';        // 'in' (inside the Capitol) or 'out': lets the renderer cull the other side
   }
 
+  // A name the library does not have: a known alias, else a neutral stone, never an undefined (black) material.
+  matKeyOf(matKey) {
+    if (this.m[matKey]) return matKey;
+    const alias = MAT_ALIAS[matKey];
+    if (alias && this.m[alias]) return alias;
+    if (!this._missingWarned) this._missingWarned = new Set();
+    if (!this._missingWarned.has(matKey)) { this._missingWarned.add(matKey); console.warn('missing material', matKey); }
+    if (!this._neutral) { this._neutral = new THREE.MeshStandardMaterial({ color: 0xd8d2c6, roughness: 0.85 }); this._neutral.name = 'neutral'; this._neutral.userData.uv = 1; }
+    this.m.__neutral = this._neutral;
+    return '__neutral';
+  }
+
   addGeo(geo, matKey, cast = true) {
-    if (!this.m[matKey]) { console.warn('missing material', matKey); matKey = 'white'; }
+    matKey = this.matKeyOf(matKey);
     geo.computeBoundingBox();
     const bb = geo.boundingBox, cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
     const sk = Math.floor(cx / SECTOR) + ',' + Math.floor(cz / SECTOR) + '|' + this.zone + (cast ? '' : ':n');
@@ -165,7 +179,7 @@ export class Builder {
   // Axis-aligned box. opts: collide (default true), skip faces, tag, cast
   box(x0, y0, z0, x1, y1, z1, matKey, opts = {}) {
     if (x0 > x1) [x0, x1] = [x1, x0]; if (y0 > y1) [y0, y1] = [y1, y0]; if (z0 > z1) [z0, z1] = [z1, z0];
-    const uv = (this.m[matKey]?.userData.uv) || 1;
+    const uv = (this.m[this.matKeyOf(matKey)]?.userData.uv) || 1;
     if (opts.visible !== false) this.addGeo(worldBox(x0, y0, z0, x1, y1, z1, uv, opts.skip || 0), matKey, opts.cast !== false);
     if (opts.collide !== false) return this.phys.addBox(x0, y0, z0, x1, y1, z1, opts.tag || 'wall');
     return null;
@@ -358,7 +372,7 @@ export class Builder {
       }
     }
     for (const [k, e] of this.inst) {
-      const mat0 = this.m[e.mat] || this.m.white, mat = e.zone === 'in' ? (mat0.userData.dry || mat0) : mat0;
+      const mat0 = this.m[this.matKeyOf(e.mat)] || this.m.white, mat = e.zone === 'in' ? (mat0.userData.dry || mat0) : mat0;
       const groups = new Map();
       if (e.zone === 'in') for (const m of e.list) { _p.setFromMatrixPosition(m); const r = this._roomFor(_p.x, _p.y + 0.3, _p.z); const rk = r ? r.key : '*'; let a = groups.get(rk); if (!a) groups.set(rk, a = []); a.push(m); }
       else groups.set('', e.list);

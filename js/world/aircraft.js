@@ -3,6 +3,7 @@
 // In-world Republic naming only; zero manufacturer branding, zero copyrighted assets.
 import * as THREE from 'three';
 import { buildCharacter } from '../actors/rig.js';
+import { attachHeadwear } from '../actors/headwear.js';
 import { signTexture } from './furniture.js';
 
 export const AIRCRAFT_SPECS = {
@@ -123,6 +124,8 @@ export function createSeatedPilot(look, opts = {}) {
       vis.rotation.y = Math.PI / 2;
       b.head.add(helm);
       b.head.add(vis);
+      // Preserve the pilot helmet's canopy clearance while tucking the hair beneath it.
+      attachHeadwear(rig, 'flight');
     }
   } catch {
     // Minimal fallback if headless stub lacks SkinnedMesh internals
