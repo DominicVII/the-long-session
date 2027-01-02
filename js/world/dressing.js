@@ -163,7 +163,8 @@ export class LightPool {
     this.setCount(n);
   }
   // the number of lights never changes once set, so no material ever has to be compiled again: a light with nothing to do is dark, not gone
-  setCount(n) { this.n = n; this.lights.forEach((L, i) => { L.visible = i < n; if (i >= n || !L.userData.a) { L.intensity = 0; L.userData.a = null; } }); }
+  setCount(n) { this.n = Math.max(0, Math.min(n | 0, this.lights.length));   // never more than the pool holds (Ultra asks for 10)
+    n = this.n; this.lights.forEach((L, i) => { L.visible = i < n; if (i >= n || !L.userData.a) { L.intensity = 0; L.userData.a = null; } }); }
   update(dt, cam, night, storm) {
     this.t -= dt;
     if (this.t <= 0) {
@@ -191,7 +192,8 @@ export class LightPool {
       for (const L of this.lights) if (L.userData.a) L.userData.on = onMap.get(L.userData.a) ?? 0;
     }
     for (let i = 0; i < this.n; i++) {
-      const L = this.lights[i], u = L.userData;
+      const L = this.lights[i]; if (!L) break;
+      const u = L.userData;
       if (!u.a) { L.intensity = 0; continue; }
       u.k = damp(u.k, u.leaving ? 0 : 1, 6, dt);
       if (u.leaving && u.k < 0.02) { u.a = null; u.leaving = false; L.intensity = 0; continue; }

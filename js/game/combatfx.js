@@ -258,14 +258,20 @@ export function stepCombatFeel(st, dt) {
 export function stepDebrisItem(d, dt, groundY = 0) {
   d.life -= dt;
   if (d.life <= 0) { d.alive = false; return; }
-  d.vy -= 18.5 * dt;
+  const rest = groundY + d.size * (d.kind != null ? d.sy * 0.5 : 0.35);
+  if (d.settled) { d.y = rest; return; }
+  d.vy -= (d.kind != null ? 9.81 : 18.5) * dt;
+  if (d.kind != null) {
+    const drag = Math.exp(-0.85 * dt);
+    d.vx *= drag; d.vz *= drag;
+  }
   d.x += d.vx * dt;
   d.y += d.vy * dt;
   d.z += d.vz * dt;
   d.rx += d.vrx * dt;
   d.ry += d.vry * dt;
-  if (d.y < groundY + d.size * 0.35) {
-    d.y = groundY + d.size * 0.35;
+  if (d.y < rest) {
+    d.y = rest;
     if (Math.abs(d.vy) > 1.2) {
       d.vy = -d.vy * 0.36;
       d.vx *= 0.62;
@@ -278,6 +284,11 @@ export function stepDebrisItem(d, dt, groundY = 0) {
       d.vz *= 0.85;
       d.vrx *= 0.8;
       d.vry *= 0.8;
+      if (d.kind != null && Math.abs(d.vx) + Math.abs(d.vz) < 0.65) {
+        d.settled = true;
+        d.vx = d.vz = d.vrx = d.vry = 0;
+        d.rx = 0;
+      }
     }
   }
 }
@@ -805,21 +816,81 @@ export function createCombatFX(THREE, scene, hudHost, opts = {}) {
   }));
   let shockCursor = 0;
 
-  // 6. Ballistic Tumbling Debris Shards (1 draw call)
-  const debrisGeo = new THREE.TetrahedronGeometry(0.32, 0);
-  const debrisMat = new THREE.MeshStandardMaterial({ color: 0x3b3834, roughness: 0.85, metalness: 0.25 });
+  // 6. Ballistic Tumbling Debris: dirt clods, fractured rock and metal (1 draw call)
+  // One irregular closed chunk normalized to 1 m; instance scale is its size in metres.
+  const debrisBase = new THREE.IcosahedronGeometry(0.5, 1);
+  const debrisGeo = debrisBase.index ? debrisBase.toNonIndexed() : debrisBase;
+  {
+    const pos = debrisGeo.attributes.position;
+    const shapeRng = createRng(7319);
+    const offsets = new Map();
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const key = [x.toFixed(4), y.toFixed(4), z.toFixed(4)].join(',');
+      if (!offsets.has(key)) offsets.set(key, [0.76 + shapeRng() * 0.30, 0.82 + shapeRng() * 0.18]);
+      const [r, shade] = offsets.get(key);
+      pos.setXYZ(i, x * r + y * 0.12, Math.max(-0.25, y * r), z * r - x * 0.10);
+      colors[i * 3] = colors[i * 3 + 1] = colors[i * 3 + 2] = shade;
+    }
+    debrisGeo.center();
+    debrisGeo.computeBoundingBox();
+    const size = debrisGeo.boundingBox.getSize(new THREE.Vector3());
+    debrisGeo.scale(1 / size.x, 1 / size.y, 1 / size.z);
+    debrisGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    // Non-indexed triangles give each fractured face its own outward normal.
+    debrisGeo.deleteAttribute('normal');
+    debrisGeo.computeVertexNormals();
+    debrisGeo.computeBoundingBox();
+    debrisGeo.computeBoundingSphere();
+    if (debrisGeo !== debrisBase) debrisBase.dispose();
+  }
+  const debrisSurface = new Float32Array(MAX_DEBRIS * 3); // metalness, roughness, variation
+  const debrisSurfaceAttr = new THREE.InstancedBufferAttribute(debrisSurface, 3);
+  debrisSurfaceAttr.setUsage(THREE.DynamicDrawUsage);
+  debrisGeo.setAttribute('aDebris', debrisSurfaceAttr);
+  const debrisMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff, vertexColors: true, roughness: 0.92, metalness: 0,
+  });
+  debrisMat.onBeforeCompile = (sh) => {
+    const nl = '\n';
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>' + nl + 'attribute vec3 aDebris; varying vec3 vDebris; varying vec3 vDebrisPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>' + nl + 'vDebris = aDebris; vDebrisPos = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', ['#include <common>', 'varying vec3 vDebris; varying vec3 vDebrisPos;',
+        'float debrisHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }'].join(nl))
+      .replace('#include <color_fragment>', ['#include <color_fragment>',
+        'float dGrain = debrisHash(floor(vDebrisPos * 15.0 + vDebris.z * 31.0));',
+        'diffuseColor.rgb *= mix(0.84 + 0.24 * dGrain, 0.94 + 0.08 * dGrain, step(0.3, vDebris.x));'].join(nl))
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + nl + 'roughnessFactor = vDebris.y;')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>' + nl + 'metalnessFactor = vDebris.x;')
+      .replace('#include <lights_fragment_end>', ['#include <lights_fragment_end>',
+        '// Sky and ground bounce fill: combat scenes have no environment map for metal reflections.',
+        'vec3 dN = normalize(normal * mat3(viewMatrix));',
+        'float dUp = clamp(dN.y * 0.5 + 0.5, 0.0, 1.0);',
+        'vec3 dSky = mix(vec3(0.30, 0.25, 0.19), vec3(0.76, 0.82, 0.90), dUp);',
+        'reflectedLight.indirectDiffuse += diffuseColor.rgb * dSky * (1.0 - 0.45 * vDebris.x) * 0.65;',
+        'float dRim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);',
+        'reflectedLight.indirectSpecular += diffuseColor.rgb * dSky * vDebris.x * (0.45 + 0.45 * dRim);'].join(nl));
+  };
+  debrisMat.customProgramCacheKey = () => 'combat-debris-lit-v2';
   const debrisMesh = new THREE.InstancedMesh(debrisGeo, debrisMat, MAX_DEBRIS);
+  debrisMesh.name = 'combat-debris';
+  debrisMesh.receiveShadow = true;
   debrisMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   debrisMesh.frustumCulled = false;
   for (let i = 0; i < MAX_DEBRIS; i++) {
     debrisMesh.setMatrixAt(i, _zeroMat);
-    debrisMesh.setColorAt(i, _col.setHex(0x4a4642));
+    debrisMesh.setColorAt(i, _col.setHex(0x987653));
+    debrisSurface.set([0, 0.92, i / MAX_DEBRIS], i * 3);
   }
   scene.add(debrisMesh);
 
   const debris = Array.from({ length: MAX_DEBRIS }, () => ({
     alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
     rx: 0, ry: 0, vrx: 0, vry: 0, life: 0, maxLife: 2.2, size: 1,
+    kind: 0, settled: false, sx: 1, sy: 1, sz: 1,
   }));
   let debrisCursor = 0;
 
@@ -914,22 +985,41 @@ export function createCombatFX(THREE, scene, hudHost, opts = {}) {
       const idx = debrisCursor;
       debrisCursor = (debrisCursor + 1) % MAX_DEBRIS;
       const d = debris[idx];
-      const ang = rng() * Math.PI * 2;
-      const spd = (5 + rng() * 16) * scale;
-      d.alive = true;
-      d.x = x + (rng() - 0.5) * scale;
-      d.y = y + rng() * scale * 0.5;
-      d.z = z + (rng() - 0.5) * scale;
+      const ang = (i / n + rng() * 0.65 / n) * Math.PI * 2 + idx * 0.37;
+      const power = Math.sqrt(Math.max(0.25, Math.min(2.5, scale)));
+      const spd = (5.0 + rng() * 5.5) * power;
+      const kind = i % 3; // 0 dirt, 1 rock, 2 metal
+      const spread = Math.min(Math.max(scale, 0), 2.5);
+      d.alive = true; d.settled = false; d.kind = kind;
+      d.x = x + (rng() - 0.5) * spread;
+      d.y = Math.max(groundY + 0.15, y + rng() * spread * 0.25);
+      d.z = z + (rng() - 0.5) * spread;
       d.vx = Math.cos(ang) * spd;
-      d.vy = (6 + rng() * 13) * scale;
+      d.vy = (2.8 + rng() * 3.0) * power;
       d.vz = Math.sin(ang) * spd;
       d.rx = rng() * 6; d.ry = rng() * 6;
       d.vrx = (rng() - 0.5) * 14; d.vry = (rng() - 0.5) * 14;
-      d.size = (0.45 + rng() * 0.85) * Math.min(2.0, scale);
-      d.life = 1.6 + rng() * 1.4; d.maxLife = d.life;
-      _col.setHex(i % 3 === 0 ? 0x2a2623 : i % 3 === 1 ? 0x564e46 : 0x73685c);
+      const u = rng();
+      d.size = i % 8 === 7 ? 0.32 + u * 0.10 : 0.09 + u * 0.19;
+      d.life = 2.6 + rng() * 1.4; d.maxLife = d.life;
+      const tint = 0.88 + rng() * 0.22;
+      if (kind === 0) {
+        d.sx = 0.92; d.sy = 0.68; d.sz = 0.84;
+        _col.setHex(i % 2 ? 0xa57c50 : 0x946a43);
+      } else if (kind === 1) {
+        d.sx = 1.0; d.sy = 0.78; d.sz = 0.73;
+        _col.setHex(i % 2 ? 0xaaa499 : 0x918b80);
+      } else {
+        d.sx = 0.55; d.sy = 0.28; d.sz = 1.0;
+        _col.setHex(i % 2 ? 0x8fa0aa : 0xb0aaa0);
+      }
+      _col.multiplyScalar(tint);
+      debrisSurface[idx * 3] = kind === 2 ? 0.72 : 0;
+      debrisSurface[idx * 3 + 1] = kind === 2 ? 0.38 : kind === 1 ? 0.82 : 0.98;
+      debrisSurface[idx * 3 + 2] = idx / MAX_DEBRIS;
       debrisMesh.setColorAt(idx, _col);
     }
+    debrisSurfaceAttr.needsUpdate = true;
     if (debrisMesh.instanceColor) debrisMesh.instanceColor.needsUpdate = true;
   }
 
@@ -1233,11 +1323,12 @@ export function createCombatFX(THREE, scene, hudHost, opts = {}) {
         debrisMesh.setMatrixAt(i, _zeroMat);
         continue;
       }
-      const fade = Math.min(1, d.life * 2);
-      const s = d.size * fade;
-      _obj.position.set(d.x, d.y, d.z);
+      const f = Math.max(0, Math.min(1, d.life / 0.65));
+      const s = d.size * f * f * (3 - 2 * f);
+      const onGround = d.settled || d.y <= groundY + d.size * d.sy * 0.5 + 0.0001;
+      _obj.position.set(d.x, onGround ? groundY + s * d.sy * 0.5 : d.y, d.z);
       _obj.rotation.set(d.rx, d.ry, 0);
-      _obj.scale.set(s, s * 0.7, s * 1.2);
+      _obj.scale.set(s * d.sx, s * d.sy, s * d.sz);
       _obj.updateMatrix();
       debrisMesh.setMatrixAt(i, _obj.matrix);
     }

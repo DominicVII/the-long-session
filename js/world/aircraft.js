@@ -92,6 +92,12 @@ export function createSeatedPilot(look, opts = {}) {
     if (opts.flightSuit) {
       baseLook[1] = opts.enemy ? 0x382828 : 0x2d3b2e;
       baseLook[2] = opts.enemy ? 0x221818 : 0x1f2820;
+      // Replace ceremonial uniforms, robes, hats and swords on this copy only.
+      baseLook[20] = baseLook[2];
+      baseLook[22] = 0;
+      for (let k = 25; k <= 33; k++) baseLook[k] = null;
+      baseLook[29] = 0; baseLook[30] = 0; baseLook[31] = 0;
+      baseLook[33] = 0; baseLook[37] = 0;
     }
     rig = buildCharacter(baseLook, { seed: opts.seed || 7, detail: 0, real: true });
     rig.mesh.position.set(0, -0.52, 0);
@@ -144,6 +150,68 @@ export function createSeatedPilot(look, opts = {}) {
   return { group, rig, update };
 }
 
+// Fit the existing pilot to the canopy without changing the shared character rig.
+function fitPilotToCockpit(pilot, canopy, x, y, z, headY) {
+  const g = pilot.group;
+  g.name = 'seated-pilot';
+  pilot.canopy = canopy;
+  const rig = pilot.rig;
+  if (rig && rig.bones.head && rig.bones.hips) {
+    g.position.set(0, 0, 0);
+    g.scale.setScalar(1);
+    g.updateMatrixWorld(true);
+    const hip = g.worldToLocal(rig.bones.hips.getWorldPosition(new THREE.Vector3()));
+    const head = g.worldToLocal(rig.bones.head.getWorldPosition(new THREE.Vector3()));
+    const torso = Math.max(0.3, head.y - hip.y + 0.085);
+    const scale = Math.min(0.9, Math.max(0.35, (headY - y) / torso));
+    g.scale.setScalar(scale);
+    g.position.set(x - hip.x * scale, y - hip.y * scale, z - hip.z * scale);
+  } else {
+    g.scale.setScalar(0.65);
+    g.position.set(x, y, z);
+  }
+  return pilot;
+}
+
+const _pilotHead = new THREE.Vector3();
+const _pilotTop = new THREE.Vector3();
+const _pilotSeat = new THREE.Vector3();
+
+// Hide crew in the exterior chase camera if they are detached or outside the canopy.
+export function updatePilotVisibility(aircraft, chase = true) {
+  const root = aircraft.root;
+  root.updateMatrixWorld(true);
+  for (const p of aircraft.parts.pilots || []) {
+    const g = p.group;
+    let attached = false;
+    for (let o = g; o; o = o.parent) if (o === root) { attached = true; break; }
+    let inside = attached;
+    if (attached && p.canopy && p.rig?.bones?.head) {
+      const c = p.canopy;
+      p.rig.bones.head.getWorldPosition(_pilotHead);
+      _pilotTop.set(0, 0.085 + 0.138, -0.01);
+      p.rig.bones.head.localToWorld(_pilotTop);
+      p.rig.bones.hips.getWorldPosition(_pilotSeat);
+      c.worldToLocal(_pilotHead);
+      c.worldToLocal(_pilotTop);
+      c.worldToLocal(_pilotSeat);
+      if (!c.geometry.boundingBox) c.geometry.computeBoundingBox();
+      const box = c.geometry.boundingBox;
+      if (c.geometry.type === 'SphereGeometry') {
+        const radius = c.geometry.parameters.radius;
+        inside = _pilotHead.length() <= radius && _pilotTop.length() <= radius;
+      } else {
+        inside = box.containsPoint(_pilotHead) && box.containsPoint(_pilotTop);
+      }
+      inside = inside && _pilotSeat.y >= box.min.y - (box.max.y - box.min.y) * 1.5 &&
+        _pilotSeat.y <= box.max.y &&
+        _pilotSeat.x >= box.min.x && _pilotSeat.x <= box.max.x &&
+        _pilotSeat.z >= box.min.z && _pilotSeat.z <= box.max.z;
+    }
+    g.visible = !chase || inside;
+  }
+}
+
 // ---- Shared Materials ----
 function mats(enemy = false) {
   const hullHex = enemy ? 0x4b3b3b : 0x464f5a;
@@ -154,7 +222,7 @@ function mats(enemy = false) {
     stealth: new THREE.MeshStandardMaterial({ color: enemy ? 0x2b2426 : 0x232830, roughness: 0.55, metalness: 0.32 }),
     dark: new THREE.MeshStandardMaterial({ color: darkHex, roughness: 0.6, metalness: 0.5 }),
     trim: new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.4, metalness: 0.35 }),
-    canopy: new THREE.MeshStandardMaterial({ color: 0x8c7840, roughness: 0.12, metalness: 0.72, transparent: true, opacity: 0.56 }),
+    canopy: new THREE.MeshStandardMaterial({ color: 0x8c7840, roughness: 0.12, metalness: 0.35, transparent: true, opacity: 0.34, depthWrite: false }),
     burner: new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -232,7 +300,7 @@ export function createFVII7Mesh(opts = {}) {
   const tub = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.55, 2.1), M.dark);
   tub.position.set(0, 0.45, 3.0);
   const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 10), M.canopy);
-  canopy.scale.set(0.9, 0.68, 2.4); canopy.position.set(0, 0.88, 3.05);
+  canopy.scale.set(1.0, 0.98, 2.4); canopy.position.set(0, 0.98, 3.05);
   // Exhaust nozzle & dynamic afterburner cone
   const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.58, 1.2, 10), M.dark);
   nozzle.rotation.x = Math.PI / 2; nozzle.position.set(0, 0.04, -4.5);
@@ -243,7 +311,7 @@ export function createFVII7Mesh(opts = {}) {
 
   // Seated human pilot inside cockpit (real character via rig.js)
   const pilot = createSeatedPilot(opts.pilotLook, { flightSuit: true, enemy: opts.enemy, seed: opts.seed || 11 });
-  pilot.group.position.set(0, 0.68, 3.05);
+  fitPilotToCockpit(pilot, canopy, 0, 0.70, 2.90, 1.30);
   hi.add(pilot.group);
 
   // Low-LOD silhouette (3 meshes)
@@ -301,8 +369,8 @@ export function createWraithMesh(opts = {}) {
   // Blended dorsal fuselage hump + 4-pane faceted windscreen
   const hump = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.05, 6.8), M.stealth);
   hump.position.set(0, 0.92, 1.4);
-  const wind = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.52, 1.8), M.canopy);
-  wind.position.set(0, 1.32, 3.8); wind.rotation.x = 0.24;
+  const wind = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.90, 2.6), M.canopy);
+  wind.position.set(0, 1.58, 3.35); wind.rotation.x = 0.10;
 
   // Flush dorsal intakes
   for (const s of [-1, 1]) {
@@ -320,9 +388,9 @@ export function createWraithMesh(opts = {}) {
 
   // Two seated human crew (Pilot + Weapons Officer)
   const pilotL = createSeatedPilot(opts.pilotLook, { flightSuit: true, enemy: opts.enemy, seed: (opts.seed || 21) });
-  pilotL.group.position.set(-0.65, 0.85, 3.2);
+  fitPilotToCockpit(pilotL, wind, -0.65, 1.12, 3.15, 1.70);
   const pilotR = createSeatedPilot(null, { flightSuit: true, enemy: opts.enemy, seed: (opts.seed || 21) + 3 });
-  pilotR.group.position.set(0.65, 0.85, 3.2);
+  fitPilotToCockpit(pilotR, wind, 0.65, 1.12, 3.15, 1.70);
   hi.add(pilotL.group, pilotR.group);
 
   // Low-LOD flying wing
@@ -359,10 +427,10 @@ export function createPhantomHeloMesh(opts = {}) {
   noseCone.rotation.x = Math.PI / 2; noseCone.scale.set(0.85, 1, 0.72); noseCone.position.set(0, 0.05, 4.9);
 
   // Tandem stepped stealth canopy (gunner front, pilot elevated rear)
-  const canopyF = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.62, 1.9), M.canopy);
-  canopyF.position.set(0, 0.85, 2.75); canopyF.rotation.x = 0.14;
-  const canopyR = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.68, 1.85), M.canopy);
-  canopyR.position.set(0, 1.12, 1.15);
+  const canopyF = new THREE.Mesh(new THREE.BoxGeometry(1.12, 1.02, 1.95), M.canopy);
+  canopyF.position.set(0, 1.20, 2.75); canopyF.rotation.x = 0.06;
+  const canopyR = new THREE.Mesh(new THREE.BoxGeometry(1.16, 1.00, 1.95), M.canopy);
+  canopyR.position.set(0, 1.39, 1.15);
 
   // Faceted tail boom + T-stabilizer + SHROUDED FANTAIL (Fenestron)
   const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.68, 6.6, 5), M.stealth);
@@ -421,9 +489,9 @@ export function createPhantomHeloMesh(opts = {}) {
 
   // Tandem seated human crew (Pilot rear, Gunner front) via rig.js
   const pilotRear = createSeatedPilot(opts.pilotLook, { flightSuit: true, enemy: opts.enemy, seed: (opts.seed || 31) });
-  pilotRear.group.position.set(0, 0.72, 1.15);
+  fitPilotToCockpit(pilotRear, canopyR, 0, 1.02, 1.08, 1.60);
   const gunnerFront = createSeatedPilot(null, { flightSuit: true, enemy: opts.enemy, seed: (opts.seed || 31) + 5 });
-  gunnerFront.group.position.set(0, 0.45, 2.75);
+  fitPilotToCockpit(gunnerFront, canopyF, 0, 0.83, 2.68, 1.42);
   hi.add(pilotRear.group, gunnerFront.group);
 
   // Low-LOD silhouette

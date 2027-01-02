@@ -465,7 +465,7 @@ export async function startSortie(G, opts = {}) {
   G?._releaseCursorForCombat?.();
   // Dynamically import Three.js + our aircraft & combat FX modules (keeps pure-JS sim Node-testable!)
   const THREE = await import('three');
-  const { createAircraftMesh } = await import('../world/aircraft.js');
+  const { createAircraftMesh, updatePilotVisibility } = await import('../world/aircraft.js');
   const { createCombatFX } = await import('./combatfx.js');
 
   // Set airborne throttle flag so main world skips ground interior/NPC loops while airborne (60 FPS budget!)
@@ -515,11 +515,22 @@ export async function startSortie(G, opts = {}) {
   const runway = new THREE.Mesh(new THREE.BoxGeometry(36, 0.25, 480), new THREE.MeshStandardMaterial({ color: 0x2c3038, roughness: 0.85 }));
   runway.position.set(0, 0.14, 160);
   scene.add(runway);
+  // Thin, lit runway paint. The previous 14 m pure-white slab behind the
+  // starting aircraft resembled a white-robed figure beneath the exhaust.
+  const dashPositions = [], dashNormals = [], dashIndices = [];
   for (let z = -50; z <= 370; z += 30) {
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.3, 14), new THREE.MeshBasicMaterial({ color: 0xf4f4ec }));
-    dash.position.set(0, 0.16, z);
-    scene.add(dash);
+    const c = z + 15, i = dashPositions.length / 3;
+    dashPositions.push(-0.225, 0.272, c - 3, -0.225, 0.272, c + 3, 0.225, 0.272, c + 3, 0.225, 0.272, c - 3);
+    dashNormals.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
+    dashIndices.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
+  const dashGeo = new THREE.BufferGeometry();
+  dashGeo.setAttribute('position', new THREE.Float32BufferAttribute(dashPositions, 3));
+  dashGeo.setAttribute('normal', new THREE.Float32BufferAttribute(dashNormals, 3));
+  dashGeo.setIndex(dashIndices);
+  const centerline = new THREE.Mesh(dashGeo, new THREE.MeshStandardMaterial({ color: 0xb8b8ae, roughness: 0.95 }));
+  centerline.name = 'runway-centerline';
+  scene.add(centerline);
 
   // Player Aircraft with Player's Own Human Character Model inside cockpit!
   const playerLook = G?.career?.s?.look || G?.player?.look || null;
@@ -906,6 +917,7 @@ export async function startSortie(G, opts = {}) {
     camera.lookAt(_lookAt);
     camera.rotation.z += fx.state.shakeRoll + fx.state.recoilRoll - camLagRoll;
 
+    updatePilotVisibility(acMesh, camMode === 'chase');
     fx.update(dt, camera);
 
     // HUD updates
