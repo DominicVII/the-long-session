@@ -262,6 +262,20 @@ export class Animator {
     // point (right hand forward)
     if (this.point > 0.01) { const k = this.point; T.upperArmR.x += -1.35 * k; T.foreArmR.x += 0.1 * k; T.upperArmR.z += 0.1 * k; }
 
+    // ---- rising from a chair: forward torso lean, hands pushing down on armrests, smooth lift off seat
+    const seatRise = clamp(ctx.seatRise || 0, 0, 1);
+    if (seatRise > 0.01) {
+      const lean = Math.sin(seatRise * Math.PI);
+      const push = Math.sin(clamp(seatRise / 0.72, 0, 1) * Math.PI);
+      T.spine.x += 0.36 * lean;
+      T.chest.x += 0.18 * lean;
+      T.head.x -= 0.26 * lean;
+      T.upperArmL.x += -0.16 * push; T.upperArmR.x += -0.16 * push;
+      T.upperArmL.z += 0.22 * push;  T.upperArmR.z -= 0.22 * push;
+      T.foreArmL.x += -0.65 * push;  T.foreArmR.x += -0.65 * push;
+      T.handL.x += 0.38 * push;      T.handR.x += 0.38 * push;
+    }
+
     // ---- seated pose
     if (seated > 0.01) {
       const k = seated;
@@ -391,12 +405,20 @@ export class Animator {
         T.eyeL.y = gx; T.eyeR.y = gx; T.eyeL.x = gy; T.eyeR.x = gy;
       }
       this.face52.applyToRig(this.rig, T);
-      // Sync lid bone convention (sculpted lid vs realistic lid)
+      // Sync lid bone convention with blink + mood/fatigue droop + squint - eyeWide
       const blL = this.face52.getChannel('eyeBlinkLeft'), blR = this.face52.getChannel('eyeBlinkRight');
+      const sqL = this.face52.getChannel('eyeSquintLeft'), sqR = this.face52.getChannel('eyeSquintRight');
+      const wdL = this.face52.getChannel('eyeWideLeft'), wdR = this.face52.getChannel('eyeWideRight');
+      const droop = this.face52.lidDroop || 0;
+      const lidCloseL = clamp(Math.max(blL, droop * 0.34 + sqL * 0.22) - wdL * 0.22, -0.18, 1.0);
+      const lidCloseR = clamp(Math.max(blR, droop * 0.36 + sqR * 0.22) - wdR * 0.22, -0.18, 1.0);
       const isReal = !!mesh.geometry?.userData?.real;
-      T.lidL.x = isReal ? blL * 0.72 + this.kneel * 0.45 : -0.69 + blL * 1.22 + this.kneel * 0.75;
-      T.lidR.x = isReal ? blR * 0.72 + this.kneel * 0.45 : -0.69 + blR * 1.22 + this.kneel * 0.75;
+      T.lidL.x = isReal ? lidCloseL * 0.72 + this.kneel * 0.45 : -0.69 + lidCloseL * 1.22 + this.kneel * 0.75;
+      T.lidR.x = isReal ? lidCloseR * 0.72 + this.kneel * 0.45 : -0.69 + lidCloseR * 1.22 + this.kneel * 0.75;
       T.jaw.x = Math.max(clamp(ctx.mouth || 0, 0, 1) * 0.16, this.face52.getChannel('jawOpen') * 0.26);
+      // Subtle speech-synchronized head nod & conversational tilt
+      T.head.x += this.face52.headNod || 0;
+      T.head.z += this.face52.headTilt || 0;
     } else if (false) {
     // ---- face: blink and jaw. A blink closes quickly (~60 ms) and opens a little slower (~110 ms); now and then a
     // second blink follows the first, and people blink a touch more while talking.
@@ -439,6 +461,11 @@ export class Animator {
     if (seated > 0.01 && ctx.seatTop != null) {
       const seatH = ctx.seatTop + 0.06 - mesh.position.y;
       base = lerp(base, seatH, seated); hipZ = lerp(0, -0.06, seated);
+    }
+    if (seatRise > 0.01) {
+      const riseLift = Math.sin(seatRise * Math.PI);
+      base += 0.07 * riseLift;
+      hipZ += 0.09 * riseLift;
     }
     if (this.kneel > 0.01) base = lerp(base, d.hipY * 0.5, this.kneel);
     if (this.stag > 0.01) base -= 0.04 * this.stag;

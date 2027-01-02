@@ -227,48 +227,48 @@ export function attachFacialMorphs(geo, dims, J) {
       } else if (name === 'mouthSmileLeft' || name === 'mouthSmileRight') {
         const side = name === 'mouthSmileLeft' ? 1 : -1;
         if (x * side > -0.004 * sc) {
-          const w = g(x - side * 0.026 * sc, 0.016 * sc) * g(y - mouthY, 0.014 * sc);
-          dx = side * 0.0065 * sc * w; dy = 0.0075 * sc * w; dz = -0.003 * sc * w;
+          const w = g(x - side * 0.026 * sc, 0.018 * sc) * g(y - mouthY, 0.015 * sc);
+          dx = side * 0.0088 * sc * w; dy = 0.0102 * sc * w; dz = -0.0038 * sc * w;
         }
       } else if (name === 'mouthFrownLeft' || name === 'mouthFrownRight') {
         const side = name === 'mouthFrownLeft' ? 1 : -1;
         if (x * side > -0.004 * sc) {
-          const w = g(x - side * 0.025 * sc, 0.016 * sc) * g(y - mouthY, 0.014 * sc);
-          dx = -side * 0.002 * sc * w; dy = -0.007 * sc * w; dz = 0.001 * sc * w;
+          const w = g(x - side * 0.025 * sc, 0.017 * sc) * g(y - mouthY, 0.015 * sc);
+          dx = -side * 0.0026 * sc * w; dy = -0.0092 * sc * w; dz = 0.0014 * sc * w;
         }
       } else if (name === 'mouthPucker') {
-        const w = g(x, 0.028 * sc) * g(y - mouthY, 0.015 * sc);
-        dx = -x * 0.24 * w; dz = 0.009 * sc * w;
+        const w = g(x, 0.029 * sc) * g(y - mouthY, 0.016 * sc);
+        dx = -x * 0.28 * w; dz = 0.0115 * sc * w;
       } else if (name === 'mouthFunnel') {
-        const w = g(x, 0.03 * sc) * g(y - mouthY, 0.016 * sc);
-        dx = -x * 0.14 * w; dz = 0.0065 * sc * w; dy = (y > mouthY ? 0.003 : -0.004) * sc * w;
+        const w = g(x, 0.031 * sc) * g(y - mouthY, 0.017 * sc);
+        dx = -x * 0.16 * w; dz = 0.0085 * sc * w; dy = (y > mouthY ? 0.0038 : -0.0052) * sc * w;
       } else if (name === 'mouthStretch') {
-        const w = g(ax - 0.026 * sc, 0.015 * sc) * g(y - mouthY, 0.013 * sc);
-        dx = Math.sign(x) * 0.007 * sc * w; dz = -0.0025 * sc * w;
+        const w = g(ax - 0.026 * sc, 0.016 * sc) * g(y - mouthY, 0.014 * sc);
+        dx = Math.sign(x) * 0.0092 * sc * w; dz = -0.003 * sc * w;
       } else if (name === 'browInnerUp') {
-        const w = g(x, 0.02 * sc) * g(y - browY, 0.014 * sc);
-        dy = 0.007 * sc * w;
+        const w = g(x, 0.022 * sc) * g(y - browY, 0.016 * sc);
+        dy = 0.0096 * sc * w;
       } else if (name === 'browDownLeft' || name === 'browDownRight') {
         const side = name === 'browDownLeft' ? 1 : -1;
         if (x * side > -0.006 * sc) {
-          const w = g(x - side * 0.024 * sc, 0.02 * sc) * g(y - browY, 0.013 * sc);
-          dy = -0.0065 * sc * w; dx = -side * 0.0025 * sc * w; dz = 0.0025 * sc * w;
+          const w = g(x - side * 0.024 * sc, 0.022 * sc) * g(y - browY, 0.015 * sc);
+          dy = -0.0088 * sc * w; dx = -side * 0.0032 * sc * w; dz = 0.0032 * sc * w;
         }
       } else if (name === 'browOuterUpLeft' || name === 'browOuterUpRight') {
         const side = name === 'browOuterUpLeft' ? 1 : -1;
         if (x * side > 0.008 * sc) {
-          const w = g(x - side * 0.038 * sc, 0.016 * sc) * g(y - browY, 0.013 * sc);
-          dy = 0.0075 * sc * w;
+          const w = g(x - side * 0.038 * sc, 0.018 * sc) * g(y - browY, 0.015 * sc);
+          dy = 0.0102 * sc * w;
         }
       } else if (name === 'cheekSquintLeft' || name === 'cheekSquintRight') {
         const side = name === 'cheekSquintLeft' ? 1 : -1;
         if (x * side > 0.004 * sc) {
-          const w = g(x - side * 0.032 * sc, 0.018 * sc) * g(y - (eyeY - 0.022 * sc), 0.016 * sc);
-          dy = 0.0055 * sc * w; dz = 0.003 * sc * w;
+          const w = g(x - side * 0.032 * sc, 0.02 * sc) * g(y - (eyeY - 0.022 * sc), 0.018 * sc);
+          dy = 0.0078 * sc * w; dz = 0.0042 * sc * w;
         }
       } else if (name === 'noseSneer') {
-        const w = g(ax - 0.016 * sc, 0.012 * sc) * g(y - noseY, 0.014 * sc);
-        dy = 0.005 * sc * w; dz = 0.002 * sc * w;
+        const w = g(ax - 0.016 * sc, 0.013 * sc) * g(y - noseY, 0.015 * sc);
+        dy = 0.0065 * sc * w; dz = 0.0028 * sc * w;
       }
 
       if (dx || dy || dz) {
@@ -354,6 +354,22 @@ export class Face52Controller {
     this._microTotalDur = 0.65;
     // Deterministic PRNG for facial life
     this._rngState = ((seed | 0) * 2654435761) >>> 0 || 1337;
+    // Per-citizen asymmetric resting facial tone (no blank symmetrical masks)
+    this._rest = {
+      browAsym: (this._rand() - 0.5) * 0.22,        // slight L/R brow height asymmetry
+      browBase: 0.03 + this._rand() * 0.09,         // gentle resting brow poise
+      smileL: 0.04 + this._rand() * 0.11,           // subtle resting mouth corner warmth
+      smileR: 0.04 + this._rand() * 0.11,
+      squintL: 0.03 + this._rand() * 0.09,          // subtle resting eye tone
+      squintR: 0.03 + this._rand() * 0.09,
+      tiltBias: (this._rand() - 0.5) * 0.045,       // natural resting head tilt (rad)
+      phaseA: this._rand() * 6.283,
+      phaseB: this._rand() * 6.283,
+    };
+    this.speechAccent = 0;
+    this.headNod = 0;
+    this.headTilt = this._rest.tiltBias;
+    this.lidDroop = 0;
   }
 
   _rand() {
@@ -426,6 +442,21 @@ export class Face52Controller {
     const T = this.target;
     T.fill(0);
 
+    // 0. Per-citizen asymmetric resting tone + subtle living facial drift
+    const R = this._rest;
+    const breathF = 0.5 + 0.5 * Math.sin(this.t * 0.55 + R.phaseA);
+    T[ARKIT_INDEX.mouthSmileLeft] += R.smileL * (0.85 + 0.15 * breathF);
+    T[ARKIT_INDEX.mouthSmileRight] += R.smileR * (0.85 + 0.15 * (1 - breathF));
+    T[ARKIT_INDEX.eyeSquintLeft] += R.squintL;
+    T[ARKIT_INDEX.eyeSquintRight] += R.squintR;
+    if (R.browAsym >= 0) {
+      T[ARKIT_INDEX.browOuterUpLeft] += R.browBase + R.browAsym;
+      T[ARKIT_INDEX.browOuterUpRight] += R.browBase * 0.7;
+    } else {
+      T[ARKIT_INDEX.browOuterUpRight] += R.browBase - R.browAsym;
+      T[ARKIT_INDEX.browOuterUpLeft] += R.browBase * 0.7;
+    }
+
     // 1. Emotion / OCC mood layer
     const preset = this.emotionOverrides || EMOTION_PRESETS[this.emotion] || EMOTION_PRESETS.neutral;
     const ew = this.emotionWeight;
@@ -448,10 +479,16 @@ export class Face52Controller {
         T[ARKIT_INDEX.browInnerUp] += f * 0.55;
       }
     }
-    if (ctx.fatigue > 0.45) {
-      const ft = (ctx.fatigue - 0.45) * 0.55;
-      T[ARKIT_INDEX.eyeBlinkLeft] += ft * 0.45;
-      T[ARKIT_INDEX.eyeBlinkRight] += ft * 0.45;
+    // Mood & fatigue eyelid droop + squint (applied cleanly to lid pose & squint channels)
+    const fatigue = clamp01(ctx.fatigue ?? 0.2);
+    const lowArousal = clamp01((0.32 - (ctx.moodArousal ?? 0.35)) * 1.4);
+    this.lidDroop = clamp01(Math.max(0, (fatigue - 0.28) * 0.65) + lowArousal * 0.22);
+    if (fatigue > 0.35) {
+      const ft = (fatigue - 0.35) * 0.55;
+      T[ARKIT_INDEX.eyeBlinkLeft] += ft * 0.35;
+      T[ARKIT_INDEX.eyeBlinkRight] += ft * 0.38;
+      T[ARKIT_INDEX.eyeSquintLeft] += ft * 0.25;
+      T[ARKIT_INDEX.eyeSquintRight] += ft * 0.25;
     }
 
     // 2. PAD-driven micro-expressions (mood valence, arousal & dominance -> asymmetric FACS beats)
@@ -604,8 +641,42 @@ export class Face52Controller {
           if (idx != null) T[idx] = clamp01(T[idx] + nvm[k] * nextW * 0.55);
         }
       }
-      T[ARKIT_INDEX.browInnerUp] = clamp01(T[ARKIT_INDEX.browInnerUp] + 0.08 * visW * Math.max(0, Math.sin(this.t * 3.4)));
+      // Speech-synchronized brow raises on stressed syllables & warm cheek engagement
+      const stressed = (vis === 'viseme_aa' || vis === 'viseme_O' || vis === 'viseme_E' || vis === 'viseme_I') ? 1.0 : 0.48;
+      const cadence = 0.35 + 0.65 * Math.pow(Math.max(0, Math.sin(this.t * 2.9 + R.phaseA)), 1.6);
+      const accent = clamp01(visW * stressed * cadence);
+      this.speechAccent += (accent - this.speechAccent) * Math.min(1, clampedDt * 9);
+      const asymL = R.browAsym >= 0 ? 1.12 : 0.88;
+      const asymR = R.browAsym >= 0 ? 0.88 : 1.12;
+      T[ARKIT_INDEX.browInnerUp] = clamp01(T[ARKIT_INDEX.browInnerUp] + 0.26 * this.speechAccent);
+      T[ARKIT_INDEX.browOuterUpLeft] = clamp01(T[ARKIT_INDEX.browOuterUpLeft] + 0.24 * this.speechAccent * asymL);
+      T[ARKIT_INDEX.browOuterUpRight] = clamp01(T[ARKIT_INDEX.browOuterUpRight] + 0.22 * this.speechAccent * asymR);
+      T[ARKIT_INDEX.cheekSquintLeft] = clamp01(T[ARKIT_INDEX.cheekSquintLeft] + 0.16 * visW * Math.max(0.25, valence + 0.5));
+      T[ARKIT_INDEX.cheekSquintRight] = clamp01(T[ARKIT_INDEX.cheekSquintRight] + 0.16 * visW * Math.max(0.25, valence + 0.5));
+    } else {
+      this.speechAccent *= Math.max(0, 1 - clampedDt * 6);
     }
+
+    // Duchenne smile coupling: genuine smiles engage cheeks & lower lids
+    const smL = T[ARKIT_INDEX.mouthSmileLeft], smR = T[ARKIT_INDEX.mouthSmileRight];
+    if (smL > 0.08) {
+      T[ARKIT_INDEX.cheekSquintLeft] = clamp01(T[ARKIT_INDEX.cheekSquintLeft] + (smL - 0.08) * 0.55);
+      T[ARKIT_INDEX.eyeSquintLeft] = clamp01(T[ARKIT_INDEX.eyeSquintLeft] + (smL - 0.08) * 0.26);
+    }
+    if (smR > 0.08) {
+      T[ARKIT_INDEX.cheekSquintRight] = clamp01(T[ARKIT_INDEX.cheekSquintRight] + (smR - 0.08) * 0.55);
+      T[ARKIT_INDEX.eyeSquintRight] = clamp01(T[ARKIT_INDEX.eyeSquintRight] + (smR - 0.08) * 0.26);
+    }
+
+    // Speech-synchronized head nod & conversational tilt
+    const nodTarget = this.speechAccent > 0.05
+      ? Math.sin(this.t * 3.8 + R.phaseA) * 0.055 * this.speechAccent + 0.028 * this.speechAccent
+      : Math.sin(this.t * 0.7 + R.phaseB) * 0.012;
+    const tiltTarget = R.tiltBias + (this.speechAccent > 0.05
+      ? Math.sin(this.t * 1.45 + R.phaseB) * 0.055 * (0.4 + 0.6 * this.speechAccent)
+      : Math.sin(this.t * 0.52 + R.phaseA) * 0.018);
+    this.headNod += (nodTarget - this.headNod) * Math.min(1, clampedDt * 7);
+    this.headTilt += (tiltTarget - this.headTilt) * Math.min(1, clampedDt * 4.5);
 
     // 6. Smooth all 52 channels with One Euro Filters
     const C = this.current;

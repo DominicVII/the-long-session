@@ -327,23 +327,98 @@ vec4 tx = texture2D(map, vMapUv); vec3 rt = tx.rgb * tx.rgb * 2.0;
 diffuseColor.rgb *= vColor * rt;${opts.alpha ? ' diffuseColor.a *= tx.a;' : ''}`));
 }
 function eyeMat() {
-  return mat('eye', 'eyes', () => baseMat({ map: tex(MAN.wear.eyes.tex), roughness: 0.12 }, 'eye', `
+  return mat('eye', 'eyes', () => baseMat({ map: tex(MAN.wear.eyes.tex), roughness: 0.14 }, 'eye', `
 vec4 tx = texture2D(map, vMapUv); float d = tx.r * tx.r * 2.0, ir = tx.g * tx.g;
-diffuseColor.rgb *= mix(vec3(0.93, 0.92, 0.89) * d, vColor * d * 1.15, ir);`));
+// Subtle warm-ivory sclera with faint corner vascular tint (never stark pure white)
+float corner = smoothstep(0.32, 0.85, abs(vEyeN.x));
+vec3 sclera = mix(vec3(0.91, 0.885, 0.845), vec3(0.89, 0.78, 0.75), corner * 0.38) * d;
+// Iris depth + darker limbal ring at the iris outer boundary
+float limbal = smoothstep(0.05, 0.36, ir) * (1.0 - smoothstep(0.46, 0.92, ir));
+vec3 irisCol = vColor * d * mix(1.22, 0.56, limbal * 0.85);
+// Soft upper-eyelid ambient shadow + faint lower-lid occlusion so the eye sits inside the socket
+float lidShadow = (1.0 - 0.36 * smoothstep(0.14, 0.68, vEyeN.y)) * (1.0 - 0.12 * smoothstep(-0.34, -0.78, vEyeN.y));
+diffuseColor.rgb *= mix(sclera, irisCol, ir) * lidShadow;`,
+  'varying vec3 vEyeN;|vEyeN = normalize(normal);', 'varying vec3 vEyeN;'));
 }
 function corneaMat() {
   return mat('cornea', 'c', () => {
-    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.04, depthWrite: false });
+    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.015, depthWrite: false });
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uKeyI = ENV.CHAR_LIGHT.uKeyI; sh.uniforms.uKeyDir = ENV.CHAR_LIGHT.uKeyDir;
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uKeyI; uniform vec3 uKeyDir;')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCorN;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCorN = normalize(normal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uKeyI; uniform vec3 uKeyDir; varying vec3 vCorN;')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-float cSp = pow(saturate(dot(normal, ((uKeyDir + geometryViewDir) / max(length(uKeyDir + geometryViewDir), 1e-5)))), 300.0) * uKeyI * 3.0;
-float cFr = pow(1.0 - saturate(dot(normal, geometryViewDir)), 4.0);
-reflectedLight.directSpecular += vec3(1.0, 0.96, 0.9) * cSp;`)
-        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = clamp(diffuseColor.a + cSp + cFr * 0.25 + dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(0.3)), 0.0, 1.0);');
+vec3 hKey = normalize(uKeyDir + geometryViewDir + vec3(1e-5));
+float cSp = pow(saturate(dot(normal, hKey)), 220.0) * uKeyI * 3.2;
+// Soft secondary sky/window catchlight from upper-front-left so eyes always carry living wetness
+vec3 fillDir = normalize(vec3(-0.35, 0.62, 0.70));
+vec3 hFill = normalize(fillDir + geometryViewDir + vec3(1e-5));
+float cFill = pow(saturate(dot(normal, hFill)), 95.0) * 0.72;
+// Subtle tear-line meniscus sheen along the lower eyelid rim
+float tearLine = smoothstep(-0.20, -0.48, vCorN.y) * (1.0 - smoothstep(-0.48, -0.74, vCorN.y)) * pow(saturate(dot(normal, hFill)), 18.0) * 0.32;
+float cFr = pow(1.0 - saturate(dot(normal, geometryViewDir)), 4.5);
+reflectedLight.directSpecular += vec3(1.0, 0.97, 0.92) * (cSp + tearLine) + vec3(0.90, 0.95, 1.0) * cFill;`)
+        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = clamp(diffuseColor.a + cSp * 0.95 + cFill * 0.65 + tearLine * 0.7 + cFr * 0.14 + dot(reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3(0.22)), 0.0, 1.0);');
     };
-    m.customProgramCacheKey = () => 'people-cornea2';
+    m.customProgramCacheKey = () => 'people-cornea3';
+    return m;
+  });
+}
+function hairMat(name) {
+  return mat('hair', name, () => {
+    const m = baseMat({ map: tex(name, true), roughness: 0.46, side: THREE.DoubleSide, alphaTest: 0.38, alphaToCoverage: true }, 'hair', `
+vec4 tx = texture2D(map, vMapUv); vec3 rt = tx.rgb * tx.rgb * 2.0;
+// Soften hairline edges via screen-space derivative without letting dark alpha-fringe texels speckle
+float fw = max(fwidth(tx.a), 0.02);
+float softA = smoothstep(0.38 - fw * 0.75, 0.56 + fw * 0.75, tx.a);
+float edgeLift = smoothstep(0.68, 0.38, tx.a) * 0.35;
+rt = mix(rt, max(rt, vec3(0.55)), edgeLift);
+diffuseColor.rgb *= vColor * rt;
+diffuseColor.a *= softA;`);
+    m.customProgramCacheKey = () => 'people-hair4';
+    return m;
+  });
+}
+function clothMat(name, rough = 0.82) {
+  return mat('cloth', name + '|' + rough, () => {
+    const m = baseMat({ map: tex(name, false), roughness: rough, side: THREE.FrontSide }, 'cloth', `
+vec4 tx = texture2D(map, vMapUv); vec3 rt = tx.rgb * tx.rgb * 2.0;
+vec3 baseCol = vColor;
+float pid = floor(vPat.x + 0.5);
+float pStr = vPat.y;
+if (pid > 0.5 && pStr > 0.001) {
+  float m = 0.0;
+  if (pid < 1.5) {
+    // 1: diagonal regimental tie stripes
+    m = smoothstep(0.55, 0.72, 0.5 + 0.5 * sin((vMapUv.x * 1.15 + vMapUv.y * 1.35) * 145.0));
+  } else if (pid < 2.5) {
+    // 2: fine micro pin-dots on tie
+    vec2 cell = fract(vMapUv * vec2(85.0, 85.0)) - 0.5;
+    m = 1.0 - smoothstep(0.14, 0.24, length(cell));
+  } else if (pid < 3.5) {
+    // 3: woven twill / herringbone tie texture
+    float h1 = sin((vMapUv.x + vMapUv.y) * 240.0);
+    float h2 = sin((vMapUv.x - vMapUv.y) * 240.0);
+    float band = step(0.0, sin(vMapUv.x * 70.0));
+    m = 0.5 + 0.5 * mix(h1, h2, band);
+  } else if (pid < 4.5) {
+    // 4: wide club stripes on tie
+    m = smoothstep(0.35, 0.55, 0.5 + 0.5 * sin((vMapUv.x * 0.9 - vMapUv.y * 1.1) * 72.0));
+  } else if (pid < 5.5) {
+    // 5: fine tailored vertical suit pinstripe
+    m = smoothstep(0.88, 0.97, 0.5 + 0.5 * sin(vMapUv.x * 520.0));
+  } else {
+    // 6: subtle tweed / heather fabric weave
+    float tw = fract(sin(dot(floor(vMapUv * vec2(420.0, 420.0)), vec2(12.9898, 78.233))) * 43758.5453);
+    m = smoothstep(0.35, 0.75, tw);
+  }
+  baseCol = mix(baseCol, vTint2, m * pStr);
+}
+diffuseColor.rgb *= baseCol * rt;`,
+    'attribute vec3 aTint2; attribute vec2 aBeard; varying vec3 vTint2; varying vec2 vPat;|vTint2 = aTint2; vPat = aBeard;',
+    'varying vec3 vTint2; varying vec2 vPat;');
+    m.customProgramCacheKey = () => 'people-cloth3';
     return m;
   });
 }
@@ -446,7 +521,9 @@ const covered = (L) => (((L.uniform >= 1 && L.uniform <= 4) || L.uniform === 7 |
 function outfit(L, opts, r) {
   const fem = !!L.fem, out = [], col = (h) => new THREE.Color().setHex(h);
   const shoeC = r() < 0.5 ? 0x15110e : 0x2b1b12;
-  const tie = ({ 1: 0x2b2a1e, 2: 0x101014, 3: 0x1d2a3e }[Math.floor((L.svc | 0) / 10)]) ?? opts.tie ?? 0x6b3fa0;   // service dress: the service's plain tie, never a party colour
+  const att = opts.attire || null;
+  const fallbackTies = [0x7a2330, 0x1d3152, 0x244636, 0x363b42, 0x8a4326, 0x1e545c, 0x4c5434, 0x2d4a68];
+  const tie = ({ 1: 0x2b2a1e, 2: 0x101014, 3: 0x1d2a3e }[Math.floor((L.svc | 0) / 10)]) ?? att?.tie ?? opts.tie ?? fallbackTies[Math.floor(r() * fallbackTies.length)];
   if (opts.kit) {
     const k = opts.kit.kit, hx = (v) => (typeof v === 'string' ? parseInt(v.slice(1), 16) : v ?? 0x888888);
     const top = opts.kit.top || (fem ? 'ftee' : 'tee');   // (hockey's long-sleeved sweater: kit.top 'sweater')
@@ -479,16 +556,18 @@ function outfit(L, opts, r) {
     out.push({ key: 'suit', cols: { 0: col(U.coat), 1: col(front), 2: col(front), 3: col(U.trou) } });
   } else if (fem) {
     const shirt = col(L.shirt), suit = col(L.suit), skirt = col(L.trou ?? L.suit);
-    // a service tunic has no pocket square: that part of the suit takes the coat's cloth (sq)
-    const sq = L.svc ? suit : null;
-    if (L.wear === 'trouser_suit') out.push({ key: 'ftrouser', sq, tieFix: !!L.svc, cols: { 0: suit, 1: shirt, 2: col(tie), 3: col(L.trou ?? L.suit) } });
-    else if (L.wear === 'skirt_suit') out.push({ key: 'fsuit', sq, tieFix: !!L.svc, cols: { 0: suit, 1: shirt, 2: col(tie), 3: skirt } });
-    else out.push({ key: 'blouse', cols: { 0: shirt, 3: skirt } });
+    const sq = L.svc || att?.noPocketSquare ? suit : (att?.pocketSquare ? col(att.pocketSquare) : null);
+    const pat = !L.svc && att ? { fabricPattern: att.fabricPattern, fabricAccent: col(att.fabricAccent), tiePattern: att.tiePattern, tieAccent: col(att.tieAccent) } : null;
+    if (L.wear === 'trouser_suit') out.push({ key: 'ftrouser', sq, pat, tieFix: !!L.svc, cols: { 0: suit, 1: shirt, 2: col(tie), 3: col(L.trou ?? L.suit) } });
+    else if (L.wear === 'skirt_suit') out.push({ key: 'fsuit', sq, pat, tieFix: !!L.svc, cols: { 0: suit, 1: shirt, 2: col(tie), 3: skirt } });
+    else out.push({ key: 'blouse', pat, cols: { 0: shirt, 3: skirt } });
   } else {
     const shirt = col(L.shirt), suit = col(L.suit), trou = col(L.trou ?? L.suit);
-    if (L.wear === 'shirt_sleeves' || L.wear === 'shirt_vest') out.push({ key: 'shirt', cols: { 0: shirt, 3: trou } });
-    else if (L.wear === 'jumper') { out.push({ key: 'sweater', cols: { 0: suit } }); out.push({ key: 'pants', cols: { 3: trou } }); }
-    else out.push({ key: 'suit', sq: L.svc ? suit : null, tieFix: !!L.svc && L.wear !== 'suit_open', cols: { 0: suit, 1: shirt, 2: L.wear === 'suit_open' ? shirt : col(tie), 3: suit } });
+    const sq = L.svc || att?.noPocketSquare ? suit : (att?.pocketSquare ? col(att.pocketSquare) : null);
+    const pat = !L.svc && att ? { fabricPattern: att.fabricPattern, fabricAccent: col(att.fabricAccent), tiePattern: L.wear === 'suit_open' ? 0 : att.tiePattern, tieAccent: col(att.tieAccent) } : null;
+    if (L.wear === 'shirt_sleeves' || L.wear === 'shirt_vest') out.push({ key: 'shirt', pat, cols: { 0: shirt, 3: trou } });
+    else if (L.wear === 'jumper') { out.push({ key: 'sweater', pat, cols: { 0: suit } }); out.push({ key: 'pants', cols: { 3: trou } }); }
+    else out.push({ key: 'suit', sq, pat, tieFix: (!!L.svc || !!(att && L.wear !== 'suit_open')) && L.wear !== 'suit_open', cols: { 0: suit, 1: shirt, 2: L.wear === 'suit_open' ? shirt : col(tie), 3: trou } });
   }
   out.push({ key: 'shoes', cols: L.uniform === 4 ? { 5: col(0x0b0a0a), 6: col(0x050505) } : L.uniform === 11 ? { 5: col(0x6b5a3e), 6: col(0x2a2418) } : { 5: col(shoeC), 6: col(0x0e0c0b) } });   // JAP-83: polished black dress shoes, tan combat boots
   return { parts: out };
@@ -645,7 +724,22 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
       // service dress: the suit's paint map marks patches of the tie as shirt, which showed as white blotches on a
       // plain service tie; the narrow strip down the centre, below the knot and inside the jacket's opening, is all tie
       const tieV = pc.tieFix && (W.p[i] === 1 || (W.p[i] === 0 && pos[o + 1] > 1.32 * sc)) && Math.abs(pos[o]) < (pos[o + 1] > 1.40 * sc ? 0.019 : 0.028) * sc && pos[o + 1] > 1.16 * sc && pos[o + 1] < 1.47 * sc && pos[o + 2] > 0;
-      setC(B.C, q, fixed || (tieV ? pc.cols[2] : null) || (sqV ? pc.sq : null) || pc.cols?.[W.p[i]] || colFall); setC(B.T2, q, hair);
+      const partId = W.p[i];
+      const isTieVert = !fixed && (tieV || partId === 2) && pc.pat && pc.pat.tiePattern > 0;
+      const isSuitPiece = pc.key === 'suit' || pc.key === 'fsuit' || pc.key === 'ftrouser';
+      const isFabVert = isSuitPiece && !fixed && !isTieVert && !sqV && (partId === 0 || partId === 3) && pc.pat && pc.pat.fabricPattern > 0;
+      setC(B.C, q, fixed || (tieV ? pc.cols[2] : null) || (sqV ? pc.sq : null) || pc.cols?.[partId] || colFall);
+      if (isTieVert) {
+        setC(B.T2, q, pc.pat.tieAccent);
+        B.BD[nv * 2] = pc.pat.tiePattern;
+        B.BD[nv * 2 + 1] = pc.pat.tiePattern === 3 ? 0.24 : 0.42;
+      } else if (isFabVert) {
+        setC(B.T2, q, pc.pat.fabricAccent);
+        B.BD[nv * 2] = pc.pat.fabricPattern;
+        B.BD[nv * 2 + 1] = pc.pat.fabricPattern === 5 ? 0.08 : 0.09;
+      } else {
+        setC(B.T2, q, hair);
+      }
       // where the kit's shirt sat at rest, before any pose (its pattern, number and name are painted from there)
       if (pc.kit) { B.RS[q] = pos[o] / sc; B.RS[q + 1] = (pos[o + 1] - y0) * yS; B.RS[q + 2] = pos[o + 2] / sc; B.RN[q] = Nw[o]; B.RN[q + 1] = Nw[o + 1]; B.RN[q + 2] = Nw[o + 2]; }
     }
@@ -668,9 +762,11 @@ export function humanGeometry(L, J, sc, opts, proc, env) {
     else for (let t = 0; t < W.t.length; t++) B.I[ni++] = base + W.t[t];
     const m = pc.kit ? kitMat({ ...opts.kit, top: pc.key })
       : pc.kind === 'brow' || pc.kind === 'lash' ? plainMat(pc.kind, W.tex, { alpha: true, alphaTest: pc.kind === 'lash' ? 0.3 : 0.4, rough: 0.7, side: THREE.DoubleSide })
-      : pc.kind === 'hair' ? plainMat('hair', W.tex, { alpha: true, alphaTest: 0.42, rough: 0.48, side: THREE.DoubleSide })
+      : pc.kind === 'hair' ? hairMat(W.tex)
       : pc.kind === 'teeth' || pc.kind === 'tongue' ? teethMat(W.tex)
-      : plainMat('cloth', W.tex, { rough: pc.key === 'shoes' ? 0.42 : pc.key === 'trainers' ? 0.6 : 0.82 });
+      : (pc.key === 'shoes' || pc.key === 'trainers')
+        ? plainMat('cloth', W.tex, { rough: pc.key === 'shoes' ? 0.42 : 0.6 })
+        : clothMat(W.tex, 0.82);
     addGroup(m, st);
   }
   // ---- the sculpted figure's own pieces: hats, glasses, uniform dress, pins, sashes, chains
