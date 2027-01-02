@@ -5,6 +5,7 @@
 //   promotion boards feeding into C-1..C-4 Unit Readiness and National Defense.
 // - Perf: reuses spawned NPCs in-place across schedule transitions (no hourly rig teardown/respawn) and throttles
 //   far-post AI/state sync by distance.
+import { serviceLook } from '../actors/uniform_service.js';
 import { el } from '../util.js';
 import { randomLook } from '../actors/rig.js';
 import { UNITS, BASE_NAME, NAVY_YARD_NAME, AIR_BASE_NAME, ensurePostings } from './commands.js';
@@ -161,6 +162,8 @@ function lookFor(G, st) {
   L[29] = 11; L[22] = 0; L[25] = null; L[26] = null; L[27] = 0; L[28] = null; L[30] = 0; L[31] = 0; L[34] = 0; L[35] = 0; L[36] = 1;
   L[33] = navy ? 21 : air ? 31 : 0; L[37] = navy ? 0 : (OFF[st.rank] || 12);
   try { L[32] = ribbonsFor(G, st); } catch (e) { L[32] = []; }
+  if (navy) return serviceLook(L, 'navy', 1);
+  if (air) return serviceLook(L, 'air', 1);
   return L;
 }
 

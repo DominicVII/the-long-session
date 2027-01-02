@@ -23,6 +23,7 @@ import { ensureWorldCitizens } from './stadiumlife.js';
 import { HOUSES } from '../world/collegehalls.js';
 import { CMD_HALLS } from '../world/collegeoffice.js';
 import { randomLook } from '../actors/rig.js';
+import { packedService, serviceLook, clearForeignService } from '../actors/uniform_service.js';
 import { INST_DEF } from './institutions.js';
 import { assignUnit, ensurePostings, UNITS, BASE_NAME, NAVY_YARD_NAME, AIR_BASE_NAME } from './commands.js';
 
@@ -1063,16 +1064,19 @@ function undress(n) { if (n._svcDress) { for (const o of n._svcDress.objs) o.par
 function dress(G, n, ceremonial) {
   const st = serviceOf(G).students.find((x) => x.id === n.acadService); if (!st) return;
   const rig = n.rig; if (!rig?.bones) return;
-  const key = ceremonial + ':' + st.ribbons.length + ':' + rig.bones.chest.id;
+  const worn = rig.look?.service || null;
+  const own = st.acad === 'naval' ? 'navy' : st.acad === 'air' ? 'air' : 'army';
+  const matches = !worn || worn === own || (own === 'navy' && worn === 'marine');
+  const key = ceremonial + ':' + st.ribbons.length + ':' + rig.bones.chest.id + ':' + worn;
   if (n._svcDress?.key === key) return;
   undress(n);
   const objs = [];
-  if (st.ribbons.length && n.dressOrder !== 'drill' && n.dressOrder !== 'pt') { const bar = ribbonBar(st.ribbons.map((r) => r.id)); bar.position.set(0.055, 0.13, 0.135); rig.bones.chest.add(bar); objs.push(bar); }
-  if (ceremonial) {
+  if (matches && st.ribbons.length && n.dressOrder !== 'drill' && n.dressOrder !== 'pt') { const bar = ribbonBar(st.ribbons.map((r) => r.id)); bar.position.set(0.055, 0.13, 0.135); rig.bones.chest.add(bar); objs.push(bar); }
+  if (ceremonial && matches) {
     const c = cutlass(); c.position.set(0.0, -0.06, 0.03); c.rotation.x = 0.1; rig.bones.handR.add(c); objs.push(c);
     const sc = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.7, 0.02), mat(0x141414)); sc.position.set(-0.2, -0.3, -0.02); sc.rotation.z = -0.25; rig.bones.hips.add(sc); objs.push(sc);
   }
-  n._svcDress = { key, objs };
+  n._svcDress = { key, objs, service: worn }; rig._svcOwner = n;
 }
 
 // ------------------------------------------------------------------ tick
@@ -1094,7 +1098,8 @@ let _sovDress = null;
 function clearSovDress() { if (_sovDress) { for (const o of _sovDress.objs) o.parent?.remove(o); _sovDress = null; } }
 function applySovDress(G) {
   const A = serviceOf(G), kind = A.sovDress, rig = G.player?.rig;
-  if (!kind || !isSovereign(G) || !rig?.bones) { clearSovDress(); return; }
+  // the Supreme Command pieces belong to one service's uniform and never ride on another's, or on civilian clothes
+  if (!SOV_DRESS[kind] || !isSovereign(G) || !rig?.bones || rig.look?.service !== kind) { clearSovDress(); return; }
   if (_sovDress && _sovDress.kind === kind && _sovDress.rig === rig) return;
   clearSovDress();
   const objs = [], gold = mat(0xd4af37), D = SOV_DRESS[kind];
@@ -1106,8 +1111,8 @@ function applySovDress(G) {
     const board = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.006, 0.066), gold); board.position.set(0, 0.011, 0); plate.add(board);
     for (let i = 0; i < 7; i++) { const st = starMesh(0.0085); st.rotation.x = -Math.PI / 2; const col = i % 4, row = Math.floor(i / 4); st.position.set(-0.045 + col * 0.03, 0.015, row ? 0.016 : -0.012); plate.add(st); }
   }
-  // seven gold wrist cuff lines on each sleeve
-  for (const side of ['L', 'R']) {
+  // seven gold wrist cuff lines on each sleeve: the admiral's Navy dress only
+  for (const side of kind === 'navy' ? ['L', 'R'] : []) {
     const fa = rig.bones['foreArm' + side]; if (!fa) continue;
     for (let i = 0; i < 7; i++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.047, 0.0045, 6, 18), gold); ring.rotation.x = Math.PI / 2; ring.position.set(0, -0.15 - i * 0.014, 0); fa.add(ring); objs.push(ring); }
   }
@@ -1121,6 +1126,59 @@ function applySovDress(G) {
   }
   _sovDress = { kind, rig, objs };
 }
+const SOV_CLOTH_FIELDS = [1, 2, 11, 19, 20, 22, 23, 24, 29, 31, 33, 35, 37, 39];
+// Choosing a Sovereign's dress puts on that service's whole uniform, not an overlay on the uniform already worn.
+export function selectSovereignDress(G, kind) {
+  const A = serviceOf(G), s = G.career?.s;
+  const base = s?.look?.length ? s.look : G.seed?.you?.look;
+  if (!Array.isArray(base)) { A.sovDress = kind || null; applySovDress(G); return; }
+  const current = packedService(base);
+  let next = null;
+  if (!kind) {
+    A.sovDress = null;
+    clearSovDress();
+    const before = A.sovDressBefore;
+    if (before) {
+      next = base.slice();
+      for (const i of SOV_CLOTH_FIELDS) if (Object.prototype.hasOwnProperty.call(before, i)) {
+          const v = before[i];
+          if (v == null) {
+            if (i === 1 || i === 2) continue;
+            if ([11, 29, 31, 33, 35, 37, 22].includes(i)) next[i] = i === 11 ? 1 : 0;
+            else next[i] = null;
+          } else next[i] = v;
+        }
+    } else if (current) {
+      next = base.slice();
+      next[1] = 0x23262b; next[2] = 0xe8e8e2; next[20] = 0x23262b;
+      for (const i of [29, 31, 33, 37]) next[i] = 0;
+      next[39] = null;
+      if (next[22] === 1) { next[22] = 0; next[23] = null; next[24] = null; }
+    }
+    A.sovDressBefore = null;
+  } else if (SOV_DRESS[kind]) {
+    A.sovDress = kind;
+    if (!current && !A.sovDressBefore) {
+      A.sovDressBefore = Object.fromEntries(SOV_CLOTH_FIELDS.map((i) => [i, base[i] ?? null]));
+    }
+    if (current !== kind) {
+      if (kind === 'navy') {
+        next = serviceLook(base, 'navy', 3);
+        next[29] = 2;   // Navy Officer Dress Blues
+      } else {
+        next = serviceLook(base, kind, 3);
+      }
+      next[37] = 0; next[39] = null;
+      clearForeignService(next);
+    }
+  }
+  if (next) {
+    s.look = next;
+    try { G.restyle?.(next); } catch (e) { console.warn('sovereign dress', e); }
+  }
+  applySovDress(G);
+}
+
 function sovereignSheet(G, acad) {
   const A = serviceOf(G), nm = acad === 'naval' ? 'Naval Academy' : 'Military College', head = acad === 'naval' ? 'Commodore' : 'Commandant';
   const who = acad === 'naval' ? 'midshipmen' : 'cadets';
@@ -1152,10 +1210,11 @@ function sovereignSheet(G, acad) {
     if (mine.length) { const ul = el('ul'); for (const x of mine) ul.append(el('li', null, 'Day ' + x.day + ': ' + x.order)); doc.append(ul); }
     doc.append(el('h3', null, 'Sovereign Dress Uniform'));
     const dr = el('div', { class: 'acts', style: { flexWrap: 'wrap' } });
-    for (const k of ['navy', 'army']) dr.append(el('button', { class: 'btn' + (A.sovDress === k ? ' primary' : ''), onclick: () => { A.sovDress = k; applySovDress(G); done('dress'); sovereignSheet(G, acad); } }, SOV_DRESS[k].name + ' (' + SOV_DRESS[k].dress + ')'));
-    dr.append(el('button', { class: 'btn', onclick: () => { A.sovDress = null; clearSovDress(); done('dress'); sovereignSheet(G, acad); } }, 'Civilian dress'));
+    const showing = A.sovDress && G.player?.rig?.look?.service === A.sovDress ? A.sovDress : null;
+    for (const k of ['navy', 'army']) dr.append(el('button', { class: 'btn' + (showing === k ? ' primary' : ''), onclick: () => { selectSovereignDress(G, k); done('dress'); sovereignSheet(G, acad); } }, SOV_DRESS[k].name + ' (' + SOV_DRESS[k].dress + ')'));
+    dr.append(el('button', { class: 'btn', onclick: () => { selectSovereignDress(G, null); done('dress'); sovereignSheet(G, acad); } }, 'Civilian dress'));
     doc.append(dr);
-    doc.append(el('p', { style: { opacity: 0.8 } }, A.sovDress ? 'Wearing the ' + SOV_DRESS[A.sovDress].dress + ' of a ' + SOV_DRESS[A.sovDress].name + ': seven-star shoulder plates, seven gold cuff lines, and the VII Supreme Command Ribbon.' : 'Seven-Star Admiral in Navy Dress, or Seven-Star General in Army Dress: seven-star shoulder plates, seven gold cuff lines, and the VII Supreme Command Ribbon.'));
+    doc.append(el('p', { style: { opacity: 0.8 } }, showing ? 'Wearing the ' + SOV_DRESS[showing].dress + ' of a ' + SOV_DRESS[showing].name + (showing === 'navy' ? ': seven-star shoulder plates, seven gold cuff lines, and the VII Supreme Command Ribbon.' : ': seven-star shoulder plates and the VII Supreme Command Ribbon.') : 'Seven-Star Admiral in Navy Dress, with seven gold cuff lines, or Seven-Star General in Army Dress: seven-star shoulder plates and the VII Supreme Command Ribbon.'));
     doc.append(el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => { done(null); rollSheet(G, acad); } }, 'Back to the roll'), el('button', { class: 'btn', onclick: () => done(null) }, 'Close')));
   });
 }
@@ -1163,7 +1222,7 @@ function sovereignSheet(G, acad) {
 export function init(G) {
   if (_started) return; _started = true;
   try { serviceOf(G); } catch (e) { console.warn('academyservice', e); }
-  G.academyService = { serviceOf: () => serviceOf(G), scheduleAt: (m) => scheduleAt(G, m), rosterOf: (a) => rosterOf(G, a), pinRibbon: (id) => pinRibbon(G, id), live: LIVE, canPin: () => canPin(G), isSovereign: () => isSovereign(G), sovereignSheet: (a) => sovereignSheet(G, a), legacyWeight, nextCeremonies: (a) => nextCeremonies(G, a), useSpot: (sp) => useSpot(G, sp) };
+  G.academyService = { serviceOf: () => serviceOf(G), scheduleAt: (m) => scheduleAt(G, m), rosterOf: (a) => rosterOf(G, a), pinRibbon: (id) => pinRibbon(G, id), live: LIVE, canPin: () => canPin(G), isSovereign: () => isSovereign(G), sovereignSheet: (a) => sovereignSheet(G, a), syncSovDress: () => applySovDress(G), selectSovereignDress: (k) => selectSovereignDress(G, k), legacyWeight, nextCeremonies: (a) => nextCeremonies(G, a), useSpot: (sp) => useSpot(G, sp) };
   (G.tickers ||= []).push((dt) => { try { tick(G, dt); } catch (e) { console.warn('academyservice tick', e, e.stack); } });
 }
 function tick(G, dt) {

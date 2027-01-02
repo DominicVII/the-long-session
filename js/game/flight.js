@@ -879,7 +879,7 @@ export async function startSortie(G, opts = {}) {
     acMesh.root.rotation.set(-ac.pitch, ac.yaw, -ac.roll);
     acMesh.update(elapsed, {
       throttle: ac.throttle, collective: ac.collective, afterburner: ac.afterburner,
-      bayOpen: ac.bayOpen, pitch: pitchIn, roll: rollIn,
+      bayOpen: ac.bayOpen, gearDown: ac.gearDown, pitch: pitchIn, roll: rollIn,
     }, dt);
 
     // Wingtip contrails / vortex condensation (high-G or high-altitude) & ARH-66 rotor wash dust

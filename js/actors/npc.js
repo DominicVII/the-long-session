@@ -2,6 +2,7 @@
 // navigation graph, polite avoidance, seats, knots of conversation, greetings and levels of detail;
 // and a seated House that fills for the five o'clock vote.
 import * as THREE from 'three';
+import { clearRigServiceMarks } from './uniform_service.js';
 import { buildCharacter, characterGeometry, characterMaterial, randomLook, pinFor, fitLook, judicialRobeLook } from './rig.js';
 import { wealthTierOf, rememberTier, crowdTier, personalizeAttire } from '../game/attire.js';   // JAP-105
 import { firstFor } from '../game/names.js';
@@ -172,6 +173,12 @@ class NPC {
     let fresh = false;
     if (!this.geos[l]) { if (!this.cast.mayBuild(l)) return; this.geos[l] = characterGeometry(this.look, { detail: l, seed: this.seed, tie: this.tie, attire: this.attire, pin: this.pin, real: l === 0, name: this.name || this.p?.name }).geo; fresh = true; }
     // switch to the new mesh before the cache trims: built() drops levels nobody is using, and this one is now in use
+    const nextLook = this.geos[l].userData?.serviceLook;
+    if (nextLook) {
+      const changed = this.rig.look?.service !== nextLook.service;
+      this.rig.look = nextLook;
+      if (changed) clearRigServiceMarks(this.rig);
+    }
     this.rig.mesh.geometry = this.geos[l]; this.lvl = l;
     // Sync morphTargetInfluences/Dictionary when swapping between detail 0 (ARKit-52 morphs) and sculpted LODs (no morphs)
     if (this.geos[l].morphAttributes?.position?.length) {

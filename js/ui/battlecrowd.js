@@ -4,6 +4,7 @@
 // graphics card plays back hundreds of soldiers at once; the view only says, for each soldier, where he is, which
 // way he faces, what he is doing and how far into it he is. Nothing moves here on its own.
 import * as THREE from 'three';
+import { getMilitaryModel, preloadMilitaryModels } from '../world/military_models.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { HUMAN, loadProxies, proxyFigure } from '../actors/human.js';
 import { characterGeometry, randomLook, buildCharacter } from '../actors/rig.js';
@@ -451,6 +452,21 @@ function helmetGeo(shape, info, S, U) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
+function addMilitaryCrowdWeapon(m, model, M, slot) {
+  const part = model.parts.body.meshes[0], g = part.geometry;
+  const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, I = g.index;
+  const nm = new THREE.Matrix3().getNormalMatrix(M), base = m.count;
+  for (let i = 0; i < P.count; i++) {
+    const v = V(P.getX(i), P.getY(i), P.getZ(i)).applyMatrix4(M);
+    const n = V(N.getX(i), N.getY(i), N.getZ(i)).applyMatrix3(nm).normalize();
+    m.p.push(v.x, v.y, v.z); m.n.push(n.x, n.y, n.z);
+    m.c.push(Math.min(1, C.getX(i) * 2 + 0.025), Math.min(1, C.getY(i) * 2 + 0.025), Math.min(1, C.getZ(i) * 2 + 0.025));
+    m.s.push(slot); m.uv.push(0, 0);
+  }
+  if (I) for (let i = 0; i < I.count; i++) m.i.push(base + I.getX(i));
+  else for (let i = 0; i < P.count; i++) m.i.push(base + i);
+}
+
 function propsGeo(info, S, U, fig) {
   const m = new Mesh(), hc = lin(U.helmC);
   const slot = (n) => SLOTS.indexOf(n);
@@ -461,6 +477,11 @@ function propsGeo(info, S, U, fig) {
   { const g = helmetGeo('low', info, S, U); m.add(g, new THREE.Matrix4().makeScale(0.96, 0.92, 0.96), 0x2b2119, slot('crewcap')); }
   // the rifle: walnut stock and fore-end, blued steel, the bolt on the right
   const wood = 0x5b3a22, steel = 0x2b2d30, rs = slot('rifle');
+  const rifleModel = getMilitaryModel('rifle_lod');
+  if (rifleModel) {
+    // Keep the grip at the existing hand position.
+    addMilitaryCrowdWeapon(m, rifleModel, M4(0, 0, 0.36).multiply(new THREE.Matrix4().makeScale(1, 0.85, 1)), rs);
+  } else {
   {
     // the stock's side profile (z along the rifle, y up), extruded to its thickness and rounded at the edges
     const P = [[0, 0.045], [0.06, 0.03], [0.2, 0.012], [0.27, 0.006], [0.31, 0.004], [0.34, 0.006], [0.86, 0.004], [0.9, 0.0], [0.9, -0.026], [0.42, -0.034], [0.36, -0.04], [0.3, -0.064], [0.24, -0.07], [0.0, -0.085]];
@@ -477,6 +498,7 @@ function propsGeo(info, S, U, fig) {
   m.add(box(0.006, 0.016, 0.01), M4(0, 0.032, 1.12), steel, rs);                              // the foresight
   m.add(box(0.02, 0.012, 0.04), M4(0, 0.034, 0.5), steel, rs);                                // the rear sight
   m.add(cyl(0.012, 0.012, 0.025, 8), M4(0, 0.004, 0.78, Math.PI / 2, 0, 0), steel, rs);        // the barrel band
+  }
   // the pack high on the back, a rolled blanket on top
   const back = (() => { let bz = 9; for (let j = 0; j < fig.n; j++) { const y = fig.pos[j * 3 + 1]; if (y > S.d.shoulderY - 0.36 && y < S.d.shoulderY - 0.05 && Math.abs(fig.pos[j * 3]) < 0.1) bz = Math.min(bz, fig.pos[j * 3 + 2]); } return bz; })();
   const py = S.d.shoulderY - 0.22, ps = slot('pack');
@@ -498,8 +520,12 @@ function propsGeo(info, S, U, fig) {
   for (const sx of [1, -1]) m.add(cyl(0.022, 0.026, 0.13, 10), M4(sx * 0.033, 0, 0.065, Math.PI / 2, 0, 0), 0x1b1b1c, bs);
   m.add(box(0.03, 0.02, 0.05), M4(0, 0, 0.05), 0x1b1b1c, bs);
   const gs = slot('pistol');
+  const pistolModel = getMilitaryModel('pistol_lod');
+  if (pistolModel) addMilitaryCrowdWeapon(m, pistolModel, M4(0, -0.025, 0.055), gs);
+  else {
   m.add(box(0.026, 0.11, 0.032), M4(0, -0.05, 0, -0.25, 0, 0), 0x2b2016, gs);
   m.add(box(0.024, 0.03, 0.17), M4(0, 0.01, 0.07), steel, gs);
+  }
   return m.geometry();
 }
 
@@ -662,6 +688,7 @@ async function setFor(k, fem, onProgress) {
     const B = await bake(fig, base.J, base.sc, U, key, onProgress);
     let skinPx = null; try { skinPx = await skinPixels(fig.skinURL); } catch (e) { /* plain light and shade */ }
     B.tex = paintUniform(fig, B.S, B.info, U, skinPx, key);
+    await preloadMilitaryModels(['rifle_lod', 'pistol_lod'], 4000);
     B.props = propsGeo(B.info, B.S, U, fig);
     B.U = U; B.look = base.L; B.lookArr = Array.isArray(look) ? look.slice() : null; B.k = k; B.fem = fem;
     return B;

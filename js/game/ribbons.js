@@ -14,6 +14,7 @@
 import { rng, hashStr, el } from '../util.js';
 import { UNIFORMS } from './academies.js';
 import { termOf } from './terms.js';
+import { uniformService, SERVICE_CLOTH } from '../actors/uniform_service.js';
 
 export const SERVICES = {
   army: { k: 'army', code: 1, name: 'the Army', school: 'college', coat: UNIFORMS.college.coat, greatcoat: UNIFORMS.college.greatcoat, facing: UNIFORMS.college.facing, shirt: UNIFORMS.college.shirt, tie: UNIFORMS.college.tie, band: UNIFORMS.college.facing, top: null },
@@ -155,6 +156,21 @@ export function serviceRack(svc, seed, o = {}) {
 export function dress(look, svc, rack = [], o = {}) {
   const S = SERVICES[svc]; if (!S || !Array.isArray(look)) return look;
   const L = look.slice();
+  const previous = uniformService(L[29], L[33]);
+  // Service dress replaces another service's garment entirely. Academy callers set their own uniform afterwards.
+  if (previous && previous !== svc) {
+    if ((L[29] | 0) !== 10) L[29] = 0;
+    L[39] = null;
+    if (svc !== 'army' && L.length > 37) L[37] = 0;
+    if (svc === 'army') {
+      const S = SERVICE_CLOTH.army;
+      L[1] = (L[29] | 0) === 10 || o.coat ? S.greatcoat : UNIFORMS.college.coat;
+      L[2] = UNIFORMS.college.shirt;
+      if (L[22] === 1) { L[23] = S.band; L[24] = UNIFORMS.college.coat; }
+    }
+    L[1] = svc === 'navy' && o.white ? UNIFORMS.naval.white : L[1];
+    if (!o.white || svc !== 'navy') L[20] = svc === 'army' ? UNIFORMS.college.coat : SERVICE_CLOTH[svc].coat;
+  }
   L[32] = sortRack(rack).map((k) => RIBBONS[k].s.slice());
   L[33] = S.code * 10 + Math.max(0, Math.min(3, o.rank ?? 0));
   if (svc !== 'army') {   // the Navy's and the Air Service's own cloth (the Army's is the College's, as academies.js has it)

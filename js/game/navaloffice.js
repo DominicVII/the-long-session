@@ -194,11 +194,11 @@ async function regaliaScene(G) {
   let A = null;
   try { await dressSvc(G); A = G.career.s.acadService; } catch (e) { /* */ }
   if (!A) { G.ui.toast('The regalia stand is not ready.', 3000); return; }
-  const wearing = A.sovDress === 'navy';
+  const wearing = A.sovDress === 'navy' && G.player?.rig?.look?.service === 'navy';
   const pick = await menu(G, 'The uniform and regalia stand \u00b7 the Naval Academy', wearing ? 'You are wearing the Seven-Star Admiral dress uniform.' : 'The Seven-Star Admiral dress uniform',
     'Navy Dress: seven-star shoulder plates, seven gold cuff lines, and the VII Supreme Command Ribbon.',
     wearing ? [['Change back to civilian dress', '', 'civ', true], ['Leave it', '', 'close']] : [['Put on the Seven-Star Admiral dress uniform', 'Navy Dress.', 'navy', true], ['Leave it', '', 'close']]);
-  if (pick === 'navy') { A.sovDress = 'navy'; G.ui.toast('You put on the Seven-Star Admiral dress uniform: seven-star shoulder plates and the VII Supreme Command Ribbon.', 5000); }
-  else if (pick === 'civ') { A.sovDress = null; G.ui.toast('You change back to civilian dress.', 3500); }
+  if (pick === 'navy') { G.academyService.selectSovereignDress('navy'); G.ui.toast('You put on the Seven-Star Admiral dress uniform: seven-star shoulder plates and the VII Supreme Command Ribbon.', 5000); }
+  else if (pick === 'civ') { G.academyService.selectSovereignDress(null); G.ui.toast('You change back to civilian dress.', 3500); }
 }
 export const _no = () => ({ SU, VISIT, PEOPLE });

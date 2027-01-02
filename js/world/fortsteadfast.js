@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { signTexture } from './furniture.js';
 import { UNITS, BASE_NAME } from '../game/commands.js';
 import { el } from '../util.js';
+import { registerMilitaryStatic } from './military_models.js';
 
 export const FORT = {
   x0: 380, x1: 560, z0: 40, z1: 210, gx: 470,
@@ -62,6 +63,11 @@ function block(B, r, h, name, sub, mat = 'brick') {
   sign(B, [name, sub].filter(Boolean), cx, 3.4, z0 - 0.06, Math.PI, Math.min(9, x1 - x0 - 2), 1.0);
 }
 function lorry(B, x, z, ry, col = 'paint') {
+  // The procedural lorry's cab faces +X; the imported truck faces +Z.
+  const placement = { x: x + Math.cos(ry) * 0.8, y: 0, z: z - Math.sin(ry) * 0.8, ry: ry + Math.PI / 2 };
+  return registerMilitaryStatic(B, 'truck', [placement], () => proceduralLorry(B, x, z, ry, col));
+}
+function proceduralLorry(B, x, z, ry, col = 'paint') {
   const parts = [[-1.1, 0.6, -0.95, 1.1, 1.4, 0.95, col], [1.3, 0.6, -0.9, 2.7, 2.3, 0.9, col], [1.4, 1.5, -0.92, 2.6, 2.1, 0.92, 'window'], [-1.2, 1.4, -1.0, 1.2, 2.6, 1.0, 'burlap'], [-1.4, 0.4, -1.0, 3.0, 0.62, 1.0, 'iron']];
   const c = Math.cos(ry), s = Math.sin(ry);
   for (const [a0, y0, b0, a1, y1, b1, m] of parts) { const g = new THREE.BoxGeometry(a1 - a0, y1 - y0, b1 - b0); g.translate((a0 + a1) / 2, (y0 + y1) / 2, (b0 + b1) / 2); g.rotateY(ry); g.translate(x, 0, z); B.addGeo(g, m, true); }
@@ -129,10 +135,15 @@ export function buildFort(B, out, { tree, lamp }) {
     B.spot({ kind: 'fortspot', sub: 'motor', key: 'fort:motor', x: (M.x0 + M.x1) / 2, y: 1.0, z: M.z0 + 1.6, r: 2.2, room: 'fort', label: 'Motor Pool: inspect 1st River Division transport readiness' }); }
   // the rifle range: firing points, the target frames, the earth berm behind them
   { const R = F.range; B.box(R.x0, 0, R.z0, R.x1, 0.03, R.z0 + 4, 'concrete', { tag: 'walk', cast: false });
-    for (let x = R.x0 + 4; x < R.x1 - 2; x += 5) { B.box(x - 0.9, 0, R.z0 + 1, x + 0.9, 0.35, R.z0 + 2.4, 'burlap'); B.box(x - 0.6, 0, R.z1 - 6, x + 0.6, 1.9, R.z1 - 5.9, 'paper', nc); B.box(x - 0.25, 1.0, R.z1 - 6.02, x + 0.25, 1.5, R.z1 - 5.99, 'black', ncn); }
+    for (let x = R.x0 + 4; x < R.x1 - 2; x += 5) {
+      registerMilitaryStatic(B, 'sandbags_wall', [{ x, z: R.z0 + 1.7, length: 1.8, depth: 1.4 }], () => B.box(x - 0.9, 0, R.z0 + 1, x + 0.9, 0.35, R.z0 + 2.4, 'burlap')); B.box(x - 0.6, 0, R.z1 - 6, x + 0.6, 1.9, R.z1 - 5.9, 'paper', nc); B.box(x - 0.25, 1.0, R.z1 - 6.02, x + 0.25, 1.5, R.z1 - 5.99, 'black', ncn); }
     B.box(R.x0, 0, R.z1 - 4, R.x1, 3.6, R.z1, 'soil');
     // Sandbag parapet & red range safety flagstaff at west flank
-    B.box(R.x0 + 2, 0, R.z0 + 3.6, R.x1 - 2, 0.55, R.z0 + 4.3, 'burlap');
+    {
+      const len = R.x1 - R.x0 - 4, n = Math.round(len / 3.5), placements = [];
+      for (let i = 0; i < n; i++) placements.push({ x: R.x0 + 2 + (i + 0.5) * len / n, z: R.z0 + 3.95, length: len / n, depth: 0.7 });
+      registerMilitaryStatic(B, 'sandbags_wall', placements, () => B.box(R.x0 + 2, 0, R.z0 + 3.6, R.x1 - 2, 0.55, R.z0 + 4.3, 'burlap'));
+    }
     { const rfx = R.x0 + 1.5, rfz = R.z0 + 1.5; const rp = new THREE.CylinderGeometry(0.05, 0.07, 6.2, 8); rp.translate(rfx, 3.1, rfz); B.addGeo(rp, 'white', true); B.box(rfx + 0.06, 5.1, rfz - 0.01, rfx + 1.5, 6.0, rfz + 0.01, 'fabricRed', ncn); }
     sign(B, ['RIFLE RANGE', 'Live firing when the red flag flies'], (R.x0 + R.x1) / 2, 1.8, R.z0 - 0.4, Math.PI, 6, 1, { bg: '#5a1a14', size: 48 });
     B.spot({ kind: 'fortspot', sub: 'range', key: 'fort:range', x: (R.x0 + R.x1) / 2, y: 1.0, z: R.z0 - 1.4, r: 2.2, room: 'fort', label: 'Fort Steadfast Rifle Range: inspect firing line & qualification ledger' }); }

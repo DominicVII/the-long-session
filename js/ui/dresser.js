@@ -3,6 +3,7 @@
 // mirror at home. A cut or a cloth paid for at a shop is yours afterwards: it hangs in the wardrobe at home, and you
 // can change into anything you own there without paying again. Whatever you put on is what you wear in the world.
 import * as THREE from 'three';
+import { clearForeignService } from '../actors/uniform_service.js';
 import { buildCharacter, randomLook, realify } from '../actors/rig.js';
 import { whenHuman } from '../actors/human.js';
 import { Animator } from '../actors/anim.js';
@@ -228,7 +229,11 @@ export function openDresser(G, shop = 'home') {
         const ul = ul0.concat(v[29] && !ul0.some((u) => u.k === v[29]) && UNIFORMS.find((u) => u.k === v[29]) ? [UNIFORMS.find((u) => u.k === v[29])] : []);
         if (ul.length) {
           const cur = v[29] || 0;
-          g4.append(opts('Uniform', [[0, 'Civilian clothes']].concat(ul.map((u) => [u.k, u.name])), cur, (x) => { v[37] = isArmyUniform(x) ? playerArmyRank(G) : 0; set(29, x); }));   // JAP-83: dressed by earned rank
+          g4.append(opts('Uniform', [[0, 'Civilian clothes']].concat(ul.map((u) => [u.k, u.name])), cur, (x) => { v[37] = isArmyUniform(x) ? playerArmyRank(G) : 0;
+            const next = v.slice(); next[29] = x;
+            clearForeignService(next);
+            for (const i of [33, 37, 39]) if (i < next.length && next[i] !== v[i]) v[i] = next[i];
+            set(29, x); }));   // JAP-83: dressed by earned rank
           if ((cur >= 1 && cur <= 4) || cur === 11) g4.append(opts('Cover', [[0, 'Dress cover'], [1, 'No cover / Barehead']], (v[35] || s.hatOff) ? 1 : 0, (x) => { s.hatOff = !!x; set(35, x); }));   // JAP-68; JAP-100: kept in step with the live hat toggle (G.career.s.hatOff)
           g4.append(opts('Hat (live, I)', [[0, 'Hat on'], [1, 'Hat off (bare crown)']], s.hatOff ? 1 : 0, (x) => { s.hatOff = !!x; try { G.restyle?.(s.look?.length ? s.look : v); } catch (e) { console.warn(e); } draw(); }));   // JAP-100
           if (cur >= 1 && cur <= 4 && v[35]) g4.append(H('p', 'note', 'Barehead: the uniform is worn without its peaked cover. The golden laurel, if worn, rests directly on the head.'));

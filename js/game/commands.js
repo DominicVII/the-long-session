@@ -8,6 +8,7 @@
 // - installIdentity(G): stamps a uniformed look with the wearer's surname (the name tape, look[38]) and their command
 //   (the shoulder tab and patch, look[39]) so the rig can draw them; called for every person's figure as it is built.
 import { IDENT } from '../actors/rig.js';
+import { packedService, SERVICE_MARKS } from '../actors/uniform_service.js';
 
 export const BASE_NAME = 'Fort Steadfast';
 export const NAVY_YARD_NAME = 'Esopus Navy Yard';
@@ -110,12 +111,41 @@ export function unitOf(G, name, branch, tier = 0) {
 
 // which branch a uniformed look belongs to (null when it is not a service uniform)
 export function branchOfLook(l) {
-  const u = l?.[29] | 0, svcK = Math.floor((l?.[33] | 0) / 10);
-  if (u === 4 || u === 11) return 'army';
-  if (u >= 1 && u <= 3) return 'navy';
-  if (svcK === 1) return 'army'; if (svcK === 2) return 'navy'; if (svcK === 3) return 'air';
-  return null;
+  if (!l) return null;
+  const u = l[29] | 0;
+  if ((u === 7 || u === 8) && !l[33]) return null;   // academy dress without a service record carries no command badge
+  return packedService(l);
 }
+
+// Fleet Marines belong to the Navy; a separate Marine uniform wears the Marines' own marks only.
+export function unitFits(U, service) {
+  if (!U || !service) return false;
+  if (U.b === 'any' || U.b === service) return true;
+  return service === 'marine' && U === UNITS.marine;
+}
+
+SERVICE_MARKS.filter = (id, service) => {
+  if (!Array.isArray(id)) return null;
+  const all = Object.values(UNITS);
+  const allowed = all.filter((u) => unitFits(u, service));
+  const rockerFits = (text) => {
+    const owners = all.filter((u) => u.tab && u.tab[0] === text);
+    return !owners.length || owners.some((u) => unitFits(u, service));
+  };
+  const rockers = [];
+  if (id[0]) rockers.push([id[0], id[1], id[2]]);
+  if (Array.isArray(id[5])) for (const r of id[5]) if (Array.isArray(r) && r[0]) rockers.push(r);
+  const kept = rockers.filter((r) => rockerFits(r[0]));
+  const samePatch = (u) => u.patch && u.patch[0] === id[3] && u.patch[1] === id[4];
+  const patchFits = !all.some(samePatch) || allowed.some(samePatch);
+  if (kept.length === rockers.length && patchFits) return id;
+  const line = UNITS['line_' + (service === 'marine' ? 'navy' : service)];
+  const replacement = service === 'marine' ? UNITS.marine : line;
+  const kOwner = kept.map((r) => allowed.find((u) => u.tab && u.tab[0] === r[0])).find(Boolean);
+  const patch = patchFits ? [id[3], id[4]] : (kOwner || replacement || UNITS.ghq).patch;
+  const first = kept[0] || ['', 0, 0], extra = kept.slice(1);
+  return extra.length ? [first[0], first[1], first[2], patch[0], patch[1], extra] : [first[0], first[1], first[2], patch[0], patch[1]];
+};
 export const surnameOf = (name) => String(name || '').replace(/\s*\(.*\)$/, '').trim().split(/\s+/).pop().toUpperCase().replace(/[^A-Z\-']/g, '').slice(0, 11);
 
 function isPlayerName(G, name) {
@@ -192,8 +222,10 @@ export function installIdentity(G) {
     const player = isPlayerName(G, name);
     const activeK = player ? G?.career?.s?.activeCommand : null;
     const u = activeK && UNITS[activeK] ? { k: activeK, ...UNITS[activeK] } : (() => { try { return unitOf(G, name, b, tier); } catch (e) { return null; } })();
-    const U = u && UNITS[u.k];
-    const tabs = earnedTabsOf(G, name);
+    let U = u && UNITS[u.k];
+    // the saved posting stays as it is; the cloth worn now shows only its own service's command
+    if (U && !unitFits(U, b)) U = b === 'marine' ? UNITS.marine : tier >= 4 ? UNITS.ghq : UNITS['line_' + b] || null;
+    const tabs = earnedTabsOf(G, name).filter((k) => unitFits(UNITS[k], b));
     const sur = surnameOf(name);
     const id = (U || tabs.length) ? packUnitIdentity(U, tabs) : null;
     if (look[38] === sur && JSON.stringify(look[39] ?? null) === JSON.stringify(id)) return look;

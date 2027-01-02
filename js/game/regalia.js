@@ -11,6 +11,7 @@
 //   look[31] Commander-in-Chief regalia (set when dressed, never chosen by hand)
 import { earnedRack, rackStripes } from './ribbons.js';
 import { hashStr } from '../util.js';
+import { clearForeignService } from '../actors/uniform_service.js';
 import { PIN_OF, allMine } from './alma.js';
 
 export const U_NONE = 0, U_NAVY_WHITES = 1, U_NAVY_BLUES = 2, U_NAVY_ENLISTED = 3, U_ARMY = 4, U_ARMY_FATIGUES = 11;
@@ -138,7 +139,7 @@ export function dressUniform(look, k, eggs = false) {
   const L = (look || []).slice(), U = uniformOf(k);
   if (!U) { L[29] = 0; L[31] = 0; return L; }
   L[29] = U.k; L[31] = eggs ? 1 : 0;
-  return L;
+  return clearForeignService(L);
 }
 
 // ---------------------------------------------------------------- JAP-83: the Army dressed by earned rank

@@ -2,6 +2,7 @@
 // Supports both Ribbon Pinning ('pin') and Boot Camp Graduation ('boot') with real students from acadService,
 // drill-squad hold/release, V POV toggle (Ceremony / First-Person / Third-Person), E primary action, Esc exit,
 // and strict try/finally teardown so G.ui.busy and camera/player state can never get stuck.
+import { serviceLook } from '../actors/uniform_service.js';
 import { el } from '../util.js';
 import { randomLook } from '../actors/rig.js';
 import { serviceOf, pinRibbon, ribbonName } from './academyservice.js';
@@ -69,7 +70,7 @@ function dressLook(G, st, acad) {
   try {
     L[32] = rackStripes(earnedRack(G, st.name, { veteran: st.status !== 'student', branch: navy ? 'navy' : 'army', officer: st.status !== 'student' }));
   } catch (e) { L[32] = []; }
-  return L;
+  return navy ? serviceLook(L, 'navy', 1) : L;
 }
 
 function placeNpc(n, x, z, yaw) {

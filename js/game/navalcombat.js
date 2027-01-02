@@ -648,8 +648,9 @@ export async function startNavalCombat(G, opts = {}) {
       const m = shipMeshes.get(s.id);
       if (!m) continue;
       const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
-      const halfLen = s.type === 'cruiser' ? 28 : s.type === 'destroyer' ? 22 : 15;
-      const halfBeam = s.type === 'cruiser' ? 6.5 : 5.0;
+      const modeled = !!m.root.userData.militaryModel;
+      const halfLen = modeled ? m.root.userData.militaryLength / 2 : s.type === 'cruiser' ? 28 : s.type === 'destroyer' ? 22 : 15;
+      const halfBeam = modeled ? m.root.userData.militaryBeam / 2 : s.type === 'cruiser' ? 6.5 : 5.0;
       const wh = ocean.waveHeight(s.x, s.z, sim.time);
       const whBow = ocean.waveHeight(s.x + sy * halfLen, s.z + cy * halfLen, sim.time);
       const whStern = ocean.waveHeight(s.x - sy * halfLen, s.z - cy * halfLen, sim.time);
@@ -703,11 +704,16 @@ export async function startNavalCombat(G, opts = {}) {
     // Camera (Chase or Bridge)
     const p = sim.player;
     const sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
-    if (camMode === 'bridge') {
+    const modeled = !!shipMeshes.get(p.id)?.root.userData.militaryModel;
+    if (camMode === 'bridge' && modeled) {
+      camera.position.set(p.x + sy * 17 + fx.state.shakeX * 0.3, 16.5 + fx.state.shakeY * 0.3, p.z + cy * 17);
+      camera.lookAt(p.x + Math.sin(p.yaw + aimYawOffset) * 160, 4 + fx.state.recoilPitch * 20, p.z + Math.cos(p.yaw + aimYawOffset) * 160);
+    } else if (camMode === 'bridge') {
       camera.position.set(p.x + sy * 4 + fx.state.shakeX * 0.3, 12.2 + fx.state.shakeY * 0.3, p.z + cy * 4);
       camera.lookAt(p.x + Math.sin(p.yaw + aimYawOffset) * 120, 4 + fx.state.recoilPitch * 20, p.z + Math.cos(p.yaw + aimYawOffset) * 120);
     } else {
-      camera.position.set(p.x - sy * 62 + fx.state.shakeX, 24 + fx.state.shakeY, p.z - cy * 62);
+      const back = modeled ? 125 : 62, height = modeled ? 52 : 24;
+      camera.position.set(p.x - sy * back + fx.state.shakeX, height + fx.state.shakeY, p.z - cy * back);
       camera.lookAt(p.x + sy * 22, 5, p.z + cy * 22);
     }
     camera.rotation.z += fx.state.shakeRoll;

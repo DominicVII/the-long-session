@@ -524,7 +524,7 @@ function outfit(L, opts, r) {
   const shoeC = r() < 0.5 ? 0x15110e : 0x2b1b12;
   const att = opts.attire || null;
   const fallbackTies = [0x7a2330, 0x1d3152, 0x244636, 0x363b42, 0x8a4326, 0x1e545c, 0x4c5434, 0x2d4a68];
-  const tie = ({ 1: 0x2b2a1e, 2: 0x101014, 3: 0x1d2a3e }[Math.floor((L.svc | 0) / 10)]) ?? att?.tie ?? opts.tie ?? fallbackTies[Math.floor(r() * fallbackTies.length)];
+  const tie = ({ 1: 0x2b2a1e, 2: 0x101014, 3: 0x1d2a3e, 4: 0x3e2a20 }[Math.floor((L.svc | 0) / 10)]) ?? att?.tie ?? opts.tie ?? fallbackTies[Math.floor(r() * fallbackTies.length)];
   if (opts.kit) {
     const k = opts.kit.kit, hx = (v) => (typeof v === 'string' ? parseInt(v.slice(1), 16) : v ?? 0x888888);
     const top = opts.kit.top || (fem ? 'ftee' : 'tee');   // (hockey's long-sleeved sweater: kit.top 'sweater')

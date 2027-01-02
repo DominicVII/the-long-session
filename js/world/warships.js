@@ -3,6 +3,7 @@
 // and pooled InstancedMesh V-wake foam ribbons (2 draw calls total for water + all wakes).
 import * as THREE from 'three';
 import { buildCharacter } from '../actors/rig.js';
+import { whenMilitaryModel, instantiateMilitaryModel, militarySurfaceY } from './military_models.js';
 
 export const SHIP_SPECS = {
   destroyer: {
@@ -129,7 +130,7 @@ function createDeckCrew(look, opts = {}) {
   return { group, rig, update };
 }
 
-export function createWarshipMesh(shipType = 'destroyer', opts = {}) {
+function createProceduralWarshipMesh(shipType = 'destroyer', opts = {}) {
   const spec = SHIP_SPECS[shipType] || SHIP_SPECS.destroyer;
   const enemy = !!opts.enemy;
   const L = spec.length, B = spec.beam;
@@ -217,6 +218,37 @@ export function createWarshipMesh(shipType = 'destroyer', opts = {}) {
       for (let i = 0; i < crew.length; i++) crew[i].update(t, st.rudder || 0);
     },
   };
+}
+
+export function createWarshipMesh(shipType = 'destroyer', opts = {}) {
+  const a = createProceduralWarshipMesh(shipType, opts);
+  // Only the Republic's RNS Sovereign is replaced; hostile vessels retain their own silhouettes.
+  if ((shipType in SHIP_SPECS ? shipType : 'destroyer') !== 'destroyer' || opts.enemy) return a;
+  whenMilitaryModel('sovereign', (model) => {
+    const hi = a.root.levels[0].object, lo = a.root.levels[1].object;
+    const inst = instantiateMilitaryModel(model);
+    const { turret, radarBar, crew } = a.parts;
+    if (!model.crewStations) {
+      model.crewStations = [[7, 10], [-7, -5], [0, 40]].map(([x, z]) => {
+        const y = militarySurfaceY(model, x, z);
+        return [x, y ?? 3.4, z];
+      });
+    }
+    crew.forEach((c, i) => c.group.position.fromArray(model.crewStations[i]));
+    const retained = [turret, radarBar, ...crew.map((c) => c.group)];
+    // The imported ship includes its own forward gun and radar mast.
+    turret.clear();
+    radarBar.visible = false;
+    for (const c of [...hi.children]) if (!retained.includes(c)) hi.remove(c);
+    hi.add(inst.root);
+    const spec = SHIP_SPECS.destroyer, size = model.meta.bbox.size;
+    lo.scale.set(size[0] / spec.beam, 2.0, size[2] / spec.length);
+    a.root.levels[1].distance = 480;
+    a.root.userData.militaryModel = 'sovereign';
+    a.root.userData.militaryLength = size[2];
+    a.root.userData.militaryBeam = size[0];
+  });
+  return a;
 }
 
 // ---- Cheap GPU-friendly Gerstner-lite Custom Shader Ocean (1 draw call) ----

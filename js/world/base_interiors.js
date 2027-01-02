@@ -18,6 +18,10 @@ import {
   addRadioConsole, addDryDockConsole, addRifleRack, addArmoryCage,
   addLatrineBay, addFlagStand, addCrateStack, addRopeBarrel,
 } from './furniture_kit.js';
+import {
+  preloadInteriorModels, isInteriorModelReady, createInteriorModel, releaseInteriorModels,
+  startInteriorModelPreload, whenInteriorModelReady, interiorIdle,
+} from './interior_models.js';
 
 export const BASE_INT_ORIGIN = { x: -2600, y: 0.15, z: -1800 };
 const OX = BASE_INT_ORIGIN.x;
@@ -138,6 +142,7 @@ export function registerBaseInteriorSpots(B, out) {
   const spots = getBaseInteriorSpots();
   for (const sp of spots) B.spot(sp);
   moveDoorPostsInside(B);
+  startInteriorModelPreload(USED_INTERIOR_MODELS);
   if (out) out.baseInteriorSpots = spots;
   return spots;
 }
@@ -214,6 +219,228 @@ function buildPartitionX(B, addCol, x, z0, z1, H, doorZ0, doorZ1, wallMat = 'pla
   B.pushGeo('trim', bx(th + 0.08, 0.10, dd + 0.14, x, 2.26, dcz));
 }
 
+
+// ------------------------------------------------------------------ Sketchfab furniture models (VENUS-MODELS)
+// A loaded model replaces its procedural prop immediately. Otherwise the procedural prop is recorded by the
+// builder wrapper, and only that prop is removed when its model arrives. Colliders never change during a swap.
+const M_BUNK = 'military-bunk-bed';
+const M_RACK = 'olive-gun-rack';
+const M_DESK = 'executive-desk';
+const M_CHAIR = 'office-chair-modern';
+const M_PODIUM = 'debate-podium';
+const M_CHAMBER = 'desk-bank-teller';
+const M_MESS = 'school-cafeteria-table';
+const M_PEW = 'church-pew';
+const M_ALTAR = 'san-fermo-s-cathedral-altar';
+const M_CCTV = 'cctv-console';
+const M_RADIO = 'military-radio-ra-801-mt';
+const MODELS_BY_ARCHETYPE = {
+  fort_hq: [M_DESK, M_CHAIR, M_PODIUM, M_RADIO],
+  fort_barracks: [M_BUNK],
+  fort_mess: [M_MESS],
+  fort_armory: [M_RACK],
+  navy_hq: [M_DESK, M_CHAIR, M_CCTV, M_RADIO],
+  navy_shipwright: [M_CHAMBER, M_CHAIR],
+  navy_quarters: [M_BUNK, M_MESS],
+  af_ready_room: [M_PODIUM, M_CCTV, M_RADIO],
+  af_cadet_wing: [M_BUNK],
+  fort_chapel: [M_PEW, M_ALTAR, M_PODIUM],
+  airfield_tower: [M_CCTV, M_RADIO],
+  airfield_ops: [M_PODIUM, M_CCTV, M_RADIO],
+};
+const USED_INTERIOR_MODELS = [...new Set(Object.values(MODELS_BY_ARCHETYPE).flat())];
+// Facing corrections (radians). The bunk runs along z in its file; the gun rack opens toward -x.
+const FACE = { bunk: Math.PI / 2, rack: -Math.PI / 2, desk: 0, chair: 0, podium: 0, chamber: 0, mess: 0, pew: 0, altar: 0, cctv: 0, radio: 0 };
+const ALTAR_SCALE = 0.56;   // cathedral altar is 5.2 m tall; the chapel ceiling is 3.5 m
+let pendingModels = [];
+const ready = (slug) => isInteriorModelReady(slug);
+const placement = (slug, x, z, ry = 0, o = {}) => ({ slug, x, y: o.y || 0, z, ry, scale: o.scale || 1, inst: true, tabletop: !!o.tabletop });
+
+const builderStates = new WeakMap();
+
+function createInteriorBuilder(root) {
+  const raw = createBuilder(root);
+  const B = { ...raw };
+  const st = { current: null, swaps: new Map(), buckets: new Map(), instances: new Map(), floors: [] };
+  builderStates.set(B, st);
+  st.swap = (slug) => {
+    if (!st.swaps.has(slug)) st.swaps.set(slug, { slug, placements: [], ranges: [], instances: [], planes: [] });
+    return st.swaps.get(slug);
+  };
+  B.pushGeo = (key, g) => {
+    if (!g) return raw.pushGeo(key, g);
+    let b = st.buckets.get(key);
+    if (!b) { b = { count: 0, hidden: 0, mesh: null }; st.buckets.set(key, b); }
+    const count = g.index ? g.index.count : g.attributes.position.count;
+    if (st.current) st.swap(st.current).ranges.push({ b, start: b.count, count });
+    b.count += count;
+    if (key.startsWith('floor')) {
+      if (!g.boundingBox) g.computeBoundingBox();
+      const bb = g.boundingBox;
+      st.floors.push({ x0: bb.min.x, x1: bb.max.x, z0: bb.min.z, z1: bb.max.z, y: bb.max.y });
+    }
+    return raw.pushGeo(key, g);
+  };
+  B.addInstance = (key, proto, matKey, ...args) => {
+    let ig = st.instances.get(key);
+    if (!ig) { ig = { matKey, count: 0, hidden: 0, mesh: null }; st.instances.set(key, ig); }
+    if (st.current) st.swap(st.current).instances.push({ ig, index: ig.count });
+    ig.count++;
+    return raw.addInstance(key, proto, matKey, ...args);
+  };
+  B.addPlane = (...args) => {
+    const mesh = raw.addPlane(...args);
+    if (st.current) st.swap(st.current).planes.push(mesh);
+    return mesh;
+  };
+  // createBuilder.finalize appends merged buckets first, then instance groups, in insertion order.
+  B.finalize = () => {
+    const before = new Set(root.children);
+    const result = raw.finalize();
+    const added = root.children.filter((c) => !before.has(c));
+    let k = 0;
+    for (const [key, b] of st.buckets) {
+      if (!raw.getMat(key) || !b.count) continue;
+      b.mesh = added[k++] || null;
+    }
+    for (const ig of st.instances.values()) {
+      if (!raw.getMat(ig.matKey) || !ig.count) continue;
+      ig.mesh = added[k++] || null;
+    }
+    return result;
+  };
+  return B;
+}
+
+function replaceProp(B, slug, placements, procedural) {
+  const list = Array.isArray(placements) ? placements : [placements];
+  if (ready(slug)) { pendingModels.push(...list); return; }
+  const st = builderStates.get(B);
+  if (!st) { if (procedural) procedural(); return; }
+  const s = st.swap(slug);
+  s.placements.push(...list);
+  const previous = st.current;
+  st.current = slug;
+  try { if (procedural) procedural(); } finally { st.current = previous; }
+}
+
+function mBunk(B, x, z, ry = 0, blanketKey = 'blanket', frameKey = 'steelDark') {
+  replaceProp(B, M_BUNK, placement(M_BUNK, x, z, ry + FACE.bunk), () => addBunk(B, x, z, ry, blanketKey, frameKey));
+}
+function mRifleRack(B, x, z, ry = 0) {
+  replaceProp(B, M_RACK, placement(M_RACK, x, z, ry + FACE.rack), () => addRifleRack(B, x, z, ry));
+}
+function mChair(B, x, z, ry = 0, matKey = 'woodDark') {
+  replaceProp(B, M_CHAIR, placement(M_CHAIR, x, z, ry + FACE.chair), () => addChair(B, x, z, ry, matKey));
+}
+// The desk and its chair swap independently as each model finishes loading.
+function mDeskModel(B, slug, x, z, ry = 0, opts = {}, chairSide = 1, chairDistance = 0.66) {
+  replaceProp(B, slug, placement(slug, x, z, ry), () => addDesk(B, x, z, ry, { ...opts, chair: false }));
+  if (opts.chair !== false) {
+    const cx = x + chairSide * chairDistance * Math.sin(ry), cz = z + chairSide * chairDistance * Math.cos(ry);
+    const cry = chairSide > 0 ? ry + Math.PI : ry;
+    mChair(B, cx, cz, cry, opts.chairMat || 'woodDark');
+  }
+}
+// Keep the original fallback chair side and position for the executive desk.
+function mDesk(B, x, z, ry = 0, opts = {}) {
+  mDeskModel(B, M_DESK, x, z, ry, opts);
+}
+function mChamberDesk(B, x, z, ry = 0, opts = {}) {
+  // The teller desk's knee space and drawers are on its local -z side.
+  mDeskModel(B, M_CHAMBER, x, z, ry, opts, -1, 0.90);
+}
+function mMessTable(B, x, z, ry = 0, len = 3.2) {
+  replaceProp(B, M_MESS, placement(M_MESS, x, z, ry + FACE.mess), () => addMessTable(B, x, z, ry, len));
+}
+function mRadio(B, x, z, ry, y) {
+  replaceProp(B, M_RADIO, placement(M_RADIO, x, z, ry + FACE.radio, { y, tabletop: true }), null);
+}
+
+function groundPlacements(st, list) {
+  for (const p of list) {
+    if (p.tabletop) continue;
+    let floor = 0;
+    for (const f of st.floors) {
+      if (p.x >= f.x0 && p.x <= f.x1 && p.z >= f.z0 && p.z <= f.z1) floor = Math.max(floor, f.y);
+    }
+    p.y += floor;
+  }
+}
+
+function hideProcedural(s) {
+  const changed = new Set();
+  for (const r of s.ranges) {
+    const mesh = r.b.mesh;
+    if (!mesh) continue;
+    const pos = mesh.geometry.attributes.position;
+    const x = pos.getX(r.start), y = pos.getY(r.start), z = pos.getZ(r.start);
+    for (let i = r.start; i < r.start + r.count; i++) pos.setXYZ(i, x, y, z);
+    changed.add(pos);
+    r.b.hidden += r.count;
+    if (r.b.hidden >= r.b.count) mesh.visible = false;
+  }
+  for (const a of changed) a.needsUpdate = true;
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (const it of s.instances) {
+    const mesh = it.ig.mesh;
+    if (!mesh) continue;
+    mesh.setMatrixAt(it.index, zero);
+    mesh.instanceMatrix.needsUpdate = true;
+    it.ig.hidden++;
+    if (it.ig.hidden >= it.ig.count) mesh.visible = false;
+  }
+  for (const p of s.planes) p.visible = false;
+}
+
+async function modelGroup(slug, pls) {
+  return createInteriorModel(slug, pls, { instancing: pls.length > 1 });
+}
+
+async function attachInteriorModels(built) {
+  const list = pendingModels;
+  pendingModels = [];
+  built.modelGroups = [];
+  if (!list.length) return;
+  const bySlug = new Map();
+  for (const p of list) { if (!bySlug.has(p.slug)) bySlug.set(p.slug, []); bySlug.get(p.slug).push(p); }
+  const groups = [];
+  for (const [slug, pls] of bySlug) {
+    const g = await modelGroup(slug, pls);
+    if (g) groups.push(g);
+  }
+  if (built.disposed) { for (const g of groups) releaseInteriorModels(g); return; }
+  built.modelGroups = groups;
+  for (const g of groups) built.root.add(g);
+}
+
+// Swap only the furniture whose model has just arrived. The room, interaction spots and colliders stay as they are.
+function swapWhenModelsArrive(G, visit) {
+  const built = visit.built;
+  for (const s of built.swaps || []) {
+    whenInteriorModelReady(s.slug).then(async (ok) => {
+      if (!ok || built.disposed || activeVisit !== visit) return;
+      const g = await modelGroup(s.slug, s.placements);
+      if (!g) return;
+      await interiorIdle();
+      if (built.disposed || activeVisit !== visit) { releaseInteriorModels(g); return; }
+      try {
+        if (G.R?.r?.compile && G.camera) {
+          // Attach under the room so lights and parent transforms are the ones used when rendering.
+          built.root.add(g);
+          built.root.updateMatrixWorld(true);
+          G.R.r.compile(g, G.camera, G.scene);
+        } else built.root.add(g);
+      } catch (_) {
+        if (g.parent !== built.root) built.root.add(g);
+      }
+      hideProcedural(s);
+      built.modelGroups.push(g);
+      built.modelsPending = (built.modelsPending || []).filter((m) => m !== s.slug);
+    }).catch((e) => console.warn('[interior_models] swap failed', s.slug, e?.message || e));
+  }
+}
+
 // ------------------------------------------------------------------ Interior archetype builders
 
 function buildFortHQ(B, addCol, sp) {
@@ -233,8 +460,8 @@ function buildFortHQ(B, addCol, sp) {
     addWindow(B, 10, 1.15, wz, 2.0, 1.45, -Math.PI / 2);
   }
 
-  addDesk(B, -5.5, -3.5, 0, { mat: 'woodDark' });
-  addDesk(B, 5.5, -3.5, 0, { mat: 'woodDark' });
+  mDesk(B, -5.5, -3.5, 0, { mat: 'woodDark' });
+  mDesk(B, 5.5, -3.5, 0, { mat: 'woodDark' });
   addCol(-6.4, 0, -4.0, -4.6, 0.85, -3.0);
   addCol(4.6, 0, -4.0, 6.4, 0.85, -3.0);
   addRadioConsole(B, -8.8, -0.5, Math.PI / 2);
@@ -262,15 +489,16 @@ function buildFortHQ(B, addCol, sp) {
     addChair(B, -6.0 + i * 1.2, 5.35, 0, 'woodDark');
     addChair(B, -6.0 + i * 1.2, 7.85, Math.PI, 'woodDark');
   }
-  B.pushGeo('woodMid', bx(0.65, 1.15, 0.50, -4.2, 0.575, 10.2));
+  replaceProp(B, M_PODIUM, placement(M_PODIUM, -4.2, 10.2, Math.PI + FACE.podium),
+    () => B.pushGeo('woodMid', bx(0.65, 1.15, 0.50, -4.2, 0.575, 10.2)));
   B.addPlane(5.2, 2.35, tacticalMapTex('COMMAND BRIEFING SCREEN · REPUBLIC DEFENCE', 'DIVISION CORRIDORS · GARRISON & AIR COVER', 'army', 'fhq_brief'), -4.2, 1.95, 11.84, Math.PI, 0, true);
   addFlagStand(B, -8.8, 10.8, 'crimson', 0.3);
 
   // Commander's Office (east north)
-  addDesk(B, 6.2, 8.8, Math.PI, { w: 2.1, d: 0.96, mat: 'woodDark' });
+  mDesk(B, 6.2, 8.8, Math.PI, { w: 2.1, d: 0.96, mat: 'woodDark' });
   addCol(5.1, 0, 8.3, 7.3, 0.85, 9.4);
-  addChair(B, 5.4, 7.3, 0, 'leather');
-  addChair(B, 7.0, 7.3, 0, 'leather');
+  mChair(B, 5.4, 7.3, 0, 'leather');
+  mChair(B, 7.0, 7.3, 0, 'leather');
   for (let i = 0; i < 3; i++) addFilingCabinet(B, 9.4, 4.2 + i * 0.72, -Math.PI / 2, 'steel');
   addFlagStand(B, 4.0, 11.0, 'crimson', 0.25);
   addFlagStand(B, 8.4, 11.0, 'olive', -0.25);
@@ -320,11 +548,11 @@ function buildFortBarracks(B, addCol, sp) {
   }
 
   for (const bz of [-4.8, -1.6, 1.6]) {
-    addBunk(B, -6.9, bz, 0, 'blanket', 'steelDark');
+    mBunk(B, -6.9, bz, 0, 'blanket', 'steelDark');
     addFootlocker(B, -5.2, bz, Math.PI / 2, 'olive');
     addCol(-8.0, 0, bz - 0.55, -4.8, 1.9, bz + 0.55);
 
-    addBunk(B, 6.9, bz, Math.PI, 'blanket', 'steelDark');
+    mBunk(B, 6.9, bz, Math.PI, 'blanket', 'steelDark');
     addFootlocker(B, 5.2, bz, -Math.PI / 2, 'olive');
     addCol(4.8, 0, bz - 0.55, 8.0, 1.9, bz + 0.55);
   }
@@ -386,9 +614,9 @@ function buildFortMess(B, addCol, sp) {
   }
 
   for (const tz of [-4.6, -1.5, 1.6]) {
-    addMessTable(B, -5.2, tz, 0, 3.8);
+    mMessTable(B, -5.2, tz, 0, 3.8);
     addCol(-7.2, 0, tz - 0.85, -3.2, 0.85, tz + 0.85);
-    addMessTable(B, 5.2, tz, 0, 3.8);
+    mMessTable(B, 5.2, tz, 0, 3.8);
     addCol(3.2, 0, tz - 0.85, 7.2, 0.85, tz + 0.85);
   }
 
@@ -444,11 +672,13 @@ function buildArmory(B, addCol, sp) {
   addCrateStack(B, 6.2, -5.6, -0.2, 'woodMid');
   addCol(5.4, 0, -6.3, 7.6, 1.3, -4.9);
 
-  for (const rx of [-6.0, -3.0, 0.0]) {
-    addRifleRack(B, rx, 3.2, 0);
-    addCol(rx - 0.8, 0, 2.9, rx + 0.8, 1.35, 3.5);
-    addRifleRack(B, rx, 6.4, Math.PI);
-    addCol(rx - 0.8, 0, 6.1, rx + 0.8, 1.35, 6.7);
+  // Rifle racks stand against the clear side walls in front of the security cage, facing into the room.
+  // Left wall: open side toward +x. Right wall: open side toward -x.
+  for (const rz of [-3.85, -2.48, -1.11]) {
+    mRifleRack(B, -8.30, rz, -Math.PI / 2);
+    addCol(-8.55, 0, rz - 0.66, -8.05, 1.5, rz + 0.66);
+    mRifleRack(B, 8.30, rz, Math.PI / 2);
+    addCol(8.05, 0, rz - 0.66, 8.55, 1.5, rz + 0.66);
   }
   B.pushGeo('woodDark', bx(0.95, 0.90, 4.6, 8.2, 0.45, 4.8));
   B.pushGeo('steelDark', bx(0.28, 0.22, 0.26, 8.0, 1.0, 3.4));
@@ -510,19 +740,22 @@ function buildNavyHQ(B, addCol, sp) {
   for (let i = 0; i < 3; i++) addFilingCabinet(B, -9.4, -6.4 + i * 0.72, Math.PI / 2, 'navyBlue');
   B.addPlane(3.2, 1.65, blueprintTex('ESOPUS NAVY YARD · MASTER HULL PLAN'), -5.4, 1.95, 2.84, Math.PI);
 
-  addDesk(B, 6.2, -3.6, Math.PI, { w: 2.0, d: 0.92, mat: 'woodDark' });
+  mDesk(B, 6.2, -3.6, Math.PI, { w: 2.0, d: 0.92, mat: 'woodDark' });
   addCol(5.1, 0, -4.1, 7.3, 0.85, -3.1);
-  addChair(B, 5.4, -5.1, 0, 'leather');
-  addChair(B, 7.0, -5.1, 0, 'leather');
+  mChair(B, 5.4, -5.1, 0, 'leather');
+  mChair(B, 7.0, -5.1, 0, 'leather');
   addFlagStand(B, 3.6, -7.0, 'navyBlue', 0.25);
   addFlagStand(B, 8.6, -7.0, 'crimson', -0.25);
   B.addPlane(3.0, 1.65, tacticalMapTex('HOME FLEET · ESOPUS APPROACHES', 'DRYDOCK NO. 1 & FITTING-OUT BASIN', 'navy', 'nhq_chart'), 5.8, 1.95, 2.84, Math.PI);
 
-  addDryDockConsole(B, 0, 9.6, Math.PI);
-  addCol(-1.8, 0, 9.0, 1.8, 1.6, 10.2);
+  // The CCTV model is anchored at its console body; its screens face the entrance.
+  replaceProp(B, M_CCTV, placement(M_CCTV, 0, 10.6, Math.PI + FACE.cctv),
+    () => addDryDockConsole(B, 0, 10.6, Math.PI));
+  addCol(-1.8, 0, 10.1, 1.8, 1.6, 11.1);
   addRadioConsole(B, -6.2, 8.8, Math.PI);
   addCol(-7.0, 0, 8.3, -5.4, 1.4, 9.3);
   addDesk(B, 6.2, 8.4, Math.PI, { w: 1.7, d: 0.82, mat: 'steel' });
+  mRadio(B, 6.2, 8.4, Math.PI, 0.78);   // tabletop set on the dry-dock control desk
   addCol(5.3, 0, 7.9, 7.1, 0.85, 8.9);
   addRopeBarrel(B, -8.8, 4.4);
   addRopeBarrel(B, -8.8, 5.3);
@@ -549,7 +782,7 @@ function buildNavyHQ(B, addCol, sp) {
     spots: [
       { kind: 'baseintx', key: 'baseint:exit', label: 'Step Outside to Esopus Navy Yard', x: OX - 2.5, y: Y0 + 1.1, z: OZ - 7.1, r: 2.0 },
       { kind: 'baseintprop', key: 'baseint:nhq_draft', prop: 'navy_shipwright', label: 'Inspect Shipwright Hull Blueprints', x: OX - 6.5, y: Y0 + 1.1, z: OZ - 3.4, r: 2.0 },
-      { kind: 'baseintprop', key: 'baseint:nhq_dock', prop: 'navy_drydock', label: 'Check Dry-Dock Caisson & Pump Console', x: OX, y: Y0 + 1.1, z: OZ + 8.3, r: 2.2 },
+      { kind: 'baseintprop', key: 'baseint:nhq_dock', prop: 'navy_drydock', label: 'Check Dry-Dock Caisson & Pump Console', x: OX, y: Y0 + 1.1, z: OZ + 9.0, r: 2.2 },
     ],
   };
 }
@@ -574,8 +807,9 @@ function buildNavyShipwright(B, addCol, sp) {
     addCol(tx - 0.95, 0, tz - 0.65, tx + 0.95, 1.05, tz + 0.65);
   }
 
-  addDesk(B, 0, 6.8, Math.PI, { w: 1.8, d: 0.86, mat: 'woodDark' });
-  addCol(-0.95, 0, 6.3, 0.95, 0.85, 7.3);
+  mChamberDesk(B, 0, 5.5, Math.PI, { w: 1.8, d: 0.86, mat: 'woodDark' });
+  addCol(-0.95, 0, 5.02, 0.95, 0.85, 5.98);
+  addCol(-0.38, 0, 6.02, 0.38, 0.96, 6.79);
   for (let i = 0; i < 4; i++) addRopeBarrel(B, -8.1, -5.6 + i * 1.3);
   addCol(-8.6, 0, -6.1, -7.6, 1.0, -1.2);
   addCrateStack(B, 7.4, 5.8, -0.15, 'woodMid');
@@ -598,7 +832,7 @@ function buildNavyShipwright(B, addCol, sp) {
     rooms: [{ key: 'baseint:nship', name: sp.title, sub: 'Shipwright & Rigging Loft', x0: -9, z0: -8, x1: 9, z1: 9, H }],
     spots: [
       { kind: 'baseintx', key: 'baseint:exit', label: 'Step Outside to Esopus Navy Yard', x: OX, y: Y0 + 1.1, z: OZ - 7.1, r: 2.0 },
-      { kind: 'baseintprop', key: 'baseint:nship_work', prop: 'navy_shipwright', label: 'Review Shipwright Work Orders & Plans', x: OX, y: Y0 + 1.1, z: OZ + 5.6, r: 2.2 },
+      { kind: 'baseintprop', key: 'baseint:nship_work', prop: 'navy_shipwright', label: 'Review Shipwright Work Orders & Plans', x: OX, y: Y0 + 1.1, z: OZ + 4.5, r: 2.2 },
     ],
   };
 }
@@ -623,11 +857,11 @@ function buildNavyQuarters(B, addCol, sp) {
   }
 
   for (const bz of [-4.6, -1.6, 1.2]) {
-    addBunk(B, -6.9, bz, 0, 'blanketNav', 'steel');
+    mBunk(B, -6.9, bz, 0, 'blanketNav', 'steel');
     addFootlocker(B, -5.2, bz, Math.PI / 2, 'navyBlue');
     addCol(-8.0, 0, bz - 0.55, -4.8, 1.9, bz + 0.55);
 
-    addBunk(B, 6.9, bz, Math.PI, 'blanketNav', 'steel');
+    mBunk(B, 6.9, bz, Math.PI, 'blanketNav', 'steel');
     addFootlocker(B, 5.2, bz, -Math.PI / 2, 'navyBlue');
     addCol(4.8, 0, bz - 0.55, 8.0, 1.9, bz + 0.55);
   }
@@ -641,7 +875,7 @@ function buildNavyQuarters(B, addCol, sp) {
   addCol(-3.25, 0, -6.6, -1.75, 0.85, -5.8);
   addFlagStand(B, 2.4, -7.1, 'navyBlue', -0.2);
 
-  addMessTable(B, -4.5, 6.6, 0, 3.6);
+  mMessTable(B, -4.5, 6.6, 0, 3.6);
   addCol(-6.4, 0, 5.7, -2.6, 0.85, 7.5);
   B.addPlane(2.8, 1.45, boardTex('WATCH BILL & CREW QUARTERS', [
     '04:00-08:00  Morning Watch (Pier & Gate)',
@@ -697,8 +931,10 @@ function buildAFReadyRoom(B, addCol, sp) {
     }
     addCol(-8.7, 0, cz - 0.35, -2.1, 0.9, cz + 0.45);
   }
-  B.pushGeo('woodDark', bx(0.70, 1.15, 0.50, -5.4, 0.575, 1.6));
-  addCol(-5.8, 0, 1.3, -5.0, 1.2, 1.9);
+  // Between the audience chairs and the map wall, facing the audience.
+  replaceProp(B, M_PODIUM, placement(M_PODIUM, -4.8, 0.65, Math.PI + FACE.podium),
+    () => B.pushGeo('woodDark', bx(0.70, 1.15, 0.50, -4.8, 0.575, 0.65)));
+  addCol(-5.22, 0, 0.23, -4.38, 1.2, 1.07);
   B.addPlane(5.4, 2.2, tacticalMapTex('PILOTS\u2019 READY ROOM · AIRSPACE & SORTIE BOARD', 'FVII7 SOVEREIGN · V-9 WRAITH · ARH-66 PHANTOM', 'air', 'af_sortie'), -4.8, 1.95, 2.84, Math.PI, 0, true);
   addFlagStand(B, -8.9, 1.9, 'airBlue', 0.3);
 
@@ -721,6 +957,7 @@ function buildAFReadyRoom(B, addCol, sp) {
   addRadioConsole(B, 8.2, 6.8, -Math.PI / 2);
   addCol(7.7, 0, 6.0, 8.9, 1.4, 9.6);
   addDesk(B, -6.8, 10.6, Math.PI, { w: 1.7, d: 0.82, mat: 'steel' });
+  mRadio(B, -6.8, 10.6, Math.PI, 0.78);   // tabletop set on the flight-planning desk
   addCol(-7.7, 0, 10.1, -5.9, 0.85, 11.1);
   B.addPlane(3.6, 1.65, boardTex('FLIGHT OPERATIONS · WEATHER & METAR', [
     'FIELD: Republic Airfield · Runway 09/27 Active',
@@ -764,11 +1001,11 @@ function buildAFCadetWing(B, addCol, sp) {
   }
 
   for (const bz of [-4.6, -0.8]) {
-    addBunk(B, -6.9, bz, 0, 'blanketNav', 'steel');
+    mBunk(B, -6.9, bz, 0, 'blanketNav', 'steel');
     addFootlocker(B, -5.2, bz, Math.PI / 2, 'airBlue');
     addCol(-8.0, 0, bz - 0.55, -4.8, 1.9, bz + 0.55);
 
-    addBunk(B, 6.9, bz, Math.PI, 'blanketNav', 'steel');
+    mBunk(B, 6.9, bz, Math.PI, 'blanketNav', 'steel');
     addFootlocker(B, 5.2, bz, -Math.PI / 2, 'airBlue');
     addCol(4.8, 0, bz - 0.55, 8.0, 1.9, bz + 0.55);
   }
@@ -815,22 +1052,35 @@ function buildChapel(B, addCol, sp) {
     addWindow(B, 5.5, 1.2, wz, 1.2, 1.9, -Math.PI / 2);
   }
   // pews in two ranks either side of the centre aisle
+  // The pew model is a row of pews about 7.2 m long and 1.55 m deep: lay one row along each side of the nave.
+  replaceProp(B, M_PEW, [
+    placement(M_PEW, -3.75, -1.35, FACE.pew),
+    placement(M_PEW, 3.75, -1.35, Math.PI + FACE.pew),
+  ], () => {
+    for (let i = 0; i < 6; i++) {
+      const pz = -5.2 + i * 1.55;
+      for (const px of [-3.0, 3.0]) {
+        B.pushGeo('woodMid', bx(3.4, 0.08, 0.42, px, 0.45, pz));
+        B.pushGeo('woodDark', bx(3.4, 0.55, 0.06, px, 0.78, pz - 0.2));
+        for (const sx of [-1.55, 1.55]) B.pushGeo('woodDark', bx(0.08, 0.45, 0.42, px + sx, 0.225, pz));
+      }
+    }
+  });
   for (let i = 0; i < 6; i++) {
     const pz = -5.2 + i * 1.55;
-    for (const px of [-3.0, 3.0]) {
-      B.pushGeo('woodMid', bx(3.4, 0.08, 0.42, px, 0.45, pz));
-      B.pushGeo('woodDark', bx(3.4, 0.55, 0.06, px, 0.78, pz - 0.2));
-      for (const sx of [-1.55, 1.55]) B.pushGeo('woodDark', bx(0.08, 0.45, 0.42, px + sx, 0.225, pz));
-      addCol(px - 1.7, 0, pz - 0.26, px + 1.7, 1.0, pz + 0.26);
-    }
+    for (const px of [-3.0, 3.0]) addCol(px - 1.7, 0, pz - 0.26, px + 1.7, 1.0, pz + 0.26);
   }
   // chancel: altar table, cloth, candles, lectern, colours
-  B.pushGeo('woodDark', bx(2.4, 0.95, 0.9, 0, 0.475, 7.6));
-  B.pushGeo('linen', bx(2.6, 0.04, 1.05, 0, 0.97, 7.6));
-  for (const sx of [-0.9, 0.9]) { B.pushGeo('linen', bx(0.08, 0.32, 0.08, sx, 1.15, 7.6)); B.pushGeo('lampGlow', bx(0.05, 0.08, 0.05, sx, 1.35, 7.6)); }
+  replaceProp(B, M_ALTAR, placement(M_ALTAR, 0, 7.35, FACE.altar, { scale: ALTAR_SCALE }), () => {
+    B.pushGeo('woodDark', bx(2.4, 0.95, 0.9, 0, 0.475, 7.6));
+    B.pushGeo('linen', bx(2.6, 0.04, 1.05, 0, 0.97, 7.6));
+    for (const sx of [-0.9, 0.9]) { B.pushGeo('linen', bx(0.08, 0.32, 0.08, sx, 1.15, 7.6)); B.pushGeo('lampGlow', bx(0.05, 0.08, 0.05, sx, 1.35, 7.6)); }
+  });
   addCol(-1.3, 0, 7.1, 1.3, 1.0, 8.2);
-  B.pushGeo('woodMid', bx(0.6, 1.1, 0.45, -2.6, 0.55, 6.6));
-  B.pushGeo('woodDark', bx(0.7, 0.05, 0.5, -2.6, 1.13, 6.6, 0, -0.3));
+  replaceProp(B, M_PODIUM, placement(M_PODIUM, -2.6, 6.6, Math.PI + FACE.podium), () => {
+    B.pushGeo('woodMid', bx(0.6, 1.1, 0.45, -2.6, 0.55, 6.6));
+    B.pushGeo('woodDark', bx(0.7, 0.05, 0.5, -2.6, 1.13, 6.6, 0, -0.3));
+  });
   addCol(-2.95, 0, 6.35, -2.25, 1.15, 6.9);
   addFlagStand(B, -4.4, 7.8, 'crimson', 0.2);
   addFlagStand(B, 4.4, 7.8, 'navyBlue', -0.2);
@@ -866,6 +1116,7 @@ function buildAirfieldTower(B, addCol, sp) {
   addFilingCabinet(B, -7.3, -3.2, Math.PI / 2, 'steel');
   addCol(-7.9, 0, -3.8, -6.8, 1.4, -2.6);
   addRadioConsole(B, -7.2, -0.6, Math.PI / 2);
+  mRadio(B, -3.6, -4.6, Math.PI, 0.78);   // tabletop set on the tower ops desk
   addCol(-7.9, 0, -1.3, -6.6, 1.4, 0.1);
   B.addPlane(2.6, 1.3, boardTex('TOWER OPS · DAILY FLIGHT LOG', [
     'RUNWAY 09/27 · TOWER 121.5 MHz',
@@ -877,10 +1128,14 @@ function buildAirfieldTower(B, addCol, sp) {
 
   // tower cab: radar consoles facing the windows, flight-strip board, windows all round
   const radar = (x, z, ry) => {
-    addDesk(B, x, z, ry, { w: 1.7, d: 0.8, mat: 'steel', chair: false });
-    const c = Math.cos(ry), sn = Math.sin(ry);
-    B.pushGeo('screenGlow', bx(0.62, 0.46, 0.06, x - 0.1 * sn, 1.08, z - 0.1 * c, ry));
-    B.pushGeo('steelDark', bx(0.7, 0.54, 0.08, x - 0.14 * sn, 1.08, z - 0.14 * c, ry));
+    const procedural = () => {
+      addDesk(B, x, z, ry, { w: 1.7, d: 0.8, mat: 'steel', chair: false });
+      const c = Math.cos(ry), sn = Math.sin(ry);
+      B.pushGeo('screenGlow', bx(0.62, 0.46, 0.06, x - 0.1 * sn, 1.08, z - 0.1 * c, ry));
+      B.pushGeo('steelDark', bx(0.7, 0.54, 0.08, x - 0.14 * sn, 1.08, z - 0.14 * c, ry));
+    };
+    if (x === 0) replaceProp(B, M_CCTV, placement(M_CCTV, 0, 6.35, Math.PI + FACE.cctv), procedural);
+    else procedural();
   };
   radar(-4.2, 6.2, 0);
   radar(0, 6.2, 0);
@@ -931,7 +1186,8 @@ function buildInterior(G, sp) {
   root.name = 'baseInterior:' + (sp.key || sp.archetype || 'room');
   root.position.set(OX, Y0, OZ);
 
-  const B = createBuilder(root);
+  pendingModels = [];
+  const B = createInteriorBuilder(root);
   const cols = [];
   const addCol = (x0, y0, z0, x1, y1, z1) => {
     if (G.phys?.addBox) cols.push(G.phys.addBox(OX + x0, Y0 + y0, OZ + z0, OX + x1, Y0 + y1, OZ + z1, 'baseint'));
@@ -961,6 +1217,9 @@ function buildInterior(G, sp) {
   root.add(fill);
 
   const { ownedGeos, ownedMats, ownedTex } = B.finalize();
+  const modelState = builderStates.get(B);
+  groundPlacements(modelState, pendingModels);
+  for (const sw of modelState.swaps.values()) groundPlacements(modelState, sw.placements);
 
   const rooms = (spec.rooms || []).map((r) => ({
     key: r.key, name: r.name, sub: r.sub || '',
@@ -969,11 +1228,14 @@ function buildInterior(G, sp) {
     indoor: true, reverb: 0.25, surface: 'wood', pri: 5,
   }));
 
-  return { root, ownedGeos, ownedMats, ownedTex, cols, spots: spec.spots || [], rooms, spawn: spec.spawn };
+  return { root, ownedGeos, ownedMats, ownedTex, cols, spots: spec.spots || [], rooms, spawn: spec.spawn, modelGroups: [], swaps: [...modelState.swaps.values()] };
 }
 
 function disposeInterior(G, built) {
   if (!built) return;
+  built.disposed = true;
+  for (const g of built.modelGroups || []) releaseInteriorModels(g);
+  built.modelGroups = [];
   try { G.scene?.remove(built.root); } catch (_) { }
   // belt and braces: drop any stray interior root left in the scene
   for (const c of [...(G.scene?.children || [])]) if (c !== built.root && typeof c.name === 'string' && c.name.startsWith('baseInterior:')) { try { G.scene.remove(c); } catch (_) { } }
@@ -1063,7 +1325,17 @@ export async function enterBaseInterior(G, sp) {
     ret.yaw = G.player?.yaw ?? 0;
   }
 
+  // Never wait for furniture downloads on entry. Cached models appear immediately; other props start procedural
+  // and are replaced individually when their models finish loading.
+  const tLoad = performance.now();
+  pendingModels = [];
+  const wanted = MODELS_BY_ARCHETYPE[sp.archetype] || [];
+  startInteriorModelPreload(USED_INTERIOR_MODELS);
+  try { preloadInteriorModels(wanted, 0); } catch (_) { }
   const built = buildInterior(G, sp);
+  try { await attachInteriorModels(built); } catch (e) { console.warn('interior models', e); }
+  built.modelLoadMs = performance.now() - tLoad;
+  built.modelsPending = built.swaps.map((sw) => sw.slug);
   G.scene?.add(built.root);
   const spotList = Array.isArray(G.director?.spots) ? G.director.spots : (Array.isArray(G.spots) ? G.spots : null);
   if (spotList) spotList.push(...built.spots);
@@ -1137,6 +1409,7 @@ export async function enterBaseInterior(G, sp) {
   window.addEventListener('keyup', onEscUp, true);
 
   activeVisit = { built, ret, sp, onEsc, onEscUp };
+  if (built.swaps?.length) swapWhenModelsArrive(G, activeVisit);
   holdUnlockMenu(G, true);
   if (G.teleport) G.teleport(OX + built.spawn.x, Y0 + 0.05, OZ + built.spawn.z, built.spawn.yaw || 0);
   await sleep(40);

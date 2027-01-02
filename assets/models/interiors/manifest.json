@@ -1,0 +1,764 @@
+{
+  "generated": "2027-01-01",
+  "paths_relative_to": "/workspace/assets-venus",
+  "axes": "glTF: x width, y up, z depth",
+  "units": "Bounding boxes retain the source model's scale, in glTF units (meters by specification). Several source models were not authored at realistic scale; see suggested_uniform_scale.",
+  "loader_requirements": [
+    "GLTFLoader",
+    "MeshoptDecoder",
+    "WebP texture support",
+    "KHR_mesh_quantization support (built into three.js GLTFLoader)"
+  ],
+  "assets": [
+    {
+      "slug": "military-bunk-bed",
+      "category": "barracks",
+      "file": "glb/military-bunk-bed.glb",
+      "tris": 1456,
+      "bytes": 293748,
+      "bbox": {
+        "size": [
+          1.0763,
+          1.8457,
+          2
+        ],
+        "min": [
+          -0.5382,
+          -0.9228,
+          -1
+        ],
+        "max": [
+          0.5382,
+          0.9228,
+          1
+        ],
+        "unit": "meters"
+      },
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "title": "bunk bed",
+      "author": "Tomas Anglim",
+      "source_url": "https://sketchfab.com/3d-models/bunk-bed-8b2a538ab53a4dc3816c8ca78e43ce5e",
+      "uid": "8b2a538ab53a4dc3816c8ca78e43ce5e",
+      "raw_file": "raw/barracks/military-bunk-bed/extracted/scene.gltf",
+      "original_download_bytes": 9874440,
+      "compression": {
+        "geometry": "meshopt",
+        "textures": "webp",
+        "max_texture_px": 1024
+      },
+      "budget": {
+        "class": "furniture",
+        "max_tris": 20000,
+        "max_bytes": 1500000,
+        "within_budget": true
+      },
+      "suggested_uniform_scale": 1,
+      "changes": [
+        "Converted from glTF to GLB",
+        "flattened and joined meshes",
+        "removed unused data",
+        "resized textures from up to 2048 px to at most 1024 px",
+        "compressed textures as WebP",
+        "compressed geometry with Meshopt and quantization"
+      ]
+    },
+    {
+      "slug": "olive-gun-rack",
+      "category": "barracks",
+      "file": "glb/olive-gun-rack.glb",
+      "tris": 1396,
+      "bytes": 82424,
+      "bbox": {
+        "size": [
+          34.3094,
+          104.4712,
+          87.1269
+        ],
+        "min": [
+          -22.1058,
+          -53.7355,
+          -41.8054
+        ],
+        "max": [
+          12.2036,
+          50.7357,
+          45.3215
+        ],
+        "unit": "meters"
+      },
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "title": "Gun Rack",
+      "author": "Javier_Fernandez",
+      "source_url": "https://sketchfab.com/3d-models/gun-rack-394e6e2958e04c3bbc8bc7c305e48f4c",
+      "uid": "394e6e2958e04c3bbc8bc7c305e48f4c",
+      "raw_file": "raw/barracks/olive-gun-rack/extracted/scene.gltf",
+      "original_download_bytes": 25678014,
+      "compression": {
+        "geometry": "meshopt",
+        "textures": "webp",
+        "max_texture_px": 1024
+      },
+      "budget": {
+        "class": "furniture",
+        "max_tris": 20000,
+        "max_bytes": 1500000,
+        "within_budget": true
+      },
+      "suggested_uniform_scale": 0.014358,
+      "changes": [
+        "Converted from glTF to GLB",
+        "flattened and joined meshes",
+        "removed unused data",
+        "resized textures from up to 4096 px to at most 1024 px",
+        "compressed textures as WebP",
+        "compressed geometry with Meshopt and quantization"
+      ],
+      "scale_note": "Source scale is not realistic furniture scale. Apply or adjust this suggested uniform scale during integration; the GLB itself retains the original scale."
+    },
+    {
+      "slug": "executive-desk",
+      "category": "office",
+      "file": "glb/executive-desk.glb",
+      "tris": 12624,
+      "bytes": 195568,
+      "bbox": {
+        "size": [
+          13.2,
+          6.151,
+          6.1816
+        ],
+        "min": [
+          -6.6,
+          -3.0725,
+          -3.1497
+        ],
+        "max": [
+          6.6,
+          3.0785,
+          3.032
+        ],
+        "unit": "meters"
+      },
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "title": "Executive Desk",
+      "author": "Logan S.",
+      "source_url": "https://sketchfab.com/3d-models/executive-desk-ebcd039522354f5fa5a9678e6a9f9e3f",
+      "uid": "ebcd039522354f5fa5a9678e6a9f9e3f",
+      "raw_file": "raw/office/executive-desk/extracted/scene.gltf",
+      "original_download_bytes": 7220513,
+      "compression": {
+        "geometry": "meshopt",
+        "textures": "webp",
+        "max_texture_px": 1024
+      },
+      "budget": {
+        "class": "furniture",
+        "max_tris": 20000,
+        "max_bytes": 1500000,
+        "within_budget": true
+      },
+      "suggested_uniform_scale": 0.126809,
+      "changes": [
+        "Converted from glTF to GLB",
+        "flattened and joined meshes",
+        "removed unused data",
+        "resized textures from up to 2048 px to at most 1024 px",
+        "compressed textures as WebP",
+        "compressed geometry with Meshopt and quantization"
+      ],
+      "scale_note": "Source scale is not realistic furniture scale. Apply or adjust this suggested uniform scale during integration; the GLB itself retains the original scale."
+    },
+    {
+      "slug": "office-chair-modern",
+      "category": "office",
+      "file": "glb/office-chair-modern.glb",
+      "tris": 1234,
+      "bytes": 162776,
+      "bbox": {
+        "size": [
+          0.7204,
+          0.9662,
+          0.7598
+        ],
+        "min": [
+          -0.3937,
+          0,
+          -0.4164
+        ],
+        "max": [
+          0.3267,
+          0.9662,
+          0.3433
+        ],
+        "unit": "meters"
+      },
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "title": "Office Chair Modern",
+      "author": "thethieme",
+      "source_url": "https://sketchfab.com/3d-models/office-chair-modern-675f34f7304e4d92812a41e9750539aa",
+      "uid": "675f34f7304e4d92812a41e9750539aa",
+      "raw_file": "raw/office/office-chair-modern/extracted/scene.gltf",
+      "original_download_bytes": 7281744,
+      "compression": {
+        "geometry": "meshopt",
+        "textures": "webp",
+        "max_texture_px": 1024
+      },
+      "budget": {
+        "class": "furniture",
+        "max_tris": 20000,
+        "max_bytes": 1500000,
+        "within_budget": true
+      },
+      "suggested_uniform_scale": 1,
+      "changes": [
+        "Converted from glTF to GLB",
+        "flattened and joined meshes",
+        "removed unused data",
+        "resized textures from up to 2048 px to at most 1024 px",
+        "compressed textures as WebP",
+        "compressed geometry with Meshopt and quantization"
+      ]
+    },
+    {
+      "slug": "debate-podium",
+      "category": "capitol",
+      "file": "glb/debate-podium.glb",
+      "tris": 4720,
+      "bytes": 219472,
+      "bbox": {
+        "size": [
+          0.8135,
+          1.4762,
+          0.8144
+        ],
+        "min": [
+          0.7167,
+          0.0841,
+          -0.6894
+        ],
+        "max": [
+          1.5302,
+          1.5603,
+          0.125
+        ],
+        "unit": "meters"
+      },
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "title": "Debate Podium",
+      "author": "alexsatchell",
+      "source_url": "https://sketchfab.com/3d-models/debate-podium-7f6a04fb0a634814a5eaf1a14be44c7f",
+      "uid": "7f6a04fb0a634814a5eaf1a14be44c7f",
+      "raw_file": "raw/capitol/debate-podium/extracted/scene.gltf",
+      "original_download_bytes": 1550429,
+      "compression": {
+        "geometry": "meshopt",
+        "textures": "webp",
+        "max_texture_px": 1024
+      },
+      "budget": {
+        "class": "furniture",
+        "max_tris": 20000,
+        "max_bytes": 1500000,
+        "within_budget": true
+      },
+      "suggested_uniform_scale": 1,
+      "changes": [
+        "Converted from glTF to GLB",
+        "flattened and joined meshes",
+        "removed unused data",
+        "kept texture resolution (maximum 1024 px)",
+        "compressed textures as WebP",
+        "compressed geometry with Meshopt and quantization"
+      ]
+    },
+    {
+      "slug": "desk-bank-teller",
+      "category": "capitol",
+      "file": "glb/desk-bank-teller.glb",
+      "tris": 9594,
+      "bytes": 129320,
+      "bbox": {
+        "size": [
+          966.5664,
+          419.4934,
+          491.3433
+        ],
+        "min": [
+          -483.2832,
+          111.6752,
+          -229.4769
+        ],
+        "max": [
+          483.2832,
+          531.1686,
+          261.8663
+        ],
+        "unit": "meters"
+      },
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "title": "Desk (Bank Teller)",
+      "author": "abdillaamy",
+      "source_url": "https://sketchfab.com/3d-models/desk-bank-teller-a5c7f6dfcea747c38f59ba7746d06209",
+      "uid": "a5c7f6dfcea747c38f59ba7746d06209",
+      "raw_file": "raw/capitol/desk-bank-teller/extracted/scene.gltf",
+      "original_download_bytes": 1770398,
+      "compression": {
+        "geometry": "meshopt",
+        "textures": "webp",
+        "max_texture_px": 1024
+      },
+      "budget": {
+        "class": "furniture",
+        "max_tris": 20000,
+        "max_bytes": 1500000,
+        "within_budget": true
+      },
+      "suggested_uniform_scale": 0.001812,
+      "changes": [
+        "Converted from glTF to GLB",
+        "flattened and joined meshes",
+        "removed unused data",
+        "resized textures from up to 2048 px to at most 1024 px",
+        "compressed textures as WebP",
+        "compressed geometry with Meshopt and quantization"
+      ],
+      "scale_note": "Source scale is not realistic furniture scale. Apply or adjust this suggested uniform scale during integration; the GLB itself retains the original scale."
+    },
+    {
+      "slug": "school-cafeteria-table",
+      "category": "mess-diner",
+      "file": "glb/school-cafeteria-table.glb",
+      "tris": 8056,
+      "bytes": 265900,
+      "bbox": {
+        "size": [
+          3.6657,
+          0.7478,
+          1.2974
+        ],
+        "min": [
+          -1.8326,
+          0.0001,
+          -0.5713
+        ],
+        "max": [
+          1.8331,
+          0.7479,
+          0.726
+        ],
+        "unit": "meters"
+      },
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "title": "School Cafeteria Table",
+      "author": "Avot",
+      "source_url": "https://sketchfab.com/3d-models/school-cafeteria-table-e0a0be3011da4e19963467d20daeaf61",
+      "uid": "e0a0be3011da4e19963467d20daeaf61",
+      "raw_file": "raw/mess-diner/school-cafeteria-table/extracted/scene.gltf",
+      "original_download_bytes": 3098870,
+      "compression": {
+        "geometry": "meshopt",
+        "textures": "webp",
+        "max_texture_px": 1024
+      },
+      "budget": {
+        "class": "big",
+        "max_tris": 40000,
+        "max_bytes": 3000000,
+        "within_budget": true
+      },
+      "suggested_uniform_scale": 1,
+      "changes": [
+        "Converted from glTF to GLB",
+        "flattened and joined meshes",
+        "removed unused data",
+        "kept texture resolution (maximum 1024 px)",
+        "compressed textures as WebP",
+        "compressed geometry with Meshopt and quantization"
+      ]
+    },
+    {
+      "slug": "2k-textured-diner-booth-w-table",
+      "category": "mess-diner",
+      "file": "glb/2k-textured-diner-booth-w-table.glb",
+      "tris": 9090,
+      "bytes": 245684,
+      "bbox": {
+        "size": [
+          0.0724,
+          0.0619,
+          0.1651
+        ],
+        "min": [
+          -0.0362,
+          -0.0048,
+          -0.0837
+        ],
+        "max": [
+          0.0362,
+          0.0571,
+          0.0815
+        ],
+        "unit": "meters"
+      },
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "title": "2K Textured Diner Booth w/ Table",
+      "author": "Kimbell Whatley",
+      "source_url": "https://sketchfab.com/3d-models/2k-textured-diner-booth-w-table-59ee2b398dbd49a98b2a136e730a4182",
+      "uid": "59ee2b398dbd49a98b2a136e730a4182",
+      "raw_file": "raw/mess-diner/2k-textured-diner-booth-w-table/extracted/scene.gltf",
+      "original_download_bytes": 13174039,
+      "compression": {
+        "geometry": "meshopt",
+        "textures": "webp",
+        "max_texture_px": 1024
+      },
+      "budget": {
+        "class": "big",
+        "max_tris": 40000,
+        "max_bytes": 3000000,
+        "within_budget": true
+      },
+      "suggested_uniform_scale": 20.193861,
+      "changes": [
+        "Converted from glTF to GLB",
+        "flattened and joined meshes",
+        "removed unused data",
+        "resized textures from up to 2048 px to at most 1024 px",
+        "compressed textures as WebP",
+        "compressed geometry with Meshopt and quantization"
+      ],
+      "scale_note": "Source scale is not realistic furniture scale. Apply or adjust this suggested uniform scale during integration; the GLB itself retains the original scale."
+    },
+    {
+      "slug": "church-pew",
+      "category": "chapel",
+      "file": "glb/church-pew.glb",
+      "tris": 3762,
+      "bytes": 845204,
+      "bbox": {
+        "size": [
+          0.1903,
+          0.1164,
+          0.8768
+        ],
+        "min": [
+          -0.0938,
+          0,
+          -0.4377
+        ],
+        "max": [
+          0.0965,
+          0.1164,
+          0.4392
+        ],
+        "unit": "meters"
+      },
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "title": "Church Pew",
+      "author": "maherart",
+      "source_url": "https://sketchfab.com/3d-models/church-pew-107dd50312ae44de80915d50eb78eaf5",
+      "uid": "107dd50312ae44de80915d50eb78eaf5",
+      "raw_file": "raw/chapel/church-pew/extracted/scene.gltf",
+      "original_download_bytes": 29181132,
+      "compression": {
+        "geometry": "meshopt",
+        "textures": "webp",
+        "max_texture_px": 1024
+      },
+      "budget": {
+        "class": "big",
+        "max_tris": 40000,
+        "max_bytes": 3000000,
+        "within_budget": true
+      },
+      "suggested_uniform_scale": 8.161512,
+      "changes": [
+        "Converted from glTF to GLB",
+        "flattened and joined meshes",
+        "removed unused data",
+        "resized textures from up to 2048 px to at most 1024 px",
+        "compressed textures as WebP",
+        "compressed geometry with Meshopt and quantization"
+      ],
+      "scale_note": "Source scale is not realistic furniture scale. Apply or adjust this suggested uniform scale during integration; the GLB itself retains the original scale."
+    },
+    {
+      "slug": "san-fermo-s-cathedral-altar",
+      "category": "chapel",
+      "file": "glb/san-fermo-s-cathedral-altar.glb",
+      "tris": 17608,
+      "bytes": 663584,
+      "bbox": {
+        "size": [
+          3.7253,
+          5.2003,
+          5.4248
+        ],
+        "min": [
+          -0.3821,
+          0.1253,
+          -2.6981
+        ],
+        "max": [
+          3.3432,
+          5.3256,
+          2.7267
+        ],
+        "unit": "meters"
+      },
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "title": "San Fermo's Cathedral Altar",
+      "author": "Ellie3D",
+      "source_url": "https://sketchfab.com/3d-models/san-fermos-cathedral-altar-5aa1dfced549418d9ca3d18f3cda6013",
+      "uid": "5aa1dfced549418d9ca3d18f3cda6013",
+      "raw_file": "raw/chapel/san-fermo-s-cathedral-altar/extracted/scene.gltf",
+      "original_download_bytes": 8493700,
+      "compression": {
+        "geometry": "meshopt",
+        "textures": "webp",
+        "max_texture_px": 1024
+      },
+      "budget": {
+        "class": "big",
+        "max_tris": 40000,
+        "max_bytes": 3000000,
+        "within_budget": true
+      },
+      "suggested_uniform_scale": 1,
+      "changes": [
+        "Converted from glTF to GLB",
+        "flattened and joined meshes",
+        "removed unused data",
+        "resized textures from up to 2048 px to at most 1024 px",
+        "compressed textures as WebP",
+        "compressed geometry with Meshopt and quantization"
+      ]
+    },
+    {
+      "slug": "cctv-console",
+      "category": "control-ops",
+      "file": "glb/cctv-console.glb",
+      "tris": 11779,
+      "bytes": 448392,
+      "bbox": {
+        "size": [
+          3.8248,
+          2.571,
+          3.5764
+        ],
+        "min": [
+          -2.8248,
+          -0.1106,
+          -2.4999
+        ],
+        "max": [
+          1,
+          2.4604,
+          1.0765
+        ],
+        "unit": "meters"
+      },
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "title": "CCTV Console",
+      "author": "2met7cen",
+      "source_url": "https://sketchfab.com/3d-models/cctv-console-10089d10ecbe414f9e9e7c3470f82ff4",
+      "uid": "10089d10ecbe414f9e9e7c3470f82ff4",
+      "raw_file": "raw/control-ops/cctv-console/extracted/scene.gltf",
+      "original_download_bytes": 17990652,
+      "compression": {
+        "geometry": "meshopt",
+        "textures": "webp",
+        "max_texture_px": 1024
+      },
+      "budget": {
+        "class": "big",
+        "max_tris": 40000,
+        "max_bytes": 3000000,
+        "within_budget": true
+      },
+      "suggested_uniform_scale": 1,
+      "changes": [
+        "Converted from glTF to GLB",
+        "flattened and joined meshes",
+        "removed unused data",
+        "resized textures from up to 4096 px to at most 1024 px",
+        "compressed textures as WebP",
+        "compressed geometry with Meshopt and quantization",
+        "existing animation retained"
+      ],
+      "note": "Bounding box includes a long trailing cable."
+    },
+    {
+      "slug": "military-radio-ra-801-mt",
+      "category": "control-ops",
+      "file": "glb/military-radio-ra-801-mt.glb",
+      "tris": 8276,
+      "bytes": 289556,
+      "bbox": {
+        "size": [
+          0.7935,
+          0.3573,
+          0.6364
+        ],
+        "min": [
+          -0.3967,
+          -0.5126,
+          -0.3182
+        ],
+        "max": [
+          0.3967,
+          -0.1553,
+          0.3182
+        ],
+        "unit": "meters"
+      },
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "title": "Military Radio - Ra 801 MT",
+      "author": "LuddePudde",
+      "source_url": "https://sketchfab.com/3d-models/military-radio-ra-801-mt-1893f906c3e846468160bfeefb4bfca4",
+      "uid": "1893f906c3e846468160bfeefb4bfca4",
+      "raw_file": "raw/control-ops/military-radio-ra-801-mt/extracted/scene.gltf",
+      "original_download_bytes": 11604316,
+      "compression": {
+        "geometry": "meshopt",
+        "textures": "webp",
+        "max_texture_px": 1024
+      },
+      "budget": {
+        "class": "furniture",
+        "max_tris": 20000,
+        "max_bytes": 1500000,
+        "within_budget": true
+      },
+      "suggested_uniform_scale": 1,
+      "changes": [
+        "Converted from glTF to GLB",
+        "flattened and joined meshes",
+        "removed unused data",
+        "resized textures from up to 4096 px to at most 1024 px",
+        "compressed textures as WebP",
+        "compressed geometry with Meshopt and quantization"
+      ]
+    },
+    {
+      "slug": "low-poly-stadium-sports-arena-seats",
+      "category": "stadium",
+      "file": "glb/low-poly-stadium-sports-arena-seats.glb",
+      "tris": 3876,
+      "bytes": 38028,
+      "bbox": {
+        "size": [
+          33.7,
+          45.3735,
+          144.1377
+        ],
+        "min": [
+          -19.9227,
+          -0.0005,
+          -144.1377
+        ],
+        "max": [
+          13.7773,
+          45.3731,
+          0
+        ],
+        "unit": "meters"
+      },
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "title": "Low poly stadium/sports arena seats",
+      "author": "anDDDres",
+      "source_url": "https://sketchfab.com/3d-models/low-poly-stadiumsports-arena-seats-6bbe4c85d2a4489dbe5918831be5d886",
+      "uid": "6bbe4c85d2a4489dbe5918831be5d886",
+      "raw_file": "raw/stadium/low-poly-stadium-sports-arena-seats/extracted/scene.gltf",
+      "original_download_bytes": 61096,
+      "compression": {
+        "geometry": "meshopt",
+        "textures": "webp",
+        "max_texture_px": 256
+      },
+      "budget": {
+        "class": "furniture",
+        "max_tris": 20000,
+        "max_bytes": 1500000,
+        "within_budget": true
+      },
+      "suggested_uniform_scale": 0.022039,
+      "changes": [
+        "Converted from glTF to GLB",
+        "flattened and joined meshes",
+        "removed unused data",
+        "kept texture resolution (maximum 256 px)",
+        "compressed textures as WebP",
+        "compressed geometry with Meshopt and quantization"
+      ],
+      "scale_note": "Source scale is not realistic furniture scale. Apply or adjust this suggested uniform scale during integration; the GLB itself retains the original scale."
+    },
+    {
+      "slug": "scoreboard",
+      "category": "stadium",
+      "file": "glb/scoreboard.glb",
+      "tris": 4532,
+      "bytes": 100664,
+      "bbox": {
+        "size": [
+          11.3979,
+          12.0195,
+          1.8311
+        ],
+        "min": [
+          -5.699,
+          0.0206,
+          -0.9155
+        ],
+        "max": [
+          5.699,
+          12.04,
+          0.9155
+        ],
+        "unit": "meters"
+      },
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "title": "Scoreboard",
+      "author": "CrunchCaptain",
+      "source_url": "https://sketchfab.com/3d-models/scoreboard-a69de1385cde43cda5de7b40b4451694",
+      "uid": "a69de1385cde43cda5de7b40b4451694",
+      "raw_file": "raw/stadium/scoreboard/extracted/scene.gltf",
+      "original_download_bytes": 257723,
+      "compression": {
+        "geometry": "meshopt",
+        "textures": "webp",
+        "max_texture_px": 1024
+      },
+      "budget": {
+        "class": "big",
+        "max_tris": 40000,
+        "max_bytes": 3000000,
+        "within_budget": true
+      },
+      "suggested_uniform_scale": 1,
+      "changes": [
+        "Converted from glTF to GLB",
+        "flattened and joined meshes",
+        "removed unused data",
+        "resized textures from up to 4096 px to at most 1024 px",
+        "compressed textures as WebP",
+        "compressed geometry with Meshopt and quantization"
+      ]
+    }
+  ]
+}

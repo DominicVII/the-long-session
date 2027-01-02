@@ -5,6 +5,7 @@
 // depot sheds, tents, sandbags and trees. Each comes back as one geometry with its own colours (and texture
 // coordinates projected from its surfaces, so a scanned texture can be laid over it), to be drawn many times at once.
 import * as THREE from 'three';
+import { getMilitaryModel, loadMilitaryModel } from '../world/military_models.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -228,7 +229,51 @@ export function planeParts(k) {
 }
 
 // ------------------------------------------------------------------ lorries, rail wagons
+export function militaryKitGeometry(id, len = 0) {
+  const model = getMilitaryModel(id);
+  if (!model) return null;
+  const src = model.parts.body.meshes[0].geometry;
+  const g = src.clone();
+  g.userData = { militaryModel: id };
+  const b = model.meta.bbox.size, C = g.attributes.color;
+  if (id === 'sandbags_wall') {
+    g.scale(len / b[0], 0.9, 1);
+  }
+  if (!g.index) return g;
+  const out = g.toNonIndexed(); g.dispose();
+  out.userData = { militaryModel: id };
+  const n = out.attributes.position.count;
+  const col = out.attributes.color;
+  for (let i = 0; i < n; i++) {
+    if (id === 'sandbags_wall') {
+      col.setXYZ(i, Math.min(1, col.getX(i) * 1.25), Math.min(1, col.getY(i) * 1.25), Math.min(1, col.getZ(i) * 1.25));
+    }
+  }
+  out.setAttribute('aEmit', new THREE.Float32BufferAttribute(new Float32Array(n), 1));
+  out.computeBoundingSphere();
+  return out;
+}
+
+export function replaceMilitaryKitWhenLoaded(mesh, fallbackGeo = mesh?.geometry) {
+  const tag = fallbackGeo?.userData?.militaryFallback;
+  if (!mesh || !tag) return mesh;
+  loadMilitaryModel(tag.id).then((model) => {
+    if (!model || !mesh.geometry?.userData?.militaryFallback) return;
+    const g = militaryKitGeometry(tag.id, tag.len);
+    if (!g) return;
+    const old = mesh.geometry;
+    if (old.attributes.aTint) g.setAttribute('aTint', old.attributes.aTint);
+    mesh.geometry = g;
+    old.dispose();
+  });
+  return mesh;
+}
+
 export function truckParts(k) {
+  {
+    const modeled = militaryKitGeometry('truck_lod');
+    if (modeled) return { geo: modeled };
+  }
   const P = paintOf(k), base = P.base, B = new Builder(), o = { grime: 0.4, grimeH: 1.4 };
   B.add(box(2.1, 0.25, 5.6), M4(0, 0.75, 0), 0x202020);
   B.add(profileX([[2.8, 0.85], [2.8, 1.55], [2.0, 1.75], [1.3, 1.75], [1.25, 2.5], [0.2, 2.5], [0.2, 0.85]], 2.05, 0.04), new THREE.Matrix4(), base, o);
@@ -241,7 +286,7 @@ export function truckParts(k) {
   B.add(tilt, M4(0, 1.55, -1.55, 0, 0, 0, 1, 0.95, 1), new THREE.Color(base).lerp(new THREE.Color(0x8a7f60), 0.35));
   for (const z of [2.0, -0.4, -2.4]) for (const sx of [1, -1]) { B.add(cyl(0.5, 0.5, 0.32, 16), M4(sx * 0.95, 0.5, z, 0, 0, Math.PI / 2), 0x1b1b1a); B.add(cyl(0.3, 0.3, 0.34, 12), M4(sx * 0.95, 0.5, z, 0, 0, Math.PI / 2), 0x3a3b36); }
   for (const sx of [1, -1]) B.add(cyl(0.1, 0.12, 0.08, 10), M4(sx * 0.78, 1.2, 2.84, Math.PI / 2, 0, 0), 0xd8d0b0, { emit: 0 });
-  return { geo: B.geometry() };
+  const geo = B.geometry(); geo.userData.militaryFallback = { id: 'truck_lod' }; return { geo };
 }
 export function wagonParts(kind = 'box') {
   const B = new Builder(), body = kind === 'tank' ? 0x2b2b2b : kind === 'flat' ? 0x3a2f24 : 0x5a3326;
@@ -324,9 +369,13 @@ export function crateGeo(seed) {
 }
 // a run of sandbags along x, two courses high
 export function sandbagGeo(len = 6) {
+  {
+    const modeled = militaryKitGeometry('sandbags_wall', len);
+    if (modeled) return modeled;
+  }
   const B = new Builder(), n = Math.max(2, Math.round(len / 0.55));
   for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) { const x = (i + (c ? 0.5 : 0)) * (len / n) - len / 2, g = new THREE.SphereGeometry(0.3, 7, 4); g.scale(0.95, 0.4, 0.62); B.add(g, M4(x, 0.13 + c * 0.24, 0, 0, (noise3(i, c, 1) - 0.5) * 0.3, 0), new THREE.Color(0x8a7a58).multiplyScalar(0.85 + noise3(i, c, 2) * 0.3)); }
-  return B.geometry();
+  const geo = B.geometry(); geo.userData.militaryFallback = { id: 'sandbags_wall', len }; return geo;
 }
 // a tree: a trunk, and a crown of overlapping clumps (broadleaf), or tiers (fir)
 export function treeParts(kind = 'broad', detail = 1) {

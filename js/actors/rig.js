@@ -6,6 +6,7 @@ import { sexOfName, firstFor } from '../game/names.js';
 import { rng, clamp, smooth, lerp } from '../util.js';
 import { humanGeometry, HUMAN } from './human.js';
 import { hatSpec, civilianHatSpec, fitSculptedHeadwear } from './headwear.js';
+import { resolveServiceLook, serviceShirt, clearRigServiceMarks } from './uniform_service.js';
 import { applyClothTier } from '../game/attire.js';   // JAP-105
 
 // eyeL/eyeR come last so every earlier bone keeps its index (baked crowd poses and saves of poses are unaffected)
@@ -186,8 +187,14 @@ const mixC = (a, b, t) => a.clone().lerp(b, t);
 // a uniformed figure is stamped with its wearer's name tape and command as it is built (game/commands.js installs this)
 export const IDENT = { of: null };
 export function characterGeometry(lookArr, opts = {}) {
+  const res = buildLookGeometry(lookArr, opts);
+  res.geo.userData.serviceLook = res.L;
+  return res;
+}
+
+function buildLookGeometry(lookArr, opts = {}) {
   if (opts.name && IDENT.of) { try { lookArr = IDENT.of(lookArr, opts.name); } catch (e) { /* the figure is built without the tapes */ } }
-  const L = unpackLook(lookArr);
+  const L = resolveServiceLook(unpackLook(lookArr));
   const _fp = faceProfileOf(opts.name ?? opts.seed ?? 0, { fem: L.fem, age: L.age, uniformed: !!L.uniform });
   // Blend unique per-citizen facial proportions so no two citizens share identical faces
   L.faceW = clamp((L.faceW ?? 1) * 0.65 + _fp.skullW * 0.35, 0.84, 1.18);
@@ -231,10 +238,13 @@ export function characterGeometry(lookArr, opts = {}) {
   if (UNI) { L.suit = UNI.coat; L.trou = UNI.trou; L.shirt = L.uniform === 3 ? 0x141d38 : 0xf4f3ee; }
   if (ARMY_STD) { L.suit = 0x1f2a44; }
   if (L.uniform === 7 || L.uniform === 8 || L.uniform === 10 || L.uniform === 11) L.shirt = UNI.coat;   // (Army fatigues close over the throat too)   // full dress, drill order and the greatcoat close over the throat (as the realistic body's do)
+  if (L.uniform === 4) L.shirt = L.suit;
+  if (!UNI && L.service && L.service !== 'navy') L.shirt = serviceShirt(L.service, L.suit);
+  if (!UNI && L.service === 'navy' && L.shirt === 0xdde4ec) L.shirt = 0xffffff;   // a shirt left from the Air Service
   if (L.uniform === 9) { L.suit = 0xf2f1ea; L.shirt = 0xf2f1ea; L.trou = L.trou ?? 0x7a1a24; }   // PT kit: a white vest, shorts in the academy's colour
   const skin = C(L.skin), suit = C(L.wear === 'shirt_vest' || L.wear === 'shirt_sleeves' ? L.shirt : L.suit), shirt = C(L.shirt), trou = C(casual || L.wear === 'blouse_skirt' || UNI ? (L.trou ?? L.suit) : L.suit);
   let hair = C(L.hair); hair = mixC(hair, C(0xb9b6b0), smooth(0.5, 0.95, L.age) * 0.85);
-  const svcTie = { 1: 0x2b2a1e, 2: 0x101014, 3: 0x1d2a3e }[Math.floor((L.svc | 0) / 10)];   // in service dress, the service's own plain tie, never a party colour
+  const svcTie = { 1: 0x2b2a1e, 2: 0x101014, 3: 0x1d2a3e, 4: 0x3e2a20 }[Math.floor((L.svc | 0) / 10)];   // in service dress, the service's own plain tie, never a party colour
   const tie = C(svcTie ?? opts.tie ?? 0x6b3fa0), vest = L.wear === 'shirt_vest' ? trou : mixC(suit, C(0x000000), 0.25), lapel = mixC(suit, C(0x000000), 0.18);
   // a service uniform (ribbons.js): 1 the Army, 2 the Navy, 3 the Air Service; rank 0 cadet or rating, 1 junior officer, 2 field, 3 general or flag
   const svcK = Math.floor((L.svc | 0) / 10), svcR = (L.svc | 0) % 10, metalC = C(svcK === 3 ? 0xc4c9d0 : 0xc9a14a);
@@ -1700,7 +1710,7 @@ export function characterGeometry(lookArr, opts = {}) {
         // the ribbons the wearer has earned above the branch tape, the VII ribbon (an award) at their head; rank is on the
         // collar and the shoulder straps, never over the tapes or the ribbons
         const tape = C(0x77744c), ink = C(0x0b0b09), ty = 1.334;   // a lighter field than the cloth, so the black lettering reads
-        chestTape(svcK === 3 ? 'AIR FORCE' : svcK === 2 ? 'NAVY' : 'ARMY', 0.101, ty, 0.05, 0.0135, tape, ink);
+        chestTape(L.service === 'air' ? 'AIR FORCE' : L.service === 'navy' ? 'NAVY' : L.service === 'marine' ? 'MARINES' : 'ARMY', 0.101, ty, 0.05, 0.0135, tape, ink);
         chestTape(L.tape || '', -0.101, ty, 0.05, 0.0135, tape, ink, 0.0115);   // sewn over the cross strap's path, so it stands above the strap
         const vii = !!(L.eggs || (L.armyRank | 0) === 30 || (L.armyRank | 0) === 20);
         if (L.ribbons?.length || vii) ribbonRack(L.ribbons, 0.101, ty + 0.0085, vii, 9);
@@ -1938,7 +1948,7 @@ export function characterGeometry(lookArr, opts = {}) {
     for (const s2 of [1, -1]) {
       const sd = s2 > 0 ? 'L' : 'R';
       const E = J['foreArm' + sd], H = J['hand' + sd];
-      const lace = U === 3 || U === 8 || U === 10 || U === 4 || U === 11 || (cadetU && U !== 7) ? [] : eggs ? [0.0, 0.025, 0.038, 0.051, 0.064, 0.077, 0.090] : U === 4 || U === 7 ? [0.012] : [0.0, 0.03, 0.044];
+      const lace = U === 7 ? [0.012] : L.service !== 'navy' || U === 3 || U === 10 || cadetU ? [] : eggs ? [0.0, 0.025, 0.038, 0.051, 0.064, 0.077, 0.090] : [0.0, 0.03, 0.044];
       m.cls = 0;
       if (U === 7 || U === 10) {   // the cuff, from the wrist a hand's breadth up the sleeve: the College's in its facing colour, a greatcoat's turned back
         const u = U === 10 ? 0.9 : 0.915, px = lerp(E[0], H[0], u), py = lerp(E[1], H[1], u), pz = lerp(E[2], H[2], u), rr = lerp(0.043, 0.036, u) * Math.sqrt(bw) + (U === 10 ? 0.0045 : 0.003);
@@ -1953,7 +1963,7 @@ export function characterGeometry(lookArr, opts = {}) {
         m.geo(g, new THREE.Matrix4().makeTranslation(px, py, pz), gold, W(['foreArm' + sd, 1]), 0.3);
       }
       // Ornate gold Austrian knots (braided trefoil & multi-loop soutache) climbing up the outer forearm above the 7 wrist cuff stripes
-      if (eggs && U !== 3) {
+      if (eggs && L.service === 'navy' && U !== 3 && U !== 10) {
         const knotGold = C(0xf0ce66);
         const knotTiers = [
           { u: 0.56, r: 0.013, dy: 0.0, dz: 0.0 },
@@ -2067,7 +2077,7 @@ export function characterGeometry(lookArr, opts = {}) {
     const g = new THREE.CylinderGeometry(0.0135, 0.0135, 0.003, R(18, 10, 8)); g.rotateX(Math.PI / 2); m.cls = 0;
     m.geo(g, new THREE.Matrix4().makeTranslation(0, y, torsoZ(0, y) + 0.0072), pc, torsoW(y, 0), 0.22);
   }
-  if (D < 2 && svcK === 2 && svcR >= 1 && !casual) {
+  if (D < 2 && L.service === 'navy' && svcK === 2 && svcR >= 1 && !casual) {
     const n = Math.min(4, svcR + 1);
     for (const sd of ['L', 'R']) {
       const E = J['foreArm' + sd], H = J['hand' + sd], H2 = [H[0], H[1] + 0.022, H[2]], fa = 0.043 * Math.sqrt(bw), NA = R(18, 12, 8);
@@ -2233,7 +2243,7 @@ export function realify(rig, lookArr, opts = {}) {
   if (!rig || rig.real) return false;
   const res = characterGeometry(lookArr, { ...opts, detail: 0, real: true });
   if (!res.real) { res.geo.dispose(); return false; }
-  const old = rig.mesh.geometry; rig.mesh.geometry = res.geo; rig.mesh.material = res.geo.userData.mats; old.dispose();
+  const old = rig.mesh.geometry; if (rig.look?.service !== res.L.service) clearRigServiceMarks(rig); rig.look = res.L; rig.mesh.geometry = res.geo; rig.mesh.material = res.geo.userData.mats; old.dispose();
   rig.bones.head.scale.setScalar(1); rig.real = true;
   for (const apply of rig.attachedHeadwear || []) apply();
   return true;

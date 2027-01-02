@@ -1,0 +1,532 @@
+{
+  "version": 1,
+  "units": "meters",
+  "coordinateSystem": "+Y up; stored models face +Z; origin centered horizontally",
+  "compression": "EXT_meshopt_compression + EXT_texture_webp",
+  "models": {
+    "fvii7": {
+      "file": "fvii7.glb",
+      "title": "GD55_JohnnyChen_MOD2",
+      "author": "xplusn",
+      "source": "https://sketchfab.com/3d-models/gd55-johnnychen-mod2-59e6222e35ec4a11a02b211ec3da824c",
+      "license": "CC-BY 4.0",
+      "tris": 18328,
+      "draws": 4,
+      "bytes": 1541492,
+      "bbox": {
+        "min": [
+          -6.7566,
+          -1.32,
+          -7.85
+        ],
+        "max": [
+          6.7566,
+          0.7444,
+          7.85
+        ],
+        "size": [
+          13.5132,
+          2.0644,
+          15.7
+        ]
+      },
+      "storedSize": [
+        1.7214,
+        0.263,
+        2
+      ],
+      "suggestedScale": 7.85,
+      "forwardAxis": "+Z",
+      "sourceForwardAxis": "+z",
+      "scaleBasis": {
+        "axis": "z",
+        "meters": 15.7
+      },
+      "pivots": {},
+      "anchors": {
+        "canopy": [
+          0,
+          0.3637,
+          4.4745
+        ],
+        "exhaust": [
+          0,
+          -0.3271,
+          -7.7715
+        ]
+      }
+    },
+    "wraith": {
+      "file": "wraith.glb",
+      "title": "B6",
+      "author": "ramieous",
+      "source": "https://sketchfab.com/3d-models/b6-1695ff85d7e64ff9974dfcdf9778a991",
+      "license": "CC-BY 4.0",
+      "tris": 1052,
+      "draws": 2,
+      "bytes": 16044,
+      "bbox": {
+        "min": [
+          -14.5,
+          -0.45,
+          -7.598
+        ],
+        "max": [
+          14.5,
+          0.7331,
+          7.598
+        ],
+        "size": [
+          29,
+          1.1831,
+          15.1961
+        ]
+      },
+      "storedSize": [
+        25.9208,
+        1.0575,
+        13.5826
+      ],
+      "suggestedScale": 1.1187924,
+      "forwardAxis": "+Z",
+      "sourceForwardAxis": "+z",
+      "scaleBasis": {
+        "axis": "x",
+        "meters": 29
+      },
+      "pivots": {},
+      "anchors": {
+        "canopy": [
+          0,
+          0.4614,
+          6.3745
+        ],
+        "exhaustL": [
+          0.8391,
+          0.3495,
+          -5.205
+        ],
+        "exhaustR": [
+          -0.8391,
+          0.3495,
+          -5.205
+        ],
+        "bay": [
+          0,
+          -0.4448,
+          1.284
+        ]
+      }
+    },
+    "phantom": {
+      "file": "phantom.glb",
+      "title": "Cobra Stealth Copter",
+      "author": "Henry Polymoly",
+      "source": "https://sketchfab.com/3d-models/cobra-stealth-copter-89b74627c8a74b47972591753323b0aa",
+      "license": "CC-BY 4.0",
+      "tris": 29422,
+      "draws": 6,
+      "bytes": 206708,
+      "bbox": {
+        "min": [
+          -5.9335,
+          -0.95,
+          -7.15
+        ],
+        "max": [
+          5.9199,
+          2.4141,
+          8.4866
+        ],
+        "size": [
+          11.8533,
+          3.3641,
+          15.6366
+        ]
+      },
+      "storedSize": [
+        19.4029,
+        5.5067,
+        25.5958
+      ],
+      "suggestedScale": 0.6109044,
+      "forwardAxis": "+Z",
+      "sourceForwardAxis": "+z",
+      "scaleBasis": {
+        "axis": "z",
+        "meters": 14.3
+      },
+      "pivots": {
+        "main_rotor": [
+          0.0055,
+          1.9257,
+          2.9383
+        ],
+        "chin": [
+          0,
+          -0.6642,
+          5.9378
+        ]
+      },
+      "anchors": {
+        "canopyFront": [
+          0,
+          0.3132,
+          5.9684
+        ],
+        "canopyRear": [
+          0,
+          0.4354,
+          5.1131
+        ],
+        "chin": [
+          0,
+          -0.6642,
+          6.4876
+        ],
+        "tail": [
+          0,
+          0.2827,
+          -6.2803
+        ]
+      }
+    },
+    "sovereign": {
+      "file": "sovereign.glb",
+      "title": "fictional frigate",
+      "author": "yoshikawa_Kosuke",
+      "source": "https://sketchfab.com/3d-models/fictional-frigate-a1498d991309425fb39ea7c2fb420c87",
+      "license": "CC-BY 4.0",
+      "tris": 49538,
+      "draws": 2,
+      "bytes": 1699388,
+      "bbox": {
+        "min": [
+          -9.5501,
+          -5.9991,
+          -54.45
+        ],
+        "max": [
+          9.5501,
+          31.9842,
+          54.45
+        ],
+        "size": [
+          19.1003,
+          37.9832,
+          108.9
+        ]
+      },
+      "storedSize": [
+        19.1032,
+        37.9891,
+        108.9169
+      ],
+      "suggestedScale": 0.9998447,
+      "forwardAxis": "+Z",
+      "sourceForwardAxis": "+z",
+      "scaleBasis": {
+        "axis": "z",
+        "meters": 108.9
+      },
+      "pivots": {},
+      "anchors": {}
+    },
+    "rifle": {
+      "file": "rifle.glb",
+      "title": "Bullpup rifle",
+      "author": "Eerik Arvidsson",
+      "source": "https://sketchfab.com/3d-models/bullpup-rifle-36a7d9262f5244a0a4e28f545375cde6",
+      "license": "CC-BY 4.0",
+      "tris": 4248,
+      "draws": 2,
+      "bytes": 787772,
+      "bbox": {
+        "min": [
+          -0.0407,
+          -0.1694,
+          -0.39
+        ],
+        "max": [
+          0.0407,
+          0.1694,
+          0.39
+        ],
+        "size": [
+          0.0813,
+          0.3388,
+          0.78
+        ]
+      },
+      "storedSize": [
+        0.7536,
+        3.1392,
+        7.2278
+      ],
+      "suggestedScale": 0.1079173,
+      "forwardAxis": "+Z",
+      "sourceForwardAxis": "+z",
+      "scaleBasis": {
+        "axis": "z",
+        "meters": 0.78
+      },
+      "pivots": {},
+      "anchors": {}
+    },
+    "pistol": {
+      "file": "pistol.glb",
+      "title": "C7 prototype Pistol",
+      "author": "DJMaesen",
+      "source": "https://sketchfab.com/3d-models/c7-prototype-pistol-d020873f0a784f3cb2e117b65d18d28a",
+      "license": "CC-BY 4.0",
+      "tris": 2153,
+      "draws": 1,
+      "bytes": 276344,
+      "bbox": {
+        "min": [
+          -0.0223,
+          -0.0785,
+          -0.1
+        ],
+        "max": [
+          0.0223,
+          0.0785,
+          0.1
+        ],
+        "size": [
+          0.0446,
+          0.1569,
+          0.2
+        ]
+      },
+      "storedSize": [
+        15.2938,
+        53.797,
+        68.5635
+      ],
+      "suggestedScale": 0.002917,
+      "forwardAxis": "+Z",
+      "sourceForwardAxis": "+z",
+      "scaleBasis": {
+        "axis": "z",
+        "meters": 0.2
+      },
+      "pivots": {},
+      "anchors": {}
+    },
+    "sandbags": {
+      "file": "sandbags.glb",
+      "title": "Sandbags",
+      "author": "Evan",
+      "source": "https://sketchfab.com/3d-models/sandbags-8cda4370170746d393aa311a7c080c50",
+      "license": "CC-BY 4.0",
+      "tris": 4250,
+      "draws": 1,
+      "bytes": 478556,
+      "bbox": {
+        "min": [
+          -4.55,
+          0,
+          -5.092
+        ],
+        "max": [
+          4.55,
+          1.2146,
+          5.092
+        ],
+        "size": [
+          9.1,
+          1.2146,
+          10.1841
+        ]
+      },
+      "storedSize": [
+        9.0981,
+        1.2144,
+        10.182
+      ],
+      "suggestedScale": 1.0002047,
+      "forwardAxis": "+Z",
+      "sourceForwardAxis": "+z",
+      "scaleBasis": {
+        "axis": "x",
+        "meters": 9.1
+      },
+      "pivots": {},
+      "anchors": {}
+    },
+    "truck": {
+      "file": "truck.glb",
+      "title": "Low-Poly Military Vehicle",
+      "author": "ibrahim",
+      "source": "https://sketchfab.com/3d-models/low-poly-military-vehicle-22d5fc6eae13474d95c21bde4969eadc",
+      "license": "CC-BY 4.0",
+      "tris": 17038,
+      "draws": 1,
+      "bytes": 277344,
+      "bbox": {
+        "min": [
+          -1.0325,
+          0,
+          -2.45
+        ],
+        "max": [
+          1.0325,
+          2.8382,
+          2.45
+        ],
+        "size": [
+          2.065,
+          2.8382,
+          4.9
+        ]
+      },
+      "storedSize": [
+        2.6079,
+        3.5843,
+        6.1882
+      ],
+      "suggestedScale": 0.7918279,
+      "forwardAxis": "+Z",
+      "sourceForwardAxis": "+z",
+      "scaleBasis": {
+        "axis": "z",
+        "meters": 4.9
+      },
+      "pivots": {},
+      "anchors": {}
+    },
+    "rifle_lod": {
+      "file": "rifle_lod.glb",
+      "title": "Bullpup rifle",
+      "author": "Eerik Arvidsson",
+      "source": "https://sketchfab.com/3d-models/bullpup-rifle-36a7d9262f5244a0a4e28f545375cde6",
+      "license": "CC-BY 4.0",
+      "variantOf": "rifle",
+      "note": "Simplified vertex-color version for crowds and battlefields",
+      "tris": 317,
+      "draws": 1,
+      "bytes": 9268,
+      "bbox": {
+        "min": [
+          -0.0262,
+          -0.169,
+          -0.3796
+        ],
+        "max": [
+          0.0407,
+          0.1468,
+          0.3861
+        ],
+        "size": [
+          0.0669,
+          0.3158,
+          0.7657
+        ]
+      },
+      "suggestedScale": 1,
+      "forwardAxis": "+Z",
+      "anchors": {},
+      "pivots": {}
+    },
+    "pistol_lod": {
+      "file": "pistol_lod.glb",
+      "title": "C7 prototype Pistol",
+      "author": "DJMaesen",
+      "source": "https://sketchfab.com/3d-models/c7-prototype-pistol-d020873f0a784f3cb2e117b65d18d28a",
+      "license": "CC-BY 4.0",
+      "variantOf": "pistol",
+      "note": "Simplified vertex-color version for crowds and battlefields",
+      "tris": 159,
+      "draws": 1,
+      "bytes": 5320,
+      "bbox": {
+        "min": [
+          -0.0169,
+          -0.0785,
+          -0.1
+        ],
+        "max": [
+          0.016,
+          0.0768,
+          0.1
+        ],
+        "size": [
+          0.0329,
+          0.1552,
+          0.2
+        ]
+      },
+      "suggestedScale": 1,
+      "forwardAxis": "+Z",
+      "anchors": {},
+      "pivots": {}
+    },
+    "truck_lod": {
+      "file": "truck_lod.glb",
+      "title": "Low-Poly Military Vehicle",
+      "author": "ibrahim",
+      "source": "https://sketchfab.com/3d-models/low-poly-military-vehicle-22d5fc6eae13474d95c21bde4969eadc",
+      "license": "CC-BY 4.0",
+      "variantOf": "truck",
+      "note": "Simplified vertex-color version for crowds and battlefields",
+      "tris": 1784,
+      "draws": 1,
+      "bytes": 27948,
+      "bbox": {
+        "min": [
+          -1.0262,
+          0.0001,
+          -2.4264
+        ],
+        "max": [
+          1.0262,
+          2.8381,
+          2.4497
+        ],
+        "size": [
+          2.0524,
+          2.838,
+          4.8761
+        ]
+      },
+      "suggestedScale": 1,
+      "forwardAxis": "+Z",
+      "anchors": {},
+      "pivots": {}
+    },
+    "sandbags_wall": {
+      "file": "sandbags_wall.glb",
+      "title": "Sandbags",
+      "author": "Evan",
+      "source": "https://sketchfab.com/3d-models/sandbags-8cda4370170746d393aa311a7c080c50",
+      "license": "CC-BY 4.0",
+      "variantOf": "sandbags",
+      "note": "Two-course straight wall assembled from individual bags of the source model",
+      "tris": 420,
+      "draws": 1,
+      "bytes": 9692,
+      "bbox": {
+        "min": [
+          -1.52,
+          0,
+          -0.325
+        ],
+        "max": [
+          1.52,
+          0.57,
+          0.325
+        ],
+        "size": [
+          3.04,
+          0.57,
+          0.65
+        ]
+      },
+      "suggestedScale": 1,
+      "forwardAxis": "+Z",
+      "anchors": {},
+      "pivots": {}
+    }
+  }
+}

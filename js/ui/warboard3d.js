@@ -5,6 +5,7 @@
 // has really lost men. Camera: wheel or +/- zoom from the whole table down to eye level, drag to pan, orbit toggle,
 // click a unit to lock the camera onto it.
 import * as THREE from 'three';
+import { whenMilitaryModel } from '../world/military_models.js';
 import { ARMY_CLASS, SHIP_CLASS } from '../game/realtimewar.js';
 
 const COL = [0x2f5fa8, 0xb23a2e];
@@ -52,6 +53,16 @@ export function createBattleView(container, getSim, opts = {}) {
     for (const sx of [-1, 1]) { const l = new THREE.Group(); l.position.set(sx * 0.2, 0, 0); const m = new THREE.Mesh(G.limb, M.trousers[side]); m.position.y = -0.6; l.add(m); hips.add(l); legs.push(l); }
     for (const sx of [-1, 1]) { const a = new THREE.Group(); a.position.set(sx * 0.46, 0.95, 0); const m = new THREE.Mesh(G.arm, uni); m.position.y = -0.4; a.add(m); hips.add(a); arms.push(a); }
     const rifle = new THREE.Mesh(G.rifle, M.gun); rifle.position.set(0.2, 0.75, 0.55); hips.add(rifle);
+    whenMilitaryModel('rifle_lod', (model) => {
+      const m = model.parts.body.meshes[0];
+      if (!model.warboard) {
+        model.warboard = { geometry: m.geometry, material: new THREE.MeshLambertMaterial({ vertexColors: true }) };
+        model.warboard.material.userData.shared = true;
+        model.warboard.material.color.setRGB(2.2, 2.2, 2.2);
+      }
+      rifle.geometry = model.warboard.geometry; rifle.material = model.warboard.material;
+      rifle.userData.militaryModel = 'rifle_lod';
+    });
     if (!sailor) { const p = new THREE.Mesh(G.pack, M.gun); p.position.set(0, 0.6, -0.32); hips.add(p); }
     const flash = new THREE.Mesh(flashGeo, flashMat); flash.position.set(0.2, 0.78, 1.6); flash.visible = false; hips.add(flash);
     g.userData = { hips, legs, arms, rifle, flash, torso };

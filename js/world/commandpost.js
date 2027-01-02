@@ -11,6 +11,7 @@ import { sleep, bus, hashStr } from '../util.js';
 import { RIBBONS, sortRack } from '../game/ribbons.js';
 import { ensureWorldCitizens } from '../game/stadiumlife.js';
 import * as M from '../game/military.js';
+import { clearForeignService } from '../actors/uniform_service.js';
 import { sitTrial } from '../ui/servicetrials.js';
 
 const O = { x: 4600, z: -4000 }, W = 14, D = 10, H = 4.2;
@@ -78,7 +79,7 @@ export function dressLook(look, p, age, order = 'duty') {
   l[29] = dress ? 4 : U.look29; l[31] = 0; l[32] = stripes(p); l[33] = U.tabs; l[35] = 0; l[36] = 1;
   l[37] = p.svc === 'army' ? (U.rankCode || 1) : 0;   // JAP-83: earned rank
   if (dress) { l[24] = 0x16151a; l[23] = 0x0e0d10; }
-  return l;
+  return clearForeignService(l);
 }
 const patches = new Map();
 function patch(U) {
@@ -103,6 +104,7 @@ export function strip(rig) { for (const m of rig?._chev || []) m.parent?.remove(
 export function sew(rig, p) {
   const U = M.uniformSpec(p), mesh = rig?.mesh, pos = mesh?.geometry?.attributes?.position, sk = mesh?.skeleton;
   if (!pos || !sk) return false;
+  if (rig.look && (p.svc || null) !== (rig.look.service || null)) { strip(rig); return false; }
   const key = p.svc + payKey(p) + ':' + mesh.geometry.uuid;
   if (rig._chevKey === key) return true;
   strip(rig); rig._chevKey = key; rig._chev = [];

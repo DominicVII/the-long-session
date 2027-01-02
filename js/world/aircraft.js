@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { buildCharacter } from '../actors/rig.js';
 import { attachHeadwear } from '../actors/headwear.js';
 import { signTexture } from './furniture.js';
+import { whenMilitaryModel, instantiateMilitaryModel, partBounds } from './military_models.js';
 
 export const AIRCRAFT_SPECS = {
   fvii7: {
@@ -263,7 +264,7 @@ function mats(enemy = false) {
 }
 
 // ---- 1. FVII7 Multirole Stealth Fighter (F-35 inspired, in-world Republic design) ----
-export function createFVII7Mesh(opts = {}) {
+function createProceduralFVII7Mesh(opts = {}) {
   const M = mats(!!opts.enemy);
   const lod = new THREE.LOD();
   const hi = new THREE.Group();
@@ -344,7 +345,7 @@ export function createFVII7Mesh(opts = {}) {
 }
 
 // ---- 2. V-9 Wraith Flying-Wing Stealth Bomber (in-world Republic design) ----
-export function createWraithMesh(opts = {}) {
+function createProceduralWraithMesh(opts = {}) {
   const M = mats(!!opts.enemy);
   const lod = new THREE.LOD();
   const hi = new THREE.Group();
@@ -406,6 +407,7 @@ export function createWraithMesh(opts = {}) {
   return {
     root: lod,
     parts: { bayL, bayR, pilots: [pilotL, pilotR] },
+    burnerMaterial: M.burner,
     update(t, st = {}) {
       const open = st.bayOpen ? 1 : 0;
       bayL.rotation.z = open * 1.15;
@@ -417,7 +419,7 @@ export function createWraithMesh(opts = {}) {
 }
 
 // ---- 3. ARH-66 Phantom Stealth Attack/Recon Helicopter (RAH-66 Comanche style) ----
-export function createPhantomHeloMesh(opts = {}) {
+function createProceduralPhantomHeloMesh(opts = {}) {
   const M = mats(!!opts.enemy);
   const lod = new THREE.LOD();
   const hi = new THREE.Group();
@@ -530,6 +532,229 @@ export function createAircraftMesh(aircraftId, opts = {}) {
   if (aircraftId === 'wraith') return createWraithMesh(opts);
   if (aircraftId === 'phantom') return createPhantomHeloMesh(opts);
   return createFVII7Mesh(opts);
+}
+
+
+// ---- Downloaded airframes; the procedural aircraft above remain the fallback ----
+const V3 = (a) => new THREE.Vector3().fromArray(a);
+
+function fitModelPilot(p, canopy, x, hipY, z, topY) {
+  const g = p.group, b = p.rig?.bones;
+  g.name = 'seated-pilot';
+  p.canopy = canopy;
+  g.position.set(0, 0, 0); g.scale.setScalar(1); g.updateMatrixWorld(true);
+  if (b && b.head && b.hips) {
+    const hip = g.worldToLocal(b.hips.getWorldPosition(new THREE.Vector3()));
+    const top = g.worldToLocal(b.head.localToWorld(new THREE.Vector3(0, 0.223, -0.01)));
+    const scale = Math.min(0.9, Math.max(0.3, (topY - hipY) / Math.max(0.4, top.y - hip.y)));
+    g.scale.setScalar(scale);
+    g.position.set(x - hip.x * scale, hipY - hip.y * scale, z - hip.z * scale);
+  } else {
+    g.scale.setScalar(0.5);
+    g.position.set(x, hipY, z);
+  }
+}
+
+// Keep the existing canopy object as the visibility volume for the crew.
+function canopyVolume(c, min, max, visible = false) {
+  const lo = V3(min), hi = V3(max), size = hi.clone().sub(lo);
+  c.geometry = visible ? new THREE.SphereGeometry(1, 16, 10) : new THREE.BoxGeometry(1, 1, 1);
+  c.position.copy(lo).add(hi).multiplyScalar(0.5);
+  c.rotation.set(0, 0, 0);
+  if (visible) c.scale.copy(size).multiplyScalar(0.5); else c.scale.copy(size);
+  c.visible = visible;
+}
+
+function withAircraftModel(id, a, opts, apply) {
+  whenMilitaryModel(id, (model) => {
+    const hi = a.root.levels[0].object;
+    const snap = [];
+    const record = (o) => {
+      snap.push({ o, children: [...o.children], position: o.position.clone(), rotation: o.quaternion.clone(), scale: o.scale.clone(), visible: o.visible, geometry: o.geometry, material: o.material });
+    };
+    const pilotState = a.parts.pilots.map((p) => ({ p, canopy: p.canopy }));
+    hi.traverse((o) => {
+      // Character rigs are retained; only the seated group's own transform changes.
+      let parent = o.parent;
+      while (parent && parent !== hi) {
+        if (a.parts.pilots.some((p) => p.group === parent)) return;
+        parent = parent.parent;
+      }
+      record(o);
+    });
+    const lo = a.root.levels[1]?.object;
+    if (lo) lo.children.forEach(record);
+    const originalUpdate = a.update;
+    try {
+      const inst = instantiateMilitaryModel(model, { enemy: !!opts.enemy });
+      const keep = a.parts.pilots.map((p) => p.group);
+      const extra = apply(model, inst, hi, keep) || {};
+      const retained = new Set(keep);
+      for (const c of [...hi.children]) if (!retained.has(c)) hi.remove(c);
+      hi.add(inst.root);
+      a.update = (t, st = {}, ...rest) => {
+        originalUpdate(t, st, ...rest);
+        extra.update?.(t, st);
+      };
+      extra.update?.(0, {});
+      a.root.userData.militaryModel = id;
+      a.root.userData.militaryAnchors = model.meta.anchors;
+    } catch (e) {
+      for (const v of snap) {
+        v.o.position.copy(v.position); v.o.quaternion.copy(v.rotation); v.o.scale.copy(v.scale);
+        v.o.visible = v.visible;
+        if (v.geometry) { v.o.geometry = v.geometry; v.o.material = v.material; }
+      }
+      for (const v of snap) {
+        for (const c of v.o.children) if (!v.children.includes(c) && c.parent === v.o) c.parent = null;
+        v.o.children = v.children;
+        for (const c of v.children) { c.parent = v.o; }
+      }
+      for (const { p, canopy } of pilotState) p.canopy = canopy;
+      a.update = originalUpdate;
+      delete a.root.userData.militaryModel;
+      delete a.root.userData.militaryAnchors;
+      throw e;
+    }
+  });
+  return a;
+}
+
+export function createFVII7Mesh(opts = {}) {
+  const a = createProceduralFVII7Mesh(opts);
+  return withAircraftModel('fvii7', a, opts, (model, inst, hi, keep) => {
+    const { burner, canopy, pilots } = a.parts;
+    const cb = partBounds(model, 'canopy');
+    canopyVolume(canopy, [cb.min.x, -0.38, cb.min.z], cb.max.toArray());
+    fitModelPilot(pilots[0], canopy, 0, -0.30, 4.35, 0.68);
+    const ex = V3(model.meta.anchors.exhaust);
+    const anchorBurner = () => {
+      const len = (burner.geometry.parameters?.height || 3.8) * burner.scale.y;
+      burner.position.set(ex.x, ex.y, ex.z - len * 0.5 + 0.08);
+    };
+    anchorBurner();
+    keep.push(burner, canopy);
+    const gear = inst.parts.gear;
+    let gearDown = true;
+    return {
+      update(t, st) {
+        anchorBurner();
+        if (st.gearDown !== undefined) gearDown = !!st.gearDown;
+        if (gear) gear.visible = opts.parked ? true : gearDown;
+      },
+    };
+  });
+}
+
+export function createWraithMesh(opts = {}) {
+  const a = createProceduralWraithMesh(opts);
+  return withAircraftModel('wraith', a, opts, (model, inst, hi, keep) => {
+    const { bayL, bayR, pilots } = a.parts;
+    const wind = pilots[0].canopy;
+    // The source flying wing has a narrow forward cabin; open a cockpit under a glazed enclosure for both crew.
+    if (!model.cockpitPrepared) {
+      model.cockpitPrepared = true;
+      for (const m of model.parts.body.meshes) {
+        const mat = m.material;
+        mat.color.multiplyScalar(1.65);
+        mat.metalness = 0.15;
+        mat.onBeforeCompile = (sh) => {
+          sh.vertexShader = 'varying vec3 vWraithPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWraithPos = position;');
+          sh.fragmentShader = 'varying vec3 vWraithPos;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>',
+            '#include <clipping_planes_fragment>\nif (vWraithPos.y > 0.05 && pow(vWraithPos.x / 1.08, 2.0) + pow((vWraithPos.z - 4.40) / 1.12, 2.0) < 1.0) discard;');
+        };
+        mat.customProgramCacheKey = () => 'wraith-cockpit-opening';
+        mat.needsUpdate = true;
+      }
+    }
+    const tub = new THREE.Mesh(new THREE.CylinderGeometry(1, 0.85, 0.35, 20), _helmetMat);
+    tub.scale.set(1.06, 1, 1.10);
+    tub.position.set(0, 0.08, 4.40);
+    tub.name = 'wraith-cockpit-tub';
+    inst.root.add(tub);
+    canopyVolume(wind, [-1.55, -0.65, 2.70], [1.55, 1.55, 6.10], true);
+    wind.material = wind.material.clone();
+    wind.material.color.set(0x8da6b5);
+    wind.material.opacity = 0.20;
+    fitModelPilot(pilots[0], wind, -0.42, 0.30, 4.30, 1.18);
+    fitModelPilot(pilots[1], wind, 0.42, 0.30, 4.30, 1.18);
+    const bay = model.meta.anchors.bay;
+    bayL.position.set(-0.65, bay[1] - 0.035, bay[2]);
+    bayR.position.set(0.65, bay[1] - 0.035, bay[2]);
+    bayL.scale.set(1, 0.45, 0.65); bayR.scale.set(1, 0.45, 0.65);
+    const mat = a.burnerMaterial;
+    const flames = [];
+    const flameGeo = new THREE.ConeGeometry(0.30, 1.8, 10);
+    for (const key of ['exhaustL', 'exhaustR']) {
+      const e = model.meta.anchors[key];
+      const f = new THREE.Mesh(flameGeo, mat);
+      f.name = 'wraith-afterburner';
+      f.rotation.x = -Math.PI / 2;
+      f.position.fromArray(e);
+      f.visible = false;
+      inst.root.add(f);
+      flames.push({ f, e });
+    }
+    keep.push(wind, bayL, bayR);
+    return {
+      update(t, st) {
+        const th = st.throttle ?? 0;
+        for (const { f, e } of flames) {
+          f.visible = !opts.parked && th > 0.18;
+          const sy = 0.35 + th * (st.afterburner ? 0.9 : 0.45);
+          f.scale.set(1, sy, 1);
+          f.position.set(e[0], e[1], e[2] - 0.9 * sy);
+        }
+        mat.uniforms.uTime.value = t;
+        mat.uniforms.uAB.value = st.afterburner ? 0.7 : 0.15;
+        bayL.visible = bayR.visible = !!st.bayOpen;
+      },
+    };
+  });
+}
+
+export function createPhantomHeloMesh(opts = {}) {
+  const a = createProceduralPhantomHeloMesh(opts);
+  return withAircraftModel('phantom', a, opts, (model, inst, hi, keep) => {
+    const { mainRotor, fantailHub, bayL, bayR, chinTurret, pilots } = a.parts;
+    const rear = pilots[0], front = pilots[1];
+    const gm = model.parts.body.meshes.find((m) => m.material.transparent);
+    const cb = gm ? gm.bounds : partBounds(model, 'body');
+    canopyVolume(rear.canopy, [cb.min.x, -0.38, cb.min.z], [cb.max.x, cb.max.y, 5.48]);
+    canopyVolume(front.canopy, [cb.min.x, -0.48, 5.40], [cb.max.x, cb.max.y, cb.max.z]);
+    fitModelPilot(rear, rear.canopy, 0, -0.20, 5.08, 0.66);
+    fitModelPilot(front, front.canopy, 0, -0.30, 5.66, 0.30);
+
+    // Preserve the animated rotor groups and replace their blades with the model's rotor.
+    mainRotor.clear();
+    const rotor = inst.parts.main_rotor;
+    mainRotor.position.copy(rotor.position);
+    mainRotor.add(rotor);
+    rotor.position.set(0, 0, 0);
+
+    // The source has no separate tail rotor. Keep a compact tail rotor on the tail boom.
+    const tail = model.meta.anchors.tail;
+    fantailHub.position.set(0.30, tail[1] + 0.75, tail[2]);
+    fantailHub.scale.setScalar(0.72);
+
+    chinTurret.clear();
+    const chin = inst.parts.chin;
+    chinTurret.position.copy(chin.position);
+    chinTurret.add(chin);
+    chin.position.set(0, 0, 0);
+
+    bayL.visible = false; bayR.visible = false;
+    keep.push(rear.canopy, front.canopy, mainRotor, fantailHub, chinTurret, bayL, bayR);
+    const loDisk = a.root.levels[1]?.object.children[1];
+    if (loDisk) loDisk.position.copy(mainRotor.position);
+    return {
+      update(t, st) {
+        bayL.visible = bayR.visible = !!st.bayOpen;
+        bayL.position.set(-0.85, -0.25, 3.6);
+        bayR.position.set(0.85, -0.25, 3.6);
+      },
+    };
+  });
 }
 
 // ---- Airfield Runway, Apron & Helipad north of the Air Force Academy ----
@@ -696,20 +921,20 @@ export function buildAirfield(B, out) {
 
   // Parked aircraft, inside their hangars, noses toward the hangar doors
   try {
-    const fvii7 = createFVII7Mesh({ seed: 101 });
+    const fvii7 = createFVII7Mesh({ seed: 101, parked: true });
     fvii7.root.position.set(634, 1.35, -488);
     fvii7.root.rotation.y = Math.PI * 0.5;
     fvii7.parts.burner.visible = false;
     fvii7.root.userData.zone = 'out';
     B.extra.push(fvii7.root);
 
-    const wraith = createWraithMesh({ seed: 102 });
+    const wraith = createWraithMesh({ seed: 102, parked: true });
     wraith.root.position.set(864, 1.25, -498);
     wraith.root.rotation.y = -Math.PI * 0.5;
     wraith.root.userData.zone = 'out';
     B.extra.push(wraith.root);
 
-    const phantom = createPhantomHeloMesh({ seed: 103 });
+    const phantom = createPhantomHeloMesh({ seed: 103, parked: true });
     phantom.root.position.set(864, 1.1, -463.5);
     phantom.root.rotation.y = -Math.PI * 0.5;
     phantom.root.userData.zone = 'out';

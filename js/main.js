@@ -86,6 +86,8 @@ async function boot() {
   const bar = $('#boot-bar'), stage = $('#boot-stage');
   const step = async (p, s) => { bar.style.width = Math.round(p * 100) + '%'; stage.textContent = s; await sleep(0); };
   await step(0.02, 'Reading the record…');
+  const militaryModels = import('./world/military_models.js').catch((e) => { console.warn('military models', e); return null; });
+  militaryModels.then((m) => m?.preloadMilitaryModels());
   // the world: one you brought in from the original game or began anew, else the bundled day-541 record
   startPadNav(G);
   const res = await fetch('data/aurelis-541.json');
@@ -204,6 +206,7 @@ async function boot() {
   await step(0.68, 'Setting the stone…');
   // JAP-87: the Academy Executive Wings (Executive Office with the replica Capitol desk, Cabinet Room, Press Room) at both academies
   try { const AE = await import('./world/academyexec.js'); AE.buildAcademyExec(B, city); } catch (e) { console.warn('academy exec wings', e); }
+  try { const m = await militaryModels; if (m) await m.preloadMilitaryModels(['truck', 'sandbags_wall', 'fvii7', 'wraith', 'phantom'], 2500); } catch (e) { console.warn('military models', e); }
   const staticMeshes = B.finish(scene);
   const props = G.props = new Props(phys, scene);
   G.trees = buildTrees(scene, city.trees, M, { near: Math.min(170, R.q.far * 0.4), density: R.q.far < 300 ? 0.75 : 1 });
@@ -419,7 +422,7 @@ async function boot() {
   if (firstVisit) $('#boot-meta').textContent = 'One Nation, Under, ME.'; else $('#boot-meta').textContent = `Day ${clock.day} · ${d.text} · ${fmtTime(clock.minute % 1440)}\n${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}`;
   $('#boot-meta').style.whiteSpace = 'pre-line';
   // which build this is, and whether the browser is holding an old copy of it
-  { const BUILD = new URL(import.meta.url).searchParams.get('v') || "20270101d";   // the build is the stamp this very file was loaded with, so it can never fall behind
+  { const BUILD = new URL(import.meta.url).searchParams.get('v') || "20270101e";   // the build is the stamp this very file was loaded with, so it can never fall behind
     G.build = BUILD; const tag = el('div', { style: { marginTop: '10px', fontSize: '11px', opacity: '.7' } }, `Build ${BUILD}`); $('#boot-meta').append(tag);
     // every file of a build carries the build in its address (see the import map in index.html), so loading the page
     // again is enough to have all of the new one: a button for it, on any device, instead of a key to press
@@ -525,6 +528,7 @@ async function boot() {
     nr.mesh.position.copy(old.mesh.position); nr.mesh.rotation.set(0, player.yaw, 0); nr.mesh.visible = old.mesh.visible;
     scene.add(nr.mesh); scene.remove(old.mesh);
     player.rig = nr; player.mesh = nr.mesh; player.body.pos = nr.mesh.position;
+    try { G.academyService?.syncSovDress?.(); } catch (e) { console.warn('sovereign dress', e); }
     // the new figure carries on the old one's stride, so putting on the crown (or a hat, a suit) does not break the gait mid-step
     const oa = player.anim, na = new Animator(nr, { gait: 0.55, seed: 3 });
     if (oa) { for (const k of ['t', 'phase', 'walk', 'run', 'speed', 'lean', 'bank', 'prevYaw', 'turn', 'sit', 'kneel', 'drive', 'landT']) if (oa[k] !== undefined) na[k] = oa[k]; if (oa.hipOff && na.hipOff) na.hipOff.copy(oa.hipOff); }

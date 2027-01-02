@@ -1,6 +1,7 @@
 // World construction kit: static geometry merged per material and sector, colliders, instancing,
 // rooms, light anchors, interactables and the navigation graph.
 import * as THREE from 'three';
+import { finishMilitaryStatic, deferMilitaryStatic } from './military_models.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noteInstance } from '../render/portraitstudio.js';
 
@@ -172,7 +173,9 @@ export class Builder {
     if (!geo.index) geo = geo.toNonIndexed ? geo : geo;
     for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
     if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
-    a.push(geo.index ? geo.toNonIndexed() : geo);
+    const stored = geo.index ? geo.toNonIndexed() : geo;
+    if (this._militaryCapture) stored.userData.militaryStatic = this._militaryCapture;
+    a.push(stored);
     return geo;
   }
 
@@ -345,6 +348,7 @@ export class Builder {
 
   finish(scene) {
     const meshes = [];
+    const military = this.militaryStatic?.length ? finishMilitaryStatic(this, scene, meshes, STREAM) : null;
     for (const [mk, sectors] of this.buckets) {
       // interior geometry is regrouped by room, so rooms out of sight can be skipped
       const groups = new Map();
@@ -357,13 +361,26 @@ export class Builder {
           let a = groups.get(k); if (!a) groups.set(k, a = []); a.push(g);
         }
       }
-      for (const [sk, geos] of groups) {
+      for (const [sk, original] of groups) {
+        const geos = military && military.readyGroups.size
+          ? original.filter((g) => !(g.userData.militaryStatic && military.readyGroups.has(g.userData.militaryStatic.id)))
+          : original;
+        if (geos !== original) for (const g of original) if (!geos.includes(g)) g.dispose();
+        if (!geos.length) continue;
         const g = mergeGeometries(geos, false);
         if (!g) continue;
         g.computeBoundingSphere();
         const mesh = new THREE.Mesh(g, sk.includes('|in') ? (this.m[mk].userData.dry || this.m[mk]) : this.m[mk]);
         mesh.castShadow = !sk.endsWith(':n'); mesh.receiveShadow = true;
         mesh.userData.zone = sk.includes('|in') ? 'in' : 'out';
+        if (military) {
+          let offset = 0;
+          for (const src of geos) {
+            const n = src.attributes.position.count;
+            if (src.userData.militaryStatic) src.userData.militaryStatic.ranges.push({ mesh, start: offset, end: offset + n });
+            offset += n;
+          }
+        }
         if (sk.startsWith('room:')) { g.computeBoundingBox(); mesh.userData.rooms = sk.startsWith('room:*') ? null : this.roomsOfBox(g.boundingBox); }
         mesh.matrixAutoUpdate = false; mesh.updateMatrix();
         scene.add(mesh); meshes.push(mesh);
@@ -392,6 +409,10 @@ export class Builder {
         im.computeBoundingSphere();
         if (e.zone === 'in' && rk !== '*') { im.computeBoundingBox(); im.userData.rooms = this.roomsOfBox(im.boundingBox); }
       }
+    }
+    if (military) {
+      for (const [id, model] of military.readyGroups) military.install(military.groups.get(id), model, id);
+      for (const id of military.groups.keys()) if (!military.readyGroups.has(id)) deferMilitaryStatic(military, id);
     }
     for (const x of this.extra) {
       if (!x.userData.zone) x.userData.zone = this.zoneOf ? this.zoneOf(x.position.x, x.position.y, x.position.z) : 'out';

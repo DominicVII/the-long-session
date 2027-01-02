@@ -200,5 +200,12 @@ export class Menu {
     const G = this.G, seed = G.seed;
     b.append(el('p', null, `Your own term, picked up where your save left it: day ${seed.clock.day}, ${seed.you.name}, ${G.title} of the ${seed.nation.name.replace(/^the /i, '')}, with ${seed.people.length} people who remember you and ${(seed.relics || []).length} relics in the cases.`),
       el('p', { class: 'note' }, 'Everything you see is made in the browser as it runs — the marble, the faces, the weather, the walking. There are no recordings and no photographs. The House counts its votes from what each member wants, and they remember what you said to them.'));
+    // VENUS-MODELS: attribution for the CC BY 4.0 Sketchfab furniture models (full text in assets/models/interiors/CREDITS.md).
+    const mc = el('div', { class: 'note', style: { marginTop: '12px' } });
+    mc.append(el('p', { style: { margin: '0 0 4px' } }, '3D furniture models from Sketchfab, used under CC BY 4.0 (creativecommons.org/licenses/by/4.0). Changes: converted to GLB, meshes joined, textures resized and compressed. The authors do not endorse this game.'));
+    const ul = el('ul', { style: { margin: '0', paddingLeft: '18px' } });
+    for (const t of ['“bunk bed” by Tomas Anglim', '“Gun Rack” by Javier_Fernandez', '“Executive Desk” by Logan S.', '“Office Chair Modern” by thethieme', '“Debate Podium” by alexsatchell', '“Desk (Bank Teller)” by abdillaamy', '“School Cafeteria Table” by Avot', '“2K Textured Diner Booth w/ Table” by Kimbell Whatley', '“Church Pew” by maherart', '“San Fermo\'s Cathedral Altar” by Ellie3D', '“CCTV Console” by 2met7cen', '“Military Radio - Ra 801 MT” by LuddePudde', '“Low poly stadium/sports arena seats” by anDDDres', '“Scoreboard” by CrunchCaptain']) ul.append(el('li', null, t));
+    mc.append(ul);
+    b.append(mc);
   }
 }

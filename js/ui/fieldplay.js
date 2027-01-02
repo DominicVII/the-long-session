@@ -7,6 +7,7 @@
 // Keys: WASD move, Shift run, C crouch, mouse drag look, click or Space fire, R reload, Esc leave the field.
 // Controller: left stick move, right stick look, RT fire, LB crouch, X reload, B leave.
 import * as THREE from 'three';
+import { replaceGroupWithMilitaryModel } from '../world/military_models.js';
 import { soldierHit, armyOrder, armyUnitOrder, ARMY_ORDERS } from '../game/realtimewar.js';
 import { RANKS, fieldCommandRole } from '../game/military.js';
 import { buildCharacter } from '../actors/rig.js';
@@ -62,6 +63,7 @@ export function takeField(G, view, getSim, opts = {}) {
   for (const sx of [-0.1, 0.1]) { const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.6, 4, 8), cloth); leg.position.set(sx, 0.45, 0); body.add(leg); }
   const rifle = new THREE.Group(); const stock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 0.75), wood); rifle.add(stock); const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.55, 6), steel); barrel.rotation.x = Math.PI / 2; barrel.position.z = 0.6; rifle.add(barrel);
   rifle.position.set(0.16, 1.32, 0.3); body.add(rifle);
+  replaceGroupWithMilitaryModel(rifle, 'rifle', { position: [0, -0.04, 0.25] });
   body.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   view.scene.add(body);
   // a real soldier: the same figure, uniform and animations as every man of your nation on the field; the simple
@@ -86,6 +88,7 @@ export function takeField(G, view, getSim, opts = {}) {
         bx(0.045, 0.055, 0.20, 0, -0.01, -0.20, tan);     // stock
         bx(0.03, 0.04, 0.09, 0, 0.065, 0.07);             // optic
       } else { bx(0.03, 0.035, 0.18, 0, 0, 0.06); bx(0.028, 0.09, 0.035, 0, -0.05, -0.01); }
+      replaceGroupWithMilitaryModel(gun, pistol ? 'pistol' : 'rifle', { position: pistol ? [0, 0.02, 0.04] : [0, -0.04, 0.17] });
       const ch = rig.bones?.chest; if (ch) { const g = new THREE.Group(); g.scale.setScalar(1 / (rig.dims?.sc ?? 1) > 0 ? 1 : 1); ch.add(g); g.add(gun); gun.position.set(-0.13, 0.14, 0.28); myFig.gun = gun; }
     }
   } catch (e) { console.warn('field: own figure', e); myFig = null; }

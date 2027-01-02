@@ -10,7 +10,9 @@
 //  - the marksmanship range: a squad formed up for arms drill;
 //  - the reviewing stand (out.naval.stand): tiered benches you can sit on, facing the drill square.
 // Deterministic: every position comes from the drill clock, no Math.random.
+import { uniformService } from '../actors/uniform_service.js';
 import * as THREE from 'three';
+import { replaceGroupWithMilitaryModel } from '../world/military_models.js';
 import { uniformLook } from './academies.js';
 import { cadetLook } from './dressorder.js';
 import * as RB from './ribbons.js';
@@ -48,7 +50,13 @@ function dressAs(c, seed, o = {}) {
   const L = o.order ? cadetLook('naval', seed, fem, o.order, { day: o.day }) : uniformLook('naval', seed, fem, { cap: true, ...o });
   const keys = [1, 2, 4, 5, 8, 10, 18, 22, 23, ...(o.order ? [20, 24, 29, 30, 32, 33, 35] : [])];
   if (o.officer && !(Array.isArray(L[32]) && L[32].length)) { const D = RB.dress(L, 'navy', RB.serviceRack('navy', seed, { rank: 1, kind: 'officer', instructor: true }), { rank: 1 }); L[32] = D[32]; L[33] = D[33]; }   // JAP-100: the drill officer's earned ribbons
-  if (Array.isArray(c?.look)) { const S = c.look.slice(); for (const k of (o.officer && !keys.includes(32) ? keys.concat([32, 33]) : keys)) if (L[k] !== undefined) S[k] = L[k]; S[18] = Math.min(S[18] ?? 0.2, 0.22); return S; }
+  if (Array.isArray(c?.look)) { const S = c.look.slice(); for (const k of (o.officer && !keys.includes(32) ? keys.concat([32, 33]) : keys)) if (L[k] !== undefined) S[k] = L[k]; S[18] = Math.min(S[18] ?? 0.2, 0.22);
+    if (uniformService(S[29], S[33]) !== 'navy') {
+      S[29] = L[29] || 0; S[33] = L[33] || (S[29] ? 0 : o.officer ? 21 : 20); S[37] = 0; S[39] = null;
+      if (L[20] != null) S[20] = L[20];
+      if (L[24] != null) S[24] = L[24];
+    }
+    return S; }
   return L;
 }
 function spawn(G, c, id, title, x, z, o = {}) {
@@ -77,6 +85,8 @@ function rifle() {
   const g = new THREE.Group(); g.name = 'navaldrill-rifle';
   const b = new THREE.Mesh(new THREE.BoxGeometry(0.035, 1.15, 0.05), cm(0x3a2616)); b.position.y = -0.35; g.add(b);
   const br = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 8), cm(0x222428, 0.8)); br.position.y = 0.42; g.add(br);
+  // The drill rifle is carried upright with its muzzle toward local +Y.
+  replaceGroupWithMilitaryModel(g, 'rifle_lod', { position: [0, -0.12, 0], rotation: [-Math.PI / 2, 0, 0] });
   return g;
 }
 function hold(n, kind) {

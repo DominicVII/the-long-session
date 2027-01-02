@@ -12,7 +12,7 @@
 // (js/ui/battlecast.js), which cuts between shots as a match is covered.
 import * as THREE from 'three';
 import { createCrowd, fieldOf } from './battlecrowd.js';
-import { tankParts, gunParts, planeParts, truckParts, wagonParts, houseGeo, churchGeo, shedGeo, tentGeo, crateGeo, sandbagGeo, treeParts, kitMaterial, tintAttr, paintOf, M4, Builder } from './battlekit.js';
+import { tankParts, gunParts, planeParts, truckParts, wagonParts, houseGeo, churchGeo, shedGeo, tentGeo, crateGeo, sandbagGeo, treeParts, kitMaterial, tintAttr, paintOf, M4, Builder, replaceMilitaryKitWhenLoaded } from './battlekit.js';
 import { createFX } from './battlefx.js';
 import { HUMAN, loadHuman } from '../actors/human.js';
 
@@ -396,7 +396,7 @@ export function createBattlefield(container, getSim, opts = {}) {
     buildTrees(W0, L, G0);
     buildDepots(W0, T, G0);
     buildArmour(W0, sim);
-    W0.sandbag = inst(sandbagGeo(2.6), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 900, { cast: true }); group.add(W0.sandbag);
+    W0.sandbag = inst(sandbagGeo(2.6), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), 900, { cast: true }); group.add(W0.sandbag); replaceMilitaryKitWhenLoaded(W0.sandbag);
     const ring = new THREE.Mesh(new THREE.RingGeometry(1, 1.035, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe9a0, transparent: true, opacity: 0.85, depthWrite: false, fog: false }));
     ring.visible = false; ring.renderOrder = 2; group.add(ring); W0.ring = ring;
     world = W0;
@@ -548,7 +548,7 @@ export function createBattlefield(container, getSim, opts = {}) {
       add(s1.geo, d.x - 14, dz - 14, 0.05, { r: 12, sink: 0.3 }); add(shedGeo(2).geo, d.x + 16, dz - 12, 0.05, { r: 12, sink: 0.3 });
       for (let i = 0; i < 6; i++) add(tent.geo, d.x - 24 + (i % 3) * 9, dz + 16 + Math.floor(i / 3) * 10, Math.PI / 2, { r: 2.4 });
       for (let i = 0; i < 3; i++) add(crates.geo, d.x + 8 + i * 9, dz + 14, 0.2 * i, { r: 4 });
-      for (let i = 0; i < 4; i++) add(truck.geo, d.x + 24 + (i % 2) * 4, dz + 2 + Math.floor(i / 2) * 7.5, d.side ? -Math.PI / 2 : Math.PI / 2, { r: 3 });
+      for (let i = 0; i < 4; i++) replaceMilitaryKitWhenLoaded(add(truck.geo, d.x + 24 + (i % 2) * 4, dz + 2 + Math.floor(i / 2) * 7.5, d.side ? -Math.PI / 2 : Math.PI / 2, { r: 3 }));
       // the army's colours over the depot
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 9, 6), new THREE.MeshStandardMaterial({ color: 0xd0ccc0, roughness: 0.5 })); pole.position.set(d.x, G0.H(d.x, dz) + 4.4, dz + 2); W0.group.add(pole);
       const P = paintOf(k), fl = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.6, 8, 1), new THREE.MeshStandardMaterial({ color: SIDE_COL[d.side], roughness: 0.8, side: THREE.DoubleSide })); fl.position.set(d.x + 1.35, G0.H(d.x, dz) + 8.0, dz + 2); fl.userData.flag = true; W0.group.add(fl); W0.flags = (W0.flags || []).concat(fl);
@@ -566,7 +566,7 @@ export function createBattlefield(container, getSim, opts = {}) {
         hull: inst(tp.hull, mat, 40, o), turret: inst(tp.turret, mat, 40, o),
         carriage: inst(gp.carriage, mat, 30, o), barrel: inst(gp.barrel, mat, 30, o),
         body: inst(pp.body, mat, 20, o), prop: inst(pp.prop, mat, 20, { tint: true }),
-        truck: inst(tk.geo, mat, 24, o), bomb: inst(new THREE.CylinderGeometry(0.17, 0.17, 1.4, 8).rotateX(Math.PI / 2), mat, 24, { tint: true }) };
+        truck: replaceMilitaryKitWhenLoaded(inst(tk.geo, mat, 24, o)), bomb: inst(new THREE.CylinderGeometry(0.17, 0.17, 1.4, 8).rotateX(Math.PI / 2), mat, 24, { tint: true }) };
       for (const m of [K.hull, K.turret, K.carriage, K.barrel, K.body, K.prop, K.truck, K.bomb]) W0.group.add(m);
       return K;
     });
